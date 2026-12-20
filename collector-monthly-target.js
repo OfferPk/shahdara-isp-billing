@@ -44,17 +44,48 @@ const MONTHS_IN_YEAR = 12;
 
 
 function foldDigits(value) {
-  return String(value)
+  // NFKC first: fullwidth digits/hyphen/dot/comma read as typed.
+  return String(value).normalize('NFKC')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
     .replace(/\u066B/g, '.')
     .replace(/\u066C/g, ',');
 }
 
+// Western (1,000,000) and lakh (10,00,000) grouping both read as typed;
+// malformed grouping (1,00,0) is still not a figure.
+const PLAIN_NUMBER_RE = /^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
+const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.normalize('NFKC').trim().toLowerCase());
+}
+function isGoneRecord(record) {
+  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
+  const status = typeof record.status === 'string' ? record.status.normalize('NFKC').trim().toLowerCase() : '';
+  const state = typeof record.state === 'string' ? record.state.normalize('NFKC').trim().toLowerCase() : '';
+  return GONE_STATUS.has(status) || GONE_STATUS.has(state);
+}
+
 function text(value) {
+  // NFKC folds fullwidth spellings; tatweel, soft hyphen, zero-width
+  // and bidi controls never split or spoof an identity.
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 }
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(text(value));
+}
+
+/** Canonical id: case, underscore/space and fullwidth variants are one id. */
+function foldId(value) {
+  return text(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
+}
+
+// A monthly target above PKR 100,000,000 is damaged data, not a target.
+const MAX_TARGET_RUPEES = 100_000_000;
 
 function lower(value) {
   return text(value).toLowerCase();
@@ -78,7 +109,7 @@ function wholeRupees(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
   if (typeof value === 'string') {
     const cleaned = foldDigits(value).trim();
-    if (/^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(cleaned)) {
+    if (/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)$/.test(cleaned)) {
       const n = Number(cleaned.replace(/,/g, ''));
       return Number.isSafeInteger(n) ? n : null;
     }
@@ -103,21 +134,30 @@ function optionalWholeRupees(value) {
  */
 export function normalizeCollectorMonthlyTarget(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  try {
+    return normalizeCollectorMonthlyTargetInner(raw);
+  } catch {
+    return null; // a throwing getter is damaged input, never a crash
+  }
+}
+
+function normalizeCollectorMonthlyTargetInner(raw) {
+  if (isGoneRecord(raw)) return null; // archived/deleted never re-enters
   const id = text(raw.id);
   const collector = text(raw.collector);
   const month = foldedMonth(raw.month);
   const target = text(raw.target);
   const targetAmount = wholeRupees(raw.targetAmount);
   const achievedAmount = optionalWholeRupees(raw.achievedAmount);
-  if (!id) return null;
-  if (!collector) return null;
+  if (!id || isPlaceholder(id)) return null;
+  if (!collector || isPlaceholder(collector)) return null;
   if (!validCollectorMonthlyTargetMonth(month)) return null;
-  if (!target) return null;
-  if (targetAmount === null || targetAmount < 1) return null;
+  if (!target || isPlaceholder(target)) return null;
+  if (targetAmount === null || targetAmount < 1 || targetAmount > MAX_TARGET_RUPEES) return null;
   if (raw.achievedAmount !== null && raw.achievedAmount !== undefined
     && !(typeof raw.achievedAmount === 'string' && raw.achievedAmount.trim() === '')
     && achievedAmount === null) return null;
-  if (achievedAmount !== null && achievedAmount < 0) return null;
+  if (achievedAmount !== null && (achievedAmount < 0 || achievedAmount > MAX_TARGET_RUPEES)) return null;
   return {
     id,
     collector,
@@ -141,10 +181,10 @@ export function normalizeCollectorMonthlyTargetList(list) {
   for (const raw of list) {
     const record = normalizeCollectorMonthlyTarget(raw);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
+    if (seenIds.has(foldId(record.id))) continue;
     const key = `${lower(record.collector)}|${record.month}`;
     if (seenCollectorMonths.has(key)) continue;
-    seenIds.add(record.id);
+    seenIds.add(foldId(record.id));
     seenCollectorMonths.add(key);
     out.push(record);
   }
@@ -155,7 +195,7 @@ export function findCollectorMonthlyTarget(list, id) {
   const clean = normalizeCollectorMonthlyTargetList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((record) => record.id === wanted) ?? null;
+  return clean.find((record) => foldId(record.id) === foldId(wanted)) ?? null;
 }
 
 /**
@@ -168,7 +208,7 @@ export function recordCollectorMonthlyTarget(list, raw) {
   const clean = normalizeCollectorMonthlyTargetList(list);
   const record = normalizeCollectorMonthlyTarget(raw);
   if (!record) return clean;
-  if (clean.some((item) => item.id === record.id)) return clean;
+  if (clean.some((item) => foldId(item.id) === foldId(record.id))) return clean;
   if (clean.some((item) => lower(item.collector) === lower(record.collector) && item.month === record.month)) return clean;
   return [...clean, record];
 }
@@ -177,7 +217,7 @@ export function removeCollectorMonthlyTarget(list, id) {
   const clean = normalizeCollectorMonthlyTargetList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((record) => record.id !== wanted);
+  return clean.filter((record) => foldId(record.id) !== foldId(wanted));
 }
 
 /** Records by month, then collector A-Z, then id, so the same list always reads the same way. */

@@ -43,17 +43,34 @@
 
 
 function foldDigits(value) {
-  return String(value)
+  // NFKC first: fullwidth digits/hyphen/dot/comma read as typed.
+  return String(value).normalize('NFKC')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
     .replace(/\u066B/g, '.')
     .replace(/\u066C/g, ',');
+}
+
+// Western (1,000,000) and lakh (10,00,000) grouping both read as typed;
+// malformed grouping (1,00,0) is still not a figure.
+const PLAIN_NUMBER_RE = /^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
+const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.normalize('NFKC').trim().toLowerCase());
+}
+function isGoneRecord(record) {
+  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
+  const status = typeof record.status === 'string' ? record.status.normalize('NFKC').trim().toLowerCase() : '';
+  const state = typeof record.state === 'string' ? record.state.normalize('NFKC').trim().toLowerCase() : '';
+  return GONE_STATUS.has(status) || GONE_STATUS.has(state);
 }
 
 function parsePlainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
   const text = foldDigits(value).trim();
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  if (!PLAIN_NUMBER_RE.test(text)) return null;
   const n = Number(text.replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
 }
@@ -89,12 +106,27 @@ export function validSettlementMonth(value) {
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  // Tatweel, soft hyphen, zero-width and bidi controls never split or
+  // spoof an identity: they are removed, not kept as invisible ink.
+  return value.normalize('NFKC').replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 function foldCollector(value) {
   return cleanText(value).toLowerCase();
 }
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(cleanText(value));
+}
+
+/** Canonical id: case, underscore/space and fullwidth variants are one id. */
+function foldId(value) {
+  return cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
+}
+
+// A single statement figure above PKR 100,000,000 is damaged data, not
+// a collection: refused outright instead of proving a false identity.
+const MAX_SETTLEMENT_CENTS = 100_000_000 * 100;
 
 function amountCentsFor(record, centsKey, rupeesKey) {
   if (!record || typeof record !== 'object') return null;
@@ -103,12 +135,12 @@ function amountCentsFor(record, centsKey, rupeesKey) {
     // A stated *Cents figure is never reinterpreted in another unit:
     // fractional/boolean/hex/unsafe cents are refused, not guessed.
     const cents = parsePlainNumber(centsRaw);
-    return cents !== null && Number.isSafeInteger(cents) ? cents : null;
+    return cents !== null && Number.isSafeInteger(cents) && Math.abs(cents) <= MAX_SETTLEMENT_CENTS ? cents : null;
   }
   const rupees = parsePlainNumber(record[rupeesKey]);
   if (rupees === null) return null;
   const cents = Math.round(rupees * 100);
-  return Number.isSafeInteger(cents) ? cents : null;
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= MAX_SETTLEMENT_CENTS ? cents : null;
 }
 
 /**
@@ -118,7 +150,11 @@ function amountCentsFor(record, centsKey, rupeesKey) {
  */
 export function settlementAmountCents(value) {
   if (!value || typeof value !== 'object') return null;
-  return amountCentsFor(value, 'amountCents', 'amount');
+  try {
+    return amountCentsFor(value, 'amountCents', 'amount');
+  } catch {
+    return null; // a throwing getter is damaged input, never a crash
+  }
 }
 
 // Only these keys ever survive normalisation. Anything else on the
@@ -128,6 +164,15 @@ const SETTLEMENT_KEYS = ['id', 'collector', 'collectorName', 'period', 'statemen
 
 export function normalizeSettlement(record) {
   if (!record || typeof record !== 'object') return null;
+  try {
+    return normalizeSettlementInner(record);
+  } catch {
+    return null; // a throwing getter is damaged input, never a crash
+  }
+}
+
+function normalizeSettlementInner(record) {
+  if (isGoneRecord(record)) return null; // archived/deleted never re-enters
   const id = cleanText(record.id);
   const collector = cleanText(record.collector);
   const period = validSettlementMonth(record.period);
@@ -137,6 +182,7 @@ export function normalizeSettlement(record) {
   const pendingCents = amountCentsFor(record, 'pendingCents', 'pending');
   const cashInHandCents = amountCentsFor(record, 'cashInHandCents', 'cashInHand');
   if (!id || !collector || !period || !statementDate) return null;
+  if (isPlaceholder(id) || isPlaceholder(collector)) return null;
   if (collectedCents === null || handedOverCents === null || pendingCents === null || cashInHandCents === null) return null;
   if (collectedCents < 0 || handedOverCents < 0 || pendingCents < 0 || cashInHandCents < 0) return null;
   const signedDate = record.signedDate === '' || record.signedDate === null || record.signedDate === undefined
@@ -144,6 +190,7 @@ export function normalizeSettlement(record) {
     : validSettlementDate(record.signedDate);
   if (record.signedDate !== '' && record.signedDate !== null && record.signedDate !== undefined && !signedDate) return null;
   const signedBy = cleanText(record.signedBy);
+  if (signedBy && isPlaceholder(signedBy)) return null;
   if ((signedBy && !signedDate) || (!signedBy && signedDate)) return null;
   const out = {
     id,
@@ -176,10 +223,10 @@ export function normalizeSettlementList(list) {
     if (!record) continue;
     // First record wins, both for one id and for one collector and
     // period: a later statement can never silently replace the first.
-    if (seenIds.has(record.id)) continue;
+    if (seenIds.has(foldId(record.id))) continue;
     const key = `${foldCollector(record.collector)}::${record.period}`;
     if (seenCollectorPeriods.has(key)) continue;
-    seenIds.add(record.id);
+    seenIds.add(foldId(record.id));
     seenCollectorPeriods.add(key);
     kept.push(record);
   }
@@ -196,7 +243,7 @@ export function upsertSettlement(list, record) {
   const normalized = normalizeSettlement(record);
   const base = normalizeSettlementList(list);
   if (!normalized) return base;
-  if (base.some((item) => item.id === normalized.id)) return base;
+  if (base.some((item) => foldId(item.id) === foldId(normalized.id))) return base;
   if (base.some((item) => foldCollector(item.collector) === foldCollector(normalized.collector) && item.period === normalized.period)) return base;
   return [...base, normalized];
 }
@@ -204,13 +251,13 @@ export function upsertSettlement(list, record) {
 export function removeSettlement(list, id) {
   const wanted = cleanText(id);
   if (!wanted) return normalizeSettlementList(list);
-  return normalizeSettlementList(list).filter((item) => item.id !== wanted);
+  return normalizeSettlementList(list).filter((item) => foldId(item.id) !== foldId(wanted));
 }
 
 export function findSettlement(list, id) {
   const wanted = cleanText(id);
   if (!wanted) return null;
-  return normalizeSettlementList(list).find((item) => item.id === wanted) || null;
+  return normalizeSettlementList(list).find((item) => foldId(item.id) === foldId(wanted)) || null;
 }
 
 export function settlementForCollectorPeriod(list, collector, period) {
@@ -283,7 +330,8 @@ export function verifySettlement(statement, sources) {
     { key: 'cashInHand', label: 'Cash still in hand', statement: record.cashInHandCents },
   ];
   const results = fields.map((field) => {
-    const source = amountCentsFor(sources || {}, `${field.key}Cents`, field.key);
+    let source = null;
+    try { source = amountCentsFor(sources || {}, `${field.key}Cents`, field.key); } catch { source = null; }
     if (source === null || source < 0) return { field: field.key, label: field.label, result: 'unchecked', statement: field.statement, source: null };
     return {
       field: field.key,
@@ -311,9 +359,9 @@ export function signSettlement(list, id, signer, date) {
   const wanted = cleanText(id);
   const signedBy = cleanText(signer);
   const signedDate = validSettlementDate(date);
-  if (!wanted || !signedBy || !signedDate) return base;
+  if (!wanted || !signedBy || isPlaceholder(signedBy) || !signedDate) return base;
   return base.map((item) => {
-    if (item.id !== wanted) return item;
+    if (foldId(item.id) !== foldId(wanted)) return item;
     if (item.signedBy || item.signedDate) return item;
     return { ...item, signedBy, signedDate };
   });

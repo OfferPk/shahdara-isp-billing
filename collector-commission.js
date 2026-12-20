@@ -71,10 +71,27 @@ const MAX_PER_RECEIPT = 1_000_000;
 
 
 function foldDigits(value) {
-  return String(value)
+  // NFKC first: fullwidth digits/hyphen/dot/comma read as typed.
+  return String(value).normalize('NFKC')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
     .replace(/\u066B/g, '.')
     .replace(/\u066C/g, ',');
+}
+
+// Western (1,000,000) and lakh (10,00,000) grouping both read as typed;
+// malformed grouping (1,00,0) is still not a figure.
+const PLAIN_NUMBER_RE = /^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
+const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.normalize('NFKC').trim().toLowerCase());
+}
+function isGoneRecord(record) {
+  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
+  const status = typeof record.status === 'string' ? record.status.normalize('NFKC').trim().toLowerCase() : '';
+  const state = typeof record.state === 'string' ? record.state.normalize('NFKC').trim().toLowerCase() : '';
+  return GONE_STATUS.has(status) || GONE_STATUS.has(state);
 }
 
 /** Plain typed figure only: Urdu/Arabic digits and proper comma
@@ -84,7 +101,7 @@ function parsePlainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
   const text = foldDigits(value).trim();
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  if (!PLAIN_NUMBER_RE.test(text)) return null;
   const n = Number(text.replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
 }
@@ -97,10 +114,25 @@ function moneyCents(value) {
 }
 
 function cleanLabel(value) {
+  // NFKC folds fullwidth spellings; tatweel, soft hyphen, zero-width
+  // and bidi controls never split or spoof a collector identity.
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 }
+
+function isPlaceholderLabel(value) {
+  return PLACEHOLDER_RE.test(cleanLabel(value));
+}
+
+/** Canonical id: case, underscore/space and fullwidth variants are one id. */
+function foldPaymentId(value) {
+  return cleanLabel(String(value)).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
+}
+
+// One payment above PKR 100,000,000 is damaged data, not a collection:
+// it never adds collected cash or commission.
+const MAX_PAYMENT_RUPEES = 100_000_000;
 
 function foldKey(key) {
   const text = cleanLabel(typeof key === 'string' ? key : '');
@@ -158,33 +190,45 @@ export function commissionCollectorKey(kind, label) {
 export function collectFieldPayments(state) {
   const out = [];
   const seenPaymentIds = new Set();
-  for (const customer of (state && Array.isArray(state.customers) ? state.customers : [])) {
+  let customers = [];
+  try { customers = state && Array.isArray(state.customers) ? state.customers : []; } catch { customers = []; }
+  for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+    let bills = [];
+    try { bills = Array.isArray(customer.bills) ? customer.bills : []; } catch { continue; }
+    for (const bill of bills) {
       if (!bill || typeof bill !== 'object') continue;
-      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+      let payments = [];
+      try { payments = Array.isArray(bill.payments) ? bill.payments : []; } catch { continue; }
+      for (const payment of payments) {
         if (!payment || typeof payment !== 'object') continue;
-        if (payment.voided === true) continue;
+        try {
+        // Voided variants and gone statuses are history, not cash:
+        // they never earn commission.
+        if (isGoneRecord(payment)) continue;
         if (resolveShopCollector(payment.method, payment.paidBy) !== null) continue;
         // One recorded payment counts once: a duplicated entry with
         // the same payment id never earns commission twice.
         const paymentId = payment.id ?? null;
-        if (paymentId !== null && paymentId !== '') {
-          const idKey = String(paymentId);
+        // A placeholder id identifies nothing, so it never dedupes two
+        // real payments into one; a canonical id dedupes its variants.
+        if (paymentId !== null && paymentId !== '' && !isPlaceholderLabel(String(paymentId))) {
+          const idKey = foldPaymentId(paymentId);
           if (seenPaymentIds.has(idKey)) continue;
           seenPaymentIds.add(idKey);
         }
         const parsedAmount = parsePlainNumber(payment.amount);
         out.push({
-          collector: cleanLabel(payment.paidBy),
+          collector: isPlaceholderLabel(payment.paidBy) ? '' : cleanLabel(payment.paidBy),
           customerId: customer.id ?? null,
           customerNumber: customer.customerNumber ?? null,
           billMonth: bill.month ?? '',
           paymentId,
           date: validDate(payment.date) || (typeof payment.date === 'string' ? payment.date : ''),
-          amount: parsedAmount === null ? 0 : Math.max(0, parsedAmount),
+          amount: parsedAmount === null || parsedAmount > MAX_PAYMENT_RUPEES ? 0 : Math.max(0, parsedAmount),
           method: payment.method ?? ''
         });
+        } catch { continue; } // a throwing getter is damaged, never a crash
       }
     }
   }
@@ -206,7 +250,7 @@ export function listCommissionCollectors(state, rules = []) {
   const byKey = new Map();
   const add = (kind, label) => {
     const name = cleanLabel(label);
-    if (!name) return;
+    if (!name || isPlaceholderLabel(name)) return;
     const key = commissionCollectorKey(kind, name);
     // Case/space variants of one collector are one collector; the
     // first spelling seen is the one shown.
@@ -232,7 +276,11 @@ export function sanitizeCommissionRules(value) {
   const seen = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const kind = entry.kind === 'shop' ? 'shop' : entry.kind === 'field' ? 'field' : null;
+    try {
+    // Kind/mode read canonically: case and fullwidth variants are the
+    // same rule, never a silently different one.
+    const kindText = cleanLabel(entry.kind).toLowerCase();
+    const kind = kindText === 'shop' ? 'shop' : kindText === 'field' ? 'field' : null;
     if (!kind) continue;
     // OWNER-CASH-SHOP: a shop rule's identity is the CANONICAL collector,
     // so a rule stored for the legacy 'Hassan Shop' / 'Balla Shop' keeps
@@ -241,7 +289,7 @@ export function sanitizeCommissionRules(value) {
     const label = kind === 'shop'
       ? canonicalShopName(cleanLabel(entry.label).slice(0, 120))
       : cleanLabel(entry.label).slice(0, 120);
-    if (!label) continue;
+    if (!label || isPlaceholderLabel(label)) continue;
     // A rule's key is always derived from its own kind + label: a
     // stored key naming another collector never redirects the rule.
     const collectorKey = commissionCollectorKey(kind, label);
@@ -253,7 +301,7 @@ export function sanitizeCommissionRules(value) {
       collectorKey,
       kind,
       label,
-      mode: entry.mode === 'percent' ? 'percent' : 'perReceipt',
+      mode: ['percent', 'percentage'].includes(cleanLabel(entry.mode).toLowerCase()) ? 'percent' : 'perReceipt',
       perReceiptFixed: perReceiptFixedRaw !== null
         ? Math.min(MAX_PER_RECEIPT, Math.max(0, roundMoney(perReceiptFixedRaw)))
         : 0,
@@ -261,6 +309,7 @@ export function sanitizeCommissionRules(value) {
         ? Math.min(100, Math.max(0, roundMoney(percentageRaw)))
         : 0
     });
+    } catch { continue; } // a throwing getter is damaged, never a crash
   }
   return out;
 }
@@ -307,14 +356,24 @@ export function saveCommissionRules(rules, storage) {
 
 /** Deterministic idempotency stamp for a collector + month posting. */
 export function commissionExpenseRef(collectorKey, month) {
-  return `commission:${cleanLabel(collectorKey)}:${validMonth(month) || cleanLabel(month)}`;
+  // Canonical stamp: case/fullwidth/tatweel variants of one collector
+  // and month are one posting, so idempotency cannot be dodged by
+  // respelling the collector.
+  return `commission:${foldKey(collectorKey)}:${validMonth(month) || cleanLabel(month).toLowerCase()}`;
+}
+
+function foldExpenseRef(value) {
+  return typeof value === 'string' ? foldDigits(cleanLabel(value)).toLowerCase() : '';
 }
 
 /** The expense a previous posting created for this collector + month. */
 export function findCommissionExpense(state, collectorKey, month) {
   const ref = commissionExpenseRef(collectorKey, month);
-  const expenses = state && Array.isArray(state.expenses) ? state.expenses : [];
-  return expenses.find((expense) => expense && expense.commissionRef === ref) || null;
+  let expenses = [];
+  try { expenses = state && Array.isArray(state.expenses) ? state.expenses : []; } catch { expenses = []; }
+  return expenses.find((expense) => {
+    try { return expense && foldExpenseRef(expense.commissionRef) === ref; } catch { return false; }
+  }) || null;
 }
 
 /**
@@ -332,15 +391,16 @@ export function buildMonthlyCommission(state, rules, month) {
   const bump = (key, amount) => {
     const row = activity.get(foldKey(key)) || { receipts: 0, collectedCents: 0 };
     row.receipts += 1;
-    row.collectedCents += Math.max(0, moneyCents(amount));
+    const parsed = parsePlainNumber(amount);
+    row.collectedCents += parsed === null || parsed > MAX_PAYMENT_RUPEES ? 0 : Math.max(0, moneyCents(amount));
     activity.set(foldKey(key), row);
   };
   const seenShopPaymentIds = new Set();
   for (const payment of collectShopPayments(state)) {
     const date = validDate(payment.date);
     if (!date || date.slice(0, 7) !== targetMonth) continue;
-    if (payment.paymentId !== null && payment.paymentId !== undefined && payment.paymentId !== '') {
-      const idKey = String(payment.paymentId);
+    if (payment.paymentId !== null && payment.paymentId !== undefined && payment.paymentId !== '' && !isPlaceholderLabel(String(payment.paymentId))) {
+      const idKey = foldPaymentId(payment.paymentId);
       if (seenShopPaymentIds.has(idKey)) continue;
       seenShopPaymentIds.add(idKey);
     }
@@ -426,7 +486,7 @@ export function postCommissionExpense(state, row, month, referenceDate = new Dat
   if (existing) return { state, expense: existing, alreadyPosted: true };
   const parsedCommission = parsePlainNumber(row.commission);
   const commission = parsedCommission === null ? 0 : roundMoney(parsedCommission);
-  if (!Number.isFinite(commission) || commission <= 0 || !Number.isSafeInteger(Math.round(commission * 100))) throw new Error('No commission to post for this collector and month.');
+  if (!Number.isFinite(commission) || commission <= 0 || commission > MAX_PAYMENT_RUPEES || !Number.isSafeInteger(Math.round(commission * 100))) throw new Error('No commission to post for this collector and month.');
   if (!EXPENSE_CATEGORIES.includes(COMMISSION_EXPENSE_CATEGORY)) throw new Error('Commission expense category is unavailable.');
   const withExpense = addExpense(state, {
     date: commissionExpenseDate(targetMonth, referenceDate),

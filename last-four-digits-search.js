@@ -28,7 +28,10 @@ function textValue(value) {
 // the old hidden behaviour.
 function archivedFlag(value) {
   if (typeof value === 'string') {
-    const word = value.trim().toLowerCase();
+    // Fullwidth spellings, an Urdu-digit zero and a trailing full
+    // stop are the same live mark older forms stored.
+    const word = value.normalize('NFKC').trim().toLowerCase()
+      .replace(/[\u0660\u06F0]/g, '0').replace(/[.\u06D4!]+$/, '');
     if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
     if (['true', 'yes', 'y', '1', 'archived'].includes(word)) return true;
     return true;
@@ -73,11 +76,16 @@ function normalizeName(value) {
 // The mohalla shown beside a name: the record's own mohalla first,
 // the legacy area field second, and the app's established placeholder
 // when neither is recorded — never a guessed mohalla.
+function isPlaceholderText(value) {
+  const word = textValue(value).normalize('NFKC').trim().toLowerCase().replace(/\.+$/, '');
+  return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil'].includes(word);
+}
+
 export function lastFourDigitsMohalla(customer) {
   const mohalla = textValue(customer?.mohalla).trim();
-  if (mohalla) return mohalla;
+  if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
   const area = textValue(customer?.area).trim();
-  if (area) return area;
+  if (area && !isPlaceholderText(area)) return area;
   return LAST_FOUR_DIGITS_UNASSIGNED_TEXT;
 }
 
@@ -90,8 +98,8 @@ function customerNumberOrZero(customer) {
   const folded = raw.normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
     const code = digit.codePointAt(0);
     return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
-  }).replace(/[,\u066C\s]/g, '');
-  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : 0;
+  }).replace(/\u066B/g, '.').replace(/[,\u066C\s]/g, '');
+  return /^[+-]?\d+(\.\d+)?$/.test(folded) ? Number(folded) : 0;
 }
 
 /**
@@ -168,18 +176,30 @@ export function lastFourDigitsSummaryText(matches, query) {
 // caller computes it from the customer's own records; this module
 // only renders it, escaped, beside the mohalla. Without it the row
 // renders exactly as before.
+// The same record under a hash-prefixed or zero-padded numeric id
+// is one customer, never two rows.
+function canonicalIdKey(value) {
+  const id = textValue(value).trim().replace(/^#+/, '');
+  const numeric = /^0*(\d+)$/.exec(id);
+  return numeric ? numeric[1] : id;
+}
+
 function lookupById(match, byId) {
   if (!byId || typeof byId !== 'object') return undefined;
   const id = textValue(match?.id).trim();
   if (!id) return undefined;
-  if (typeof byId.get !== 'function') return byId[id];
-  const hit = byId.get(id);
-  // A caller keying its map by a numeric id still finds the row.
-  return hit !== undefined || !/^\d+$/.test(id) ? hit : byId.get(Number(id));
+  const canonical = canonicalIdKey(id);
+  if (typeof byId.get !== 'function') {
+    return byId[id] !== undefined ? byId[id] : byId[canonical];
+  }
+  const hit = byId.get(id) !== undefined ? byId.get(id) : byId.get(canonical);
+  // A caller keying its map by a numeric id still finds the row,
+  // even when the row id is hash-prefixed or zero-padded.
+  return hit !== undefined || !/^\d+$/.test(canonical) ? hit : byId.get(Number(canonical));
 }
 
 function lastFourDigitsDuesText(match, duesTextById) {
-  return textValue(lookupById(match, duesTextById));
+  return textValue(lookupById(match, duesTextById)).trim();
 }
 
 // QC search + colours (user instruction 2026-12-08): the status
@@ -192,7 +212,8 @@ function lastFourDigitsDuesText(match, duesTextById) {
 function lastFourDigitsStatusLabels(match, statusLabelsById) {
   const labels = lookupById(match, statusLabelsById);
   const list = Array.isArray(labels) ? labels : [labels];
-  return list.map((label) => textValue(label).trim().toLowerCase()).filter(Boolean);
+  return list.map((label) => textValue(label).normalize('NFKC').trim().toLowerCase()
+    .replace(/[-_]+/g, ' ').replace(/[.\u06D4!]+$/, '').replace(/\s+/g, ' ')).filter(Boolean);
 }
 
 // The live list markup: one row per match, each row carrying the
@@ -213,9 +234,16 @@ export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsByI
   if (!digits) return '';
   // Junk rows (no usable id or name) never render as pickable
   // buttons; a list of only junk says so plainly, like no match.
+  const seenRowIds = new Set();
   const usable = (Array.isArray(matches) ? matches : [])
-    .filter((match) => match && typeof match === 'object' && !Array.isArray(match)
-      && textValue(match.id).trim() && textValue(match.name).trim())
+    .filter((match) => {
+      if (!match || typeof match !== 'object' || Array.isArray(match)
+        || !textValue(match.id).trim() || !textValue(match.name).trim()) return false;
+      const key = canonicalIdKey(match.id);
+      if (seenRowIds.has(key)) return false;
+      seenRowIds.add(key);
+      return true;
+    })
     .map((match) => ({
       id: textValue(match.id).trim(),
       name: textValue(match.name).trim(),

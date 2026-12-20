@@ -47,14 +47,37 @@ function normalizeUrduLetters(text) {
 
 function normalizeUrduText(text) {
   return normalizeUrduLetters(String(text ?? '').normalize('NFKC').toLocaleLowerCase())
+    // Urdu/Arabic digits fold to ASCII and punctuation (the Urdu
+    // full stop a typist ends a query with) is a word boundary,
+    // never part of the word being searched for.
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
+      const code = digit.codePointAt(0);
+      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+    })
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// A placeholder somebody typed instead of a real name is not a
+// name: it must never be stored or searched as one.
+function isPlaceholderName(text) {
+  const word = text.normalize('NFKC').trim().toLocaleLowerCase().replace(/\.+$/, '');
+  return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'].includes(word);
+}
+
+// Bidi overrides and other invisible controls in a stored name can
+// reorder what the list shows; they are never part of a name.
+function stripInvisibleControls(text) {
+  return text.replace(/[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
 
 /** Lenient load-path sanitizer: trimmed text, capped, '' when absent. */
 export function sanitizeFatherOrReferenceName(value) {
   if (typeof value !== 'string') return '';
-  return capText(value.trim().replace(/\s+/g, ' '), FATHER_OR_REFERENCE_NAME_MAX_LENGTH);
+  const cleaned = stripInvisibleControls(value).trim().replace(/\s+/g, ' ');
+  if (isPlaceholderName(cleaned)) return '';
+  return capText(cleaned, FATHER_OR_REFERENCE_NAME_MAX_LENGTH);
 }
 
 /**
@@ -65,20 +88,23 @@ export function sanitizeFatherOrReferenceName(value) {
  * wins), and at most SEARCH_ALIASES_MAX_COUNT aliases are kept.
  */
 export function sanitizeSearchAliases(value) {
+  // The Arabic comma and semicolon an Urdu keyboard offers, and
+  // the fullwidth comma, separate aliases exactly like ',' does.
+  const splitAliases = (text) => text.split(/[,\u060C\u061B;\uFF0C]/);
   const rawItems = Array.isArray(value)
     ? value
     : typeof value === 'string'
-      ? value.split(',')
+      ? splitAliases(value)
       : [];
   const seen = new Set();
   const aliases = [];
   // A stored list item carrying a comma is two aliases, exactly as
   // the profile form reads it back, so the round trip is stable.
-  const items = rawItems.flatMap((item) => (typeof item === 'string' ? item.split(',') : [item]));
+  const items = rawItems.flatMap((item) => (typeof item === 'string' ? splitAliases(item) : [item]));
   for (const item of items) {
     if (typeof item !== 'string') continue;
-    const cleaned = capText(item.trim().replace(/\s+/g, ' '), SEARCH_ALIAS_MAX_LENGTH);
-    if (!cleaned) continue;
+    const cleaned = capText(stripInvisibleControls(item).trim().replace(/\s+/g, ' '), SEARCH_ALIAS_MAX_LENGTH);
+    if (!cleaned || isPlaceholderName(cleaned)) continue;
     const key = normalizeUrduText(cleaned);
     if (seen.has(key)) continue;
     seen.add(key);

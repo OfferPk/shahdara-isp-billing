@@ -82,11 +82,29 @@ const normalizedName = (value) => textValue(value).normalize('NFKC').trim().repl
 // "true"/"yes"/1 is archived, other truthy marks stay hidden.
 function archivedFlag(value) {
   if (typeof value === 'string') {
-    const word = value.trim().toLowerCase();
+    // Fullwidth spellings, an Urdu-digit zero and a trailing full
+    // stop are the same live mark older forms stored.
+    const word = value.normalize('NFKC').trim().toLowerCase()
+      .replace(/[\u0660\u06F0]/g, '0').replace(/[.\u06D4!]+$/, '');
     if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
     return true;
   }
   return Boolean(value);
+}
+
+// A placeholder typed instead of a name is not a customer the
+// finder may list.
+function isPlaceholderName(value) {
+  const word = textValue(value).normalize('NFKC').trim().toLowerCase().replace(/\.+$/, '');
+  return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil'].includes(word);
+}
+
+// The same record under a hash-prefixed or zero-padded numeric id
+// is one customer, never two rows.
+function canonicalIdKey(value) {
+  const id = textValue(value).trim().replace(/^#+/, '');
+  const numeric = /^0*(\d+)$/.exec(id);
+  return numeric ? numeric[1] : id;
 }
 
 /**
@@ -100,7 +118,7 @@ function archivedFlag(value) {
 export function partialPhoneMatches(customer, query) {
   const digits = partialPhoneQueryDigits(query);
   if (!digits) return false;
-  if (!customer || typeof customer !== 'object') return false;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
   const nationalQuery = partialPhoneNationalDigits(query);
   // A typed prefix in another writing of the same mobile: "0300"
   // against a "+92 300..." record, or "+92 300" / "0092 300"
@@ -139,8 +157,8 @@ export function findCustomersByPartialPhone(customers, query) {
     .filter((customer) => {
       if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
       if (archivedFlag(customer.archived)) return false;
-      const id = textValue(customer.id).trim();
-      if (!id || !textValue(customer.name).trim() || seenIds.has(id)) return false;
+      const id = canonicalIdKey(customer.id);
+      if (!id || !textValue(customer.name).trim() || isPlaceholderName(customer.name) || seenIds.has(id)) return false;
       if (!partialPhoneMatches(customer, query)) return false;
       seenIds.add(id);
       return true;
@@ -155,7 +173,10 @@ export function findCustomersByPartialPhone(customers, query) {
 export function partialPhoneSearchSummaryText(matches, query) {
   const digits = partialPhoneQueryDigits(query);
   if (!digits) return 'Type at least 3 digits to search by phone.';
-  const count = Array.isArray(matches) ? matches.length : 0;
+  const count = Array.isArray(matches)
+    ? matches.filter((match) => match && typeof match === 'object' && !Array.isArray(match)
+      && textValue(match.id).trim() && textValue(match.name).trim() && !isPlaceholderName(match.name)).length
+    : 0;
   if (count === 0) return `No customer found for phone digits ${digits} — no phone number contains those digits.`;
   if (count === 1) return `1 customer found for phone digits ${digits}.`;
   return `${count} customers found for phone digits ${digits}.`;

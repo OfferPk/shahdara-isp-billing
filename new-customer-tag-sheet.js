@@ -42,7 +42,7 @@ const cleanText = value => {
   const raw = typeof value === 'string' ? value
     : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
   const text = raw
-    .replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '')
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
     .replace(/\s+/g, ' ').trim();
   const key = text.replace(/[\uff01-\uff5e\u3000]/g, ch =>

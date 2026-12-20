@@ -37,13 +37,20 @@
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const foldDigits = (v) => v.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+const stripInvisible = (v) => v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u00ad\u0640]/g, '');
+const cleanText = (v) => stripInvisible(foldDigits(v.trim())).replace(/－/g, '-');
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 // A month key as stored/typed: surrounding space and Urdu/Arabic/
 // fullwidth digits normalize to plain YYYY-MM, anything else is null.
+// Slash/fullwidth-hyphen/invisible forms canonicalise too; an absurd
+// year (0000, 9999) is damaged data, never a seasonal window.
 function normalizeSeasonalMonth(value) {
   if (typeof value !== 'string') return null;
-  const clean = foldDigits(value.trim());
-  return MONTH_RE.test(clean) ? clean : null;
+  const clean = cleanText(value).replace(/^(\d{4})\/(\d{2})$/, '$1-$2');
+  if (!MONTH_RE.test(clean)) return null;
+  const year = Number(clean.slice(0, 4));
+  return year >= 2000 && year <= 2099 ? clean : null;
 }
 
 export function isValidSeasonalMonth(value) {
@@ -51,7 +58,7 @@ export function isValidSeasonalMonth(value) {
 }
 
 const isEmpty = (value) => value === null || value === undefined
-  || (typeof value === 'string' && value.trim() === '');
+  || (typeof value === 'string' && cleanText(value) === '');
 
 // A seasonal money field: a finite number above zero, rounded to
 // paisa. Anything else (zero, negative, text, NaN) is not a rate.
@@ -65,8 +72,10 @@ function seasonalMoneyOrNull(value) {
   if (typeof value === 'number') {
     number = Number.isFinite(value) ? value : NaN;
   } else if (typeof value === 'string') {
-    const raw = foldDigits(value.trim());
-    if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(raw) && !/^\.\d+$/.test(raw)) return null;
+    // Western (1,000,000) and lakh (10,00,000) grouping, Arabic/
+    // fullwidth separator too; bad grouping is never a rate.
+    const raw = cleanText(value).replace(/[，٬]/g, ',').replace(/٫/g, '.');
+    if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(raw) && !/^\.\d+$/.test(raw)) return null;
     number = Number(raw.replace(/,/g, ''));
   } else {
     return null;
@@ -81,9 +90,9 @@ function seasonalMoneyOrNull(value) {
 // hand-edited backups load exactly as if no seasonal rate were set.
 export function sanitizeSeasonalFields(source) {
   const record = source && typeof source === 'object' ? source : {};
-  const seasonalRatePKR = seasonalMoneyOrNull(record.seasonalRatePKR);
-  const seasonalUntilMonth = normalizeSeasonalMonth(record.seasonalUntilMonth);
-  const restorePackageRatePKR = seasonalMoneyOrNull(record.restorePackageRatePKR);
+  const seasonalRatePKR = seasonalMoneyOrNull(safeGet(record, 'seasonalRatePKR'));
+  const seasonalUntilMonth = normalizeSeasonalMonth(safeGet(record, 'seasonalUntilMonth'));
+  const restorePackageRatePKR = seasonalMoneyOrNull(safeGet(record, 'restorePackageRatePKR'));
   if (seasonalRatePKR === null || seasonalUntilMonth === null || restorePackageRatePKR === null) {
     return { seasonalRatePKR: null, seasonalUntilMonth: null, restorePackageRatePKR: null };
   }
@@ -104,7 +113,9 @@ export function hasSeasonalTriple(customer) {
 // a rule.
 export function validateSeasonalFields(fields) {
   const record = fields && typeof fields === 'object' ? fields : {};
-  const { seasonalRatePKR, seasonalUntilMonth, restorePackageRatePKR } = record;
+  const seasonalRatePKR = safeGet(record, 'seasonalRatePKR');
+  const seasonalUntilMonth = safeGet(record, 'seasonalUntilMonth');
+  const restorePackageRatePKR = safeGet(record, 'restorePackageRatePKR');
   if (isEmpty(seasonalRatePKR) && isEmpty(seasonalUntilMonth)) return null;
   if (seasonalMoneyOrNull(seasonalRatePKR) === null) return 'Enter a seasonal keep-alive rate above zero, or clear the seasonal rate and until month.';
   if (!isValidSeasonalMonth(seasonalUntilMonth)) return 'Choose the last month billed at the seasonal rate, or clear the seasonal rate and until month.';

@@ -79,13 +79,16 @@ function foldDigits(value) {
     return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
   });
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 function cleanText(value) {
   const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return foldDigits(raw).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+  return foldFullwidth(foldDigits(raw)).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(value) {
-  return /^(unknown|tbd|n\/?a|na|none|null|-|--|\?+)[.!]?$/i.test(value);
+  return /^(unknown|tbd|n\/?a|na|none|null|-+|\?+)[.!]*$/i.test(value);
 }
 function foldKey(value) { return cleanText(value).toLowerCase(); }
 function idKey(value) {
@@ -93,7 +96,11 @@ function idKey(value) {
 }
 function truthyFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(true|1|yes)$/i.test(value.trim()));
+    || (typeof value === 'string' && /^(true|1|yes|y|on|archived|deleted|voided|cancelled)[.!]*$/i.test(value.trim()));
+}
+function isGone(entry) {
+  return truthyFlag(entry.archived) || truthyFlag(entry.deleted) || truthyFlag(entry.voided)
+    || /^(archived|deleted|voided|cancelled)[.!]*$/i.test(String(entry.status ?? '').trim());
 }
 function cleanIdText(value) {
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
@@ -119,7 +126,7 @@ function compareNatural(a, b) {
   return 0;
 }
 function canonPoleId(value) {
-  const m = /^pole-(\d+)$/i.exec(cleanText(value));
+  const m = /^pole[-_ ]?(\d+)[.!]*$/i.exec(cleanText(value));
   if (!m) return '';
   const n = Number(m[1]);
   if (!Number.isSafeInteger(n) || n < 1 || n > 999999) return '';
@@ -127,8 +134,17 @@ function canonPoleId(value) {
 }
 function canonType(value) {
   const words = cleanText(value).toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  if (words.includes('bracket') || words.includes('wall')) return 'wall_bracket';
-  if (words.includes('iron') || words.includes('isp')) return 'isp_iron';
+  const negated = new Set();
+  words.forEach((word, i) => {
+    if (word === 'not' || word === 'no' || word === 'never') {
+      const at = words.findIndex((next, j) => j > i && j <= i + 2
+        && ['bracket', 'wall', 'iron', 'isp', 'steel', 'wapda'].includes(next));
+      if (at >= 0) negated.add(words[at]);
+    }
+  });
+  const has = (...names) => names.some(name => words.includes(name) && !negated.has(name));
+  if (has('bracket', 'wall')) return 'wall_bracket';
+  if (has('iron', 'isp', 'steel')) return 'isp_iron';
   return 'wapda';
 }
 function canonCreatedAt(value) {
@@ -189,7 +205,8 @@ export function sanitizePolesRegistry(value) {
   const seenBoxes = new Set();
   const out = [];
   for (const raw of value) {
-    if (!raw || typeof raw !== 'object' || truthyFlag(raw.deleted) || truthyFlag(raw.archived)) continue;
+    try {
+    if (!raw || typeof raw !== 'object' || isGone(raw)) continue;
     const poleId = canonPoleId(raw.poleId);
     const label = cleanText(raw.label);
     if (!poleId || !label || isPlaceholder(label) || seenIds.has(poleId)) continue;
@@ -215,6 +232,7 @@ export function sanitizePolesRegistry(value) {
       }),
       createdAt: canonCreatedAt(raw.createdAt)
     });
+    } catch { continue; }
   }
   return out;
 }
@@ -339,9 +357,11 @@ export function resolvePoleAttachments(pole, customers) {
   const list = Array.isArray(customers) ? customers : [];
   const byId = new Map();
   for (const c of list) {
-    if (!c || typeof c !== 'object' || c.id === undefined || c.id === null) continue;
-    const key = idKey(c.id);
-    if (!byId.has(key)) byId.set(key, c);
+    try {
+      if (!c || typeof c !== 'object' || c.id === undefined || c.id === null) continue;
+      const key = idKey(c.id);
+      if (!byId.has(key)) byId.set(key, c);
+    } catch { continue; }
   }
   const boxesById = new Map(buildSplitterBoxes(list).map((box) => [idKey(box.boxId), box]));
   const seenDropIds = new Set();
@@ -349,15 +369,20 @@ export function resolvePoleAttachments(pole, customers) {
     .map((id) => cleanIdText(typeof id === 'string' || typeof id === 'number' ? id : ''))
     .filter((id) => id && !isPlaceholder(id) && !seenDropIds.has(idKey(id)) && seenDropIds.add(idKey(id)));
   const drops = dropIds.map((customerId) => {
+    try {
     const customer = byId.get(idKey(customerId));
-    if (!customer || truthyFlag(customer.deleted)) return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' };
+    const goneStatus = customer && /^(deleted|voided|cancelled)[.!]*$/i.test(String(customer.status ?? '').trim());
+    if (!customer || truthyFlag(customer.deleted) || truthyFlag(customer.voided) || goneStatus) return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' };
+    const numText = cleanText(customer.customerNumber);
+    const archivedStatus = /^(archived)[.!]*$/i.test(String(customer.status ?? '').trim());
     return {
       customerId: String(customerId),
-      name: cleanText(customer.name),
-      customerNumber: customer.customerNumber ?? null,
-      status: truthyFlag(customer.archived) ? 'archived' : 'active',
+      name: isPlaceholder(cleanText(customer.name)) ? '' : cleanText(customer.name),
+      customerNumber: /^\d+$/.test(numText) ? Number(numText) : (customer.customerNumber ?? null),
+      status: truthyFlag(customer.archived) || archivedStatus ? 'archived' : 'active',
       poleText: normalizePoleFields(customer).poleNumber
     };
+    } catch { return { customerId: String(customerId), name: '', customerNumber: null, status: 'missing', poleText: '' }; }
   });
   const seenBoxIds = new Set();
   const boxIds = (Array.isArray(pole?.splitterBoxIds) ? pole.splitterBoxIds : [])
@@ -390,13 +415,13 @@ export function groupPoleCardsByZone(cards) {
   const groups = new Map();
   for (const card of Array.isArray(cards) ? cards : []) {
     if (!card || typeof card !== 'object') continue;
-    const zone = cleanText(card.zone);
+    const zone = isPlaceholder(cleanText(card.zone)) ? '' : cleanText(card.zone);
     const key = foldKey(zone);
     if (!groups.has(key)) groups.set(key, { zone, cards: [] });
     groups.get(key).cards.push(card);
   }
   return [...groups.values()]
-    .sort((a, b) => (a.zone === '' ? 1 : b.zone === '' ? -1 : a.zone.localeCompare(b.zone)));
+    .sort((a, b) => (a.zone === '' ? 1 : b.zone === '' ? -1 : compareNatural(a.zone, b.zone)));
 }
 
 /** Dashboard headline: poles registered, live drops + boxes attached. */

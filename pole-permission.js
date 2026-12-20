@@ -45,9 +45,12 @@ function foldDigits(value) {
     return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
   });
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 function text(value) {
   const raw = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return foldDigits(raw).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
+  return foldFullwidth(foldDigits(raw)).normalize('NFC').replace(/[\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
     .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(value) {
@@ -59,7 +62,11 @@ function idKey(value) {
 }
 function truthyFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(true|1|yes)$/i.test(value.trim()));
+    || (typeof value === 'string' && /^(true|1|yes|y|on|archived|deleted|voided|cancelled)[.!]*$/i.test(value.trim()));
+}
+function isGone(entry) {
+  return truthyFlag(entry.archived) || truthyFlag(entry.deleted) || truthyFlag(entry.voided)
+    || /^(archived|deleted|voided|cancelled)[.!]*$/i.test(String(entry.status ?? '').trim());
 }
 function cleanIdText(value) {
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
@@ -95,7 +102,7 @@ function isLeapYear(year) {
 
 export function validPolePermissionDate(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldFullwidth(foldDigits(value)).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -112,12 +119,12 @@ function cleanPermission(value) {
   const status = text(value).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
   if (PERMISSION_STATUSES.includes(status)) return status;
   const words = status.split(' ').filter(Boolean);
-  const negated = words.some((word, i) => (word === 'not' || word === 'no' || word === 'never')
-    && (words[i + 1] === 'granted' || words[i + 1] === 'approved'));
+  const negated = words.some((word, i) => ['not', 'no', 'never', 'isn', 'aren', 'wasn', 'weren'].includes(word)
+    && words.slice(i + 1, i + 3).some(next => ['granted', 'approved', 'pending', 'refused', 'denied', 'rejected', 'allowed'].includes(next)));
   if (negated) return 'not recorded';
-  if (words.includes('refused') || words.includes('denied')) return 'refused';
-  if (words.includes('pending')) return 'pending';
-  if (words.includes('granted') || words.includes('approved')) return 'granted';
+  if (words.includes('refused') || words.includes('denied') || words.includes('rejected')) return 'refused';
+  if (words.includes('pending') || words.includes('awaiting')) return 'pending';
+  if (words.includes('granted') || words.includes('approved') || words.includes('allowed') || words.includes('permitted')) return 'granted';
   return 'not recorded';
 }
 
@@ -126,7 +133,8 @@ function cleanUpdates(value, entryDate = '') {
   const out = [];
   const seen = new Set();
   for (const item of value) {
-    if (!item || typeof item !== 'object' || truthyFlag(item.deleted) || truthyFlag(item.archived)) continue;
+    try {
+    if (!item || typeof item !== 'object' || isGone(item)) continue;
     const date = canonDate(item.date);
     const permission = cleanPermission(item.permission);
     const note = isPlaceholder(text(item.note)) ? '' : text(item.note);
@@ -135,12 +143,14 @@ function cleanUpdates(value, entryDate = '') {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ date, permission, note });
+    } catch { continue; }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function normalizeEntry(entry) {
-  if (!entry || typeof entry !== 'object' || truthyFlag(entry.deleted) || truthyFlag(entry.archived)) return null;
+  try {
+  if (!entry || typeof entry !== 'object' || isGone(entry)) return null;
   const id = cleanIdText(entry.id);
   const pole = cleanIdText(entry.pole);
   const segment = text(entry.segment);
@@ -150,16 +160,22 @@ function normalizeEntry(entry) {
   const note = text(entry.note);
   if (!id || !pole || !segment || !owner || !date || !note) return null;
   if ([id, pole, segment, owner, note].some(isPlaceholder)) return null;
+  const updates = cleanUpdates(entry.updates, date);
+  const latest = updates[updates.length - 1];
+  const current = latest && latest.date >= date
+    ? { permission: latest.permission, date: latest.date, note: latest.note || note }
+    : { permission, date, note };
   return {
     id,
     pole,
     segment,
     owner,
-    permission,
-    date,
-    note,
-    updates: cleanUpdates(entry.updates, date),
+    permission: current.permission,
+    date: current.date,
+    note: current.note,
+    updates,
   };
+  } catch { return null; }
 }
 
 export function normalizePolePermissionList(list) {
@@ -171,7 +187,7 @@ export function normalizePolePermissionList(list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
     if (seenIds.has(idKey(clean.id))) continue;
-    const poleKey = idKey(clean.pole);
+    const poleKey = idKey(clean.pole).replace(/[^a-z0-9]/g, '');
     if (seenPoles.has(poleKey)) continue;
     seenIds.add(idKey(clean.id));
     seenPoles.add(poleKey);
@@ -189,7 +205,7 @@ export function recordPolePermission(list, entry) {
   const base = normalizePolePermissionList(list);
   if (base.some((item) => idKey(item.id) === idKey(clean.id))) return base;
   if (
-    base.some((item) => idKey(item.pole) === idKey(clean.pole))
+    base.some((item) => idKey(item.pole).replace(/[^a-z0-9]/g, '') === idKey(clean.pole).replace(/[^a-z0-9]/g, ''))
   ) {
     return base;
   }
@@ -230,7 +246,7 @@ export function updatePolePermission(list, id, update) {
           permission,
           date,
           note: note || item.note,
-          updates: cleanUpdates([...item.updates, { date, permission, note }], item.date),
+          updates: cleanUpdates([...item.updates, { date, permission, note }], ''),
         }
       : item,
   );

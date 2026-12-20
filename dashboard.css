@@ -4121,7 +4121,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 }
 /* Slot2 CSS 2026-12-20 (11): Share/Digest summary gets a chevron
    affordance that flips when open. */
-.home-share-menu-summary::after{content:'\25be';margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-slow) ease}
+.home-share-menu-summary::after{content:'\25be';margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-slow) ease;}
 .home-share-menu[open] .home-share-menu-summary::after{transform:rotate(180deg)}
 .home-share-menu-items {
   display: flex;
@@ -7596,8 +7596,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .late-fee-policy-grid input[type="number"], .late-fee-policy-grid input[type="text"] { font-size: var(--text-md); }
 /* Slot2 CSS 2026-12-20 (13): collapsed-section Loading spinner was
    an unstyled span; token-only row with a border ring. */
-.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted);overflow-wrap: anywhere}
-.perf-section-spinner::before{content:'';flex:none;width:var(--space-3-5);height:var(--space-3-5);border:var(--border-width-2) solid var(--line);border-top-color:var(--muted);border-radius:var(--radius-pill)}
-@media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin var(--motion-spin) linear infinite}}
+.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted);overflow-wrap: anywhere;}
+.perf-section-spinner::before{content:'';flex:none;width:var(--space-3-5);height:var(--space-3-5);border:var(--border-width-2) solid var(--line);border-top-color:var(--muted);border-radius:var(--radius-pill);}
+@media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin var(--motion-spin) linear infinite;}}
 @keyframes perf-section-spin{to{transform:rotate(360deg)}}
 }

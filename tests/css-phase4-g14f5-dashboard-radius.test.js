@@ -25,7 +25,7 @@ test('G14f5: radius census exact, token rides plus circles', () => {
   assert.deepEqual(census, {
     'var(--radius-xs)': 57,
     'var(--radius-sm)': 21,
-    'var(--radius-pill)': 15,
+    'var(--radius-pill)': 16, /* slot2-css-1926 spinner ring */
     'var(--radius-6)': 13,
     'var(--radius-lg)': 11,
     'var(--radius-4)': 9,

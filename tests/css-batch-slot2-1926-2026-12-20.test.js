@@ -43,13 +43,13 @@ test('10 bill reminder phone error uses danger token, no hard hex', () => {
   assert.ok(!reminder.includes('.bill-reminder-phone-error{color:#b91c1c'));
 });
 test('11 share/digest summary chevron flips when open', () => {
-  assert.ok(dash.includes(".home-share-menu-summary::after{content:'\\25be';margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-slow) ease}"));
+  assert.ok(dash.includes(".home-share-menu-summary::after{content:'\\25be';margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-slow) ease;}"));
   assert.ok(dash.includes('.home-share-menu[open] .home-share-menu-summary::after{transform:rotate(180deg)}'));
 });
 test('12 register uncounted badge contrast pair', () => {
   assert.match(styles, /\.register-variance-badge\.status-uncounted \{\s*background: var\(--surface-soft\);\s*color: var\(--muted\);/);
 });
 test('13 perf section spinner styled, motion-safe', () => {
-  assert.ok(dash.includes('.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted);overflow-wrap: anywhere}'));
-  assert.ok(dash.includes('@media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin var(--motion-spin) linear infinite}}'));
+  assert.ok(dash.includes('.perf-section-spinner{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-3);font-size:var(--text-sm);color:var(--muted);overflow-wrap: anywhere;}'));
+  assert.ok(dash.includes('@media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin var(--motion-spin) linear infinite;}}'));
 });

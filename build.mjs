@@ -220,7 +220,27 @@ export const LAZY_DIALOG_IDS = [
   'mobileMacroBendModal',
   'mobileAttenuatorModal',
   'mobileOrlModal',
-  'mobileCleaverModal'
+  'mobileCleaverModal',
+  // Load-15 report batch (2026-12-20): 15 report/field dialogs
+  // (140,232 B source) whose setups now wrap in
+  // createLazyModalController in app.js, so setup binds only after
+  // hydration. Core (quickCollect/addCustomer/search/profile),
+  // backup/import/merge/recovery dialogs stay in the shell.
+  'dailyClosingModal',
+  'topDefaultersModal',
+  'fieldRouteModal',
+  'spliceInspectionModal',
+  'equipmentRetrievalModal',
+  'momGrowthModal',
+  'opticalAcceptanceModal',
+  'pnlModal',
+  'installTrackerModal',
+  'emergencyRunbookDialog',
+  'packageRevenueModal',
+  'duesAgingModal',
+  'saadVisitsModal',
+  'staffPerformanceModal',
+  'roznamchaModal'
 ];
 export const LAZY_DIALOGS_FILE = 'views/dialogs.html';
 export const isLazyViewFile = (file) => file === LAZY_DIALOGS_FILE

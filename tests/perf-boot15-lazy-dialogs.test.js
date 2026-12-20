@@ -29,7 +29,7 @@ test('1-15: each boot-15 dialog marked, listed, wrapped, inner controls in fragm
   const index = await read('index.html');
   const app = await read('app.js');
   const { html: shell, fragment } = extractLazyDialogs(index);
-  assert.equal(LAZY_DIALOG_IDS.length, 107);
+  assert.equal(LAZY_DIALOG_IDS.length, 122, '107 boot-15 era + 15 load-15 report dialogs');
   for (const [id, name] of BOOT15) {
     assert.ok(LAZY_DIALOG_IDS.includes(id), `${id} listed`);
     assert.ok(new RegExp(`<dialog[^>]*id="${id}"[^>]*data-lazy-dialog`).test(index), `${id} marked`);
@@ -74,7 +74,7 @@ test('17: trigger replay map covers boot-15 shell triggers, no-op once ready', a
   const app = await read('app.js');
   const index = await read('index.html');
   assert.ok(app.includes('lazyTriggerReplayControllers'), 'replay map present');
-  assert.ok(app.includes('controller.isInitialized) return'), 'no double-open once ready');
+  assert.ok(app.includes('controller.isInitialized && !dialogId) return'), 'no double-open once ready (boot-15 triggers keep the fast path)');
   assert.ok(app.includes('lazyTriggerReplaying'), 'replay loop guard');
   for (const btn of ['mobileMoreOtdrTraceBtn', 'mobileMoreGpsBreadcrumbsBtn', 'mobileMoreOpmTesterBtn',
     'mobileMoreVflTracerBtn', 'mobileMoreFusionSpliceBtn', 'mobileMoreWifiSurveyBtn',

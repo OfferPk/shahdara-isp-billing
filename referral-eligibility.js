@@ -46,18 +46,25 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PLACEHOLDERS = new Set(['not set', 'todo', 'tbd', 'n/a', 'na', 'unknown',
+  'none', 'null', 'undefined', 'placeholder', '-', '--']);
 function text(value) {
   if (typeof value !== 'string') return '';
   // Strip bidi overrides/zero-width marks and control characters so a
-  // stored name cannot visually forge another name on screen or CSV.
+  // stored name cannot visually forge another name on screen or CSV;
+  // collapse runs of whitespace so 'Cust   A' is the same referrer.
   return value.normalize('NFC')
-    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
-    .trim();
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase()) || /^[-._]+$/.test(value);
 }
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
 }
@@ -83,21 +90,23 @@ export function foldEligible(value) {
   if (value === true || value === 1) return true;
   if (value === false || value === 0) return false;
   const folded = foldDigits(text(value)).toLowerCase()
-    .replace(/[\s_-]+/g, ' ').replace(/[.\u2713\u2714]+$/g, '').trim();
+    .replace(/[\s_-]+/g, ' ').replace(/[.\u06d4!\u2713\u2714]+$/g, '').trim();
   if (['yes', 'y', 'eligible', 'true', '1', 'haan', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(folded)) return true;
-  if (['no', 'n', 'not eligible', 'ineligible', 'false', '0', 'nahi', 'nahin', '\u0646\u06c1\u06cc\u06ba'].includes(folded)) return false;
+  if (['no', 'n', 'not eligible', 'ineligible', 'in eligible', 'false', '0', 'nahi', 'nahin', '\u0646\u06c1\u06cc\u06ba'].includes(folded)) return false;
   return null;
 }
 
 export function normalizeReferralEligibility(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const referrer = text(raw.referrer);
-  const referralId = text(raw.referralId);
-  const rule = text(raw.rule);
-  const eligible = foldEligible(raw.eligible);
-  const dateChecked = foldDigits(text(raw.dateChecked));
+  let id; let referrer; let referralId; let rule; let eligible; let dateChecked; let note;
+  try {
+    id = text(raw.id); referrer = text(raw.referrer);
+    referralId = text(raw.referralId); rule = text(raw.rule);
+    eligible = foldEligible(raw.eligible);
+    dateChecked = foldDigits(text(raw.dateChecked)); note = text(raw.note);
+  } catch { return null; }
   if (!id || !referrer || !referralId || !rule || eligible === null) return null;
+  if ([id, referrer, referralId, rule].some(isPlaceholder)) return null;
   if (!validReferralEligibilityDate(dateChecked)) return null;
   return {
     id,
@@ -106,7 +115,7 @@ export function normalizeReferralEligibility(raw) {
     rule,
     eligible,
     dateChecked,
-    note: text(raw.note),
+    note: isPlaceholder(note) ? '' : note,
   };
 }
 
@@ -143,7 +152,10 @@ export function recordReferralEligibility(list, raw) {
   const entry = normalizeReferralEligibility(raw);
   if (!entry) return clean;
   if (clean.some((item) => item.id === entry.id)) return clean;
-  const previous = clean.filter((item) => item.referralId === entry.referralId);
+  // 'ref-101' is the same referral as 'REF-101': the re-check date
+  // rule must not be dodged by re-spelling the id's case.
+  const previous = clean.filter(
+    (item) => item.referralId.toLowerCase() === entry.referralId.toLowerCase());
   if (previous.length) {
     const latest = previous.map((item) => item.dateChecked).sort().at(-1);
     if (entry.dateChecked <= latest) return clean;
@@ -177,7 +189,8 @@ export function referralEligibilityForReferrer(list, referrer) {
 export function latestReferralEligibility(list, referralId) {
   const wanted = text(referralId);
   if (!wanted) return null;
-  const rows = referralEligibilitySorted(list).filter((entry) => entry.referralId === wanted);
+  const rows = referralEligibilitySorted(list).filter(
+    (entry) => entry.referralId.toLowerCase() === wanted.toLowerCase());
   return rows.length ? rows.at(-1) : null;
 }
 
@@ -233,8 +246,9 @@ export function referralEligibilityAllHtml(list) {
 }
 
 function csvCell(value) {
-  let textValue = String(value);
-  // Spreadsheet formula guard: a leading =/+/-/@ must stay text.
+  let textValue = text(String(value));
+  // Spreadsheet formula guard: a leading =/+/-/@ must stay text,
+  // even behind zero-width marks that text() has now stripped.
   if (/^[=+\-@\t\r]/.test(textValue.trimStart())) textValue = `'${textValue}`;
   return `"${textValue.replace(/"/g, '""')}"`;
 }

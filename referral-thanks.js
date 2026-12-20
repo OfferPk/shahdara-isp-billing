@@ -59,10 +59,25 @@ function isLeapYear(year) {
 }
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
+}
+const PLACEHOLDERS = new Set(['not set', 'todo', 'tbd', 'n/a', 'na', 'unknown',
+  'none', 'null', 'undefined', 'placeholder', '-', '--']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase()) || /^[-._]+$/.test(value);
+}
+// First alias that actually carries text wins: a junk '' in the
+// primary field must not hide a valid value in the legacy alias.
+function pickText(...values) {
+  for (const value of values) {
+    const cleaned = cleanText(value);
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
 }
 
 function isStrictDate(value) {
@@ -83,7 +98,7 @@ function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFC')
     .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
     .trim();
 }
 
@@ -92,15 +107,16 @@ function cleanKey(value) {
 }
 
 function normalizeLanguage(value) {
-  const key = cleanKey(value).replace(/[\s_]+/g, '-');
-  return ['urdu', 'ur', 'urdu-script', 'nastaliq', '\u0627\u0631\u062f\u0648'].includes(key)
+  const key = cleanKey(value).replace(/[\s_]+/g, '-').replace(/[()]/g, '');
+  return ['urdu', 'ur', 'ur-pk', 'urdu-script', 'urdu-nastaliq', 'nastaliq', '\u0627\u0631\u062f\u0648'].includes(key)
     ? 'urdu' : 'roman';
 }
 
 function foldSent(value) {
   if (value === true || value === 1) return true;
-  const key = cleanKey(value);
-  return key === 'true' || key === 'yes' || key === 'sent' || key === '1';
+  const key = cleanKey(value).replace(/[\s_-]+/g, ' ');
+  return ['true', 'yes', 'sent', '1', 'done', 'bhej diya', 'bheja',
+    '\u06c1\u0627\u06ba', '\u0628\u06be\u06cc\u062c \u062f\u06cc\u0627'].includes(key);
 }
 
 function sameRecord(a, b) {
@@ -115,20 +131,25 @@ function sameRecord(a, b) {
 
 export function normalizeReferralThanks(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
-  const id = cleanText(draft.id);
-  const referrerId = cleanText(draft.referrerId ?? draft.referrer);
-  const newCustomerId = cleanText(draft.newCustomerId ?? draft.newCustomer);
-  const message = cleanText(draft.message ?? draft.thankYou);
+  let id; let referrerId; let newCustomerId; let message;
+  let language; let sent; let rawSentDate;
+  try {
+    id = pickText(draft.id);
+    referrerId = pickText(draft.referrerId, draft.referrer);
+    newCustomerId = pickText(draft.newCustomerId, draft.newCustomer);
+    message = pickText(draft.message, draft.thankYou);
+    language = normalizeLanguage(draft.language);
+    sent = foldSent(draft.sent);
+    rawSentDate = draft.sentDate;
+  } catch { return null; }
   if (!id || !referrerId || !newCustomerId) return null;
   if (cleanKey(referrerId) === cleanKey(newCustomerId)) return null;
   if (!message) return null;
-  const language = normalizeLanguage(draft.language);
-  const sent = foldSent(draft.sent);
   let sentDate = '';
-  if (draft.sentDate !== undefined && draft.sentDate !== null && draft.sentDate !== '') {
-    if (!isStrictDate(draft.sentDate)) return null;
+  if (rawSentDate !== undefined && rawSentDate !== null && rawSentDate !== '') {
+    if (!isStrictDate(rawSentDate)) return null;
     // An unsent draft carries no sent date; the pair stays consistent.
-    sentDate = sent ? foldDigits(cleanText(draft.sentDate)) : '';
+    sentDate = sent ? foldDigits(cleanText(rawSentDate)) : '';
   }
   return { id, referrerId, newCustomerId, message, language, sent, sentDate };
 }
@@ -171,17 +192,21 @@ export function hasStoredReferralLink(links, referrerId, newCustomerId) {
   if (referrer === referred) return false;
   return links.some((link) => {
     if (!link || typeof link !== 'object' || Array.isArray(link)) return false;
-    // A cancelled/archived referral link earns no thank-you draft.
-    const status = cleanKey(link.status);
-    if (['cancelled', 'canceled', 'archived', 'voided', 'inactive', 'rejected', 'deleted'].includes(status)) return false;
-    if (link.archived === true || link.cancelled === true || link.canceled === true) return false;
-    const linkReferrer = cleanKey(
-      link.referrerCustomerId ?? link.referrerId ?? link.referredByCustomerId,
-    );
-    const linkReferred = cleanKey(
-      link.referredCustomerId ?? link.referredId ?? link.customerId,
-    );
-    return linkReferrer === referrer && linkReferred === referred;
+    try {
+      // A cancelled/archived/deleted referral link earns no draft,
+      // however the dead flag is spelled ('yes'/'true'/1 included).
+      const status = cleanKey(link.status);
+      if (['cancelled', 'canceled', 'archived', 'void', 'voided', 'inactive', 'rejected', 'deleted'].includes(status)) return false;
+      const deadFlag = (v) => v === true || v === 1
+        || ['true', 'yes', '1'].includes(cleanKey(v));
+      if (deadFlag(link.archived) || deadFlag(link.cancelled)
+        || deadFlag(link.canceled) || deadFlag(link.deleted)) return false;
+      const linkReferrer = cleanKey(pickText(
+        link.referrerCustomerId, link.referrerId, link.referredByCustomerId));
+      const linkReferred = cleanKey(pickText(
+        link.referredCustomerId, link.referredId, link.customerId));
+      return linkReferrer === referrer && linkReferred === referred;
+    } catch { return false; }
   });
 }
 
@@ -199,10 +224,19 @@ export function upsertReferralThanks(list, draft, referralLinks) {
   return [...clean, record];
 }
 
+// When nothing changes and the caller's list was already clean,
+// hand the same array back: identity is the not-found signal.
+function unchanged(list, normalized) {
+  return Array.isArray(list)
+    && JSON.stringify(list) === JSON.stringify(normalized) ? list : normalized;
+}
+
 export function removeReferralThanks(list, id) {
   const clean = cleanText(id);
-  if (!clean) return normalizeReferralThanksList(list);
-  return normalizeReferralThanksList(list).filter((item) => item.id !== clean);
+  const normalized = normalizeReferralThanksList(list);
+  if (!clean) return unchanged(list, normalized);
+  if (!normalized.some((item) => item.id === clean)) return unchanged(list, normalized);
+  return normalized.filter((item) => item.id !== clean);
 }
 
 export function markReferralThanksSent(list, id, sentDate) {
@@ -214,6 +248,7 @@ export function markReferralThanksSent(list, id, sentDate) {
     if (!isStrictDate(sentDate)) return clean;
     date = foldDigits(cleanText(sentDate));
   }
+  if (!clean.some((item) => item.id === target)) return unchanged(list, clean);
   return clean.map((item) => {
     if (item.id !== target) return item;
     // Re-marking sent without a date keeps the recorded date, and a
@@ -226,7 +261,7 @@ export function markReferralThanksSent(list, id, sentDate) {
 export function markReferralThanksUnsent(list, id) {
   const clean = normalizeReferralThanksList(list);
   const target = cleanText(id);
-  if (!target) return clean;
+  if (!target || !clean.some((item) => item.id === target)) return unchanged(list, clean);
   return clean.map((item) => (item.id === target
     ? { ...item, sent: false, sentDate: '' }
     : item));
@@ -314,9 +349,10 @@ export function referralThanksAllHtml(list) {
 }
 
 function csvCell(value) {
-  let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  let text = cleanText(String(value));
+  const guarded = /^[=+\-@\t\r]/.test(text.trimStart());
+  if (guarded) text = `'${text}`;
+  return guarded || /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function referralThanksCsv(list) {

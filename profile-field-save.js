@@ -100,7 +100,19 @@ export const PROFILE_FIELD_SAVE_MAP = Object.freeze({
 // forged id ('__proto__', 'constructor', an array that stringifies to
 // a real id) never maps: only an own map key, reached after stripping
 // bidi/invisible forge characters and trimming, or its case variant.
-const PROFILE_FORGE_RE = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+const PROFILE_FORGE_RE = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u00ad\u061c]/g;
+export function foldProfileFullwidth(text) {
+  return typeof text === 'string'
+    ? text.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    : text;
+}
+export function safeProfileGet(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
+const PROFILE_PLACEHOLDER_KEYS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'nil', 'notset', 'notrecorded', 'نامعلوم']);
+function profilePlaceholderKey(text) {
+  return foldProfileFullwidth(String(text ?? '')).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+}
 export function stripProfileForge(text) {
   return typeof text === 'string' ? text.replace(PROFILE_FORGE_RE, '') : text;
 }
@@ -115,12 +127,13 @@ export function foldProfileDigits(text) {
 }
 export function canonicalProfileFieldId(inputId) {
   if (typeof inputId !== 'string') return null;
-  const cleaned = stripProfileForge(inputId).trim();
+  const cleaned = foldProfileFullwidth(stripProfileForge(inputId)).trim();
   if (Object.prototype.hasOwnProperty.call(PROFILE_FIELD_SAVE_MAP, cleaned)) return cleaned;
-  // Case and separator variants (phone_input / phone-input) of a real
-  // control id still resolve to that exact control; a forged
-  // prototype key never does (own map keys only, compared folded).
-  const fold = (text) => text.toLowerCase().replace(/[-_\s]+/g, '');
+  // Case, separator and fullwidth variants (phone_input / phone.input /
+  // fullwidth phoneInput) of a real control id still resolve to that
+  // exact control; a forged prototype key never does (own map keys
+  // only, compared folded). The stored customer id never changes.
+  const fold = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
   const wanted = fold(cleaned);
   if (!wanted) return null;
   for (const id of Object.keys(PROFILE_FIELD_SAVE_MAP)) {
@@ -137,14 +150,16 @@ export function canonicalProfileFieldId(inputId) {
 export function profileCheckboxChecked(raw) {
   if (raw === true || raw === 1) return true;
   return typeof raw === 'string'
-    && ['true', '1', 'yes', 'on'].includes(stripProfileForge(raw).trim().toLowerCase());
+    && ['true', '1', 'yes', 'on', 'ہاں'].includes(
+      foldProfileFullwidth(stripProfileForge(raw)).trim().toLowerCase());
 }
 export function isPlainProfileControl(control) {
   return !!control && typeof control === 'object' && !Array.isArray(control);
 }
 export function profileControlType(control) {
-  return typeof control?.type === 'string'
-    ? stripProfileForge(control.type).trim().toLowerCase() : '';
+  const type = safeProfileGet(control, 'type');
+  return typeof type === 'string'
+    ? foldProfileFullwidth(stripProfileForge(type)).trim().toLowerCase() : '';
 }
 export function isProfileCheckbox(control) {
   return profileControlType(control) === 'checkbox';
@@ -160,16 +175,17 @@ export function profileFieldSaveEntry(inputId, control) {
   const id = canonicalProfileFieldId(inputId);
   if (!id || !isPlainProfileControl(control)) return null;
   const key = PROFILE_FIELD_SAVE_MAP[id];
-  if (isProfileCheckbox(control)) return { key, value: control.checked === true };
-  if (typeof control.value === 'number' && Number.isFinite(control.value)) {
-    return { key, value: String(control.value) };
+  if (isProfileCheckbox(control)) return { key, value: safeProfileGet(control, 'checked') === true };
+  const rawValue = safeProfileGet(control, 'value');
+  if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
+    return { key, value: String(rawValue) };
   }
-  if (typeof control.value !== 'string') return { key, value: '' };
+  if (typeof rawValue !== 'string') return { key, value: '' };
   // Bidi/invisible forge characters never belong in a saved field —
   // except a password, which is saved byte for byte as typed.
   const value = profileControlType(control) === 'password'
-    ? control.value
-    : stripProfileForge(control.value);
+    ? rawValue
+    : stripProfileForge(rawValue);
   return { key, value };
 }
 
@@ -200,9 +216,10 @@ export function profileFieldSaveEntry(inputId, control) {
 // Current value of one control, in the same shape as its stored
 // baseline: booleans for checkboxes, trimmed strings otherwise.
 function profileFieldCurrentValue(control) {
-  if (isProfileCheckbox(control)) return control.checked === true;
-  if (typeof control.value === 'number' && Number.isFinite(control.value)) return String(control.value);
-  return typeof control.value === 'string' ? control.value.trim() : '';
+  if (isProfileCheckbox(control)) return safeProfileGet(control, 'checked') === true;
+  const rawValue = safeProfileGet(control, 'value');
+  if (typeof rawValue === 'number' && Number.isFinite(rawValue)) return String(rawValue);
+  return typeof rawValue === 'string' ? rawValue.trim() : '';
 }
 
 // Stored value of one field, in the same shape: booleans stay
@@ -213,7 +230,9 @@ function profileFieldStoredValue(raw, isCheckbox) {
   if (isCheckbox) return profileCheckboxChecked(raw);
   if (raw === null || raw === undefined) return '';
   if (Array.isArray(raw)) {
-    return raw
+    let entries = [];
+    try { entries = [...raw]; } catch { return ''; }
+    return entries
       .filter((entry) => typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry)))
       .map((entry) => String(entry).trim())
       .filter((entry) => entry !== '')
@@ -232,19 +251,28 @@ function profileFieldStoredValue(raw, isCheckbox) {
 function profileFieldCompareText(text, isPassword) {
   const trimmed = String(text ?? '').trim();
   if (isPassword) return trimmed;
-  return foldProfileDigits(stripProfileForge(trimmed)).replace(/\s+/g, ' ');
+  return foldProfileDigits(foldProfileFullwidth(stripProfileForge(trimmed)))
+    .replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\s+/g, ' ');
 }
 
 function profileFieldNumericValue(text) {
-  // Plain or grouped decimal only, and never a leading-zero string
-  // (a phone number is not a figure: 0300… must not equal 300…).
-  if (!/^-?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d*)(\.\d+)?$/.test(text)) return null;
+  // Plain, western-grouped or lakh-grouped decimal only, and never a
+  // leading-zero string (a phone number is not a figure: 0300… must
+  // not equal 300…).
+  if (!/^[+-]?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d?(,\d{2})*,\d{3}|[1-9]\d*)(\.\d+)?$/.test(text)) return null;
   const value = Number(text.replace(/,/g, ''));
   return Number.isFinite(value) ? value : null;
 }
 
 function profileFieldValuesEqual(a, b, isPassword = false) {
   if (typeof a === 'boolean' || typeof b === 'boolean') return a === b;
+  // A placeholder baseline ('unknown', fullwidth n/a, Urdu unknown)
+  // is a missing value, not an unsaved edit against empty — but a
+  // placeholder current value against an empty baseline stays dirty
+  // (the derived 'not-set' pre-fill contract, Plan 499).
+  if (!isPassword && String(b ?? '').trim() !== ''
+    && PROFILE_PLACEHOLDER_KEYS.has(profilePlaceholderKey(b))
+    && PROFILE_PLACEHOLDER_KEYS.has(profilePlaceholderKey(a))) return true;
   const left = profileFieldCompareText(a, isPassword);
   const right = profileFieldCompareText(b, isPassword);
   if (left === right) return true;
@@ -253,10 +281,10 @@ function profileFieldValuesEqual(a, b, isPassword = false) {
   // only when that date is a real calendar date (2026-02-30 never
   // equals its own datetime; the edit stays dirty, never hidden).
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
-  const isoDate = /^(\d{4}-\d{2}-\d{2})[T ]\d{2}:\d{2}/;
+  const isoDate = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):[0-5]\d/;
   const realDay = (text) => {
     const [y, m, d] = text.split('-').map(Number);
-    if (y < 1 || m < 1 || m > 12 || d < 1) return false;
+    if (y < 1900 || y > 2199 || m < 1 || m > 12 || d < 1) return false;
     const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
     return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
   };
@@ -272,25 +300,35 @@ function profileFieldValuesEqual(a, b, isPassword = false) {
 export function dirtyProfileFieldKeys(customer, controls, openValues) {
   const dirty = [];
   const seen = new Set();
-  const list = controls && typeof controls !== 'string'
-    && typeof controls[Symbol.iterator] === 'function' ? controls : [];
+  let list = [];
+  try {
+    list = controls && typeof controls !== 'string'
+      && typeof controls[Symbol.iterator] === 'function' ? [...controls] : [];
+  } catch { list = []; }
   for (const control of list) {
     if (!isPlainProfileControl(control)) continue;
-    const id = canonicalProfileFieldId(control.id);
+    const controlId = safeProfileGet(control, 'id');
+    const id = canonicalProfileFieldId(controlId);
     if (!id) continue;
     const key = PROFILE_FIELD_SAVE_MAP[id];
     if (seen.has(key)) continue;
     const isCheckbox = isProfileCheckbox(control);
     const isPassword = profileControlType(control) === 'password';
     const current = profileFieldCurrentValue(control);
-    if (profileFieldValuesEqual(current, profileFieldStoredValue(customer?.[key], isCheckbox), isPassword)) continue;
-    let open = openValues instanceof Map
-      ? (openValues.get(control.id) ?? openValues.get(id))
-      : (openValues?.[control.id] ?? openValues?.[id]);
+    if (profileFieldValuesEqual(current, profileFieldStoredValue(safeProfileGet(customer, key), isCheckbox), isPassword)) continue;
+    let open;
+    try {
+      open = openValues instanceof Map
+        ? (openValues.get(controlId) ?? openValues.get(id))
+        : (safeProfileGet(openValues, controlId) ?? safeProfileGet(openValues, id));
+    } catch { open = undefined; }
     if (open === undefined && openValues && typeof openValues === 'object') {
       // A snapshot keyed by a separator variant (profile_name_input)
       // is the same control's snapshot, exactly as the id itself folds.
-      const entries = openValues instanceof Map ? openValues.entries() : Object.entries(openValues);
+      let entries = [];
+      try {
+        entries = openValues instanceof Map ? [...openValues.entries()] : Object.entries(openValues);
+      } catch { entries = []; }
       for (const [snapId, snap] of entries) {
         if (canonicalProfileFieldId(snapId) === id) { open = snap; break; }
       }

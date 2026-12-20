@@ -30,14 +30,17 @@ export const CUSTOMER_SEARCH_FIELDS = Object.freeze([
 ]);
 
 /** Unknown or blank field ids fall back to the historical default: name. */
-const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u00ad\u061c]/g;
 const stripInvisible = (value) => String(value ?? '').replace(INVISIBLE_RE, '');
 // Placeholder text is not a real id / mohalla: a stored 'undefined'
 // or 'n/a' names nobody and no place.
-const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
+const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__', 'tbd', 'nil', 'notset', 'not set', 'notrecorded', 'not recorded', 'نامعلوم']);
 const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
   stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
-    .replace(/\s*\/\s*/g, '/'));
+    .replace(/\s*\/\s*/g, '/').replace(/[.!]+$/, ''));
+// A damaged record whose field getter throws must not crash the
+// whole search: that field reads as missing, the rest still match.
+const safeGet = (record, key) => { try { return record?.[key]; } catch { return undefined; } };
 // Only a stored string / finite number is a real field value: a
 // boolean or array ('true', ['0341...']) must never forge a match.
 const scalarText = (value) => (typeof value === 'string' ? value
@@ -118,17 +121,20 @@ export function customerMatchesSearchField(customer, field, query) {
       if (!digits) return false;
       // SISP-143: the landlord/guarantor phone matches here too, under
       // the same digit-normalized partial rule as the customer's own.
-      return [customer.phone, customer.customerPhone, customer.landlordPhone]
-        .some((value) => phoneDigitsMatch(value, digits));
+      return ['phone', 'customerPhone', 'landlordPhone']
+        .some((key) => phoneDigitsMatch(safeGet(customer, key), digits));
     }
     case 'userid': {
       // "#102", "102" and "102" all mean customer number 102 — an exact
       // numeric match, so #3 never drags in #13 or #30. Anything else is
       // matched against the record id (e.g. the full displayed id).
-      const noHash = asciiDigits(stripInvisible(rawQuery)).replace(/^#+\s*/, '').trim();
+      // '#102.' quoted off a receipt and a number stored as the
+      // float-string '102.0' are still customer number 102.
+      const numericText = (text) => text.replace(/^#+\s*/, '').trim()
+        .replace(/\.0+$/, '').replace(/\.$/, '');
+      const noHash = numericText(asciiDigits(stripInvisible(rawQuery)));
       if (/^\d+$/.test(noHash)) {
-        const stored = asciiDigits(stripInvisible(scalarText(customer.customerNumber)))
-          .replace(/^#+\s*/, '').trim();
+        const stored = numericText(asciiDigits(stripInvisible(scalarText(safeGet(customer, 'customerNumber')))));
         // Compare as digit strings (leading zeros aside), never as
         // Number: a long customer number past 2^53 must not match
         // its neighbour through float rounding.
@@ -137,17 +143,19 @@ export function customerMatchesSearchField(customer, field, query) {
       }
       const needle = normalizedText(rawQuery);
       if (isPlaceholderText(needle)) return false;
-      return (!!scalarText(customer.id) && !isPlaceholderText(customer.id)
-          && normalizedText(scalarText(customer.id)).includes(needle))
-        || (!!scalarText(customer.customerNumber)
-          && normalizedText(scalarText(customer.customerNumber)) === normalizedText(noHash));
+      const storedId = safeGet(customer, 'id');
+      const storedNumber = safeGet(customer, 'customerNumber');
+      return (!!scalarText(storedId) && !isPlaceholderText(storedId)
+          && normalizedText(scalarText(storedId)).includes(needle))
+        || (!!scalarText(storedNumber)
+          && normalizedText(scalarText(storedNumber)) === normalizedText(noHash));
     }
     case 'area': {
       // Plan T: the Area search rule now lives in area-operations.js,
       // shared with the Customers dropdown and Top Defaulters — the
       // semantics here are unchanged (canonical match, plus the partial
       // label/stored fallback for typed queries).
-      return customerMatchesAreaFilter(customer, rawQuery);
+      try { return customerMatchesAreaFilter(customer, rawQuery); } catch { return false; }
     }
     case 'identity': {
       // Plan L: the existing SISP-74 identity logic, reused verbatim —
@@ -157,7 +165,7 @@ export function customerMatchesSearchField(customer, field, query) {
       // here, and archived customers are not excluded by this helper:
       // callers filter archived/active exactly as they do for the
       // other fields.
-      return identitySearchMatches(customer, rawQuery);
+      try { return identitySearchMatches(customer, rawQuery); } catch { return false; }
     }
     case 'name':
     default: {
@@ -165,22 +173,22 @@ export function customerMatchesSearchField(customer, field, query) {
       if (isPlaceholderText(needle)) return false;
       // SISP-143: a Name search also matches the landlord/guarantor
       // name recorded on the tenant's record.
-      if ([customer.name, customer.nameUrdu, customer.landlordOrGuarantorName]
-        .some((value) => nameWordsMatch(value, needle))) return true;
+      if (['name', 'nameUrdu', 'landlordOrGuarantorName']
+        .some((key) => nameWordsMatch(safeGet(customer, key), needle))) return true;
       // SISP-165: the father's/reference name and the search aliases are
       // part of Name search, and Roman-Urdu spelling variants match
       // phonetically ("Fesal" finds "Faisal", "M. Aslam" finds
       // "Muhammad Aslam"). Urdu-script queries keep the plain contains
       // path inside the matcher. Mobile / User ID / Area are untouched.
-      return fuzzyCustomerNameMatches(customer, rawQuery);
+      try { return fuzzyCustomerNameMatches(customer, rawQuery); } catch { return false; }
     }
   }
 }
 
 /** Field-scoped filter over a customer list; blank query = list unchanged. */
 const canonicalCustomerId = (customer) => {
-  const raw = customer?.id;
-  if (raw === null || raw === undefined || typeof raw === 'boolean'
+  const raw = safeGet(customer, 'id');
+  if ((typeof raw !== 'string' && !(typeof raw === 'number' && Number.isFinite(raw)))
     || isPlaceholderText(raw)) return '';
   const text = stripInvisible(raw).normalize('NFKC').trim().toLocaleLowerCase()
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
@@ -228,20 +236,23 @@ const CANONICAL_ORDER = new Map(DEFAULT_MOHALLAS.map((name, index) => [canonical
  * @returns {Array<{key: string, label: string, stored: string, count: number, canonical: boolean}>}
  */
 const flagText = (value) => (typeof value === 'string'
-  ? stripInvisible(value).normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/, '') : '');
+  ? stripInvisible(value).normalize('NFKC').trim().toLowerCase()
+    .replace(/[\s_-]+/g, ' ').replace(/[.!]+$/, '') : '');
 const truthyFlag = (value) => value === true || value === 1
-  || ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(flagText(value));
-const isArchivedRecord = (customer) => truthyFlag(customer.archived)
-  || truthyFlag(customer.deleted) || truthyFlag(customer.isDeleted)
-  || truthyFlag(customer.optedOut) || truthyFlag(customer.optOut)
+  || ['true', '1', 'yes', 'archived', 'deleted', 'on', 'ہاں'].includes(flagText(value));
+const isArchivedRecord = (customer) => ['archived', 'deleted', 'isDeleted', 'optedOut', 'optOut']
+    .some((key) => truthyFlag(safeGet(customer, key)))
   || ['deleted', 'cancelled', 'canceled', 'archived']
-    .includes(stripInvisible(customer.status).trim().toLowerCase().replace(/[\s.]+$/, ''));
+    .includes(stripInvisible(safeGet(customer, 'status')).normalize('NFKC')
+      .trim().toLowerCase().replace(/[\s.!]+$/, ''));
 // The mohalla field first, legacy area as fallback — a whitespace-only
 // mohalla is blank, so the area still places the customer.
 const customerMohallaValue = (customer) => {
-  const mohalla = typeof customer.mohalla === 'string' ? customer.mohalla.trim() : '';
+  const rawMohalla = safeGet(customer, 'mohalla');
+  const mohalla = typeof rawMohalla === 'string' ? rawMohalla.trim() : '';
   if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
-  const area = typeof customer.area === 'string' ? customer.area.trim() : '';
+  const rawArea = safeGet(customer, 'area');
+  const area = typeof rawArea === 'string' ? rawArea.trim() : '';
   return isPlaceholderText(area) ? '' : area;
 };
 
@@ -308,7 +319,8 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
   const canonicalMonth = (value) => {
     const text = asciiDigits(stripInvisible(value)).trim();
     const match = /^(\d{4})[-/](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
-    if (!match || match[1] === '0000') return '';
+    const year = match ? Number(match[1]) : 0;
+    if (!match || year < 1900 || year > 2100) return '';
     const monthNumber = Number(match[2]);
     if (monthNumber < 1 || monthNumber > 12) return '';
     return `${match[1]}-${String(monthNumber).padStart(2, '0')}`;
@@ -321,28 +333,33 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
     if (!canon) continue;
     const bucket = buckets.get(canon.key);
     if (!bucket) continue;
-    if (truthyFlag(customer.isFreeConnection)
-      || ['free', 'free connection'].includes(flagText(customer.isFreeConnection))) {
+    const freeFlag = safeGet(customer, 'isFreeConnection');
+    if (truthyFlag(freeFlag) || ['free', 'free connection'].includes(flagText(freeFlag))) {
       bucket.freeCount += 1;
       continue;
     }
-    const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    const rawBills = safeGet(customer, 'bills');
+    const bills = Array.isArray(rawBills) ? rawBills : [];
     const seenMonths = new Set();
     for (const bill of bills) {
       if (!bill) continue;
       // The same month typed with Urdu digits or stray spaces is
       // one bill, never two.
-      const billMonth = canonicalMonth(bill.month);
+      const billMonth = canonicalMonth(safeGet(bill, 'month'));
       if (!billMonth || seenMonths.has(billMonth)) continue;
       seenMonths.add(billMonth);
       let summary = null;
-      try { summary = allocations?.forMonth?.(customer.id, billMonth); } catch { summary = null; }
-      const balance = summary?.balanceDueCents;
-      if (Number.isFinite(balance) && balance > 0) bucket.unpaidCents += balance;
-      if (month && billMonth === month && summary && Number.isFinite(summary.billAmountCents)) {
+      try { summary = allocations?.forMonth?.(safeGet(customer, 'id'), billMonth); } catch { summary = null; }
+      // Cents are whole and exact: a fractional or unsafe-integer
+      // figure is damaged data, never money on the card.
+      const saneCents = (value) => (Number.isSafeInteger(value) ? value : null);
+      const balance = saneCents(safeGet(summary, 'balanceDueCents'));
+      if (balance !== null && balance > 0) bucket.unpaidCents = Math.min(Number.MAX_SAFE_INTEGER, bucket.unpaidCents + balance);
+      if (month && billMonth === month && summary
+        && saneCents(safeGet(summary, 'billAmountCents')) !== null) {
         bucket.billedCount += 1;
         // A credit balance (negative) is settled, not unpaid.
-        if (Number.isFinite(balance) && balance <= 0) bucket.paidCount += 1;
+        if (balance !== null && balance <= 0) bucket.paidCount += 1;
       }
     }
   }

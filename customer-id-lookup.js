@@ -43,30 +43,35 @@ const asciiDigits = (value) => String(value ?? '')
 
 export function normalizeCustomerIdQuery(query) {
   return asciiDigits(String(query ?? '').normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ''))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u0640\u00ad\u061c]/g, ''))
     .replace(/[\u0000-\u001F\u007F]+/g, ' ')
     .trim().replace(/^#+\s*/, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
-const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
+const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__', 'tbd', 'nil', 'notset', 'not set', 'notrecorded', 'not recorded', 'نامعلوم']);
 const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
-  normalizeCustomerIdQuery(value).replace(/\s*\/\s*/g, '/'));
+  normalizeCustomerIdQuery(value).replace(/\s*\/\s*/g, '/').replace(/[.!]+$/, ''));
+const safeGet = (record, key) => { try { return record?.[key]; } catch { return undefined; } };
+// '#102.' quoted off a receipt and a number stored as the
+// float-string '102.0' are still customer number 102.
+const numericIdText = (text) => text.replace(/\.0+$/, '').replace(/\.$/, '');
 // Only a stored string / finite number is a real id or number.
 const scalarText = (value) => (typeof value === 'string' ? value
   : (typeof value === 'number' && Number.isFinite(value) ? String(value) : ''));
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const truthyFlag = (value) => value === true || value === 1
   || (typeof value === 'string'
-    && ['true', '1', 'yes', 'archived', 'deleted', 'on'].includes(value.trim().toLowerCase()));
-const isArchivedRecord = (customer) => truthyFlag(customer?.archived)
-  || truthyFlag(customer?.deleted) || truthyFlag(customer?.isDeleted)
+    && ['true', '1', 'yes', 'archived', 'deleted', 'on', 'ہاں']
+      .includes(normalizeCustomerIdQuery(value).replace(/[.!]+$/, '')));
+const isArchivedRecord = (customer) => ['archived', 'deleted', 'isDeleted']
+    .some((key) => truthyFlag(safeGet(customer, key)))
   || ['deleted', 'cancelled', 'canceled', 'archived']
-    .includes(String(customer?.status ?? '').trim().toLowerCase().replace(/[\s.]+$/, ''));
+    .includes(normalizeCustomerIdQuery(safeGet(customer, 'status')).replace(/[\s.!]+$/, ''));
 
 /** A query that is only digits, after the "#" is stripped, is a
  *  connection-ID query: the customer number it names. */
 export function customerIdLookupIsConnectionId(query) {
-  const needle = normalizeCustomerIdQuery(query);
+  const needle = numericIdText(normalizeCustomerIdQuery(query));
   return needle !== '' && /^\d+$/.test(needle);
 }
 
@@ -78,20 +83,21 @@ export function customerIdLookupIsConnectionId(query) {
  * number never matches.
  */
 export function customerIdLookupMatches(customer, query) {
-  const needle = normalizeCustomerIdQuery(query);
+  const needle = numericIdText(normalizeCustomerIdQuery(query));
   if (!needle || isPlaceholderText(needle) || !isRecord(customer)) return false;
   if (/^\d+$/.test(needle)) {
     const canon = (digits) => digits.replace(/^0+(?=\d)/, '');
-    // Stored as '#102' is the same connection ID as 102.
-    const stored = asciiDigits(scalarText(customer.customerNumber)).trim()
-      .replace(/^#+\s*/, '');
+    // Stored as '#102' is the same connection ID as 102. Matching
+    // folds a copy only — the stored id itself never changes.
+    const stored = numericIdText(asciiDigits(scalarText(safeGet(customer, 'customerNumber'))).trim()
+      .replace(/^#+\s*/, ''));
     if (/^\d+$/.test(stored) && canon(stored) === canon(needle)) return true;
     // A purely numeric record id is an ID too, even when the
     // customer number differs.
-    const storedId = normalizeCustomerIdQuery(scalarText(customer.id));
+    const storedId = numericIdText(normalizeCustomerIdQuery(scalarText(safeGet(customer, 'id'))));
     return /^\d+$/.test(storedId) && canon(storedId) === canon(needle);
   }
-  const storedId = normalizeCustomerIdQuery(scalarText(customer.id));
+  const storedId = normalizeCustomerIdQuery(scalarText(safeGet(customer, 'id')));
   return storedId !== '' && !isPlaceholderText(storedId) && storedId === needle;
 }
 
@@ -115,21 +121,21 @@ export function findCustomerById(customers, query) {
  * keep the sheet's generic empty text.
  */
 export function customerIdLookupIsIdQuery(query) {
-  const needle = normalizeCustomerIdQuery(query);
+  const needle = numericIdText(normalizeCustomerIdQuery(query));
   if (!needle) return false;
   if (/^\d+$/.test(needle)) return needle.length <= 6;
   // A full phone number is digits with separators only (ten or more
   // digits, no letters) — not an ID query. A UUID carries letters
   // too, so it is not caught by this guard.
-  const compact = needle.replace(/[\s()+-]/g, '');
+  const compact = needle.replace(/[\s()+.-]/g, '');
   if (/^\d+$/.test(compact) && compact.length >= 10) return false;
-  return needle.length >= 4 && /[-_]/.test(needle) && /\d/.test(needle) && /^[0-9a-z_-]+$/.test(needle);
+  return needle.length >= 4 && /[-_.]/.test(needle) && /\d/.test(needle) && /^[0-9a-z_.-]+$/.test(needle);
 }
 
 /** The plain message for an unknown ID: the ID as typed, with the
  *  "#" the app itself uses for a connection ID. */
 export function customerIdLookupUnknownText(query) {
-  const needle = normalizeCustomerIdQuery(query);
+  const needle = numericIdText(normalizeCustomerIdQuery(query));
   if (!needle || isPlaceholderText(needle)) return 'No customer with that ID found. Check the ID and try again.';
   const shown = needle.length > 40 ? `${needle.slice(0, 40)}…` : needle;
   const display = /^\d+$/.test(needle) ? `#${shown}` : shown;

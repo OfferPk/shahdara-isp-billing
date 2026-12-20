@@ -55,13 +55,51 @@ function collapse(value) {
   return text(value).replace(/\s+/g, ' ');
 }
 
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u2010-\u2015\u2212]/g, '-');
+}
+function isPlaceholder(value) {
+  const word = foldWide(value).toLowerCase().replace(/\s+/g, ' ').trim()
+    .replace(/^[\s.!?\u061F\u060C,;:_-]+|[\s.!?\u061F\u060C,;:_-]+$/g, '');
+  return word === '' || ['unknown', 'tbd', 'n/a', 'na', 'none', 'null', 'نامعلوم'].includes(word);
+}
+function goneFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const word = foldWide(value).toLowerCase().trim().replace(/^[.!?\s]+|[.!?\s]+$/g, '');
+  return ['true', 'y', 'yes', 'on', '1', 'deleted', 'archived', 'removed'].includes(word);
+}
+function isGone(raw) {
+  if (goneFlag(raw.deleted) || goneFlag(raw.archived)) return true;
+  if (typeof raw.status !== 'string') return false;
+  const word = foldWide(raw.status).toLowerCase().trim().replace(/^[.!?\s]+|[.!?\s]+$/g, '');
+  return ['deleted', 'archived', 'removed', 'gone'].includes(word);
+}
+
+function cleanDate(value) {
+  return urduDigits(foldWide(text(value)));
+}
+function idKey(value) {
+  return foldWide(text(value)).toLowerCase();
+}
+function cabinetKey(value) {
+  const parts = foldWide(collapse(value)).toLowerCase()
+    .replace(/[#_\-]+/g, ' ').split(' ').filter(Boolean)
+    .map((p) => (/^\d+$/.test(p) ? String(Number(p)) : p));
+  if (parts[0] === 'cabinet' && parts.length > 1) parts.shift();
+  return parts.join(' ');
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validCabinetAccessDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(urduDigits(value.trim()));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(urduDigits(foldWide(value.trim())));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -76,8 +114,10 @@ export function validCabinetAccessDate(value) {
 // as confirmed, so an opening that never says so stays flagged.
 function cleanLockedAgain(value) {
   if (value === true || value === 1) return true;
-  const word = collapse(value).toLowerCase();
+  const word = foldWide(collapse(value)).toLowerCase()
+    .replace(/^[.!?\s]+|[.!?\s]+$/g, '');
   return word === 'yes' || word === 'true' || word === 'y' || word === 'locked'
+    || word === 'on' || word === '1' || word === 'confirmed'
     || word === 'ہاں' || word === 'جی ہاں';
 }
 
@@ -86,26 +126,32 @@ function cleanAnnotations(value) {
   const out = [];
   const seen = new Set();
   for (const item of value) {
+    try {
     if (!item || typeof item !== 'object') continue;
-    const date = urduDigits(text(item.date));
+    const date = cleanDate(item.date);
     const note = text(item.note);
-    if (!validCabinetAccessDate(date) || !note) continue;
-    const key = `${date}\n${note}`;
+    if (!validCabinetAccessDate(date) || !note || isPlaceholder(note)) continue;
+    const key = `${date}\n${note.toLowerCase()}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ date, note });
+    } catch { continue; }
   }
   return out;
 }
 
 function normalizeEntry(entry) {
+  try {
   if (!entry || typeof entry !== 'object') return null;
+  if (isGone(entry)) return null;
   const id = text(entry.id);
   const cabinet = collapse(entry.cabinet);
-  const date = urduDigits(text(entry.date));
+  const date = cleanDate(entry.date);
   const openedBy = text(entry.openedBy);
   const reason = text(entry.reason);
   if (!id || !cabinet || !date || !openedBy || !reason) return null;
+  if (isPlaceholder(id) || isPlaceholder(cabinet)
+    || isPlaceholder(openedBy) || isPlaceholder(reason)) return null;
   if (!validCabinetAccessDate(date)) return null;
   return {
     id,
@@ -116,6 +162,7 @@ function normalizeEntry(entry) {
     lockedAgain: cleanLockedAgain(entry.lockedAgain),
     annotations: cleanAnnotations(entry.annotations).filter((a) => a.date >= date),
   };
+  } catch { return null; }
 }
 
 export function normalizeCabinetAccessList(list) {
@@ -125,8 +172,8 @@ export function normalizeCabinetAccessList(list) {
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
-    if (seenIds.has(clean.id)) continue;
-    seenIds.add(clean.id);
+    if (seenIds.has(idKey(clean.id))) continue;
+    seenIds.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -139,18 +186,18 @@ export function recordCabinetAccess(list, entry) {
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizeCabinetAccessList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => idKey(item.id) === idKey(clean.id))) return base;
   return [...base, clean];
 }
 
 export function removeCabinetAccess(list, id) {
   const base = normalizeCabinetAccessList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function findCabinetAccess(list, id) {
   const base = normalizeCabinetAccessList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => idKey(item.id) === idKey(id)) || null;
 }
 
 // An annotation is a dated note added after the opening, never a
@@ -158,19 +205,20 @@ export function findCabinetAccess(list, id) {
 // the locked-again confirmation all stay exactly as recorded.
 export function annotateCabinetAccess(list, id, annotation) {
   const base = normalizeCabinetAccessList(list);
-  const target = text(id);
+  const target = idKey(id);
   if (!annotation || typeof annotation !== 'object') return list;
-  const date = urduDigits(text(annotation.date));
-  const note = text(annotation.note);
-  if (!validCabinetAccessDate(date) || !note) return list;
-  const existing = base.find((item) => item.id === target);
+  let date; let note;
+  try { date = cleanDate(annotation.date); note = text(annotation.note); }
+  catch { return list; }
+  if (!validCabinetAccessDate(date) || !note || isPlaceholder(note)) return list;
+  const existing = base.find((item) => idKey(item.id) === target);
   if (!existing) return list;
   // An annotation predating the opening, or an exact repeat of one
   // already recorded, is refused — the note stays as recorded.
   if (date < existing.date) return list;
   if (existing.annotations.some((a) => a.date === date && a.note === note)) return list;
   return base.map((item) =>
-    item.id === target
+    idKey(item.id) === target
       ? { ...item, annotations: [...item.annotations, { date, note }] }
       : item,
   );
@@ -189,14 +237,15 @@ export function cabinetAccessSorted(list) {
 }
 
 export function cabinetAccessByCabinet(list, cabinet) {
-  const wanted = collapse(cabinet).toLowerCase();
+  const wanted = cabinetKey(cabinet);
+  if (!wanted || isPlaceholder(cabinet)) return [];
   return cabinetAccessSorted(list).filter(
-    (item) => item.cabinet.toLowerCase() === wanted,
+    (item) => cabinetKey(item.cabinet) === wanted,
   );
 }
 
 export function cabinetAccessByDate(list, date) {
-  const wanted = urduDigits(text(date));
+  const wanted = cleanDate(date);
   return cabinetAccessSorted(list).filter((item) => item.date === wanted);
 }
 
@@ -205,7 +254,7 @@ export function cabinetAccessCabinets(list) {
   const seen = new Set();
   const out = [];
   for (const item of base) {
-    const key = item.cabinet.toLowerCase();
+    const key = cabinetKey(item.cabinet);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.cabinet);
@@ -241,7 +290,7 @@ export function cabinetAccessText(entry) {
   const annotations =
     clean.annotations.length === 0
       ? 'No dated annotations yet.'
-      : `${clean.annotations.length} dated annotation${clean.annotations.length === 1 ? '' : 's'}, latest ${clean.annotations[clean.annotations.length - 1].date}.`;
+      : `${clean.annotations.length} dated annotation${clean.annotations.length === 1 ? '' : 's'}, latest ${[...clean.annotations].sort((a, b) => (a.date < b.date ? -1 : 1))[clean.annotations.length - 1].date}.`;
   const reasonText = clean.reason.endsWith('.')
     ? clean.reason
     : `${clean.reason}.`;

@@ -30,16 +30,23 @@ function foldKeypadDigits(text) {
 }
 function canonicalDigitKey(key) {
   if (typeof key !== 'string') return '';
-  const folded = foldKeypadDigits(key).trim();
+  // Invisible joiner/bidi marks ride along on a pasted digit and
+  // name nothing; compatibility spellings (superscript, fullwidth)
+  // fold to the plain digit before the check.
+  const folded = foldKeypadDigits(key.normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '')).trim();
   return /^[0-9]$/.test(folded) ? folded : '';
 }
 // Clear and backspace arrive under variant spellings from some
 // keyboards and wirings; they are the same two keys.
 function canonicalControlKey(key) {
   if (typeof key !== 'string') return '';
-  const cleaned = key.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  const cleaned = key.normalize('NFKC')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '').trim();
   if (cleaned === 'clear' || cleaned === 'C') return AMOUNT_KEYPAD_CLEAR_KEY;
-  if (cleaned === 'backspace' || cleaned === '\u232B') return AMOUNT_KEYPAD_BACKSPACE_KEY;
+  if (cleaned === 'backspace' || cleaned === '\u232B' || cleaned === '\u2326') {
+    return AMOUNT_KEYPAD_BACKSPACE_KEY;
+  }
   return '';
 }
 
@@ -68,10 +75,22 @@ export function amountKeypadDigitsOf(value) {
   // A hex/binary/octal spelling is not a rupee figure at all, and
   // the Arabic decimal separator drops its paisa tail exactly like
   // a dot, instead of gluing the paisa onto the rupees.
+  // A number so large it prints in exponent form names no figure
+  // the keypad can read; its first digit is not the amount.
+  if (typeof value === 'number' && /[eE]/.test(String(value))) return '';
   const ascii = foldKeypadDigits(String(value));
-  const trimmed = ascii.trim();
+  const trimmed = ascii.trim()
+    .replace(/^(?:pkr|rs\.?)\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|\/-)$/i, '');
   if (/^[-+]?0[xXbBoO]/.test(trimmed)) return '';
-  const whole = trimmed.split(/[.eE\u066B]/)[0];
+  // A typed exponent tail is dropped whole, never glued (pinned).
+  const noExponent = trimmed.replace(/([0-9])[eE][-+]?[0-9]+$/, '$1');
+  // Letters, an underscore code-literal grouping, or a second
+  // signed/slashed figure glued to the first name no single
+  // amount: their digits are never merged into one figure.
+  if (/[A-Za-z_]/.test(noExponent)) return '';
+  if (/[-+/]/.test(noExponent.slice(1))) return '';
+  const whole = noExponent.split(/[.eE\u066B]/)[0];
   return whole.replace(/\D/g, '').slice(0, AMOUNT_KEYPAD_MAX_DIGITS);
 }
 

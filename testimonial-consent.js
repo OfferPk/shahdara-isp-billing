@@ -30,19 +30,35 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const FORMS = ['name', 'mohalla', 'anonymous'];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Bidi overrides, zero-width marks and newlines pasted from a chat
+  // app must never forge a second line in the customer's words.
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u000c\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
+      .replace(/[^\S\r]+/g, ' ').trim()
+    : '';
+}
+const CONSENT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isConsentPlaceholder(value) {
+  return CONSENT_PLACEHOLDERS.has(text(value).toLowerCase().replace(/[\s./_-]+/g, ''));
 }
 
 // Ids only: zero-width marks must not forge a second customer/id.
 function cleanId(value) {
-  return text(value).replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+  // A numeric id is the same customer as its string form.
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
 function idKey(value) {
   return cleanId(value).toLowerCase();
 }
 function foldDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
-    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .replace(/[\uff10-\uff19]/g, ch => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function isLeapYear(year) {
@@ -61,7 +77,7 @@ function parseStrictDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year < 2000 || month < 1 || month > 12) return null;
   if (day < 1 || day > daysInMonth(year, month)) return null;
   return { year, month, day };
 }
@@ -71,7 +87,8 @@ export function isStrictDate(value) {
 }
 
 function normalizeForm(value) {
-  const form = text(value).toLowerCase();
+  const form = text(value).toLowerCase().replace(/[\s_]+/g, '-')
+    .replace(/^with-/, '').replace(/-only$/, '');
   return FORMS.includes(form) ? form : 'anonymous';
 }
 
@@ -102,6 +119,7 @@ export function normalizeTestimonialConsent(value) {
   const id = cleanId(value.id);
   const customerId = cleanId(value.customerId);
   if (!id || !customerId) return null;
+  if (isConsentPlaceholder(id) || isConsentPlaceholder(customerId)) return null;
   const agreed = value.agreed === true;
   const words = text(value.words);
   if (!agreed) {

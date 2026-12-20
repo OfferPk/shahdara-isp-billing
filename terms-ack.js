@@ -39,7 +39,8 @@ function isLeapYear(year) {
 
 function foldTermsDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
-    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+    String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .replace(/[\uff10-\uff19]/g, ch => String(ch.charCodeAt(0) - 0xff10));
 }
 
 export function validTermsAckDate(value) {
@@ -50,7 +51,7 @@ export function validTermsAckDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return null;
+  if (year < 2000 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? folded : null;
 }
@@ -94,9 +95,10 @@ function termsLabel(labels, key) {
   return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_TERMS_ACK_LABELS[key];
 }
 function termsFill(template, params) {
-  let out = String(template);
-  for (const [k, v] of Object.entries(params || {})) out = out.split(`{${k}}`).join(String(v));
-  return out;
+  // Single pass: a value containing '{method}' must not be refilled
+  // by a later parameter (template injection through a forged date).
+  return String(template).replace(/\{(\w+)\}/g, (m, k) =>
+    (params && Object.prototype.hasOwnProperty.call(params, k)) ? String(params[k]) : m);
 }
 
 export function termsAckMethodLabel(method, labels = DEFAULT_TERMS_ACK_LABELS) {
@@ -105,32 +107,56 @@ export function termsAckMethodLabel(method, labels = DEFAULT_TERMS_ACK_LABELS) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  // Bidi overrides, zero-width marks and newlines pasted from a chat
+  // app must never forge a second line or split a name.
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u000c\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
+      .replace(/[^\S\r]+/g, ' ').trim()
+    : '';
+}
+const TERMS_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isTermsPlaceholder(value) {
+  return TERMS_PLACEHOLDERS.has(cleanText(value).toLowerCase().replace(/[\s./_-]+/g, ''));
 }
 
 // Ids/versions only: zero-width marks must not forge a second
 // customer or terms version; case folds for matching, the first
 // spelling is kept for display.
 function cleanId(value) {
-  return cleanText(value).replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+  // A numeric id is the same customer/version as its string form.
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  if (typeof value !== 'string') return '';
+  // Invisible marks are removed, not spaced, so they cannot forge a
+  // second identity; visible spaces in an id are kept as before.
+  return value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
 function idKey(value) {
   return cleanId(value).toLowerCase();
 }
 function firstText(...values) {
-  for (const v of values) { const t = cleanText(v); if (t) return t; }
+  for (const v of values) { const t = cleanText(v); if (t && !isTermsPlaceholder(t)) return t; }
   return '';
 }
 function normalizeMethod(value) {
-  const m = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  const m = cleanId(value).replace(/\s+/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1-$2')
+    .toLowerCase().replace(/[\s_]+/g, '-');
   if (m === 'in-person' || m === 'person') return 'in-person';
   if (m === 'message' || m === 'by-message') return 'message';
-  if (m === 'paper' || m === 'on-paper') return 'paper';
+  if (m === 'paper' || m === 'on-paper' || m === 'on-paper-kept-at-the-shop') return 'paper';
   return '';
 }
 function isArchivedCustomer(item) {
-  const v = item && item.archived;
-  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
+  if (!item || typeof item !== 'object') return false;
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string'
+      && /^(?:true|yes|1|archived|deleted|removed)[.!]*$/i.test(cleanText(v)));
+  if (flag(item.archived) || flag(item.deleted)) return true;
+  const status = cleanText(item.status).toLowerCase().replace(/[.!]+$/, '');
+  return status === 'archived' || status === 'deleted' || status === 'removed';
 }
 
 // Only these keys ever survive normalisation. Anything else on the
@@ -146,6 +172,8 @@ export function normalizeTermsAck(record) {
   const date = validTermsAckDate(record.date);
   const method = normalizeMethod(record.method);
   if (!id || !customer || !termsVersion || !date) return null;
+  if (isTermsPlaceholder(id) || isTermsPlaceholder(customer)
+    || isTermsPlaceholder(termsVersion)) return null;
   if (!Object.values(TERMS_ACK_METHODS).includes(method)) return null;
   const out = {
     id,

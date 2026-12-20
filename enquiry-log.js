@@ -121,10 +121,46 @@ function firstText(...values) {
 // Urdu/Arabic-Indic digits typed on an Urdu keyboard fold to ASCII
 // so a date or amount is read as typed, never dropped as junk.
 function foldDigits(value) {
-  return String(value).replace(/[٠-٩۰-۹]/g, (ch) => {
+  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
     const code = ch.codePointAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  }).replace(/，/g, ',').replace(/．/g, '.');
+}
+
+// Bidi/control marks and fullwidth spellings in a stored id are
+// the same identity typed another way, never a second record:
+// they fold to the plain id so find/dedupe match the clean row.
+function cleanEnquiryId(value) {
+  return text(value)
+    .replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .trim();
+}
+
+function cleanEnquiryText(value) {
+  return text(value)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .trim();
+}
+
+// A placeholder spelling is not an id, a customer, a link, a
+// name or a mohalla; it reads as not recorded, and a real
+// fallback field behind it still wins.
+const ENQUIRY_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
+  'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isEnquiryPlaceholder(value) {
+  return ENQUIRY_PLACEHOLDERS.has(
+    cleanEnquiryText(value).toLowerCase().replace(/[\s./_-]+/g, ''));
+}
+
+function firstRealEnquiryText(...values) {
+  for (const value of values) {
+    const found = cleanEnquiryText(value);
+    if (found && !isEnquiryPlaceholder(found)) return found;
+  }
+  return '';
 }
 
 
@@ -158,6 +194,9 @@ export function validEnquiryDate(value) {
   const datePart = match[1];
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
+  // An enquiry date outside 2000-2099 is a mistyped year, not a
+  // real queue date; it reads as no date, never sorts first.
+  if (year < 2000 || year > 2099) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -168,8 +207,8 @@ export function validEnquiryDate(value) {
 // case and whitespace are folded, and the known aliases apply.
 // Anything else keeps its own folded label, never rewritten.
 export function enquiryMohallaKey(value) {
-  const raw = text(value);
-  if (!raw) return null;
+  const raw = cleanEnquiryText(value);
+  if (!raw || isEnquiryPlaceholder(raw)) return null;
   const stripped = raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
@@ -179,8 +218,8 @@ export function enquiryMohallaKey(value) {
 }
 
 function enquiryMohallaLabel(value) {
-  const raw = text(value);
-  if (!raw) return '';
+  const raw = cleanEnquiryText(value);
+  if (!raw || isEnquiryPlaceholder(raw)) return '';
   const stripped = raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
   return stripped;
 }
@@ -206,7 +245,11 @@ function displayMohalla(value) {
 }
 
 function normalizeKey(value) {
-  return text(value).toLowerCase().replace(/[\s-]+/g, '_');
+  // Camel, zero-width and fullwidth spellings of a type, status,
+  // draft or channel are the same word typed another way.
+  return cleanEnquiryId(value)
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_');
 }
 
 // A half-formed enquiry is refused outright, never stored
@@ -215,24 +258,26 @@ function normalizeKey(value) {
 // a linked id is refused the same way.
 export function normalizeEnquiry(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customerId = text(raw.customerId);
-  if (!id || !customerId) return null;
+  try {
+  const id = cleanEnquiryId(raw.id);
+  const customerId = cleanEnquiryId(raw.customerId);
+  if (!id || !customerId || isEnquiryPlaceholder(id) || isEnquiryPlaceholder(customerId)) return null;
   const type = normalizeKey(raw.type);
   if (!ENQUIRY_TYPES.includes(type)) return null;
   const status = normalizeKey(raw.status);
   if (!ENQUIRY_STATUSES.includes(status)) return null;
-  const linkedId = firstText(raw.linkedId, raw.linkId, raw.ticketId, raw.caseId, raw.requestId);
+  const linkedId = cleanEnquiryId(firstRealEnquiryText(raw.linkedId, raw.linkId, raw.ticketId, raw.caseId, raw.requestId));
   if (ENQUIRY_REFERRED_STATUSES.includes(status) && !linkedId) return null;
   const draft = normalizeKey(firstText(raw.replyDraft, raw.draft));
   const replyDraft = ENQUIRY_REPLY_DRAFTS.includes(draft) ? draft : 'none';
   const channel = normalizeKey(raw.channel).replace(/_/g, '');
   const date = validEnquiryDate(raw.date) ?? validEnquiryDate(raw.dateAsked);
-  const mohalla = enquiryMohallaLabel(firstText(raw.mohalla, raw.area));
+  const mohalla = enquiryMohallaLabel(firstRealEnquiryText(raw.mohalla, raw.area));
+  const customerName = cleanEnquiryText(raw.customerName);
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: isEnquiryPlaceholder(customerName) ? '' : customerName,
     date,
     type,
     status,
@@ -243,6 +288,11 @@ export function normalizeEnquiry(raw) {
     mohalla,
     mohallaKey: enquiryMohallaKey(mohalla),
   };
+  } catch {
+    // A damaged stored row (throwing getter) is refused, never
+    // a crash that takes the whole queue down with it.
+    return null;
+  }
 }
 
 export function normalizeEnquiryList(list) {
@@ -260,7 +310,7 @@ export function normalizeEnquiryList(list) {
 
 export function findEnquiry(list, id) {
   const rows = normalizeEnquiryList(list);
-  return rows.find((row) => row.id === text(id)) || null;
+  return rows.find((row) => row.id === cleanEnquiryId(id)) || null;
 }
 
 export function upsertEnquiry(list, row) {
@@ -275,7 +325,7 @@ export function upsertEnquiry(list, row) {
 
 export function removeEnquiry(list, id) {
   const rows = normalizeEnquiryList(list);
-  return rows.filter((row) => row.id !== text(id));
+  return rows.filter((row) => row.id !== cleanEnquiryId(id));
 }
 
 // Marking answered records the reply draft used (Plans 72-75)
@@ -285,7 +335,7 @@ export function removeEnquiry(list, id) {
 // was referred to, not here.
 export function markEnquiryAnswered(list, id, replyDraft) {
   const rows = normalizeEnquiryList(list);
-  const index = rows.findIndex((row) => row.id === text(id));
+  const index = rows.findIndex((row) => row.id === cleanEnquiryId(id));
   if (index < 0 || rows[index].status !== 'pending') return rows;
   const draft = normalizeKey(replyDraft);
   rows[index] = {
@@ -303,12 +353,13 @@ export function markEnquiryAnswered(list, id, replyDraft) {
 // referral without a linked id is refused.
 export function referEnquiry(list, id, status, linkedId) {
   const rows = normalizeEnquiryList(list);
-  const index = rows.findIndex((row) => row.id === text(id));
+  const index = rows.findIndex((row) => row.id === cleanEnquiryId(id));
   if (index < 0 || rows[index].status !== 'pending') return rows;
   const target = normalizeKey(status);
   if (!ENQUIRY_REFERRED_STATUSES.includes(target)) return rows;
-  if (!text(linkedId)) return rows;
-  rows[index] = { ...rows[index], status: target, linkedId: text(linkedId) };
+  const cleanLinkedId = cleanEnquiryId(linkedId);
+  if (!cleanLinkedId || isEnquiryPlaceholder(cleanLinkedId)) return rows;
+  rows[index] = { ...rows[index], status: target, linkedId: cleanLinkedId };
   return rows;
 }
 
@@ -318,7 +369,7 @@ export function referEnquiry(list, id, status, linkedId) {
 // erased by reopening.
 export function reopenEnquiry(list, id) {
   const rows = normalizeEnquiryList(list);
-  const index = rows.findIndex((row) => row.id === text(id));
+  const index = rows.findIndex((row) => row.id === cleanEnquiryId(id));
   if (index < 0 || rows[index].status === 'pending') return rows;
   rows[index] = { ...rows[index], status: 'pending' };
   return rows;
@@ -341,7 +392,8 @@ export function pendingEnquiries(list, filters = {}) {
     // enquiryMohallaKey('Unassigned') folds to 'UNASSIGNED'; a row
     // whose mohalla literally reads 'Unassigned' keeps that key and
     // is still excluded here, as before.
-    if (safeFilters.mohalla === '__unassigned__' || enquiryMohallaKey(safeFilters.mohalla) === 'UNASSIGNED') return row.mohallaKey === null;
+    if (safeFilters.mohalla === '__unassigned__' || enquiryMohallaKey(safeFilters.mohalla) === 'UNASSIGNED'
+      || (text(safeFilters.mohalla) && isEnquiryPlaceholder(safeFilters.mohalla))) return row.mohallaKey === null;
     if (mohallaKey && row.mohallaKey !== mohallaKey) return false;
     return true;
   });

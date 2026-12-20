@@ -38,10 +38,19 @@ const singleLine = (value, maxLength) => Array.from(
 ).slice(0, maxLength).join('').trim();
 
 // A guarantor phone typed with Urdu digits dials as ASCII digits.
-const foldDigits = (value) => value.replace(/[٠-٩۰-۹]/g, (ch) => {
+const foldDigits = (value) => value.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
   const code = ch.codePointAt(0);
+  if (code >= 0xff10) return String(code - 0xff10);
   return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-});
+}).replace(/，/g, ',').replace(/．/g, '.');
+
+// A placeholder spelling is not a guarantor name or phone; it
+// reads as not recorded, never as a person to call.
+const GUARANTOR_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
+  'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const isGuarantorPlaceholder = (value) => GUARANTOR_PLACEHOLDERS.has(
+  value.toLowerCase().replace(/[\s./_-]+/g, ''));
 
 /** Enum reader: only the exact stored values count; anything else is absent. */
 export function sanitizeResidenceType(value) {
@@ -49,20 +58,27 @@ export function sanitizeResidenceType(value) {
 }
 
 export function sanitizeLandlordOrGuarantorName(value) {
-  return typeof value === 'string' ? singleLine(value, LANDLORD_NAME_MAX_LENGTH) : '';
+  if (typeof value !== 'string') return '';
+  const name = singleLine(value, LANDLORD_NAME_MAX_LENGTH);
+  return isGuarantorPlaceholder(name) ? '' : name;
 }
 
 export function sanitizeLandlordPhone(value) {
-  return typeof value === 'string' ? foldDigits(singleLine(value, LANDLORD_PHONE_MAX_LENGTH)) : '';
+  if (typeof value !== 'string') return '';
+  const phone = foldDigits(singleLine(value, LANDLORD_PHONE_MAX_LENGTH));
+  return isGuarantorPlaceholder(phone) ? '' : phone;
 }
 
 /** Safe occupancy fields for any customer, old or new. Never throws. */
 export function normalizeOccupancyFields(customer = {}) {
   const source = customer && typeof customer === 'object' ? customer : {};
+  // A damaged record (throwing getter) degrades field by field
+  // to not recorded, never to a crash on the customer screen.
+  const read = (key) => { try { return source[key]; } catch { return undefined; } };
   return {
-    residenceType: sanitizeResidenceType(source.residenceType),
-    landlordOrGuarantorName: sanitizeLandlordOrGuarantorName(source.landlordOrGuarantorName),
-    landlordPhone: sanitizeLandlordPhone(source.landlordPhone)
+    residenceType: sanitizeResidenceType(read('residenceType')),
+    landlordOrGuarantorName: sanitizeLandlordOrGuarantorName(read('landlordOrGuarantorName')),
+    landlordPhone: sanitizeLandlordPhone(read('landlordPhone'))
   };
 }
 
@@ -74,7 +90,8 @@ export function hasOccupancyRecord(customer = {}) {
 
 /** True when the customer holds any ISP-owned custody hardware (SISP-19). */
 export function holdsIspOwnedHardware(customer = {}) {
-  const custody = normalizeCustodyFields(customer);
+  let custody;
+  try { custody = normalizeCustodyFields(customer); } catch { return false; }
   return custody.routerOwnership === CUSTODY_OWNERSHIP_ISP_OWNED
     || custody.mediaConverterOwnership === CUSTODY_OWNERSHIP_ISP_OWNED;
 }
@@ -89,7 +106,9 @@ export function holdsIspOwnedHardware(customer = {}) {
 // fold, thousands commas as typed are read). A boolean, array or
 // other junk is no deposit, never a coerced positive figure.
 function recordedDeposit(customer) {
-  const value = customer && typeof customer === 'object' ? customer.securityDeposit : undefined;
+  let value;
+  try { value = customer && typeof customer === 'object' ? customer.securityDeposit : undefined; }
+  catch { return 0; }
   if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
   if (typeof value !== 'string') return 0;
   const raw = foldDigits(value).trim();

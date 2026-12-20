@@ -29,12 +29,44 @@
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+// Typed or restored values may carry fullwidth letters and digits,
+// Arabic-Indic or Urdu digits, and tatweel stretching; fold them to
+// one canonical reading so the same collector, id, or date matches
+// however it was typed.
+function foldText(value) {
+  return value.replace(/[\uff01-\uff5e\u0660-\u0669\u06f0-\u06f9\u2212]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0xff01 && code <= 0xff5e) return String.fromCodePoint(code - 0xfee0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    return '-';
+  });
+}
+
 function text(value, cap = 120) {
   if (typeof value !== 'string') return '';
-  return value
-    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  return foldText(value)
+    .replace(/[\u0000-\u001f\u007f\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .trim()
     .slice(0, cap);
+}
+
+// A placeholder is not a collector, an id, or a recorded reason.
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a.', 'null', 'none', 'unknown', 'not recorded', 'not available', 'tbd', '\u2014', '\u2013', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(text(value).toLowerCase().replace(/\s+/g, ' '));
+}
+
+// A deleted series or reissue record was entered in error: it must
+// not block a range or a number. An archived record still stands.
+function isDeadRecord(raw) {
+  try {
+    if (raw?.deleted === true) return true;
+    const status = text(raw?.status ?? raw?.state).toLowerCase().replace(/[\s_-]+/g, '');
+    return ['deleted', 'gone', 'trashed', 'removed'].includes(status);
+  } catch {
+    return false;
+  }
 }
 
 function isLeapYear(year) {
@@ -46,7 +78,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validSeriesDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(value.trim());
+  const m = DATE_RE.exec(text(value, 40));
   if (!m) return null;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -57,8 +89,26 @@ export function validSeriesDate(value) {
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
+// A receipt number past one hundred million is a corrupt typed or
+// restored value, never a book range.
+const MAX_RECEIPT_NUMBER = 100000000;
 function isPositiveInt(value) {
-  return Number.isSafeInteger(value) && value > 0;
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_RECEIPT_NUMBER;
+}
+
+// A range bound may arrive as a typed or restored digit string
+// (fullwidth and Urdu digits included); that counts, other shapes
+// never do.
+function numberValue(value) {
+  if (isPositiveInt(value)) return value;
+  if (typeof value === 'string') {
+    const folded = text(value, 40);
+    if (/^\d+$/.test(folded)) {
+      const n = Number(folded);
+      if (isPositiveInt(n)) return n;
+    }
+  }
+  return null;
 }
 
 // A caller-supplied number list may carry plain digit strings (a
@@ -66,11 +116,8 @@ function isPositiveInt(value) {
 function numberSet(list) {
   const out = new Set();
   for (const value of (Array.isArray(list) ? list : [])) {
-    if (isPositiveInt(value)) out.add(value);
-    else if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
-      const n = Number(value.trim());
-      if (isPositiveInt(n)) out.add(n);
-    }
+    const n = numberValue(value);
+    if (n !== null) out.add(n);
   }
   return out;
 }
@@ -86,8 +133,9 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let s = String(value ?? '');
-  // A collector name typed as a spreadsheet formula stays text.
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  // A collector name typed as a spreadsheet formula stays text,
+  // even with leading spaces or a fullwidth formula sign.
+  if (/^[\s\ufeff]*[=+\-@\uff1d\uff0b\uff0d\uff20\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -97,20 +145,35 @@ function csvCell(value) {
 // it must be a real date on or after the issue date, because a
 // book cannot come back before it went out.
 export function normalizeReceiptSeries(raw) {
+  try {
+    return normalizeReceiptSeriesInner(raw);
+  } catch {
+    // A damaged row (a throwing getter) is refused, never a crash
+    // that takes the good series beside it down.
+    return null;
+  }
+}
+
+function normalizeReceiptSeriesInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isDeadRecord(raw)) return null;
   const id = text(raw.id);
   const collector = text(raw.collector);
-  const startNumber = raw.startNumber;
-  const endNumber = raw.endNumber;
+  const startNumber = numberValue(raw.startNumber);
+  const endNumber = numberValue(raw.endNumber);
   const dateIssued = validSeriesDate(raw.dateIssued ?? raw.issuedDate);
-  if (!id || !collector || !isPositiveInt(startNumber) || !isPositiveInt(endNumber)) return null;
+  if (!id || isPlaceholder(id) || !collector || isPlaceholder(collector)) return null;
+  if (startNumber === null || endNumber === null) return null;
   if (endNumber < startNumber) return null;
   // A receipt book is a physical range; an absurd span is a typed or
   // restored error, and refusing it keeps every breakdown bounded.
   if (endNumber - startNumber + 1 > 100000) return null;
   if (!dateIssued) return null;
   let dateReturned = null;
-  if (raw.dateReturned !== undefined && raw.dateReturned !== null && text(raw.dateReturned) !== '') {
+  // A placeholder return date means the book is still out, not that
+  // the whole series record is corrupt.
+  if (raw.dateReturned !== undefined && raw.dateReturned !== null
+    && text(raw.dateReturned) !== '' && !isPlaceholder(raw.dateReturned)) {
     dateReturned = validSeriesDate(raw.dateReturned);
     if (!dateReturned || dateReturned < dateIssued) return null;
   }
@@ -150,17 +213,25 @@ export function findReceiptSeries(list, id) {
 
 export function seriesForCollector(list, collector) {
   const name = text(collector);
-  if (!name) return [];
-  return normalizeReceiptSeriesList(list).filter((item) => item.collector === name);
+  if (!name || isPlaceholder(name)) return [];
+  return normalizeReceiptSeriesList(list)
+    .filter((item) => item.collector.toLowerCase() === name.toLowerCase());
 }
 
 // True when two ranges share at least one number. Ranges are
 // inclusive on both ends, so touching at one number is an overlap.
 export function seriesOverlap(a, b) {
-  if (!a || !b) return false;
-  if (!isPositiveInt(a.startNumber) || !isPositiveInt(a.endNumber)) return false;
-  if (!isPositiveInt(b.startNumber) || !isPositiveInt(b.endNumber)) return false;
-  return a.startNumber <= b.endNumber && b.startNumber <= a.endNumber;
+  try {
+    if (!a || !b) return false;
+    const aStart = numberValue(a.startNumber);
+    const aEnd = numberValue(a.endNumber);
+    const bStart = numberValue(b.startNumber);
+    const bEnd = numberValue(b.endNumber);
+    if (aStart === null || aEnd === null || bStart === null || bEnd === null) return false;
+    return aStart <= bEnd && bStart <= aEnd;
+  } catch {
+    return false;
+  }
 }
 
 // The one series containing a number, or null. Because overlapping
@@ -208,14 +279,27 @@ export function returnReceiptSeries(list, id, dateReturned) {
 // collector it goes to, a recorded reason, and a real date.
 // Without the reason there is no reissue at all.
 export function normalizeReissue(raw) {
+  try {
+    return normalizeReissueInner(raw);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeReissueInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isDeadRecord(raw)) return null;
   const id = text(raw.id);
-  const number = raw.number;
+  const number = numberValue(raw.number);
   const fromSeriesId = text(raw.fromSeriesId);
   const toCollector = text(raw.toCollector);
   const reason = text(raw.reason, 300);
   const date = validSeriesDate(raw.date ?? raw.reissueDate);
-  if (!id || !isPositiveInt(number) || !fromSeriesId || !toCollector || !reason || !date) return null;
+  if (!id || isPlaceholder(id) || number === null) return null;
+  if (!fromSeriesId || isPlaceholder(fromSeriesId)) return null;
+  if (!toCollector || isPlaceholder(toCollector)) return null;
+  // A placeholder reason is no recorded reason at all.
+  if (!reason || isPlaceholder(reason) || !date) return null;
   return Object.freeze({ id, number, fromSeriesId, toCollector, reason, date });
 }
 
@@ -223,10 +307,14 @@ export function normalizeReissueList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
+  const seenNumbers = new Set();
   for (const raw of list) {
     const record = normalizeReissue(raw);
-    if (record && !seen.has(record.id)) {
+    // One number, one reissue: a restored duplicate for the same
+    // number never stands beside the first record.
+    if (record && !seen.has(record.id) && !seenNumbers.has(record.number)) {
       seen.add(record.id);
+      seenNumbers.add(record.number);
       out.push(record);
     }
   }

@@ -85,12 +85,46 @@ export const RECEIPT_DELIVERY_STATUS_LABELS = Object.freeze({
   failed: 'Failed',
 });
 
+// Typed or restored values may carry fullwidth letters and digits,
+// Arabic-Indic or Urdu digits, and tatweel stretching; fold them to
+// one canonical reading so the same reference, status, or date
+// matches however it was typed.
+const foldText = (value) => value.replace(/[\uff01-\uff5e\u0660-\u0669\u06f0-\u06f9\u2212]/g, (ch) => {
+  const code = ch.codePointAt(0);
+  if (code >= 0xff01 && code <= 0xff5e) return String.fromCodePoint(code - 0xfee0);
+  if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+  if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+  return '-';
+});
+
 const text = (value, cap = 120) => (typeof value === 'string'
-  ? value
-    .replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+  ? foldText(value)
+    .replace(/[\u0000-\u001f\u007f\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .trim()
     .slice(0, cap)
   : '');
+
+// A placeholder is not a customer, a void reason, or an explanation.
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a.', 'null', 'none', 'unknown', 'not recorded', 'not available', 'tbd', '\u2014', '\u2013', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(
+  text(value).toLowerCase().replace(/\s+/g, ' '),
+);
+const cleanName = (value) => {
+  const clean = text(value);
+  return isPlaceholder(clean) ? '' : clean;
+};
+
+// A deleted receipt was entered in error: its number is a gap to
+// explain, not an issued receipt. An archived receipt still stands.
+const isDeadRecord = (raw) => {
+  try {
+    if (raw?.deleted === true) return true;
+    const status = text(raw?.status ?? raw?.state).toLowerCase().replace(/[\s_-]+/g, '');
+    return ['deleted', 'gone', 'trashed', 'removed'].includes(status);
+  } catch {
+    return false;
+  }
+};
 
 // A real calendar date (an ISO timestamp keeps its date part), or ''.
 // An impossible date is shown as not recorded, never as a fact.
@@ -110,15 +144,34 @@ const dateText = (value) => {
 // Delivery and gap statuses canonicalise case and spacing, so a
 // stored ' Sent ' still reads as sent instead of not recorded.
 const canonicalStatus = (value, catalogue) => {
-  const wanted = text(value, 40).toLowerCase();
-  return catalogue.includes(wanted) ? wanted : null;
+  const wanted = text(value, 40).toLowerCase().replace(/[\s_-]+/g, '');
+  return catalogue.find((item) => item.replace(/[\s_-]+/g, '') === wanted) ?? null;
 };
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
+// A receipt number past one hundred million is a corrupt typed or
+// restored value, never a run to audit.
+const MAX_RECEIPT_NUMBER = 100000000;
+
 /** True when the value is a positive safe integer receipt number. */
 export function isReceiptNumber(value) {
-  return Number.isSafeInteger(value) && value > 0;
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_RECEIPT_NUMBER;
 }
+
+// A number may arrive as a typed or restored digit string
+// (fullwidth and Urdu digits included); that counts, other shapes
+// never do.
+const numberValue = (value) => {
+  if (isReceiptNumber(value)) return value;
+  if (typeof value === 'string') {
+    const folded = text(value, 40);
+    if (/^\d+$/.test(folded)) {
+      const n = Number(folded);
+      if (isReceiptNumber(n)) return n;
+    }
+  }
+  return null;
+};
 
 /**
  * A plain-integer receipt number from a stored reference, or null.
@@ -127,10 +180,7 @@ export function isReceiptNumber(value) {
  * generated references are never mistaken for a sequence number.
  */
 export function receiptNumberFromReference(value) {
-  const ref = text(value);
-  if (!/^\d+$/.test(ref)) return null;
-  const number = Number(ref);
-  return isReceiptNumber(number) ? number : null;
+  return numberValue(value);
 }
 
 /**
@@ -149,7 +199,12 @@ export function parseReceiptReference(value) {
   const ref = text(value);
   const match = /^REC-(\d{4})-(\d{4,})-([A-Za-z0-9]{1,4})$/i.exec(ref);
   if (!match) return null;
-  const [, yymm, customer, tailRaw] = match;
+  const [, yymm, customerRaw, tailRaw] = match;
+  // One customer, one run: leading zeros typed past the four-digit
+  // shape (00012) are the same customer as 0012, never a second run.
+  const customerDigits = customerRaw.replace(/^0+/, '');
+  if (customerDigits.length > 8) return null;
+  const customer = customerDigits.padStart(4, '0');
   // The month segment is a real month; 2600 or 2699 is not a run.
   const month = Number(yymm.slice(2));
   if (month < 1 || month > 12) return null;
@@ -177,17 +232,18 @@ const recRefOf = (row) => {
 
 /** True when the value is one of the three gap statuses. */
 export function isReceiptGapStatus(value) {
-  return RECEIPT_GAP_STATUSES.includes(value);
+  return canonicalStatus(value, RECEIPT_GAP_STATUSES) !== null;
 }
 
 /** True when the value is one of the four Plan 5 delivery statuses. */
 export function isReceiptDeliveryStatus(value) {
-  return RECEIPT_DELIVERY_STATUSES.includes(value);
+  return canonicalStatus(value, RECEIPT_DELIVERY_STATUSES) !== null;
 }
 
 /** Human label for a gap status; unknown values read as 'Unexplained'. */
 export function receiptGapStatusLabel(status) {
-  return RECEIPT_GAP_STATUS_LABELS[status] || RECEIPT_GAP_STATUS_LABELS.unexplained;
+  const clean = canonicalStatus(status, RECEIPT_GAP_STATUSES);
+  return clean ? RECEIPT_GAP_STATUS_LABELS[clean] : RECEIPT_GAP_STATUS_LABELS.unexplained;
 }
 
 /** Human label for a delivery status; unknown values read as 'Not recorded'. */
@@ -203,14 +259,24 @@ export function receiptDeliveryStatusLabel(status) {
  * an unknown status is shown as 'not recorded', never invented.
  */
 export function normalizeReceiptEntry(value) {
-  if (!isRecord(value)) return null;
-  const number = value.number;
-  if (!isReceiptNumber(number)) return null;
+  try {
+    return normalizeReceiptEntryInner(value);
+  } catch {
+    // A damaged row (a throwing getter) is dropped, never a crash
+    // that takes the good receipts beside it down.
+    return null;
+  }
+}
+
+function normalizeReceiptEntryInner(value) {
+  if (!isRecord(value) || isDeadRecord(value)) return null;
+  const number = numberValue(value.number);
+  if (number === null) return null;
   const deliveryStatus = canonicalStatus(value.deliveryStatus, RECEIPT_DELIVERY_STATUSES);
   return {
     number,
-    customer: text(value.customer),
-    customerId: text(value.customerId),
+    customer: cleanName(value.customer),
+    customerId: cleanName(value.customerId),
     date: dateText(value.date),
     deliveryStatus,
   };
@@ -241,7 +307,15 @@ export function normalizeReceiptEntries(values) {
  * recorded', never invented.
  */
 export function normalizeRecReceiptEntry(value) {
-  if (!isRecord(value)) return null;
+  try {
+    return normalizeRecReceiptEntryInner(value);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeRecReceiptEntryInner(value) {
+  if (!isRecord(value) || isDeadRecord(value)) return null;
   const parsed = recRefOf(value);
   if (!parsed) return null;
   const deliveryStatus = canonicalStatus(value.deliveryStatus, RECEIPT_DELIVERY_STATUSES);
@@ -252,8 +326,8 @@ export function normalizeRecReceiptEntry(value) {
     customerNumber: parsed.customer,
     tail: parsed.tail,
     tailNumber: parsed.tailNumber,
-    customer: text(value.customer),
-    customerId: text(value.customerId),
+    customer: cleanName(value.customer),
+    customerId: cleanName(value.customerId),
     date: dateText(value.date),
     deliveryStatus,
   };
@@ -282,10 +356,21 @@ export function normalizeRecReceiptEntries(values) {
  * void record, and a record with neither is not a record.
  */
 export function normalizeVoidEntry(value) {
-  if (!isRecord(value)) return null;
-  const number = value.number;
-  if (!isReceiptNumber(number)) return null;
-  const reason = text(value.reason, 300) || text(value.voidReason, 300);
+  try {
+    return normalizeVoidEntryInner(value);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeVoidEntryInner(value) {
+  if (!isRecord(value) || isDeadRecord(value)) return null;
+  const number = numberValue(value.number);
+  if (number === null) return null;
+  // A placeholder reason is no void record at all.
+  const reason = [value.reason, value.voidReason]
+    .map((item) => text(item, 300))
+    .find((item) => item && !isPlaceholder(item)) ?? '';
   if (!reason) return null;
   return {
     number,
@@ -316,10 +401,20 @@ export function normalizeVoidEntries(values) {
  * is not a record.
  */
 export function normalizeRecVoidEntry(value) {
-  if (!isRecord(value)) return null;
+  try {
+    return normalizeRecVoidEntryInner(value);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeRecVoidEntryInner(value) {
+  if (!isRecord(value) || isDeadRecord(value)) return null;
   const parsed = recRefOf(value);
   if (!parsed) return null;
-  const reason = text(value.reason, 300) || text(value.voidReason, 300);
+  const reason = [value.reason, value.voidReason]
+    .map((item) => text(item, 300))
+    .find((item) => item && !isPlaceholder(item)) ?? '';
   if (!reason) return null;
   return {
     ref: parsed.ref,
@@ -357,12 +452,22 @@ export function normalizeRecVoidEntries(values) {
  * the gap it explains however it was typed.
  */
 export function normalizeExplanation(value) {
-  if (!isRecord(value)) return null;
+  try {
+    return normalizeExplanationInner(value);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeExplanationInner(value) {
+  if (!isRecord(value) || isDeadRecord(value)) return null;
   const note = text(value.note, 300);
-  if (!note) return null;
-  if (isReceiptNumber(value.number)) return { number: value.number, note, by: text(value.by) };
+  // A placeholder note explains nothing: the gap stays unexplained.
+  if (!note || isPlaceholder(note)) return null;
+  const number = numberValue(value.number);
+  if (number !== null) return { number, note, by: cleanName(value.by) };
   const parsed = parseReceiptReference(value.ref ?? value.reference ?? value.number);
-  if (parsed) return { ref: parsed.ref, runKey: parsed.runKey, note, by: text(value.by) };
+  if (parsed) return { ref: parsed.ref, runKey: parsed.runKey, note, by: cleanName(value.by) };
   return null;
 }
 
@@ -420,7 +525,18 @@ export function normalizeExplanations(values) {
  *   unexplained:number,total:number}, runs: Array}}
  */
 export function buildGapAudit(input = {}) {
-  const { receipts = [], voids = [], explanations = [] } = isRecord(input) ? input : {};
+  let receipts = [];
+  let voids = [];
+  let explanations = [];
+  try {
+    if (isRecord(input)) {
+      receipts = input.receipts ?? [];
+      voids = input.voids ?? [];
+      explanations = input.explanations ?? [];
+    }
+  } catch {
+    // A damaged input shell audits as empty, never a crash.
+  }
   const plainReceipts = [];
   const recReceipts = [];
   for (const row of Array.isArray(receipts) ? receipts : []) {
@@ -618,7 +734,13 @@ export function filterGaps(gaps, status) {
   const rows = gaps.filter((gap) => isRecord(gap));
   const wanted = canonicalStatus(status, RECEIPT_GAP_STATUSES);
   if (!wanted) return rows;
-  return rows.filter((gap) => canonicalStatus(gap.status, RECEIPT_GAP_STATUSES) === wanted);
+  return rows.filter((gap) => {
+    try {
+      return canonicalStatus(gap.status, RECEIPT_GAP_STATUSES) === wanted;
+    } catch {
+      return false;
+    }
+  });
 }
 
 /** Unexplained gaps only — the numbers still needing an explanation. */
@@ -668,12 +790,10 @@ export function explainGap(explanations, value) {
 /** Removes the explanation for a number or a REC- reference, returning a new list. */
 export function removeExplanation(explanations, key) {
   const list = normalizeExplanations(explanations);
-  if (isReceiptNumber(key)) return list.filter((entry) => entry.number !== key);
-  // A typed plain number removes its note too.
-  if (typeof key === 'string' && /^\d+$/.test(key.trim())) {
-    const number = Number(key.trim());
-    if (isReceiptNumber(number)) return list.filter((entry) => entry.number !== number);
-  }
+  // A typed plain number (fullwidth and Urdu digits included)
+  // removes its note too.
+  const number = numberValue(key);
+  if (number !== null) return list.filter((entry) => entry.number !== number);
   const parsed = parseReceiptReference(key);
   if (!parsed) return list;
   return list.filter((entry) => entry.ref !== parsed.ref);
@@ -736,7 +856,9 @@ export function issuedReceiptsHtml(audit) {
 
 const csvCell = (value) => {
   let cell = String(typeof value === 'string' || typeof value === 'number' ? value : '');
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  // A note typed as a spreadsheet formula stays text, even with
+  // leading spaces or a fullwidth formula sign.
+  if (/^[\s\ufeff]*[=+\-@\uff1d\uff0b\uff0d\uff20\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 };
 

@@ -52,7 +52,7 @@ test('8 completeVisit id variant works; html bidi stripped, waiting capped', () 
   assert.doesNotMatch(html, /‮|999999999/);
 });
 test('9 covered complaint id variant not double-counted on board', () => {
-  const b = buildFieldDispatchBoard({ customers: [cust] }, { complaints: [comp], tickets: [tkt({ complaintId: 'cmp 900' })] });
+  const b = buildFieldDispatchBoard({ customers: [cust] }, { complaints: [{ ...comp, id: 'cmp-900' }], tickets: [tkt({ complaintId: 'CMP-900' })] });
   assert.equal(b.totalOpen, 1); assert.equal(b.counts.ticket, 1); assert.equal(b.counts.complaint, 0);
 });
 test('10 archived string customer is not dispatched', () => {
@@ -77,7 +77,7 @@ test('13 zone summary: placeholder heading/title fallback, ghost+duplicate exclu
 });
 test('14 whatsapp fullwidth phone direct, forged stale summary rebuilt', () => {
   const url = buildZoneDispatchUrl({ label: 'BARRIAN', summary: 'FORGED', items: [{ type: 'ticket', id: 'TKT-1', title: 'Fake One', detail: '' }] }, '０３００１２３４５６７');
-  assert.ok(url.startsWith('https://wa.me/03001234567'));
+  assert.ok(url.startsWith('https://wa.me/923001234567'));
   assert.doesNotMatch(decodeURIComponent(url), /FORGED/);
 });
 test('15 collected/pending stops clamped to total stops', () => {

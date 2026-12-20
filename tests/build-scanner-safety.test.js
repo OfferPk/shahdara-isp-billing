@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, collectRuntimeFiles, extractReferences, resolveLocal, resolvesInNodeModules, PERF_BUDGET, isVoiceLazyFile, isInstallIconFile } from '../build.mjs';
+import { build, collectRuntimeFiles, extractReferences, resolveLocal, resolvesInNodeModules, PERF_BUDGET, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const refs = source => extractReferences(source, '.js');
@@ -105,7 +105,9 @@ test('#219 bundle ceiling: the build ships exactly 23 files, within the perf bud
     // runtime and the two lazy voice entries live in dist/ but are NOT
     // first-load files — they load on the first mic tap only, on demand.
     // The 25-request budget still applies to everything else, unchanged.
-    const firstLoadFiles = distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f));
+    // Load phase-4: lazy-view fragments are precached but fetched on
+    // first open only — not first-load files; pin stays 24.
+    const firstLoadFiles = distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f) && !isLazyViewFile(f));
     assert.ok(firstLoadFiles.length <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${firstLoadFiles.length} first-load files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
     // WHY (More Tab & Wallet Inbox Polish): pin updated 24 -> 25. ds-icons.js grew
     // by 21 icons and payments-inbox.js now imports it too, so esbuild splits the

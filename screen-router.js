@@ -110,6 +110,31 @@ export function parseRoute(hash = '') {
 export const routeHash = screen => `#/${screen}`;
 
 /**
+ * Load phase-4 — lazy views. The build extracts data-lazy-view sections
+ * (today: analytics, a third of index.html) into dist/views/<name>.html;
+ * the shell keeps an empty placeholder. Both routes whose content lives
+ * in #analyticsView hydrate it on first open; every other screen never
+ * fetches it. In source/dev the full view is already in the document, so
+ * ensureLazyView is a no-op there.
+ */
+const LAZY_VIEW_BY_SCREEN = { analytics: 'analytics', 'diagnostics-lab': 'analytics' };
+export function lazyViewNameForScreen(screen) {
+  return LAZY_VIEW_BY_SCREEN[screen] ?? null;
+}
+
+/**
+ * A fragment is only injected when it is provably the lazy view itself:
+ * its root carries the view id AND the data-lazy-view marker. The app
+ * shell (an old service worker's fallback), a 404 page or another view
+ * can never be nested inside the placeholder.
+ */
+export function validateLazyFragment(html, name) {
+  if (!html || typeof html !== 'string') return false;
+  const head = html.slice(0, 512);
+  return head.includes(`id="${name}View"`) && head.includes(`data-lazy-view="${name}"`);
+}
+
+/**
  * Plan B — the one header pattern, as a pure contract. Every router screen
  * gets exactly: a back control (Home), a title, a subtitle, and a context
  * action (a click target or a focus target that already exists on the
@@ -253,6 +278,91 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
   let current = null;
   let pendingIntent = null;
   let applying = false;
+
+  // Load phase-4 lazy hydration state: one in-flight promise per view
+  // (double taps / route + app guard share it), a nav race token so a
+  // slow fragment can never re-apply a screen the operator already left,
+  // and the pending analytics tab/anchor to replay after hydration.
+  const lazyInFlight = new Map();
+  const lazyDone = new Set();
+  let lazyNavToken = 0;
+  let pendingLazyReplay = null;
+
+  const lazyHost = name => doc.querySelector(`[data-lazy-view="${name}"]`);
+  const lazyHydrated = name => {
+    if (lazyDone.has(name)) return true;
+    const host = lazyHost(name);
+    // Source/dev (full view in document) or already replaced: children
+    // that are not our loading/retry UI mean the real view is present.
+    return Boolean(host && host.childElementCount > 0 && !host.querySelector('[data-lazy-ui]'));
+  };
+
+  function showLazyLoading(host) {
+    host.setAttribute('aria-busy', 'true');
+    host.innerHTML = '<p data-lazy-ui role="status" style="padding:16px;text-align:center">Loading… / لوڈ ہو رہا ہے…</p>';
+  }
+  function showLazyRetry(host, name) {
+    host.removeAttribute('aria-busy');
+    host.innerHTML = '<div data-lazy-ui style="padding:16px;text-align:center">'
+      + '<p>Could not load this screen. / یہ اسکرین لوڈ نہیں ہو سکی۔</p>'
+      + '<button type="button" data-lazy-retry class="secondary-button" style="min-height:44px;padding:8px 20px">Retry / دوبارہ کوشش</button></div>';
+    host.querySelector('[data-lazy-retry]')?.addEventListener('click', () => {
+      ensureLazyView(name).then(ok => { if (ok && pendingLazyReplay) replayLazy(); });
+    });
+  }
+  function replayLazy() {
+    const replay = pendingLazyReplay;
+    pendingLazyReplay = null;
+    if (!replay) return;
+    if (replay.analyticsTab && typeof win.setAnalyticsTab === 'function') win.setAnalyticsTab(replay.analyticsTab);
+    if (replay.anchor) doc.querySelector(replay.anchor)?.scrollIntoView({ block: 'start' });
+    if (replay.screen && current === replay.screen) apply(replay.screen, { anchor: replay.anchor, scroll: false });
+  }
+
+  function ensureLazyView(name) {
+    if (lazyHydrated(name)) { lazyDone.add(name); return Promise.resolve(true); }
+    if (lazyInFlight.has(name)) return lazyInFlight.get(name);
+    const host = lazyHost(name);
+    if (!host) return Promise.resolve(false);
+    showLazyLoading(host);
+    const task = (async () => {
+      try {
+        // No version query: the precache entry is ./views/<name>.html, so
+        // the bare URL is a cache hit offline; a query would miss it.
+        const res = await win.fetch(`./views/${name}.html`);
+        if (!res || !res.ok) throw new Error(`lazy view ${name}: ${res ? res.status : 'no response'}`);
+        const html = await res.text();
+        if (!validateLazyFragment(html, name)) throw new Error(`lazy view ${name}: fragment failed validation`);
+        const template = doc.createElement('template');
+        template.innerHTML = html.trim();
+        const node = template.content.firstElementChild;
+        if (!node) throw new Error(`lazy view ${name}: empty fragment`);
+        // Replace, never nest: the placeholder and the fragment root
+        // share the view id, nesting would duplicate every id inside.
+        // Visibility follows the placeholder (switchView may already
+        // have un-hidden it while the fetch was in flight).
+        if (!host.hidden) node.removeAttribute('hidden');
+        node.removeAttribute('aria-busy');
+        host.replaceWith(node);
+        lazyDone.add(name);
+        // Bind-once hook (app.js): tabs, controls, first render. The
+        // language MutationObserver re-applies Urdu to the new nodes.
+        if (typeof win.__bindAnalyticsView === 'function') win.__bindAnalyticsView();
+        return true;
+      } catch {
+        // Fail open: dashboard and every other screen keep working; the
+        // placeholder offers a retry instead of a blank view.
+        const currentHost = lazyHost(name);
+        if (currentHost && !lazyHydrated(name)) showLazyRetry(currentHost, name);
+        return false;
+      } finally {
+        lazyInFlight.delete(name);
+      }
+    })();
+    lazyInFlight.set(name, task);
+    return task;
+  }
+  win.__ensureLazyView = ensureLazyView;
 
   const header = doc.createElement('div');
   header.id = 'srScreenHeader';
@@ -507,6 +617,19 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     // is always cleared: on the next animation frame after apply, or by
     // the watchdog in createShellLoadingState if that frame never comes.
     beginShellLoading();
+    // Load phase-4: a lazy screen hydrates async while the header and
+    // shell render immediately (fail-open). The tab/anchor the route
+    // asked for is replayed after hydration — deep links to
+    // #/diagnostics-lab land on Tab 5, not Tab 1 — and the race token
+    // stops a late fragment re-applying a screen already left.
+    const lazyName = lazyViewNameForScreen(screen);
+    if (lazyName && !lazyHydrated(lazyName)) {
+      const token = ++lazyNavToken;
+      pendingLazyReplay = { screen, analyticsTab: SCREENS[screen]?.analyticsTab ?? null, anchor };
+      ensureLazyView(lazyName).then(ok => {
+        if (ok && token === lazyNavToken) replayLazy();
+      });
+    }
     const finishLoading = () => endShellLoading();
     if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(finishLoading);
     else finishLoading();

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, countFirstLoadRequests, collectRuntimeFiles, PERF_BUDGET, CSS_BUNDLE, isVoiceLazyFile, isInstallIconFile } from '../build.mjs';
+import { build, countFirstLoadRequests, collectRuntimeFiles, PERF_BUDGET, CSS_BUNDLE, isVoiceLazyFile, isInstallIconFile, isLazyViewFile } from '../build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -18,12 +18,18 @@ test('#219 first load stays within the request budget and the source graph is bu
     // runtime and the two lazy voice entries live in dist/ but are NOT
     // first-load files — they load on the first mic tap only, on demand.
     // The 25-request budget still applies to everything else, unchanged.
-    const firstLoadFiles = distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f));
+    // Load phase-4: lazy-view fragments (views/analytics.html) ship in
+    // dist and ARE precached (offline first open works), but they are
+    // fetched on first open only — excluded from the first-load count,
+    // budget number itself unchanged.
+    const firstLoadFiles = distFiles.filter((f) => !isVoiceLazyFile(f) && !isInstallIconFile(f) && !isLazyViewFile(f));
+    assert.ok(distFiles.includes('views/analytics.html'), 'lazy analytics fragment ships in dist');
     assert.ok(firstLoadFiles.length <= PERF_BUDGET.maxFirstLoadRequests, `dist ships ${firstLoadFiles.length} first-load files, budget is ${PERF_BUDGET.maxFirstLoadRequests}`);
 
     const firstLoad = await countFirstLoadRequests(dist);
     assert.ok(firstLoad.length <= PERF_BUDGET.maxFirstLoadRequests, `first load needs ${firstLoad.length} requests: ${firstLoad.join(', ')}`);
     assert.ok(firstLoad.includes(CSS_BUNDLE), 'first load uses the single CSS bundle');
+    assert.ok(!firstLoad.includes('views/analytics.html'), 'lazy fragment is not a first-load request');
     assert.equal(firstLoad.filter(f => f.endsWith('.css')).length, 1, 'exactly one stylesheet request on first load');
 
     const index = await readFile(path.join(dist, 'index.html'), 'utf8');

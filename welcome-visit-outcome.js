@@ -40,7 +40,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
@@ -60,6 +60,12 @@ function text(value) {
     .trim();
 }
 
+const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|-{1,2}|\?)$/i;
+function strictFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|1)$/i.test(text(value)));
+}
+
 function identityKey(value) {
   return foldDigits(text(value)).toLowerCase();
 }
@@ -75,7 +81,7 @@ export function validWelcomeVisitOutcomeDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -87,7 +93,7 @@ const OPEN_WORDS = new Set(['questions open', 'open', 'pending', 'questions', 'u
 export function foldWelcomeVisitOutcome(value) {
   // Fix 8: extra internal whitespace and a trailing full stop do
   // not turn a recorded outcome into an unknown one.
-  const clean = text(value).toLowerCase().replace(/\.+$/, '').trim();
+  const clean = text(value).normalize('NFKC').toLowerCase().replace(/[-_]+/g, ' ').replace(/[!?.]+$/, '').replace(/\s+/g, ' ').trim();
   if (SETTLED_WORDS.has(clean)) return 'settled';
   if (OPEN_WORDS.has(clean)) return 'questions open';
   return null;
@@ -101,7 +107,7 @@ function cleanQuestion(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const question = text(raw.question);
   if (!question) return null;
-  return { question, answered: raw.answered === true };
+  return { question, answered: strictFlag(raw.answered) };
 }
 
 function cleanQuestions(raw) {
@@ -125,10 +131,10 @@ function normalizeEntry(raw) {
   // Fix 9 (cont.): a deleted/archived/cancelled note is not a live
   // welcome-visit outcome and never resurfaces in lists or exports.
   const status = text(raw.status).toLowerCase();
-  if (raw.deleted === true || raw.archived === true || raw.cancelled === true
+  if (strictFlag(raw.deleted) || strictFlag(raw.archived) || strictFlag(raw.cancelled)
     || ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status)) return null;
   const id = text(raw.id);
-  const customer = text(raw.customer);
+  const customer = PLACEHOLDER_RE.test(text(raw.customer)) ? '' : text(raw.customer);
   const date = foldDigits(text(raw.date));
   if (!id || !customer) return null;
   if (!validWelcomeVisitOutcomeDate(date)) return null;
@@ -146,8 +152,9 @@ export function normalizeWelcomeVisitOutcomeList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    seenIds.add(entry.id);
+    const idKey = identityKey(entry.id);
+    if (seenIds.has(idKey)) continue;
+    seenIds.add(idKey);
     out.push(entry);
   }
   return out;

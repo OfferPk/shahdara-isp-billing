@@ -73,7 +73,8 @@ const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 // Urdu (U+06F0-06F9) and Arabic-Indic (U+0660-0669) digits fold to
 // ASCII so a figure typed on an Urdu keyboard is read, not dropped.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  // Re-audit: fullwidth digits (typed on some keyboards) fold too.
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
@@ -90,6 +91,16 @@ function text(value) {
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|-{1,2}|\?)$/i;
+function realText(value) {
+  const clean = text(value);
+  return PLACEHOLDER_RE.test(clean) ? '' : clean;
+}
+function strictFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|1)$/i.test(text(value)));
 }
 
 function escapeHtml(value) {
@@ -124,7 +135,12 @@ function moneyOrNull(value) {
   if (typeof value === 'number') {
     number = value;
   } else if (typeof value === 'string') {
-    const clean = foldDigits(value.trim()).replace(/,/g, '');
+    // Re-audit: 'Rs 1,500' / 'PKR 1500' and grouped-space '1 500'
+    // are the amount meant, like the comma-grouped form.
+    const clean = foldDigits(value.trim())
+      .replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/,/g, '')
+      .replace(/^(\d[\d ]*\d|\d)(\.\d{1,2})?$/, (m, whole, frac) => whole.replace(/ /g, '') + (frac || ''));
     if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
     number = Number(clean);
   } else {
@@ -159,7 +175,7 @@ function cleanMethodList(value) {
   const methods = [];
   const seen = new Set();
   for (const method of value) {
-    const clean = text(method);
+    const clean = realText(method);
     const key = clean.toLowerCase();
     if (clean && !seen.has(key)) { seen.add(key); methods.push(clean); }
   }
@@ -203,13 +219,13 @@ function ordinalDay(day) {
 export function buildWelcomePack(input = {}) {
   const source = input ?? {};
   const customerId = text(source.customerId ?? source.id);
-  const customerName = text(source.customerName ?? source.name);
-  const packageName = text(source.package ?? source.packageSpeed);
+  const customerName = realText(source.customerName ?? source.name);
+  const packageName = realText(source.package ?? source.packageSpeed);
   const monthlyAmount = moneyOrNull(source.monthlyAmount ?? source.monthlySellingAmount);
   const dueDate = validDateOrNull(source.dueDate);
   const dueDay = validDueDayOrNull(source.dueDay);
   const paymentMethods = cleanMethodList(source.paymentMethods);
-  const supportContact = text(source.supportContact ?? source.supportPhone);
+  const supportContact = realText(source.supportContact ?? source.supportPhone);
 
   const missing = [];
   if (!packageName) missing.push('package');
@@ -246,7 +262,7 @@ export function welcomePackFromCustomer(customer = {}, options = {}) {
   for (const bill of Array.isArray(source.bills) ? source.bills : []) {
     if (!bill || typeof bill !== 'object') continue;
     const status = text(bill.status).toLowerCase();
-    if (bill.deleted === true || bill.archived === true || bill.cancelled === true
+    if (strictFlag(bill.deleted) || strictFlag(bill.archived) || strictFlag(bill.cancelled)
       || ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status)) continue;
     const due = validDateOrNull(bill.dueDate);
     if (due && (latestDueDate === null || due > latestDueDate)) latestDueDate = due;
@@ -369,6 +385,8 @@ function validSentAtOrNull(value) {
   const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(clean);
   if (!match || !isValidWelcomePackDate(match[1])) return null;
   if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] ?? 0) > 59)) return null;
+  const offset = /([+-])(\d{2}):?(\d{2})$/.exec(clean);
+  if (offset && (Number(offset[2]) > 14 || Number(offset[3]) > 59)) return null;
   return clean;
 }
 

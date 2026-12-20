@@ -40,8 +40,27 @@
 //     whether to copy anything across. Nothing here reads or writes
 //     those fields.
 
+const PLACEHOLDER_IDS = new Set(['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'nan', '{id}', '{customerid}']);
+const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+function foldText(value) {
+  return String(value ?? '').normalize('NFKC').replace(INVISIBLE_RE, '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
 function text(value) {
   return typeof value === 'string' ? value.trim() : '';
+}
+// A placeholder names nobody: a record keyed to 'n/a' would hold a
+// port for a customer who does not exist and clash with real ones.
+function realId(value) {
+  const id = idText(value);
+  return PLACEHOLDER_IDS.has(foldText(id).trim().toLowerCase()) ? '' : id;
+}
+// Dedupe/lookup key only — the stored id spelling never changes.
+// A purely numeric id reads the same with leading zeros (07 is 7).
+function customerKey(value) {
+  const id = foldText(idText(value)).trim();
+  return /^\d+$/.test(id) ? id.replace(/^0+(?=\d)/, '') : id;
 }
 
 // A numeric id, PON port or ONU serial (123, 3, 999001) is still that
@@ -53,14 +72,16 @@ function idText(value) {
 }
 
 function upper(value) {
-  return idText(value).toUpperCase();
+  // Fullwidth/Urdu digits and invisible marks name the same port or
+  // serial: '３', '۳' and '3' are one PON port, never three.
+  return foldText(idText(value)).trim().toUpperCase();
 }
 
 // OLT ids compare case-insensitively, like PON ports already did:
 // 'olt-1' and 'OLT-1' are one OLT, so a port held under either
 // spelling clashes with the other. The stored spelling is kept.
 function oltKey(value) {
-  return idText(value).toUpperCase();
+  return foldText(idText(value)).trim().toUpperCase();
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
@@ -68,6 +89,8 @@ function oltKey(value) {
 function validDate(value) {
   const str = text(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return null;
+  const year = Number(str.slice(0, 4));
+  if (year < 1900 || year > 2100) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -90,7 +113,7 @@ function csvCell(value) {
 export function normalizeOnuHistoryEntry(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const serial = upper(entry.serial ?? entry.onuSerial ?? entry.oldSerial);
-  if (!serial) return null;
+  if (!serial || PLACEHOLDER_IDS.has(serial.toLowerCase())) return null;
   return {
     serial,
     replacedAt: validDate(entry.replacedAt ?? entry.date ?? entry.swappedAt),
@@ -121,7 +144,10 @@ export function normalizeOnuHistory(history) {
 // assigned to the first OLT.
 export function normalizeConnectionRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = idText(raw.customerId ?? raw.id);
+  try { return normalizeConnectionRecordInner(raw); } catch { return null; }
+}
+function normalizeConnectionRecordInner(raw) {
+  const customerId = realId(raw.customerId ?? raw.id);
   if (!customerId) return null;
   return {
     customerId,
@@ -129,7 +155,7 @@ export function normalizeConnectionRecord(raw) {
     oltId: idText(raw.oltId ?? raw.olt ?? raw.oltName),
     ponPort: upper(raw.ponPort ?? raw.pon ?? raw.port),
     splitter: idText(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
-    onuSerial: upper(raw.onuSerial ?? raw.serial ?? raw.onu),
+    onuSerial: PLACEHOLDER_IDS.has(upper(raw.onuSerial ?? raw.serial ?? raw.onu).toLowerCase()) ? '' : upper(raw.onuSerial ?? raw.serial ?? raw.onu),
     installDate: validDate(raw.installDate ?? raw.installedAt ?? raw.date),
     onuHistory: normalizeOnuHistory(raw.onuHistory ?? raw.history),
   };
@@ -149,7 +175,7 @@ export function normalizeConnectionRecords(records) {
   const byCustomer = new Map();
   for (const raw of Array.isArray(records) ? records : []) {
     const normalised = normalizeConnectionRecord(raw);
-    if (normalised) byCustomer.set(normalised.customerId, normalised);
+    if (normalised) byCustomer.set(customerKey(normalised.customerId), normalised);
   }
   return [...byCustomer.values()].sort(compareNames);
 }
@@ -167,11 +193,11 @@ export function buildConnectionRegister(records, activeCustomerIds) {
     const activeSet = new Set(
       [...(activeCustomerIds instanceof Set ? activeCustomerIds
         : Array.isArray(activeCustomerIds) ? activeCustomerIds : [])]
-        .map((id) => idText(id)).filter(Boolean),
+        .map((id) => customerKey(id)).filter(Boolean),
     );
     active = [];
     for (const record of normalised) {
-      if (activeSet.has(record.customerId)) active.push(record);
+      if (activeSet.has(customerKey(record.customerId))) active.push(record);
       else excluded.push(record);
     }
   }
@@ -186,7 +212,7 @@ export function findPortClash(records, record) {
   const candidate = normalizeConnectionRecord(record);
   if (!candidate || !candidate.ponPort) return null;
   for (const other of normalizeConnectionRecords(records)) {
-    if (other.customerId === candidate.customerId) continue;
+    if (customerKey(other.customerId) === customerKey(candidate.customerId)) continue;
     if (other.ponPort === candidate.ponPort && oltKey(other.oltId) === oltKey(candidate.oltId)) return other;
   }
   return null;
@@ -227,7 +253,7 @@ export function upsertConnectionRecord(records, record) {
   if (!candidate) return { records: normalizeConnectionRecords(records), clash: null, saved: null };
   const normalised = normalizeConnectionRecords(records);
   const clash = findPortClash(normalised, candidate);
-  const next = normalised.filter((r) => r.customerId !== candidate.customerId);
+  const next = normalised.filter((r) => customerKey(r.customerId) !== customerKey(candidate.customerId));
   next.push(candidate);
   next.sort(compareNames);
   return { records: next, clash, saved: candidate };
@@ -242,7 +268,7 @@ export function swapOnu(record, newSerial, options) {
   const current = normalizeConnectionRecord(record);
   if (!current) return null;
   const nextSerial = upper(newSerial);
-  if (!nextSerial || nextSerial === current.onuSerial) return current;
+  if (!nextSerial || PLACEHOLDER_IDS.has(nextSerial.toLowerCase()) || nextSerial === current.onuSerial) return current;
   const history = [...current.onuHistory];
   if (current.onuSerial) {
     history.push({
@@ -367,8 +393,8 @@ export function connectionRegisterHtml(portRegister, records) {
   const supplied = portRegister && Array.isArray(portRegister.olts)
     && Array.isArray(portRegister.clashes) ? portRegister : null;
   const register = supplied ?? buildPortRegister(normalised, null);
-  const oltRows = register.olts.map((olt) => `<tr><td>${escapeHtml(olt.label)}</td><td>${escapeHtml(olt.usedPorts.join(', ') || '—')}</td><td>${olt.freePorts === null ? 'Unknown (set total ports)' : escapeHtml(olt.freePorts.join(', ') || 'None free')}</td><td>${olt.totalPorts === null ? '—' : olt.totalPorts}</td></tr>`).join('');
-  const clashRows = register.clashes.map((clash) => `<p class="register-clash">⚠️ Port ${escapeHtml(clash?.ponPort)} on ${escapeHtml(clash?.oltId || 'Unassigned OLT')} is held by ${(Array.isArray(clash?.holders) ? clash.holders : []).map((h) => escapeHtml(h?.customerName || h?.customerId)).join(', ')} — check before assigning it again.</p>`).join('');
+  const oltRows = register.olts.filter((olt) => olt && typeof olt === 'object').map((olt) => `<tr><td>${escapeHtml(olt.label ?? olt.oltId ?? 'Unassigned OLT')}</td><td>${escapeHtml((Array.isArray(olt.usedPorts) ? olt.usedPorts : []).join(', ') || '—')}</td><td>${!Array.isArray(olt.freePorts) ? 'Unknown (set total ports)' : escapeHtml(olt.freePorts.join(', ') || 'None free')}</td><td>${Number.isFinite(olt.totalPorts) ? olt.totalPorts : '—'}</td></tr>`).join('');
+  const clashRows = register.clashes.filter((clash) => clash && typeof clash === 'object').map((clash) => `<p class="register-clash">⚠️ Port ${escapeHtml(clash?.ponPort)} on ${escapeHtml(clash?.oltId || 'Unassigned OLT')} is held by ${(Array.isArray(clash?.holders) ? clash.holders : []).map((h) => escapeHtml(h?.customerName || h?.customerId)).join(', ')} — check before assigning it again.</p>`).join('');
   const recordRows = normalised.map((r) => `<tr><td>${escapeHtml(r.customerName || r.customerId)}</td><td>${escapeHtml(r.oltId || '—')}</td><td>${escapeHtml(r.ponPort || '—')}</td><td>${escapeHtml(r.splitter || '—')}</td><td>${escapeHtml(r.onuSerial || '—')}</td><td>${escapeHtml(r.installDate || '—')}</td><td>${escapeHtml(r.onuHistory.map((h) => h.serial).join(', ') || '—')}</td></tr>`).join('');
   // Owner 5-part fix: the seven-column connection-records table
   // scrolls inside its own card on a phone instead of clipping the

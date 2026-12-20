@@ -37,10 +37,39 @@ export const MATERIAL_RETURN_FILENAME = 'material-returns.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+// Re-audit 2026-12-20 (slot 6): fold fullwidth/Urdu digits and
+// strip invisible/bidi marks so placeholder rows, disguised
+// duplicates and Urdu-digit quantities canonicalise instead of
+// being stored as real returns or lost.
+function foldText(value) {
+  return String(value)
+    .normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u200B\uFEFF\u0640\u202A-\u202E\u2066-\u2069\u0000-\u001F\u007F]/g, '');
+}
+
 function text(value) {
-  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'string') return foldText(value).trim();
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
+}
+
+const PLACEHOLDER_RE = /^(?:[-\u2014\u2013_.\s]+|n\/?a|null|undefined|none|unknown|tbd|\?+)$/i;
+
+function isPlaceholder(value) {
+  return PLACEHOLDER_RE.test(text(value));
+}
+
+// 'MR-001' and 'mr-1' are one return, not two.
+function canonicalId(value) {
+  const raw = text(value);
+  if (!raw || isPlaceholder(raw)) return '';
+  const numeric = /^0*(\d+)$/.exec(raw);
+  if (numeric) return numeric[1];
+  const prefixed = /^([A-Za-z]+[-_ ]?)0*(\d+)$/.exec(raw);
+  if (prefixed) return `${prefixed[1].toUpperCase()}${prefixed[2]}`;
+  return raw;
 }
 
 function isLeapYear(year) {
@@ -49,12 +78,12 @@ function isLeapYear(year) {
 
 export function validMaterialReturnDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldText(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -66,40 +95,49 @@ function quantity(value) {
   // 1e308 returns summed to Infinity in the summary).
   let n = NaN;
   if (typeof value === 'number') n = value;
-  else if (typeof value === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(value.trim())) n = Number(value.trim());
-  return Number.isFinite(n) && Math.abs(n) <= Number.MAX_SAFE_INTEGER ? n : NaN;
+  else if (typeof value === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(foldText(value).trim())) n = Number(foldText(value).trim());
+  // Magnitude cap: a MAX_SAFE_INTEGER return made summary totals
+  // overflow past safe integers; no job returns ten million units.
+  return Number.isFinite(n) && Math.abs(n) <= 10000000 ? n : NaN;
 }
 
-function cleanFollowup(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const date = text(raw.date);
-  const note = text(raw.note);
-  if (!validMaterialReturnDate(date) || !note) return null;
-  return { date, note };
+function cleanFollowup(raw, dateReturned) {
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const date = text(raw.date);
+    const note = text(raw.note);
+    if (!validMaterialReturnDate(date) || !note || isPlaceholder(note)) return null;
+    // A follow-up cannot predate the return it follows up.
+    if (dateReturned && date < dateReturned) return null;
+    return { date, note };
+  } catch { return null; }
 }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const jobRef = text(raw.jobRef);
-  const item = text(raw.item);
-  const condition = text(raw.condition);
-  const date = text(raw.dateReturned);
-  const receivedBy = text(raw.receivedBy);
-  const returned = quantity(raw.quantityReturned);
-  if (!id || !jobRef || !item || !condition || !receivedBy) return null;
-  if (!validMaterialReturnDate(date)) return null;
-  if (!Number.isFinite(returned) || returned <= 0) return null;
-  const followups = [];
-  if (Array.isArray(raw.followups)) {
-    for (const item of raw.followups) {
-      const clean = cleanFollowup(item);
-      if (clean && !followups.some((f) => f.date === clean.date && f.note === clean.note)) {
-        followups.push(clean);
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = canonicalId(raw.id);
+    const jobRef = text(raw.jobRef);
+    const item = text(raw.item);
+    const condition = text(raw.condition);
+    const date = text(raw.dateReturned);
+    const receivedBy = text(raw.receivedBy);
+    const returned = quantity(raw.quantityReturned);
+    if (!id || !jobRef || !item || !condition || !receivedBy) return null;
+    if ([jobRef, item, condition, receivedBy].some((field) => isPlaceholder(field))) return null;
+    if (!validMaterialReturnDate(date)) return null;
+    if (!Number.isFinite(returned) || returned <= 0) return null;
+    const followups = [];
+    if (Array.isArray(raw.followups)) {
+      for (const entry of raw.followups) {
+        const clean = cleanFollowup(entry, date);
+        if (clean && !followups.some((f) => f.date === clean.date && f.note === clean.note)) {
+          followups.push(clean);
+        }
       }
     }
-  }
-  return { id, jobRef, item, quantityReturned: returned, condition, dateReturned: date, receivedBy, followups };
+    return { id, jobRef, item, quantityReturned: returned, condition, dateReturned: date, receivedBy, followups };
+  } catch { return null; }
 }
 
 export function normalizeMaterialReturnList(list) {
@@ -125,22 +163,23 @@ export function recordMaterialReturn(list, raw) {
 
 export function removeMaterialReturn(list, id) {
   const clean = normalizeMaterialReturnList(list);
-  const wanted = text(id);
+  const wanted = canonicalId(id);
   if (!wanted) return clean;
   return clean.filter((item) => item.id !== wanted);
 }
 
 export function findMaterialReturn(list, id) {
   const clean = normalizeMaterialReturnList(list);
-  const wanted = text(id);
+  const wanted = canonicalId(id);
   if (!wanted) return null;
   return clean.find((item) => item.id === wanted) || null;
 }
 
 export function addMaterialReturnFollowup(list, id, date, note) {
   const clean = normalizeMaterialReturnList(list);
-  const wanted = text(id);
-  const followup = cleanFollowup({ date, note });
+  const wanted = canonicalId(id);
+  const target = clean.find((item) => item.id === wanted);
+  const followup = cleanFollowup({ date, note }, target ? target.dateReturned : '');
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
@@ -273,7 +312,9 @@ export function materialReturnAllHtml(list) {
 function csvCell(value) {
   // Formula neutralisation: a job/item starting with = + - @ must
   // open as text in a spreadsheet, never as a live formula.
-  const raw = String(value ?? '');
+  // BOM / fullwidth-equals disguises fold away before the formula
+  // check, so a disguised formula still opens as text.
+  const raw = typeof value === 'string' ? foldText(value) : String(value ?? '');
   const safe = typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${safe.replace(/"/g, '""')}"`;
 }

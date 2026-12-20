@@ -47,27 +47,44 @@ const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 
 function asciiDigits(value) {
-  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  return String(value)
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    });
+}
+const stripBidi = (value) => String(value ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const PLACEHOLDERS = new Set(['', '-', '—', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', 'نامعلوم', '?']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(stripBidi(value).trim().toLowerCase().replace(/\u0640/g, ''));
+const canonicalId = (value) => asciiDigits(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '')
+  .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4})-(\d{1,2})$/.exec(asciiDigits(value).trim());
+  if (!m || Number(m[1]) < 1 || Number(m[2]) < 1 || Number(m[2]) > 12) return '';
+  return `${m[1]}-${String(Number(m[2])).padStart(2, '0')}`;
 }
 function strictNumber(value) {
+  // Grouping commas (western/lakh), fullwidth/Urdu digits and the
+  // Arabic decimal separator read as written.
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = asciiDigits(value).trim();
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
-  const amount = Number(text);
+  const text = asciiDigits(value).replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
+  if (!/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text.replace(/,/g, ''));
   return Number.isFinite(amount) ? amount : null;
 }
 function cleanText(value, cap) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+  const cleaned = stripBidi(value).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function moneyOrNull(value) {
   const amount = strictNumber(value);
-  if (amount === null) return null;
+  if (amount === null || Math.abs(amount) > 1e12) return null;
   const cents = Math.round(amount * 100);
   return Number.isSafeInteger(cents) ? cents / 100 : null;
 }
@@ -78,7 +95,12 @@ function validLocalMinute(value) {
   if (!m) return '';
   const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
   const hour = Number(m[4]); const minute = Number(m[5]); const second = Number(m[6] || 0);
-  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return '';
+  if (year < 1 || month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return '';
+  const offset = m[7];
+  if (offset && offset !== 'Z') {
+    const offHour = Number(offset.slice(1, 3)); const offMinute = Number(offset.slice(4, 6));
+    if (offHour > 14 || offMinute > 59) return '';
+  }
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day >= 1 && day <= days ? text : '';
@@ -89,7 +111,7 @@ function validLocalMinute(value) {
 // never rescales.
 function centsOrNull(value) {
   const amount = strictNumber(value);
-  if (amount === null) return null;
+  if (amount === null || Math.abs(amount) > 1e14) return null;
   const cents = Math.round(amount);
   return Number.isSafeInteger(cents) ? cents : null;
 }
@@ -116,18 +138,17 @@ export function formatLocalMinute(date = new Date()) {
  */
 export function sanitizeWaivedLateFeeStamp(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const month = typeof value.month === 'string' ? asciiDigits(value.month).trim() : '';
-  if (!MONTH_RE.test(month)) return null;
-  const lateFee = moneyOrNull(value.lateFee);
+  const month = canonicalMonth(safeGet(value, 'month'));
+  if (!month) return null;
+  const lateFee = moneyOrNull(safeGet(value, 'lateFee'));
   if (lateFee === null || lateFee <= 0) return null;
   let lateFeeAppliedAt = null;
-  if (value.lateFeeAppliedAt !== null && value.lateFeeAppliedAt !== undefined && value.lateFeeAppliedAt !== '') {
-    lateFeeAppliedAt = validLocalMinute(value.lateFeeAppliedAt);
+  const rawAppliedAt = safeGet(value, 'lateFeeAppliedAt');
+  if (rawAppliedAt !== null && rawAppliedAt !== undefined && rawAppliedAt !== '') {
+    lateFeeAppliedAt = validLocalMinute(rawAppliedAt);
     if (!lateFeeAppliedAt) return null;
   }
-  const lateFeeReason = typeof value.lateFeeReason === 'string'
-    ? value.lateFeeReason.replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, 100)
-    : '';
+  const lateFeeReason = cleanText(safeGet(value, 'lateFeeReason'), 100);
   return { month, lateFee, lateFeeAppliedAt, lateFeeReason };
 }
 
@@ -141,10 +162,10 @@ export function sanitizeWaivedLateFeeStamp(value) {
  */
 export function lateFeeWaiverOf(payment) {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
-  if (payment.lateFeeWaived !== true) return null;
-  const waivedAmount = moneyOrNull(payment.waivedAmount);
+  if (safeGet(payment, 'lateFeeWaived') !== true) return null;
+  const waivedAmount = moneyOrNull(safeGet(payment, 'waivedAmount'));
   if (waivedAmount === null || waivedAmount <= 0) return null;
-  const stamp = sanitizeWaivedLateFeeStamp(payment.waivedLateFee);
+  const stamp = sanitizeWaivedLateFeeStamp(safeGet(payment, 'waivedLateFee'));
   if (!stamp) return null;
   if (Math.round(waivedAmount * 100) !== Math.round(stamp.lateFee * 100)) return null;
   return { waivedAmount, stamp };
@@ -154,10 +175,10 @@ export function lateFeeWaiverOf(payment) {
 export function waivedLateFeeStampFor(bill) {
   if (!bill || typeof bill !== 'object') return null;
   return sanitizeWaivedLateFeeStamp({
-    month: bill.month,
-    lateFee: bill.lateFee,
-    lateFeeAppliedAt: bill.lateFeeAppliedAt ?? null,
-    lateFeeReason: bill.lateFeeReason ?? ''
+    month: safeGet(bill, 'month'),
+    lateFee: safeGet(bill, 'lateFee'),
+    lateFeeAppliedAt: safeGet(bill, 'lateFeeAppliedAt') ?? null,
+    lateFeeReason: safeGet(bill, 'lateFeeReason') ?? ''
   });
 }
 
@@ -177,12 +198,17 @@ export function waivedLateFeeStampFor(bill) {
  * lateFee — the amount waiveLateFeeFromBill removes from the bill and
  * the amount the audit trail and receipt report.
  */
-export function planLateFeeWaiver({ bill = null, balanceDueCents = null, lateFeeCents = null, paymentAmountCents = null } = {}) {
-  if (!bill || typeof bill !== 'object' || Array.isArray(bill) || !MONTH_RE.test(typeof bill.month === 'string' ? asciiDigits(bill.month).trim() : '')) return { eligible: false, reason: 'no-bill' };
+export function planLateFeeWaiver(input = {}) {
+  const bill = safeGet(input, 'bill') ?? null;
+  const balanceDueCents = safeGet(input, 'balanceDueCents') ?? null;
+  const lateFeeCents = safeGet(input, 'lateFeeCents') ?? null;
+  const paymentAmountCents = safeGet(input, 'paymentAmountCents') ?? null;
+  if (!bill || typeof bill !== 'object' || Array.isArray(bill) || !canonicalMonth(safeGet(bill, 'month'))) return { eligible: false, reason: 'no-bill' };
   const feeCents = centsOrNull(lateFeeCents);
   if (feeCents === null || feeCents <= 0) return { eligible: false, reason: 'no-late-fee' };
-  if (bill.lateFee !== null && bill.lateFee !== undefined && bill.lateFee !== '') {
-    const billFee = moneyOrNull(bill.lateFee);
+  const rawBillFee = safeGet(bill, 'lateFee');
+  if (rawBillFee !== null && rawBillFee !== undefined && rawBillFee !== '') {
+    const billFee = moneyOrNull(rawBillFee);
     if (billFee === null || Math.round(billFee * 100) !== feeCents) return { eligible: false, reason: 'no-late-fee' };
   }
   const balanceCents = centsOrNull(balanceDueCents);
@@ -199,7 +225,7 @@ export function planLateFeeWaiver({ bill = null, balanceDueCents = null, lateFee
 
 /** Human-readable refusal for a waiver that fails the gate (modal + API). */
 export function lateFeeWaiverRefusal(plan) {
-  switch (plan?.reason) {
+  switch (safeGet(plan, 'reason')) {
     case 'no-bill':
       return 'Late fee waiver needs a saved bill for the selected month.';
     case 'no-late-fee':
@@ -229,19 +255,33 @@ export function lateFeeWaiverRefusal(plan) {
  */
 export function restoreWaivedLateFee(state, customerId, payment, { changedAt = null, note = 'Late fee restored (payment undone)' } = {}) {
   const waiver = lateFeeWaiverOf(payment);
-  if (!waiver || !state || !Array.isArray(state.customers)) return { state, restored: false };
-  const customerIndex = state.customers.findIndex((c) => c && typeof c === 'object' && !Array.isArray(c) && c.id === customerId && Array.isArray(c.bills));
-  const customer = customerIndex >= 0 ? state.customers[customerIndex] : null;
-  const billIndex = customer ? customer.bills.findIndex((b) => b && typeof b === 'object' && !Array.isArray(b) && b.month === waiver.stamp.month) : -1;
-  const bill = billIndex >= 0 ? customer.bills[billIndex] : null;
+  const customers = safeGet(state, 'customers');
+  if (!waiver || !state || !Array.isArray(customers)) return { state, restored: false };
+  // Canonical identity/month: C-001 finds C-1, an Urdu-digit bill
+  // month finds its stamp. A junk or negative fee already on the
+  // bill is never clobbered by a restoration.
+  const customerIndex = customers.findIndex((c) => c && typeof c === 'object' && !Array.isArray(c)
+    && canonicalId(safeGet(c, 'id')) === canonicalId(customerId) && Array.isArray(safeGet(c, 'bills')));
+  const customer = customerIndex >= 0 ? customers[customerIndex] : null;
+  const bills = customer ? safeGet(customer, 'bills') : [];
+  const billIndex = customer ? bills.findIndex((b) => b && typeof b === 'object' && !Array.isArray(b)
+    && canonicalMonth(safeGet(b, 'month')) === waiver.stamp.month) : -1;
+  const bill = billIndex >= 0 ? bills[billIndex] : null;
   if (!customer || !bill) return { state, restored: false };
-  if (Number(bill.lateFee || 0) > 0) return { state, restored: false };
+  const rawFee = safeGet(bill, 'lateFee');
+  let previousLateFee = 0;
+  if (rawFee !== null && rawFee !== undefined && rawFee !== '') {
+    const parsedFee = moneyOrNull(rawFee);
+    if (parsedFee === null || parsedFee !== 0) return { state, restored: false };
+    previousLateFee = parsedFee;
+  }
   const stamp = waiver.stamp;
-  const amountHistory = Array.isArray(bill.amountHistory) ? [...bill.amountHistory] : [];
+  const rawHistory = safeGet(bill, 'amountHistory');
+  const amountHistory = Array.isArray(rawHistory) ? [...rawHistory] : [];
   amountHistory.push({
     changedAt: validLocalMinute(changedAt) || formatLocalMinute(),
     type: 'late_fee_restored',
-    previousLateFee: bill.lateFee ?? 0,
+    previousLateFee,
     lateFee: stamp.lateFee,
     note: cleanText(note, 200) || 'Late fee restored (payment undone)'
   });
@@ -255,9 +295,9 @@ export function restoreWaivedLateFee(state, customerId, payment, { changedAt = n
   return {
     state: {
       ...state,
-      customers: state.customers.map((c, ci) => ci !== customerIndex ? c : {
+      customers: customers.map((c, ci) => ci !== customerIndex ? c : {
         ...c,
-        bills: c.bills.map((b, bi) => bi !== billIndex ? b : restoredBill)
+        bills: bills.map((b, bi) => bi !== billIndex ? b : restoredBill)
       })
     },
     restored: true

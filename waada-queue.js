@@ -57,9 +57,15 @@ const parsePlainAmount = (value) => {
     if (/^-?\d+(\.\d{1,2})?$/.test(text)) amount = Number(text);
   }
   if (amount === null || !Number.isFinite(amount)) return null;
-  // A sub-paisa figure is refused, never rounded into a promise.
-  const cents = Math.round(amount * 100);
-  return Math.abs(amount * 100 - cents) > 1e-6 ? null : cents / 100;
+  return Math.round(amount * 100) / 100;
+};
+// Unrounded figure, for the setter's sub-paisa refusal below. Stamp
+// readers keep the pinned round-to-cents behaviour above.
+const parseRawAmount = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string') return null;
+  const text = stripMarks(foldDigits(value)).trim().replace(/٫/g, '.');
+  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : null;
 };
 const cleanNote = (value) => {
   const text = typeof value === 'string' ? stripMarks(value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
@@ -237,7 +243,10 @@ export function setCustomerWaada(customer, { promiseDate, promiseAmount = null, 
     ? null
     : parsePlainAmount(promiseAmount);
   if (rawAmount !== null && Number.isFinite(rawAmount) && rawAmount <= 0) throw new Error('Promise amount must be more than Rs 0');
-  const amount = rawAmount;
+  // A sub-paisa promise typed at the setter is refused (amount-less),
+  // never rounded into money the customer did not promise.
+  const unrounded = parseRawAmount(promiseAmount);
+  const amount = unrounded !== null && Math.abs(unrounded * 100 - Math.round(unrounded * 100)) > 1e-6 ? null : rawAmount;
   return {
     ...customer,
     promiseDate: cleanDateStr(promiseDate),

@@ -134,7 +134,8 @@ const balanceCents = (v) => { let n = null; if (typeof v === 'number' && Number.
 const normalizeSegment = (v) => {
   const s = cleanText(typeof v === 'object' && v !== null ? safeGet(v, 'segment') : v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
   if (Object.prototype.hasOwnProperty.call(SEGMENT_BADGE_CLASS, s)) return s;
-  return { 'high-risk': 'chronic', 'high': 'chronic', 'risky': 'chronic', 'first-time-late': 'polite', 'first-late': 'polite', 'normal': 'standard', 'follow-up': 'standard' }[s] || '';
+  const synonyms = { 'high-risk': 'chronic', 'high': 'chronic', 'risky': 'chronic', 'first-time-late': 'polite', 'first-late': 'polite', 'normal': 'standard', 'follow-up': 'standard' };
+  return Object.prototype.hasOwnProperty.call(synonyms, s) ? synonyms[s] : '';
 };
 // Today may be Urdu-digit or a datetime; fold to its calendar date so
 // the waada score and first-late month read the same day.

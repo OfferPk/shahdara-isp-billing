@@ -39,17 +39,68 @@
 //   - Ticket ids on an outage are kept unique and in link order;
 //     linking the same ticket twice adds nothing.
 
+function foldDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+
+// Fullwidth ASCII, tatweel, zero-width and bidi controls fold/strip
+// so one id/area/status/ticket never splits into two records. The
+// cause note itself is stored as written (whitespace collapsed
+// only); only identity fields fold.
 function text(value) {
+  return typeof value === 'string'
+    ? foldDigits(value.normalize('NFC'))
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function rawText(value) {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
+function scalarText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return text(value);
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1', 'on', 'y', 'archived', 'deleted',
+    'retired', 'inactive', 'dead', 'removed', 'cancelled', 'canceled'].includes(value.trim().toLowerCase());
+}
+
+// A placeholder ("-", "N/A", "unknown", tatweel variants after the
+// strip above) is not an id/item/area/mohalla/ticket: it never
+// becomes a record, so no job or dispatch can be built from it.
+function isPlaceholder(value) {
+  const key = value.toLowerCase();
+  return ['n/a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd'].includes(key)
+    || /^[-\u2013\u2014._?]+$/.test(key);
+}
+
+
 function isGone(entry) {
-  return entry.archived === true || entry.deleted === true || entry.isDeleted === true
-    || text(entry.archivedAt) !== '' || text(entry.deletedAt) !== '';
+  const status = text(entry.status).toLowerCase();
+  return truthyFlag(entry.archived) || truthyFlag(entry.isArchived)
+    || truthyFlag(entry.deleted) || truthyFlag(entry.isDeleted)
+    || rawText(entry.archivedAt) !== '' || rawText(entry.deletedAt) !== ''
+    || ['archived', 'deleted', 'retired', 'inactive', 'dead',
+    'removed', 'gone', 'cancelled', 'canceled'].includes(status);
+}
+
+// An archived/deleted/placeholder ticket is never linked or pending:
+// no job or dispatch is built from it.
+function ticketGone(ticket) {
+  return !ticket || typeof ticket !== 'object' || isGone(ticket)
+    || !scalarText(ticket.id) || isPlaceholder(scalarText(ticket.id));
 }
 
 function sameId(a, b) {
-  return text(a).toLowerCase() === text(b).toLowerCase();
+  return scalarText(a).toLowerCase() === scalarText(b).toLowerCase();
 }
 
 function escapeHtml(value) {
@@ -60,7 +111,8 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let str = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  const stripped = str.replace(/^[\s\ufeff\u200b]+/, '');
+  if (/^[=+\-@\t\r]/.test(stripped)) str = `'${stripped}`;
   return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -89,24 +141,26 @@ export const OUTAGE_STATUS_LABELS = {
 export function normalizeOutage(entry) {
   if (!entry || typeof entry !== 'object' || isGone(entry)) return null;
   const area = text(entry.area);
-  if (!area) return null;
+  const id = scalarText(entry.id);
+  if (!area || isPlaceholder(area) || isPlaceholder(id)) return null;
   const rawStatus = text(entry.status).toLowerCase();
   const status = OUTAGE_STATUSES.includes(rawStatus) ? rawStatus : 'open';
   const seen = new Set();
   const ticketIds = [];
-  for (const id of Array.isArray(entry.ticketIds) ? entry.ticketIds : []) {
-    const clean = text(id);
-    if (clean && !seen.has(clean.toLowerCase())) {
+  for (const rawId of Array.isArray(entry.ticketIds) ? entry.ticketIds : []) {
+    const clean = scalarText(rawId);
+    if (clean && !isPlaceholder(clean) && !seen.has(clean.toLowerCase())) {
       seen.add(clean.toLowerCase());
       ticketIds.push(clean);
     }
   }
+  const segment = text(entry.segment);
   return {
-    id: text(entry.id),
+    id,
     area,
-    segment: text(entry.segment),
+    segment: isPlaceholder(segment) ? '' : segment,
     startTime: text(entry.startTime),
-    causeNote: text(entry.causeNote),
+    causeNote: rawText(entry.causeNote),
     status,
     ticketIds,
   };
@@ -142,8 +196,8 @@ export function openOutageList(list) {
 // linked only to resolved outages belongs to no open outage and is
 // free to join a new one.
 export function outageForTicket(list, ticketId) {
-  const wanted = text(ticketId);
-  if (!wanted) return null;
+  const wanted = scalarText(ticketId);
+  if (!wanted || isPlaceholder(wanted)) return null;
   for (const outage of openOutageList(list)) {
     if (outage.ticketIds.some((id) => sameId(id, wanted))) return outage;
   }
@@ -157,9 +211,9 @@ export function outageForTicket(list, ticketId) {
 // adds nothing and returns the list unchanged in content.
 export function linkTicketToOutage(list, outageId, ticketId) {
   const clean = normalizeOutageList(list);
-  const wantedOutage = text(outageId);
-  const wantedTicket = text(ticketId);
-  if (!wantedOutage || !wantedTicket) return clean;
+  const wantedOutage = scalarText(outageId);
+  const wantedTicket = scalarText(ticketId);
+  if (!wantedOutage || !wantedTicket || isPlaceholder(wantedTicket)) return clean;
   const target = clean.find((outage) => sameId(outage.id, wantedOutage));
   if (!target) return clean;
   if (!OUTAGE_OPEN_STATUSES.includes(target.status)) return clean;
@@ -178,8 +232,8 @@ export function linkTicketToOutage(list, outageId, ticketId) {
 // unchanged.
 export function unlinkTicketFromOutage(list, outageId, ticketId) {
   const clean = normalizeOutageList(list);
-  const wantedOutage = text(outageId);
-  const wantedTicket = text(ticketId);
+  const wantedOutage = scalarText(outageId);
+  const wantedTicket = scalarText(ticketId);
   if (!wantedOutage || !wantedTicket) return clean;
   let changed = false;
   const out = clean.map((outage) => {
@@ -197,7 +251,7 @@ export function updateOutageStatus(list, id, status) {
   const clean = normalizeOutageList(list);
   const wantedStatus = text(status).toLowerCase();
   if (!OUTAGE_STATUSES.includes(wantedStatus)) return clean;
-  const wanted = text(id);
+  const wanted = scalarText(id);
   if (!wanted) return clean;
   let changed = false;
   const out = clean.map((outage) => {
@@ -217,7 +271,7 @@ export function updateOutageStatus(list, id, status) {
 // matched by id; the caller may override the open-ticket statuses.
 export function resolveOutage(list, outageId, ticketList, options = {}) {
   const clean = normalizeOutageList(list);
-  const wanted = text(outageId);
+  const wanted = scalarText(outageId);
   const outage = wanted ? clean.find((entry) => sameId(entry.id, wanted)) : null;
   if (!outage || outage.status === 'resolved') {
     return { outages: clean, linkedTickets: [], pendingTickets: [] };
@@ -227,8 +281,8 @@ export function resolveOutage(list, outageId, ticketList, options = {}) {
     : OUTAGE_OPEN_TICKET_STATUSES).map((s) => text(s).toLowerCase());
   const ticketsById = new Map();
   for (const ticket of Array.isArray(ticketList) ? ticketList : []) {
-    if (ticket && typeof ticket === 'object' && text(ticket.id) && !ticketsById.has(text(ticket.id).toLowerCase())) {
-      ticketsById.set(text(ticket.id).toLowerCase(), ticket);
+    if (!ticketGone(ticket) && !ticketsById.has(scalarText(ticket.id).toLowerCase())) {
+      ticketsById.set(scalarText(ticket.id).toLowerCase(), ticket);
     }
   }
   const linkedTickets = outage.ticketIds
@@ -251,8 +305,8 @@ export function ticketsForOutage(outage, ticketList) {
   if (!clean) return [];
   const ticketsById = new Map();
   for (const ticket of Array.isArray(ticketList) ? ticketList : []) {
-    if (ticket && typeof ticket === 'object' && text(ticket.id) && !ticketsById.has(text(ticket.id).toLowerCase())) {
-      ticketsById.set(text(ticket.id).toLowerCase(), ticket);
+    if (!ticketGone(ticket) && !ticketsById.has(scalarText(ticket.id).toLowerCase())) {
+      ticketsById.set(scalarText(ticket.id).toLowerCase(), ticket);
     }
   }
   return clean.ticketIds.map((id) => ticketsById.get(id.toLowerCase())).filter(Boolean);
@@ -283,7 +337,8 @@ export function buildOutageStatusDraft(outage, options = {}) {
   if (!clean) return { text: '', ready: false };
   const statusLabel = OUTAGE_STATUS_LABELS[clean.status] ?? clean.status;
   const areaLine = clean.segment ? `${clean.area} (${clean.segment})` : clean.area;
-  const customerName = text(options.customerName);
+  const rawName = text(options.customerName);
+  const customerName = isPlaceholder(rawName) ? '' : rawName;
   const lines = [
     customerName ? `Assalam-o-Alaikum ${customerName},` : 'Assalam-o-Alaikum,',
     `Shahdara Fiber Net ki taraf se update: ${areaLine} mein fault ki wajah se service mutasir hai.`,

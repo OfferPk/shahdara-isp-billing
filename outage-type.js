@@ -57,7 +57,9 @@ function isLeapYear(year) {
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
 
 export function validOutageTypeDate(value) {
@@ -68,20 +70,56 @@ export function validOutageTypeDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? folded : null;
 }
 
+// Fullwidth ASCII, tatweel, zero-width and bidi controls fold/strip
+// so one id/type/mohalla never splits into two records. The notice
+// note itself is stored as written (whitespace collapsed only);
+// only its placeholder/duplicate key folds.
 function cleanText(value) {
+  return typeof value === 'string'
+    ? foldDigits(value.normalize('NFC'))
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function rawText(value) {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
+function scalarText(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return cleanText(value);
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1', 'on', 'y', 'archived', 'deleted',
+    'retired', 'inactive', 'dead', 'removed', 'cancelled', 'canceled'].includes(value.trim().toLowerCase());
+}
+
+// A placeholder ("-", "N/A", "unknown", tatweel variants after the
+// strip above) is not an id/item/area/mohalla/ticket: it never
+// becomes a record, so no job or dispatch can be built from it.
+function isPlaceholder(value) {
+  const key = value.toLowerCase();
+  return ['n/a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd'].includes(key)
+    || /^[-\u2013\u2014._?]+$/.test(key);
+}
+
+
 function isGone(record) {
   const status = cleanText(record.status).toLowerCase();
-  return record.archived === true || record.deleted === true || record.isDeleted === true
-    || cleanText(record.archivedAt) !== '' || cleanText(record.deletedAt) !== ''
-    || status === 'archived' || status === 'deleted';
+  return truthyFlag(record.archived) || truthyFlag(record.isArchived)
+    || truthyFlag(record.deleted) || truthyFlag(record.isDeleted)
+    || rawText(record.archivedAt) !== '' || rawText(record.deletedAt) !== ''
+    || ['archived', 'deleted', 'retired', 'inactive', 'dead',
+    'removed', 'gone', 'cancelled', 'canceled'].includes(status);
 }
 
 function compareText(a, b) {
@@ -96,8 +134,9 @@ function cleanMohallas(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
   for (const item of value) {
-    const name = cleanText(item);
-    if (name && !out.some((row) => row.toLowerCase() === name.toLowerCase())) out.push(name);
+    const name = scalarText(item);
+    if (name && !isPlaceholder(name)
+      && !out.some((row) => row.toLowerCase() === name.toLowerCase())) out.push(name);
   }
   return out;
 }
@@ -111,11 +150,12 @@ function sameMohallas(a, b) {
 /** Normalise one entry, or null when it is half-formed. */
 export function normalizeOutageType(record) {
   if (!record || typeof record !== 'object' || isGone(record)) return null;
-  const id = cleanText(record.id);
+  const id = scalarText(record.id);
   const type = cleanText(record.type).toLowerCase();
   const mohallas = cleanMohallas(record.mohallas);
   const startDate = validOutageTypeDate(record.startDate);
-  if (!id || (type !== 'planned' && type !== 'unplanned') || mohallas.length === 0 || !startDate) return null;
+  if (!id || isPlaceholder(id) || (type !== 'planned' && type !== 'unplanned')
+    || mohallas.length === 0 || !startDate) return null;
   let endDate = '';
   if (record.endDate !== undefined && record.endDate !== null && cleanText(record.endDate) !== '') {
     endDate = validOutageTypeDate(record.endDate);
@@ -127,8 +167,8 @@ export function normalizeOutageType(record) {
     mohallas,
     startDate,
     endDate,
-    noticeGiven: record.noticeGiven === true,
-    noticeNote: cleanText(record.noticeNote),
+    noticeGiven: truthyFlag(record.noticeGiven),
+    noticeNote: isPlaceholder(cleanText(record.noticeNote)) ? '' : rawText(record.noticeNote),
   };
 }
 
@@ -146,7 +186,7 @@ export function normalizeOutageTypeList(list) {
 /** Find one entry by id, or null. */
 export function findOutageType(list, id) {
   const base = normalizeOutageTypeList(list);
-  return base.find((item) => item.id.toLowerCase() === cleanText(id).toLowerCase()) ?? null;
+  return base.find((item) => item.id.toLowerCase() === scalarText(id).toLowerCase()) ?? null;
 }
 
 /**
@@ -166,7 +206,7 @@ export function upsertOutageType(list, record) {
     && existing.startDate === item.startDate
     && existing.endDate === item.endDate
     && existing.noticeGiven === item.noticeGiven
-    && existing.noticeNote === item.noticeNote;
+    && cleanText(existing.noticeNote).toLowerCase() === cleanText(item.noticeNote).toLowerCase();
   if (same) return base;
   return base;
 }
@@ -174,7 +214,7 @@ export function upsertOutageType(list, record) {
 /** Remove one entry by id. Returns a new list. */
 export function removeOutageType(list, id) {
   const base = normalizeOutageTypeList(list);
-  const key = cleanText(id);
+  const key = scalarText(id);
   return base.filter((item) => item.id.toLowerCase() !== key.toLowerCase());
 }
 
@@ -205,7 +245,8 @@ export function outagesForMohalla(list, mohalla) {
  */
 export function isMissingNotice(item) {
   if (!item || cleanText(item.type).toLowerCase() !== 'planned') return false;
-  return cleanText(item.noticeNote) === '';
+  const note = cleanText(item.noticeNote);
+  return note === '' || isPlaceholder(note);
 }
 
 /** Planned outages with no notice note, newest first. */
@@ -248,7 +289,8 @@ export function outageTypeHtml(list, type) {
 
 function csvCell(value) {
   let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  const stripped = text.replace(/^[\s\ufeff\u200b]+/, '');
+  if (/^[=+\-@\t\r]/.test(stripped)) text = `'${stripped}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

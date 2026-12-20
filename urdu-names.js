@@ -88,12 +88,41 @@ function transliterateWord(word) {
 // "[object Object]"), and invisible/bidi forge marks plus line
 // breaks are stripped so a name can never forge a second line or
 // flip the text around it on screen.
+const URDU_NAME_PLACEHOLDERS = new Set([
+  '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
+  'null', 'undefined', 'n/a', 'n.a', 'unknown', 'tbd',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u06a9\u0648\u0626\u06cc \u0646\u06c1\u06cc\u06ba',
+]);
+
 function cleanDisplayName(value) {
   if (typeof value !== 'string') return '';
-  return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+  // NFKC folds fullwidth spellings; control characters are spacing,
+  // never part of a name that reaches the screen.
+  return value.normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// A placeholder is not a name in either script: it must never be
+// shown, transliterated into Urdu-looking nonsense, or win as the
+// manual override over a real transliteration.
+function realDisplayName(value) {
+  const cleaned = cleanDisplayName(value);
+  return URDU_NAME_PLACEHOLDERS.has(cleaned.toLowerCase().replace(/\.+$/, '')) ? '' : cleaned;
+}
+
+// A throwing getter on a damaged customer row reads as absent.
+function safeUrduGet(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+
+// The manual override wins only when it carries a real letter:
+// a digits/punctuation-only override is damaged data, and the
+// transliteration of the Roman name is the safer display.
+function realUrduOverride(customer) {
+  const override = realDisplayName(safeUrduGet(customer, 'nameUrdu'));
+  return /\p{L}/u.test(override) ? override : '';
 }
 
 // Language in any spelling the app or the phone reports it:
@@ -101,17 +130,21 @@ function cleanDisplayName(value) {
 // all mean Urdu; everything else keeps the saved Roman name.
 function isUrduLanguage(lang) {
   if (typeof lang !== 'string') return false;
-  const folded = lang.trim().toLowerCase().replace(/_/g, '-');
+  const folded = lang.normalize('NFKC').trim().toLowerCase().replace(/[_\s]+/g, '-');
   return folded === 'ur' || folded.startsWith('ur-') || folded === 'urdu'
-    || folded === 'nastaliq' || lang.trim() === 'اردو';
+    || folded.startsWith('urdu-') || folded === 'nastaliq'
+    || cleanDisplayName(lang) === 'اردو';
 }
 
 // Transliterates a Roman-script name to Urdu script. Returns '' when the
 // input yields no Urdu letters at all (empty / digits-only / symbols-only),
 // so callers can fall back to the Roman name.
 export function transliterateRomanToUrdu(name) {
-  const input = cleanDisplayName(name);
-  if (!input) return '';
+  const cleaned = realDisplayName(name);
+  if (!cleaned) return '';
+  // Accented Roman spellings (Ali with a macron/accent from an
+  // import) transliterate as their plain letters.
+  const input = cleaned.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const parts = input.split(/([^A-Za-z]+)/);
   const rendered = parts.map(part => (/^[A-Za-z]+$/.test(part) ? transliterateWord(part) : part)).join('');
   return /[\u0600-\u06FF]/.test(rendered) ? rendered : '';
@@ -121,9 +154,9 @@ export function transliterateRomanToUrdu(name) {
 // 'ur': manual nameUrdu override wins, then auto-transliteration, then Roman.
 // Anything else: the saved Roman name, untouched.
 export function displayCustomerName(customer, lang) {
-  const roman = cleanDisplayName(customer?.name);
+  const roman = realDisplayName(safeUrduGet(customer, 'name'));
   if (!isUrduLanguage(lang)) return roman;
-  const override = cleanDisplayName(customer?.nameUrdu);
+  const override = realUrduOverride(customer);
   if (override) return override;
   return transliterateRomanToUrdu(roman) || roman;
 }
@@ -134,16 +167,16 @@ export function displayCustomerName(customer, lang) {
 // callers that show both scripts (SISP-26 bilingual headers) use this plus
 // bilingualCustomerName below, so a missing Urdu rendering never invents one.
 export function urduNameFor(customer) {
-  const override = cleanDisplayName(customer?.nameUrdu);
+  const override = realUrduOverride(customer);
   if (override) return override;
-  return transliterateRomanToUrdu(customer?.name ?? '');
+  return transliterateRomanToUrdu(safeUrduGet(customer, 'name') ?? '');
 }
 
 // SISP-26 bilingual header: "Urdu name (Roman name)" when an Urdu rendering
 // exists and differs from the saved Roman name, else the Roman name alone.
 // The Roman name is never dropped, so records always match the saved name.
 export function bilingualCustomerName(customer) {
-  const roman = cleanDisplayName(customer?.name);
+  const roman = realDisplayName(safeUrduGet(customer, 'name'));
   const urdu = urduNameFor(customer);
   // An Urdu override with no Roman name yet stands alone — never
   // "علی خان ()" with empty brackets.
@@ -162,7 +195,8 @@ export function currentAppLanguage(win) {
     // 'ur-PK' / 'urdu' from the controller or the document element
     // is Urdu, not a reason to fall back to English names.
     if (isUrduLanguage(fromController)) return 'ur';
-    if (typeof fromController === 'string' && fromController.trim().toLowerCase().startsWith('en')) return 'en';
+    if (typeof fromController === 'string'
+      && fromController.normalize('NFKC').trim().toLowerCase().replace(/[_\s]+/g, '-').startsWith('en')) return 'en';
     if (isUrduLanguage(w?.document?.documentElement?.lang)) return 'ur';
   } catch { /* fall through to 'en' */ }
   return 'en';

@@ -44,7 +44,7 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   return foldDigits(String(value))
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -60,8 +60,33 @@ function idText(value) {
 function idKey(value) {
   return foldDigits(idText(value))
     .toLowerCase()
+    .replace(/^#+/, '')
     .replace(/[\s\-_/]+/g, '')
     .replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+
+// Placeholder identity: '(n/a)', 'unknown', '#0' is never a customer.
+function isPlaceholderId(value) {
+  const key = cleanText(value).toLowerCase().replace(/^#+/, '')
+    .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
+  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key)
+    || /^-+$/.test(key) || /^0+$/.test(key);
+}
+function isPlaceholderText(value) {
+  const key = cleanText(value).toLowerCase()
+    .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
+  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key) || /^-+$/.test(key);
+}
+// Stored boolean spellings from backups/imports: 'true'/'yes'/'on'/1
+// mean true; 'false'/'no'/'off'/0 and negations stay false.
+function boolSpelling(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const key = cleanText(value).toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return ['true', 'yes', 'on', '1', 'archived', 'eligible', 'opted out', 'do not contact', 'deleted'].includes(key);
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
 }
 
 
@@ -117,6 +142,7 @@ function sanitizeDisconnectNote(value) {
   if (typeof value !== 'string') return '';
   // One clean line (no bidi/control/newline forge), capped without
   // splitting a surrogate pair at the limit.
+  if (isPlaceholderText(value)) return '';
   let note = cleanText(value).slice(0, DISCONNECT_NOTE_MAX_LENGTH);
   const last = note.charCodeAt(note.length - 1);
   if (last >= 0xd800 && last <= 0xdbff) note = note.slice(0, -1);
@@ -150,14 +176,14 @@ export function sanitizeDisconnectDateTime(value) {
  * sanitizer never invents a date for it.
  */
 export function sanitizeDisconnectHistoryEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const archivedAt = sanitizeDisconnectDateTime(raw.archivedAt);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const archivedAt = sanitizeDisconnectDateTime(safeGet(raw, 'archivedAt'));
   if (!archivedAt) return null;
   return {
     archivedAt,
-    disconnectReason: sanitizeDisconnectReason(raw.disconnectReason),
-    winBackEligible: raw.winBackEligible === true,
-    disconnectNote: sanitizeDisconnectNote(raw.disconnectNote)
+    disconnectReason: sanitizeDisconnectReason(safeGet(raw, 'disconnectReason')),
+    winBackEligible: safeGet(raw, 'winBackEligible') === true,
+    disconnectNote: sanitizeDisconnectNote(safeGet(raw, 'disconnectNote'))
   };
 }
 
@@ -184,9 +210,9 @@ export function sanitizeDisconnectHistory(value) {
 export function sanitizeDisconnectDetails(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   return {
-    disconnectReason: sanitizeDisconnectReason(source.disconnectReason),
-    winBackEligible: source.winBackEligible === true,
-    disconnectNote: sanitizeDisconnectNote(source.disconnectNote)
+    disconnectReason: sanitizeDisconnectReason(safeGet(source, 'disconnectReason')),
+    winBackEligible: safeGet(source, 'winBackEligible') === true,
+    disconnectNote: sanitizeDisconnectNote(safeGet(source, 'disconnectNote'))
   };
 }
 
@@ -199,9 +225,9 @@ export function disconnectDetailsOf(customer) {
   const source = customer && typeof customer === 'object' ? customer : {};
   return {
     ...sanitizeDisconnectDetails(source),
-    disconnectHistory: sanitizeDisconnectHistory(source.disconnectHistory),
-    winBackOfferSentAt: sanitizeDisconnectDateTime(source.winBackOfferSentAt),
-    hasRecordedReason: isValidDisconnectReason(source.disconnectReason)
+    disconnectHistory: sanitizeDisconnectHistory(safeGet(source, 'disconnectHistory')),
+    winBackOfferSentAt: sanitizeDisconnectDateTime(safeGet(source, 'winBackOfferSentAt')),
+    hasRecordedReason: isValidDisconnectReason(safeGet(source, 'disconnectReason'))
   };
 }
 
@@ -220,16 +246,19 @@ export function defaultWinBackEligible(reason) {
 export function buildWinBackOfferText(customer, lang = null) {
   // One clean line: a newline/bidi forge in the stored name must
   // never inject a second line into the WhatsApp offer draft.
-  const cleaned = cleanText(customer?.name);
-  const name = cleaned && !['-', 'n/a', 'null', 'undefined', 'unknown', 'customer'].includes(cleaned.toLowerCase())
-    ? cleaned
-    : 'Customer';
+  const cleaned = cleanText(safeGet(customer, 'name'));
+  const name = cleaned && !isPlaceholderText(cleaned) ? cleaned : 'Customer';
   return t('winback_offer_msg', lang, { name });
 }
 
 function optedOut(customer) {
-  return customer.deleted === true || customer.doNotContact === true ||
-    customer.optOut === true || customer.optedOut === true;
+  if (boolSpelling(safeGet(customer, 'deleted')) || boolSpelling(safeGet(customer, 'doNotContact')) ||
+      boolSpelling(safeGet(customer, 'optOut')) || boolSpelling(safeGet(customer, 'optedOut'))) return true;
+  const status = cleanText(safeGet(customer, 'status')).toLowerCase().replace(/[._-]+/g, ' ').trim();
+  return status === 'deleted' || status === 'opted out' || status === 'do not contact';
+}
+function isArchivedCustomer(customer) {
+  return boolSpelling(safeGet(customer, 'archived'));
 }
 
 function cleanPhone(value) {
@@ -240,8 +269,14 @@ function cleanPhone(value) {
 
 function usablePhone(phone) {
   const digits = phone.replace(/\D/g, '');
-  // '0000' and friends are placeholders, not a number to message.
-  return digits.length >= 7 && !/^(\d)\1+$/.test(digits);
+  // '0000' and friends are placeholders, not a number to message:
+  // all-same, sequential runs, and an all-zero subscriber part
+  // (0300-0000000) never queue a WhatsApp offer.
+  if (digits.length < 7 || digits.length > 15) return false;
+  if (/^(\d)\1+$/.test(digits)) return false;
+  if ('0123456789'.includes(digits) || '9876543210'.includes(digits)) return false;
+  if (/0{7,}$/.test(digits)) return false;
+  return true;
 }
 
 /**
@@ -256,38 +291,47 @@ export function buildWinBackQueue(state, lang = null) {
   const seen = new Set();
   const rows = [];
   for (const customer of customers) {
-    if (!customer || typeof customer !== 'object' || customer.archived !== true) continue;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer) || !isArchivedCustomer(customer)) continue;
     // Deleted / do-not-contact / opted-out customers are never
     // queued for a WhatsApp offer, however eligible they once were.
     if (optedOut(customer)) continue;
-    const id = idText(customer.id);
-    if (!id) continue;
+    let id;
+    try { id = idText(customer.id); } catch { continue; }
+    if (!id || isPlaceholderId(id)) continue;
     const key = idKey(id);
     if (seen.has(key)) continue;
     seen.add(key);
-    const details = disconnectDetailsOf(customer);
-    if (!details.winBackEligible || !details.hasRecordedReason) continue;
-    const phone = cleanPhone(customer.phone);
-    const numberRaw = typeof customer.customerNumber === 'string'
-      ? foldDigits(customer.customerNumber).trim()
-      : customer.customerNumber;
-    const customerNumber = numberRaw === '' || numberRaw === null || numberRaw === undefined
-      ? null
-      : Number.isFinite(Number(numberRaw)) ? Number(numberRaw) : null;
-    rows.push({
-      customerId: customer.id,
-      customerNumber,
-      customerName: cleanText(customer.name),
-      phone,
-      hasPhone: usablePhone(phone),
-      mohalla: cleanText(customer.mohalla),
-      disconnectReason: details.disconnectReason,
-      reasonLabel: disconnectReasonLabel(details.disconnectReason, lang),
-      disconnectNote: details.disconnectNote,
-      archivedAt: sanitizeDisconnectDateTime(customer.archivedAt),
-      winBackOfferSentAt: details.winBackOfferSentAt,
-      offerText: buildWinBackOfferText(customer, lang)
-    });
+    let row;
+    try {
+      const details = disconnectDetailsOf(customer);
+      if (!details.winBackEligible || !details.hasRecordedReason) continue;
+      const phone = cleanPhone(customer.phone);
+      // Strict customer number: hex/bool/fraction/negative is forged.
+      const numberRaw = customer.customerNumber;
+      let customerNumber = null;
+      if (typeof numberRaw === 'number' && Number.isSafeInteger(numberRaw) && numberRaw > 0) customerNumber = numberRaw;
+      else if (typeof numberRaw === 'string' && /^\d+$/.test(foldDigits(numberRaw).trim())) {
+        const n = Number(foldDigits(numberRaw).trim());
+        if (Number.isSafeInteger(n) && n > 0) customerNumber = n;
+      }
+      const name = cleanText(customer.name);
+      const mohalla = cleanText(customer.mohalla);
+      row = {
+        customerId: customer.id,
+        customerNumber,
+        customerName: isPlaceholderText(name) ? '' : name,
+        phone,
+        hasPhone: usablePhone(phone),
+        mohalla: isPlaceholderText(mohalla) ? '' : mohalla,
+        disconnectReason: details.disconnectReason,
+        reasonLabel: disconnectReasonLabel(details.disconnectReason, lang),
+        disconnectNote: details.disconnectNote,
+        archivedAt: sanitizeDisconnectDateTime(customer.archivedAt),
+        winBackOfferSentAt: details.winBackOfferSentAt,
+        offerText: buildWinBackOfferText(customer, lang)
+      };
+    } catch { continue; }
+    rows.push(row);
   }
   return rows.sort((a, b) =>
     String(b.archivedAt ?? '').localeCompare(String(a.archivedAt ?? '')) ||
@@ -319,19 +363,22 @@ export function buildDisconnectAnalytics(state, referenceDate = new Date()) {
   let winBackOfferedCount = 0;
   const seen = new Set();
   for (const customer of customers) {
-    if (!customer || typeof customer !== 'object' || customer.archived !== true) continue;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer) || !isArchivedCustomer(customer)) continue;
     // One archived customer once, however the id is spelled.
-    const id = idText(customer.id);
+    let id;
+    try { id = idText(customer.id); } catch { continue; }
+    if (id && isPlaceholderId(id)) continue;
     if (id) {
       const key = idKey(id);
       if (seen.has(key)) continue;
       seen.add(key);
     }
+    let details;
+    try { details = disconnectDetailsOf(customer); } catch { continue; }
     totalArchived++;
-    const details = disconnectDetailsOf(customer);
     // Only a real archivedAt timestamp can place a disconnect in
     // the reference month: '2026-12-99' is not this month.
-    const archivedAt = sanitizeDisconnectDateTime(customer.archivedAt);
+    const archivedAt = sanitizeDisconnectDateTime(safeGet(customer, 'archivedAt'));
     const isThisMonth = archivedAt !== null && archivedAt.slice(0, 7) === month;
     if (details.hasRecordedReason) {
       recordedCount++;

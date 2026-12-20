@@ -44,37 +44,46 @@ function escapeHtml(value) {
 // are the same value; a placeholder (dash, n/a, null) is no value at all.
 function foldWarningText(value) {
   return String(value)
-    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069\u0640\u00ad]/g, '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
 }
 
-const WARNING_PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'none', 'undefined', 'not set']);
+const WARNING_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'undefined', 'notset', 'unknown', 'tbd']);
 
+function placeholderKey(value) {
+  return foldWarningText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+function safeGet(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
+}
 function warningIdKey(value) {
   if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') return '';
-  const key = foldWarningText(value).trim().toLowerCase();
-  return WARNING_PLACEHOLDERS.has(key) ? '' : key;
+  if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
+  if (WARNING_PLACEHOLDERS.has(placeholderKey(value))) return '';
+  return foldWarningText(value).trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
 function warningFlagOn(value) {
   if (value === true) return true;
+  if (typeof value === 'number') return value === 1;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'y', '1', 'deleted', 'archived'].includes(foldWarningText(value).trim().toLowerCase());
+  return ['true', 'yes', 'y', '1', 'on', 'deleted', 'archived'].includes(placeholderKey(value));
 }
 
 function normalizeWarningDate(value) {
   if (typeof value !== 'string') return '';
-  const text = foldWarningText(value).trim();
+  const text = foldWarningText(value).trim().replace(/\//g, '-');
   return isStrictSuspendedWarningDate(text) ? text : '';
 }
 
 function labelOr(labels, key, fallback) {
-  const value = labels && typeof labels === 'object' ? labels[key] : undefined;
+  const value = labels && typeof labels === 'object' ? safeGet(labels, key) : undefined;
   if (typeof value !== 'string') return fallback;
   const clean = foldWarningText(value).replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return clean && !WARNING_PLACEHOLDERS.has(clean.toLowerCase()) ? clean : fallback;
+  return clean && !WARNING_PLACEHOLDERS.has(placeholderKey(clean)) ? clean : fallback;
 }
 
 /**
@@ -84,12 +93,12 @@ function labelOr(labels, key, fallback) {
  */
 export function isStrictSuspendedWarningDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldWarningText(value).trim());
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldWarningText(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  if (year < 1900 || year > 2199 || month < 1 || month > 12) return false;
   let limit = SUSPENDED_WARNING_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isSuspendedWarningLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -108,12 +117,14 @@ export function openSuspensionFor(records, customerId) {
   if (!Array.isArray(records)) return null;
   const wanted = warningIdKey(customerId);
   if (!wanted) return null;
-  for (const record of records) {
+  for (let i = 0; i < records.length; i += 1) {
+    let record; try { record = records[i]; } catch { continue; }
     if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
-    if (warningFlagOn(record.deleted) || warningFlagOn(record.archived)) continue;
-    const status = typeof record.status === 'string' ? foldWarningText(record.status).trim().toLowerCase() : '';
+    if (warningFlagOn(safeGet(record, 'deleted')) || warningFlagOn(safeGet(record, 'archived'))) continue;
+    const rawStatus = safeGet(record, 'status');
+    const status = typeof rawStatus === 'string' ? placeholderKey(rawStatus) : '';
     if (status !== 'open') continue;
-    if (warningIdKey(record.customerId) !== wanted) continue;
+    if (warningIdKey(safeGet(record, 'customerId')) !== wanted) continue;
     return record;
   }
   return null;
@@ -128,10 +139,10 @@ export function openSuspensionFor(records, customerId) {
  * two halves in another language; the date is never relabelled.
  */
 export function suspendedWarningLineText(record, labels = {}) {
-  if (!record || typeof record !== 'object') return '';
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return '';
   const suspended = labelOr(labels, 'suspended', 'Service suspended');
   const reconnection = labelOr(labels, 'reconnection', 'payment recorded, reconnection needs its own step');
-  const shown = normalizeWarningDate(record.date);
+  const shown = normalizeWarningDate(safeGet(record, 'date'));
   const date = shown ? ` since ${shown}` : '';
   return `${suspended}${date} — ${reconnection}`;
 }

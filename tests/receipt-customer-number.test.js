@@ -118,7 +118,7 @@ test('PNG: model carries customerPhone; layout draws the row only when set', () 
   assert.equal(model.subLabels.phone, 'Customer Number / کسٹمر نمبر', 'subLabels carries the phone label');
   const layout = computePngReceiptLayout(model);
   const drawn = layout.commands.filter((c) => c.type === 'text').map((c) => c.text);
-  assert.ok(drawn.includes(PHONE), 'layout draws the phone value');
+  assert.ok(drawn.some((t) => t.includes(PHONE)), 'layout draws the phone value LRI isolate');
   assert.ok(drawn.some((text) => text.includes('Customer Number')), 'layout draws the phone label');
 
   const bare = receiptFixtureNoPhone();

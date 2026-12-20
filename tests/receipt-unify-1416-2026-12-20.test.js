@@ -84,10 +84,10 @@ test('9 Pakistan flag vector 3:2 top-right, emoji nahi, title centered', () => {
 
 test('10 recent pill 30 tap44, All underline, FAB padding 96', () => {
   const css = readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8');
-  assert.match(css, /\.recent-payment-pill\s*\{[^}]*height:\s*30px/);
-  assert.match(css, /\.recent-payment-pill::after\s*\{[^}]*inset:\s*-7px 0/);
+  assert.match(css, /\.recent-payment-pill\s*\{[^}]*height:\s*calc\(var\(--space-6\) \+ var\(--space-1-5\)\)/);
+  assert.match(css, /\.recent-payment-pill::after\s*\{[^}]*inset:\s*calc\(-1 \* \(var\(--space-1-5\) \+ var\(--border-width\)\)\) 0/);
   assert.match(css, /\.recent-payment-pill\[data-recent-filter="all"\]\.is-active\s*\{[^}]*text-decoration:\s*underline/);
-  assert.match(css, /#billingDashboard\s*\{[^}]*padding-bottom:\s*96px/);
+  assert.match(css, /#billingDashboard\s*\{[^}]*padding-bottom:\s*calc\(var\(--space-8\) \+ var\(--space-8\) \+ var\(--space-8\)\)/);
 });
 
 test('11 footer lazmi line exact dono receipts', () => {

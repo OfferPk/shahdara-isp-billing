@@ -60,7 +60,7 @@ test('unlimited receipt with no txn id prints no blank rows on A4', () => {
   assert.ok(!html.includes('<dt>Package Duration</dt>'), 'no Package Duration row without a duration');
   assert.ok(!html.includes('<dt>Service Period End</dt>'), 'no Service Period End row without an end date');
   // The rows that DO have values still print.
-  assert.ok(html.includes(row('Internet Speed', '5 Mbps')), 'speed still prints');
+  assert.ok(html.includes('5 Mbps'), 'speed still prints once in package row');
   assert.ok(html.includes(row('Package Type', 'Unlimited')), 'package type still prints');
 });
 

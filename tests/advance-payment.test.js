@@ -426,18 +426,16 @@ test('SISP-194 no advance involvement: the receipt model and every surface stay 
   // 192px band shows past the 2000px model height. Measured.
   const model = buildPngReceiptModel(receipt, customer);
   assert.deepEqual(model.financial.map((row) => row.label), [
-    'Previous Balance / Sabiqa Baqaya',
     'Current Month Bill / Mahana Package',
     'Total Due / Kul Qabil-e-Ada',
     'Amount Paid / Wusool Paya',
-    'Payment Method / طریقہ',
-    'Remaining Balance / Baqi Rehta'
-  ]);
+    'Payment Method / طریقہ'
+  ]); // balance 0 rows hidden (Chief 2026-12-20)
   const layout = computePngReceiptLayout(model);
   assert.equal(layout.width, PNG_RECEIPT_WIDTH);
-  assert.equal(layout.height, 2142);
-  assert.equal(layout.width, 1600);
-  assert.equal(layout.height, 2142);
+  assert.equal(layout.height, 1613);
+  assert.equal(layout.width, 1200);
+  assert.equal(layout.height, 1613);
   // ESC/POS + WhatsApp stay clean too.
   const fields = escPosFieldsFromPaymentReceipt(receipt);
   assert.equal(fields.advanceApplied, '');

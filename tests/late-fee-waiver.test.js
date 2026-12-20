@@ -202,7 +202,7 @@ test('receipts: every layout prints "Late Fee Waived: -PKR 150" for the waiver p
 
   const png = buildPngReceiptModel(receipt, customer);
   assert.ok(png.financial.some(row => row.label === 'Late Fee Waived' && row.value === '-PKR 150'));
-  assert.ok(png.financial.some(row => row.label === 'Remaining Balance / Baqi Rehta' && row.value === 'PKR 0'));
+  assert.ok(!png.financial.some(row => row.label === 'Remaining Balance / Baqi Rehta'), 'balance 0 hide');
 
   const fields = escPosFieldsFromPaymentReceipt(receipt);
   assert.equal(fields.lateFeeWaived, 'PKR 150');

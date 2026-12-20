@@ -88,7 +88,7 @@ test('15 printed: placeholder/bidi identity fields never print as facts', () => 
     printDate: '2026-11-07', customerName: '—\u202E', customerNumber: 'n/a',
     mohalla: 'Mohalla\u202E A', entries: [{ type: 'payment', date: '2026-11-07', amountCents: 100, runningBalanceCents: 0, method: '-', ref: 'null' }],
   });
-  assert.match(html, /Customer: Customer/);
+  assert.match(html, /Customer:<\/strong> Customer/);
   assert.doesNotMatch(html, /Customer no:/);
   assert.match(html, /Mohalla: Mohalla A/);
   assert.doesNotMatch(html, /\u202E|n\/a/);

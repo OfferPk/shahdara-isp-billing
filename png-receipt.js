@@ -299,7 +299,7 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
   );
   return {
     width: PNG_RECEIPT_WIDTH,
-    height: Math.round((PNG_RECEIPT_HEIGHT + (footerDrawnLines ? footerDrawnLines * PNG_FOOTER_LINE_PITCH + 28 : 0)) * PNG_RECEIPT_SCALE),
+    height: PNG_RECEIPT_HEIGHT + (footerDrawnLines ? footerDrawnLines * PNG_FOOTER_LINE_PITCH + 28 : 0), // design height; output height layout mein scaled hai
     footerLines,
     // SISP-91: saved receipt language + the slip's localized headings.
     lang,
@@ -605,7 +605,7 @@ export function computePngReceiptLayout(model, measureFn) {
   // layout height is authoritative (generateReceiptPNG resizes the
   // canvas to it); the model height stays 2000 for ordinary receipts,
   // whose rows do not wrap and keep the exact 1600x2000 canvas.
-  const designHeight = Math.max(Math.round(H / PNG_RECEIPT_SCALE), y + 56);
+  const designHeight = Math.max(H, y + 56);
   return { width: PNG_RECEIPT_WIDTH, height: Math.round(designHeight * PNG_RECEIPT_SCALE), designWidth: W, designHeight, scale: PNG_RECEIPT_SCALE, commands, footerY: y };
 }
 

@@ -209,7 +209,7 @@ test('receipt: paying Rs. 2,700 settles the stamped bill as PAID on every receip
 
   const png = buildPngReceiptModel(receipt, hostA);
   assert.ok(png.financial.some((row) => row.label === 'Feeder Host Credit / فیڈر ہوسٹ کریڈٹ' && row.value === '-PKR 300'));
-  assert.ok(png.financial.some((row) => row.label === 'Remaining Balance / Baqi Rehta' && row.value === 'PKR 0'));
+  assert.ok(!png.financial.some((row) => row.label === 'Remaining Balance / Baqi Rehta'), 'balance 0 hide');
 
   const fields = escPosFieldsFromPaymentReceipt(receipt);
   assert.equal(fields.feederHostCredit, 'PKR 300');

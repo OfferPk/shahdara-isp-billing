@@ -4050,7 +4050,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 #billingDashboard {
   /* FAB padding 96 (Chief 2026-12-20): aakhri card FAB ke peeche
      na chhupay. */
-  padding-bottom: 96px;
+  padding-bottom: calc(var(--space-8) + var(--space-8) + var(--space-8));
 }
 
 /* Home Billing dashboard polish (2026-12-05, item 3): the units
@@ -5886,7 +5886,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
      tap area ::after se 44px barqarar, wajah: 30 tap ke liye
      chhota hai. */
   position: relative;
-  height: 30px;
+  height: calc(var(--space-6) + var(--space-1-5));
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
   background: none;
@@ -5899,7 +5899,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .recent-payment-pill::after {
   content: '';
   position: absolute;
-  inset: -7px 0;
+  inset: calc(-1 * (var(--space-1-5) + var(--border-width))) 0;
 }
 .recent-payment-pill[data-recent-filter="all"].is-active {
   text-decoration: underline;

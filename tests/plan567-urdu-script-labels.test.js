@@ -232,7 +232,7 @@ test('plan567 G2 A4-only: all 7 A4-only labels translate (plain <dt>, no colon)'
   assert.ok(a4Urdu.includes('<dt>ذریعہ ادائیگی</dt>'), 'payment method must read ذریعہ ادائیگی');
   assert.ok(a4Urdu.includes('<dt>کیفیت</dt>'), 'receipt status must read کیفیت');
   assert.ok(a4Urdu.includes('<dt>تصدیقی کوڈ</dt>'), 'verification code must read تصدیقی کوڈ');
-  assert.ok(a4Urdu.includes('<dt>باقی واجبات</dt>'), 'balance due after payment must read باقی واجبات');
+  assert.equal(RECEIPT_URDU_LABELS['Balance Due After Payment / باقی واجبات'], 'باقی واجبات', 'balance label translates; row hidden at zero balance');
   assert.ok(a4Urdu.includes('<dt>پیشگی کوریج</dt>'), 'prepay coverage must read پیشگی کوریج');
   assert.ok(a4Urdu.includes('<dt>سروس مدت کا آغاز</dt>'), 'service period start must read سروس مدت کا آغاز');
   assert.ok(a4Urdu.includes('<dt>سروس مدت کا اختتام</dt>'), 'service period end must read سروس مدت کا اختتام');

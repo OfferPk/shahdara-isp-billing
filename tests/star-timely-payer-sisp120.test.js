@@ -241,7 +241,7 @@ test('PNG receipt: the thank-you line is a layout command only for starred custo
   assert.equal(model.starThankYouNote, TRANSLATIONS.en.star_receipt_thanks);
   const layout = computePngReceiptLayout(model, (value) => value.length * 24);
   assert.ok(layout.commands.some((command) => command.type === 'text' && command.text === TRANSLATIONS.en.star_receipt_thanks));
-  assert.ok(layout.footerY <= layout.height);
+  assert.ok(layout.footerY <= layout.designHeight);
 
   const plainFixture = dynamicReceiptFixture({ starred: false });
   const plainReceipt = buildPaymentReceipt(plainFixture.customer, plainFixture.bill, plainFixture.payment);

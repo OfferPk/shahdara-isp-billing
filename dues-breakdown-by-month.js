@@ -76,12 +76,13 @@ function text(value) {
   if (typeof value !== 'string') return '';
   return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
-const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(text(v).toLowerCase()));
+const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(text(v).toLowerCase()));
+const safeField = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 const isGone = (o) => {
   if (!o || typeof o !== 'object') return false;
-  if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.optOut) || flagOn(o.optedOut) || flagOn(o.isDeleted)) return true;
-  const status = text(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout'].includes(status);
+  if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeField(o, key)))) return true;
+  const status = text(safeField(o, 'status') || safeField(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-');
+  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout'].includes(status);
 };
 
 function fromCents(cents) {
@@ -107,7 +108,7 @@ function validMonthKey(value) {
 function parseCents(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/,/g, ''); if (/^-?\d+$/.test(s)) n = Number(s); }
+  else if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/,/g, ''); if (/^-?\d+$/.test(s)) n = Number(s); }
   if (n === null || !Number.isInteger(n) || !Number.isSafeInteger(n)) return null;
   return n;
 }
@@ -118,7 +119,7 @@ function cleanCents(value) {
 // A rupee figure (projection) in any digit script, grouped or plain.
 function parseRupees(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/,/g, ''); if (/^-?\d+(\.\d{1,2})?$/.test(s)) return Number(s); }
+  if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/,/g, ''); if (/^-?\d+(\.\d{1,2})?$/.test(s)) return Number(s); }
   return null;
 }
 // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the module stays
@@ -189,8 +190,10 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
       settled: stillOwedCents === 0,
     };
   });
-  const totalStillOwedCents = rows.reduce((sum, row) => sum + row.stillOwedCents, 0);
+  const clampCents = (v) => Math.min(Number.MAX_SAFE_INTEGER, v);
+  const totalStillOwedCents = clampCents(rows.reduce((sum, row) => clampCents(sum + row.stillOwedCents), 0));
   const manualCents = cleanCents(manualBaqayaCents);
+  const profileTotalCents = clampCents(totalStillOwedCents + manualCents);
   return {
     customerId: typeof safeGet(customer, 'id') === 'number' && Number.isFinite(safeGet(customer, 'id')) ? String(safeGet(customer, 'id')) : foldDigits(text(safeGet(customer, 'id'))),
     rows,
@@ -200,8 +203,8 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
     totalStillOwed: fromCents(totalStillOwedCents),
     manualBaqayaCents: manualCents,
     manualBaqaya: fromCents(manualCents),
-    profileTotalCents: totalStillOwedCents + manualCents,
-    profileTotal: fromCents(totalStillOwedCents + manualCents),
+    profileTotalCents,
+    profileTotal: fromCents(profileTotalCents),
   };
 }
 
@@ -228,7 +231,9 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
   };
   const breakdown = duesBreakdownByMonth(customer, allocations, manualBaqayaCents);
   const label = (key, fallback) => {
-    const value = text(texts?.[key]);
+    let raw;
+    try { raw = texts?.[key]; } catch { raw = undefined; }
+    const value = text(raw);
     return value || fallback;
   };
   const heading = label('heading', 'Dues by month');

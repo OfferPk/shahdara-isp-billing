@@ -25535,7 +25535,7 @@
         <label for="ghostPresetSelect" style="display: block; font-size: 11px; font-weight: 700; color: #38bdf8; text-transform: uppercase; margin-bottom: 6px;">
           ⚡ Field OTDR Trace Presets &amp; Route Telemetry:
         </label>
-        <select id="ghostPresetSelect" class="form-select" style="width: 100%; font-size: 12px; padding: 6px 10px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px;"></select>
+        <select id="ghostPresetSelect" class="form-select" style="width: 100%; font-size: 16px; padding: 6px 10px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px;"></select>
       </div>
 
       <!-- Live Vector SVG Visualizer -->
@@ -25562,7 +25562,7 @@
       </div>
 
       <!-- 2-Column Parameter Controls Form -->
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px;">
+      <div class="ghost-form-grid">
         <!-- Left Column: Span & Primary Reflection -->
         <div style="background: var(--bg-surface, #0f172a); border: 1px solid var(--border-color, #1e293b); border-radius: 8px; padding: 14px;">
           <h4 style="margin: 0 0 12px; font-size: 12px; color: #38bdf8; text-transform: uppercase;">Span &amp; Primary Reflection</h4>
@@ -25570,22 +25570,22 @@
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
             <div>
               <label for="ghostSpanInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Span Length (km):</label>
-              <input id="ghostSpanInput" type="number" min="0.5" max="150" step="0.1" value="10.0" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostSpanInput" type="number" min="0.5" max="150" step="0.1" value="10.0" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
             <div>
               <label for="ghostWavelengthSelect" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Test Wavelength:</label>
-              <select id="ghostWavelengthSelect" class="form-select" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px;"></select>
+              <select id="ghostWavelengthSelect" class="form-select" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px;"></select>
             </div>
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
             <div>
               <label for="ghostPrimaryDistInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Primary Event (km):</label>
-              <input id="ghostPrimaryDistInput" type="number" min="0.05" max="100" step="0.05" value="2.00" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostPrimaryDistInput" type="number" min="0.05" max="100" step="0.05" value="2.00" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
             <div>
               <label for="ghostPrimaryReflInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Primary Refl (dB):</label>
-              <input id="ghostPrimaryReflInput" type="number" min="-65" max="-10" step="0.5" value="-28.0" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostPrimaryReflInput" type="number" min="-65" max="-10" step="0.5" value="-28.0" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
           </div>
         </div>
@@ -25597,33 +25597,33 @@
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
             <div>
               <label for="ghostCandidateDistInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Candidate Event (km):</label>
-              <input id="ghostCandidateDistInput" type="number" min="0.1" max="150" step="0.05" value="4.00" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostCandidateDistInput" type="number" min="0.1" max="150" step="0.05" value="4.00" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
             <div>
               <label for="ghostCandidateReflInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Candidate Refl (dB):</label>
-              <input id="ghostCandidateReflInput" type="number" min="-70" max="-10" step="0.5" value="-42.0" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostCandidateReflInput" type="number" min="-70" max="-10" step="0.5" value="-42.0" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
           </div>
 
           <div style="margin-bottom: 10px;">
             <label for="ghostCandidateLossInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Candidate Step Loss (dB) — [Ghost &lt; 0.035 dB]:</label>
-            <input id="ghostCandidateLossInput" type="number" min="0" max="30" step="0.005" value="0.010" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+            <input id="ghostCandidateLossInput" type="number" min="0" max="30" step="0.005" value="0.010" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;">
             <div>
               <label for="ghostTechnicianInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">OTDR Lead:</label>
-              <input id="ghostTechnicianInput" type="text" value="Kamran OTDR Lead" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostTechnicianInput" type="text" value="Kamran OTDR Lead" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
             <div>
               <label for="ghostLocationInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Route Location:</label>
-              <input id="ghostLocationInput" type="text" value="Outside Plant Route" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+              <input id="ghostLocationInput" type="text" value="Outside Plant Route" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
             </div>
           </div>
 
           <div>
             <label for="ghostNotesInput" style="display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Metrology Notes:</label>
-            <input id="ghostNotesInput" type="text" placeholder="e.g. Verified zero step loss, primary patchcord cleaned" style="width: 100%; font-size: 12px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
+            <input id="ghostNotesInput" type="text" placeholder="e.g. Verified zero step loss, primary patchcord cleaned" style="width: 100%; font-size: 16px; padding: 6px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; box-sizing: border-box;">
           </div>
         </div>
       </div>
@@ -26268,7 +26268,7 @@
         <label for="jettingPresetSelect" style="display: block; font-size: 11px; font-weight: 700; color: #38bdf8; text-transform: uppercase; margin-bottom: 6px;">
           ⚡ Load Shahdara Pneumatic Jetting &amp; Microduct Field Presets:
         </label>
-        <select id="jettingPresetSelect" style="width: 100%; padding: 6px 10px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+        <select id="jettingPresetSelect" style="width: 100%; padding: 6px 10px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
           <option value="PRESET_BARADARI_BACKBONE_JET" selected>Baradari OLT to Begum Kot Ring (48F Micro-Cable, 12/10mm Duct, 1,450m)</option>
           <option value="PRESET_VANDALA_DROP_JET">Vandala Road Feeder (24F Micro-Cable, 14/10mm Direct Buried, 850m)</option>
           <option value="PRESET_JIA_MUSA_CANAL_HIGH_CURVATURE">Jia Musa Canal Meandering Route (96F Mini-Cable, 20/16mm Duct, 14 Bends)</option>
@@ -26281,19 +26281,19 @@
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;">
         <div>
           <label for="jettingCustInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Subscriber / Feeder Owner:</label>
-          <input id="jettingCustInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;" value="Shahdara Metro Ring-A Backbone">
+          <input id="jettingCustInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;" value="Shahdara Metro Ring-A Backbone">
         </div>
         <div>
           <label for="jettingRouteInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Trench Route / Duct Span:</label>
-          <input id="jettingRouteInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;" value="Baradari Central OLT Duct Bank to Begum Kot Interchange">
+          <input id="jettingRouteInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;" value="Baradari Central OLT Duct Bank to Begum Kot Interchange">
         </div>
         <div>
           <label for="jettingTechInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Jetting Technician / Lineworker:</label>
-          <input id="jettingTechInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;" value="Shahdara OSP Jetting Specialist">
+          <input id="jettingTechInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;" value="Shahdara OSP Jetting Specialist">
         </div>
         <div>
           <label for="jettingCableSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Cable Specification:</label>
-          <select id="jettingCableSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <select id="jettingCableSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
             <option value="MICRO_CABLE_24F_5MM">24F Micro-Duct Cable (OD 5.4mm, 24 kg/km, MATS 1000N)</option>
             <option value="MICRO_CABLE_48F_6MM" selected>48F High-Density Micro-Cable (OD 6.2mm, 36 kg/km, MATS 1500N)</option>
             <option value="MINI_CABLE_96F_7MM">96F Backbone Mini-Cable (OD 7.8mm, 55 kg/km, MATS 2200N)</option>
@@ -26303,7 +26303,7 @@
         </div>
         <div>
           <label for="jettingDuctSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Microduct Specification:</label>
-          <select id="jettingDuctSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <select id="jettingDuctSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
             <option value="MICRODUCT_10_8">10/8 mm Microduct (Inner Ø 8.0mm, Max 15 Bar)</option>
             <option value="MICRODUCT_12_10" selected>12/10 mm Microduct (Inner Ø 10.0mm, Max 15 Bar)</option>
             <option value="MICRODUCT_14_10">14/10 mm Direct Buried (Inner Ø 10.0mm, Max 16 Bar)</option>
@@ -26313,7 +26313,7 @@
         </div>
         <div>
           <label for="jettingEquipSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Compressor &amp; Pusher Equipment:</label>
-          <select id="jettingEquipSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <select id="jettingEquipSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
             <option value="SCREW_COMPRESSOR_15BAR" selected>Diesel Screw Compressor (15 Bar / 125 CFM + Aftercooler)</option>
             <option value="MID_COMPRESSOR_10BAR">Mobile Piston Compressor (10 Bar / 70 CFM)</option>
             <option value="PORTABLE_JET_MACHINE">Hydraulic Caterpillar Jetting Machine (800 N Force)</option>
@@ -26322,23 +26322,23 @@
         </div>
         <div>
           <label for="jettingLengthInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Duct Span Length (meters):</label>
-          <input id="jettingLengthInput" type="number" step="10" min="10" max="5000" value="1450" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="jettingLengthInput" type="number" step="10" min="10" max="5000" value="1450" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div>
           <label for="jettingPressInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Air Compressor Pressure (Bar):</label>
-          <input id="jettingPressInput" type="number" step="0.5" min="1.0" max="20.0" value="12.0" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="jettingPressInput" type="number" step="0.5" min="1.0" max="20.0" value="12.0" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div>
           <label for="jettingPushInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Caterpillar Push Force (N):</label>
-          <input id="jettingPushInput" type="number" step="10" min="10" max="1500" value="350" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="jettingPushInput" type="number" step="10" min="10" max="1500" value="350" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div>
           <label for="jettingSpeedInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Push Blowing Speed (m/min):</label>
-          <input id="jettingSpeedInput" type="number" step="5" min="5" max="150" value="65" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="jettingSpeedInput" type="number" step="5" min="5" max="150" value="65" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div>
           <label for="jettingBendsInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Total Route Bends (Count):</label>
-          <input id="jettingBendsInput" type="number" step="1" min="0" max="30" value="8" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="jettingBendsInput" type="number" step="1" min="0" max="30" value="8" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div style="display: flex; align-items: center; padding-top: 18px;">
           <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; cursor: pointer;">
@@ -26371,7 +26371,7 @@
       <div style="background: var(--bg-surface, #0f172a); border: 1px solid var(--border-color, #1e293b); border-radius: 8px; padding: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
           <h4 style="margin: 0; font-size: 12px; text-transform: uppercase; color: #38bdf8;">Cable Jetting Registry</h4>
-          <input id="jettingSearchInput" type="search" placeholder="Search registry..." style="font-size: 11px; padding: 4px 8px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; width: 200px;">
+          <input id="jettingSearchInput" type="search" placeholder="Search registry..." style="font-size: 16px; padding: 4px 8px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; width: 200px;">
         </div>
         <div style="max-height: 200px; overflow-y: auto;">
           <table class="dashboard-table" style="width: 100%; font-size: 11px; border-collapse: collapse;">
@@ -26414,7 +26414,7 @@
         <label for="slittingPresetSelect" style="display: block; font-size: 11px; font-weight: 700; color: #38bdf8; text-transform: uppercase; margin-bottom: 6px;">
           ⚡ Load Shahdara Mid-Span Shaving &amp; Express Drop Field Presets:
         </label>
-        <select id="slittingPresetSelect" style="width: 100%; padding: 6px 10px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+        <select id="slittingPresetSelect" style="width: 100%; padding: 6px 10px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
           <option value="PRESET_BARADARI_EXPRESS_DROP" selected>Baradari Metro Trunk Feeder Mid-Span Branch (Tube #3 Orange Shaved)</option>
           <option value="PRESET_VANDALA_FAT_TAP">Vandala Road Aerial Closure Mid-Span Tap (Tube #1 Blue Shaved)</option>
           <option value="PRESET_BEGUM_KOT_HIGH_RISK_KNIFE">Begum Kot Contractor Manual Knife Attempt (Severe Nick Hazard)</option>
@@ -26427,19 +26427,19 @@
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 16px;">
         <div>
           <label for="slittingCustInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Subscriber / Trunk Feeder:</label>
-          <input id="slittingCustInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;" value="Shahdara Metro Ring-A Feeder">
+          <input id="slittingCustInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;" value="Shahdara Metro Ring-A Feeder">
         </div>
         <div>
           <label for="slittingRouteInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">FOSC Closure / Tap Location:</label>
-          <input id="slittingRouteInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;" value="Baradari Chowk FOSC Dome Closure #04 (Mid-Span Tap)">
+          <input id="slittingRouteInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;" value="Baradari Chowk FOSC Dome Closure #04 (Mid-Span Tap)">
         </div>
         <div>
           <label for="slittingTechInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Lead Splicer / Inspector:</label>
-          <input id="slittingTechInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;" value="Umair Lead OSP Splicer">
+          <input id="slittingTechInput" type="text" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;" value="Umair Lead OSP Splicer">
         </div>
         <div>
           <label for="slittingToolSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Shaving Tool Calibration:</label>
-          <select id="slittingToolSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <select id="slittingToolSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
             <option value="PRECISION_MICROMETER_SLITTER" selected>Precision Dial-Micrometer Shaver (Ripley MSAT-5 / Jonard MS-6)</option>
             <option value="FIXED_BLADE_RING_CUTTER">Rotary Round-Cable Ring Stripper (Ideal 45-162 / 45-163)</option>
             <option value="LONGITUDINAL_PEELER">Dual-Blade Longitudinal Tube Peeler (Jonard MS-306)</option>
@@ -26448,7 +26448,7 @@
         </div>
         <div>
           <label for="slittingTubeSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Buffer Tube Specification:</label>
-          <select id="slittingTubeSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <select id="slittingTubeSelect" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
             <option value="PBT_LOOSE_TUBE_2_0MM">2.0mm PBT Loose Tube (Wall 0.35mm, 12F Gel)</option>
             <option value="PBT_LOOSE_TUBE_2_5MM" selected>2.5mm PBT Loose Tube (Wall 0.40mm, 12F Gel)</option>
             <option value="POLYCARBONATE_TUBE_3_0MM">3.0mm Heavy Polycarbonate (Wall 0.50mm, 24F Dry)</option>
@@ -26458,15 +26458,15 @@
         </div>
         <div>
           <label for="slittingDepthInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Slitter Blade Depth (mm):</label>
-          <input id="slittingDepthInput" type="number" step="0.01" min="0.05" max="3.0" value="0.35" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="slittingDepthInput" type="number" step="0.01" min="0.05" max="3.0" value="0.35" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div>
           <label for="slittingWindowInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Shave Window Length (mm):</label>
-          <input id="slittingWindowInput" type="number" step="5" min="10" max="250" value="60" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="slittingWindowInput" type="number" step="5" min="10" max="250" value="60" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div>
           <label for="slittingRadiusInput" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 4px;">Slack Loop Bend Radius (mm):</label>
-          <input id="slittingRadiusInput" type="number" step="1" min="10" max="150" value="45" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 12px;">
+          <input id="slittingRadiusInput" type="number" step="1" min="10" max="150" value="45" style="width: 100%; padding: 6px 8px; background: var(--bg-surface, #0f172a); color: var(--text-main, #f8fafc); border: 1px solid #334155; border-radius: 6px; font-size: 16px;">
         </div>
         <div style="display: flex; align-items: center; padding-top: 18px;">
           <label style="display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; cursor: pointer;">
@@ -26499,7 +26499,7 @@
       <div style="background: var(--bg-surface, #0f172a); border: 1px solid var(--border-color, #1e293b); border-radius: 8px; padding: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
           <h4 style="margin: 0; font-size: 12px; text-transform: uppercase; color: #38bdf8;">Mid-Span Tube Slitting Registry</h4>
-          <input id="slittingSearchInput" type="search" placeholder="Search registry..." style="font-size: 11px; padding: 4px 8px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; width: 200px;">
+          <input id="slittingSearchInput" type="search" placeholder="Search registry..." style="font-size: 16px; padding: 4px 8px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 4px; width: 200px;">
         </div>
         <div style="max-height: 200px; overflow-y: auto;">
           <table class="dashboard-table" style="width: 100%; font-size: 11px; border-collapse: collapse;">

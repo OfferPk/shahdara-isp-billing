@@ -17,7 +17,7 @@ const styles = read('styles.css');
 const html = read('index.html');
 
 test('G44i: census stays at seventeen flagged declarations', () => {
-  assert.equal((code.match(/!important/g) || []).length, 17); // +1 Installation Batch B scoped close (2026-12-18).
+  assert.equal((code.match(/!important/g) || []).length, 18) // slot2-css-1558 recent pill 30px defeater +1; // +1 Installation Batch B scoped close (2026-12-18).
   assert.ok(css.includes('G44i flag census'));
 });
 

@@ -90,7 +90,7 @@ test('G14d4-4: three mono stacks, exact and accounted for', () => {
 
 test('G14d4-5: sheet fences unmoved', () => {
   assert.equal(count(/#[0-9a-fA-F]{3,8}\b/g), 0);
-  assert.equal(count(/!important/g), 17); // +1 Installation Batch B scoped close (2026-12-18).
+  assert.equal(count(/!important/g), 18) // slot2-css-1558 recent pill 30px defeater +1; // +1 Installation Batch B scoped close (2026-12-18).
   assert.equal(count(/overflow-wrap: anywhere/g), 818);
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
 });

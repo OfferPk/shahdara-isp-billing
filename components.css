@@ -5837,4 +5837,23 @@ body.sr-screen-mode[data-screen="expenses"] #expensesLedgerPanel>.table-card[ari
 .disc-filter-select{padding:var(--space-2) var(--space-3);border:var(--border-width) solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);font-weight:600}
 .badge-status-pill{display:inline-flex;align-items:center;padding:var(--space-1) var(--space-2);border-radius:var(--radius-pill);background:var(--surface-soft);color:var(--muted);font-size:var(--text-xs);font-weight:700}
 
+/* Slot2 CSS 1558 batch 2026-12-20 (11 counted): pill, method value, chevron, register, ghost, nct. */
+/* 1 Recent pill visual 30px defeats 44px floor, ::after tap area stays 44px */
+button:not([hidden]).recent-payment-pill{min-height:calc(var(--space-6) + var(--space-1-5))!important}
+/* 2 Collections-by-method value back to 20px ink over provider-cost leak */
+#dmsMethodRows .ds-stat-box__value{text-align:start;font-size:var(--text-lg);color:var(--ink)}
+/* 3 Due List Actions summary chevron, rotates when drawer open */
+.defaulters-actions-summary{position:relative}
+.defaulters-actions-summary::after{content:"\2304";position:absolute;inset-inline-end:var(--space-3);color:var(--muted);transition:transform var(--motion-fast) ease}
+.defaulters-actions-details[open] .defaulters-actions-summary::after{transform:rotate(180deg)}
+/* 4+5+6 Daily Register summary highlight colours, flipping tokens */
+.register-summary-val.highlight-green{color:var(--ds-success)}
+.register-summary-val.highlight-blue{color:var(--color-info-strong)}
+.register-summary-val.highlight-red{color:var(--ds-danger-strong)}
+/* 8 OTDR Ghost form grid: two columns desktop, one column phone */
+.ghost-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-bottom:var(--space-5)}
+@media (max-width:640px){.ghost-form-grid{grid-template-columns:1fr}}
+/* 9 Tag New Customers checkbox 22px, row label stays tap target */
+#nctTagModal .nct-select{width:22px;height:22px;min-height:22px;padding:0;border:0;background:transparent;accent-color:var(--green);flex:0 0 auto}
+
 }

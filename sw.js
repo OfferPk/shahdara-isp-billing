@@ -27,11 +27,13 @@ function notifyClients(message) {
 // An app-module/asset request (it has a file extension) must never be
 // answered with the app shell: that would serve HTML where the page
 // expects JS/CSS and fail silently later. SPA routes have no extension
-// and keep the shell fallback.
+// and keep the shell fallback. Load phase-4: .html is an asset too — the
+// lazy analytics fragment (views/analytics.html) must never be answered
+// with the whole shell, which the loader would inject into the view.
 function isAssetRequest(request) {
   try {
     const path = new URL(request.url).pathname;
-    return /\.(?:js|css|json|png|jpe?g|svg|webp|webmanifest|ico|woff2?|ttf|map)$/i.test(path);
+    return /\.(?:html?|js|css|json|png|jpe?g|svg|webp|webmanifest|ico|woff2?|ttf|map)$/i.test(path);
   } catch {
     return false;
   }

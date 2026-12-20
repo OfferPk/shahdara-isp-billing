@@ -22975,6 +22975,19 @@ function renderVendorContracts() {
   }
 }
 function renderAnalytics() {
+  // Load phase-4: in dist the view is an empty placeholder until first
+  // open; rendering into it would crash on the first missing element.
+  // Ask the router to hydrate (bind hook renders once it lands) and
+  // return — dashboard/backup paths that call renderPhase3 stay safe.
+  const lazyHost = typeof document !== 'undefined' ? document.querySelector('[data-lazy-view="analytics"]') : null;
+  if (lazyHost && !document.getElementById('analyticsPeriodNote')) {
+    // Only a visible/requested analytics screen hydrates: background
+    // renderPhase3() at boot must not fetch the fragment eagerly, or
+    // the lazy win is lost. switchView un-hides before render on every
+    // real open path (tab, router, deep link).
+    if (!lazyHost.hidden && typeof window !== 'undefined' && typeof window.__ensureLazyView === 'function') window.__ensureLazyView('analytics');
+    return;
+  }
   const data=buildPhase3Analytics(state,new Date());
   prepareAreaIntelFilters(data);
   $('#analyticsPeriodNote').textContent=`Last six Pakistan local months through ${data.asOf} · ${monthName(data.currentMonth)} is partial.`;
@@ -47734,12 +47747,21 @@ $('#charityReserveSaveBtn')?.addEventListener('click',()=>{
   renderPartnerSettlement();
 });
 $('#showAnalyticsButton').addEventListener('click',()=>{switchView('analytics');renderAnalytics();});
-$('#areaIntelMonth').addEventListener('change',event=>{
+// Load phase-4: these controls live inside the lazy #analyticsView, which
+// dist ships as an empty placeholder until first open. Binding them at
+// module level would crash boot (non-optional) or silently never bind
+// (optional). They bind once via __bindAnalyticsView after hydration;
+// in source/dev the full view exists, so the call below binds at once.
+let analyticsControlsBound = false;
+function bindAnalyticsControls() {
+  if (analyticsControlsBound || !$('#areaIntelMonth')) return;
+  analyticsControlsBound = true;
+$('#areaIntelMonth')?.addEventListener('change',event=>{
   const month=event.currentTarget.value;if(!month){renderAnalytics();return;}
   const [year,number]=month.split('-').map(Number),lastDay=new Date(Date.UTC(year,number,0)).getUTCDate();
   $('#areaIntelFrom').value=`${month}-01`;$('#areaIntelTo').value=month===localDate().slice(0,7)?localDate():`${month}-${String(lastDay).padStart(2,'0')}`;renderAnalytics();
 });
-['#areaIntelFrom','#areaIntelTo'].forEach(selector=>$(selector).addEventListener('change',()=>{if($('#areaIntelMonth').value)$('#areaIntelMonth').value='';renderAnalytics();}));
+['#areaIntelFrom','#areaIntelTo'].forEach(selector=>$(selector)?.addEventListener('change',()=>{if($('#areaIntelMonth').value)$('#areaIntelMonth').value='';renderAnalytics();}));
 $('#areaIntelSearch')?.addEventListener('input', e => {
   areaSearchQuery = e.target.value || '';
   renderAreaIntelligence();
@@ -47805,6 +47827,18 @@ $('#exportAreaSummaryCsvBtn')?.addEventListener('click', () => {
     toast(err.message || 'Error exporting CSV.');
   }
 });
+}
+bindAnalyticsControls();
+// Load phase-4 bind-once hook: screen-router calls this after the lazy
+// fragment replaces the placeholder. Tab grouping, control binding and
+// the first render happen exactly once; the language MutationObserver
+// re-applies Urdu to the hydrated nodes on its own.
+if (typeof window !== 'undefined') window.__bindAnalyticsView = () => {
+  setupAnalyticsTabs();
+  bindAnalyticsControls();
+  const view = document.getElementById('analyticsView');
+  if (view && !view.hidden) renderAnalytics();
+};
 $('#showInventoryButton').addEventListener('click',()=>{switchView('inventory');renderInventory();});
 $('#showInstallationsButton').addEventListener('click',()=>{switchView('installations');renderInstallations();});
 $('#showExpensesButton').addEventListener('click',()=>{expenseActiveTab='ledger';switchView('expenses');renderExpenses();});

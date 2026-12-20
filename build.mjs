@@ -78,6 +78,21 @@ export const isVoiceLazyFile = (file) => file.startsWith('models/') || file.star
 // precache, fetched on demand by the install prompt / home screen.
 export const INSTALL_ICON_FILES = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 export const isInstallIconFile = (file) => INSTALL_ICON_FILES.includes(file);
+// Load phase-4 (babar phone load 13-15s, 2026-12-19): the hidden
+// #analyticsView alone is 963,370 B of the 2,914,301 B source index.html
+// (33.1%, exact parser span measured 2026-12-20 on main 86061e9e), parsed
+// on every open although most opens never leave the dashboard. Views
+// marked data-lazy-view in source index.html are extracted at build time
+// into dist/views/<name>.html; the shell keeps an empty placeholder with
+// the same id/hidden so routing and getElementById keep working, the
+// fragment is precached by the service worker (offline unchanged) and
+// fetched on first open (screen-router ensureLazyView). Source keeps the
+// full view, so dev, tests and census see the whole document. Like the
+// voice/icon sets, fragments ship in dist but are NOT first-load files:
+// the perf-budget test excludes them from the 25-request count while the
+// SW precache expectation still includes them.
+export const LAZY_VIEWS = ['analytics'];
+export const isLazyViewFile = (file) => LAZY_VIEWS.some((name) => file === `views/${name}.html`);
 
 const stripComments = (source, ext) => {
   if (ext === '.html') return source.replace(/<!--[\s\S]*?-->/g, '');
@@ -376,6 +391,40 @@ export function minifyHtml(html) {
   return minified.replace(/\u0000(\d+)\u0000/g, (_, i) => protectedBlocks[Number(i)]);
 }
 
+// Extract each data-lazy-view section from the source index into a
+// minified fragment, leaving an empty placeholder section (same opening
+// tag, aria-busy added) in the shell. The span is found by parser depth
+// over <section> tags — never a non-greedy regex, which would stop at the
+// first nested </section> and ship a truncated view. Comments and
+// script/style/pre/textarea contents cannot fake a section tag. A marked
+// view that is missing or unbalanced fails the build loudly: shipping a
+// shell whose placeholder can never hydrate would strand the screen.
+export function extractLazyViews(indexHtml) {
+  const fragments = {};
+  let html = indexHtml;
+  for (const name of LAZY_VIEWS) {
+    const openRe = new RegExp(`<section\\b[^>]*\\bdata-lazy-view="${name}"[^>]*>`);
+    const open = openRe.exec(html);
+    if (!open) throw new Error(`Build failed: lazy view "${name}" marker not found in index.html`);
+    const start = open.index;
+    const tagRe = /<!--[\s\S]*?-->|<(script|style|pre|textarea)\b[\s\S]*?<\/\1>|<(\/?)section\b[^>]*>/gi;
+    tagRe.lastIndex = start;
+    let depth = 0;
+    let end = -1;
+    let match;
+    while ((match = tagRe.exec(html)) !== null) {
+      if (match[2] === undefined) continue; // comment or protected block
+      depth += match[2] === '/' ? -1 : 1;
+      if (depth === 0) { end = tagRe.lastIndex; break; }
+    }
+    if (end < 0) throw new Error(`Build failed: lazy view "${name}" section is unbalanced in index.html`);
+    fragments[name] = minifyHtml(html.slice(start, end));
+    const placeholder = `${open[0].replace(/\s*>$/, ' aria-busy="true">')}</section>`;
+    html = html.slice(0, start) + placeholder + html.slice(end);
+  }
+  return { html, fragments };
+}
+
 // Rewrite dist/index.html so it loads the CSS bundle instead of every
 // stylesheet. Module scripts keep their file names (esbuild writes each
 // entry back under the same name, bundled) and their version queries.
@@ -547,7 +596,16 @@ export async function build({ root = ROOT, dist = DIST, quiet = false } = {}) {
   // 4) Rewrite + minify index.html to reference the bundles.
   const versionQuery = indexSource.match(/href=["']\.\/styles\.css(\?[^"']*)["']/)?.[1] ?? '';
   const chunkFiles = (await readdir(dist)).filter(f => /^chunk-[A-Za-z0-9]+\.js$/.test(f)).sort();
-  await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(indexSource, versionQuery, chunkFiles));
+  // Load phase-4: write lazy-view fragments BEFORE the service-worker step
+  // below lists dist, so each fragment is in the precache set (a fragment
+  // missing from cache.addAll would 404 offline and strand the screen;
+  // a fragment written after would silently miss the precache).
+  const { html: lazyHtml, fragments } = extractLazyViews(indexSource);
+  for (const [name, fragment] of Object.entries(fragments)) {
+    await mkdir(path.join(dist, 'views'), { recursive: true });
+    await writeFile(path.join(dist, 'views', `${name}.html`), fragment);
+  }
+  await writeFile(path.join(dist, 'index.html'), rewriteIndexHtml(lazyHtml, versionQuery, chunkFiles));
 
   // 5) Service worker precaches exactly the bundled dist files (#210 + #219),
   //    EXCEPT the lazy voice assets (isVoiceLazyFile): the ~67 MB model +

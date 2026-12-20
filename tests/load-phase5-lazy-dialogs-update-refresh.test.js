@@ -22,9 +22,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => readFile(path.join(ROOT, f), 'utf8');
 const idsOf = html => [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 
-test('A1+A2: 107 marked dialogs extracted by parser depth, priority stay in shell', async () => {
+test('A1+A2: 122 marked dialogs extracted by parser depth, priority stay in shell', async () => {
   const index = await read('index.html');
-  assert.equal(LAZY_DIALOG_IDS.length, 107, 'slice is 73 phase-5 + 19 deferred + 15 boot-wrapped mobile dialogs');
+  assert.equal(LAZY_DIALOG_IDS.length, 122, 'slice is 73 phase-5 + 19 deferred + 15 boot-wrapped mobile + 15 load-15 report dialogs');
   for (const id of LAZY_DIALOG_IDS) {
     assert.ok(index.includes(`id="${id}"`), `${id} present in source`);
     assert.ok(new RegExp(`<dialog[^>]*id="${id}"[^>]*data-lazy-dialog`).test(index), `${id} marked`);

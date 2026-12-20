@@ -5,7 +5,7 @@
 // move to the precached dialogs fragment; nav-pwa hydrates before those
 // factories run so no inner control is stranded. Boot-15 batch (same
 // day) wrapped the 15 formerly boot-bound mobile dialogs in app.js
-// createLazyModalController, so they joined the fragment too (107).
+// createLazyModalController, so they joined the fragment too (107 then, 122 after load-15).
 // Slot B's mobileCustomerSearchModal / mobileQuickProfileModal stay.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,9 +22,9 @@ const MOBILE_LAZY = ['mobileOltsModal', 'mobileFiberIdentifierModal', 'mobileMpo
 const BOOT15 = ['mobileOtdrTraceModal', 'mobileGpsBreadcrumbsModal', 'mobileOpmTestingModal', 'mobileVflModal', 'mobileFusionSpliceModal', 'mobileWifiSurveyModal', 'mobileOpticalBudgetModal', 'mobileFdtAllocationModal', 'mobileOntDiagnosticsModal', 'mobileFiberProbeModal', 'mobileSplitterTreeModal', 'mobileMacroBendModal', 'mobileAttenuatorModal', 'mobileOrlModal', 'mobileCleaverModal'];
 const BOOT_KEEP = ['mobileCustomerSearchModal', 'mobileQuickProfileModal'];
 
-test('1+2: 19 deferred + boot15 mobile dialogs lazy (73+19+15=107), slotB2 stay in shell', async () => {
+test('1+2: 19 deferred + boot15 mobile dialogs lazy (73+19+15+15 load-15=122), slotB2 stay in shell', async () => {
   const index = await read('index.html');
-  assert.equal(LAZY_DIALOG_IDS.length, 107);
+  assert.equal(LAZY_DIALOG_IDS.length, 122);
   for (const id of MOBILE_LAZY) {
     assert.ok(LAZY_DIALOG_IDS.includes(id), `${id} in LAZY_DIALOG_IDS`);
     assert.ok(new RegExp(`<dialog[^>]*id="${id}"[^>]*data-lazy-dialog`).test(index), `${id} marked`);

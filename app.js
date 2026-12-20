@@ -19098,7 +19098,7 @@ let fieldDiagnosticsModalController = setupFieldDiagnosticsModal({
 // collector returns to the same sector, tab and search afterwards.
 let savedFieldDayView = null;
 
-export let fieldRouteSheetController = setupFieldRouteSheet({
+export let fieldRouteSheetController = createLazyModalController(() => setupFieldRouteSheet({
   getState: () => state,
   // Plan S: render the shared day-flow strip (promised + handover
   // expected + steps) from exactly the figures this recalculation
@@ -19134,7 +19134,11 @@ export let fieldRouteSheetController = setupFieldRouteSheet({
   // Plan S: open cash handover WITHOUT closing the route modal, so
   // the collector keeps their place; when handover closes, restore
   // the saved view (sector / tab / search) on the route sheet.
-  onOpenHandover: () => {
+  onOpenHandover: async () => {
+    // Load-15: fieldRoute setup is lazy now; pin hydration+setup
+    // before the synchronous getViewState/getRouteData reads below
+    // so the handover restore can never read an uninitialised sheet.
+    try { await fieldRouteSheetController?.initNow?.(); } catch {}
     try {
       savedFieldDayView = preserveFieldDayView(fieldRouteSheetController?.getViewState?.() || {});
     } catch {
@@ -19142,8 +19146,9 @@ export let fieldRouteSheetController = setupFieldRouteSheet({
     }
     const dcModal = $('#dailyClosingModal');
     if (dcModal && savedFieldDayView) {
-      dcModal.addEventListener('close', () => {
+      dcModal.addEventListener('close', async () => {
         if (!savedFieldDayView) return;
+        try { await fieldRouteSheetController?.initNow?.(); } catch {}
         try {
           const restored = restoreFieldDayView(savedFieldDayView, fieldRouteSheetController?.getRouteData?.()?.allSectors || []);
           fieldRouteSheetController?.restoreViewState?.(restored);
@@ -19184,7 +19189,7 @@ export let fieldRouteSheetController = setupFieldRouteSheet({
   },
   onToast: (msg, opts) => toast(msg, opts),
   storage: typeof localStorage !== 'undefined' ? localStorage : null
-});
+}));
 
 // Setup Technician Field Work Orders & Customer Service Dispatch Sheet
 let fieldWorkOrderSheetController = setupFieldWorkOrderSheet({
@@ -19517,21 +19522,90 @@ const lazyTriggerReplayControllers = {
   navOrlBtn: () => mobileOrlModalController,
   speedDialOrlBtn: () => mobileOrlModalController,
   actionSheetOrlBtn: () => mobileOrlModalController,
-  mobileMoreCleaverBtn: () => mobileCleaverModalController
+  mobileMoreCleaverBtn: () => mobileCleaverModalController,
+  // Load-15 report batch: shell triggers whose handlers bind inside
+  // the deferred setups. Splice/equipment/optical triggers are bound
+  // in app.js itself and open through the queued controller, so they
+  // need no replay entry.
+  openDailyClosingModalBtn: () => dailyClosingModalController,
+  quickActionDailyClosing: () => dailyClosingModalController,
+  dashboardOpenTopDefaultersBtn: () => topDefaultersModalController,
+  quickActionTopDefaulters: () => topDefaultersModalController,
+  topDefaultersPrelockNoticeBtn: () => topDefaultersModalController,
+  quickActionMomGrowth: () => momGrowthModalController,
+  openMomGrowthModalBtn: () => momGrowthModalController,
+  quickActionPnl: () => pnlModalController,
+  openPnlModalBtn: () => pnlModalController,
+  openInstallTrackerModalBtn: () => installTrackerModalController,
+  openEmergencyRunbookBtn: () => emergencyRunbookDialogController,
+  quickActionPackageRevenue: () => packageRevenueModalController,
+  openPackageRevenueModalBtn: () => packageRevenueModalController,
+  dashboardOpenDuesAgingBtn: () => duesAgingController,
+  openDuesAgingBtn: () => duesAgingController,
+  delinquencyOpenAgingModalBtn: () => duesAgingController,
+  openSaadVisitsModalBtn: () => saadVisitsModalController,
+  openStaffPerfModalBtn: () => staffPerformanceModalController,
+  openStaffPerfFromClosingBtn: () => staffPerformanceModalController,
+  openRoznamchaModalBtn: () => roznamchaModalController
+};
+// Load-15: dialog id per replay trigger. Four triggers
+// (openMomGrowthModalBtn, openPnlModalBtn, openEmergencyRunbookBtn,
+// openPackageRevenueModalBtn) live in the lazy analytics view, so a
+// setup that initialised at idle before that view hydrated never
+// bound them; the replay below falls back to a direct queued open
+// when the replayed click did not open the dialog.
+const lazyTriggerDialogIds = {
+  openDailyClosingModalBtn: 'dailyClosingModal',
+  quickActionDailyClosing: 'dailyClosingModal',
+  dashboardOpenTopDefaultersBtn: 'topDefaultersModal',
+  quickActionTopDefaulters: 'topDefaultersModal',
+  topDefaultersPrelockNoticeBtn: 'topDefaultersModal',
+  quickActionMomGrowth: 'momGrowthModal',
+  openMomGrowthModalBtn: 'momGrowthModal',
+  quickActionPnl: 'pnlModal',
+  openPnlModalBtn: 'pnlModal',
+  openInstallTrackerModalBtn: 'installTrackerModal',
+  openEmergencyRunbookBtn: 'emergencyRunbookDialog',
+  quickActionPackageRevenue: 'packageRevenueModal',
+  openPackageRevenueModalBtn: 'packageRevenueModal',
+  dashboardOpenDuesAgingBtn: 'duesAgingModal',
+  openDuesAgingBtn: 'duesAgingModal',
+  delinquencyOpenAgingModalBtn: 'duesAgingModal',
+  openSaadVisitsModalBtn: 'saadVisitsModal',
+  openStaffPerfModalBtn: 'staffPerformanceModal',
+  openStaffPerfFromClosingBtn: 'staffPerformanceModal',
+  openRoznamchaModalBtn: 'roznamchaModal',
+  'data-open-field-route': 'fieldRouteModal'
 };
 const lazyTriggerReplaying = new Set();
 document.addEventListener('click', (event) => {
-  const btn = event.target?.closest?.('button[id]');
-  if (!btn || !Object.prototype.hasOwnProperty.call(lazyTriggerReplayControllers, btn.id)) return;
-  if (lazyTriggerReplaying.has(btn.id)) { lazyTriggerReplaying.delete(btn.id); return; }
-  const controller = lazyTriggerReplayControllers[btn.id]();
-  if (!controller || controller.isInitialized) return;
+  const btn = event.target?.closest?.('button');
+  if (!btn) return;
+  // Field-route shell triggers carry data-open-field-route, no id.
+  const replayKey = Object.prototype.hasOwnProperty.call(lazyTriggerReplayControllers, btn.id)
+    ? btn.id
+    : (btn.hasAttribute?.('data-open-field-route') ? 'data-open-field-route' : null);
+  if (!replayKey) return;
+  if (lazyTriggerReplaying.has(replayKey)) { lazyTriggerReplaying.delete(replayKey); return; }
+  const controller = replayKey === 'data-open-field-route'
+    ? fieldRouteSheetController
+    : lazyTriggerReplayControllers[btn.id]();
+  if (!controller) return;
+  const dialogId = lazyTriggerDialogIds[replayKey];
+  if (controller.isInitialized && !dialogId) return;
   event.preventDefault();
   event.stopPropagation();
-  lazyTriggerReplaying.add(btn.id);
+  lazyTriggerReplaying.add(replayKey);
   Promise.resolve(controller.initNow())
     .catch(() => null)
-    .then(() => { try { btn.click(); } catch { lazyTriggerReplaying.delete(btn.id); } });
+    .then(() => {
+      try { btn.click(); } catch { lazyTriggerReplaying.delete(replayKey); }
+      // Direct-open fallback: replayed click opened nothing (setup
+      // never bound this trigger, see lazyTriggerDialogIds above).
+      if (dialogId && !document.getElementById(dialogId)?.open) {
+        try { controller.open(); } catch { /* dialog guard reports */ }
+      }
+    });
 }, true);
 
 // SISP-141: floating 10-second Undo toast after 1-tap collections
@@ -50778,13 +50852,13 @@ function wireQaToolsBar() {
 
 if (typeof document !== 'undefined') {
   collectionTargetController = setupCollectionTargetModal(state);
-  duesAgingController = setupDuesAgingModal(state, {
+  duesAgingController = createLazyModalController(() => setupDuesAgingModal(state, {
     onFilterCustomer: (customerId) => {
       selectCustomer(customerId);
       switchView('customers');
     },
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
   billReminderController = setupBillReminderModal({
     getState: () => state,
     dueAmount: (ledger, customer, month) => {
@@ -50822,7 +50896,7 @@ if (typeof document !== 'undefined') {
     },
     onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} }
   });
-  topDefaultersModalController = setupTopDefaultersModal(() => state, {
+  topDefaultersModalController = createLazyModalController(() => setupTopDefaultersModal(() => state, {
     onFilterCustomer: (customerId) => {
       selectCustomer(customerId);
       switchView('customers');
@@ -50837,7 +50911,7 @@ if (typeof document !== 'undefined') {
     onAddAmount: (customerId) => openAdditionalPendingDialog(customerId),
     onDueBlockAction,
     onManualAdd: onDueManualAdd
-  });
+  }));
   zoneSheetDialogController = setupZoneSheetDialog(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
   });
@@ -50852,11 +50926,11 @@ if (typeof document !== 'undefined') {
     getComplaints: () => loadComplaints(),
     onToast: (msg, opts) => toast(msg, opts)
   });
-  emergencyRunbookDialogController = setupEmergencyRunbookDialog(() => state, {
+  emergencyRunbookDialogController = createLazyModalController(() => setupEmergencyRunbookDialog(() => state, {
     getRunbook: () => loadEmergencyRunbook(),
     onSaveRunbook: (contacts) => saveEmergencyRunbook(contacts),
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
   dailyMethodMatrixDialogController = setupDailyMethodMatrixDialog(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
   });
@@ -50891,7 +50965,7 @@ if (typeof document !== 'undefined') {
     },
     onToast: (msg, opts) => toast(msg, opts)
   });
-  packageRevenueModalController = setupPackageRevenueModal(() => state, {
+  packageRevenueModalController = createLazyModalController(() => setupPackageRevenueModal(() => state, {
     onFilterPackageCustomers: (pkgLabel) => {
       const search = $('#globalCustomerSearch');
       if (search) {
@@ -50901,16 +50975,16 @@ if (typeof document !== 'undefined') {
       switchView('customers');
     },
     onToast: (msg, opts) => toast(msg, opts)
-  });
-  pnlModalController = setupPnlModal(() => state, {
+  }));
+  pnlModalController = createLazyModalController(() => setupPnlModal(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
-  });
-  momGrowthModalController = setupMomGrowthModal(() => state, {
+  }));
+  momGrowthModalController = createLazyModalController(() => setupMomGrowthModal(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
-  });
-  dailyClosingModalController = setupDailyClosingModal(() => state, {
+  }));
+  dailyClosingModalController = createLazyModalController(() => setupDailyClosingModal(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
   shopSettlementModalController = setupShopSettlementModal(() => state, {
     onUpdateState: (newState) => {
       state = newState;
@@ -51215,10 +51289,10 @@ if (typeof document !== 'undefined') {
       renderDetail();
     }
   });
-  roznamchaModalController = setupRoznamchaModal(() => state, {
+  roznamchaModalController = createLazyModalController(() => setupRoznamchaModal(() => state, {
     onChanged: () => { recordRoznamchaExpenseSync(); recordSaadPaymentSync(); recordDepositRefundSync(); recordLinemanPayoutSync(); renderDashboard(); },
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
   inventoryBookModalController = setupInventoryBookModal(() => state, {
     onInventoryChanged: () => {
       // SISP-42: fresh stock may unblock a pending ticket deduction.
@@ -51270,16 +51344,16 @@ if (typeof document !== 'undefined') {
   stormInspectionModalController = setupStormInspectionModal(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
   });
-  saadVisitsModalController = setupSaadVisitsModal(() => state, {
+  saadVisitsModalController = createLazyModalController(() => setupSaadVisitsModal(() => state, {
     onVisitsChanged: () => { recordSaadPaymentSync(); renderDashboard(); },
     onToast: (msg, opts) => toast(msg, opts),
     listTicketIds: () => loadTickets().map((t) => t.id),
     onConfirm: (opts) => appConfirm(opts)
-  });
+  }));
   installGateModalController = setupInstallGateDialog({
     onToast: (msg, opts) => toast(msg, opts)
   });
-  installTrackerModalController = setupInstallTrackerModal(() => state, {
+  installTrackerModalController = createLazyModalController(() => setupInstallTrackerModal(() => state, {
     onRequestsChanged: () => renderDashboard(),
     onToast: (msg, opts) => toast(msg, opts),
     onConfirm: (opts) => appConfirm(opts),
@@ -51292,7 +51366,7 @@ if (typeof document !== 'undefined') {
     // viewable read-only from a completed request's card.
     onReviewInstallGate: (plan, request) => reviewInstallGateBeforeCompletion(plan, request),
     onShowInstallGate: (request) => showInstallGateForRequest(request)
-  });
+  }));
   pendingWorksModalController = setupPendingWorksModal(() => state, {
     onWorksChanged: () => renderDashboard(),
     onToast: (msg, opts) => toast(msg, opts),
@@ -51893,9 +51967,9 @@ if (typeof document !== 'undefined') {
     },
     onToast: (msg, opts) => toast(msg, opts)
   });
-  staffPerformanceModalController = setupStaffPerformanceModal(() => state, {
+  staffPerformanceModalController = createLazyModalController(() => setupStaffPerformanceModal(() => state, {
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
   
   
   dataIntegrityModalController = setupDataIntegrityModal({
@@ -52008,7 +52082,7 @@ if (typeof document !== 'undefined') {
     });
   }
 
-  customerEquipmentRetrievalModalController = setupEquipmentRetrievalModal({
+  customerEquipmentRetrievalModalController = createLazyModalController(() => setupEquipmentRetrievalModal({
     getState: () => state,
     storage: typeof localStorage !== 'undefined' ? localStorage : null,
     onToast: (msg, opts) => toast(msg, opts),
@@ -52022,7 +52096,7 @@ if (typeof document !== 'undefined') {
         renderCustomers();
       }
     }
-  });
+  }));
 
   const openEquipmentRetrievalBtn = $('#openEquipmentRetrievalBtn');
   if (openEquipmentRetrievalBtn) {
@@ -52032,11 +52106,11 @@ if (typeof document !== 'undefined') {
     });
   }
 
-  customerSpliceInspectionModalController = setupSpliceInspectionModal({
+  customerSpliceInspectionModalController = createLazyModalController(() => setupSpliceInspectionModal({
     getState: () => state,
     storage: typeof localStorage !== 'undefined' ? localStorage : null,
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
 
   const openSpliceInspectionBtn = $('#openSpliceInspectionBtn');
   if (openSpliceInspectionBtn) {
@@ -52099,11 +52173,11 @@ if (typeof document !== 'undefined') {
     });
   }
 
-  customerOpticalAcceptanceModalController = setupOpticalAcceptanceModal({
+  customerOpticalAcceptanceModalController = createLazyModalController(() => setupOpticalAcceptanceModal({
     getState: () => state,
     storage: typeof localStorage !== 'undefined' ? localStorage : null,
     onToast: (msg, opts) => toast(msg, opts)
-  });
+  }));
 
   const openOpticalAcceptanceBtn = $('#openOpticalAcceptanceBtn');
   if (openOpticalAcceptanceBtn) {
@@ -52595,18 +52669,18 @@ if (typeof document !== 'undefined') {
 
   const duesAgingModal = $('#duesAgingModal');
   if (duesAgingModal && !duesAgingController) {
-    duesAgingController = setupDuesAgingModal(state, {
+    duesAgingController = createLazyModalController(() => setupDuesAgingModal(state, {
       onFilterCustomer: (customerId) => {
         selectCustomer(customerId);
         switchView('customers');
       },
       onToast: (msg, opts) => toast(msg, opts)
-    });
+    }));
   }
 
   const topDefaultersModal = $('#topDefaultersModal');
   if (topDefaultersModal && !topDefaultersModalController) {
-    topDefaultersModalController = setupTopDefaultersModal(() => state, {
+    topDefaultersModalController = createLazyModalController(() => setupTopDefaultersModal(() => state, {
       onFilterCustomer: (customerId) => {
         selectCustomer(customerId);
         switchView('customers');
@@ -52621,7 +52695,7 @@ if (typeof document !== 'undefined') {
       onAddAmount: (customerId) => openAdditionalPendingDialog(customerId),
       onDueBlockAction,
       onManualAdd: onDueManualAdd
-    });
+    }));
   }
 
   const zoneSheetDialog = $('#zoneSheetDialog');
@@ -52706,7 +52780,7 @@ if (typeof document !== 'undefined') {
 
   const packageRevenueModal = $('#packageRevenueModal');
   if (packageRevenueModal && !packageRevenueModalController) {
-    packageRevenueModalController = setupPackageRevenueModal(() => state, {
+    packageRevenueModalController = createLazyModalController(() => setupPackageRevenueModal(() => state, {
       onFilterPackageCustomers: (pkgLabel) => {
         const search = $('#globalCustomerSearch');
         if (search) {
@@ -52716,28 +52790,28 @@ if (typeof document !== 'undefined') {
         switchView('customers');
       },
       onToast: (msg, opts) => toast(msg, opts)
-    });
+    }));
   }
 
   const pnlModal = $('#pnlModal');
   if (pnlModal && !pnlModalController) {
-    pnlModalController = setupPnlModal(() => state, {
+    pnlModalController = createLazyModalController(() => setupPnlModal(() => state, {
       onToast: (msg, opts) => toast(msg, opts)
-    });
+    }));
   }
 
   const momGrowthModal = $('#momGrowthModal');
   if (momGrowthModal && !momGrowthModalController) {
-    momGrowthModalController = setupMomGrowthModal(() => state, {
+    momGrowthModalController = createLazyModalController(() => setupMomGrowthModal(() => state, {
       onToast: (msg, opts) => toast(msg, opts)
-    });
+    }));
   }
 
   const dailyClosingModal = $('#dailyClosingModal');
   if (dailyClosingModal && !dailyClosingModalController) {
-    dailyClosingModalController = setupDailyClosingModal(() => state, {
+    dailyClosingModalController = createLazyModalController(() => setupDailyClosingModal(() => state, {
       onToast: (msg, opts) => toast(msg, opts)
-    });
+    }));
   }
 
   const shopSettlementModal = $('#shopSettlementModal');
@@ -52804,9 +52878,9 @@ if (typeof document !== 'undefined') {
 
   const staffPerfModal = $('#staffPerformanceModal');
   if (staffPerfModal && !staffPerformanceModalController) {
-    staffPerformanceModalController = setupStaffPerformanceModal(() => state, {
+    staffPerformanceModalController = createLazyModalController(() => setupStaffPerformanceModal(() => state, {
       onToast: (msg, opts) => toast(msg, opts)
-    });
+    }));
   }
 
   const lateFeeModal = $('#lateFeeManagerModal');

@@ -43,7 +43,10 @@ const STILL_OWES_PLACEHOLDERS = new Set([
 ]);
 function cleanStillOwesText(value) {
   if (typeof value === 'string') {
-    return value.normalize('NFC')
+    // NFKC folds fullwidth spellings; tatweel, isolates, the Arabic
+    // letter mark and soft hyphens are ride-alongs, never letters.
+    return value.normalize('NFKC')
+      .replace(/[\u00AD\u061C\u0640\u180E\u2066-\u2069]/g, '')
       .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
       .replace(/\s+/g, ' ').trim();
   }
@@ -58,20 +61,26 @@ function canonicalStillOwesId(value) {
 function stillOwesFlagOn(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') {
-    return ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
+    return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanStillOwesText(value).toLowerCase());
   }
   return false;
 }
+function stillOwesStatusGone(value) {
+  return typeof value === 'string'
+    && ['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived'].includes(cleanStillOwesText(value).toLowerCase());
+}
 function stillOwesArchived(customer) {
-  const v = customer?.archived;
-  if (stillOwesFlagOn(v)) return true;
-  return typeof v === 'string' && v.trim().toLowerCase() === 'archived';
+  // A gone customer (archived/deleted, however disguised) gets no
+  // line; an unreadable field throws to the caller, which stays
+  // silent rather than guessing the customer is live.
+  if (stillOwesFlagOn(customer?.archived) || stillOwesFlagOn(customer?.deleted)
+    || stillOwesFlagOn(customer?.cancelled) || stillOwesFlagOn(customer?.canceled)) return true;
+  return stillOwesStatusGone(customer?.status);
 }
 function stillOwesBillVoided(bill) {
   if (stillOwesFlagOn(bill?.voided) || stillOwesFlagOn(bill?.cancelled)
     || stillOwesFlagOn(bill?.canceled) || stillOwesFlagOn(bill?.deleted)) return true;
-  const status = typeof bill?.status === 'string' ? bill.status.trim().toLowerCase() : '';
-  return ['void', 'voided', 'cancelled', 'canceled', 'deleted'].includes(status);
+  return stillOwesStatusGone(bill?.status);
 }
 function foldStillOwesDigits(text) {
   return text
@@ -83,7 +92,7 @@ function foldStillOwesDigits(text) {
 // year-0000 month is no bill month at all.
 function canonicalStillOwesMonth(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldStillOwesDigits(value).trim();
+  const folded = foldStillOwesDigits(cleanStillOwesText(value)).replace(/\s+/g, '');
   const match = STILL_OWES_MONTH_PATTERN.exec(folded);
   if (!match) return '';
   const year = Number(match[1]);
@@ -116,7 +125,11 @@ export function stillOwesFigureCents(value) {
 
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatStillOwesAmount(amount) {
-  const n = typeof amount === 'number' && Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  // Paisa-exact and capped at the same nine-digit ceiling as the
+  // cents figure: an absurd amount prints zero, never a fantasy.
+  const usable = typeof amount === 'number' && Number.isFinite(amount)
+    && amount >= 0 && amount <= STILL_OWES_MAX_CENTS / 100;
+  const n = usable ? Math.round(amount * 100) / 100 : 0;
   return n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
@@ -161,15 +174,16 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
   if (!customerId || !forMonth) return null;
   let totalCents = 0;
   const months = [];
-  try {
-    for (const bill of bills) {
+  // One damaged bill row (an unreadable field or element) skips
+  // that row only; the readable bills still make the line.
+  for (let i = 0; i < bills.length; i += 1) {
+    try {
+      const bill = bills[i];
       if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
       if (stillOwesBillVoided(bill)) continue;
       const month = canonicalStillOwesMonth(bill.month);
       if (month) months.push(month);
-    }
-  } catch {
-    return null;
+    } catch { /* skip this bill row only */ }
   }
   months.sort((a, b) => a.localeCompare(b));
   const seenMonths = new Set();
@@ -187,9 +201,13 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
     }
     if (balanceCents === null || balanceCents <= 0) continue;
     totalCents += balanceCents;
+    // A total past the ceiling is a damaged record: stay silent
+    // instead of printing an absurd balance as agreed dues.
+    if (totalCents > STILL_OWES_MAX_CENTS) return null;
   }
   const baqayaCents = stillOwesFigureCents(manualBaqayaCents);
   if (baqayaCents !== null && baqayaCents > 0) totalCents += baqayaCents;
+  if (totalCents > STILL_OWES_MAX_CENTS) return null;
   return Math.max(0, totalCents);
 }
 
@@ -219,8 +237,12 @@ export function stillOwesLine(customer, allocations, manualBaqayaCents) {
 // print as a still-owed PKR 0.
 function stillOwesLineCents(line) {
   if (!line || typeof line !== 'object' || Array.isArray(line)) return null;
-  if (typeof line.stillOwed !== 'number' || !Number.isFinite(line.stillOwed)) return null;
-  return Math.round(line.stillOwed * 100);
+  let stillOwed;
+  try { stillOwed = line.stillOwed; } catch { return null; }
+  if (typeof stillOwed !== 'number' || !Number.isFinite(stillOwed)) return null;
+  // A forged absurd figure is no line at all, never a printed one.
+  if (stillOwed > STILL_OWES_MAX_CENTS / 100) return null;
+  return Math.round(stillOwed * 100);
 }
 export function stillOwesLineText(line) {
   const cents = stillOwesLineCents(line);

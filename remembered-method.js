@@ -28,18 +28,44 @@
 function rememberedAsciiDigits(value) {
   return String(value)
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+}
+function rememberedCleanText(value) {
+  if (typeof value !== 'string') return '';
+  // NFKC folds fullwidth spellings; tatweel, isolates, the Arabic
+  // letter mark and soft hyphens are ride-alongs, never letters.
+  return value.normalize('NFKC')
+    .replace(/[\u00AD\u061C\u0640\u180E\u2066-\u2069]/g, '')
+    .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function rememberedFlagOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(rememberedCleanText(value).toLowerCase());
+  }
+  return false;
+}
+function rememberedGone(record) {
+  if (rememberedFlagOn(record?.archived) || rememberedFlagOn(record?.deleted)
+    || rememberedFlagOn(record?.cancelled) || rememberedFlagOn(record?.canceled)
+    || rememberedFlagOn(record?.voided)) return true;
+  const status = rememberedCleanText(record?.status).toLowerCase();
+  return ['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived'].includes(status);
 }
 
 function rememberedStrictDate(value) {
   if (typeof value !== 'string') return '';
-  const text = rememberedAsciiDigits(value.trim());
+  const text = rememberedAsciiDigits(rememberedCleanText(value)).replace(/\s+/g, '');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return '';
+  // A year no payment this app holds can carry is a damaged date,
+  // never the latest payment.
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return '';
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? text : '';
@@ -49,8 +75,13 @@ function rememberedIdKey(value) {
   const text = rememberedAsciiDigits(
     typeof value === 'string' || typeof value === 'number' ? String(value) : '',
   );
-  return text.split(/(\d+)/).map((part) => (/^\d+$/.test(part)
-    ? part.padStart(12, '0') : part)).join('');
+  // Length-then-digits keeps natural order at any width, so a
+  // fourteen-digit id still sorts after a thirteen-digit one.
+  return text.split(/(\d+)/).map((part) => {
+    if (!/^\d+$/.test(part)) return part;
+    const stripped = part.replace(/^0+(?=\d)/, '');
+    return `${String(stripped.length).padStart(6, '0')}${stripped}`;
+  }).join('');
 }
 
 function rememberedAmountUsable(payment) {
@@ -59,11 +90,16 @@ function rememberedAmountUsable(payment) {
   // or hex is a reversal/damaged row, not a payment to remember.
   if (!payment || payment.amount === null || payment.amount === undefined) return true;
   const amount = payment.amount;
-  if (typeof amount === 'number') return Number.isFinite(amount) && amount > 0;
+  // Real money only: at least one paisa, paisa-exact, and under
+  // the nine-digit ceiling — a sub-paisa or absurd row is damaged.
+  const sane = (n) => Number.isFinite(n) && n > 0 && n <= 999999999
+    && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 && Math.round(n * 100) >= 1;
+  if (typeof amount === 'number') return sane(amount);
   if (typeof amount !== 'string') return false;
-  const cleaned = rememberedAsciiDigits(amount.trim()).replace(/\s/g, '');
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return false;
-  return Number(cleaned.replace(/,/g, '')) > 0;
+  const cleaned = rememberedAsciiDigits(rememberedCleanText(amount))
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.').replace(/\s/g, '');
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(cleaned)) return false;
+  return sane(Number(cleaned.replace(/,/g, '')));
 }
 
 /**
@@ -79,27 +115,36 @@ export function rememberedPaymentMethodOfPayments(payments, methods) {
   if (list.length === 0 || known.length === 0) return null;
   // Voided rows are history, an impossible date is never the
   // latest, and a zero/negative/damaged amount is not a payment:
-  // none of them may choose next month's method.
-  const usable = list.filter((payment) => payment && typeof payment === 'object'
-    && payment.voided !== true && payment.voided !== 'true'
-    && rememberedStrictDate(payment.date) !== ''
-    && rememberedAmountUsable(payment));
+  // none of them may choose next month's method. One unreadable
+  // row skips that row only, never the whole memory.
+  const usable = [];
+  for (let i = 0; i < list.length; i += 1) {
+    try {
+      const payment = list[i];
+      if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+      if (rememberedGone(payment)) continue;
+      const date = rememberedStrictDate(payment.date);
+      if (date === '') continue;
+      if (!rememberedAmountUsable(payment)) continue;
+      const method = rememberedCleanText(payment.method);
+      usable.push({ date, idKey: rememberedIdKey(payment.id), method });
+    } catch { /* skip this payment row only */ }
+  }
   if (usable.length === 0) return null;
-  const sorted = [...usable].sort((a, b) => {
-    const dateA = rememberedStrictDate(a.date);
-    const dateB = rememberedStrictDate(b.date);
-    return dateA.localeCompare(dateB)
-      || rememberedIdKey(a.id).localeCompare(rememberedIdKey(b.id));
-  });
-  const last = sorted[sorted.length - 1];
-  const method = typeof last?.method === 'string' ? last.method.trim() : '';
-  if (method === '') return null;
-  // The offered spelling wins: ' jazzcash ' remembers 'JazzCash',
-  // the exact value the select can hold.
-  const key = method.toLowerCase().replace(/\s+/g, ' ');
-  const canonical = known.find((candidate) => typeof candidate === 'string'
-    && candidate.trim().toLowerCase().replace(/\s+/g, ' ') === key);
-  return canonical ? canonical.trim() : null;
+  usable.sort((a, b) => a.date.localeCompare(b.date) || a.idKey.localeCompare(b.idKey));
+  const last = usable[usable.length - 1];
+  if (last.method === '') return null;
+  // The offered spelling wins: ' jazzcash ', a fullwidth spelling
+  // or 'Jazz Cash' remembers 'JazzCash', the exact select value.
+  const keyOf = (text) => rememberedCleanText(text).toLowerCase().replace(/[\s_-]+/g, '');
+  const key = keyOf(last.method);
+  for (let i = 0; i < known.length; i += 1) {
+    try {
+      const candidate = known[i];
+      if (typeof candidate === 'string' && keyOf(candidate) === key) return candidate.trim();
+    } catch { /* skip this offered method only */ }
+  }
+  return null;
 }
 
 /**
@@ -110,8 +155,25 @@ export function rememberedPaymentMethodOfPayments(payments, methods) {
  * @returns {string|null} the method of the customer's last payment, or null
  */
 export function rememberedPaymentMethod(customer, methods) {
-  if (!customer || typeof customer !== 'object') return null;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const payments = bills.flatMap((bill) => (Array.isArray(bill?.payments) ? bill.payments : []));
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  let bills;
+  try {
+    // A gone customer remembers nothing; an unreadable record is
+    // unknown, never guessed live.
+    if (rememberedGone(customer)) return null;
+    bills = Array.isArray(customer.bills) ? customer.bills : [];
+  } catch {
+    return null;
+  }
+  const payments = [];
+  for (let i = 0; i < bills.length; i += 1) {
+    try {
+      const billPayments = bills[i]?.payments;
+      if (!Array.isArray(billPayments)) continue;
+      for (let k = 0; k < billPayments.length; k += 1) {
+        try { payments.push(billPayments[k]); } catch { /* skip this payment only */ }
+      }
+    } catch { /* skip this bill only */ }
+  }
   return rememberedPaymentMethodOfPayments(payments, methods);
 }

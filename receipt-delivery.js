@@ -67,25 +67,44 @@ export const RECEIPT_DELIVERY_STATUS_LABELS = Object.freeze({
 const text = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+  return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim();
 };
+const PLACEHOLDER_REFS = new Set(['', 'unknown', 'na', 'null', 'none', 'نامعلوم', 'معلومنہیں']);
+const cleanRef = (value) => {
+  const cleaned = text(value);
+  const key = cleaned.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return PLACEHOLDER_REFS.has(key) ? '' : cleaned;
+};
+const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
 const TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const validTime = (value) => {
   const time = text(value);
   const m = TIME_PATTERN.exec(time);
   if (!m) return null;
   const [, y, mo, d, hh, mm, ss] = m;
+  if (Number(y) < 1990 || Number(y) > 2100) return null;
+  const offset = /(?:Z|([+-])(\d{2}):?(\d{2}))$/.exec(time);
+  if (offset && offset[1] && (Number(offset[2]) > 14 || Number(offset[3]) > 59
+    || (Number(offset[2]) === 14 && Number(offset[3]) !== 0))) return null;
   const probe = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));
   if (probe.getUTCFullYear() !== Number(y) || probe.getUTCMonth() !== Number(mo) - 1 || probe.getUTCDate() !== Number(d)) return null;
   if (hh !== undefined && (Number(hh) > 23 || Number(mm) > 59 || (ss !== undefined && Number(ss) > 59))) return null;
   return time;
 };
+const MAX_DELIVERY_COUNT = 1000000;
 const strictCount = (value) => {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.floor(value);
-  if (typeof value === 'string' && /^\d+$/.test(value.trim())) return Number(value.trim());
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.min(Math.floor(value), MAX_DELIVERY_COUNT);
+  if (typeof value === 'string' && /^\d+$/.test(text(value))) return Math.min(Number(text(value)), MAX_DELIVERY_COUNT);
   return 0;
 };
-const cleanNote = (value) => text(value).slice(0, 200);
+const cleanNote = (value) => {
+  let note = text(value).slice(0, 200);
+  if (note.length && note.charCodeAt(note.length - 1) >= 0xD800 && note.charCodeAt(note.length - 1) <= 0xDBFF) note = note.slice(0, -1);
+  return note;
+};
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /** True when the value is one of the four delivery statuses. */
@@ -120,20 +139,20 @@ export function normalizeReceiptDelivery(entry) {
       lastAttemptAt: null,
     };
   }
-  const rawStatus = typeof entry.status === 'string' ? entry.status.trim().toLowerCase() : '';
+  const rawStatus = text(safeGet(entry, 'status')).toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
   const status = isReceiptDeliveryStatus(rawStatus) ? rawStatus : 'generated';
-  const attempts = strictCount(entry.attempts);
-  const retries = Math.min(strictCount(entry.retries), Math.max(attempts, 1));
+  const attempts = strictCount(safeGet(entry, 'attempts'));
+  const retries = Math.min(strictCount(safeGet(entry, 'retries')), Math.max(attempts, 1));
   return {
-    receiptRef: text(entry.receiptRef),
-    paymentId: text(entry.paymentId),
-    channel: text(entry.channel),
+    receiptRef: cleanRef(safeGet(entry, 'receiptRef')),
+    paymentId: cleanRef(safeGet(entry, 'paymentId')),
+    channel: cleanRef(safeGet(entry, 'channel')),
     status,
-    sentAt: status === 'sent' ? validTime(entry.sentAt) : null,
+    sentAt: status === 'sent' ? validTime(safeGet(entry, 'sentAt')) : null,
     attempts,
     retries,
-    lastFailure: status === 'failed' ? cleanNote(entry.lastFailure) : '',
-    lastAttemptAt: validTime(entry.lastAttemptAt),
+    lastFailure: status === 'failed' ? cleanNote(safeGet(entry, 'lastFailure')) : '',
+    lastAttemptAt: validTime(safeGet(entry, 'lastAttemptAt')),
   };
 }
 
@@ -143,11 +162,12 @@ export function normalizeReceiptDelivery(entry) {
  * no attempts; the receipt's money is untouched because this entry
  * is a separate record, not a payment field.
  */
-export function createReceiptDelivery({ receiptRef = '', paymentId = '', channel = '' } = {}) {
+export function createReceiptDelivery(input = {}) {
+  const record = isRecord(input) ? input : {};
   return normalizeReceiptDelivery({
-    receiptRef,
-    paymentId,
-    channel,
+    receiptRef: safeGet(record, 'receiptRef') ?? '',
+    paymentId: safeGet(record, 'paymentId') ?? '',
+    channel: safeGet(record, 'channel') ?? '',
     status: 'generated',
   });
 }
@@ -227,13 +247,16 @@ export function markDeliveryRetry(entry, retriedAt) {
  * shared system itself is never modified.
  */
 export function deliveryFromSharedRecord(receiptRef, sharedRecord) {
-  if (isRecord(sharedRecord) && sharedRecord.shared === true) {
+  const sharedValue = isRecord(sharedRecord) ? safeGet(sharedRecord, 'shared') : undefined;
+  const isShared = sharedValue === true || sharedValue === 1
+    || ['true', 'yes'].includes(text(sharedValue).toLowerCase());
+  if (isRecord(sharedRecord) && isShared) {
     return normalizeReceiptDelivery({
       receiptRef,
       status: 'sent',
-      sentAt: sharedRecord.sharedAt,
+      sentAt: safeGet(sharedRecord, 'sharedAt'),
       attempts: 1,
-      channel: sharedRecord.method || '',
+      channel: safeGet(sharedRecord, 'method') || '',
     });
   }
   return createReceiptDelivery({ receiptRef });
@@ -320,5 +343,9 @@ export function receiptDeliveryHtml(entry) {
  */
 export function withReceiptDelivery(payment, delivery) {
   if (!isRecord(payment)) return payment;
-  return { ...payment, receiptDelivery: normalizeReceiptDelivery(delivery) };
+  const copy = {};
+  for (const key of Object.keys(payment)) {
+    try { copy[key] = payment[key]; } catch { /* damaged field is skipped, money fields stay */ }
+  }
+  return { ...copy, receiptDelivery: normalizeReceiptDelivery(delivery) };
 }

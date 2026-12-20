@@ -53,7 +53,9 @@ const WALLET_ALIASES = new Set(['jazzcash', 'easypaisa', 'nayapay', 'mobile wall
 
 
 const PLACEHOLDERS = new Set(['', 'unknown', 'n/a', 'na', 'null', 'none', '-', '--', '?', 'نامعلوم', 'معلوم نہیں']);
-const DEAD_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed']);
+const DEAD_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived', 'gone', 'removed', 'trashed', 'trash']);
+const MAX_RECON_RUPEES = 100000000;
+const MAX_RECON_CENTS = MAX_RECON_RUPEES * 100;
 const URDU_METHODS = new Map([
   ['کیش', 'cash'], ['نقد', 'cash'],
   ['جاز کیش', 'mobile_wallet'], ['جازکیش', 'mobile_wallet'],
@@ -79,15 +81,26 @@ function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  const folded = foldFullwidth(text(value)).toLowerCase();
+  if (PLACEHOLDERS.has(folded)) return true;
+  const squashed = folded.replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+  return ['', 'unknown', 'na', 'null', 'none', 'نامعلوم', 'معلومنہیں'].includes(squashed);
 }
+
+function snapshot(raw, keys) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  try { for (const key of keys) out[key] = raw[key]; } catch { return null; }
+  return out;
+}
+const ROW_KEYS = ['id', 'method', 'methodKey', 'amount', 'amountCents', 'date', 'voided', 'deleted', 'archived', 'gone', 'status'];
 
 function cleanId(value) {
   const id = foldFullwidth(text(value));
@@ -98,10 +111,13 @@ function idKey(value) {
   return cleanId(value).toLowerCase();
 }
 
+function deadFlag(value) {
+  return value === true || value === 1 || ['true', 'yes'].includes(text(value).toLowerCase());
+}
 function isDeadRow(raw) {
-  return raw.voided === true || text(raw.voided).toLowerCase() === 'true'
-    || raw.deleted === true || text(raw.deleted).toLowerCase() === 'true'
-    || DEAD_STATUSES.has(text(raw.status).toLowerCase());
+  const status = foldFullwidth(text(raw.status)).toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+  return deadFlag(raw.voided) || deadFlag(raw.deleted) || deadFlag(raw.archived) || deadFlag(raw.gone)
+    || DEAD_STATUSES.has(status);
 }
 
 function escapeHtml(value) {
@@ -125,21 +141,29 @@ function csvCell(value) {
 function parsePlain(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.trim()).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
-  if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
-  const n = Number(folded);
+  const folded = foldFullwidth(value.trim()).replace(/٫/g, '.').replace(/٬/g, ',').replace(/\s/g, '');
+  const match = /^(-?)(\d[\d,]*)(?:\.(\d+))?$/.exec(folded);
+  if (!match) return null;
+  const groups = match[2].split(',');
+  if (groups.length > 1) {
+    const western = groups[0].length <= 3 && groups.slice(1).every((g) => g.length === 3);
+    const lakh = groups[0].length <= 2 && groups[groups.length - 1].length === 3
+      && groups.slice(1, -1).every((g) => g.length === 2);
+    if (!western && !lakh) return null;
+  }
+  const n = Number(match[1] + groups.join('') + (match[3] ? `.${match[3]}` : ''));
   return Number.isFinite(n) ? n : null;
 }
 
 export function validReconMonth(value) {
   if (typeof value !== 'string') return null;
-  const m = MONTH_RE.exec(foldDigits(text(value)));
+  const m = MONTH_RE.exec(foldFullwidth(text(value)));
   return m && Number(m[1]) >= 1 ? `${m[1]}-${m[2]}` : null;
 }
 
 export function validReconDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(foldDigits(text(value)));
+  const m = DATE_RE.exec(foldFullwidth(text(value)));
   if (!m) return null;
   const year = Number(m[1]);
   if (year < 1) return null;
@@ -158,12 +182,12 @@ export function validReconDate(value) {
 export function amountToCents(value, centsValue) {
   if (centsValue !== undefined && centsValue !== null && centsValue !== '') {
     const cents = parsePlain(centsValue);
-    if (cents === null || cents < 0 || !Number.isSafeInteger(cents)) return null;
+    if (cents === null || cents < 0 || cents > MAX_RECON_CENTS || !Number.isSafeInteger(cents)) return null;
     return cents;
   }
   if (value === null || value === undefined || value === '') return null;
   const rupees = parsePlain(value);
-  if (rupees === null || rupees < 0) return null;
+  if (rupees === null || rupees < 0 || rupees > MAX_RECON_RUPEES) return null;
   const cents = rupees * 100;
   if (!Number.isSafeInteger(Math.round(cents)) || Math.abs(cents - Math.round(cents)) > 1e-6) return null;
   return Math.round(cents);
@@ -195,8 +219,9 @@ export function methodGroupLabel(key) {
 // used at all (no method, no usable amount, no real date).
 // Voided rows are normalised with voided: true so the caller
 // can count them apart instead of counting them as money.
-export function normalizePaymentRow(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+export function normalizePaymentRow(rawInput) {
+  const raw = snapshot(rawInput, ROW_KEYS);
+  if (!raw) return null;
   const methodKey = methodGroupKey(raw.method ?? raw.methodKey);
   if (!methodKey) return null;
   const amountCents = amountToCents(raw.amount, raw.amountCents);
@@ -217,8 +242,9 @@ export function normalizePaymentRow(raw) {
 // (no method, no usable amount). A confirmed total of zero is a
 // real figure — the method was counted and came to nothing —
 // so zero is kept, never treated as missing.
-export function normalizeConfirmedTotal(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+export function normalizeConfirmedTotal(rawInput) {
+  const raw = snapshot(rawInput, ROW_KEYS);
+  if (!raw) return null;
   const methodKey = methodGroupKey(raw.method ?? raw.methodKey);
   if (!methodKey) return null;
   const amountCents = amountToCents(raw.amount, raw.amountCents);
@@ -260,8 +286,9 @@ export function buildMethodReconciliation(payments, confirmed, period) {
   const seenPaymentIds = new Set();
   let voidedSkipped = 0;
   const list = Array.isArray(payments) ? payments : [];
-  for (const raw of list) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { unusable.push({ id: '', reason: 'Row is not a payment record.' }); continue; }
+  for (const rawInput of list) {
+    const raw = snapshot(rawInput, ROW_KEYS);
+    if (!raw) { unusable.push({ id: '', reason: 'Row is not a payment record.' }); continue; }
     const id = cleanId(raw.id);
     const date = validReconDate(raw.date);
     if (!date) { unusable.push({ id, reason: 'No real payment date recorded.' }); continue; }
@@ -322,9 +349,11 @@ export function buildMethodReconciliation(payments, confirmed, period) {
 }
 
 function usableRecon(recon) {
-  return Boolean(recon && typeof recon === 'object' && validReconMonth(recon.period)
-    && Array.isArray(recon.rows) && Array.isArray(recon.differences) && Array.isArray(recon.unusable)
-    && Number.isFinite(recon.ledgerTotalCents));
+  try {
+    return Boolean(recon && typeof recon === 'object' && validReconMonth(recon.period)
+      && Array.isArray(recon.rows) && Array.isArray(recon.differences) && Array.isArray(recon.unusable)
+      && Number.isFinite(recon.ledgerTotalCents));
+  } catch { return false; }
 }
 
 export function reconciliationSummaryText(recon) {
@@ -402,8 +431,9 @@ export function methodReconciliationFilename(period) {
 // left exactly unchanged. A duplicate note id is never
 // rewritten — an identical re-save leaves the list unchanged,
 // different figures for the same id are refused.
-export function normalizeMethodNote(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+export function normalizeMethodNote(rawInput) {
+  const raw = snapshot(rawInput, ['id', 'period', 'method', 'methodKey', 'note', 'date', 'differenceCents']);
+  if (!raw) return null;
   const id = cleanId(raw.id);
   const period = validReconMonth(raw.period);
   const methodKey = methodGroupKey(raw.method ?? raw.methodKey);
@@ -411,7 +441,7 @@ export function normalizeMethodNote(raw) {
   const date = validReconDate(raw.date);
   if (!id || !period || !methodKey || !note || !date) return null;
   const differenceCents = parsePlain(raw.differenceCents);
-  if (differenceCents === null || !Number.isSafeInteger(differenceCents) || differenceCents === 0) return null;
+  if (differenceCents === null || !Number.isSafeInteger(differenceCents) || differenceCents === 0 || Math.abs(differenceCents) > MAX_RECON_CENTS) return null;
   return {
     id,
     period,

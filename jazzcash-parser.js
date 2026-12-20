@@ -58,10 +58,20 @@ const NEEDS_REVIEW = (rawText, reason) => ({
 // digits. The caller's rawText is kept untouched on the result.
 function foldReceiptDigits(text) {
   return String(text)
+    .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
     .replace(/\u066C/g, ',')
     .replace(/\u066B/g, '.');
+}
+
+const MAX_RECEIPT_AMOUNT = 100000000;
+const PLACEHOLDER_NAMES = new Set(['unknown', 'na', 'null', 'none', 'نامعلوم', 'معلومنہیں']);
+function placeholderName(value) {
+  const name = String(value ?? '').trim();
+  const key = name.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return PLACEHOLDER_NAMES.has(key) ? '' : name;
 }
 
 // A receipt amount is a plain figure: western (1,000,000) or lakh
@@ -69,7 +79,7 @@ function foldReceiptDigits(text) {
 // Malformed grouping (3,,000), sub-cent figures (3,000.999), hex and
 // trailing junk (3000abc) are not amounts and read as null.
 function parseStrictReceiptAmount(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'number') return Number.isFinite(value) && Math.abs(value) <= MAX_RECEIPT_AMOUNT ? value : null;
   if (typeof value !== 'string') return null;
   const cleaned = foldReceiptDigits(value).trim()
     .replace(/^(?:rs\.?|pkr)\s*/i, '')
@@ -85,7 +95,7 @@ function parseStrictReceiptAmount(value) {
     if (!western && !lakh) return null;
   }
   const num = Number(groups.join('') + (match[2] ? `.${match[2]}` : ''));
-  return Number.isFinite(num) ? num : null;
+  return Number.isFinite(num) && num <= MAX_RECEIPT_AMOUNT ? num : null;
 }
 
 // A TID longer than any printed one is refused, never truncated into a
@@ -148,12 +158,12 @@ const TID_PATTERN = /(?:trx\s*id|transaction\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*(
 const AMOUNT_PATTERN = /(?:rs\.?|pkr)\s*(-?[\d,]+(?:\.\d+)?)/gi;
 
 function cleanName(value) {
-  return String(value ?? '')
+  return placeholderName(String(value ?? '')
     .replace(/[0-9]/g, '')
     .replace(/[.,;:()\[\]{}'"]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, 100);
+    .slice(0, 100));
 }
 
 function resolveDirection(senderNum, receiverNum, rawText, ownerNumber) {
@@ -195,19 +205,19 @@ const AppReceiptTemplate = {
     const amount = sectionAmount(sections.charges, 'amount')
       ?? sectionAmount(rawText, 'total amount')
       ?? sectionAmount(rawText, 'amount');
-    if (amount === null || !Number.isFinite(amount) || amount <= 0) return null;
+    if (amount === null || !Number.isFinite(amount) || amount <= 0 || amount > MAX_RECEIPT_AMOUNT) return null;
     const fee = sectionAmount(sections.charges, 'fee') ?? 0;
-    if (!Number.isFinite(fee) || fee < 0) return null;
+    if (!Number.isFinite(fee) || fee < 0 || fee > MAX_RECEIPT_AMOUNT) return null;
     let total = sectionAmount(sections.charges, 'total amount')
       ?? sectionAmount(rawText, 'total amount');
-    if (total !== null && (!Number.isFinite(total) || total < 0)) return null;
+    if (total !== null && (!Number.isFinite(total) || total < 0 || total > MAX_RECEIPT_AMOUNT + MAX_RECEIPT_AMOUNT)) return null;
     if (total === null) total = amount + fee;
     const totalMismatch = Math.abs(total - (amount + fee)) > 0.01;
 
     const parsedDt = validReceiptDateTime(findReceiptDate(rawText));
-    let senderName = sectionName(sections.sent);
+    let senderName = placeholderName(sectionName(sections.sent));
     let senderNumber = sectionPhone(sections.sent);
-    let receiverName = sectionName(sections.received);
+    let receiverName = placeholderName(sectionName(sections.received));
     let receiverNumber = sectionPhone(sections.received);
     // From/To single-line fallback: "From: 03012345678" / "To: Name".
     // A phone-shaped value is a number; anything else is a name.
@@ -222,14 +232,14 @@ const AppReceiptTemplate = {
       const fromValue = fromToValue('from');
       if (fromValue) {
         if (!senderNumber) senderNumber = normalizeReceiptPhone(fromValue);
-        if (!senderName && !looksLikePhone(fromValue)) senderName = cleanReceiptName(fromValue);
+        if (!senderName && !looksLikePhone(fromValue)) senderName = placeholderName(cleanReceiptName(fromValue));
       }
     }
     if (!receiverNumber || !receiverName) {
       const toValue = fromToValue('to');
       if (toValue) {
         if (!receiverNumber) receiverNumber = normalizeReceiptPhone(toValue);
-        if (!receiverName && !looksLikePhone(toValue)) receiverName = cleanReceiptName(toValue);
+        if (!receiverName && !looksLikePhone(toValue)) receiverName = placeholderName(cleanReceiptName(toValue));
       }
     }
     const senderAccountMasked = /\*/.test(sections.sent);
@@ -352,7 +362,7 @@ const KeyValueTemplate = {
       status: 'Parsed',
       parsed: true,
       reason: '',
-      type: kv['transactiontype'] || kv['type'] || 'Money Transfer',
+      type: placeholderName(String(kv['transactiontype'] || kv['type'] || '').replace(/<[^>]*>/g, ' ').replace(/[<>{}]/g, ' ').replace(/\s+/g, ' ').trim()) || 'Money Transfer',
       txnId,
       datetime: parsedDt.datetimeIso || '',
       datetimeIso: parsedDt.datetimeIso || '',
@@ -471,7 +481,9 @@ export function parseJazzCashText(rawText, options = {}) {
   if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
     return NEEDS_REVIEW(rawText, 'Empty or invalid JazzCash text');
   }
-  const safeOptions = options && typeof options === 'object' ? options : {};
+  let ownerNumber = '';
+  try { ownerNumber = options && typeof options === 'object' ? options.ownerNumber : ''; } catch { ownerNumber = ''; }
+  const safeOptions = { ownerNumber };
   const folded = foldReceiptDigits(rawText);
   for (const template of TEMPLATES) {
     if (template.matches(folded)) {
@@ -510,8 +522,9 @@ export function parseJazzCashTexts(input, options = {}) {
   const seenTids = new Set();
   return results.filter(result => {
     if (!result.parsed || !result.txnId) return true;
-    if (seenTids.has(result.txnId)) return false;
-    seenTids.add(result.txnId);
+    const tidKey = result.txnId.toLowerCase().replace(/-/g, '');
+    if (seenTids.has(tidKey)) return false;
+    seenTids.add(tidKey);
     return true;
   });
 }

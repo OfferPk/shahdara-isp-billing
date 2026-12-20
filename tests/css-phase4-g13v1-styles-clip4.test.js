@@ -51,7 +51,7 @@ test('G13v1-2: card/meta/row/grid/toolbar/group lines now anywhere', () => {
 test('G13v1-3: wrap census pinned after the twelve new lines', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word/g) || []).length, 14);
   // G13v1: +12 prose/container rows anywhere; G13v5 clip5 +12 more (174 total).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 175) // CSS finisher batch recovery count wrap +1;
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 177 /* slot2 0753 expenses note/category wrap +2 */) // CSS finisher batch recovery count wrap +1;
   assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 49); // top-defaulters mobile fix: bar name ellipsis
   assert.equal((bare.match(/word-break:\s*break-all/g) || []).length, 0);
 });

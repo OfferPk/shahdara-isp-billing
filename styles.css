@@ -10485,7 +10485,7 @@ html, body {
   padding: 6px var(--space-2);
 }
 
-.qc-amount-input {
+#quickCollectModal .qc-amount-input {
   font-size: 1.3rem;
   font-weight: 700;
   /* Token, not the literal: light value is the same green, dark flips
@@ -13332,7 +13332,7 @@ dialog .modal-heading[hidden] { display: none; }
   border-radius: 6px;
   padding: var(--space-1) var(--space-2);
 }
-.qos-amount-value {
+#quickCollectModal .qos-amount-value {
   flex: 1 1 auto;
   min-width: 0;
   border: 0;
@@ -19104,7 +19104,7 @@ dialog.modal-dialog-lg {
 
   #expensesView .table-scroll tbody tr {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "category amount"
       "date area"
@@ -19144,6 +19144,9 @@ dialog.modal-dialog-lg {
 
   #expensesView .table-scroll tbody th[scope="row"] {
     grid-area: category;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
     font-size: 14px;
     font-weight: 700;
     color: var(--ink);
@@ -19172,6 +19175,9 @@ dialog.modal-dialog-lg {
 
   #expensesView .table-scroll tbody td:nth-child(5) {
     grid-area: notes;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 0;
     font-size: 12px;
     color: var(--muted);
     text-align: start;
@@ -19184,6 +19190,7 @@ dialog.modal-dialog-lg {
      token (slate-800) so the strip stays visible on the dark card. */
   #expensesView .table-scroll tbody td:nth-child(5) .expense-note-text {
     display: inline-block;
+    max-width: 100%;
     background: var(--color-slate-50);
     border-radius: var(--radius-xs);
     padding: 6px var(--space-2-5);

@@ -54,7 +54,7 @@ test('qc same-screen fixes: dvh cap, radio exemption, RTL padding, tokens', () =
     'overpayment radios are exempt from the full-width modal input rules');
   assert.ok(stylesSrc.includes('padding-inline: var(--space-2-5) var(--space-7)'),
     'area select chevron clearance is logical (RTL-safe), same sizes');
-  const amount = ruleBlock(stylesSrc, '\n.qc-amount-input {');
+  const amount = ruleBlock(stylesSrc, '\n#quickCollectModal .qc-amount-input {');
   assert.ok(amount.includes('color: var(--ds-success)'),
     'typed amount uses the flipping token (dark-readable, light identical)');
   const error = ruleBlock(stylesSrc, '\n.qc-phone-error {');

@@ -51,7 +51,7 @@ test('G13u3-3: wrap census pinned after the twelve new lines', () => {
   assert.equal((bare.match(/overflow-wrap:\s*break-word/g) || []).length, 14) // +2 Top Defaulters card name/id break-word;
   // G13u3: +12 prose/container rows anywhere; G13u5 clip3 +12 more;
   // G13v1 clip4 +12; G13v5 clip5 +12 more (173 total after Top Defaulters card fix removed the name anywhere).
-  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 175) // CSS finisher batch recovery count wrap +1;
+  assert.equal((bare.match(/overflow-wrap:\s*anywhere/g) || []).length, 177 /* slot2 0753 expenses note/category wrap +2 */) // CSS finisher batch recovery count wrap +1;
   assert.equal((bare.match(/text-overflow:\s*ellipsis/g) || []).length, 49); // top-defaulters mobile fix: bar name ellipsis
   assert.equal((bare.match(/word-break:\s*break-all/g) || []).length, 0);
 });

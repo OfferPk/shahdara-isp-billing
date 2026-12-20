@@ -1346,7 +1346,7 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
     if (kpiExpenses) kpiExpenses.textContent = `PKR ${pnlData.summary.totalExpenses.toLocaleString()}`;
     if (kpiProfit) {
       kpiProfit.textContent = `PKR ${pnlData.summary.totalNetProfit.toLocaleString()}`;
-      kpiProfit.style.color = pnlData.summary.totalNetProfit >= 0 ? '#10b981' : '#ef4444';
+      kpiProfit.style.color = pnlData.summary.totalNetProfit >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
     }
     if (kpiMargin) kpiMargin.textContent = `${pnlData.summary.cumulativeMargin}%`;
     if (kpiOer) kpiOer.textContent = `${pnlData.summary.overallOer}%`;
@@ -1434,9 +1434,9 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
           return `
             <tr style="${d.isCurrent ? 'background: rgba(14,91,77,0.06); font-weight: 600;' : ''}">
               <td>${d.month} ${d.isCurrent ? '<span style="font-size: 11px; color: var(--accent, #0e5b4d); font-weight: 700;">(Selected)</span>' : ''}</td>
-              <td style="text-align: right; color: #10b981;">PKR ${d.income.toLocaleString()}</td>
-              <td style="text-align: right; color: #ef4444;">PKR ${d.expenses.toLocaleString()}</td>
-              <td style="text-align: right; font-weight: 700; color: ${d.netProfit >= 0 ? '#10b981' : '#ef4444'};">${d.netProfit >= 0 ? '+' : ''}PKR ${d.netProfit.toLocaleString()}</td>
+              <td style="text-align: right; color: var(--ds-success);">PKR ${d.income.toLocaleString()}</td>
+              <td style="text-align: right; color: var(--ds-danger);">PKR ${d.expenses.toLocaleString()}</td>
+              <td style="text-align: right; font-weight: 700; color: ${d.netProfit >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)'};">${d.netProfit >= 0 ? '+' : ''}PKR ${d.netProfit.toLocaleString()}</td>
               <td class="text-center">${d.profitMargin}%</td>
               <td class="text-center">${d.expenseRatio}%</td>
               <td class="text-center">${d.incomeCount} / ${d.expenseCount}</td>
@@ -1456,11 +1456,21 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
     });
   }
 
+  const paintPnlWindowButtons = () => {
+    [[window6Btn, 6], [window12Btn, 12]].forEach(([btn, win]) => {
+      if (!btn) return;
+      const on = currentWindow === win;
+      btn.classList.toggle('active', on);
+      if (btn.style) {
+        btn.style.background = on ? 'var(--accent, #0e5b4d)' : 'var(--card-bg, #fff)';
+        btn.style.color = on ? '#fff' : 'var(--text-color, #0f172a)';
+      }
+    });
+  };
   if (window6Btn) {
     window6Btn.addEventListener('click', () => {
       currentWindow = 6;
-      window6Btn.classList.add('active');
-      if (window12Btn) window12Btn.classList.remove('active');
+      paintPnlWindowButtons();
       render();
     });
   }
@@ -1468,8 +1478,7 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
   if (window12Btn) {
     window12Btn.addEventListener('click', () => {
       currentWindow = 12;
-      window12Btn.classList.add('active');
-      if (window6Btn) window6Btn.classList.remove('active');
+      paintPnlWindowButtons();
       render();
     });
   }

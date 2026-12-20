@@ -823,28 +823,28 @@ export function setupMomGrowthModal(state = {}, {
     if (kpiSubscribersDelta) {
       const pct = mom.subscriberGrowthPct ?? 0;
       kpiSubscribersDelta.textContent = `${pct >= 0 ? '▲ +' : '▼ '}${pct}% MoM (${mom.subscriberDelta >= 0 ? '+' : ''}${mom.subscriberDelta || 0})`;
-      kpiSubscribersDelta.style.color = pct >= 0 ? '#10b981' : '#ef4444';
+      kpiSubscribersDelta.style.color = pct >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
     }
 
     if (kpiBilled) kpiBilled.textContent = `PKR ${Number(active?.billedAmount || 0).toLocaleString()}`;
     if (kpiBilledDelta) {
       const pct = mom.billedGrowthPct ?? 0;
       kpiBilledDelta.textContent = `${pct >= 0 ? '▲ +' : '▼ '}${pct}% MoM`;
-      kpiBilledDelta.style.color = pct >= 0 ? '#10b981' : '#ef4444';
+      kpiBilledDelta.style.color = pct >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
     }
 
     if (kpiCollected) kpiCollected.textContent = `PKR ${Number(active?.cashCollections || 0).toLocaleString()}`;
     if (kpiCollectedDelta) {
       const pct = mom.collectionGrowthPct ?? 0;
       kpiCollectedDelta.textContent = `${pct >= 0 ? '▲ +' : '▼ '}${pct}% MoM`;
-      kpiCollectedDelta.style.color = pct >= 0 ? '#10b981' : '#ef4444';
+      kpiCollectedDelta.style.color = pct >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
     }
 
     if (kpiProfit) kpiProfit.textContent = `PKR ${Number(active?.netProfit || 0).toLocaleString()}`;
     if (kpiProfitDelta) {
       const pct = mom.profitGrowthPct ?? 0;
       kpiProfitDelta.textContent = `${pct >= 0 ? '▲ +' : '▼ '}${pct}% MoM`;
-      kpiProfitDelta.style.color = pct >= 0 ? '#10b981' : '#ef4444';
+      kpiProfitDelta.style.color = pct >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
     }
 
     if (kpiMomentumBadge) {
@@ -896,20 +896,20 @@ export function setupMomGrowthModal(state = {}, {
 
       tableBody.innerHTML = monthsList.map(m => {
         const isCurrent = m.month === currentData.activeMonth;
-        const subDeltaColor = (m.mom?.subscriberDelta || 0) >= 0 ? '#10b981' : '#ef4444';
-        const collDeltaColor = (m.mom?.collectionGrowthPct || 0) >= 0 ? '#10b981' : '#ef4444';
-        const profitColor = m.netProfit >= 0 ? '#0e5b4d' : '#ef4444';
+        const subDeltaColor = (m.mom?.subscriberDelta || 0) >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
+        const collDeltaColor = (m.mom?.collectionGrowthPct || 0) >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
+        const profitColor = m.netProfit >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)';
 
         return `
           <tr class="${isCurrent ? 'is-active-month' : ''}" style="${isCurrent ? 'font-weight: 700; background: rgba(14, 91, 77, 0.05);' : ''}">
             <td style="padding: 10px 12px;"><strong>${m.month}</strong> ${isCurrent ? '<span style="font-size: 11px; background: #0e5b4d; color: #fff; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">ACTIVE</span>' : ''}</td>
             <td class="dash-cell-pad-lg text-right">${m.activeSubscribers} <small style="color: ${subDeltaColor}; font-weight: 600;">(${m.mom?.subscriberDelta >= 0 ? '+' : ''}${m.mom?.subscriberDelta || 0})</small></td>
             <td class="dash-cell-pad-lg text-right">+${m.newSubscribers}</td>
-            <td style="padding: 10px 12px; text-align: right; color: #ef4444;">-${m.churnedSubscribers}</td>
+            <td style="padding: 10px 12px; text-align: right; color: var(--ds-danger);">-${m.churnedSubscribers}</td>
             <td class="dash-cell-pad-lg text-right">PKR ${m.billedAmount.toLocaleString()}</td>
-            <td style="padding: 10px 12px; text-align: right; color: #10b981; font-weight: 600;">PKR ${m.cashCollections.toLocaleString()}</td>
+            <td style="padding: 10px 12px; text-align: right; color: var(--ds-success); font-weight: 600;">PKR ${m.cashCollections.toLocaleString()}</td>
             <td style="padding: 10px 12px; text-align: right; color: ${collDeltaColor}; font-weight: 600;">${m.mom?.collectionGrowthPct >= 0 ? '+' : ''}${m.mom?.collectionGrowthPct || 0}%</td>
-            <td style="padding: 10px 12px; text-align: right; color: #f59e0b;">PKR ${m.operatingExpenses.toLocaleString()}</td>
+            <td style="padding: 10px 12px; text-align: right; color: var(--ds-warning);">PKR ${m.operatingExpenses.toLocaleString()}</td>
             <td style="padding: 10px 12px; text-align: right; color: ${profitColor}; font-weight: 700;">PKR ${m.netProfit.toLocaleString()}</td>
             <td class="dash-cell-pad-lg text-right">${m.collectionEfficiency}%</td>
           </tr>
@@ -980,8 +980,14 @@ export function setupMomGrowthModal(state = {}, {
     windowToggleContainer.addEventListener('click', e => {
       const btn = e.target.closest('button[data-window]');
       if (!btn) return;
-      windowToggleContainer.querySelectorAll('button[data-window]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
+      windowToggleContainer.querySelectorAll('button[data-window]').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        if (b.style) {
+          b.style.background = on ? 'var(--accent, #0e5b4d)' : 'var(--card-bg, #fff)';
+          b.style.color = on ? '#fff' : 'var(--text-color, #0f172a)';
+        }
+      });
       currentWindow = Number(btn.getAttribute('data-window')) || 6;
       renderContent();
     });

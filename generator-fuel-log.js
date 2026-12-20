@@ -107,6 +107,22 @@ function isPlaceholder(text) {
     || /^[-\u2013\u2014._?]+$/.test(key);
 }
 
+// Stored note keeps its own digits and inner line breaks (an Urdu
+// note reads as typed, a CR cell stays quoted in CSV); only trim
+// and invisible tatweel/ZW/bidi marks go. The duplicate key folds
+// digits/whitespace/case, so the same test/fill typed two ways
+// still counts once without rewriting the stored note.
+function cleanNote(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string'
+    ? value.normalize('NFC')
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '').trim()
+    : '';
+}
+function noteKey(note) {
+  return foldDigits(note).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 function cleanScalarText(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
   return cleanText(value);
@@ -180,7 +196,7 @@ export function normalizeGeneratorFuel(record) {
     fuelAdded,
     levelAfterFill,
     runningHours,
-    note: cleanScalarText(record.note),
+    note: cleanNote(record.note),
   };
 }
 
@@ -191,7 +207,7 @@ function sameFill(a, b) {
     && a.fuelAdded === b.fuelAdded
     && a.levelAfterFill === b.levelAfterFill
     && a.runningHours === b.runningHours
-    && a.note.toLowerCase() === b.note.toLowerCase();
+    && noteKey(a.note) === noteKey(b.note);
 }
 
 export function normalizeGeneratorFuelList(list) {

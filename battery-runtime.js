@@ -109,6 +109,22 @@ function isPlaceholder(text) {
     || /^[-\u2013\u2014._?]+$/.test(key);
 }
 
+// Stored note keeps its own digits and inner line breaks (an Urdu
+// note reads as typed, a CR cell stays quoted in CSV); only trim
+// and invisible tatweel/ZW/bidi marks go. The duplicate key folds
+// digits/whitespace/case, so the same test/fill typed two ways
+// still counts once without rewriting the stored note.
+function cleanNote(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string'
+    ? value.normalize('NFC')
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '').trim()
+    : '';
+}
+function noteKey(note) {
+  return foldDigits(note).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 // Id/note text: a plain number is kept as its text (id 123, note
 // 123); booleans, arrays, and objects are not text.
 function cleanScalarText(value) {
@@ -174,7 +190,7 @@ export function normalizeBatteryRuntimeRecord(raw) {
     unit,
     date,
     runtimeMinutes,
-    note: cleanScalarText(raw.note),
+    note: cleanNote(raw.note),
   };
 }
 
@@ -192,7 +208,7 @@ export function normalizeBatteryRuntimeList(list) {
     if (!record) continue;
     const idKey = record.id.toLowerCase();
     const testKey = [record.unit.toLowerCase(), record.date,
-      record.runtimeMinutes, record.note.toLowerCase()].join('\u0000');
+      record.runtimeMinutes, noteKey(record.note)].join('\u0000');
     if (seenIds.has(idKey) || seenTests.has(testKey)) continue;
     seenIds.add(idKey);
     seenTests.add(testKey);
@@ -219,7 +235,7 @@ export function upsertBatteryRuntimeRecord(list, raw) {
   const existing = clean.find((item) => item.id.toLowerCase() === record.id.toLowerCase()
     || (item.unit.toLowerCase() === record.unit.toLowerCase() && item.date === record.date
       && item.runtimeMinutes === record.runtimeMinutes
-      && item.note.toLowerCase() === record.note.toLowerCase()));
+      && noteKey(item.note) === noteKey(record.note)));
   if (existing) return clean;
   return [...clean, record];
 }

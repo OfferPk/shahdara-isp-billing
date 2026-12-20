@@ -35,17 +35,36 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return foldText(value);
 }
+
+// Typed/imported variants fold before any guard reads them: fullwidth
+// (NFKC), tatweel and bidi/zero-width marks never smuggle a placeholder
+// past the check, and whitespace runs collapse to one space.
+function foldText(value) {
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'نامعلوم']);
+function isPlaceholder(value) {
+  const key = foldText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+  return key === '' || PLACEHOLDER_KEYS.has(key);
+}
+function idKey(value) { return foldText(value).toLowerCase(); }
+
 
 // Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII so a
 // date or amount is never refused only for its digit script.
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066c/g, '').replace(/\u066b/g, '.');
 }
 
 function flagged(value) {
-  return value === true || value === 1 || value === 'true';
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'on', 'y'].includes(foldText(value).toLowerCase());
 }
 
 // Strict decimal only: hex ('0x10'), exponent ('1e3'), boolean and
@@ -97,7 +116,7 @@ function cleanVisits(value) {
   for (const item of raw) {
     const visit = text(item);
     const key = visit.toLowerCase();
-    if (visit && !seen.has(key)) {
+    if (visit && !isPlaceholder(visit) && !seen.has(key)) {
       seen.add(key);
       out.push(visit);
     }
@@ -114,7 +133,7 @@ function cleanFollowUps(value) {
     const date = asciiDigits(text(item.date));
     const note = text(item.note);
     const key = `${date}\n${note.toLowerCase()}`;
-    if (validVehicleFuelDate(date) && note && !seen.has(key)) {
+    if (validVehicleFuelDate(date) && note && !isPlaceholder(note) && !seen.has(key)) {
       seen.add(key);
       out.push({ date, note });
     }
@@ -130,22 +149,26 @@ function cleanCostCents(entry) {
 }
 
 function cleanEntry(entry) {
+  try { return cleanEntryInner(entry); } catch { return null; }
+}
+
+function cleanEntryInner(entry) {
   if (!entry || typeof entry !== 'object') return null;
   if (flagged(entry.archived) || flagged(entry.deleted)) return null;
   const id = text(entry.id);
   const vehicle = text(entry.vehicle);
   const date = asciiDigits(text(entry.date));
   const fuel = decimal(entry.fuelLitres);
-  if (!id || !vehicle || !validVehicleFuelDate(date)) return null;
-  if (fuel === null || fuel <= 0) return null;
+  if (!id || isPlaceholder(id) || !vehicle || isPlaceholder(vehicle) || !validVehicleFuelDate(date)) return null;
+  if (fuel === null || fuel <= 0 || fuel > 100000) return null;
   const costCents = cleanCostCents(entry);
-  if (costCents === null) return null;
+  if (costCents === null || costCents > 10000000000) return null;
   const visits = cleanVisits(entry.visits);
   if (!visits.length) return null;
   let odometer = null;
   if (entry.odometer !== undefined && entry.odometer !== null && entry.odometer !== '') {
     const reading = decimal(entry.odometer);
-    if (reading === null || reading < 0) return null;
+    if (reading === null || reading < 0 || reading > 10000000) return null;
     odometer = reading;
   }
   return {
@@ -166,8 +189,8 @@ export function normalizeVehicleFuelList(list) {
   const out = [];
   for (const entry of list) {
     const clean = cleanEntry(entry);
-    if (!clean || seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (!clean || seen.has(idKey(clean.id))) continue;
+    seen.add(idKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -177,18 +200,18 @@ export function recordVehicleFuel(list, entry) {
   const clean = cleanEntry(entry);
   const base = normalizeVehicleFuelList(list);
   if (!clean) return base;
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => idKey(item.id) === idKey(clean.id))) return base;
   return [...base, clean];
 }
 
 export function removeVehicleFuel(list, id) {
   const target = text(id);
-  return normalizeVehicleFuelList(list).filter((entry) => entry.id !== target);
+  return normalizeVehicleFuelList(list).filter((entry) => idKey(entry.id) !== idKey(target));
 }
 
 export function findVehicleFuel(list, id) {
   const target = text(id);
-  return normalizeVehicleFuelList(list).find((entry) => entry.id === target) || null;
+  return normalizeVehicleFuelList(list).find((entry) => idKey(entry.id) === idKey(target)) || null;
 }
 
 export function vehicleFuelSorted(list) {
@@ -246,9 +269,9 @@ export function addVehicleFuelFollowUp(list, id, date, note) {
   const target = text(id);
   const followDate = asciiDigits(text(date));
   const followNote = text(note);
-  if (!validVehicleFuelDate(followDate) || !followNote) return base;
+  if (!validVehicleFuelDate(followDate) || !followNote || isPlaceholder(followNote)) return base;
   return base.map((entry) => {
-    if (entry.id !== target) return entry;
+    if (idKey(entry.id) !== idKey(target)) return entry;
     const duplicate = entry.followUps.some(
       (item) => item.date === followDate && item.note.toLowerCase() === followNote.toLowerCase(),
     );

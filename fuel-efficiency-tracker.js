@@ -61,11 +61,30 @@ function escapeHtml(str) {
 
 // Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII.
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\u066c/g, '').replace(/\u066b/g, '.');
 }
 
+// Typed/imported variants fold before any guard reads them: fullwidth
+// (NFKC), tatweel and bidi/zero-width marks never smuggle a placeholder
+// past the check, and whitespace runs collapse to one space.
+function foldText(value) {
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'نامعلوم']);
+function isPlaceholder(value) {
+  const key = foldText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+  return key === '' || PLACEHOLDER_KEYS.has(key);
+}
+function idKey(value) { return foldText(value).toLowerCase(); }
+
+
 function flagged(value) {
-  return value === true || value === 1 || value === 'true';
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'on', 'y'].includes(foldText(value).toLowerCase());
 }
 
 // Strict decimal only: hex ('0x10'), boolean and array coercions never
@@ -105,12 +124,12 @@ export function fuelMonthNow(referenceDate = new Date()) {
 
 /** A valid YYYY-MM month string, or the current PKT month as fallback. */
 export function normalizeFuelMonth(month, referenceDate = new Date()) {
-  const cleaned = asciiDigits(String(month || '').trim());
-  const match = /^(\d{4})-(\d{2})$/.exec(cleaned);
+  const cleaned = asciiDigits(String(month || '').trim()).replace(/\//g, '-');
+  const match = /^(\d{4})-(\d{1,2})$/.exec(cleaned);
   if (!match) return fuelMonthNow(referenceDate);
   const monthNumber = Number(match[2]);
   return Number(match[1]) >= 1 && monthNumber >= 1 && monthNumber <= 12
-    ? cleaned
+    ? `${match[1]}-${String(monthNumber).padStart(2, '0')}`
     : fuelMonthNow(referenceDate);
 }
 
@@ -177,11 +196,12 @@ function monthOfDateTime(value) {
 export function buildFuelEfficiency(sources = {}, month, referenceDate = new Date()) {
   const targetMonth = normalizeFuelMonth(month, referenceDate);
   const petrolCategory = fuelPetrolCategory();
-  const state = sources?.state && typeof sources.state === 'object' ? sources.state : {};
-  const days = sanitizeRoznamchaDays(Array.isArray(sources?.roznamchaDays) ? sources.roznamchaDays : []);
-  const visits = sanitizeSaadVisits(Array.isArray(sources?.saadVisits) ? sources.saadVisits : []);
-  const tickets = sanitizeTickets(Array.isArray(sources?.tickets) ? sources.tickets : []);
-  const complaints = sanitizeComplaints(Array.isArray(sources?.complaints) ? sources.complaints : []);
+  const safe = (fn, fallback) => { try { return fn(); } catch { return fallback; } };
+  const state = safe(() => (sources?.state && typeof sources.state === 'object' ? sources.state : {}), {});
+  const days = safe(() => sanitizeRoznamchaDays(Array.isArray(sources?.roznamchaDays) ? sources.roznamchaDays : []), []);
+  const visits = safe(() => sanitizeSaadVisits(Array.isArray(sources?.saadVisits) ? sources.saadVisits : []), []);
+  const tickets = safe(() => sanitizeTickets(Array.isArray(sources?.tickets) ? sources.tickets : []), []);
+  const complaints = safe(() => sanitizeComplaints(Array.isArray(sources?.complaints) ? sources.complaints : []), []);
 
   // Per-date activity presence for the unmatched-day flag.
   const activity = new Map();
@@ -213,9 +233,10 @@ export function buildFuelEfficiency(sources = {}, month, referenceDate = new Dat
   // Field Collections: non-voided bill payments dated in the month.
   let fieldCollections = 0;
   let fieldCollectionAmount = 0;
-  const customers = Array.isArray(state.customers) ? state.customers : [];
+  const customers = safe(() => (Array.isArray(state.customers) ? state.customers : []), []);
   const seenPayments = new Set();
   for (const customer of customers) {
+   try {
     if (!customer || typeof customer !== 'object') continue;
     if (flagged(customer.archived) || flagged(customer.deleted)) continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
@@ -229,7 +250,8 @@ export function buildFuelEfficiency(sources = {}, month, referenceDate = new Dat
         if (!date || date.slice(0, 7) !== targetMonth) continue;
         const amount = moneyValue(payment.amount);
         if (amount <= 0) continue;
-        const paymentId = typeof payment.id === 'string' ? payment.id.trim() : '';
+        const rawPaymentId = typeof payment.id === 'string' ? payment.id : '';
+        const paymentId = rawPaymentId && !isPlaceholder(rawPaymentId) ? idKey(rawPaymentId) : '';
         if (paymentId) {
           if (seenPayments.has(paymentId)) continue;
           seenPayments.add(paymentId);
@@ -239,6 +261,7 @@ export function buildFuelEfficiency(sources = {}, month, referenceDate = new Dat
         markActivity(date, 'collections');
       }
     }
+   } catch { /* one damaged customer row never crashes the bundle */ }
   }
 
   // Saad Visits: log entries dated in the month.
@@ -318,13 +341,12 @@ export function fuelEfficiencyCardHtml(summary, lang = null) {
   const s = summary && typeof summary === 'object' ? summary : {};
   // A hand-built or stale summary never renders negative or NaN figures.
   const count = (value) => {
-    const n = Number(value);
-    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
   };
-  const petrolTotal = Number.isFinite(Number(s.petrolTotal)) && Number(s.petrolTotal) > 0
-    ? Number(s.petrolTotal)
+  const petrolTotal = typeof s.petrolTotal === 'number' && Number.isFinite(s.petrolTotal) && s.petrolTotal > 0
+    ? s.petrolTotal
     : 0;
-  const perJob = Number(s.fuelCostPerJob);
+  const perJob = typeof s.fuelCostPerJob === 'number' ? s.fuelCostPerJob : NaN;
   const rows = [
     [t('fuel_petrol_total', lang), formatFuelPKR(petrolTotal)],
     [t('fuel_collections', lang), String(count(s.fieldCollections))],
@@ -339,7 +361,10 @@ export function fuelEfficiencyCardHtml(summary, lang = null) {
   const statsHtml = rows
     .map(([label, value]) => `<p><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></p>`)
     .join('');
-  const unmatched = Array.isArray(s.unmatchedFuelDays) ? s.unmatchedFuelDays : [];
+  const unmatched = (Array.isArray(s.unmatchedFuelDays) ? s.unmatchedFuelDays : [])
+    .filter((day) => day && typeof day === 'object' && realDate(day.date)
+      && typeof day.amount === 'number' && Number.isFinite(day.amount) && day.amount > 0)
+    .map((day) => ({ date: realDate(day.date), amount: round2(day.amount) }));
   const unmatchedHtml = unmatched.length === 0
     ? `<p class="fuel-efficiency-ok">${escapeHtml(t('fuel_unmatched_none', lang))}</p>`
     : `<p class="fuel-efficiency-warn-title">${escapeHtml(t('fuel_unmatched_title', lang))}</p>`

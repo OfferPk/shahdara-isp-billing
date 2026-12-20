@@ -51,7 +51,10 @@ export function loadQaSetups(importer = realImporter) {
   if (!qaPromise) {
     const generation = qaGeneration;
     const promise = Promise.resolve()
-      .then(() => importer())
+      .then(() => {
+        if (typeof importer !== 'function') throw new TypeError('QA importer must be a function');
+        return importer();
+      })
       .then(mod => {
         if (!mod || (typeof mod !== 'object' && typeof mod !== 'function') || Array.isArray(mod)) {
           throw new TypeError('QA setups module did not load as a module namespace.');

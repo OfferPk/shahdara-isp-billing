@@ -24,13 +24,35 @@ function cleanSpokenLanguageNoteText(value) {
   return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 }
 
+function isSpokenLanguageNotePlaceholder(value) {
+  const text = cleanSpokenLanguageNoteText(value).replace(/\u0640/g, '').toLowerCase();
+  if (/^[\u2014\u2013-]+$/.test(text)) return true;
+  const folded = text.replace(/[._]+/g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[!?]+$/, '').trim();
+  return SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(text) || SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(folded) || folded === 'n a';
+}
+
+function spokenLanguageNoteCanonicalKey(text) {
+  const digits = text.replace(/,/g, '');
+  return /^\d+$/.test(digits) ? digits.replace(/^0+(?=\d)/, '') : text.toLowerCase();
+}
+
+function normalizeSpokenLanguageNoteDay(value) {
+  const text = foldSpokenLanguageNoteDigits(cleanSpokenLanguageNoteText(value));
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ].*)?$/.exec(text);
+  if (!match) return text;
+  const day = `${match[1]}-${match[2]}-${match[3]}`;
+  const year = Number(match[1]);
+  return year >= 1900 && year <= 2100 && isStrictSpokenLanguageNoteDate(day) ? day : '';
+}
+
 function spokenLanguageNoteIdText(value) {
   const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanSpokenLanguageNoteText(value);
-  return SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  if (isSpokenLanguageNotePlaceholder(text)) return '';
+  return spokenLanguageNoteCanonicalKey(text) === '0' ? '' : text;
 }
 
 function cleanSpokenLanguageNoteKey(value) {
-  return spokenLanguageNoteIdText(value).toLowerCase();
+  return spokenLanguageNoteCanonicalKey(spokenLanguageNoteIdText(value));
 }
 
 function foldSpokenLanguageNoteDigits(value) {
@@ -65,16 +87,21 @@ function escapeSpokenLanguageNoteHtml(value) {
 }
 
 export function normalizeSpokenLanguageNote(raw) {
+  try { return normalizeSpokenLanguageNoteInner(raw); } catch { return null; }
+}
+
+function normalizeSpokenLanguageNoteInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = spokenLanguageNoteIdText(raw.id);
   const customerId = spokenLanguageNoteIdText(raw.customerId);
   const language = capSpokenLanguageNoteText(cleanSpokenLanguageNoteText(raw.language), SPOKEN_LANGUAGE_NOTE_LANGUAGE_MAX_LENGTH);
   const notedByRaw = cleanSpokenLanguageNoteText(raw.notedBy);
-  const notedBy = SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(notedByRaw.toLowerCase()) ? '' : capSpokenLanguageNoteText(notedByRaw, SPOKEN_LANGUAGE_NOTE_BY_MAX_LENGTH);
-  const notedDate = foldSpokenLanguageNoteDigits(cleanSpokenLanguageNoteText(raw.notedDate));
+  const notedBy = isSpokenLanguageNotePlaceholder(notedByRaw) ? '' : capSpokenLanguageNoteText(notedByRaw, SPOKEN_LANGUAGE_NOTE_BY_MAX_LENGTH);
+  const notedDateRaw = cleanSpokenLanguageNoteText(raw.notedDate);
+  const notedDate = notedDateRaw ? normalizeSpokenLanguageNoteDay(notedDateRaw) : '';
   if (!id || !customerId) return null;
-  if (!language || SPOKEN_LANGUAGE_NOTE_PLACEHOLDERS.has(language.toLowerCase())) return null;
-  if (notedDate && !isStrictSpokenLanguageNoteDate(notedDate)) return null;
+  if (!language || isSpokenLanguageNotePlaceholder(language)) return null;
+  if (notedDateRaw && !notedDate) return null;
   return { id, customerId, language, notedBy, notedDate };
 }
 
@@ -146,8 +173,17 @@ export function spokenLanguageNoteSummaryText(list) {
 }
 
 export function spokenLanguageNoteSectionHtml(customer, list, labels = {}) {
+  try { return spokenLanguageNoteSectionHtmlInner(customer, list, labels); } catch { return ''; }
+}
+
+function spokenLanguageNoteSectionHtmlInner(customer, list, labels = {}) {
   if (!customer || typeof customer !== 'object') return '';
   if (!labels || typeof labels !== 'object') labels = {};
+  const safeLabels = {};
+  for (const key of ['heading','placeholder','notedBy','date','save','remove','none','add','explainer']) {
+    try { safeLabels[key] = labels[key]; } catch { safeLabels[key] = ''; }
+  }
+  labels = safeLabels;
   const note = spokenLanguageNoteForCustomer(list, customer.id);
   const heading = cleanSpokenLanguageNoteText(labels.heading) || 'Spoken language';
   const placeholder = cleanSpokenLanguageNoteText(labels.placeholder) || 'e.g. Urdu, Punjabi';

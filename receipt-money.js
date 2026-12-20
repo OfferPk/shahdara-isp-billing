@@ -50,17 +50,34 @@ const RECEIPT_MONEY_FRACTION_FORMATTER = new Intl.NumberFormat('en-PK', {
 function receiptMoneyNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
+  // Re-audit: fullwidth digits/grouping and the Urdu thousands
+  // separator read as typed; bidi/invisible marks never ride along.
   const cleaned = value.trim()
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\u066c/g, ',')
+    .replace(/\uff0c/g, ',')
+    .replace(/\uff0e/g, '.');
   if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
   const num = Number(cleaned.replace(/,/g, ''));
   return Number.isFinite(num) ? num : null;
 }
 
+// A receipt figure past safe cents is corrupt, never printed as an
+// imprecise giant; a sub-cent figure is not a remaining balance.
+function receiptMoneySafeRupees(value) {
+  return value !== null && Math.abs(value * 100) <= Number.MAX_SAFE_INTEGER;
+}
+function receiptMoneyWholeCents(value) {
+  return receiptMoneySafeRupees(value)
+    && Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
+}
+
 export function formatReceiptMoneyFigure(value) {
   const parsed = receiptMoneyNumber(value);
-  if (parsed === null) return '—';
+  if (!receiptMoneySafeRupees(parsed)) return '—';
   // Round to whole cents first: a sub-cent figure never prints 0.00.
   const num = Math.round(parsed * 100) / 100;
   // Exactly formatPKR's rule (core.js): whole rupees print bare
@@ -94,8 +111,9 @@ export function firstFiniteRemainingPayable(receipt) {
     if (raw === null || raw === undefined) continue;
     const value = receiptMoneyNumber(raw);
     // Blank/boolean/hex/array fields are skipped like missing ones,
-    // and a negative remaining never hides a later real figure.
-    if (value !== null && value >= 0) return value;
+    // and a negative, unsafe, or sub-cent remaining never hides a
+    // later real figure.
+    if (value !== null && value >= 0 && receiptMoneyWholeCents(value)) return value;
   }
   return 0;
 }
@@ -115,13 +133,17 @@ const WAIVER_FIELDS = [
 
 export function netArrearsBalanceRupees(receipt) {
   if (!receipt || typeof receipt !== 'object') return null;
-  if (typeof receipt.balanceDueCents === 'number' && Number.isFinite(receipt.balanceDueCents)) {
-    return Math.max(0, Math.round(receipt.balanceDueCents)) / 100;
+  // Re-audit: stored cents may arrive as a plain digit string
+  // (Urdu/fullwidth included); unsafe cents are unknown, not a
+  // giant balance. A fractional cent still rounds (pinned).
+  const cents = receiptMoneyNumber(receipt.balanceDueCents);
+  if (cents !== null && Math.abs(cents) <= Number.MAX_SAFE_INTEGER) {
+    return Math.max(0, Math.round(cents)) / 100;
   }
   const breakdown = receipt.arrearsBreakdown;
   if (!breakdown || typeof breakdown !== 'object') return null;
   const gross = receiptMoneyNumber(breakdown.balanceDue);
-  if (gross === null) return null;
+  if (!receiptMoneySafeRupees(gross)) return null;
   let net = gross;
   for (const field of WAIVER_FIELDS) {
     const waiver = receiptMoneyNumber(receipt[field]);

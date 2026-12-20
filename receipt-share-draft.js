@@ -56,7 +56,8 @@ export const RECEIPT_SHARE_DRAFT_NO_RECEIPT_TEXT = 'No receipt to share.';
 function urduDigitsToAscii(value) {
   return String(value)
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 // Plain-decimal only: boolean/array/hex/exponent is not money; Urdu
@@ -64,14 +65,25 @@ function urduDigitsToAscii(value) {
 function receiptShareDraftNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = urduDigitsToAscii(value.trim()).replace(/\s/g, '');
+  const cleaned = urduDigitsToAscii(value.trim())
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\s]/g, '')
+    .replace(/\u066c/g, ',').replace(/\uff0c/g, ',').replace(/\uff0e/g, '.');
   if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
   const num = Number(cleaned.replace(/,/g, ''));
   return Number.isFinite(num) ? num : null;
 }
 
+// Re-audit: bidi/invisible marks never ride into the share text,
+// and a placeholder ('—', 'N/A', ...) is no value at all.
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim()
+    : '';
+}
+const RECEIPT_SHARE_DRAFT_PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'not set', 'none', '.']);
+function realText(value) {
+  const cleaned = text(value).replace(/\s+/g, ' ');
+  return RECEIPT_SHARE_DRAFT_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -95,6 +107,8 @@ function isLeapReceiptShareYear(year) {
 export function receiptShareDraftFigureCents(value) {
   const rupees = receiptShareDraftNumber(value);
   if (rupees === null) return null;
+  // A sub-cent figure never moves the shared amount.
+  if (Math.abs(rupees * 100 - Math.round(rupees * 100)) >= 1e-6) return null;
   const cents = Math.round(rupees * 100);
   return Number.isSafeInteger(cents) ? cents : null;
 }
@@ -109,9 +123,10 @@ function receiptShareDraftCentsDirect(value) {
 
 export function receiptShareDraftIsStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = RECEIPT_SHARE_DRAFT_DATE_RE.exec(value);
+  const match = RECEIPT_SHARE_DRAFT_DATE_RE.exec(urduDigitsToAscii(text(value)));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year === 0) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   const days = RECEIPT_SHARE_DRAFT_DAYS_IN_MONTH[month - 1] + (month === 2 && isLeapReceiptShareYear(year) ? 1 : 0);
@@ -119,13 +134,24 @@ export function receiptShareDraftIsStrictDate(value) {
 }
 
 export function receiptShareDraftIsStrictMonth(value) {
-  return typeof value === 'string' && RECEIPT_SHARE_DRAFT_MONTH_RE.test(value);
+  if (typeof value !== 'string') return false;
+  const month = urduDigitsToAscii(text(value));
+  return RECEIPT_SHARE_DRAFT_MONTH_RE.test(month) && !month.startsWith('0000-');
+}
+function canonicalShareDate(value) {
+  const date = urduDigitsToAscii(text(value));
+  return receiptShareDraftIsStrictDate(date) ? date : '';
+}
+function canonicalShareMonth(value) {
+  const month = urduDigitsToAscii(text(value));
+  return receiptShareDraftIsStrictMonth(month) ? month : '';
 }
 
 // Min-0 decimals, grouped like the other live lines: 300000 cents
 // reads '3,000', 150050 cents reads '1,500.5'.
 export function formatReceiptShareDraftAmount(cents) {
-  const safe = receiptShareDraftCentsDirect(cents) ?? 0;
+  const direct = receiptShareDraftCentsDirect(cents);
+  const safe = direct !== null && direct > 0 ? direct : 0;
   return (safe / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
@@ -148,7 +174,7 @@ function receiptShareDraftMethod(receipt) {
   const split = receipt?.splitTender;
   if (split && Array.isArray(split.legs)) {
     const seen = new Set();
-    return split.legs.map((leg) => text(leg?.method)).filter((method) => {
+    return split.legs.map((leg) => realText(leg?.method)).filter((method) => {
       if (!method) return false;
       const key = method.replace(/\s+/g, ' ').toLowerCase();
       if (seen.has(key)) return false;
@@ -156,7 +182,7 @@ function receiptShareDraftMethod(receipt) {
       return true;
     }).join(' + ');
   }
-  return text(receipt?.method);
+  return realText(receipt?.method);
 }
 
 // The receipt number(s) behind a receipt: one number, or the split
@@ -184,13 +210,10 @@ function receiptShareDraftNumbers(receipt) {
 // null when the receipt carries no tax. A missing, boolean or blank
 // figure is not a number, never zero.
 function receiptShareDraftSalesTaxCents(receipt) {
+  // Strict integer cents only: hex/exponent/fractional/unsafe or
+  // string tax is no tax figure, never an invented one.
   const cents = receipt?.salesTaxCents;
-  if (cents === null || cents === undefined) return null;
-  if (typeof cents === 'boolean') return null;
-  if (typeof cents === 'string' && cents.trim() === '') return null;
-  const value = Number(cents);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  return Math.round(value);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
 }
 
 // Prepare one share draft from the saved payment and its receipt, plus
@@ -201,7 +224,7 @@ function receiptShareDraftSalesTaxCents(receipt) {
 export function receiptShareDraftFor(receipt, shareText) {
   if (!receipt || typeof receipt !== 'object') return null;
   const draftText = text(shareText);
-  if (draftText === '') return null;
+  if (realText(shareText) === '') return null;
   const numbers = receiptShareDraftNumbers(receipt);
   if (numbers.receiptNumber === '' && numbers.receiptNumbers.length === 0) return null;
   const split = receipt?.splitTender;
@@ -212,14 +235,17 @@ export function receiptShareDraftFor(receipt, shareText) {
   if (split && Array.isArray(split.legs)) {
     const seenNumbers = new Set();
     for (const number of numbers.receiptNumbers) {
-      const key = number.toLowerCase();
+      // '#0001' and '1' are the same receipt, never two legs.
+      const key = urduDigitsToAscii(number).toLowerCase().replace(/^#/, '').replace(/^0+(?=\d)/, '');
       if (seenNumbers.has(key)) return null;
       seenNumbers.add(key);
     }
-    if (split.legs.length && split.legs.every((leg) => leg && leg.amount !== null && leg.amount !== undefined && leg.amount !== '')) {
+    if (split.legs.length) {
+      // Every leg amount must prove the split total; a leg with no
+      // usable amount leaves the total unverifiable, never shared.
       let legTotalCents = 0;
       for (const leg of split.legs) {
-        const legCents = receiptShareDraftFigureCents(leg.amount);
+        const legCents = receiptShareDraftFigureCents(leg?.amount) ?? receiptShareDraftCentsDirect(leg?.amountCents);
         if (legCents === null || legCents <= 0) return null;
         legTotalCents += legCents;
       }
@@ -228,11 +254,11 @@ export function receiptShareDraftFor(receipt, shareText) {
   }
   const method = receiptShareDraftMethod(receipt);
   if (method === '') return null;
-  const date = text(split?.date) || text(receipt?.date);
-  if (!receiptShareDraftIsStrictDate(date)) return null;
-  const month = text(split?.month) || text(receipt?.month);
-  if (!receiptShareDraftIsStrictMonth(month)) return null;
-  const customerName = text(receipt?.customerName);
+  const date = canonicalShareDate(split?.date) || canonicalShareDate(receipt?.date);
+  if (!date) return null;
+  const month = canonicalShareMonth(split?.month) || canonicalShareMonth(receipt?.month);
+  if (!month) return null;
+  const customerName = realText(receipt?.customerName);
   if (customerName === '') return null;
   const customerNumberRaw = Number.isSafeInteger(receipt?.customerNumber) && receipt.customerNumber > 0
     ? String(receipt.customerNumber)
@@ -247,7 +273,7 @@ export function receiptShareDraftFor(receipt, shareText) {
     method,
     date,
     month,
-    phone: text(receipt?.phone),
+    phone: realText(receipt?.phone),
     // Polish #11: the sales tax figure, proved against the receipt by
     // the match check below — a draft can never show a tax the receipt
     // does not carry. Null when the receipt carries no tax.
@@ -262,7 +288,7 @@ export function receiptShareDraftFor(receipt, shareText) {
 // fails the match.
 export function receiptShareDraftMatchesReceipt(draft, receipt) {
   if (!draft || typeof draft !== 'object') return false;
-  if (text(draft.text) === '') return false;
+  if (realText(draft.text) === '') return false;
   const expected = receiptShareDraftFor(receipt, draft.text);
   if (!expected) return false;
   if (draft.receiptNumber !== expected.receiptNumber) return false;
@@ -277,6 +303,7 @@ export function receiptShareDraftMatchesReceipt(draft, receipt) {
   if (draft.month !== expected.month) return false;
   if (draft.customerName !== expected.customerName) return false;
   if (draft.customerNumber !== expected.customerNumber) return false;
+  if (realText(draft.phone) !== expected.phone) return false;
   // Polish #11: the tax figure is part of the match — a draft whose
   // tax disagrees with the receipt's recorded tax never shows. The
   // null-coalescing keeps drafts built before this field existed
@@ -292,15 +319,22 @@ export function receiptShareDraftText(draft) {
 // One plain line naming the draft: number, amount, method, date.
 export function receiptShareDraftLineText(draft) {
   if (!draft || typeof draft !== 'object') return '';
-  if (!text(draft.customerName) || !text(draft.method) || !receiptShareDraftIsStrictDate(text(draft.date))
+  if (!realText(draft.customerName) || !realText(draft.method) || !canonicalShareDate(draft.date)
     || !Number.isSafeInteger(draft.amountCents) || draft.amountCents <= 0) return '';
-  const numbers = draft.receiptNumber !== ''
-    ? draft.receiptNumber
-    : (Array.isArray(draft.receiptNumbers) ? draft.receiptNumbers.join(', ') : '');
+  const legNumbers = Array.isArray(draft.receiptNumbers)
+    ? draft.receiptNumbers.map((number) => urduDigitsToAscii(realText(number)))
+    : [];
+  if (legNumbers.some((number) => number === '')) return '';
+  const numbers = realText(draft.receiptNumber) !== ''
+    ? urduDigitsToAscii(realText(draft.receiptNumber))
+    : legNumbers.join(', ');
   if (numbers === '') return '';
-  const label = draft.receiptNumber !== '' ? 'Receipt' : 'Receipts';
-  const who = draft.customerNumber !== '' ? `${draft.customerName} (#${draft.customerNumber})` : draft.customerName;
-  return `${label} ${numbers} · ${who} · PKR ${formatReceiptShareDraftAmount(draft.amountCents)} · ${draft.method} · ${draft.date}`;
+  const label = realText(draft.receiptNumber) !== '' ? 'Receipt' : 'Receipts';
+  const customerNumber = /^\d+$/.test(urduDigitsToAscii(text(draft.customerNumber)))
+    && /[1-9]/.test(urduDigitsToAscii(text(draft.customerNumber)))
+    ? urduDigitsToAscii(text(draft.customerNumber)) : '';
+  const who = customerNumber !== '' ? `${realText(draft.customerName)} (#${customerNumber})` : realText(draft.customerName);
+  return `${label} ${numbers} · ${who} · PKR ${formatReceiptShareDraftAmount(draft.amountCents)} · ${realText(draft.method)} · ${canonicalShareDate(draft.date)}`;
 }
 
 // The draft as shown: a collapsible accordion, collapsed by default.

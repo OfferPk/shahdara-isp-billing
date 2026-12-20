@@ -48,8 +48,8 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).trim();
-  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const text = foldDigits(value.normalize('NFKC')).replace(/\u066C/g, ',').replace(/\u066B/g, '.').trim();
+  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
   const n = Number(text.replace(/,/g, ''));
@@ -63,8 +63,22 @@ function plainCents(value, opts) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  return stripBidi(String(value).normalize('NFKC')).trim();
+  return stripBidi(String(value).normalize('NFKC')).replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
+function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available']);
+function isPlaceholder(text) { return PLACEHOLDERS.has(String(text).toLowerCase()); }
+function canonicalKey(text) {
+  return foldDigits(String(text).normalize('NFKC')).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+}
+function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.trim().toLowerCase())); }
+function isGone(value) {
+  if (!value || typeof value !== 'object') return false;
+  for (const key of ['deleted', 'archived', 'voided', 'cancelled', 'canceled', 'removed']) if (flagOn(safeGet(value, key))) return true;
+  const word = cleanText(safeGet(value, 'status') ?? safeGet(value, 'state')).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+  return ['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'opted out', 'inactive'].includes(word);
+}
+
 
 function isNonNegativeInteger(value) {
   return Number.isInteger(value) && value >= 0;
@@ -76,7 +90,7 @@ export function validCreditDate(value) {
   const folded = foldDigits(value.normalize('NFKC')).trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(folded)) return false;
   const [year, month, day] = folded.split('-').map(Number);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
@@ -88,10 +102,11 @@ export function validCreditDate(value) {
  */
 export function creditAmountCents(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const cents = plainCents(value.amountCents, { negative: true });
+  const cents = plainCents(safeGet(value, 'amountCents'), { negative: true });
   if (cents !== null) return cents;
-  const plain = plainNumber(value.amount, { negative: true });
-  return plain === null ? null : Math.round(plain * 100);
+  const plain = plainNumber(safeGet(value, 'amount'), { negative: true });
+  if (plain === null || Math.abs(plain * 100 - Math.round(plain * 100)) > 1e-9) return null;
+  return Math.round(plain * 100);
 }
 
 function formatRs(cents) {
@@ -119,23 +134,25 @@ const CREDIT_SOURCES = ['overpayment', 'adjustment'];
  * carry its approval note — otherwise the entry is refused.
  */
 export function normalizeCreditEntry(value) {
-  if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const customerId = cleanText(value.customerId ?? value.customer);
-  const source = cleanText(value.source).toLowerCase();
-  if (id === '' || customerId === '' || !CREDIT_SOURCES.includes(source)) return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || isGone(value)) return null;
+  const id = cleanText(safeGet(value, 'id'));
+  const customerId = cleanText(safeGet(value, 'customerId') ?? safeGet(value, 'customer'));
+  const sourceKey = cleanText(safeGet(value, 'source')).toLowerCase().replace(/[^a-z]+/g, '');
+  const source = ['overpayment', 'overpaid', 'excesspayment'].includes(sourceKey) ? 'overpayment'
+    : ['adjustment', 'approvedadjustment', 'adjustmentapproved', 'manualadjustment'].includes(sourceKey) ? 'adjustment' : '';
+  if (isPlaceholder(id) || isPlaceholder(customerId) || !CREDIT_SOURCES.includes(source)) return null;
   const amountCents = creditAmountCents(value);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = foldDigits(cleanText(value.date));
+  const date = foldDigits(cleanText(safeGet(value, 'date')));
   if (date !== '' && !validCreditDate(date)) return null;
-  const sourcePaymentId = cleanText(value.sourcePaymentId ?? value.paymentId);
-  const note = cleanText(value.note ?? value.reason);
-  if (source === 'overpayment' && sourcePaymentId === '') return null;
-  if (source === 'adjustment' && note === '') return null;
+  const sourcePaymentId = cleanText(safeGet(value, 'sourcePaymentId') ?? safeGet(value, 'paymentId'));
+  const note = cleanText(safeGet(value, 'note') ?? safeGet(value, 'reason'));
+  if (source === 'overpayment' && isPlaceholder(sourcePaymentId)) return null;
+  if (source === 'adjustment' && isPlaceholder(note)) return null;
   return {
     id,
     customerId,
-    customerName: cleanText(value.customerName ?? value.name),
+    customerName: isPlaceholder(cleanText(safeGet(value, 'customerName') ?? safeGet(value, 'name'))) ? '' : cleanText(safeGet(value, 'customerName') ?? safeGet(value, 'name')),
     source,
     sourcePaymentId,
     amountCents,
@@ -150,7 +167,7 @@ export function normalizeCreditEntryList(list) {
   const byId = new Map();
   for (const entry of list) {
     const clean = normalizeCreditEntry(entry);
-    if (clean) byId.set(clean.id, clean);
+    if (clean) byId.set(canonicalKey(clean.id), clean);
   }
   return [...byId.values()];
 }
@@ -165,7 +182,7 @@ export function upsertCreditEntry(list, entry) {
   const clean = normalizeCreditEntry(entry);
   if (!clean) return null;
   const base = normalizeCreditEntryList(list);
-  const next = base.filter((item) => item.id !== clean.id);
+  const next = base.filter((item) => canonicalKey(item.id) !== canonicalKey(clean.id));
   next.push(clean);
   return next;
 }
@@ -177,10 +194,10 @@ export function upsertCreditEntry(list, entry) {
  */
 export function removeCreditEntry(list, applications, id) {
   const cleanId = cleanText(id);
-  if (cleanId === '') return null;
+  if (isPlaceholder(cleanId)) return null;
   const apps = normalizeCreditApplicationList(applications);
-  if (apps.some((app) => app.creditEntryId === cleanId)) return null;
-  return normalizeCreditEntryList(list).filter((item) => item.id !== cleanId);
+  if (apps.some((app) => canonicalKey(app.creditEntryId) === canonicalKey(cleanId))) return null;
+  return normalizeCreditEntryList(list).filter((item) => canonicalKey(item.id) !== canonicalKey(cleanId));
 }
 
 /**
@@ -189,25 +206,25 @@ export function removeCreditEntry(list, applications, id) {
  * bill it settles — an application naming no bill is refused.
  */
 export function normalizeCreditApplication(value) {
-  if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const creditEntryId = cleanText(value.creditEntryId ?? value.entryId);
-  const customerId = cleanText(value.customerId ?? value.customer);
-  const billId = cleanText(value.billId ?? value.bill);
-  if (id === '' || creditEntryId === '' || customerId === '' || billId === '') return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || isGone(value)) return null;
+  const id = cleanText(safeGet(value, 'id'));
+  const creditEntryId = cleanText(safeGet(value, 'creditEntryId') ?? safeGet(value, 'entryId'));
+  const customerId = cleanText(safeGet(value, 'customerId') ?? safeGet(value, 'customer'));
+  const billId = cleanText(safeGet(value, 'billId') ?? safeGet(value, 'bill'));
+  if (isPlaceholder(id) || isPlaceholder(creditEntryId) || isPlaceholder(customerId) || isPlaceholder(billId)) return null;
   const amountCents = creditAmountCents(value);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = foldDigits(cleanText(value.date));
+  const date = foldDigits(cleanText(safeGet(value, 'date')));
   if (date !== '' && !validCreditDate(date)) return null;
   return {
     id,
     creditEntryId,
     customerId,
     billId,
-    billLabel: cleanText(value.billLabel ?? value.billMonth),
+    billLabel: cleanText(safeGet(value, 'billLabel') ?? safeGet(value, 'billMonth')),
     amountCents,
     date,
-    note: cleanText(value.note ?? value.reason),
+    note: cleanText(safeGet(value, 'note') ?? safeGet(value, 'reason')),
   };
 }
 
@@ -217,7 +234,7 @@ export function normalizeCreditApplicationList(list) {
   const byId = new Map();
   for (const app of list) {
     const clean = normalizeCreditApplication(app);
-    if (clean) byId.set(clean.id, clean);
+    if (clean) byId.set(canonicalKey(clean.id), clean);
   }
   return [...byId.values()];
 }
@@ -225,13 +242,13 @@ export function normalizeCreditApplicationList(list) {
 /** Credit already applied against one entry, in integer cents. */
 export function appliedForEntry(applications, entryId) {
   return normalizeCreditApplicationList(applications)
-    .filter((app) => app.creditEntryId === cleanText(entryId))
+    .filter((app) => canonicalKey(app.creditEntryId) === canonicalKey(cleanText(entryId)))
     .reduce((sum, app) => sum + app.amountCents, 0);
 }
 
 /** Credit remaining on one entry, in integer cents. */
 export function remainingForEntry(entries, applications, entryId) {
-  const entry = normalizeCreditEntryList(entries).find((item) => item.id === cleanText(entryId));
+  const entry = normalizeCreditEntryList(entries).find((item) => canonicalKey(item.id) === canonicalKey(cleanText(entryId)));
   if (!entry) return null;
   return entry.amountCents - appliedForEntry(applications, entryId);
 }
@@ -248,14 +265,14 @@ export function applyCredit(entries, applications, application) {
   const clean = normalizeCreditApplication(application);
   if (!clean) return null;
   const entryList = normalizeCreditEntryList(entries);
-  const entry = entryList.find((item) => item.id === clean.creditEntryId);
+  const entry = entryList.find((item) => canonicalKey(item.id) === canonicalKey(clean.creditEntryId));
   if (!entry) return null;
-  if (entry.customerId !== clean.customerId) return null;
-  const others = normalizeCreditApplicationList(applications).filter((app) => app.id !== clean.id);
+  if (canonicalKey(entry.customerId) !== canonicalKey(clean.customerId)) return null;
+  const others = normalizeCreditApplicationList(applications).filter((app) => canonicalKey(app.id) !== canonicalKey(clean.id));
   const remaining = entry.amountCents - appliedForEntry(others, entry.id);
   if (clean.amountCents > remaining) return null;
   const base = normalizeCreditApplicationList(applications);
-  const next = base.filter((app) => app.id !== clean.id);
+  const next = base.filter((app) => canonicalKey(app.id) !== canonicalKey(clean.id));
   next.push(clean);
   return next;
 }
@@ -263,8 +280,8 @@ export function applyCredit(entries, applications, application) {
 /** Remove one application. Its credit simply becomes available again. */
 export function removeCreditApplication(applications, id) {
   const cleanId = cleanText(id);
-  if (cleanId === '') return null;
-  return normalizeCreditApplicationList(applications).filter((app) => app.id !== cleanId);
+  if (isPlaceholder(cleanId)) return null;
+  return normalizeCreditApplicationList(applications).filter((app) => canonicalKey(app.id) !== canonicalKey(cleanId));
 }
 
 /**
@@ -276,16 +293,16 @@ export function removeCreditApplication(applications, id) {
 export function creditBalanceForCustomer(entries, applications, customerId) {
   const cleanId = cleanText(customerId);
   const customerEntries = normalizeCreditEntryList(entries)
-    .filter((item) => item.customerId === cleanId)
+    .filter((item) => canonicalKey(item.customerId) === canonicalKey(cleanId))
     .sort((a, b) => {
       if (a.date === '' && b.date === '') return 0;
       if (a.date === '') return 1;
       if (b.date === '') return -1;
       return a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
     });
-  const ownEntryIds = new Set(customerEntries.map((item) => item.id));
+  const ownEntryIds = new Set(customerEntries.map((item) => canonicalKey(item.id)));
   const customerApps = normalizeCreditApplicationList(applications)
-    .filter((app) => app.customerId === cleanId && ownEntryIds.has(app.creditEntryId));
+    .filter((app) => canonicalKey(app.customerId) === canonicalKey(cleanId) && ownEntryIds.has(canonicalKey(app.creditEntryId)));
   const totalInCents = customerEntries.reduce((sum, item) => sum + item.amountCents, 0);
   const totalAppliedCents = customerApps.reduce((sum, app) => sum + app.amountCents, 0);
   const entriesWithRemaining = customerEntries.map((item) => ({
@@ -320,7 +337,8 @@ const DEFAULT_CREDIT_BALANCE_LABELS = {
   summary: 'Credit in {in} · applied {applied} · remaining {remaining}.',
 };
 function creditLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_CREDIT_BALANCE_LABELS[key];
+  const value = labels && typeof labels === 'object' ? safeGet(labels, key) : undefined;
+  return (typeof value === 'string' && value !== '') ? value : DEFAULT_CREDIT_BALANCE_LABELS[key];
 }
 function creditFill(template, params) {
   let out = String(template);
@@ -330,18 +348,18 @@ function creditFill(template, params) {
 
 export function creditSummaryText(balance, labels = DEFAULT_CREDIT_BALANCE_LABELS) {
   if (!balance) return creditLabel(labels, 'noRecord');
-  return creditFill(creditLabel(labels, 'summary'), { in: formatRs(balance.totalInCents), applied: formatRs(balance.totalAppliedCents), remaining: formatRs(balance.remainingCents) });
+  return creditFill(creditLabel(labels, 'summary'), { in: formatRs(safeGet(balance, 'totalInCents')), applied: formatRs(safeGet(balance, 'totalAppliedCents')), remaining: formatRs(safeGet(balance, 'remainingCents')) });
 }
 
 export function creditHtml(balance) {
   if (!balance || !Array.isArray(balance.entries) || balance.entries.length === 0) return '<p>No credit recorded for this customer.</p>';
   const allApps = Array.isArray(balance.applications) ? balance.applications : [];
   const rows = balance.entries.filter((item) => item && typeof item === 'object').map((item) => {
-    const apps = allApps.filter((app) => app && app.creditEntryId === item.id);
+    const apps = allApps.filter((app) => app && typeof app === 'object' && canonicalKey(cleanText(safeGet(app, 'creditEntryId'))) === canonicalKey(cleanText(safeGet(item, 'id'))));
     const appText = apps.length === 0
       ? 'Not yet applied'
-      : apps.map((app) => `${formatRs(app.amountCents)} → bill ${app.billId}`).join('; ');
-    return `<tr><td>${escapeHtml(item.date || 'Undated')}</td><td>${escapeHtml(item.source)}</td><td>${formatRs(item.amountCents)}</td><td>${formatRs(item.appliedCents)}</td><td>${formatRs(item.remainingCents)}</td><td>${escapeHtml(appText)}</td></tr>`;
+      : apps.map((app) => `${formatRs(safeGet(app, 'amountCents'))} → bill ${cleanText(safeGet(app, 'billId'))}`).join('; ');
+    return `<tr><td>${escapeHtml(cleanText(safeGet(item, 'date')) || 'Undated')}</td><td>${escapeHtml(cleanText(safeGet(item, 'source')))}</td><td>${formatRs(safeGet(item, 'amountCents'))}</td><td>${formatRs(safeGet(item, 'appliedCents'))}</td><td>${formatRs(safeGet(item, 'remainingCents'))}</td><td>${escapeHtml(appText)}</td></tr>`;
   }).join('');
   return `<table><thead><tr><th>Date</th><th>Source</th><th>Credit in</th><th>Applied</th><th>Remaining</th><th>Applied to</th></tr></thead><tbody>${rows}</tbody></table>`
     + `<p>${escapeHtml(creditSummaryText(balance))} Credit is applied only by a recorded application naming the bill; it is never converted to cash here.</p>`;
@@ -358,10 +376,10 @@ export function creditCsv(balance) {
   if (balance && Array.isArray(balance.entries)) {
     for (const item of balance.entries.filter((x) => x && typeof x === 'object')) {
       const bills = (Array.isArray(balance.applications) ? balance.applications : [])
-        .filter((app) => app.creditEntryId === item.id)
-        .map((app) => app.billId)
+        .filter((app) => app && typeof app === 'object' && canonicalKey(cleanText(safeGet(app, 'creditEntryId'))) === canonicalKey(cleanText(safeGet(item, 'id'))))
+        .map((app) => cleanText(safeGet(app, 'billId')))
         .join('; ');
-      lines.push([item.date, item.source, item.amountCents, item.appliedCents, item.remainingCents, bills].map(csvCell).join(','));
+      lines.push([cleanText(safeGet(item, 'date')), cleanText(safeGet(item, 'source')), safeGet(item, 'amountCents'), safeGet(item, 'appliedCents'), safeGet(item, 'remainingCents'), bills].map(csvCell).join(','));
     }
   }
   return lines.join('\n');

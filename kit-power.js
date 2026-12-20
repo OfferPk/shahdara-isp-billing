@@ -42,14 +42,29 @@ function foldDigits(value) {
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/\u066b/g, '.')
-    .replace(/\u066c/g, ',');
+    .replace(/\u066c/g, ',')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
 
+// Fullwidth ASCII, tatweel, zero-width and bidi controls fold/strip
+// so one item/kit/id never splits into two records.
 function text(value) {
   return typeof value === 'string'
-    ? foldDigits(value.normalize('NFC')).replace(/\s+/g, ' ').trim()
+    ? foldDigits(value.normalize('NFC'))
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ').trim()
     : '';
 }
+
+// A placeholder ("-", "N/A", "unknown", tatweel variants after the
+// strip above) is not an id/item/area/mohalla/ticket: it never
+// becomes a record, so no job or dispatch can be built from it.
+function isPlaceholder(value) {
+  const key = value.toLowerCase();
+  return ['n/a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd'].includes(key)
+    || /^[-\u2013\u2014._?]+$/.test(key);
+}
+
 
 function scalarText(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
@@ -59,14 +74,16 @@ function scalarText(value) {
 function truthyFlag(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+  return ['true', 'yes', '1', 'on', 'y', 'archived', 'deleted',
+    'retired', 'inactive', 'dead', 'removed', 'cancelled', 'canceled'].includes(value.trim().toLowerCase());
 }
 
 function archivedEntry(raw) {
   if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
     || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
   const status = text(raw.status).toLowerCase();
-  return status === 'archived' || status === 'deleted';
+  return ['archived', 'deleted', 'retired', 'inactive', 'dead',
+    'removed', 'gone', 'cancelled', 'canceled'].includes(status);
 }
 
 function isLeapYear(year) {
@@ -121,7 +138,8 @@ function cleanEntry(entry) {
   const item = text(entry.item);
   const kit = text(entry.kit);
   const dateCharged = canonicalKitPowerDate(entry.dateCharged);
-  if (!id || !item || !kit || !dateCharged) return null;
+  if (!id || !item || !kit || isPlaceholder(id) || isPlaceholder(item)
+    || isPlaceholder(kit) || !dateCharged) return null;
   return {
     id,
     item,
@@ -133,11 +151,12 @@ function cleanEntry(entry) {
 }
 
 function sameCharge(a, b) {
+  const key = (value) => text(value).toLowerCase();
   return a.item.toLowerCase() === b.item.toLowerCase()
     && a.kit.toLowerCase() === b.kit.toLowerCase()
     && a.dateCharged === b.dateCharged
-    && a.visit.toLowerCase() === b.visit.toLowerCase()
-    && a.condition.toLowerCase() === b.condition.toLowerCase();
+    && key(a.visit) === key(b.visit)
+    && key(a.condition) === key(b.condition);
 }
 
 export function normalizeKitPowerList(list) {
@@ -218,7 +237,7 @@ export function kitPowerVisits(list, item) {
   const visits = [];
   const seenVisits = new Set();
   for (const entry of entriesForNamedItem(list, item)) {
-    const key = entry.visit.toLowerCase();
+    const key = text(entry.visit).toLowerCase();
     if (entry.visit && !seenVisits.has(key)) { seenVisits.add(key); visits.push(entry.visit); }
   }
   return visits;
@@ -235,9 +254,12 @@ export function kitPowerStale(list, asOf, intervalDays) {
   // fractional intervals flag nothing, never a guessed list.
   let interval = null;
   if (typeof intervalDays === 'number' && Number.isSafeInteger(intervalDays)) interval = intervalDays;
-  else if (typeof intervalDays === 'string' && /^\d+$/.test(foldDigits(intervalDays).trim())) {
-    const parsed = Number(foldDigits(intervalDays).trim());
-    if (Number.isSafeInteger(parsed)) interval = parsed;
+  else if (typeof intervalDays === 'string') {
+    const folded = foldDigits(intervalDays).trim();
+    if (/^\d+$/.test(folded) || /^\d{1,3}(,\d{3})+$/.test(folded)) {
+      const parsed = Number(folded.replace(/,/g, ''));
+      if (Number.isSafeInteger(parsed)) interval = parsed;
+    }
   }
   if (interval === null || interval < 0) return [];
   const stale = [];
@@ -289,7 +311,8 @@ export function kitPowerHtml(entry) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@]/.test(cell.trimStart())) cell = `'${cell}`;
+  const stripped = cell.replace(/^[\s\ufeff\u200b]+/, '');
+  if (/^[=+\-@\t\r]/.test(stripped)) cell = `'${stripped}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 

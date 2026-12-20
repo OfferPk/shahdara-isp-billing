@@ -70,16 +70,38 @@ const STATE_ALIASES = Object.freeze({
 });
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return foldText(value);
 }
+
+// Typed/imported variants fold before any guard reads them: fullwidth
+// (NFKC), tatweel and bidi/zero-width marks never smuggle a placeholder
+// past the check, and whitespace runs collapse to one space.
+function foldText(value) {
+  return typeof value === 'string'
+    ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim()
+    : '';
+}
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'نامعلوم']);
+function isPlaceholder(value) {
+  const key = foldText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+  return key === '' || PLACEHOLDER_KEYS.has(key);
+}
+function idKey(value) { return foldText(value).toLowerCase(); }
+
+function siteKeyOf(value) {
+  return foldText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+}
+
 
 // Urdu/Arabic-Indic digits typed on a phone keyboard fold to ASCII.
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function flagged(value) {
-  return value === true || value === 1 || value === 'true';
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'on', 'y'].includes(foldText(value).toLowerCase());
 }
 
 function squashed(value) {
@@ -123,24 +145,28 @@ export function normalizeNotedAt(value) {
 }
 
 export function normalizePowerEntry(entry) {
+  try { return normalizePowerEntryInner(entry); } catch { return null; }
+}
+
+function normalizePowerEntryInner(entry) {
   if (!entry || typeof entry !== 'object') return null;
   if (flagged(entry.archived) || flagged(entry.deleted)) return null;
   const id = text(entry.id);
-  const site = text(entry.site).replace(/\s+/g, ' ');
+  const site = text(entry.site);
   const state = normalizePowerState(entry.state);
   const notedAt = normalizeNotedAt(entry.notedAt ?? entry.time ?? entry.date);
-  if (!id || !site || !state || !notedAt) return null;
+  if (!id || isPlaceholder(id) || !site || isPlaceholder(site) || !state || !notedAt) return null;
   const note = text(entry.note);
   const ticketId = text(entry.ticketId ?? entry.linkedTicketId);
   return {
     id,
     site,
-    siteKey: site.toLowerCase(),
+    siteKey: siteKeyOf(site),
     state,
     stateLabel: POWER_STATE_LABELS[state],
     notedAt,
     note,
-    ticketId: ticketId || null,
+    ticketId: ticketId && !isPlaceholder(ticketId) ? ticketId : null,
   };
 }
 
@@ -149,28 +175,28 @@ export function normalizePowerLog(entries) {
   const byId = new Map();
   for (const raw of entries) {
     const entry = normalizePowerEntry(raw);
-    if (entry) byId.set(entry.id, entry);
+    if (entry) byId.set(idKey(entry.id), entry);
   }
   return [...byId.values()];
 }
 
 export function findPowerEntry(entries, id) {
   const list = normalizePowerLog(entries);
-  return list.find((entry) => entry.id === text(id)) ?? null;
+  return list.find((entry) => idKey(entry.id) === idKey(id)) ?? null;
 }
 
 export function upsertPowerEntry(entries, entry) {
   const list = normalizePowerLog(entries);
   const next = normalizePowerEntry(entry);
   if (!next) return list;
-  const existing = list.findIndex((item) => item.id === next.id);
+  const existing = list.findIndex((item) => idKey(item.id) === idKey(next.id));
   if (existing >= 0) list[existing] = next;
   else list.push(next);
   return list;
 }
 
 export function removePowerEntry(entries, id) {
-  return normalizePowerLog(entries).filter((entry) => entry.id !== text(id));
+  return normalizePowerLog(entries).filter((entry) => idKey(entry.id) !== idKey(id));
 }
 
 function compareNotedAt(a, b) {
@@ -183,7 +209,7 @@ function compareNotedAt(a, b) {
 // first, so the log reads in the order things happened.
 export function powerHistoryForSite(entries, site) {
   const list = normalizePowerLog(entries);
-  const key = text(site).toLowerCase();
+  const key = siteKeyOf(site);
   const filtered = key ? list.filter((entry) => entry.siteKey === key) : list;
   return [...filtered].sort(compareNotedAt);
 }
@@ -207,7 +233,7 @@ export function entriesForTicket(entries, ticketId) {
   const id = text(ticketId);
   if (!id) return [];
   return normalizePowerLog(entries)
-    .filter((entry) => entry.ticketId === id)
+    .filter((entry) => entry.ticketId && idKey(entry.ticketId) === idKey(id))
     .sort(compareNotedAt);
 }
 
@@ -236,7 +262,7 @@ function csvCell(value) {
   // A cell starting with = + - @ (or tab/CR) is a spreadsheet formula
   // when opened; a leading apostrophe keeps it plain text.
   if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
-  return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+  return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 function entryRowHtml(entry) {

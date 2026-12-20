@@ -38,7 +38,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function text(value) {
   return cleanText(value);
 }
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'نامعلوم', 'معلوم نہیں']);
 
 function foldDigits(value) {
   return String(value)
@@ -50,6 +50,9 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
+    .normalize('NFKC')
+    .replace(/\u001b\[[0-9;]*m/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
     .replace(/\u200b/g, ' ')
     .replace(/\u0640/g, '')
@@ -58,17 +61,23 @@ function cleanText(value) {
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = cleanText(value).toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .trim();
+  return PLACEHOLDERS.has(folded);
 }
 
 function idText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
-  return cleanText(value);
+  const cleaned = cleanText(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function idKey(value) {
-  const folded = idText(value).toLowerCase();
-  const match = /^([a-z]+[-_ ]?)?0*(\d+)$/.exec(folded);
+  const folded = foldDigits(idText(value)).toLowerCase();
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
@@ -78,9 +87,10 @@ function identityKey(value) {
 
 function isGone(raw) {
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', '1'].includes(cleanText(v).toLowerCase()));
+    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
   if (flag(raw.deleted) || flag(raw.archived)) return true;
-  return ['deleted', 'archived'].includes(cleanText(raw.status).toLowerCase());
+  const status = cleanText(raw.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return ['deleted', 'archived'].includes(status);
 }
 
 function csvSafe(value) {
@@ -112,6 +122,10 @@ export function validReactivationNoteDate(value) {
 }
 
 function cleanFollowup(raw) {
+  try { return cleanFollowupInner(raw); } catch { return null; }
+}
+
+function cleanFollowupInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const date = foldedNoteDate(raw.date);
   const note = text(raw.note);
@@ -119,7 +133,7 @@ function cleanFollowup(raw) {
   return { date, note };
 }
 
-function normalizeEntry(raw) {
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = idText(raw.id);
   const customer = text(raw.customer);
@@ -139,6 +153,10 @@ function normalizeEntry(raw) {
     return true;
   });
   return { id, customer, returnDate, reason, packageResumed, followups };
+}
+
+function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
 }
 
 export function normalizeReactivationNoteList(list) {
@@ -240,15 +258,19 @@ export function stillDormantCustomers(list, customers) {
   const reactivated = new Set();
   for (const item of clean) {
     reactivated.add(identityKey(item.customer));
+    reactivated.add(idKey(item.customer));
   }
   const seen = new Set();
   const out = [];
   for (const raw of customers) {
-    const customer = text(raw);
+    const customer = typeof raw === 'number' ? idText(raw) : text(raw);
     if (!customer || isPlaceholder(customer)) continue;
     const key = identityKey(customer);
-    if (seen.has(key) || reactivated.has(key)) continue;
+    const numericKey = idKey(customer);
+    if (seen.has(key) || seen.has(numericKey)
+      || reactivated.has(key) || reactivated.has(numericKey)) continue;
     seen.add(key);
+    seen.add(numericKey);
     out.push(customer);
   }
   return out;

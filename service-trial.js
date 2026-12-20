@@ -50,7 +50,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function text(value) {
   return cleanText(value);
 }
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'n/a', 'na', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'نامعلوم', 'معلوم نہیں']);
 
 function foldDigits(value) {
   return String(value)
@@ -62,6 +62,9 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
+    .normalize('NFKC')
+    .replace(/\u001b\[[0-9;]*m/g, ' ')
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
     .replace(/\u200b/g, ' ')
     .replace(/\u0640/g, '')
@@ -70,17 +73,23 @@ function cleanText(value) {
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = cleanText(value).toLowerCase()
+    .replace(/_/g, '-')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .trim();
+  return PLACEHOLDERS.has(folded);
 }
 
 function idText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
-  return cleanText(value);
+  const cleaned = cleanText(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function idKey(value) {
-  const folded = idText(value).toLowerCase();
-  const match = /^([a-z]+[-_ ]?)?0*(\d+)$/.exec(folded);
+  const folded = foldDigits(idText(value)).toLowerCase();
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
@@ -90,9 +99,10 @@ function identityKey(value) {
 
 function isGone(raw) {
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', '1'].includes(cleanText(v).toLowerCase()));
+    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
   if (flag(raw.deleted) || flag(raw.archived)) return true;
-  return ['deleted', 'archived'].includes(cleanText(raw.status).toLowerCase());
+  const status = cleanText(raw.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return ['deleted', 'archived'].includes(status);
 }
 
 function csvSafe(value) {
@@ -129,13 +139,15 @@ const OUTCOME_DECLINED = new Set(['declined', 'decline', 'no', 'false', '0', 'ن
 export function foldTrialOutcome(value) {
   if (value === true) return 'kept';
   if (value === false) return 'declined';
-  const folded = text(value).toLowerCase();
+  const folded = text(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  if (/^0*1$/.test(folded)) return 'kept';
+  if (/^0+$/.test(folded)) return 'declined';
   if (OUTCOME_KEPT.has(folded)) return 'kept';
   if (OUTCOME_DECLINED.has(folded)) return 'declined';
   return 'in progress';
 }
 
-export function normalizeServiceTrial(raw) {
+function normalizeServiceTrialInner(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = idText(raw.id);
   const customer = text(raw.customer);
@@ -156,6 +168,10 @@ export function normalizeServiceTrial(raw) {
     outcome: foldTrialOutcome(raw.outcome),
     note,
   };
+}
+
+export function normalizeServiceTrial(raw) {
+  try { return normalizeServiceTrialInner(raw); } catch { return null; }
 }
 
 export function normalizeServiceTrialList(list) {

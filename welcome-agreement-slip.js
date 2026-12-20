@@ -68,10 +68,21 @@ function cleanText(value) {
     .trim();
 }
 
-const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|-{1,2}|\?)$/i;
+const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|na|nil|-{1,2}|—|–|\?|\.{2,})$/i;
+// Re-audit 1959 fix 16: placeholder variants (fullwidth, tatweel /
+// soft-hyphen, trailing punctuation) never print on the slip.
+function placeholderKey(value) {
+  const clean = cleanText(value).normalize('NFKC').replace(/[\u0640\u00AD]/g, '').trim().toLowerCase();
+  const stripped = clean.replace(/[!?.…]+$/, '').trim();
+  return stripped || clean;
+}
 function realText(value) {
   const clean = cleanText(value);
-  return PLACEHOLDER_RE.test(clean) ? '' : clean;
+  return PLACEHOLDER_RE.test(placeholderKey(clean)) ? '' : clean;
+}
+// Re-audit 1959 fix 20: a throwing getter reads as absent.
+function safeGet(obj, key) {
+  try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
 }
 function exactMoneyOrNull(value) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 10000000) return null;
@@ -79,6 +90,8 @@ function exactMoneyOrNull(value) {
 }
 
 function cleanShops(value) {
+  // Re-audit 1959 fix 18: a comma/semicolon shop string recovers.
+  if (typeof value === 'string') value = value.split(/[,;·]/);
   if (!Array.isArray(value)) return [];
   const shops = [];
   const seen = new Set();
@@ -120,7 +133,7 @@ export function listWelcomePaymentShops(state) {
  */
 export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, referenceDate = new Date() } = {}) {
   if (!customer || typeof customer !== 'object') return null;
-  const id = cleanText(customer.id);
+  const id = cleanText(safeGet(customer, 'id'));
   if (!id) return null;
   const custody = normalizeCustodyFields(customer);
   // Fix 20: a month typed in Urdu digits prices the same month;
@@ -129,9 +142,10 @@ export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, re
   const rate = applicablePriceForMonth(customer, /^\d{4}-\d{2}$/.test(cleanMonth) ? cleanMonth : month);
   // Fix 15: only a positive connection number is a connection id;
   // 0 or a negative falls back to the record id, never '#-5'.
-  const rawNumber = typeof customer.customerNumber === 'string'
-    ? (/^\d+$/.test(foldDigits(customer.customerNumber.trim())) ? Number(foldDigits(customer.customerNumber.trim())) : null)
-    : customer.customerNumber;
+  const customerNumber = safeGet(customer, 'customerNumber');
+  const rawNumber = typeof customerNumber === 'string'
+    ? (/^\d+$/.test(foldDigits(customerNumber.trim())) ? Number(foldDigits(customerNumber.trim())) : null)
+    : customerNumber;
   const connectionId = Number.isSafeInteger(rawNumber) && rawNumber > 0 ? rawNumber : null;
   // Fix 19: the payment deep link is only ever built on an
   // http(s) base; anything else falls back to the shipped base.
@@ -139,20 +153,21 @@ export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, re
     ? baseUrl.trim() : undefined;
   return {
     ispName: KHATA_ISP_NAME,
-    customerName: realText(customer.name) || 'Unnamed customer',
+    customerName: realText(safeGet(customer, 'name')) || 'Unnamed customer',
     customerId: id,
     connectionId,
     connectionLabel: connectionId !== null ? `#${connectionId}` : id,
-    packageSpeed: realText(customer.packageSpeed),
+    packageSpeed: realText(safeGet(customer, 'packageSpeed')),
     packageRate: exactMoneyOrNull(rate),
-    areaZone: [realText(customer.mohalla), realText(customer.zone)]
-      .filter(Boolean).join(' · '),
+    // Re-audit 1959 fix 19: mohalla == zone prints once.
+    areaZone: [...new Set([realText(safeGet(customer, 'mohalla')), realText(safeGet(customer, 'zone'))]
+      .filter(Boolean))].join(' · '),
     dueDay: WELCOME_SLIP_DUE_DAY,
     shops: listWelcomePaymentShops(state),
     custody: {
       routerOwnership: custody.routerOwnership,
       mediaConverterOwnership: custody.mediaConverterOwnership,
-      serialNumber: realText(custody.serialNumber),
+      serialNumber: realText(safeGet(custody, 'serialNumber')),
       securityDeposit: custody.securityDeposit
     },
     issuedDate: pakistanToday(referenceDate),
@@ -161,9 +176,27 @@ export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, re
 }
 
 function ownershipText(value, lang) {
-  if (value === 'isp-owned') return t('prof_custody_own_isp', lang);
-  if (value === 'customer-owned') return t('prof_custody_own_customer', lang);
+  // Re-audit 1959: 'ISP owned' / 'isp_owned' / 'customer owned'
+  // spellings read as the custody they name.
+  const clean = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  if (clean === 'isp-owned' || clean === 'company-owned') return t('prof_custody_own_isp', lang);
+  if (clean === 'customer-owned') return t('prof_custody_own_customer', lang);
   return t('prof_not_recorded', lang);
+}
+function slipLang(lang) {
+  const clean = cleanText(lang).toLowerCase();
+  return clean === 'ur' || clean === 'urdu' || clean === 'اردو' ? 'ur' : 'en';
+}
+function validIssuedDate(value) {
+  // Re-audit 1959 fix 17: an impossible calendar date
+  // ('2026-02-30') never prints as the issue date.
+  const clean = foldDigits(cleanText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (!match) return '';
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.getUTCFullYear() === Number(match[1])
+    && date.getUTCMonth() === Number(match[2]) - 1
+    && date.getUTCDate() === Number(match[3]) ? clean : '';
 }
 
 /**
@@ -174,28 +207,30 @@ function ownershipText(value, lang) {
  */
 export function buildWelcomeSlipSections(model, lang) {
   const m = model || {};
-  const custody = m.custody || {};
+  lang = slipLang(lang);
+  const custody = safeGet(m, 'custody') || {};
   // Fix 17: a raw/hand-built model cannot print a negative rate, a
   // garbage due day ('garbageth'), an invisible shop or a forged
   // line — every field is re-cleaned and re-validated here.
-  const rate = exactMoneyOrNull(m.packageRate);
-  const dueDay = Number.isInteger(m.dueDay) && m.dueDay >= 1 && m.dueDay <= 31
-    ? m.dueDay : WELCOME_SLIP_DUE_DAY;
-  const depositRaw = exactMoneyOrNull(custody.securityDeposit);
+  const rate = exactMoneyOrNull(safeGet(m, 'packageRate'));
+  const dueDayRaw = safeGet(m, 'dueDay');
+  const dueDay = Number.isInteger(dueDayRaw) && dueDayRaw >= 1 && dueDayRaw <= 31
+    ? dueDayRaw : WELCOME_SLIP_DUE_DAY;
+  const depositRaw = exactMoneyOrNull(safeGet(custody, 'securityDeposit'));
   const deposit = depositRaw !== null && depositRaw > 0 ? depositRaw : null;
-  const serialNumber = realText(custody.serialNumber);
+  const serialNumber = realText(safeGet(custody, 'serialNumber'));
   const fields = [
-    [t('welcome_label_customer', lang), realText(m.customerName) || 'Unnamed customer'],
-    [t('welcome_label_connection', lang), cleanText(m.connectionLabel)]
+    [t('welcome_label_customer', lang), realText(safeGet(m, 'customerName')) || 'Unnamed customer'],
+    [t('welcome_label_connection', lang), cleanText(safeGet(m, 'connectionLabel'))]
   ];
-  if (realText(m.areaZone)) fields.push([t('welcome_label_area', lang), realText(m.areaZone)]);
-  if (realText(m.packageSpeed)) fields.push([t('welcome_label_package', lang), realText(m.packageSpeed)]);
+  if (realText(safeGet(m, 'areaZone'))) fields.push([t('welcome_label_area', lang), realText(safeGet(m, 'areaZone'))]);
+  if (realText(safeGet(m, 'packageSpeed'))) fields.push([t('welcome_label_package', lang), realText(safeGet(m, 'packageSpeed'))]);
   fields.push([t('welcome_label_rate', lang), rate === null
     ? t('welcome_rate_not_set', lang)
     : t('welcome_rate_value', lang, { amount: formatPKR(rate) })]);
   const custodyLines = [
-    t('welcome_router_line', lang, { label: ownershipText(custody.routerOwnership, lang) }),
-    t('welcome_media_line', lang, { label: ownershipText(custody.mediaConverterOwnership, lang) })
+    t('welcome_router_line', lang, { label: ownershipText(safeGet(custody, 'routerOwnership'), lang) }),
+    t('welcome_media_line', lang, { label: ownershipText(safeGet(custody, 'mediaConverterOwnership'), lang) })
   ];
   if (serialNumber) custodyLines.push(t('welcome_serial_line', lang, { value: serialNumber }));
   // The deposit line exists ONLY when a deposit is actually recorded —
@@ -210,7 +245,7 @@ export function buildWelcomeSlipSections(model, lang) {
     fields,
     dueRule: t('welcome_due_rule', lang, { day: dueDay }),
     shopsHeading: t('welcome_shops_heading', lang),
-    shops: cleanShops(m.shops),
+    shops: cleanShops(safeGet(m, 'shops')),
     custodyHeading: t('welcome_custody_heading', lang),
     custodyLines,
     terms: [
@@ -219,7 +254,7 @@ export function buildWelcomeSlipSections(model, lang) {
       t('welcome_term_deposit', lang)
     ],
     scanNote: t('welcome_scan_note', lang),
-    dateLine: t('welcome_date_line', lang, { date: /^\d{4}-\d{2}-\d{2}$/.test(foldDigits(cleanText(m.issuedDate))) ? foldDigits(cleanText(m.issuedDate)) : '' }),
+    dateLine: t('welcome_date_line', lang, { date: validIssuedDate(safeGet(m, 'issuedDate')) }),
     signCustomer: t('welcome_sign_customer', lang),
     signIsp: t('welcome_sign_isp', lang)
   };
@@ -250,7 +285,7 @@ export function buildWelcomeSlipWhatsAppText(model) {
   const en = buildWelcomeSlipSections(m, 'en');
   const ur = buildWelcomeSlipSections(m, 'ur');
   const lines = [
-    `🧾 ${cleanText(m.ispName) || KHATA_ISP_NAME} — ${en.title}`,
+    `🧾 ${realText(safeGet(m, 'ispName')) || KHATA_ISP_NAME} — ${en.title}`,
     '',
     ...sectionTextLines(en),
     '',
@@ -260,7 +295,8 @@ export function buildWelcomeSlipWhatsAppText(model) {
     '',
     en.scanNote
   ];
-  if (typeof m.deepLink === 'string' && /^https?:\/\//i.test(m.deepLink.trim())) lines.push(`🔗 ${cleanText(m.deepLink)}`);
+  const deepLink = safeGet(m, 'deepLink');
+  if (typeof deepLink === 'string' && /^https?:\/\//i.test(deepLink.trim())) lines.push(`🔗 ${cleanText(deepLink)}`);
   return lines.join('\n');
 }
 
@@ -317,15 +353,15 @@ ${section.terms.map((line) => `<p class="term">${escapeHtml(line)}</p>`).join('\
 </section>`;
   // Fix 18: only a data:image QR is embedded; any other URL
   // (javascript:, remote) falls back to the scan note.
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(en.title)} — ${escapeHtml(cleanText(m.customerName))}</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(en.title)} — ${escapeHtml(cleanText(safeGet(m, 'customerName')))}</title>
 <style>@page{size:A4;margin:12mm}body{font-family:system-ui,sans-serif;color:#111;margin:0;font-size:12px;line-height:1.45}h1{font-size:19px;text-align:center;margin:0 0 2px}.date{text-align:center;color:#444;margin:0 0 8px}.slip-block{border-top:2px solid #111;padding-top:8px;margin-top:10px}.slip-block h2{font-size:15px;margin:0 0 4px}.slip-block h3{font-size:13px;margin:8px 0 2px}.greeting{margin:2px 0 6px}.line{margin:2px 0}.term{margin:2px 0;color:#222}.qr{text-align:center;margin:12px 0 4px}.qr img{width:34mm;height:34mm}.qr p{font-size:10px;color:#444;margin:3px 0}.link{font-size:9px;word-break:break-all;color:#444;text-align:center;margin:2px 0}.signs{display:flex;justify-content:space-between;gap:24px;margin-top:26px}.sign{flex:1;border-top:1px solid #111;padding-top:4px;font-size:11px}.sign .ur{display:block;color:#444}</style></head><body>
-<h1>${escapeHtml(cleanText(m.ispName) || KHATA_ISP_NAME)}</h1>
+<h1>${escapeHtml(realText(safeGet(m, 'ispName')) || KHATA_ISP_NAME)}</h1>
 <p class="date">${escapeHtml(en.dateLine)} · ${escapeHtml(ur.dateLine)}</p>
 ${block(en, false)}
 ${block(ur, true)}
 <div class="qr">${typeof qrDataUrl === 'string' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);/i.test(qrDataUrl.trim()) ? `<img src="${escapeHtml(qrDataUrl.trim())}" alt="QR code for shop counter lookup">` : `<p>${escapeHtml(en.scanNote)}</p>`}
 <p>${escapeHtml(en.scanNote)}</p><p>${escapeHtml(ur.scanNote)}</p></div>
-${typeof m.deepLink === 'string' && /^https?:\/\//i.test(m.deepLink.trim()) ? `<p class="link">${escapeHtml(cleanText(m.deepLink))}</p>` : ''}
+${typeof safeGet(m, 'deepLink') === 'string' && /^https?:\/\//i.test(safeGet(m, 'deepLink').trim()) ? `<p class="link">${escapeHtml(cleanText(safeGet(m, 'deepLink')))}</p>` : ''}
 <div class="signs"><div class="sign">${escapeHtml(en.signCustomer)}<span class="ur">${escapeHtml(ur.signCustomer)}</span></div><div class="sign">${escapeHtml(en.signIsp)}<span class="ur">${escapeHtml(ur.signIsp)}</span></div></div>
 </body></html>`;
 }

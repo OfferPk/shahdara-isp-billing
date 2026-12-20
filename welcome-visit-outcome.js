@@ -60,14 +60,29 @@ function text(value) {
     .trim();
 }
 
-const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|-{1,2}|\?)$/i;
+const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|na|nil|-{1,2}|—|–|\?|\.{2,})$/i;
+// Re-audit 1959 fix 9: placeholder variants (fullwidth, tatweel /
+// soft-hyphen, trailing punctuation) are still placeholders.
+function placeholderKey(value) {
+  const clean = text(value).normalize('NFKC').replace(/[\u0640\u00AD]/g, '').trim().toLowerCase();
+  const stripped = clean.replace(/[!?.…]+$/, '').trim();
+  return stripped || clean;
+}
+function isPlaceholder(value) { return PLACEHOLDER_RE.test(placeholderKey(value)); }
+// Re-audit 1959 fix 15: a throwing getter reads as absent.
+function safeGet(obj, key) {
+  try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
+}
 function strictFlag(value) {
   return value === true || value === 1
     || (typeof value === 'string' && /^(?:true|yes|1)$/i.test(text(value)));
 }
 
 function identityKey(value) {
-  return foldDigits(text(value)).toLowerCase();
+  // Re-audit 1959 fix 11: id identity folds leading zeros too
+  // ('001' == '1'); stored ids are never rewritten.
+  const key = foldDigits(text(value)).toLowerCase();
+  return /^0+(\d+)$/.test(key) ? key.replace(/^0+/, '') : key;
 }
 
 function isLeapYear(year) {
@@ -87,32 +102,45 @@ export function validWelcomeVisitOutcomeDate(value) {
   return day <= limit;
 }
 
-const SETTLED_WORDS = new Set(['settled', 'done', 'complete', 'completed', 'resolved', 'all settled']);
-const OPEN_WORDS = new Set(['questions open', 'open', 'pending', 'questions', 'unresolved', 'not settled']);
+const SETTLED_WORDS = new Set(['settled', 'done', 'complete', 'completed', 'resolved', 'all settled', 'mukammal', 'مکمل', 'theek', 'ٹھیک']);
+const OPEN_WORDS = new Set(['questions open', 'open', 'pending', 'questions', 'unresolved', 'not settled', 'sawal baqi', 'سوال باقی', 'baqi']);
 
 export function foldWelcomeVisitOutcome(value) {
   // Fix 8: extra internal whitespace and a trailing full stop do
   // not turn a recorded outcome into an unknown one.
-  const clean = text(value).normalize('NFKC').toLowerCase().replace(/[-_]+/g, ' ').replace(/[!?.]+$/, '').replace(/\s+/g, ' ').trim();
+  // Re-audit 1959 fix 12: comma/parenthesis-wrapped and Urdu/Roman
+  // outcome words fold like the plain English ones.
+  const clean = text(value).normalize('NFKC').toLowerCase().replace(/[-_]+/g, ' ')
+    .replace(/^[([\s]+/, '').replace(/[!?.,)\]]+$/, '').replace(/\s+/g, ' ').trim();
   if (SETTLED_WORDS.has(clean)) return 'settled';
   if (OPEN_WORDS.has(clean)) return 'questions open';
   return null;
 }
 
+function answeredFlag(value) {
+  // Re-audit 1959 fix 13: 'done' / 'answered' / 'haan' / 'ہاں'
+  // count as answered, like true/yes/1.
+  if (strictFlag(value)) return true;
+  return typeof value === 'string'
+    && /^(?:done|answered|haan|ہاں|complete|completed)$/i.test(text(value).replace(/[!?.]+$/, ''));
+}
 function cleanQuestion(raw) {
   if (typeof raw === 'string') {
     const question = text(raw);
-    return question ? { question, answered: false } : null;
+    // Re-audit 1959 fix 10: a placeholder is not an open question.
+    return question && !isPlaceholder(question) ? { question, answered: false } : null;
   }
   if (!raw || typeof raw !== 'object') return null;
-  const question = text(raw.question);
-  if (!question) return null;
-  return { question, answered: strictFlag(raw.answered) };
+  const question = text(safeGet(raw, 'question'));
+  if (!question || isPlaceholder(question)) return null;
+  return { question, answered: answeredFlag(safeGet(raw, 'answered')) };
 }
 
 function cleanQuestions(raw) {
   const items = typeof raw === 'string'
-    ? raw.split('\n').map(cleanQuestion).filter(Boolean)
+    // Re-audit 1959 fix 14: a semicolon-joined question string
+    // (the CSV shape) splits back into its questions.
+    ? raw.split(/[\n;]/).map(cleanQuestion).filter(Boolean)
     : Array.isArray(raw) ? raw.map(cleanQuestion).filter(Boolean) : [];
   // Fix 10: the same question listed twice (case/whitespace/invisible
   // variants) is one question; if any copy is answered, it is answered.
@@ -130,18 +158,19 @@ function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   // Fix 9 (cont.): a deleted/archived/cancelled note is not a live
   // welcome-visit outcome and never resurfaces in lists or exports.
-  const status = text(raw.status).toLowerCase();
-  if (strictFlag(raw.deleted) || strictFlag(raw.archived) || strictFlag(raw.cancelled)
-    || ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status)) return null;
-  const id = text(raw.id);
-  const customer = PLACEHOLDER_RE.test(text(raw.customer)) ? '' : text(raw.customer);
-  const date = foldDigits(text(raw.date));
+  const status = placeholderKey(safeGet(raw, 'status'));
+  if (strictFlag(safeGet(raw, 'deleted')) || strictFlag(safeGet(raw, 'archived')) || strictFlag(safeGet(raw, 'cancelled'))
+    || strictFlag(safeGet(raw, 'isDeleted')) || strictFlag(safeGet(raw, 'isArchived'))
+    || ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'trashed'].includes(status)) return null;
+  const id = text(safeGet(raw, 'id'));
+  const customer = isPlaceholder(safeGet(raw, 'customer')) ? '' : text(safeGet(raw, 'customer'));
+  const date = foldDigits(text(safeGet(raw, 'date')));
   if (!id || !customer) return null;
   if (!validWelcomeVisitOutcomeDate(date)) return null;
-  const openQuestions = cleanQuestions(raw.openQuestions);
-  let outcome = foldWelcomeVisitOutcome(raw.outcome);
+  const openQuestions = cleanQuestions(safeGet(raw, 'openQuestions'));
+  let outcome = foldWelcomeVisitOutcome(safeGet(raw, 'outcome'));
   if (!outcome) outcome = openQuestions.some((q) => !q.answered) ? 'questions open' : 'settled';
-  const note = text(raw.note);
+  const note = isPlaceholder(safeGet(raw, 'note')) ? '' : text(safeGet(raw, 'note'));
   return { id, customer, date, outcome, openQuestions, note };
 }
 
@@ -164,32 +193,32 @@ export function recordWelcomeVisitOutcome(list, raw) {
   const clean = normalizeWelcomeVisitOutcomeList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => identityKey(item.id) === identityKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
 export function removeWelcomeVisitOutcome(list, id) {
   const clean = normalizeWelcomeVisitOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => identityKey(item.id) !== wanted);
 }
 
 export function findWelcomeVisitOutcome(list, id) {
   const clean = normalizeWelcomeVisitOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => identityKey(item.id) === wanted) || null;
 }
 
 export function addWelcomeVisitOpenQuestion(list, id, question) {
   const clean = normalizeWelcomeVisitOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id);
   const entry = cleanQuestion(question);
   if (!wanted || !entry) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (identityKey(item.id) !== wanted) return item;
     // Fix 11: re-adding an already-open question (any case/whitespace
     // variant) is a no-op; re-adding an answered one reopens it
     // instead of listing it twice.
@@ -210,12 +239,12 @@ export function addWelcomeVisitOpenQuestion(list, id, question) {
 
 export function answerWelcomeVisitQuestion(list, id, question) {
   const clean = normalizeWelcomeVisitOutcomeList(list);
-  const wanted = text(id);
+  const wanted = identityKey(id);
   const wantedQuestion = identityKey(question);
   if (!wanted || !wantedQuestion) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (identityKey(item.id) !== wanted) return item;
     let answeredOne = false;
     const openQuestions = item.openQuestions.map((q) => {
       if (!answeredOne && !q.answered && identityKey(q.question) === wantedQuestion) {

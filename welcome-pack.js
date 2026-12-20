@@ -93,10 +93,30 @@ function text(value) {
     .trim();
 }
 
-const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|-{1,2}|\?)$/i;
+const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|na|nil|-{1,2}|—|–|\?|\.{2,})$/i;
+// Re-audit 1959 fix 1: a placeholder typed fullwidth, with tatweel /
+// soft-hyphen padding or trailing punctuation ('UNKNOWN!', 'Ｎ／Ａ')
+// is still a placeholder, never a package/name/support line.
+function placeholderKey(value) {
+  const clean = text(value).normalize('NFKC').replace(/[\u0640\u00AD]/g, '').trim().toLowerCase();
+  const stripped = clean.replace(/[!?.…]+$/, '').trim();
+  return stripped || clean;
+}
 function realText(value) {
   const clean = text(value);
-  return PLACEHOLDER_RE.test(clean) ? '' : clean;
+  return PLACEHOLDER_RE.test(placeholderKey(clean)) ? '' : clean;
+}
+// Re-audit 1959 fix 6: a throwing getter on a damaged record reads
+// as absent, never crashes the welcome draft.
+function safeGet(obj, key) {
+  try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
+}
+// Re-audit 1959 fix 8: send-log identity folds case, fullwidth /
+// Urdu digits and leading zeros ('001' == '1'); the stored id is
+// never rewritten.
+function idKey(value) {
+  const key = foldDigits(text(value)).toLowerCase();
+  return /^0+(\d+)$/.test(key) ? key.replace(/^0+/, '') : key;
 }
 function strictFlag(value) {
   return value === true || value === 1
@@ -138,7 +158,11 @@ function moneyOrNull(value) {
     // Re-audit: 'Rs 1,500' / 'PKR 1500' and grouped-space '1 500'
     // are the amount meant, like the comma-grouped form.
     const clean = foldDigits(value.trim())
+      // Re-audit 1959 fix 3: Pakistani suffix forms '1500/-',
+      // '1500 Rs', 'Rs. 1,500/-' are the amount meant.
+      .replace(/\s*(?:\/-|rs\.?|pkr)$/i, '')
       .replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/\s*(?:\/-)$/, '')
       .replace(/,/g, '')
       .replace(/^(\d[\d ]*\d|\d)(\.\d{1,2})?$/, (m, whole, frac) => whole.replace(/ /g, '') + (frac || ''));
     if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
@@ -161,7 +185,8 @@ function validDueDayOrNull(value) {
     if (!Number.isInteger(value)) return null;
     day = value;
   } else if (typeof value === 'string') {
-    const clean = foldDigits(value.trim());
+    // Re-audit 1959 fix 4: an ordinal due day ('5th', '۱st') is day 5.
+    const clean = foldDigits(value.trim()).replace(/(\d)(?:st|nd|rd|th)$/i, '$1');
     if (!/^\d{1,2}$/.test(clean)) return null;
     day = Number(clean);
   } else {
@@ -171,6 +196,9 @@ function validDueDayOrNull(value) {
 }
 
 function cleanMethodList(value) {
+  // Re-audit 1959 fix 2: a comma/semicolon string of methods
+  // ('Cash, Easypaisa') is recovered, placeholder entries dropped.
+  if (typeof value === 'string') value = value.split(/[,;]/);
   if (!Array.isArray(value)) return [];
   const methods = [];
   const seen = new Set();
@@ -183,7 +211,10 @@ function cleanMethodList(value) {
 }
 
 export function normalizeWelcomePackVariant(value) {
-  return text(value).toLowerCase() === WELCOME_PACK_VARIANTS.URDU
+  // Re-audit 1959 fix 5: the language code 'ur' and the Urdu word
+  // for Urdu pick the Urdu draft, like 'urdu' itself.
+  const clean = text(value).toLowerCase();
+  return clean === WELCOME_PACK_VARIANTS.URDU || clean === 'ur' || clean === 'اردو'
     ? WELCOME_PACK_VARIANTS.URDU
     : WELCOME_PACK_VARIANTS.ROMAN;
 }
@@ -218,14 +249,14 @@ function ordinalDay(day) {
 // a missing field stays null in the model.
 export function buildWelcomePack(input = {}) {
   const source = input ?? {};
-  const customerId = text(source.customerId ?? source.id);
-  const customerName = realText(source.customerName ?? source.name);
-  const packageName = realText(source.package ?? source.packageSpeed);
-  const monthlyAmount = moneyOrNull(source.monthlyAmount ?? source.monthlySellingAmount);
-  const dueDate = validDateOrNull(source.dueDate);
-  const dueDay = validDueDayOrNull(source.dueDay);
-  const paymentMethods = cleanMethodList(source.paymentMethods);
-  const supportContact = realText(source.supportContact ?? source.supportPhone);
+  const customerId = text(safeGet(source, 'customerId') ?? safeGet(source, 'id'));
+  const customerName = realText(safeGet(source, 'customerName') ?? safeGet(source, 'name'));
+  const packageName = realText(safeGet(source, 'package') ?? safeGet(source, 'packageSpeed'));
+  const monthlyAmount = moneyOrNull(safeGet(source, 'monthlyAmount') ?? safeGet(source, 'monthlySellingAmount'));
+  const dueDate = validDateOrNull(safeGet(source, 'dueDate'));
+  const dueDay = validDueDayOrNull(safeGet(source, 'dueDay'));
+  const paymentMethods = cleanMethodList(safeGet(source, 'paymentMethods'));
+  const supportContact = realText(safeGet(source, 'supportContact') ?? safeGet(source, 'supportPhone'));
 
   const missing = [];
   if (!packageName) missing.push('package');
@@ -259,23 +290,27 @@ export function welcomePackFromCustomer(customer = {}, options = {}) {
   // sorted), and a deleted/archived/cancelled/void bill never sets
   // the welcome due date.
   let latestDueDate = null;
-  for (const bill of Array.isArray(source.bills) ? source.bills : []) {
+  const bills = safeGet(source, 'bills');
+  for (const bill of Array.isArray(bills) ? bills : []) {
     if (!bill || typeof bill !== 'object') continue;
-    const status = text(bill.status).toLowerCase();
-    if (strictFlag(bill.deleted) || strictFlag(bill.archived) || strictFlag(bill.cancelled)
-      || ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status)) continue;
-    const due = validDateOrNull(bill.dueDate);
+    // Re-audit 1959 fix 7: gone-bill variants ('Deleted!', 'voided',
+    // 'trashed', isDeleted/isArchived flags) never set the due date.
+    const status = placeholderKey(safeGet(bill, 'status'));
+    if (strictFlag(safeGet(bill, 'deleted')) || strictFlag(safeGet(bill, 'archived')) || strictFlag(safeGet(bill, 'cancelled'))
+      || strictFlag(safeGet(bill, 'isDeleted')) || strictFlag(safeGet(bill, 'isArchived'))
+      || ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'trashed'].includes(status)) continue;
+    const due = validDateOrNull(safeGet(bill, 'dueDate'));
     if (due && (latestDueDate === null || due > latestDueDate)) latestDueDate = due;
   }
   return buildWelcomePack({
-    customerId: source.id ?? source.customerId,
-    customerName: source.name ?? source.customerName,
-    package: source.packageSpeed ?? source.package,
-    monthlyAmount: source.monthlySellingAmount ?? source.monthlyAmount,
-    dueDate: validDateOrNull(opts.dueDate) ?? latestDueDate,
-    dueDay: opts.dueDay ?? null,
-    paymentMethods: opts.paymentMethods ?? [],
-    supportContact: opts.supportContact ?? opts.supportPhone ?? '',
+    customerId: safeGet(source, 'id') ?? safeGet(source, 'customerId'),
+    customerName: safeGet(source, 'name') ?? safeGet(source, 'customerName'),
+    package: safeGet(source, 'packageSpeed') ?? safeGet(source, 'package'),
+    monthlyAmount: safeGet(source, 'monthlySellingAmount') ?? safeGet(source, 'monthlyAmount'),
+    dueDate: validDateOrNull(safeGet(opts, 'dueDate')) ?? latestDueDate,
+    dueDay: safeGet(opts, 'dueDay') ?? null,
+    paymentMethods: safeGet(opts, 'paymentMethods') ?? [],
+    supportContact: safeGet(opts, 'supportContact') ?? safeGet(opts, 'supportPhone') ?? '',
   });
 }
 
@@ -355,7 +390,8 @@ const DEFAULT_WELCOME_PACK_LABELS = {
   notSet: 'Not set',
 };
 function wpLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_WELCOME_PACK_LABELS[key];
+  const value = safeGet(labels, key);
+  return (typeof value === 'string' && value !== '') ? value : DEFAULT_WELCOME_PACK_LABELS[key];
 }
 function wpFill(template, params) {
   let out = String(template);
@@ -398,29 +434,31 @@ export function logWelcomePackSent(log, { customerId, sentAt, channel, variant }
   const entry = {
     customerId: id,
     sentAt: time,
-    channel: text(channel) || 'whatsapp',
+    // Re-audit 1959 fix 8 (cont.): channel folds case and a
+    // placeholder channel falls back to whatsapp.
+    channel: realText(channel).toLowerCase() || 'whatsapp',
     variant: normalizeWelcomePackVariant(variant),
   };
   const duplicate = list.some((item) => item && typeof item === 'object'
-    && text(item.customerId) === entry.customerId
-    && validSentAtOrNull(item.sentAt) === entry.sentAt
-    && (text(item.channel) || 'whatsapp') === entry.channel
-    && normalizeWelcomePackVariant(item.variant) === entry.variant);
+    && idKey(safeGet(item, 'customerId')) === idKey(entry.customerId)
+    && validSentAtOrNull(safeGet(item, 'sentAt')) === entry.sentAt
+    && (realText(safeGet(item, 'channel')).toLowerCase() || 'whatsapp') === entry.channel
+    && normalizeWelcomePackVariant(safeGet(item, 'variant')) === entry.variant);
   if (!duplicate) list.push(entry);
   return list;
 }
 
 export function findWelcomePackSends(log, customerId) {
-  const id = text(customerId);
+  const id = idKey(customerId);
   if (!id || !Array.isArray(log)) return [];
-  return log.filter((entry) => text(entry?.customerId) === id);
+  return log.filter((entry) => entry && typeof entry === 'object' && idKey(safeGet(entry, 'customerId')) === id);
 }
 
 export function welcomePackSentText(sends, labels = DEFAULT_WELCOME_PACK_LABELS) {
   // Fix 7: only sends with a real send time count, and the FIRST
   // send shown is the earliest, not whatever order the log is in.
   const list = (Array.isArray(sends) ? sends : [])
-    .map((entry) => validSentAtOrNull(entry?.sentAt))
+    .map((entry) => validSentAtOrNull(entry && typeof entry === 'object' ? safeGet(entry, 'sentAt') : undefined))
     .filter(Boolean)
     .sort();
   if (list.length === 0) return wpLabel(labels, 'notSent');

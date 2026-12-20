@@ -38,7 +38,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 
 const PLACEHOLDERS = new Set(['', 'unknown', 'n/a', 'na', 'null', 'none', '-', '--', '?', 'نامعلوم', 'معلوم نہیں']);
-const DEAD_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed']);
+const DEAD_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived', 'gone', 'removed', 'trashed']);
 
 function foldDigits(value) {
   return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
@@ -57,14 +57,23 @@ function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.codePointAt(0) - 0xfee0))
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  return PLACEHOLDERS.has(text(value).toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\.+$/, ''));
+}
+
+function safeGet(obj, key) {
+  try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
+}
+
+function isTruthyFlag(value) {
+  return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase()));
 }
 
 function cleanId(value) {
@@ -117,7 +126,7 @@ function csvCell(value) {
 function parsePlain(raw) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   if (typeof raw !== 'string') return null;
-  const folded = foldDigits(raw.trim()).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+  const folded = foldDigits(raw.trim()).replace(/[٫\uff0e]/g, '.').replace(/[,٬\uff0c\s]/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
   const n = Number(folded);
   return Number.isFinite(n) ? n : null;
@@ -125,7 +134,8 @@ function parsePlain(raw) {
 
 function amountOf(raw) {
   const n = parsePlain(raw);
-  if (n === null || n < 0) return null;
+  // Above PKR 100,000,000 a count figure is damaged input, not cash.
+  if (n === null || n < 0 || n > 100000000) return null;
   const cents = n * 100;
   if (!Number.isSafeInteger(Math.round(cents)) || Math.abs(cents - Math.round(cents)) > 1e-6) return null;
   return Math.round(cents) / 100;
@@ -145,16 +155,19 @@ export function formatCashHandlingAmount(value) {
 // Unknown fields are dropped; the caller's object is never mutated.
 export function normalizeCashHandlingRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  if (raw.deleted === true || text(raw.deleted).toLowerCase() === 'true') return null;
-  if (DEAD_STATUSES.has(text(raw.status).toLowerCase())) return null;
-  const id = cleanId(raw.id);
-  const countedBy = isPlaceholder(raw.countedBy || raw.counter) ? '' : text(raw.countedBy || raw.counter);
-  const date = canonicalDate(raw.date);
-  const amount = amountOf(raw.amount);
+  if (isTruthyFlag(safeGet(raw, 'deleted')) || isTruthyFlag(safeGet(raw, 'archived'))) return null;
+  if (DEAD_STATUSES.has(text(safeGet(raw, 'status')).toLowerCase())) return null;
+  const id = cleanId(safeGet(raw, 'id'));
+  const counterRaw = safeGet(raw, 'countedBy') || safeGet(raw, 'counter');
+  const countedBy = isPlaceholder(counterRaw) ? '' : text(counterRaw);
+  const date = canonicalDate(safeGet(raw, 'date'));
+  const amount = amountOf(safeGet(raw, 'amount'));
   if (id === '' || countedBy === '' || !date) return null;
   if (amount === null) return null;
-  const witnessedBy = isPlaceholder(raw.witnessedBy || raw.witness) ? '' : text(raw.witnessedBy || raw.witness);
-  const location = isPlaceholder(raw.location || raw.safeOrTill) ? '' : text(raw.location || raw.safeOrTill);
+  const witnessRaw = safeGet(raw, 'witnessedBy') || safeGet(raw, 'witness');
+  const witnessedBy = isPlaceholder(witnessRaw) ? '' : text(witnessRaw);
+  const locationRaw = safeGet(raw, 'location') || safeGet(raw, 'safeOrTill');
+  const location = isPlaceholder(locationRaw) ? '' : text(locationRaw);
   return {
     id,
     date,
@@ -162,7 +175,7 @@ export function normalizeCashHandlingRecord(raw) {
     countedBy,
     witnessedBy,
     location,
-    note: text(raw.note),
+    note: text(safeGet(raw, 'note')),
   };
 }
 
@@ -170,8 +183,8 @@ export function normalizeCashHandlingList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
-    const record = normalizeCashHandlingRecord(raw);
+  for (let i = 0; i < list.length; i += 1) {
+    const record = normalizeCashHandlingRecord(safeGet(list, i));
     if (!record || seen.has(idKey(record.id))) continue;
     seen.add(idKey(record.id));
     out.push(record);

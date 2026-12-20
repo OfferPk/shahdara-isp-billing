@@ -36,7 +36,8 @@
 function foldTypedDigits(text) {
   return text
     .normalize('NFKC')
-    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069\u200e\u200f\u0640\u00ad]/g, '')
+    .replace(/\u066c/g, '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/\u066b/g, '.');
@@ -50,15 +51,31 @@ function foldTypedDigits(text) {
 // on conversion) resolve to null instead of filling the field.
 // Hex, exponent and signed strings are not plain typed amounts
 // either, so they never fill a figure they do not name.
+// A figure a button may fill is exact to the paisa: a sub-paisa
+// fraction fills nothing instead of naming rupees no bill carries.
+function usableRupees(amount) {
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const cents = amount * 100;
+  if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
+  return amount;
+}
+
 function finitePositiveRupees(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && value > 0 ? value : null;
-  }
+  if (typeof value === 'number') return usableRupees(value);
   if (typeof value !== 'string') return null;
   const text = foldTypedDigits(value).trim();
   if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
-  const amount = Number(text);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+  return usableRupees(Number(text));
+}
+
+// A damaged record whose field read throws is a missing figure, never
+// a crash that takes the whole row down with it.
+function safeFigureGet(object, key) {
+  try {
+    return object?.[key];
+  } catch {
+    return undefined;
+  }
 }
 
 function formatRupees(amount) {
@@ -87,7 +104,8 @@ function buttonLabel(words, amount) {
  * is never an amount, and half of nothing is nothing.
  */
 export function oneScreenQuickAmountFigures(input = {}) {
-  const { fullDues, packagePrice } = input ?? {};
+  const fullDues = safeFigureGet(input, 'fullDues');
+  const packagePrice = safeFigureGet(input, 'packagePrice');
   const full = finitePositiveRupees(fullDues);
   const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
   const packageAmount = finitePositiveRupees(packagePrice);
@@ -106,10 +124,20 @@ export function oneScreenQuickAmountFigures(input = {}) {
  * the figures and the fill behaviour stay exactly as before.
  */
 export function oneScreenQuickAmountButtonsHtml(figures = {}) {
-  const { full = null, half = null, package: packageAmount = null } = figures ?? {};
+  const full = safeFigureGet(figures, 'full');
+  const half = safeFigureGet(figures, 'half');
+  const packageAmount = safeFigureGet(figures, 'package');
+  const fullAmount = finitePositiveRupees(full);
+  let halfAmount = finitePositiveRupees(half);
+  // Half dues can never name more than the full dues: a damaged
+  // figure pair renders the half button with plain words instead of
+  // filling more than the customer owes.
+  if (fullAmount !== null && halfAmount !== null && halfAmount > fullAmount) {
+    halfAmount = null;
+  }
   const buttons = [
-    { words: 'Full dues', amount: finitePositiveRupees(full), kind: 'full' },
-    { words: 'Half dues', amount: finitePositiveRupees(half), kind: 'half' },
+    { words: 'Full dues', amount: fullAmount, kind: 'full' },
+    { words: 'Half dues', amount: halfAmount, kind: 'half' },
     { words: 'Package price', amount: finitePositiveRupees(packageAmount), kind: 'package' },
   ];
   return buttons.map(({ words, amount, kind }) => {

@@ -47,7 +47,8 @@ const AMOUNT_IN_WORDS_MAX = 999999999999999;
 function foldTypedDigits(text) {
   return text
     .normalize('NFKC')
-    .replace(/[\u200b-\u200d\ufeff]/g, '')
+    .replace(/[\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069\u200e\u200f\u0640\u00ad]/g, '')
+    .replace(/\u066c/g, '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/\u066b/g, '.');

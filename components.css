@@ -5881,4 +5881,30 @@ button:not([hidden]).recent-payment-pill{min-height:calc(var(--space-6) + var(--
 .more-menu-search-input{width:100%;padding:0 var(--space-2-5);border:var(--border-width) solid var(--line);background:var(--surface-soft);box-sizing:border-box}
 .more-menu-search-status{margin:var(--space-1) var(--space-0-5) 0;font-size:var(--text-xs);color:var(--muted)}
 .more-menu-search-status:empty{display:none}
+
+/* Slot2 CSS 2130 batch 2026-12-20 (10 counted): QC name, chevrons, slider. */
+/* 1 QC Step 2 full customer name wraps, payable box keeps its place */
+.qc-active-cust-bar{align-items:flex-start}
+.qc-head-name{flex:1 1 auto;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word}
+.qc-head-due-box{flex:none}
+/* 2+3 QC accordion summaries get a chevron that flips when open */
+.qc-more-options-summary::after,.qc-override-summary::after{content:"\2304";margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-fast) ease}
+.qc-more-options[open]>.qc-more-options-summary::after,.qc-override-details[open]>.qc-override-summary::after{transform:rotate(180deg)}
+/* 4 QA slider label rows wrap so Reset stays inside the modal */
+.otdr-slider-label-row{flex-wrap:wrap;row-gap:var(--space-2)}
+/* 5+6 Due card rank and ID pill contrast token */
+.defaulter-card-rank{color:var(--muted)}
+.defaulter-card-id-pill{color:var(--muted)}
+/* 7 Jump to Mohalla select back on the 16px input floor */
+.area-analytics-jump-select{font-family:inherit;font-size:var(--text-md)}
+/* 8 Charts badge stays one line, title takes the squeeze */
+.home-collapsible-summary{gap:var(--space-2)}
+.home-collapsible-summary .collapsible-badge{flex:none;white-space:nowrap}
+#dashboardChartsTitle{min-width:0}
+/* 9 Analytics category summaries get a chevron that flips when open */
+.analytics-category summary{position:relative;list-style:none;padding-inline-end:calc(var(--space-3) + var(--space-4))}
+.analytics-category summary::after{content:"\25be";position:absolute;inset-inline-end:var(--space-3);color:var(--muted);transition:transform var(--motion-fast) ease}
+.analytics-category[open] summary::after{transform:rotate(180deg)}
+/* 10 Payroll paid labels keep Urdu letter joins in RTL */
+[dir="rtl"] .payroll-paid-strip .payroll-paid-label,.lang-ur .payroll-paid-strip .payroll-paid-label{letter-spacing:normal}
 }

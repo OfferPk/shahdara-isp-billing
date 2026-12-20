@@ -663,12 +663,18 @@ export const SW_UPDATE_STRINGS = {
   en: {
     pending: version => `New version pending (${version}) — update when you are ready`,
     busy: 'Finish the open entry first — the update will wait here.',
+    busyDialog: 'Finish the open entry first — close the open dialog, then tap Refresh again. The update will wait here.',
+    busyDirty: 'Finish the open entry first — save or discard the unsaved changes, then tap Refresh again. The update will wait here.',
+    busySaving: 'Finish the open entry first — a save is still running, wait a moment, then tap Refresh again. The update will wait here.',
     none: 'No new version — you are already on the latest.',
     failed: 'Update check could not run — try again when online.'
   },
   ur: {
     pending: version => `نیا ورژن زیر التوا ہے (${version}) — جب تیار ہوں اپ ڈیٹ کریں`,
     busy: 'پہلے کھلی انٹری مکمل کریں — اپ ڈیٹ یہیں انتظار کرے گا۔',
+    busyDialog: 'پہلے کھلی انٹری مکمل کریں — کھلا ڈائیلاگ بند کر کے پھر Refresh دبائیں۔ اپ ڈیٹ یہیں انتظار کرے گا۔',
+    busyDirty: 'پہلے کھلی انٹری مکمل کریں — غیر محفوظ تبدیلیاں محفوظ یا ختم کر کے پھر Refresh دبائیں۔ اپ ڈیٹ یہیں انتظار کرے گا۔',
+    busySaving: 'پہلے کھلی انٹری مکمل کریں — محفوظ کرنے کا عمل ابھی جاری ہے، تھوڑا انتظار کر کے پھر Refresh دبائیں۔ اپ ڈیٹ یہیں انتظار کرے گا۔',
     none: 'کوئی نیا ورژن نہیں — آپ پہلے ہی تازہ ترین پر ہیں۔',
     failed: 'اپ ڈیٹ چیک نہیں چل سکا — آن لائن ہو کر دوبارہ کوشش کریں۔'
   }
@@ -813,42 +819,155 @@ export function isSwUpdatePromptBusy({ hasOpenDialog = false, hasUnsavedChanges 
 }
 
 /**
- * Default busy check against a real window: an open <dialog>, or any
- * element the app marked dirty (.is-dirty, e.g. the profile save state)
- * or busy ([aria-busy="true"]). No document (tests, bare windows) is
- * never busy, so existing behaviour is unchanged there.
+ * Why Refresh must wait, against a real window. Busy means VISIBLE
+ * entry work only (Chief phone report 2026-12-20 21:10 PKT: Refresh
+ * answered "Finish the open entry first" with nothing open, again
+ * after the phase-5 placeholder fix). Probe-proven false-busy sources
+ * the old check counted: the shell's own loading aria-busy on
+ * <main id="main"> / the sr-header / dashboard <details> sections /
+ * status regions (loading, not entry), a dirty or busy node inside a
+ * CLOSED dialog or closed <details>, under a display:none /
+ * visibility:hidden / aria-hidden / inert / .hidden ancestor, a stale
+ * disconnected node, and an open-but-invisible dialog (display:none,
+ * aria-hidden, visibility:hidden, zero-size, checkVisibility false).
+ * A real visible open dialog, a visible dirty marker, or a saving
+ * control inside a form/open dialog still blocks — entry protection
+ * is kept, and the kind tells the operator the way out.
+ *
+ * @returns {{busy: boolean, kind: string, id: string}}
  */
-export function defaultSwUpdateBusyCheck(win) {
+export function swUpdateBusyReason(win) {
+  const free = { busy: false, kind: '', id: '' };
   try {
     const doc = win?.document;
-    if (!doc || typeof doc.querySelector !== 'function') return false;
-    // Update-Refresh root fix (2026-12-20): busy means VISIBLE entry
-    // work. A hidden lazy placeholder (analytics view / dialogs) or any
-    // busy/dirty node inside a hidden subtree is not an open entry —
-    // phase-4's aria-busy placeholder otherwise blocked Refresh forever
-    // with "Finish the open entry first" while nothing was open.
+    if (!doc || typeof doc.querySelector !== 'function') return free;
+    const attr = (el, name) => {
+      try { return typeof el?.getAttribute === 'function' ? el.getAttribute(name) : null; }
+      catch { return null; }
+    };
+    const hasClass = (el, name) => {
+      try {
+        if (el?.classList && typeof el.classList.contains === 'function') return el.classList.contains(name);
+        return typeof el?.className === 'string' && el.className.split(/\s+/).includes(name);
+      } catch { return false; }
+    };
+    const inlineHidden = (el) => {
+      try {
+        const style = el?.style;
+        if (!style) return false;
+        if (typeof style === 'string') return /display\s*:\s*none|visibility\s*:\s*(hidden|collapse)/i.test(style);
+        if (style.display === 'none') return true;
+        if (style.visibility === 'hidden' || style.visibility === 'collapse') return true;
+        return typeof style.cssText === 'string'
+          && /display\s*:\s*none|visibility\s*:\s*(hidden|collapse)/i.test(style.cssText);
+      } catch { return false; }
+    };
+    const computedHidden = (el) => {
+      try {
+        if (!win || typeof win.getComputedStyle !== 'function') return false;
+        const cs = win.getComputedStyle(el);
+        return Boolean(cs) && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse');
+      } catch { return false; }
+    };
+    // True when the node cannot be seen as open entry work: stale
+    // (disconnected), or it / any ancestor is hidden by attribute,
+    // class, inline or computed style, aria-hidden, inert, a closed
+    // dialog/details, or a template.
     const isHiddenNode = (el) => {
       try {
         if (!el) return true;
-        if (el.hidden) return true;
-        if (typeof el.getAttribute === 'function'
-          && (el.getAttribute('data-lazy-view') !== null || el.getAttribute('data-lazy-dialog') !== null)) return true;
-        if (typeof el.closest === 'function' && el.closest('[hidden]')) return true;
+        if (el.isConnected === false) return true;
+        if (typeof el.checkVisibility === 'function') {
+          try { if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return true; }
+          catch { /* older engines: fall through to the walk */ }
+        }
+        let node = el;
+        for (let depth = 0; node && depth < 64; depth += 1) {
+          if (node.hidden) return true;
+          if (attr(node, 'hidden') !== null) return true;
+          if (attr(node, 'aria-hidden') === 'true') return true;
+          if (attr(node, 'inert') !== null || node.inert === true) return true;
+          if (hasClass(node, 'hidden') || hasClass(node, 'is-hidden') || hasClass(node, 'd-none')) return true;
+          if (inlineHidden(node) || computedHidden(node)) return true;
+          const tag = String(node.tagName || '').toUpperCase();
+          if (tag === 'TEMPLATE') return true;
+          if (node !== el && tag === 'DIALOG' && node.open !== true) return true;
+          if (node !== el && tag === 'DETAILS' && node.open !== true
+            && String(el.tagName || '').toUpperCase() !== 'SUMMARY') return true;
+          node = node.parentElement || null;
+        }
         return false;
       } catch { return false; }
     };
-    const anyVisible = (selector) => {
-      const list = typeof doc.querySelectorAll === 'function'
-        ? [...doc.querySelectorAll(selector)]
-        : [doc.querySelector(selector)].filter(Boolean);
-      return list.some(el => !isHiddenNode(el));
+    const listOf = (selector) => {
+      try {
+        return typeof doc.querySelectorAll === 'function'
+          ? [...doc.querySelectorAll(selector)]
+          : [doc.querySelector(selector)].filter(Boolean);
+      } catch { return []; }
     };
-    if (anyVisible('dialog[open]')) return true;
-    if (anyVisible('.is-dirty, [aria-busy="true"]')) return true;
-    return false;
+    const reason = (kind, el) => ({ busy: true, kind, id: String(el?.id || '') });
+    // 1) A real visible open dialog. A lazy placeholder (marker still
+    // on: not hydrated yet) is a loading sheet, not an entry.
+    for (const el of listOf('dialog[open]')) {
+      const tag = String(el?.tagName || '').toUpperCase();
+      if (tag && tag !== 'DIALOG') continue;
+      if ('open' in Object(el) && el.open !== true) continue;
+      if (attr(el, 'data-lazy-dialog') !== null) continue;
+      if (isHiddenNode(el)) continue;
+      try {
+        const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+        if (rect && !(rect.width > 0) && !(rect.height > 0)) continue;
+      } catch { /* rect is best-effort */ }
+      return reason('dialog', el);
+    }
+    // 2) Dirty / saving markers. is-dirty visible anywhere is unsaved
+    // entry work. aria-busy counts only entry-scoped (a form control,
+    // or inside a form / open dialog): shell and section loading
+    // aria-busy (<main>, sr-header, dashboard details, status
+    // regions, lazy hosts) must never block Refresh.
+    for (const el of listOf('.is-dirty, [aria-busy="true"]')) {
+      if (attr(el, 'data-lazy-view') !== null || attr(el, 'data-lazy-dialog') !== null) continue;
+      if (isHiddenNode(el)) continue;
+      if (hasClass(el, 'is-dirty')) return reason('dirty', el);
+      if (attr(el, 'aria-busy') !== 'true') continue;
+      const tag = String(el?.tagName || '').toUpperCase();
+      // A lone trigger button's aria-busy (lazy chunk loading) is not
+      // entry work either; saving controls live in a form/dialog.
+      let entryScoped = tag === 'FORM';
+      if (!entryScoped) {
+        let node = el.parentElement || null;
+        for (let depth = 0; node && depth < 64 && !entryScoped; depth += 1) {
+          const ancestorTag = String(node.tagName || '').toUpperCase();
+          if (ancestorTag === 'FORM') entryScoped = true;
+          if (ancestorTag === 'DIALOG' && node.open === true) entryScoped = true;
+          node = node.parentElement || null;
+        }
+      }
+      if (entryScoped) return reason('saving', el);
+    }
+    return free;
   } catch {
-    return false;
+    return free;
   }
+}
+
+/**
+ * Default busy check against a real window: visible entry work only
+ * (see swUpdateBusyReason). No document (tests, bare windows) is
+ * never busy, so existing behaviour is unchanged there.
+ */
+export function defaultSwUpdateBusyCheck(win) {
+  return swUpdateBusyReason(win).busy;
+}
+
+/** Bilingual busy toast for a reason, naming the way out. */
+export function swUpdateBusyMessage(reason) {
+  const strings = swUpdateStrings();
+  if (reason?.kind === 'dialog') return strings.busyDialog;
+  if (reason?.kind === 'dirty') return strings.busyDirty;
+  if (reason?.kind === 'saving') return strings.busySaving;
+  return strings.busy;
 }
 
 /**
@@ -1046,9 +1165,10 @@ export function setupSwUpdatePrompt({
    *  the offer can come back once the entry is finished. */
   function refresh() {
     if (isBusyFn()) {
-      // Never lose an open entry: warn and keep the bar waiting.
+      // Never lose an open entry: warn with the reason and the way
+      // out, and keep the bar waiting.
       clearSwUpdatePromptShown(storage);
-      try { onToast(swUpdateStrings().busy, { type: 'warning', duration: SW_OFFLINE_TOAST_DURATION_MS }); } catch { /* toast is best-effort */ }
+      try { onToast(swUpdateBusyMessage(swUpdateBusyReason(win)), { type: 'warning', duration: SW_OFFLINE_TOAST_DURATION_MS }); } catch { /* toast is best-effort */ }
       renderPendingBar();
       return false;
     }

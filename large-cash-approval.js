@@ -31,10 +31,31 @@ export const LARGE_CASH_DEFAULT_THRESHOLD_CENTS = 1000000;
 export const LARGE_CASH_APPROVER_MAX_LENGTH = 100;
 
 function foldDigits(value) {
-  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
+}
+
+// An absurd threshold (above PKR 100,000,000) must never silently
+// switch the approval step off, so it falls back to the default.
+const LARGE_CASH_MAX_THRESHOLD_CENTS = 10000000000;
+const APPROVER_PLACEHOLDERS = new Set(['', 'unknown', 'n/a', 'na', 'null', 'none', '-', '--', '?', 'نامعلوم', 'معلوم نہیں']);
+const GONE_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived', 'gone', 'removed', 'trashed']);
+
+function safeGet(obj, key) {
+  try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
+}
+
+function isGoneRecord(record) {
+  if (!record || typeof record !== 'object') return false;
+  for (const key of ['deleted', 'archived']) {
+    const v = safeGet(record, key);
+    if (v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()))) return true;
+  }
+  const status = safeGet(record, 'status');
+  return typeof status === 'string' && GONE_STATUSES.has(status.trim().toLowerCase());
 }
 
 function finiteCents(value) {
@@ -46,7 +67,7 @@ function finiteCents(value) {
     return Number.isSafeInteger(value) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.trim());
+  const text = foldDigits(value.trim()).replace(/\uFF0C/g, ',');
   if (!/^-?(\d{1,3}(,\d{3})+|\d+)$/.test(text)) return null;
   const cents = Number(text.replace(/,/g, ''));
   return Number.isSafeInteger(cents) ? cents : null;
@@ -59,7 +80,7 @@ function finiteCents(value) {
  */
 export function normalizeLargeCashThresholdCents(value) {
   const cents = finiteCents(value);
-  return cents !== null && cents > 0 ? cents : LARGE_CASH_DEFAULT_THRESHOLD_CENTS;
+  return cents !== null && cents > 0 && cents <= LARGE_CASH_MAX_THRESHOLD_CENTS ? cents : LARGE_CASH_DEFAULT_THRESHOLD_CENTS;
 }
 
 /**
@@ -77,9 +98,14 @@ export function requiresLargeCashApproval(isCash, amountCents, thresholdCents) {
 }
 
 function cleanApproverName(raw) {
-  const value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw.by : '');
+  const value = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && !Array.isArray(raw) ? safeGet(raw, 'by') : '');
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const cleaned = value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u0000-\u001F\u007F\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const placeholderKey = cleaned.toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\.+$/, '');
+  if (APPROVER_PLACEHOLDERS.has(placeholderKey)) return '';
   // Cap by code point so a cut never leaves a lone surrogate behind.
   return [...cleaned].slice(0, LARGE_CASH_APPROVER_MAX_LENGTH).join('');
 }
@@ -95,7 +121,11 @@ function cleanApproverName(raw) {
  * correction never silently strips it; a bare name with no
  * threshold to check against stores nothing.
  */
-export function normalizeLargeCashApproval(raw, { isCash, amountCents, thresholdCents } = {}) {
+export function normalizeLargeCashApproval(raw, options = {}) {
+  if (isGoneRecord(raw)) return null;
+  const isCash = safeGet(options, 'isCash');
+  const amountCents = safeGet(options, 'amountCents');
+  const thresholdCents = safeGet(options, 'thresholdCents');
   const by = cleanApproverName(raw);
   if (!by) return null;
   if (thresholdCents === undefined || thresholdCents === null) {
@@ -111,8 +141,9 @@ export function normalizeLargeCashApproval(raw, { isCash, amountCents, threshold
  * so a damaged record reads as no approval.
  */
 export function largeCashApprovalOf(payment) {
-  const raw = payment?.largeCashApproval;
-  if (!raw || typeof raw !== 'object') return null;
+  if (isGoneRecord(payment)) return null;
+  const raw = safeGet(payment, 'largeCashApproval');
+  if (!raw || typeof raw !== 'object' || isGoneRecord(raw)) return null;
   const by = cleanApproverName(raw);
   return by ? { by } : null;
 }
@@ -139,6 +170,7 @@ function escapeLargeCashApprovalHtml(value) {
  * approver's name is always escaped.
  */
 export function largeCashApprovalMarkup(payment) {
-  const text = largeCashApprovalLineText(payment?.largeCashApproval);
+  const approval = largeCashApprovalOf(payment);
+  const text = approval ? largeCashApprovalLineText(approval) : '';
   return text ? ` · ${escapeLargeCashApprovalHtml(text)}` : '';
 }

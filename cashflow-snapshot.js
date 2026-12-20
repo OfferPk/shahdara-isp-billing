@@ -86,14 +86,30 @@ function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.codePointAt(0) - 0xfee0))
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  return PLACEHOLDERS.has(cleanText(value).toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\.+$/, ''));
+}
+
+function safeGet(obj, key) {
+  try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
+}
+
+const GONE_STATUSES = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'reversed', 'archived', 'gone', 'removed', 'trashed']);
+
+function isGoneItem(item) {
+  for (const key of ['deleted', 'archived']) {
+    const v = safeGet(item, key);
+    if (v === true || v === 1 || (typeof v === 'string' && ['true', 'yes'].includes(v.trim().toLowerCase()))) return true;
+  }
+  const status = safeGet(item, 'status');
+  return typeof status === 'string' && GONE_STATUSES.has(status.trim().toLowerCase());
 }
 
 // Plain-decimal figures only: Urdu/fullwidth digits and thousands
@@ -110,7 +126,8 @@ function parsePlain(value) {
 
 function num(value) {
   const n = parsePlain(value);
-  if (n === null || n < 0) return 0;
+  // Above PKR 100,000,000 a month figure is damaged input, not cash.
+  if (n === null || n < 0 || n > 100000000) return 0;
   const rounded = Math.round(n);
   return Number.isSafeInteger(rounded) ? rounded : 0;
 }
@@ -218,9 +235,14 @@ export function daysElapsedInMonth(month, asOfDate) {
 
 function normalizeItems(items) {
   if (!Array.isArray(items)) return [];
-  return items
-    .filter((item) => item && typeof item === 'object' && !Array.isArray(item))
-    .map((item) => ({ amount: num(item.amount), category: isPlaceholder(item.category) ? 'Uncategorised' : cleanText(item.category) }));
+  const out = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const item = safeGet(items, i);
+    if (!item || typeof item !== 'object' || Array.isArray(item) || isGoneItem(item)) continue;
+    const category = safeGet(item, 'category');
+    out.push({ amount: num(safeGet(item, 'amount')), category: isPlaceholder(category) ? 'Uncategorised' : cleanText(category) });
+  }
+  return out;
 }
 
 function itemsTotal(items) {
@@ -259,8 +281,8 @@ function expenseCategories(items) {
  */
 export function buildCashflowSnapshot(input = {}) {
   const safeInput = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-  const month = canonicalMonth(safeInput.month) || cleanText(safeInput.month);
-  const asOfDate = canonicalDate(safeInput.asOfDate) || cleanText(safeInput.asOfDate);
+  const month = canonicalMonth(safeGet(safeInput, 'month')) || cleanText(safeGet(safeInput, 'month'));
+  const asOfDate = canonicalDate(safeGet(safeInput, 'asOfDate')) || cleanText(safeGet(safeInput, 'asOfDate'));
   const range = monthRange(month);
   const invalid = {
     valid: false, month, monthLabel: snapshotMonthLabel(month),
@@ -274,13 +296,15 @@ export function buildCashflowSnapshot(input = {}) {
   };
   if (!range.valid || !canonicalDate(asOfDate)) return invalid;
 
-  const collectedIn = safeInput.collected && typeof safeInput.collected === 'object' && !Array.isArray(safeInput.collected) ? safeInput.collected : {};
-  const expensesIn = safeInput.expenses && typeof safeInput.expenses === 'object' && !Array.isArray(safeInput.expenses) ? safeInput.expenses : {};
-  const collectedAmount = num(collectedIn.amount);
-  const collectedCount = count(collectedIn.count);
-  const expensesAmount = num(expensesIn.amount);
-  const expensesCount = count(expensesIn.count);
-  const expenseItems = normalizeItems(expensesIn.items);
+  const collectedRaw = safeGet(safeInput, 'collected');
+  const expensesRaw = safeGet(safeInput, 'expenses');
+  const collectedIn = collectedRaw && typeof collectedRaw === 'object' && !Array.isArray(collectedRaw) ? collectedRaw : {};
+  const expensesIn = expensesRaw && typeof expensesRaw === 'object' && !Array.isArray(expensesRaw) ? expensesRaw : {};
+  const collectedAmount = num(safeGet(collectedIn, 'amount'));
+  const collectedCount = count(safeGet(collectedIn, 'count'));
+  const expensesAmount = num(safeGet(expensesIn, 'amount'));
+  const expensesCount = count(safeGet(expensesIn, 'count'));
+  const expenseItems = normalizeItems(safeGet(expensesIn, 'items'));
   const expenseItemsTotal = itemsTotal(expenseItems);
   const expensesConsistent = expenseItems.length === 0 || expenseItemsTotal === expensesAmount;
   const categories = expenseCategories(expenseItems).map((row) => ({
@@ -320,8 +344,8 @@ export function buildCashflowSnapshot(input = {}) {
     projectionBasis = `Projection: ${daysElapsed} of ${range.daysInMonth} days of ${snapshotMonthLabel(month)} have elapsed (as of ${asOfDate}); collected run rate ${formatAmount(collectedRunRate)}/day and expenses run rate ${formatAmount(expensesRunRate)}/day, projected to month-end at the same run rate. This is a run-rate estimate, not a promise.`;
   }
 
-  const collectedSource = isPlaceholder(collectedIn.sourceScreen) ? '' : cleanText(collectedIn.sourceScreen);
-  const expensesSource = isPlaceholder(expensesIn.sourceScreen) ? '' : cleanText(expensesIn.sourceScreen);
+  const collectedSource = isPlaceholder(safeGet(collectedIn, 'sourceScreen')) ? '' : cleanText(safeGet(collectedIn, 'sourceScreen'));
+  const expensesSource = isPlaceholder(safeGet(expensesIn, 'sourceScreen')) ? '' : cleanText(safeGet(expensesIn, 'sourceScreen'));
   const sources = [];
   if (collectedSource) sources.push(collectedSource);
   if (expensesSource && expensesSource.toLowerCase() !== collectedSource.toLowerCase()) sources.push(expensesSource);
@@ -347,12 +371,14 @@ export function buildCashflowSnapshot(input = {}) {
 }
 
 function usableSnapshot(snapshot) {
+  try {
   return Boolean(snapshot && snapshot.valid === true
     && canonicalMonth(snapshot.month) && canonicalDate(snapshot.asOfDate)
     && snapshot.collected && typeof snapshot.collected === 'object'
     && snapshot.expenses && typeof snapshot.expenses === 'object'
     && Number.isFinite(snapshot.collected.amount) && Number.isFinite(snapshot.expenses.amount)
     && Number.isFinite(snapshot.net) && Array.isArray(snapshot.expenseCategories));
+  } catch { return false; }
 }
 
 /** One-line summary of a snapshot ('' for an invalid snapshot). */

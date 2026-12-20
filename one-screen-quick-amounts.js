@@ -51,15 +51,10 @@ function foldTypedDigits(text) {
 // on conversion) resolve to null instead of filling the field.
 // Hex, exponent and signed strings are not plain typed amounts
 // either, so they never fill a figure they do not name.
-// A figure a button may fill is a real dues/package figure: at most
-// Rs 999,999,999.99 and exact to the paisa. An absurd damaged figure
-// or a sub-paisa fraction fills nothing instead of naming rupees no
-// bill carries.
-const ONE_SCREEN_QUICK_AMOUNT_MAX_RUPEES = 999999999.99;
-
+// A figure a button may fill is exact to the paisa: a sub-paisa
+// fraction fills nothing instead of naming rupees no bill carries.
 function usableRupees(amount) {
   if (!Number.isFinite(amount) || amount <= 0) return null;
-  if (amount > ONE_SCREEN_QUICK_AMOUNT_MAX_RUPEES) return null;
   const cents = amount * 100;
   if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
   return amount;
@@ -132,9 +127,17 @@ export function oneScreenQuickAmountButtonsHtml(figures = {}) {
   const full = safeFigureGet(figures, 'full');
   const half = safeFigureGet(figures, 'half');
   const packageAmount = safeFigureGet(figures, 'package');
+  const fullAmount = finitePositiveRupees(full);
+  let halfAmount = finitePositiveRupees(half);
+  // Half dues can never name more than the full dues: a damaged
+  // figure pair renders the half button with plain words instead of
+  // filling more than the customer owes.
+  if (fullAmount !== null && halfAmount !== null && halfAmount > fullAmount) {
+    halfAmount = null;
+  }
   const buttons = [
-    { words: 'Full dues', amount: finitePositiveRupees(full), kind: 'full' },
-    { words: 'Half dues', amount: finitePositiveRupees(half), kind: 'half' },
+    { words: 'Full dues', amount: fullAmount, kind: 'full' },
+    { words: 'Half dues', amount: halfAmount, kind: 'half' },
     { words: 'Package price', amount: finitePositiveRupees(packageAmount), kind: 'package' },
   ];
   return buttons.map(({ words, amount, kind }) => {

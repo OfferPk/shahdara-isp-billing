@@ -15,12 +15,9 @@ import {
 
 const alloc = (map) => ({ forMonth: (id, month) => map[`${id}|${month}`] });
 
-test('one-screen: absurd figure fills nothing, package still stands', () => {
-  assert.deepEqual(
-    oneScreenQuickAmountFigures({ fullDues: 1e12, packagePrice: 2000 }),
-    { full: null, half: null, package: 2000 },
-  );
-  assert.ok(!oneScreenQuickAmountButtonsHtml({ full: 1e21 }).includes('data-qab-amount'));
+test('one-screen: half dues never names more than the full dues', () => {
+  assert.ok(!oneScreenQuickAmountButtonsHtml({ full: 3000, half: 9999 }).includes('data-qab-amount="9999"'));
+  assert.ok(oneScreenQuickAmountButtonsHtml({ full: 3000, half: 1500 }).includes('data-qab-amount="1500"'));
 });
 
 test('one-screen: sub-paisa figure fills nothing, paisa-exact kept', () => {

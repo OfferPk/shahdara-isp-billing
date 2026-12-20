@@ -36,8 +36,14 @@ function cleanTabCountKey(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   return foldTabCountDigits(value.normalize('NFKC'))
-    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u0640\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .trim().toLowerCase();
+}
+const TAB_COUNT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', 'نامعلوم']);
+function tabCountIdentityKey(value) {
+  const key = cleanTabCountKey(value).replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''));
+  return TAB_COUNT_PLACEHOLDERS.has(key) ? '' : key;
 }
 
 /** A real YYYY-MM month key, or '' — hand-typed Urdu-digit, padded or
@@ -51,15 +57,15 @@ function cleanTabCountMonth(value) {
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (year < 1 || month < 1 || month > 12) return '';
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return '';
   return folded;
 }
 
 function isTabCountDeadRecord(record) {
-  const status = cleanTabCountKey(record.status);
-  if (status === 'void' || status === 'cancelled' || status === 'canceled' || status === 'deleted') return true;
+  const status = tabCountIdentityKey(record.status);
+  if (['void', 'cancelled', 'canceled', 'deleted', 'merged'].includes(status)) return true;
   const flag = record.deleted;
-  return flag === true || cleanTabCountKey(flag) === 'true';
+  return flag === true || flag === 1 || ['true', 'yes', 'deleted'].includes(tabCountIdentityKey(flag));
 }
 
 /** Strict whole cents: Urdu-digit and grouped text parses; booleans,
@@ -78,36 +84,54 @@ function cleanTabCountCents(value) {
 export function profileTabCounts(customer, complaints, baqayaEntries = []) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return { billingMonths: 0, openComplaints: 0, unpaidBaqaya: 0 };
   const months = new Set();
-  for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-    if (!bill || typeof bill !== 'object' || isTabCountDeadRecord(bill)) continue;
-    const month = cleanTabCountMonth(bill.month);
-    if (month) months.add(month);
+  let bills;
+  try { bills = customer.bills; } catch { bills = null; }
+  for (const bill of Array.isArray(bills) ? bills : []) {
+    if (!bill || typeof bill !== 'object') continue;
+    try {
+      if (isTabCountDeadRecord(bill)) continue;
+      const month = cleanTabCountMonth(bill.month);
+      if (month) months.add(month);
+    } catch { continue; }
   }
-  const idKey = cleanTabCountKey(customer.id);
+  let idKey = '';
+  try { idKey = tabCountIdentityKey(customer.id); } catch { idKey = ''; }
   let openComplaints = 0;
   const seenComplaints = new Set();
   for (const complaint of Array.isArray(complaints) ? complaints : []) {
     if (!complaint || typeof complaint !== 'object') continue;
-    // A profile with no usable id owns no complaints — never count
-    // every other customer's register rows on its tab.
-    if (!idKey || cleanTabCountKey(complaint.customerId) !== idKey) continue;
-    if (cleanTabCountKey(complaint.status) === 'resolved') continue;
-    const complaintKey = cleanTabCountKey(complaint.id);
-    if (complaintKey) {
-      if (seenComplaints.has(complaintKey)) continue;
-      seenComplaints.add(complaintKey);
-    }
+    try {
+      // A profile with no usable id owns no complaints — never count
+      // every other customer's register rows on its tab.
+      if (!idKey || tabCountIdentityKey(complaint.customerId) !== idKey) continue;
+      if (isTabCountDeadRecord(complaint)) continue;
+      // Missing status still counts as open (pinned); an explicitly
+      // closed register row never does.
+      if (['resolved', 'closed', 'rejected', 'duplicate'].includes(tabCountIdentityKey(complaint.status))) continue;
+      const complaintKey = tabCountIdentityKey(complaint.id);
+      if (complaintKey) {
+        if (seenComplaints.has(complaintKey)) continue;
+        seenComplaints.add(complaintKey);
+      }
+    } catch { continue; }
     openComplaints += 1;
   }
   let unpaidBaqaya = 0;
   const seenBaqaya = new Set();
   for (const entry of Array.isArray(baqayaEntries) ? baqayaEntries : []) {
-    if (!entry || typeof entry !== 'object' || cleanTabCountCents(entry.remainingCents) <= 0) continue;
-    const entryKey = cleanTabCountKey(entry.id);
-    if (entryKey) {
-      if (seenBaqaya.has(entryKey)) continue;
-      seenBaqaya.add(entryKey);
-    }
+    if (!entry || typeof entry !== 'object') continue;
+    try {
+      if (cleanTabCountCents(entry.remainingCents) <= 0) continue;
+      if (isTabCountDeadRecord(entry)) continue;
+      if (['paid', 'settled', 'closed'].includes(tabCountIdentityKey(entry.status))) continue;
+      const ownerKey = tabCountIdentityKey(entry.customerId);
+      if (ownerKey && idKey && ownerKey !== idKey) continue;
+      const entryKey = tabCountIdentityKey(entry.id);
+      if (entryKey) {
+        if (seenBaqaya.has(entryKey)) continue;
+        seenBaqaya.add(entryKey);
+      }
+    } catch { continue; }
     unpaidBaqaya += 1;
   }
   return { billingMonths: months.size, openComplaints, unpaidBaqaya };

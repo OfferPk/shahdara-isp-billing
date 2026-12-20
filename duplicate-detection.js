@@ -2,8 +2,10 @@ function normalizeText(value) {
   return String(value ?? '')
     // Zero-width/bidi characters join, never split: "Fake\u200BPerson"
     // is the same name as "FakePerson", not a different customer.
-    .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+    .replace(/[\u0640\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .normalize('NFKC')
+    // Arabic-keyboard spellings are the same Urdu name: ي/ى -> ی, ك -> ک.
+    .replace(/\u064A|\u0649/g, '\u06CC').replace(/\u0643/g, '\u06A9')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
@@ -20,7 +22,11 @@ function normalizePhone(value) {
 }
 
 function normalizeCnic(value) {
-  return String(value ?? '').replace(/\D/g, '');
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[٠-٩۰-۹]/g, digit => {
+      const code = digit.codePointAt(0);
+      return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+    }).replace(/\D/g, '');
 }
 
 const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'نامعلوم']);
@@ -29,14 +35,32 @@ function isPlaceholderText(normalized) {
 }
 function normalizeId(value) {
   return String(value ?? '').normalize('NFKC')
+    .replace(/[\u0640\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .replace(/[٠-٩۰-۹]/g, digit => {
       const code = digit.codePointAt(0);
       return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
-    }).trim().toLowerCase();
+    }).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''));
+}
+function isPlaceholderId(value) {
+  return isPlaceholderText(normalizeText(value)) || !normalizeId(value);
+}
+function isGoneRecord(customer) {
+  const flag = customer.deleted;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'deleted'].includes(normalizeId(flag))) return true;
+  return ['deleted', 'merged'].includes(normalizeId(customer.status));
 }
 
 function valuesOf(record, fields, normalizer) {
-  return [...new Set(fields.map(field => normalizer(record?.[field])).filter(Boolean))];
+  const values = [];
+  for (const field of fields) {
+    try { const v = normalizer(record?.[field]); if (v) values.push(v); } catch { /* damaged field skipped */ }
+  }
+  return [...new Set(values)];
+}
+function safeField(record, field) {
+  try { return record?.[field]; } catch { return undefined; }
 }
 
 function partialNameMatch(left, right) {
@@ -66,14 +90,18 @@ function partialAddressMatch(left, right) {
 export function findPossibleDuplicateCustomers(customers, draft = {}) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) draft = {};
   const draftNames = valuesOf(draft, ['name', 'nameUrdu', 'customerName'], normalizeText);
-  const phone = normalizePhone(draft.phone);
-  const cnic = normalizeCnic(draft.cnic);
-  const address = normalizeText(draft.address);
-  const mohalla = normalizeText(draft.mohalla) || normalizeText(draft.area);
-  const zone = normalizeText(draft.zone);
-  const excludeId = normalizeId(draft.customerId || draft.id);
-  const usablePhone = phone.length >= 7 ? phone : '';
-  const usableCnic = cnic.length === 13 ? cnic : '';
+  const phone = normalizePhone(safeField(draft, 'phone'));
+  const cnic = normalizeCnic(safeField(draft, 'cnic'));
+  const address = normalizeText(safeField(draft, 'address'));
+  const mohallaRaw = normalizeText(safeField(draft, 'mohalla')) || normalizeText(safeField(draft, 'area'));
+  const mohalla = mohallaRaw && !isPlaceholderText(mohallaRaw) ? mohallaRaw : '';
+  const zoneRaw = normalizeText(safeField(draft, 'zone'));
+  const zone = zoneRaw && !isPlaceholderText(zoneRaw) ? zoneRaw : '';
+  const draftCustomerId = safeField(draft, 'customerId');
+  const excludeId = normalizeId(!isPlaceholderId(draftCustomerId) ? draftCustomerId : safeField(draft, 'id'));
+  const sameDigit = value => /^(\d)\1+$/.test(value);
+  const usablePhone = phone.length >= 7 && !sameDigit(phone) ? phone : '';
+  const usableCnic = cnic.length === 13 && !sameDigit(cnic) ? cnic : '';
   const usableNames = draftNames.filter(name => !isPlaceholderText(name));
   const usableAddress = address && !isPlaceholderText(address) && (address.length >= 10 || address.includes(' ')) ? address : '';
   if (!usableNames.length && !usablePhone && !usableCnic && !usableAddress) return [];
@@ -84,8 +112,11 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
     // A deleted or merged-away record is not a duplicate to warn
     // against; an archived record still is (it can come back).
-    if (customer.deleted === true || ['deleted', 'merged'].includes(String(customer.status ?? '').trim().toLowerCase())) continue;
-    const customerKey = normalizeId(customer.id);
+    let customerKey;
+    try {
+      if (isGoneRecord(customer)) continue;
+      customerKey = normalizeId(customer.id);
+    } catch { continue; }
     if (excludeId && customerKey && customerKey === excludeId) continue;
     if (customerKey) {
       if (seenIds.has(customerKey)) continue;
@@ -96,8 +127,8 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
     const savedPhones = valuesOf(customer, ['phone', 'customerPhone'], normalizePhone);
     const savedCnics = valuesOf(customer, ['cnic', 'customerCnic'], normalizeCnic);
     const savedAddresses = valuesOf(customer, ['address', 'customerAddress'], normalizeText);
-    const savedMohallas = valuesOf(customer, ['mohalla', 'area'], normalizeText);
-    const savedZones = valuesOf(customer, ['zone'], normalizeText);
+    const savedMohallas = valuesOf(customer, ['mohalla', 'area'], normalizeText).filter(v => !isPlaceholderText(v));
+    const savedZones = valuesOf(customer, ['zone'], normalizeText).filter(v => !isPlaceholderText(v));
 
     if (usableCnic && savedCnics.includes(usableCnic)) {
       reasons.push({ field: 'cnic', type: 'exact', label: 'CNIC / National Identity Card matches an existing customer.' });
@@ -129,7 +160,7 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
   return matches.sort((left, right) => {
     const weight = match => match.reasons.reduce((sum, reason) => sum + ({ exact: 10, partial: 4, context: 1 }[reason.type] ?? 0), 0);
     const numberOf = match => {
-      const value = Number(normalizeId(match.customer.customerNumber));
+      const value = Number(normalizeId(safeField(match.customer, 'customerNumber')));
       return Number.isFinite(value) ? value : 0;
     };
     return weight(right) - weight(left) || numberOf(left) - numberOf(right);

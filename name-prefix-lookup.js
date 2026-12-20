@@ -30,7 +30,12 @@ function escapeHtml(text) {
 // placeholder text is never a name, id, or mohalla; Urdu, Arabic,
 // and fullwidth digits fold to plain digits before any compare.
 function stripInvisible(value) {
-  return String(value ?? '').replace(/[\u200b\u200c\u200d\ufeff\u00ad\u2060]/g, '');
+  return String(value ?? '').replace(/[\u0640\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+}
+function identityKey(value) {
+  return foldDigits(stripInvisible(value).normalize('NFKC')).toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
 }
 function foldDigits(value) {
   return String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
@@ -46,33 +51,45 @@ function cleanText(value) {
 function isPlaceholderText(value) {
   const clean = cleanText(value);
   if (!clean) return true;
-  if (/^(n\/a|na|null|undefined|none|unknown)$/i.test(clean)) return true;
+  const key = identityKey(clean);
+  if (['na', 'null', 'undefined', 'none', 'nil', 'unknown', 'notset', 'notrecorded', 'نامعلوم'].includes(key)) return true;
   return /^[\s\p{P}\p{S}]+$/u.test(clean);
 }
 function isArchivedFlag(value) {
   if (value === true || value === 1) return true;
-  if (typeof value === 'string') return ['true', 'yes', 'archived', '1'].includes(cleanText(value).toLowerCase());
+  if (typeof value === 'string') return ['true', 'yes', 'archived', '1'].includes(identityKey(value));
   return false;
+}
+function isGoneCustomer(customer) {
+  if (isArchivedFlag(customer.archived)) return true;
+  const flag = customer.deleted;
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'deleted'].includes(identityKey(flag))) return true;
+  return ['archived', 'deleted', 'merged'].includes(identityKey(customer.status));
 }
 
 function normalizeName(value) {
-  return foldDigits(stripInvisible(value)).normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+  return foldDigits(stripInvisible(value)).normalize('NFKC')
+    .replace(/\u064A|\u0649/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 // The mohalla shown beside a name: the record's own mohalla first,
 // the legacy area field second, and the app's established placeholder
 // when neither is recorded — never a guessed mohalla.
 export function namePrefixLookupMohalla(customer) {
-  const mohalla = cleanText(customer?.mohalla);
-  if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
-  const area = cleanText(customer?.area);
-  if (area && !isPlaceholderText(area)) return area;
+  try {
+    const mohalla = cleanText(customer?.mohalla);
+    if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
+    const area = cleanText(customer?.area);
+    if (area && !isPlaceholderText(area)) return area;
+  } catch { /* damaged record: no guessed mohalla */ }
   return NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT;
 }
 
 function customerNumberOrZero(customer) {
   const raw = customer?.customerNumber;
-  if (typeof raw === 'number') return Number.isSafeInteger(raw) ? raw : 0;
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw >= 0 ? raw : 0;
   if (typeof raw === 'string') {
     const folded = foldDigits(cleanText(raw));
     if (/^\d+$/.test(folded)) {
@@ -96,11 +113,15 @@ export function namePrefixLookupMatches(customers, prefix) {
   const matches = [];
   const seenIds = new Set();
   for (const customer of (Array.isArray(customers) ? customers : [])) {
-    if (!customer || typeof customer !== 'object' || isArchivedFlag(customer.archived)) continue;
-    const id = cleanText(customer.id);
-    const name = cleanText(customer.name);
+    if (!customer || typeof customer !== 'object') continue;
+    let id; let name;
+    try {
+      if (isGoneCustomer(customer)) continue;
+      id = cleanText(customer.id);
+      name = cleanText(customer.name);
+    } catch { continue; }
     if (!id || !name || isPlaceholderText(id) || isPlaceholderText(name)) continue;
-    const idKey = id.toLowerCase();
+    const idKey = identityKey(id);
     if (seenIds.has(idKey)) continue;
     seenIds.add(idKey);
     const words = normalizeName(name).split(' ');
@@ -122,8 +143,8 @@ export function namePrefixLookupMatches(customers, prefix) {
 
 // One plain-words line for a match: name, then mohalla.
 export function namePrefixLookupLineText(match) {
-  const name = cleanText(match?.name);
-  const mohalla = cleanText(match?.mohalla);
+  let name = ''; let mohalla = '';
+  try { name = cleanText(match?.name); mohalla = cleanText(match?.mohalla); } catch { /* damaged match */ }
   return `${name} — ${mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT}`;
 }
 
@@ -132,11 +153,21 @@ export function namePrefixLookupLineText(match) {
 // caller computes it from the customer's own records; this module
 // only renders it, escaped, beside the mohalla. Without it the row
 // renders exactly as before.
+function lookupByCanonicalId(map, id) {
+  const direct = typeof map.get === 'function' ? map.get(id) : map[id];
+  if (direct !== undefined) return direct;
+  const key = identityKey(id);
+  if (!key) return undefined;
+  const entries = typeof map.entries === 'function' ? map.entries() : Object.entries(map);
+  for (const [k, v] of entries) if (identityKey(k) === key) return v;
+  return undefined;
+}
 function namePrefixLookupDuesText(match, duesTextById) {
   if (!duesTextById || typeof duesTextById !== 'object') return '';
-  const id = String(match?.id ?? '').trim();
+  let id;
+  try { id = String(match?.id ?? '').trim(); } catch { return ''; }
   if (!id) return '';
-  const text = typeof duesTextById.get === 'function' ? duesTextById.get(id) : duesTextById[id];
+  const text = lookupByCanonicalId(duesTextById, id);
   if (typeof text !== 'string') return '';
   const clean = cleanText(text);
   return clean && !isPlaceholderText(clean) ? clean : '';
@@ -151,12 +182,13 @@ function namePrefixLookupDuesText(match, duesTextById) {
 // row renders exactly as before.
 function namePrefixLookupStatusLabels(match, statusLabelsById) {
   if (!statusLabelsById || typeof statusLabelsById !== 'object') return [];
-  const id = String(match?.id ?? '').trim();
+  let id;
+  try { id = String(match?.id ?? '').trim(); } catch { return []; }
   if (!id) return [];
-  const labels = typeof statusLabelsById.get === 'function' ? statusLabelsById.get(id) : statusLabelsById[id];
+  const labels = lookupByCanonicalId(statusLabelsById, id);
   const list = Array.isArray(labels) ? labels : (typeof labels === 'string' ? [labels] : []);
   return list
-    .map((label) => cleanText(label).toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' '))
+    .map((label) => cleanText(label).normalize('NFKC').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' '))
     .filter(Boolean);
 }
 
@@ -177,13 +209,17 @@ export function namePrefixLookupHtml(matches, duesTextById, statusLabelsById) {
   const rows = [];
   for (const raw of matches) {
     if (!raw || typeof raw !== 'object') continue;
-    const id = cleanText(raw.id);
-    const name = cleanText(raw.name);
+    let id; let name; let mohallaRaw;
+    try {
+      id = cleanText(raw.id);
+      name = cleanText(raw.name);
+      mohallaRaw = cleanText(raw.mohalla);
+    } catch { continue; }
     if (!id || !name || isPlaceholderText(id) || isPlaceholderText(name)) continue;
-    const idKey = id.toLowerCase();
+    const idKey = identityKey(id);
     if (seenIds.has(idKey)) continue;
     seenIds.add(idKey);
-    const mohalla = cleanText(raw.mohalla);
+    const mohalla = mohallaRaw;
     rows.push({ ...raw, id, name, mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT });
   }
   return rows.map((match) => {

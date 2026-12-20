@@ -146,6 +146,25 @@ export function validateLazyDialogsFragment(html, ids) {
   return ids.every(id => html.includes(`id="${id}"`) && html.includes('data-lazy-dialog'));
 }
 
+/** Zero-deletion core boot: while a lazy dialog hydrates the operator sees
+ * a clean bilingual spinner, never a half-broken empty sheet. No aria-busy:
+ * a closed placeholder must never read as a mid-entry state and block the
+ * update Refresh (root fix #3183 stays intact). */
+export function lazyDialogLoadingHtml() {
+  return '<div data-lazy-ui role="status" style="padding:28px 16px;text-align:center">'
+    + '<p aria-hidden="true" style="font-size:28px;margin:0 0 10px">\u23f3</p>'
+    + '<p style="margin:0">Loading\u2026 / \u0644\u0648\u0688 \u06c1\u0648 \u0631\u06c1\u0627 \u06c1\u06d2\u2026</p></div>';
+}
+/** Failure is a clean bilingual reason + retry + close, never a stuck sheet.
+ * The failure itself is not cached: the next attempt fetches again. */
+export function lazyDialogRetryHtml() {
+  return '<div data-lazy-ui role="alert" style="padding:28px 16px;text-align:center">'
+    + '<p>Could not load this tool. Check connection and try again. / '
+    + '\u06cc\u06c1 \u0627\u0648\u0632\u0627\u0631 \u0644\u0648\u0688 \u0646\u06c1\u06cc\u06ba \u06c1\u0648 \u0633\u06a9\u0627\u06d4 \u06a9\u0646\u06a9\u0634\u0646 \u062f\u06cc\u06a9\u06be \u06a9\u0631 \u062f\u0648\u0628\u0627\u0631\u06c1 \u06a9\u0648\u0634\u0634 \u06a9\u0631\u06cc\u06ba\u06d4</p>'
+    + '<button type="button" data-lazy-retry class="secondary-button" style="min-height:44px;padding:8px 20px;margin:6px">Retry / \u062f\u0648\u0628\u0627\u0631\u06c1 \u06a9\u0648\u0634\u0634</button>'
+    + '<button type="button" data-lazy-close class="secondary-button" style="min-height:44px;padding:8px 20px;margin:6px">Close / \u0628\u0646\u062f \u06a9\u0631\u06cc\u06ba</button></div>';
+}
+
 /**
  * Plan B — the one header pattern, as a pure contract. Every router screen
  * gets exactly: a back control (Home), a title, a subtitle, and a context
@@ -387,7 +406,7 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
   let lazyDialogsPromise = null;
   let lazyDialogsDone = false;
   const lazyDialogPlaceholders = () => [...doc.querySelectorAll('dialog[data-lazy-dialog]')]
-    .filter(d => d.childElementCount === 0);
+    .filter(d => d.childElementCount === 0 || (d.childElementCount === 1 && d.querySelector('[data-lazy-ui]')));
   function ensureLazyDialogs() {
     if (lazyDialogsDone) return Promise.resolve(true);
     const placeholders = lazyDialogPlaceholders();
@@ -405,7 +424,7 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
         template.innerHTML = html.trim();
         for (const node of template.content.querySelectorAll('dialog[data-lazy-dialog]')) {
           const host = doc.getElementById(node.id);
-          if (!host || host.childElementCount > 0) continue;
+          if (!host || (host.childElementCount > 0 && !host.querySelector('[data-lazy-ui]'))) continue;
           host.innerHTML = node.innerHTML;
           host.removeAttribute('data-lazy-dialog');
         }
@@ -421,6 +440,42 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
   }
   win.__ensureLazyDialogs = ensureLazyDialogs;
 
+  // Zero-deletion core boot — session cache + idle health. One session
+  // hydrates once (lazyDialogsDone / in-flight memo above = cache hit);
+  // a service-worker controllerchange invalidates the session flags so
+  // the next ensure re-checks placeholders against the new worker's
+  // precache instead of trusting stale state. Already-hydrated content
+  // is never torn down (zero deletion).
+  try {
+    win.navigator?.serviceWorker?.addEventListener?.('controllerchange', () => {
+      lazyDialogsDone = false;
+      lazyDialogsPromise = null;
+    });
+  } catch { /* invalidation is best-effort; placeholders still guard */ }
+  // Idle health: cache-only look (no network, no battery/data cost) —
+  // is the dialogs fragment in the precache and is a worker controlling?
+  // Fail-open: a bad result is a note + event only, dashboard never blocks.
+  async function lazyHealthCheck() {
+    let fragmentCached = false;
+    try {
+      if (typeof win.caches?.match === 'function') {
+        fragmentCached = Boolean(await win.caches.match('./views/dialogs.html'));
+      }
+    } catch { fragmentCached = false; }
+    const controlled = Boolean(win.navigator?.serviceWorker?.controller);
+    const health = { fragmentCached, controlled, ok: fragmentCached || controlled };
+    win.__lazyHealth = health;
+    try { win.dispatchEvent(new win.CustomEvent('lazy-health', { detail: health })); } catch { /* note only */ }
+    return health;
+  }
+  win.__lazyHealthCheck = lazyHealthCheck;
+  try {
+    const idle = typeof win.requestIdleCallback === 'function'
+      ? fn => win.requestIdleCallback(fn, { timeout: 4000 })
+      : fn => win.setTimeout(fn, 1500);
+    idle(() => { lazyHealthCheck().catch(() => { /* fail-open note only */ }); });
+  } catch { /* health is best-effort */ }
+
   // Pending-open guard: any open path that reaches an unhydrated
   // placeholder (QA tools bar re-queries the modal at click time)
   // hydrates first and only then opens — an empty dialog must never
@@ -432,17 +487,32 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
       const nativeShowModal = proto.showModal;
       proto.__lazyDialogGuard = true;
       proto.showModal = function (...args) {
-        if (this.hasAttribute?.('data-lazy-dialog') && this.childElementCount === 0) {
+        if (this.hasAttribute?.('data-lazy-dialog')
+          && (this.childElementCount === 0 || this.querySelector?.('[data-lazy-ui]'))) {
           const dialog = this;
+          // Clean spinner first (never a half-broken sheet), then the real
+          // content fills the same node in place; on failure a bilingual
+          // retry replaces the spinner and the failure is not cached.
+          dialog.innerHTML = lazyDialogLoadingHtml();
+          if (!dialog.open) { try { nativeShowModal.apply(dialog, args); } catch { /* already open */ } }
           ensureLazyDialogs().then(ok => {
-            if (ok && !dialog.open) { try { nativeShowModal.apply(dialog, args); } catch { /* already open */ } }
-            else if (!ok) {
-              try {
-                win.dispatchEvent(new win.CustomEvent('lazy-dialogs-failed', {
-                  detail: { message: 'Dialog could not load — check connection and try again. / ڈائیلاگ لوڈ نہیں ہو سکا — کنکشن دیکھ کر دوبارہ کوشش کریں۔' }
-                }));
-              } catch { /* notice is best-effort */ }
-            }
+            if (ok) return;
+            dialog.innerHTML = lazyDialogRetryHtml();
+            dialog.querySelector('[data-lazy-retry]')?.addEventListener('click', () => {
+              dialog.innerHTML = lazyDialogLoadingHtml();
+              ensureLazyDialogs().then(retryOk => {
+                if (!retryOk && dialog.hasAttribute('data-lazy-dialog')) {
+                  dialog.innerHTML = lazyDialogRetryHtml();
+                  dialog.querySelector('[data-lazy-close]')?.addEventListener('click', () => { try { dialog.close(); } catch { dialog.removeAttribute('open'); } });
+                }
+              });
+            });
+            dialog.querySelector('[data-lazy-close]')?.addEventListener('click', () => { try { dialog.close(); } catch { dialog.removeAttribute('open'); } });
+            try {
+              win.dispatchEvent(new win.CustomEvent('lazy-dialogs-failed', {
+                detail: { message: 'Dialog could not load — check connection and try again. / ڈائیلاگ لوڈ نہیں ہو سکا — کنکشن دیکھ کر دوبارہ کوشش کریں۔' }
+              }));
+            } catch { /* notice is best-effort */ }
           });
           return undefined;
         }

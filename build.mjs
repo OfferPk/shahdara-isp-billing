@@ -177,7 +177,34 @@ export const LAZY_DIALOG_IDS = [
   'conduitPullingModal',
   'spectralAttenuationModal',
   'foscSealModal',
-  'thermalCyclingModal'
+  'thermalCyclingModal',
+  // Zero-deletion core boot (2026-12-20): the 19 mobile field-tool
+  // dialogs whose setups are ALREADY deferred (18 createLazyModalController
+  // + tube-shaving deferLowPriorityInit in app.js). nav-pwa hydrates the
+  // fragment before those factories run, so no inner control is stranded.
+  // The 15 boot-bound mobile dialogs (setupMobile* called synchronously at
+  // boot, inner refs captured then) and slot B's mobileCustomerSearchModal /
+  // mobileQuickProfileModal stay in the shell: extracting them would break
+  // their inner buttons (zero-deletion), measured 119,085 B + 10,474 B.
+  'mobileOltsModal',
+  'mobileFiberIdentifierModal',
+  'mobileMpoModal',
+  'mobileFastConnectorModal',
+  'mobileOtdrLaunchModal',
+  'mobileBareFiberAdapterModal',
+  'mobileSlsToneModal',
+  'mobileFiberTalksetModal',
+  'mobileWdmSpectrumModal',
+  'mobileMidspanAccessModal',
+  'mobilePowerLoggerModal',
+  'mobileDropRetentionModal',
+  'mobileRefJumpersModal',
+  'mobileRibbonSeparatorModal',
+  'mobileMechanicalSpliceModal',
+  'mobileFiberMicroscopeModal',
+  'mobileConnectorCleaningModal',
+  'mobileOtdrDeadzoneModal',
+  'mobileTubeShavingModal'
 ];
 export const LAZY_DIALOGS_FILE = 'views/dialogs.html';
 export const isLazyViewFile = (file) => file === LAZY_DIALOGS_FILE
@@ -559,6 +586,25 @@ export function extractLazyDialogs(indexHtml) {
   return { html, fragment: minifyHtml(parts.join('\n')) };
 }
 
+// Zero-deletion core boot: the five secondary scripts load one by one at
+// idle (never five at once on the first tap), each with catch + one idle
+// retry, so a failed chunk is a recorded state + event, never an unhandled
+// rejection, and the dashboard work in front of the operator never waits.
+export const SECONDARY_SCRIPTS = ['bulk-collect.js', 'customer-plan.js', 'customer-import.js', 'collect-setup.js', 'payments-inbox.js'];
+export function secondaryLoaderScript(versionQuery = '') {
+  const list = JSON.stringify(SECONDARY_SCRIPTS.map(f => `./${f}${versionQuery}`));
+  const loaders = '{' + SECONDARY_SCRIPTS.map(f => `'./${f}${versionQuery}':function(){return import('./${f}${versionQuery}');}`).join(',') + '}';
+  return `<script>(function(){var loaders=${loaders};var queue=${list}.slice();var state=window.__secondaryLoadState={pending:queue.slice(),loaded:[],failed:[],loading:null};var started=false;`
+    + `function idle(fn){if(window.requestIdleCallback)requestIdleCallback(fn,{timeout:2000});else setTimeout(fn,0);}`
+    + `function note(kind,file){try{document.dispatchEvent(new CustomEvent('secondary-script-'+kind,{detail:{file:file}}));}catch(e){}}`
+    + `function loadOne(file,retry){state.loading=file;return loaders[file]().then(function(){state.loaded.push(file);note('loaded',file);}).catch(function(err){`
+    + `if(!retry){return new Promise(function(res){idle(function(){loadOne(file,true).then(res,res);});});}`
+    + `state.failed.push(file);note('failed',file);if(window.console&&console.warn)console.warn('[secondary] load failed',file,err);}).then(function(){state.loading=null;});}`
+    + `function next(){var file=queue.shift();if(!file)return;state.pending=queue.slice();loadOne(file,false).then(function(){idle(next);});}`
+    + `function load(){if(started)return;started=true;idle(next);}`
+    + `idle(load);document.addEventListener('pointerdown',load,{once:true,capture:true});document.addEventListener('keydown',load,{once:true,capture:true});})();<\/script>`;
+}
+
 // Rewrite dist/index.html so it loads the CSS bundle instead of every
 // stylesheet. Module scripts keep their file names (esbuild writes each
 // entry back under the same name, bundled) and their version queries.
@@ -570,15 +616,12 @@ export function rewriteIndexHtml(indexHtml, versionQuery = '', chunkFiles = []) 
     replaced = true;
     return `<link rel="stylesheet" href="./${CSS_BUNDLE}${versionQuery}">\n  `;
   });
-  const secondary = ['bulk-collect.js', 'customer-plan.js', 'customer-import.js', 'collect-setup.js', 'payments-inbox.js'];
   let deferred = false;
-  for (const file of secondary) {
+  for (const file of SECONDARY_SCRIPTS) {
     out = out.replace(new RegExp(`<script\\b[^>]*src=["']\\./${file.replace('.', '\\.')}(\\?[^"']*)?["'][^>]*><\\/script>\\s*`, 'i'), () => { deferred = true; return ''; });
   }
   if (deferred) {
-    const imports = secondary.map(f => `import('./${f}${versionQuery}')`).join(';');
-    const loader = `<script>(function(){var done=false;function load(){if(done)return;done=true;${imports};}if(window.requestIdleCallback)requestIdleCallback(load,{timeout:2000});else setTimeout(load,0);document.addEventListener('pointerdown',load,{once:true,capture:true});document.addEventListener('keydown',load,{once:true,capture:true});})();<\/script>`;
-    out = out.replace('</body>', loader + '</body>');
+    out = out.replace('</body>', secondaryLoaderScript(versionQuery) + '</body>');
   }
   if (chunkFiles.length) {
     const preloads = chunkFiles.map(f => `<link rel="modulepreload" href="./${f}${versionQuery}">`).join('');

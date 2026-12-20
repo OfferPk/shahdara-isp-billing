@@ -55,9 +55,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validSpliceRepairDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = value
-    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
-    .trim();
+  const folded = foldRepairDigits(value).trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match || Number(match[1]) < 1) return null;
   const year = Number(match[1]);
@@ -70,11 +68,19 @@ export function validSpliceRepairDate(value) {
 
 const REPAIR_TYPES = ['re-splice', 're-terminate', 'closure-replaced', 'other'];
 
+function foldRepairDigits(value) {
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+}
+
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .normalize('NFC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -83,13 +89,54 @@ function keyOf(value) {
   return cleanText(value).toLowerCase();
 }
 
+
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+function isPlaceholder(value) { return PLACEHOLDER_RE.test(cleanText(value)); }
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+}
+function cleanId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  const cleaned = cleanText(value);
+  const digits = foldRepairDigits(cleaned);
+  if (/^\d+$/.test(digits)) {
+    const parsed = Number(digits);
+    return Number.isSafeInteger(parsed) ? String(parsed) : '';
+  }
+  return cleaned;
+}
+function compareNatural(a, b) {
+  const ax = String(a).split(/(\d+)/);
+  const bx = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i++) {
+    const x = ax[i] ?? '';
+    const y = bx[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xs = x.replace(/^0+/, '') || '0';
+      const ys = y.replace(/^0+/, '') || '0';
+      if (xs.length !== ys.length) return xs.length - ys.length;
+      if (xs !== ys) return xs < ys ? -1 : 1;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+function goneStatus(value) {
+  const key = keyOf(value).replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
+  return ['deleted', 'archived', 'cancelled', 'canceled'].includes(key);
+}
+
 function isGone(raw) {
-  return raw.deleted === true || raw.archived === true || raw.isDeleted === true
-    || ['deleted', 'archived', 'cancelled', 'canceled'].includes(keyOf(raw.status));
+  return storedFlag(raw.deleted) || storedFlag(raw.archived) || storedFlag(raw.isDeleted)
+    || goneStatus(raw.status);
 }
 
 function cleanRepairType(value) {
-  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-')
+    .replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
   return REPAIR_TYPES.includes(type) ? type : 'other';
 }
 
@@ -100,18 +147,19 @@ function compareText(a, b) {
 /** Normalize one splice/joint repair record, or null when half-formed. */
 export function normalizeSpliceRepairRecord(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
-  const id = cleanText(raw.id);
+  const id = cleanId(raw.id);
   const segment = cleanText(raw.segment);
   const joint = cleanText(raw.joint);
   const date = validSpliceRepairDate(raw.date);
-  if (!id || !segment || !joint || !date) return null;
+  if (!id || isPlaceholder(id) || !segment || isPlaceholder(segment)
+    || !joint || isPlaceholder(joint) || !date) return null;
   return {
     id,
     segment,
     joint,
     date,
     repairType: cleanRepairType(raw.repairType),
-    ticket: cleanText(raw.ticket),
+    ticket: isPlaceholder(raw.ticket) ? '' : cleanText(raw.ticket),
   };
 }
 
@@ -131,7 +179,7 @@ export function normalizeSpliceRepairList(list) {
 
 /** Find one record by id, or null. */
 export function findSpliceRepairRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return null;
   return normalizeSpliceRepairList(list).find((item) => keyOf(item.id) === keyOf(clean)) || null;
 }
@@ -151,7 +199,7 @@ export function upsertSpliceRepairRecord(list, raw) {
 
 /** Remove one record by id. Returns a new list. */
 export function removeSpliceRepairRecord(list, id) {
-  const clean = cleanText(id);
+  const clean = cleanId(id);
   if (!clean) return normalizeSpliceRepairList(list);
   return normalizeSpliceRepairList(list).filter((item) => keyOf(item.id) !== keyOf(clean));
 }
@@ -169,7 +217,7 @@ export function repairsForJoint(list, segment, joint) {
   const clean = normalizeSpliceRepairList(list);
   return clean
     .filter((item) => matchesPair(item, segment, joint))
-    .sort((a, b) => compareText(b.date, a.date) || compareText(a.id, b.id));
+    .sort((a, b) => compareText(b.date, a.date) || compareNatural(a.id, b.id));
 }
 
 /** How many times a joint location has been repaired (0 when never). */
@@ -194,7 +242,7 @@ export function jointsForSegment(list, segment) {
       if (item.date > row.latestDate) row.latestDate = item.date;
     }
   }
-  return [...byJoint.values()].sort((a, b) => compareText(a.joint.toLowerCase(), b.joint.toLowerCase()));
+  return [...byJoint.values()].sort((a, b) => compareNatural(a.joint.toLowerCase(), b.joint.toLowerCase()));
 }
 
 /** One-line summary of all splice/joint repairs. */

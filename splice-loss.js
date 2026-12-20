@@ -32,14 +32,18 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .normalize('NFC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -48,9 +52,49 @@ function keyOf(value) {
   return text(value).toLowerCase();
 }
 
+
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+function isPlaceholder(value) { return PLACEHOLDER_RE.test(text(value)); }
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+}
+function cleanId(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
+  const cleaned = text(value);
+  const digits = foldDigits(cleaned);
+  if (/^\d+$/.test(digits)) {
+    const parsed = Number(digits);
+    return Number.isSafeInteger(parsed) ? String(parsed) : '';
+  }
+  return cleaned;
+}
+function compareNatural(a, b) {
+  const ax = String(a).split(/(\d+)/);
+  const bx = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(ax.length, bx.length); i++) {
+    const x = ax[i] ?? '';
+    const y = bx[i] ?? '';
+    if (x === y) continue;
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xs = x.replace(/^0+/, '') || '0';
+      const ys = y.replace(/^0+/, '') || '0';
+      if (xs.length !== ys.length) return xs.length - ys.length;
+      if (xs !== ys) return xs < ys ? -1 : 1;
+      continue;
+    }
+    return x < y ? -1 : 1;
+  }
+  return 0;
+}
+function goneStatus(value) {
+  const key = keyOf(value).replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
+  return ['deleted', 'archived', 'cancelled', 'canceled'].includes(key);
+}
+
 function isGone(raw) {
-  return raw.deleted === true || raw.archived === true || raw.isDeleted === true
-    || ['deleted', 'archived', 'cancelled', 'canceled'].includes(keyOf(raw.status));
+  return storedFlag(raw.deleted) || storedFlag(raw.archived) || storedFlag(raw.isDeleted)
+    || goneStatus(raw.status);
 }
 
 function isLeapYear(year) {
@@ -91,18 +135,19 @@ function escapeHtml(value) {
 function cleanNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (isGone(raw)) return null;
-  const id = text(raw.id);
+  const id = cleanId(raw.id);
   const jointRef = text(raw.jointRef);
   const date = cleanDate(raw.date);
   const loss = text(raw.loss);
-  if (!id || !jointRef || !validSpliceLossDate(date) || !loss) return null;
+  if (!id || isPlaceholder(id) || !jointRef || isPlaceholder(jointRef)
+    || !validSpliceLossDate(date) || !loss || isPlaceholder(loss)) return null;
   return {
     id,
     jointRef,
     date,
     loss,
-    instrument: text(raw.instrument),
-    technician: text(raw.technician),
+    instrument: isPlaceholder(raw.instrument) ? '' : text(raw.instrument),
+    technician: isPlaceholder(raw.technician) ? '' : text(raw.technician),
   };
 }
 
@@ -130,25 +175,23 @@ export function recordSpliceLoss(list, raw) {
 
 export function removeSpliceLoss(list, id) {
   const base = normalizeSpliceLossList(list);
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return base;
   return base.filter((item) => keyOf(item.id) !== keyOf(wanted));
 }
 
 export function findSpliceLoss(list, id) {
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return null;
   return normalizeSpliceLossList(list).find((item) => keyOf(item.id) === keyOf(wanted)) ?? null;
 }
 
 function byJointThenDate(a, b) {
-  if (a.jointRef < b.jointRef) return -1;
-  if (a.jointRef > b.jointRef) return 1;
+  const joint = compareNatural(a.jointRef, b.jointRef);
+  if (joint) return joint;
   if (a.date < b.date) return -1;
   if (a.date > b.date) return 1;
-  if (a.id < b.id) return -1;
-  if (a.id > b.id) return 1;
-  return 0;
+  return compareNatural(a.id, b.id);
 }
 
 export function spliceLossSorted(list) {
@@ -174,7 +217,7 @@ export function spliceLossJoints(list) {
     seen.add(keyOf(note.jointRef));
     joints.push(note.jointRef);
   }
-  return joints.sort();
+  return joints.sort(compareNatural);
 }
 
 export function spliceLossSummaryText(list) {

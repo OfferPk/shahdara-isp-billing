@@ -83,9 +83,27 @@ const MAX_REF_LEN = 100;
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .normalize('NFC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
+function isPlaceholder(value) { return PLACEHOLDER_RE.test(cleanText(value)); }
+function cleanOptional(value, max) {
+  return isPlaceholder(value) ? '' : capText(value, max);
+}
+function storedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+}
+function isGoneClosure(raw) {
+  const status = cleanText(raw.status).toLowerCase()
+    .replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
+  return storedFlag(raw.deleted) || storedFlag(raw.archived) || storedFlag(raw.isDeleted)
+    || ['deleted', 'archived', 'cancelled', 'canceled'].includes(status);
 }
 
 function capText(value, max) {
@@ -98,7 +116,9 @@ function capText(value, max) {
 }
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 /** Canonical closure id: "jc-1" / "JC-01" / "JC-001" all mean JC-01; '' when not a JC id. */
@@ -121,14 +141,26 @@ function coreNumberOf(value) {
 }
 
 function cleanTargetType(value) {
-  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-')
+    .replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
   return CORE_TARGET_TYPES.includes(type) ? type : 'spare';
 }
 
 function cleanStamp(value) {
   const stamp = cleanText(value).slice(0, 40);
-  return /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(stamp)
-    && Number(stamp.slice(0, 4)) >= 1 ? stamp : '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(stamp);
+  if (!match) return '';
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > limit) return '';
+  if (match[4] !== undefined
+    && (Number(match[4]) > 23 || Number(match[5]) > 59
+      || (match[6] !== undefined && Number(match[6]) > 59))) return '';
+  return stamp;
 }
 
 function escapeHtml(str) {
@@ -172,7 +204,7 @@ function sanitizeCore(raw) {
   return {
     core: n,
     targetType,
-    targetRef: targetType === 'spare' ? '' : capText(raw.targetRef, MAX_REF_LEN)
+    targetRef: targetType === 'spare' ? '' : cleanOptional(raw.targetRef, MAX_REF_LEN)
   };
 }
 
@@ -182,7 +214,7 @@ export function sanitizeSpliceClosures(value) {
   const out = [];
   const seen = new Set();
   for (const raw of value) {
-    if (!raw || typeof raw !== 'object') continue;
+    if (!raw || typeof raw !== 'object' || isGoneClosure(raw)) continue;
     const closureId = canonicalClosureId(raw.closureId);
     if (!closureId || seen.has(closureId)) continue;
     seen.add(closureId);
@@ -195,8 +227,8 @@ export function sanitizeSpliceClosures(value) {
     }
     out.push({
       closureId,
-      name: capText(raw.name, MAX_NAME_LEN),
-      landmark: capText(raw.landmark, MAX_LANDMARK_LEN),
+      name: cleanOptional(raw.name, MAX_NAME_LEN),
+      landmark: cleanOptional(raw.landmark, MAX_LANDMARK_LEN),
       cores: TIA598_CORES.map((entry) => byCore.get(entry.core) ?? { core: entry.core, targetType: 'spare', targetRef: '' }),
       createdAt: cleanStamp(raw.createdAt),
       updatedAt: cleanStamp(raw.updatedAt)
@@ -216,7 +248,8 @@ export function nextClosureId(entries) {
 
 /** Display label for a closure: operator name when set, else its id. */
 export function closureDisplayName(closure) {
-  return cleanText(closure?.name) || canonicalClosureId(closure?.closureId) || cleanText(closure?.closureId) || '';
+  const name = isPlaceholder(closure?.name) ? '' : cleanText(closure?.name);
+  return name || canonicalClosureId(closure?.closureId) || cleanText(closure?.closureId) || '';
 }
 
 /**
@@ -228,8 +261,8 @@ export function addSpliceClosure(entries, { name = '', landmark = '' } = {}, now
   const stamp = cleanText(nowIso).slice(0, 40);
   current.push({
     closureId: nextClosureId(current),
-    name: capText(name, MAX_NAME_LEN),
-    landmark: capText(landmark, MAX_LANDMARK_LEN),
+    name: cleanOptional(name, MAX_NAME_LEN),
+    landmark: cleanOptional(landmark, MAX_LANDMARK_LEN),
     cores: emptyCoreMap(),
     createdAt: cleanStamp(stamp),
     updatedAt: cleanStamp(stamp)
@@ -249,7 +282,7 @@ export function assignCore(entries, closureId, coreNumber, targetType, targetRef
   const wanted = canonicalClosureId(closureId);
   if (!wanted) return current;
   const type = cleanTargetType(targetType);
-  const ref = type === 'spare' ? '' : capText(targetRef, MAX_REF_LEN);
+  const ref = type === 'spare' ? '' : cleanOptional(targetRef, MAX_REF_LEN);
   return current.map((closure) => {
     if (closure.closureId !== wanted) return closure;
     return {
@@ -285,7 +318,7 @@ export function knownSplitterBoxIds(customers) {
 /** One core's human-readable assignment, e.g. "Splitter DB-01" / "Spare". */
 export function coreAssignmentLabel(core, lang = null) {
   const type = core?.targetType;
-  const ref = cleanText(core?.targetRef);
+  const ref = isPlaceholder(core?.targetRef) ? '' : cleanText(core?.targetRef);
   if (type === 'splitter') return `${t('jcmap_type_splitter', lang)}${ref ? ` ${ref}` : ''}`;
   if (type === 'pon') return `${t('jcmap_type_pon', lang)}${ref ? ` ${ref}` : ''}`;
   if (type === 'media-converter') return `${t('jcmap_type_mc', lang)}${ref ? ` ${ref}` : ''}`;

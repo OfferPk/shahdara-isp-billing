@@ -37,9 +37,13 @@ function plainNumber(value) {
   // Invisible marks inside a copied number, a leading plus and the
   // Arabic decimal separator name the same plain number.
   let text = foldDigits(value)
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640\u00AD\u061C]/g, '')
     .replace(/\u066B/g, '.').trim();
-  if (text.startsWith('+')) text = text.slice(1);
+  if (text.startsWith('+') || text.startsWith('#')) text = text.slice(1).trim();
+  // Arabic thousands separator and space grouping name the same figure.
+  text = text.replace(/\u066C/g, ',');
+  if (/^-?\d{1,3}( \d{3})+(\.\d+)?$/.test(text)) text = text.replace(/ /g, '');
+  if (/^-?\d+\.$/.test(text)) text = text.slice(0, -1);
   // Grouping commas only where grouping belongs: a stray comma is
   // a corrupt value, never a number to guess at.
   if (text.includes(',') && !/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return null;
@@ -68,7 +72,8 @@ export function healthScoreBandClass(score) {
   // low band (the money formatter's finiteCents lesson).
   // A score written with its percent sign is still that score.
   const value = plainNumber(typeof score === 'string'
-    ? score.trim().replace(/[%\u066A]$/, '') : score);
+    ? score.trim().replace(/^[%\u066A\uFF05]\s*/, '').replace(/\s*[%\u066A\uFF05]$/, '')
+      .replace(/\s*\/\s*100$/, '') : score);
   if (value === null || value < 0 || value > 100) return '';
   if (value >= 70) return 'health-score-high';
   if (value >= 40) return 'health-score-mid';

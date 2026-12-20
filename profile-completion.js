@@ -34,7 +34,7 @@ export const PROFILE_COMPLETION_EXCLUDED_KEYS = Object.freeze(['prefersSms', 'pa
 const PROFILE_PLACEHOLDERS = new Set([
   '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
   'null', 'undefined', 'n/a', 'unknown', 'false', 'true', 'nan', 'tbd',
-  'نامعلوم', 'کوئی نہیں',
+  'نامعلوم', 'کوئی نہیں', 'nil', 'none', 'n.a', 'na',
 ]);
 
 export function isProfileFieldFilled(value) {
@@ -50,7 +50,8 @@ export function isProfileFieldFilled(value) {
       .replace(/\s+/g, ' ')
       .trim()
       .toLowerCase()
-      .replace(/\.+$/, '');
+      .replace(/[\u0640\u00AD\u061C]/g, '')
+      .replace(/[.?!\u06D4\u061F]+$/, '');
     return !PROFILE_PLACEHOLDERS.has(cleaned);
   }
   if (typeof value === 'number') return Number.isFinite(value);
@@ -68,7 +69,10 @@ export function countProfileCompletion(record) {
   const keys = Object.values(PROFILE_FIELD_SAVE_MAP).filter((key) => !PROFILE_COMPLETION_EXCLUDED_KEYS.includes(key));
   let filled = 0;
   for (const key of keys) {
-    if (isProfileFieldFilled(record?.[key])) filled++;
+    // A throwing getter on one stored field is an unfilled field,
+    // never a crashed counter.
+    let value; try { value = record?.[key]; } catch { continue; }
+    if (isProfileFieldFilled(value)) filled++;
   }
   return { filled, total: keys.length, text: `${filled}/${keys.length} fields filled` };
 }
@@ -81,6 +85,9 @@ export function countProfileCompletionFromControls(controls) {
   const list = controls && typeof controls !== 'string'
     && typeof controls[Symbol.iterator] === 'function' ? controls : [];
   for (const control of list) {
+    // A control whose id/value/checked getter throws is skipped,
+    // never a crashed form counter.
+    try {
     if (!isPlainProfileControl(control)) continue;
     const id = canonicalProfileFieldId(typeof control.id === 'string' ? control.id.normalize('NFKC') : control.id);
     if (!id) continue;
@@ -89,6 +96,7 @@ export function countProfileCompletionFromControls(controls) {
     // A filled duplicate control is never erased by a blank duplicate.
     if (key in record && isProfileFieldFilled(record[key]) && !isProfileFieldFilled(value)) continue;
     record[key] = value;
+    } catch { continue; }
   }
   return countProfileCompletion(record);
 }
@@ -103,7 +111,10 @@ function profileCompletionCount(value) {
   if (typeof value !== 'string') return 0;
   // Plain/grouped decimal in ASCII, Urdu or Arabic-Indic digits only;
   // hex, exponent and other garbage read as 0, never a figure.
-  const folded = foldProfileDigits(value).trim().replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ');
+  let folded = foldProfileDigits(value).trim().replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u0640\u00AD\u061C]/g, '').replace(/\u066C/g, ',');
+  if (folded.startsWith('+')) folded = folded.slice(1);
+  if (/^\d+\.$/.test(folded)) folded = folded.slice(0, -1);
   // Space-grouped counts (1 000) are the same figure; a malformed
   // grouping (10 00) still reads as no figure.
   if (!/^(0|[1-9]\d{0,2}([, ]\d{3})+|[1-9]\d*)(\.\d+)?$/.test(folded)) return 0;

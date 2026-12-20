@@ -54,8 +54,11 @@ function cleanProfileFreshnessKey(value) {
   // A placeholder id names no customer: it must never match a
   // placeholder-keyed change/tick row.
   if (isProfileFreshnessPlaceholder(key)) return '';
+  // '#102', '102.' and '102.0' name customer 102 (matching only;
+  // the stored ID itself is never rewritten).
+  const bare = key.replace(/^#/, '').replace(/^(\d+)\.(0+)?$/, '$1');
   // A leading-zero numeric spelling is the same customer (001 is 1).
-  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+  return /^\d+$/.test(bare) ? bare.replace(/^0+(?=\d)/, '') : key;
 }
 
 /** A stored date with hand-typed Urdu/fullwidth digits folds to the
@@ -63,12 +66,15 @@ function cleanProfileFreshnessKey(value) {
 function cleanProfileFreshnessDate(value) {
   if (typeof value !== 'string') return '';
   const folded = foldProfileFreshnessDigits(value.normalize('NFKC'))
-    .replace(/[\u200B\uFEFF]/g, '').trim();
+    .replace(/[\u200B\uFEFF\u0640\u00AD\u061C]/g, '').trim()
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?=$|[T ])/, '$1-$2-$3');
   if (isStrictProfileFreshnessDate(folded)) return folded;
   // A stored datetime contributes its strict date part; an
   // impossible date inside one still reads as no date.
   const day = folded.slice(0, 10);
-  return /^[T ]\d{2}:\d{2}/.test(folded.slice(10)) && isStrictProfileFreshnessDate(day) ? day : '';
+  const time = /^[T ](\d{2}):(\d{2})/.exec(folded.slice(10));
+  return time && Number(time[1]) <= 23 && Number(time[2]) <= 59
+    && isStrictProfileFreshnessDate(day) ? day : '';
 }
 
 /** The shared formatter is caller code: a throw, a blank or a
@@ -96,7 +102,9 @@ export function isStrictProfileFreshnessDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  // An absurd year (9999, 0001) is a corrupt stored date, never a
+  // freshness stamp to show.
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return false;
   let limit = PROFILE_FRESHNESS_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isProfileFreshnessLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -118,8 +126,11 @@ export function latestFieldChangeDateForCustomer(changes, customerId) {
   let latest = '';
   for (const entry of changes) {
     if (!entry || typeof entry !== 'object') continue;
-    if (cleanProfileFreshnessKey(entry.customerId) !== key) continue;
-    const date = cleanProfileFreshnessDate(entry.date);
+    // A throwing getter on one row skips that row, never the stamp.
+    let entryId, entryDate;
+    try { entryId = entry.customerId; entryDate = entry.date; } catch { continue; }
+    if (cleanProfileFreshnessKey(entryId) !== key) continue;
+    const date = cleanProfileFreshnessDate(entryDate);
     if (!date) continue;
     if (!latest || date > latest) latest = date;
   }
@@ -137,8 +148,10 @@ export function latestVerificationDateForCustomer(ticks, customerId) {
   let latest = '';
   for (const tick of ticks) {
     if (!tick || typeof tick !== 'object') continue;
-    if (cleanProfileFreshnessKey(tick.customerId) !== key) continue;
-    const date = cleanProfileFreshnessDate(tick.verifiedDate);
+    let tickId, tickDate;
+    try { tickId = tick.customerId; tickDate = tick.verifiedDate; } catch { continue; }
+    if (cleanProfileFreshnessKey(tickId) !== key) continue;
+    const date = cleanProfileFreshnessDate(tickDate);
     if (date && (!latest || date > latest)) latest = date;
   }
   return latest;
@@ -220,13 +233,14 @@ export function profileFreshnessStampText(freshness, texts, formatDate) {
  * falls back to the default heading.
  */
 export function profileFreshnessStampHtml(customer, changes, ticks, texts, formatDate) {
-  if (!customer || typeof customer !== 'object' || Array.isArray(customer)
-    || !cleanProfileFreshnessKey(customer.id)) return '';
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return '';
+  let customerId; try { customerId = customer.id; } catch { return ''; }
+  if (!cleanProfileFreshnessKey(customerId)) return '';
   const labels = cleanProfileFreshnessLabels(texts);
   const heading = labels.heading === '' ? '' : escapeProfileFreshnessHtml(labels.heading);
   const ariaLabel = heading || escapeProfileFreshnessHtml(PROFILE_FRESHNESS_DEFAULT_TEXTS.heading);
   const headingHtml = heading ? `<h4>${heading}</h4>` : '';
-  const freshness = profileFreshnessForCustomer(changes, ticks, customer.id);
+  const freshness = profileFreshnessForCustomer(changes, ticks, customerId);
   if (!freshness.date) {
     return `<section class="profile-freshness-stamp" aria-label="${ariaLabel}">${headingHtml}<p class="dfs-stamp dfs-none">${escapeProfileFreshnessHtml(labels.neverChecked)}</p></section>`;
   }

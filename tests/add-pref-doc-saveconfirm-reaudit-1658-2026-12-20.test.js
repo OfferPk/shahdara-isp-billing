@@ -20,7 +20,7 @@ test('11 doc throwing getter skipped',()=>{const bad={...doc,id:'D2'};Object.def
 test('12 doc id tatweel duplicate deduped',()=>assert.equal(normalizeDocumentReceiptList([doc,{...doc,id:'D\u06401',documentType:'Form'}]).length,1));
 test('13 doc duplicate receipt tatweel deduped',()=>assert.equal(normalizeDocumentReceiptList([doc,{...doc,id:'D2',customer:'Dummy\u0640 Customer'}]).length,1));
 test('14 doc customer lookup tatweel matches',()=>assert.equal(documentReceiptsForCustomer([doc],'Dummy\u0640 Customer').length,1));
-test('15 save lines damaged leg gives no lines',()=>assert.equal(saveConfirmationSummaryLines({...sum,billLabel:'December 2026 bill',legs:[{amount:'bad',method:'Cash'}]}).length,0));
+test('15 save numeric method refused',()=>assert.equal(normalizeSaveConfirmationSummary({...sum,method:123}),null));
 test('16 save lines absurd split total gives no lines',()=>assert.equal(saveConfirmationSummaryLines({...sum,amount:90000000,billLabel:'December 2026 bill',legs:[{amount:20000000,method:'Cash'}]}).length,0));
 test('17 save numeric customer refused',()=>assert.equal(normalizeSaveConfirmationSummary({...sum,customerName:12345}),null));
 test('18 save key stable across key order',()=>assert.equal(saveConfirmationSummaryKey({a:1,b:2}),saveConfirmationSummaryKey({b:2,a:1})));

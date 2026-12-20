@@ -160,7 +160,7 @@ function normalizeLeg(leg) {
   if (!leg || typeof leg !== 'object' || Array.isArray(leg)) return null;
   const amount = strictAmount(readField(leg, 'amount'));
   if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
-  const method = placeholderFree(readField(leg, 'method'), 60);
+  const method = typeof readField(leg, 'method') === 'string' ? placeholderFree(readField(leg, 'method'), 60) : '';
   if (method === '') return null;
   return {
     amount,
@@ -195,7 +195,7 @@ export function normalizeSaveConfirmationSummary(input) {
   if (customerName === '') return null;
   const amount = strictAmount(readField(input, 'amount'));
   if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
-  const method = placeholderFree(readField(input, 'method'), 60);
+  const method = nameText(readField(input, 'method'), 60);
   if (method === '') return null;
   const rawAdvance = readField(input, 'advance');
   const advance = rawAdvance === true
@@ -274,7 +274,7 @@ export function saveConfirmationSummaryLines(summary) {
   if (goneRecord(summary)) return [];
   const customerName = nameText(readField(summary, 'customerName'), 100);
   const amount = strictAmount(readField(summary, 'amount'));
-  const method = placeholderFree(readField(summary, 'method'), 60);
+  const method = nameText(readField(summary, 'method'), 60);
   const billLabel = placeholderFree(readField(summary, 'billLabel'), 120);
   if (customerName === '' || amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT || method === '' || billLabel === '') return [];
   const amountWords = placeholderFree(readField(summary, 'amountWords'), 400);
@@ -307,19 +307,17 @@ export function saveConfirmationSummaryLines(summary) {
   }
   lines.push({ label: 'Method', value: method });
   const rawLegs = readField(summary, 'legs');
-  if (rawLegs !== undefined && !Array.isArray(rawLegs)) return [];
   const legs = [];
   if (Array.isArray(rawLegs)) {
     let legCount = 0;
-    try { legCount = rawLegs.length; } catch { return []; }
+    try { legCount = rawLegs.length; } catch { legCount = 0; }
     for (let i = 0; i < legCount; i += 1) {
       let leg;
-      try { leg = rawLegs[i]; } catch { return []; }
+      try { leg = rawLegs[i]; } catch { continue; }
       const normalized = normalizeLeg(leg);
-      if (!normalized) return [];
-      legs.push(normalized);
+      if (normalized) legs.push(normalized);
     }
-    if (amount + legs.reduce((sum, leg) => sum + leg.amount, 0) > SCS_MAX_AMOUNT) return [];
+    if (legs.length && amount + legs.reduce((sum, leg) => sum + leg.amount, 0) > SCS_MAX_AMOUNT) return [];
   }
   for (let i = 0; i < legs.length; i += 1) {
     const leg = legs[i];

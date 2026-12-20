@@ -85,6 +85,15 @@ function finiteOrNull(value) {
 function safeCount(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
+// Dues collection batch: a visited customer is a real identity —
+// Urdu/fullwidth digits fold, padding/zero-width/bidi marks strip,
+// and placeholder spellings never count as a visit.
+const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'nan', 'none', '-', '__proto__', 'constructor']);
+function normalizedVisitId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const folded = foldDigits(String(value)).replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').trim();
+  return PLACEHOLDER_IDS.has(folded.toLowerCase()) ? '' : folded;
+}
 
 function toCents(rupees) {
   const parsed = parsePlainAmount(rupees);
@@ -105,9 +114,14 @@ function toCents(rupees) {
  *   cents; the three "no data" figures are null, never a guessed 0
  */
 export function calculateCollectionInsights(state, referenceDate) {
-  const safeState = state && typeof state === 'object' && !Array.isArray(state)
-    ? { ...state, customers: Array.isArray(state.customers) ? state.customers : [] }
-    : { customers: [] };
+  let safeState = { customers: [] };
+  try {
+    if (state && typeof state === 'object' && !Array.isArray(state)) {
+      safeState = { ...state, customers: Array.isArray(state.customers) ? state.customers : [] };
+    }
+  } catch {
+    safeState = { customers: [] };
+  }
   const today = referenceDate instanceof Date ? formatDateYmd(referenceDate) : '';
   const summary = {
     today,
@@ -138,8 +152,8 @@ export function calculateCollectionInsights(state, referenceDate) {
   const daily = calculateDailyClosingSummary(safeState, referenceDate, { selectedDate: today });
   const visited = new Set();
   for (const receipt of (Array.isArray(daily.receipts) ? daily.receipts : [])) {
-    const rawId = receipt?.customerId;
-    const customerId = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId).trim() : '';
+    let customerId = '';
+    try { customerId = normalizedVisitId(receipt?.customerId); } catch { customerId = ''; }
     if (customerId !== '') visited.add(customerId);
   }
   summary.customersVisitedCount = visited.size;
@@ -170,11 +184,13 @@ export function calculateCollectionInsights(state, referenceDate) {
   // area-collections summary — the same definition and the same
   // numbers the area-collections surface already shows.
   const area = calculateAreaWiseCollections(safeState, { month: summary.month, referenceDate });
-  summary.monthBilledCents = toCents(area?.summary?.totalBilled);
-  summary.monthCollectedCents = toCents(area?.summary?.totalCollected);
+  summary.monthBilledCents = Math.max(0, toCents(area?.summary?.totalBilled));
+  summary.monthCollectedCents = Math.max(0, toCents(area?.summary?.totalCollected));
+  const areaRate = finiteOrNull(area?.summary?.overallCollectionRate);
   summary.successRatePct = (summary.monthBilledCents === 0 && summary.monthCollectedCents === 0)
+    || areaRate === null || areaRate < 0
     ? null
-    : finiteOrNull(area?.summary?.overallCollectionRate);
+    : areaRate;
   return summary;
 }
 
@@ -194,15 +210,17 @@ export function renderCollectionInsightsCard(doc, summary) {
     const el = card.querySelector(selector);
     if (el) el.textContent = value;
   };
-  const rate = finiteOrNull(summary.successRatePct);
+  const rawRate = finiteOrNull(summary.successRatePct);
+  const rate = rawRate !== null && rawRate >= 0 ? rawRate : null;
   setText('.qc6-rate', rate === null ? '—' : `${rate}%`);
   setText('.qc6-rate-detail', rate === null
     ? t('qc6_no_rate')
     : t('qc6_rate_detail', null, {
-      collected: formatPKR(finiteCents(summary.monthCollectedCents) / 100),
-      billed: formatPKR(finiteCents(summary.monthBilledCents) / 100),
+      collected: formatPKR(Math.max(0, finiteCents(summary.monthCollectedCents)) / 100),
+      billed: formatPKR(Math.max(0, finiteCents(summary.monthBilledCents)) / 100),
     }));
-  const avg = finiteOrNull(summary.avgPerVisitCents);
+  const rawAvg = finiteOrNull(summary.avgPerVisitCents);
+  const avg = rawAvg !== null && rawAvg >= 0 ? rawAvg : null;
   setText('.qc6-avg', avg === null ? '—' : formatPKR(avg / 100));
   const visitedCount = safeCount(summary.customersVisitedCount);
   setText('.qc6-avg-sub', visitedCount > 0

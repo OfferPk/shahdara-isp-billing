@@ -65,7 +65,11 @@ function foldDigits(value) {
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/\u066b/g, '.')
-    .replace(/\u066c/g, ',');
+    .replace(/\u066c/g, ',')
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\uff0d/g, '-')
+    .replace(/\uff0e/g, '.')
+    .replace(/\uff0c/g, ',');
 }
 
 /**
@@ -88,8 +92,19 @@ export function validGeneratorFuelDate(value) {
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? foldDigits(value.normalize('NFC')).replace(/\s+/g, ' ').trim()
+    ? foldDigits(value.normalize('NFC'))
+      .replace(/[\u0640\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ').trim()
     : '';
+}
+
+// A placeholder ("-", "N/A", "unknown", tatweel variants after the
+// strip above) is not a unit/site/id: it never becomes a record,
+// so a half-filled form row can never count as a real test/fill.
+function isPlaceholder(text) {
+  const key = text.toLowerCase();
+  return ['n/a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd'].includes(key)
+    || /^[-\u2013\u2014._?]+$/.test(key);
 }
 
 function cleanScalarText(value) {
@@ -100,14 +115,16 @@ function cleanScalarText(value) {
 function truthyFlag(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+  return ['true', 'yes', '1', 'on', 'y', 'archived', 'deleted',
+    'retired', 'inactive', 'dead', 'removed'].includes(value.trim().toLowerCase());
 }
 
 function archivedRecord(raw) {
   if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
     || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
   const status = cleanText(raw.status).toLowerCase();
-  return status === 'archived' || status === 'deleted';
+  return ['archived', 'deleted', 'retired', 'inactive', 'dead',
+    'removed', 'gone'].includes(status);
 }
 
 function compareText(a, b) {
@@ -127,8 +144,11 @@ function cleanAmount(value) {
   if (typeof value === 'number') {
     parsed = Number.isFinite(value) ? value : null;
   } else if (typeof value === 'string' && value.trim() !== '') {
-    const clean = foldDigits(value).trim().replace(/,/g, '');
-    if (/^\d+(\.\d+)?$/.test(clean)) parsed = Number(clean);
+    const folded = foldDigits(value).trim();
+    if (/^\d+(\.\d+)?$/.test(folded)
+      || /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)) {
+      parsed = Number(folded.replace(/,/g, ''));
+    }
   }
   if (parsed === null || !Number.isFinite(parsed)) return null;
   return Number.isSafeInteger(Math.round(parsed)) ? parsed : null;
@@ -143,13 +163,15 @@ export function normalizeGeneratorFuel(record) {
   const date = validGeneratorFuelDate(record.date);
   const fuelAdded = cleanAmount(record.fuelAdded);
   const levelAfterFill = cleanAmount(record.levelAfterFill);
-  if (!id || !site || !date) return null;
-  if (fuelAdded === null || fuelAdded <= 0) return null;
-  if (levelAfterFill === null || levelAfterFill < 0) return null;
+  if (!id || !site || isPlaceholder(id) || isPlaceholder(site) || !date) return null;
+  // Absurd figures are typos, never a site fill: 100,000 litres
+  // of tank/fill and 200,000 running hours are generous ceilings.
+  if (fuelAdded === null || fuelAdded <= 0 || fuelAdded > 100000) return null;
+  if (levelAfterFill === null || levelAfterFill < 0 || levelAfterFill > 100000) return null;
   let runningHours = null;
   if (record.runningHours !== undefined && record.runningHours !== null && !(typeof record.runningHours === 'string' && record.runningHours.trim() === '')) {
     runningHours = cleanAmount(record.runningHours);
-    if (runningHours === null || runningHours < 0) return null;
+    if (runningHours === null || runningHours < 0 || runningHours > 200000) return null;
   }
   return {
     id,
@@ -158,7 +180,7 @@ export function normalizeGeneratorFuel(record) {
     fuelAdded,
     levelAfterFill,
     runningHours,
-    note: typeof record.note === 'string' ? record.note.trim() : cleanScalarText(record.note),
+    note: cleanScalarText(record.note),
   };
 }
 
@@ -285,7 +307,7 @@ export function generatorFuelHtml(list, site) {
 
 function csvCell(value) {
   let text = String(value);
-  if (/^[=+\-@]/.test(text.trimStart())) text = `'${text}`;
+  if (/^[=+\-@\t\r]/.test(text.replace(/^[\s\ufeff\u200b]+/, ''))) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

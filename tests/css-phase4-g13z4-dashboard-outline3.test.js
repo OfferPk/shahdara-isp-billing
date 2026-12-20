@@ -50,12 +50,12 @@ test('G13z4-4: border census stays closed at zero literal widths', () => {
   const widths = [...css.matchAll(
     /border(?:-(?:top|right|bottom|left|inline-start|inline-end))?\s*:\s*([0-9.]+px|var\(--border-width(?:-1-5|-2|-4)?\))/g)]
     .map((m) => m[1]);
-  assert.equal(widths.length, 99);
+  assert.equal(widths.length, 100);
   assert.equal(widths.filter((v) => v.endsWith('px')).length, 0);
 });
 
 test('G13z4-5: no new hex, important + anywhere census unmoved', () => {
   assert.equal((css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).length, 0);
   assert.equal((css.match(/!important/g) || []).length, 19);
-  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 368);
+  assert.equal((css.match(/overflow-wrap: anywhere/g) || []).length, 369);
 });

@@ -21,23 +21,23 @@ test('G13aa2: fences hold — no hex, flagged nineteen, clip census', () => {
   // G14e6 re-pin: three font rides add three var reads.
   // G14f7 re-pin: twenty-four px rides add twenty-four var reads.
   // G14g1 re-pin: twenty-four px rides add thirty-two var reads (calc sums).
-  assert.equal(count(/var\(--/g), 2572) // receipt-unify pill 30 + tap inset: +4 var reads; // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
-  assert.equal(count(/overflow-wrap: anywhere/g), 368);
+  assert.equal(count(/var\(--/g), 2586 /* slot2-css-1926: +14 var reads */) // receipt-unify pill 30 + tap inset: +4 var reads; // slot4 focus ring: two inset rings read border-width-3 + colour // slot4 intrinsic rows: two single-token reserves become calc sums // slot4 badge pairs: eight surface reads in the 60% mixes // G14h8: geometry rides add twelve var reads // G14h8: geometry rides add twelve var reads
+  assert.equal(count(/overflow-wrap: anywhere/g), 369);
   assert.equal(count(/overflow-wrap: break-word/g), 106);
   assert.equal(count(/overflow-wrap: normal/g), 3);
   assert.equal(count(/white-space: nowrap/g), 38);
 });
 
 test('G13aa2: scale lanes fully token-ridden', () => {
-  for (const [prop, total] of [['font-size', 158], // fuel month input 16px floor adds one ['line-height', 21],
-    ['box-shadow', 33], ['transition', 21], ['z-index', 2]]) { // slot4 focus ring: box-shadow 31 -> 33
+  for (const [prop, total] of [['font-size', 159], // fuel month input 16px floor adds one ['line-height', 21],
+    ['box-shadow', 33], ['transition', 22], ['z-index', 2]]) { // slot4 focus ring: box-shadow 31 -> 33
     const vs = values(prop);
     assert.equal(vs.length, total, prop);
     assert.ok(vs.every((v) => v.includes('var(')), prop);
   }
   const radius = values('border-radius');
-  assert.equal(radius.length, 144);
-  assert.equal(radius.filter((v) => v.includes('var(')).length, 141);
+  assert.equal(radius.length, 145);
+  assert.equal(radius.filter((v) => v.includes('var(')).length, 142);
   // The three literal radii are fifty-percent circles.
   assert.deepEqual(radius.filter((v) => !v.includes('var(')), ['50%', '50%', '50%']);
 });
@@ -86,5 +86,5 @@ test('G13aa2: media scale, dark, print and motion census', () => {
   assert.equal(count(/prefers-contrast/g), 3);
   assert.equal(count(/@media print/g), 1);
   assert.equal(count(/\[data-theme="dark"\]/g), 198); // slot4 selected-state dark twin
-  assert.equal(count(/@keyframes/g), 4);
+  assert.equal(count(/@keyframes/g), 5);
 });

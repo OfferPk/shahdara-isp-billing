@@ -19,14 +19,14 @@ const widths = [...css.matchAll(
   .map((m) => m[1]);
 
 test('G13p7-1: border census — 99 total, 99 token, 0 literal', () => {
-  assert.equal(widths.length, 99);
-  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 99); // G13q5: accents ride exact tokens, lane closed
+  assert.equal(widths.length, 100);
+  assert.equal(widths.filter((v) => v.startsWith('var(--border-width')).length, 100); // G13q5: accents ride exact tokens, lane closed
   assert.equal(widths.filter((v) => v === '1px').length, 0); // G13q0
 });
 
 test('G13p7-2: accent widths ride exact tokens (G13q5)', () => {
   assert.equal(widths.filter((v) => v === 'var(--border-width-1-5)').length, 2);
-  assert.equal(widths.filter((v) => v === 'var(--border-width-2)').length, 1);
+  assert.equal(widths.filter((v) => v === 'var(--border-width-2)').length, 2);
   assert.equal(widths.filter((v) => v === 'var(--border-width-4)').length, 2);
 });
 

@@ -92,7 +92,7 @@ test('P3-5: reduce-block inventory — 15 blocks kept, older copy intact', () =>
   assert.deepEqual(perFile, {
     'dashboard.css': 1, 'nav.css': 6, 'styles.css': 7, 'ui-feedback.css': 1,
   }, '15 reduce blocks (G17a added the dialog backdrop kill, styles part)');
-  assert.equal(noPrefBlocks.length, 1, 'exactly one no-preference gate');
+  assert.equal(noPrefBlocks.length, 2, 'two no-preference gates (slot2-css-1926 spinner)');
   assert.equal(noPrefBlocks[0].file, 'dashboard.css');
   // G42c4: the older redundant minified copy near the top of
   // styles.css demotes — the later global kill below carries the
@@ -104,7 +104,7 @@ test('P3-5: reduce-block inventory — 15 blocks kept, older copy intact', () =>
   // 17 raw mentions = 15 reduce + 1 no-preference + 1 comment (G17a +1).
   const mentions = cssFiles.reduce(
     (n, f) => n + (read(f).match(/prefers-reduced-motion/g) || []).length, 0);
-  assert.equal(mentions, 17, '17 prefers-reduced-motion mentions in CSS');
+  assert.equal(mentions, 18, '18 prefers-reduced-motion mentions in CSS');
 });
 
 test('P3-5: infinite-animation inventory — 15 CSS sites, 11 names', () => {
@@ -115,7 +115,7 @@ test('P3-5: infinite-animation inventory — 15 CSS sites, 11 names', () => {
       if (m) sites.push({ file: f, name: m[1] });
     }
   }
-  assert.equal(sites.length, 15, '15 infinite-animation sites in CSS');
+  assert.equal(sites.length, 16, '16 infinite-animation sites in CSS');
   const byName = {};
   const byFile = {};
   for (const s of sites) {
@@ -128,11 +128,11 @@ test('P3-5: infinite-animation inventory — 15 CSS sites, 11 names', () => {
     // backup-health-pulse folded into ds-pulse (2 -> 3 sites).
     'ds-pulse': 3, 'pf-spin': 1, 'pullSpin': 1,
     'pulse-warn': 3, 'spin-icon': 1, 'sr-loading-slide': 1,
-    'summary-line-flow': 2, 'total-install-sheen': 1,
+    'summary-line-flow': 2, 'total-install-sheen': 1, 'perf-section-spin': 1,
     'total-install-strip-flow': 1, 'waadaPulse': 1,
   }, '10 distinct infinite keyframe names');
   assert.deepEqual(byFile, {
-    'components.css': 2, 'dashboard.css': 5, 'nav.css': 5,
+    'components.css': 2, 'dashboard.css': 6, 'nav.css': 5,
     'screen-router.css': 1, 'styles.css': 1, 'ui-feedback.css': 1,
   }, 'infinite sites per file');
 });
@@ -154,7 +154,7 @@ test('P3-5: every animation declaration is beaten by the global kill', () => {
       }
     }
   }
-  assert.equal(total, 36, '36 animation declarations in CSS (G17a dialog-enter + its kill)');
+  assert.equal(total, 37, '37 animation declarations in CSS (slot2-css-1926 spinner)');
   // G44a dropped the toast stack kill flag and G44d stripped the
   // nav copies (the global kill covers both), so three fewer
   // flagged kills than the base count remain.
@@ -222,10 +222,10 @@ test('P3-5: dashboard stale comment corrected, harmless block kept whole', () =>
 test('P3-5: keyframes inventory and animation-name longhands', () => {
   const defined = cssFiles.flatMap((f) =>
     [...stripped[f].matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
-  assert.equal(defined.length, 21, '21 @keyframes defined in CSS (G31b folded backup-health-pulse into ds-pulse; G17a added dialog-enter)');
+  assert.equal(defined.length, 22, '22 @keyframes defined in CSS (G31b folded backup-health-pulse into ds-pulse; G17a added dialog-enter)');
   // Every infinite name used in CSS has its keyframes defined, so
   // the inventory above is real motion, not dead declarations.
-  for (const name of ['ds-pulse', 'pf-spin', 'pullSpin',
+  for (const name of ['ds-pulse', 'pf-spin', 'pullSpin', 'perf-section-spin',
     'pulse-warn', 'spin-icon', 'sr-loading-slide', 'summary-line-flow',
     'total-install-sheen', 'total-install-strip-flow', 'waadaPulse']) {
     assert.ok(defined.includes(name), `@keyframes ${name} defined`);

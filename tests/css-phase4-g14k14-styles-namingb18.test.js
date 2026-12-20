@@ -38,7 +38,7 @@ test('G14k14-2: every site rides its name', () => {
   assert.equal(styles.split('var(--color-myrtle-ink)').length - 1, 3);
   assert.equal(styles.split('var(--color-lichen-mist)').length - 1, 3);
   assert.equal(styles.split('var(--color-eucalyptus-ink)').length - 1, 3);
-  assert.equal(styles.split('var(--color-seafoam-mist)').length - 1, 3);
+  assert.equal(styles.split('var(--color-seafoam-mist)').length - 1, 2);
   assert.equal(styles.split('var(--color-graphite-ink)').length - 1, 3);
   assert.equal((styles.match(/var\(--/g) || []).length, 7200 /* CSS finisher batch token reads +13 */ /* QC payable CSS batch token reads */ /* QC CSS batch 2026-12-19: +17 var reads */ /* Customers E health/tap +5 var reads (PR #2778) */ /* Customers C3 plus Quick Collect batch token reads */ /* Dues compact synced: QC 7086 +35 */,
     'token reads');
@@ -67,7 +67,7 @@ test('G14k14-4: sample rules carry the names, no literal', () => {
     ['.business-health-heading .eyebrow{', 'var(--color-eucalyptus-ink)'],
     ['.isp-insights-heading .eyebrow{', 'var(--color-eucalyptus-ink)'],
     ['.audit-status-tag.not_set {', 'var(--color-seafoam-mist)'],
-    ['.register-variance-badge.status-uncounted {', 'var(--color-seafoam-mist)'],
+    ['.statement-doc-type {', 'var(--color-seafoam-mist)'],
     ['.invoice-urdu-tag {', 'var(--color-graphite-ink)'],
     ['.invoice-payment-guidance h3 {', 'var(--color-graphite-ink)']]) {
     const at = styles.indexOf(sel);

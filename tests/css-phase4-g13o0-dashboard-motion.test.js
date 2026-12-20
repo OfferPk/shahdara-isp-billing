@@ -49,12 +49,12 @@ test('G13o0-4: ambient flows ride the exact tokens', () => {
   assert.equal(css.split('animation: summary-line-flow var(--motion-ambient-7s) linear infinite;').length - 1, 2);
   assert.equal(css.split('animation: total-install-strip-flow var(--motion-ambient-6s) linear infinite;').length - 1, 1);
   assert.equal(css.split('animation: total-install-sheen var(--motion-ambient-5s) linear infinite;').length - 1, 1);
-  assert.equal(decls('animation').length, 9);
+  assert.equal(decls('animation').length, 10);
 });
 
 test('G13o0-5: transitions still fully tokenized, hex zero', () => {
   const vals = decls('transition');
-  assert.equal(vals.length, 21);
+  assert.equal(vals.length, 22); // slot2-css-1926 chevron transition
   for (const v of vals) assert.ok(v.includes('var(--motion-'), v);
   const distinct = new Set((css.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) || [])
     .map((h) => h.toLowerCase()));

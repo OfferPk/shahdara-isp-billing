@@ -42,7 +42,7 @@ test('G42z: every migrated site rides the bare tokens', () => {
   assert.equal(raw.split('var(--line)').length - 1, 224 /* QC CSS batch 2026-12-19: concession select border joins */ /* Quick Collect file border joins */ /* top-defaulters modal/chart borders */); // G42af: 96 line dead fallbacks dropped
   assert.equal(raw.split('var(--surface-sunken)').length - 1, 9); // G42ag: 2 dead fallbacks dropped
   assert.equal(raw.split('var(--bg-soft)').length - 1, 7) // G14d5 hex2: batch controls ride bg-soft; // G42ag: 3 dead fallbacks dropped
-  assert.equal(raw.split('var(--muted)').length - 1, 204 /* Quick Collect confirm sub joins */ /* receipt-history meta rides muted */ /* G22c: month-status empty rides muted */); // G42ae: 70 muted dead fallbacks dropped
+  assert.equal(raw.split('var(--muted)').length - 1, 205 /* Quick Collect confirm sub joins */ /* receipt-history meta rides muted */ /* G22c: month-status empty rides muted */); // G42ae: 70 muted dead fallbacks dropped
   assert.equal(raw.split('var(--border-color)').length - 1, 31); // G42ac: 30 more dead fallbacks dropped
   assert.equal(raw.split('var(--surface-bg-subtle)').length - 1, 1);
   assert.equal(raw.split('var(--surface-bg)').length - 1, 2); // G42ag: dead fallback dropped

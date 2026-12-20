@@ -35,7 +35,7 @@ test('G13k6-2: both print shadow sites ride elevation-0', () => {
 
 test('G13k6-3: transition durations already fully tokenized', () => {
   const vals = decls('transition');
-  assert.equal(vals.length, 21);
+  assert.equal(vals.length, 22); // slot2-css-1926 chevron transition
   for (const v of vals) {
     assert.ok(!/(?<![\w-])\d+(?:\.\d+)?m?s\b/.test(v.replace(/calc\([^)]*\)/g, '')),
       'no literal duration: ' + v);
@@ -44,7 +44,7 @@ test('G13k6-3: transition durations already fully tokenized', () => {
 });
 
 test('G13k6-4: animation, z and line-height censuses stay literal', () => {
-  assert.equal(decls('animation').length, 9);
+  assert.equal(decls('animation').length, 10);
   // G13s2: the modal-table header z rides --z-1 (G13r9 exact
   // naming); both z sites now ride tokens.
   assert.deepEqual(decls('z-index').sort(), ['var(--z-1)', 'var(--z-2)']);

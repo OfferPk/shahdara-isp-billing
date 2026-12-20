@@ -54,25 +54,72 @@ function escapeHtml(value) {
 }
 
 const STRIP_RE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+// Re-audit (slot3-qc-1346): tatweel, soft hyphen and the Arabic letter
+// mark sit INSIDE a word, so they drop outright — a space would split
+// a disguised placeholder into two innocent-looking halves.
+const DROP_RE = /[\u00ad\u061c\u0640\u2066-\u2069]/g;
 function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 
 // Free text only: a damaged object/array/boolean is no text at all,
-// never "[object Object]"; newline/bidi forge marks are stripped.
+// never "[object Object]"; newline/bidi forge marks are stripped and
+// fullwidth spellings fold to plain letters. The cap counts code
+// points, so it can never slice a surrogate pair in half.
 function cappedText(value, cap) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  return String(value).replace(STRIP_RE, ' ').replace(/\s+/g, ' ').trim().slice(0, cap).trim();
+  const clean = String(value).normalize('NFKC').replace(DROP_RE, '')
+    .replace(STRIP_RE, ' ').replace(/\s+/g, ' ').trim();
+  return [...clean].slice(0, cap).join('').trim();
 }
+
+// A placeholder is no customer, no method and no mohalla, however it
+// is disguised — fullwidth, tatweel, soft hyphen, isolate or Urdu.
+const SCS_PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'tbd', 'null', 'undefined', 'none', 'false', 'نامعلوم']);
+function placeholderFree(value, cap) {
+  const clean = cappedText(value, cap);
+  const key = clean.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').toLowerCase();
+  return SCS_PLACEHOLDERS.has(key) ? '' : clean;
+}
+
+// A gone record confirms nothing: a voided, deleted, archived,
+// cancelled or inactive payment/customer has no summary to show,
+// however the status is spelled.
+const SCS_GONE = new Set(['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'gone', 'inactive', 'removed', 'closed']);
+function goneRecord(obj) {
+  for (const field of ['status', 'customerStatus', 'paymentStatus', 'state']) {
+    const key = cappedText(readField(obj, field), 60).toLowerCase().replace(/[^a-z]/g, '');
+    if (SCS_GONE.has(key)) return true;
+  }
+  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive']) {
+    const value = readField(obj, field);
+    if (value === true || value === 1) return true;
+    if (typeof value === 'string' && ['true', 'yes', 'y'].includes(cappedText(value, 20).toLowerCase())) return true;
+  }
+  return false;
+}
+
+// No single collection this app confirms exceeds ten crore rupees;
+// beyond that the figure is damaged, not a payment.
+const SCS_MAX_AMOUNT = 100000000;
 
 // Strict amount: a plain or grouped decimal (Urdu digits folded),
 // never boolean/hex/exponent/array/object coercion, never unsafe.
 function strictAmount(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    // Paisa-exact only: a sub-paisa figure would display rounded, so
+    // the operator would confirm a different amount than is recorded.
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 1e-9 ? value : null;
+  }
   if (typeof value !== 'string') return null;
-  const text = value.normalize('NFKC').replace(STRIP_RE, '')
+  const text = value.normalize('NFKC').replace(DROP_RE, '').replace(STRIP_RE, '')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
-  if (!/^[+-]?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/.test(text)) return null;
+  // Western grouping (1,000,000) and lakh grouping (10,00,000) are
+  // both read; a malformed grouping is refused, never guessed, and
+  // never more than two decimal places (paisa-exact).
+  if (!/^[+-]?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
   const amount = Number(text.replace(/,/g, ''));
   return Number.isFinite(amount) && Math.abs(amount) <= Number.MAX_SAFE_INTEGER ? amount : null;
 }
@@ -85,11 +132,13 @@ function amountDigits(amount) {
 
 function canonicalMonth(month) {
   if (typeof month !== 'string') return '';
-  const text = month.normalize('NFKC').replace(STRIP_RE, '')
+  const text = month.normalize('NFKC').replace(DROP_RE, '').replace(STRIP_RE, '')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .trim();
-  return STRICT_MONTH.test(text) ? text : '';
+  if (!STRICT_MONTH.test(text)) return '';
+  const year = Number(text.slice(0, 4));
+  return year >= 2000 && year <= 2100 ? text : '';
 }
 
 /**
@@ -107,12 +156,12 @@ export function saveConfirmationMonthLabel(month) {
 function normalizeLeg(leg) {
   if (!leg || typeof leg !== 'object' || Array.isArray(leg)) return null;
   const amount = strictAmount(readField(leg, 'amount'));
-  if (amount === null || amount <= 0) return null;
-  const method = cappedText(readField(leg, 'method'), 60);
+  if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
+  const method = placeholderFree(readField(leg, 'method'), 60);
   if (method === '') return null;
   return {
     amount,
-    amountWords: cappedText(readField(leg, 'amountWords'), 400),
+    amountWords: placeholderFree(readField(leg, 'amountWords'), 400),
     method,
   };
 }
@@ -123,7 +172,7 @@ function normalizeLeg(leg) {
 // and import-free, like the rest of its normalization.
 function foldOverpaymentChoice(value) {
   const choice = typeof value === 'string'
-    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
+    ? value.normalize('NFKC').replace(DROP_RE, '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
     : '';
   return choice === 'advance' || choice === 'credit' ? choice : '';
 }
@@ -137,12 +186,13 @@ function foldOverpaymentChoice(value) {
  * and keeps the caller's amount-in-words exactly as given.
  */
 export function normalizeSaveConfirmationSummary(input) {
-  if (!input || typeof input !== 'object') return null;
-  const customerName = cappedText(readField(input, 'customerName'), 100);
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  if (goneRecord(input)) return null;
+  const customerName = placeholderFree(readField(input, 'customerName'), 100);
   if (customerName === '') return null;
   const amount = strictAmount(readField(input, 'amount'));
-  if (amount === null || amount <= 0) return null;
-  const method = cappedText(readField(input, 'method'), 60);
+  if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
+  const method = placeholderFree(readField(input, 'method'), 60);
   if (method === '') return null;
   const advance = readField(input, 'advance') === true;
   let billLabel = '';
@@ -161,11 +211,18 @@ export function normalizeSaveConfirmationSummary(input) {
   const rawLegs = readField(input, 'legs');
   if (rawLegs !== undefined && !Array.isArray(rawLegs)) return null;
   if (Array.isArray(rawLegs)) {
-    for (const leg of rawLegs) {
+    // A damaged leg row (a throwing element) is no summary at all,
+    // never a crash on the confirm step.
+    let legCount = 0;
+    try { legCount = rawLegs.length; } catch { return null; }
+    for (let i = 0; i < legCount; i += 1) {
+      let leg;
+      try { leg = rawLegs[i]; } catch { return null; }
       const normalized = normalizeLeg(leg);
       if (!normalized) return null;
       legs.push(normalized);
     }
+    if (amount + legs.reduce((sum, leg) => sum + leg.amount, 0) > SCS_MAX_AMOUNT) return null;
   }
   // Plan 630: the excess over the dues, in integer cents, and the
   // disposition picked for it. A choice on a payment that does not
@@ -173,16 +230,19 @@ export function normalizeSaveConfirmationSummary(input) {
   // invented — so a zero extra forces the choice to ''. A non-number
   // extra counts as no extra.
   const rawExtra = strictAmount(readField(input, 'overpaymentExtraCents'));
-  const overpaymentExtraCents = rawExtra === null ? 0 : Math.max(0, Math.round(rawExtra));
+  // Whole cents only, and never more than the payment itself: a
+  // fractional or larger-than-the-payment extra is a forged figure.
+  const overpaymentExtraCents = rawExtra !== null && Number.isInteger(rawExtra)
+    && rawExtra > 0 && rawExtra <= amount * 100 ? rawExtra : 0;
   const overpaymentChoice = overpaymentExtraCents > 0
     ? foldOverpaymentChoice(readField(input, 'overpaymentChoice'))
     : '';
   return {
-    customerId: cappedText(readField(input, 'customerId'), 100),
+    customerId: placeholderFree(readField(input, 'customerId'), 100),
     customerName,
-    mohalla: cappedText(readField(input, 'mohalla'), 60) || 'Unassigned',
+    mohalla: placeholderFree(readField(input, 'mohalla'), 60) || 'Unassigned',
     amount,
-    amountWords: cappedText(readField(input, 'amountWords'), 400),
+    amountWords: placeholderFree(readField(input, 'amountWords'), 400),
     method,
     billMonth: advance ? '' : canonicalMonth(readField(input, 'billMonth')),
     billLabel,
@@ -206,15 +266,16 @@ export function normalizeSaveConfirmationSummary(input) {
  */
 export function saveConfirmationSummaryLines(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return [];
-  const customerName = cappedText(readField(summary, 'customerName'), 100);
+  if (goneRecord(summary)) return [];
+  const customerName = placeholderFree(readField(summary, 'customerName'), 100);
   const amount = strictAmount(readField(summary, 'amount'));
-  const method = cappedText(readField(summary, 'method'), 60);
-  const billLabel = cappedText(readField(summary, 'billLabel'), 120);
-  if (customerName === '' || amount === null || amount <= 0 || method === '' || billLabel === '') return [];
-  const amountWords = cappedText(readField(summary, 'amountWords'), 400);
+  const method = placeholderFree(readField(summary, 'method'), 60);
+  const billLabel = placeholderFree(readField(summary, 'billLabel'), 120);
+  if (customerName === '' || amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT || method === '' || billLabel === '') return [];
+  const amountWords = placeholderFree(readField(summary, 'amountWords'), 400);
   const lines = [
     { label: 'Customer', value: customerName },
-    { label: 'Mohalla', value: cappedText(readField(summary, 'mohalla'), 60) || 'Unassigned' },
+    { label: 'Mohalla', value: placeholderFree(readField(summary, 'mohalla'), 60) || 'Unassigned' },
     { label: 'Amount', value: amountDigits(amount) },
   ];
   if (amountWords) {
@@ -227,7 +288,7 @@ export function saveConfirmationSummaryLines(summary) {
   // does ("as advance" / "held as credit"); no radio picked yet
   // reads "(not chosen)" — the choice is optional, never invented.
   const rawExtra = strictAmount(readField(summary, 'overpaymentExtraCents'));
-  if (rawExtra !== null && rawExtra > 0) {
+  if (rawExtra !== null && Number.isInteger(rawExtra) && rawExtra > 0 && rawExtra <= amount * 100) {
     const picked = foldOverpaymentChoice(readField(summary, 'overpaymentChoice'));
     const choice = picked === 'advance'
       ? ' as advance'
@@ -241,9 +302,17 @@ export function saveConfirmationSummaryLines(summary) {
   }
   lines.push({ label: 'Method', value: method });
   const rawLegs = readField(summary, 'legs');
-  const legs = Array.isArray(rawLegs)
-    ? rawLegs.map((leg) => normalizeLeg(leg)).filter((leg) => leg !== null)
-    : [];
+  const legs = [];
+  if (Array.isArray(rawLegs)) {
+    let legCount = 0;
+    try { legCount = rawLegs.length; } catch { legCount = 0; }
+    for (let i = 0; i < legCount; i += 1) {
+      let leg;
+      try { leg = rawLegs[i]; } catch { continue; }
+      const normalized = normalizeLeg(leg);
+      if (normalized) legs.push(normalized);
+    }
+  }
   for (let i = 0; i < legs.length; i += 1) {
     const leg = legs[i];
     const legNo = i + 2;
@@ -259,9 +328,10 @@ export function saveConfirmationSummaryLines(summary) {
   // normalized already (positive finite amounts), so the sum needs
   // no further guarding here.
   if (legs.length > 0) {
-    summary = { amount, legs };
-    const splitTotal = summary.amount + summary.legs.reduce((sum, leg) => sum + leg.amount, 0);
-    lines.push({ label: 'Split total', value: amountDigits(splitTotal) });
+    const splitTotal = amount + legs.reduce((sum, leg) => sum + leg.amount, 0);
+    if (splitTotal <= SCS_MAX_AMOUNT) {
+      lines.push({ label: 'Split total', value: amountDigits(splitTotal) });
+    }
   }
   lines.push({ label: 'Settles', value: billLabel });
   return lines;

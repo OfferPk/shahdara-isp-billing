@@ -79,32 +79,73 @@ function foldDigitsText(value) {
   });
 }
 
+// Re-audit (slot3-qc-1346): a damaged record (a throwing field) is
+// no figure and no panel, never a crash on the success screen.
+function readField(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+
+// Tatweel, soft hyphen and the Arabic letter mark sit inside a word,
+// so they drop outright; bidi/isolate forge marks drop too, and
+// fullwidth spellings fold to plain letters.
+const SNS_DROP_RE = /[\u00ad\u061c\u0640\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 function text(value) {
-  return typeof value === 'string' ? foldDigitsText(value).replace(/\s+/g, ' ').trim() : '';
+  return typeof value === 'string'
+    ? foldDigitsText(value.normalize('NFKC').replace(SNS_DROP_RE, '')).replace(/\s+/g, ' ').trim()
+    : '';
 }
 
-const SUCCESS_PLACEHOLDERS = new Set(['-', '—', '–', 'n/a', 'na', 'unknown', 'null', 'undefined', 'false', 'none']);
+const SUCCESS_PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'tbd', 'null', 'undefined', 'false', 'none', 'نامعلوم']);
 function cleanName(value) {
   const clean = text(value);
-  return SUCCESS_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  if (SUCCESS_PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  return [...clean].slice(0, 100).join('').trim();
 }
+
+// A gone record has no success panel: a voided, deleted, archived,
+// cancelled or inactive payment/customer shows nothing, however the
+// status is spelled.
+const SNS_GONE = new Set(['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'gone', 'inactive', 'removed', 'closed']);
+function goneRecord(obj) {
+  for (const field of ['status', 'customerStatus', 'paymentStatus', 'state']) {
+    const key = text(readField(obj, field)).toLowerCase().replace(/[^a-z]/g, '');
+    if (SNS_GONE.has(key)) return true;
+  }
+  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive']) {
+    const value = readField(obj, field);
+    if (value === true || value === 1) return true;
+    if (typeof value === 'string' && ['true', 'yes', 'y'].includes(text(value).toLowerCase())) return true;
+  }
+  return false;
+}
+
+// No single collection or balance here exceeds ten crore rupees;
+// beyond that the figure is damaged, not money.
+const SNS_MAX_AMOUNT = 100000000;
 
 // A plain number only: a finite number, or a digit-folded plain
 // numeric string (commas allowed). Hex, exponent, arrays and
 // booleans are never a figure.
 function plainNumber(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null;
+    // Paisa-exact only: a sub-paisa figure would display rounded.
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 1e-9 ? value : null;
+  }
   if (typeof value !== 'string') return null;
-  const clean = foldDigitsText(value).trim().replace(/,/g, '');
-  if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
-  const num = Number(clean);
+  const clean = foldDigitsText(value.normalize('NFKC').replace(SNS_DROP_RE, ''))
+    .replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
+  // Western grouping (1,000,000) and lakh grouping (10,00,000) are
+  // both read; a malformed grouping or a third decimal place is
+  // refused, never guessed.
+  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(clean)) return null;
+  const num = Number(clean.replace(/,/g, ''));
   return Number.isFinite(num) ? num : null;
 }
 
 function canonicalDate(value) {
   if (typeof value !== 'string') return null;
-  const clean = foldDigitsText(value).trim();
-  return successNextStepsIsStrictDate(clean) ? clean.slice(0, 10) : null;
+  const clean = foldDigitsText(value.normalize('NFKC').replace(SNS_DROP_RE, '')).trim();
+  return successNextStepsIsStrictDate(clean) ? clean : null;
 }
 
 function escapeHtml(value) {
@@ -126,12 +167,14 @@ function daysInMonth(year, month) {
 // no usable date, so there is no next due date.
 export function successNextStepsIsStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = SUCCESS_NEXT_STEPS_DATE_RE.exec(foldDigitsText(value).trim());
+  const match = SUCCESS_NEXT_STEPS_DATE_RE.exec(
+    foldDigitsText(value.normalize('NFKC').replace(SNS_DROP_RE, '')).trim(),
+  );
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return day >= 1 && day <= daysInMonth(year, month);
+  return year >= 2000 && year <= 2100 && day >= 1 && day <= daysInMonth(year, month);
 }
 
 // A figure counts as cents only when it is a finite number: null,
@@ -141,13 +184,14 @@ export function successNextStepsIsStrictDate(value) {
 // overpayment choice.)
 export function successNextStepsFigureCents(value) {
   const num = plainNumber(value);
-  if (num === null || Math.abs(num) > Number.MAX_SAFE_INTEGER / 100) return null;
+  if (num === null || Math.abs(num) > SNS_MAX_AMOUNT) return null;
   return Math.round(num * 100);
 }
 
 // Format an amount the way the app shows money (min-0 decimals).
 export function formatSuccessNextStepsAmount(amount) {
-  const num = plainNumber(amount) ?? 0;
+  const parsed = plainNumber(amount);
+  const num = parsed === null || Math.abs(parsed) > SNS_MAX_AMOUNT ? 0 : parsed;
   return (num === 0 ? 0 : num).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
@@ -164,8 +208,12 @@ export function formatSuccessNextStepsAmount(amount) {
 // (missing, or not a strict calendar day) means no date, never a
 // guessed date.
 export function successNextStepsNextDueDate(customer, allocations, fallbackDueDate = null) {
-  if (!customer || typeof customer !== 'object') return null;
-  const customerId = typeof customer.id === 'number' && Number.isFinite(customer.id) ? String(customer.id) : text(customer.id);
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
+  if (goneRecord(customer)) return null;
+  const rawId = readField(customer, 'id');
+  const customerId = typeof rawId === 'number'
+    ? (Number.isInteger(rawId) && rawId > 0 ? String(rawId) : '')
+    : text(rawId);
   if (!customerId || SUCCESS_PLACEHOLDERS.has(customerId.toLowerCase())) return null;
   return canonicalDate(fallbackDueDate);
 }
@@ -179,13 +227,17 @@ export function successNextStepsNextDueDate(customer, allocations, fallbackDueDa
 // reads the same way on both success paths. A missing or
 // non-numeric field is not pending — never a guessed flag.
 export function successNextStepsChargesPending(receipt) {
-  if (!receipt || typeof receipt !== 'object') return false;
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return false;
+  if (goneRecord(receipt)) return false;
   const sources = [receipt];
-  if (receipt.splitTender && typeof receipt.splitTender === 'object') sources.push(receipt.splitTender);
+  const split = readField(receipt, 'splitTender');
+  if (split && typeof split === 'object') sources.push(split);
   for (const source of sources) {
     for (const field of ['ticketChargesPending', 'addonChargesPending']) {
-      const value = source[field];
-      if (typeof value === 'number' && Number.isFinite(value) && value > 0) return true;
+      const value = readField(source, field);
+      // A sub-paisa or absurd pending figure is damaged, not pending.
+      if (typeof value === 'number' && plainNumber(value) !== null
+        && value > 0 && value <= SNS_MAX_AMOUNT) return true;
     }
   }
   return false;
@@ -199,8 +251,10 @@ export function successNextStepsChargesPending(receipt) {
 // receipt: total received for the amount paid, balance due for the
 // still-owed figure.
 export function successNextStepsFromReceipt(receipt, nextDueDate) {
-  if (!receipt || typeof receipt !== 'object') return null;
-  const split = receipt.splitTender && typeof receipt.splitTender === 'object' ? receipt.splitTender : null;
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return null;
+  if (goneRecord(receipt)) return null;
+  const splitRaw = readField(receipt, 'splitTender');
+  const split = splitRaw && typeof splitRaw === 'object' ? splitRaw : null;
   const firstCents = (values) => {
     for (const value of values) {
       const cents = successNextStepsFigureCents(value);
@@ -208,18 +262,21 @@ export function successNextStepsFromReceipt(receipt, nextDueDate) {
     }
     return null;
   };
-  const amountCents = firstCents(split ? [split.totalReceived] : [receipt.amount]);
-  const splitOwed = split ? plainNumber(split.balanceDueCents) : null;
-  const stillOwedCents = split && splitOwed !== null && Math.abs(splitOwed) <= Number.MAX_SAFE_INTEGER
-    ? Math.round(splitOwed)
-    : firstCents([receipt.payableRemaining, receipt.newTotalDues, receipt.newBalanceDue]);
+  const amountCents = firstCents(split ? [readField(split, 'totalReceived')] : [readField(receipt, 'amount')]);
+  const splitOwed = split ? plainNumber(readField(split, 'balanceDueCents')) : null;
+  // Whole cents within the money cap only; a fractional or absurd
+  // split balance falls back to the receipt's own remainder.
+  const stillOwedCents = split && splitOwed !== null && Number.isInteger(splitOwed)
+    && Math.abs(splitOwed) <= SNS_MAX_AMOUNT * 100
+    ? splitOwed
+    : firstCents([readField(receipt, 'payableRemaining'), readField(receipt, 'newTotalDues'), readField(receipt, 'newBalanceDue')]);
   if (amountCents === null || amountCents <= 0) return null;
   if (stillOwedCents === null) return null;
   const dueDate = canonicalDate(nextDueDate);
-  const rawNumber = plainNumber(receipt.customerNumber);
+  const rawNumber = plainNumber(readField(receipt, 'customerNumber'));
   return {
-    customerName: cleanName(receipt.customerName),
-    customerNumber: rawNumber !== null && Number.isInteger(rawNumber) && rawNumber >= 0 ? rawNumber : null,
+    customerName: cleanName(readField(receipt, 'customerName')),
+    customerNumber: rawNumber !== null && Number.isInteger(rawNumber) && rawNumber >= 0 && rawNumber <= 999999 ? rawNumber : null,
     amountPaidCents: amountCents,
     amountPaid: amountCents / 100,
     stillOwedCents,
@@ -236,22 +293,34 @@ export function successNextStepsFromReceipt(receipt, nextDueDate) {
 // still-owed part names the pending charges when any are pending
 // (Plan 526), so the line cannot be misread as bill dues alone.
 function flagTrue(value) {
-  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(text(value).toLowerCase());
+}
+
+// A forged panel figure is no panel: the amount paid must be a real
+// positive collection and the still-owed figure within the money cap.
+function panelFigures(nextSteps) {
+  if (!nextSteps || typeof nextSteps !== 'object' || Array.isArray(nextSteps)) return null;
+  if (goneRecord(nextSteps)) return null;
+  const amountPaid = plainNumber(readField(nextSteps, 'amountPaid'));
+  const stillOwed = plainNumber(readField(nextSteps, 'stillOwed'));
+  if (amountPaid === null || amountPaid <= 0 || amountPaid > SNS_MAX_AMOUNT) return null;
+  if (stillOwed === null || Math.abs(stillOwed) > SNS_MAX_AMOUNT) return null;
+  return { amountPaid, stillOwed };
 }
 
 export function successNextStepsLineText(nextSteps) {
-  if (!nextSteps || typeof nextSteps !== 'object') return '';
-  const amountPaid = plainNumber(nextSteps.amountPaid);
-  const stillOwed = plainNumber(nextSteps.stillOwed);
-  if (amountPaid === null || stillOwed === null) return '';
+  const figures = panelFigures(nextSteps);
+  if (!figures) return '';
+  const { amountPaid, stillOwed } = figures;
   const paid = `Paid PKR ${formatSuccessNextStepsAmount(amountPaid)}`;
-  const owedLabel = flagTrue(nextSteps.chargesPending)
+  const owedLabel = flagTrue(readField(nextSteps, 'chargesPending'))
     ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT
     : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT;
   const owed = stillOwed <= 0
     ? SUCCESS_NEXT_STEPS_FULLY_PAID_TEXT
     : `${owedLabel} PKR ${formatSuccessNextStepsAmount(stillOwed)}`;
-  const dueDate = canonicalDate(nextSteps.nextDueDate);
+  const dueDate = canonicalDate(readField(nextSteps, 'nextDueDate'));
   const due = dueDate
     ? `Next due ${dueDate}`
     : SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT;
@@ -265,20 +334,19 @@ export function successNextStepsLineText(nextSteps) {
 // what the tap does — and the panel reuses the receipt card's own
 // row classes, so no new colour enters the stylesheet.
 export function successNextStepsHtml(nextSteps) {
-  if (!nextSteps || typeof nextSteps !== 'object') return '';
-  const amountPaid = plainNumber(nextSteps.amountPaid);
-  const stillOwed = plainNumber(nextSteps.stillOwed);
-  if (amountPaid === null || stillOwed === null) return '';
-  const cleanCustomerName = cleanName(nextSteps.customerName);
-  const rawNumber = plainNumber(nextSteps.customerNumber);
-  const customerNumber = rawNumber !== null && Number.isInteger(rawNumber) && rawNumber >= 0 ? rawNumber : null;
+  const figures = panelFigures(nextSteps);
+  if (!figures) return '';
+  const { amountPaid, stillOwed } = figures;
+  const cleanCustomerName = cleanName(readField(nextSteps, 'customerName'));
+  const rawNumber = plainNumber(readField(nextSteps, 'customerNumber'));
+  const customerNumber = rawNumber !== null && Number.isInteger(rawNumber) && rawNumber >= 0 && rawNumber <= 999999 ? rawNumber : null;
   const name = cleanCustomerName
     ? ` · ${escapeHtml(cleanCustomerName)}${customerNumber !== null ? ` (#${escapeHtml(String(customerNumber))})` : ''}`
     : '';
-  const owedLabel = flagTrue(nextSteps.chargesPending)
+  const owedLabel = flagTrue(readField(nextSteps, 'chargesPending'))
     ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT
     : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT;
-  const dueDate = canonicalDate(nextSteps.nextDueDate);
+  const dueDate = canonicalDate(readField(nextSteps, 'nextDueDate'));
   const owedRow = stillOwed <= 0
     ? `<div class="qc-receipt-item"><span class="qc-meta-label">Still owed</span><strong class="qc-meta-val zero-balance">${escapeHtml(SUCCESS_NEXT_STEPS_FULLY_PAID_TEXT)}</strong></div>`
     : `<div class="qc-receipt-item"><span class="qc-meta-label">${escapeHtml(owedLabel)}</span><strong class="qc-meta-val has-balance">PKR ${escapeHtml(formatSuccessNextStepsAmount(stillOwed))}</strong></div>`;

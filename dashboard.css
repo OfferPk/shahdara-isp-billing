@@ -4048,7 +4048,9 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
    content mid-scroll. NOTE: this 84px does NOT fix the KPI overlap
    at rest — items 1–5 moving the cards up is what fixes that. */
 #billingDashboard {
-  padding-bottom: calc(var(--space-8) + var(--space-8) + var(--space-5));
+  /* FAB padding 96 (Chief 2026-12-20): aakhri card FAB ke peeche
+     na chhupay. */
+  padding-bottom: 96px;
 }
 
 /* Home Billing dashboard polish (2026-12-05, item 3): the units
@@ -5880,14 +5882,28 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   display: none;
 }
 .recent-payment-pill {
+  /* Recent Receipt pill visual height 30 (Chief 2026-12-20);
+     tap area ::after se 44px barqarar, wajah: 30 tap ke liye
+     chhota hai. */
+  position: relative;
+  height: 30px;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-pill);
   background: none;
-  padding: var(--space-1) var(--space-2-5);
+  padding: 0 var(--space-2-5);
   font: 600 var(--text-xs) var(--font-sans);
   color: var(--muted);
   cursor: pointer;
   flex-shrink: 0;
+}
+.recent-payment-pill::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+.recent-payment-pill[data-recent-filter="all"].is-active {
+  text-decoration: underline;
+  text-underline-offset: var(--space-0-5);
 }
 .recent-payment-pill.is-active {
   background: var(--green);

@@ -287,9 +287,9 @@ test('page: the statement carries the customer, the print date and every line in
   assert.match(html, /Shahdara ISP/);
   assert.match(html, /Customer history statement/);
   assert.match(html, /Test Customer/);
-  assert.match(html, /Customer no: 36/);
+  assert.match(html, /Customer no: <bdi dir=\"ltr\">36<\/bdi>/);
   assert.match(html, /Mohalla: Mohalla A/);
-  assert.match(html, /Print date: 2026-11-07/);
+  assert.match(html, /Print date: <bdi dir=\"ltr\">2026-11-07<\/bdi>/);
   assert.ok(html.indexOf('2026-09-01') < html.indexOf('2026-09-05'));
   assert.ok(html.indexOf('2026-10-07') < html.indexOf('2026-10-10'));
   assert.match(html, /5 entries · Billed PKR 4,500 · Paid PKR 3,500 · Still owed PKR 1,000 · 2 payments/);
@@ -312,7 +312,7 @@ test('page: customer details are escaped, never printed raw', () => {
 
 test('page: without a name it falls back to the plain word Customer', () => {
   const html = buildHistoryPrintedStatementHtml(statementInput({ customerName: '', customerNumber: '', mohalla: '' }));
-  assert.match(html, /Customer: Customer/);
+  assert.match(html, /Customer:<\/strong> Customer/);
   assert.doesNotMatch(html, /Customer no:/);
   assert.doesNotMatch(html, /Mohalla:/);
 });
@@ -343,7 +343,7 @@ test('page: an empty history still prints, with the plain-words empty line and z
   const html = buildHistoryPrintedStatementHtml(statementInput({ entries: [] }));
   assert.match(html, /No transactions yet/);
   assert.match(html, /0 entries · Billed PKR 0 · Paid PKR 0 · Settled · 0 payments/);
-  assert.match(html, /Print date: 2026-11-07/);
+  assert.match(html, /Print date: <bdi dir=\"ltr\">2026-11-07<\/bdi>/);
   const noEntries = buildHistoryPrintedStatementHtml(statementInput({ entries: null }));
   assert.match(noEntries, /No transactions yet/);
 });

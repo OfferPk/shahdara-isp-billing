@@ -1488,17 +1488,17 @@
           <div class="ltv-kpi-summary-grid">
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Total CAC Invested</span>
-              <strong id="acqTotalCacVal" class="ltv-kpi-val" style="color: #dc2626;">PKR 0</strong>
+              <strong id="acqTotalCacVal" class="ltv-kpi-val" style="color: var(--ds-danger-strong);">PKR 0</strong>
               <span class="ltv-kpi-sub">Portfolio acquisition cost</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Realized Revenue</span>
-              <strong id="acqRealizedRevVal" class="ltv-kpi-val" style="color: #047857;">PKR 0</strong>
+              <strong id="acqRealizedRevVal" class="ltv-kpi-val" style="color: var(--green);">PKR 0</strong>
               <span class="ltv-kpi-sub">Total collections</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Net Portfolio ROI</span>
-              <strong id="acqNetRoiVal" class="ltv-kpi-val" style="color: #047857;">0%</strong>
+              <strong id="acqNetRoiVal" class="ltv-kpi-val" style="color: var(--green);">0%</strong>
               <span class="ltv-kpi-sub">Net marketing return</span>
             </div>
             <div class="ltv-kpi-card">
@@ -1572,7 +1572,7 @@
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Peak Concurrent Demand</span>
-              <strong id="shapingPeakDemandVal" class="ltv-kpi-val" style="color: #d97706;">0 Mbps</strong>
+              <strong id="shapingPeakDemandVal" class="ltv-kpi-val" style="color: var(--ds-warning);">0 Mbps</strong>
               <span class="ltv-kpi-sub">Evening rush hour</span>
             </div>
             <div class="ltv-kpi-card">
@@ -1582,7 +1582,7 @@
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Remaining Headroom</span>
-              <strong id="shapingHeadroomVal" class="ltv-kpi-val" style="color: #047857;">0 Mbps</strong>
+              <strong id="shapingHeadroomVal" class="ltv-kpi-val" style="color: var(--green);">0 Mbps</strong>
               <span class="ltv-kpi-sub">Buffer before saturation</span>
             </div>
             <div class="ltv-kpi-card">
@@ -1671,12 +1671,12 @@
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Assigned Drops</span>
-              <strong id="fiberAssignedVal" class="ltv-kpi-val" style="color: #0e5b4d;">0 Drops</strong>
+              <strong id="fiberAssignedVal" class="ltv-kpi-val" style="color: var(--green);">0 Drops</strong>
               <span class="ltv-kpi-sub">Active + offline drops</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">Dark Headroom</span>
-              <strong id="fiberSpareVal" class="ltv-kpi-val" style="color: #047857;">0 Ports</strong>
+              <strong id="fiberSpareVal" class="ltv-kpi-val" style="color: var(--green);">0 Ports</strong>
               <span class="ltv-kpi-sub">Available for new connections</span>
             </div>
             <div class="ltv-kpi-card">
@@ -3113,12 +3113,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">OPTICAL RX POWER</span>
-              <span id="oscKpiRxPower" class="ltv-kpi-val" style="color: #0284c7;">-18.5 dBm</span>
+              <span id="oscKpiRxPower" class="ltv-kpi-val" style="color: var(--color-info-strong);">-18.5 dBm</span>
               <span class="ltv-kpi-sub">At photodetector stage</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">OPTICAL LINK MARGIN</span>
-              <span id="oscKpiMargin" class="ltv-kpi-val" style="color: #10b981;">+19.5 dB</span>
+              <span id="oscKpiMargin" class="ltv-kpi-val" style="color: var(--ds-success);">+19.5 dB</span>
               <span class="ltv-kpi-sub">Above sensitivity floor</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3200,12 +3200,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">OPERATIONAL CAPACITY</span>
-              <span id="qinqKpiCapacity" class="ltv-kpi-val" style="color: #0284c7;">40 Gbps</span>
+              <span id="qinqKpiCapacity" class="ltv-kpi-val" style="color: var(--color-info-strong);">40 Gbps</span>
               <span class="ltv-kpi-sub">Active aggregated links</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">BANDWIDTH SATURATION</span>
-              <span id="qinqKpiSaturation" class="ltv-kpi-val" style="color: #10b981;">61.3%</span>
+              <span id="qinqKpiSaturation" class="ltv-kpi-val" style="color: var(--ds-success);">61.3%</span>
               <span class="ltv-kpi-sub">Threshold: 75% warn / 90% crit</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3291,12 +3291,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">PHASE ERROR OFFSET</span>
-              <span id="synceKpiPhaseError" class="ltv-kpi-val" style="color: #10b981;">0.0 ns</span>
+              <span id="synceKpiPhaseError" class="ltv-kpi-val" style="color: var(--ds-success);">0.0 ns</span>
               <span class="ltv-kpi-sub">Target window: ±100 ns</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">2-WAY PDV JITTER</span>
-              <span id="synceKpiJitter" class="ltv-kpi-val" style="color: #0284c7;">0.12 µs</span>
+              <span id="synceKpiJitter" class="ltv-kpi-val" style="color: var(--color-info-strong);">0.12 µs</span>
               <span class="ltv-kpi-sub">Packet delay variation</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3382,12 +3382,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">CHANNEL OUTPUT POWER</span>
-              <span id="roadmKpiOutputPower" class="ltv-kpi-val" style="color: #10b981;">-3.3 dBm</span>
+              <span id="roadmKpiOutputPower" class="ltv-kpi-val" style="color: var(--ds-success);">-3.3 dBm</span>
               <span class="ltv-kpi-sub">Post-WSS Insertion Level</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">EFFECTIVE OSNR</span>
-              <span id="roadmKpiOsnr" class="ltv-kpi-val" style="color: #0284c7;">21.4 dB</span>
+              <span id="roadmKpiOsnr" class="ltv-kpi-val" style="color: var(--color-info-strong);">21.4 dB</span>
               <span class="ltv-kpi-sub">Threshold: ≥18.0 dB</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3473,12 +3473,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">FAULT / BREAK DISTANCE</span>
-              <span id="microOtdrKpiFaultDistance" class="ltv-kpi-val" style="color: #10b981;">Intact (0 Break)</span>
+              <span id="microOtdrKpiFaultDistance" class="ltv-kpi-val" style="color: var(--ds-success);">Intact (0 Break)</span>
               <span class="ltv-kpi-sub">Round-Trip ToF Precision</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">OPTICAL RETURN LOSS (ORL)</span>
-              <span id="microOtdrKpiReturnLoss" class="ltv-kpi-val" style="color: #0284c7;">35.0 dB</span>
+              <span id="microOtdrKpiReturnLoss" class="ltv-kpi-val" style="color: var(--color-info-strong);">35.0 dB</span>
               <span class="ltv-kpi-sub">Integrated Backscatter/Refl</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3563,12 +3563,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">OPERATIONAL FORWARDING</span>
-              <span id="mclagKpiState" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">ACTIVE-ACTIVE</span>
+              <span id="mclagKpiState" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">ACTIVE-ACTIVE</span>
               <span class="ltv-kpi-sub">Dual-Homed Virtual Chassis</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">FAILOVER SWITCHING TIME</span>
-              <span id="mclagKpiFailover" class="ltv-kpi-val" style="color: #0284c7;">0 ms</span>
+              <span id="mclagKpiFailover" class="ltv-kpi-val" style="color: var(--color-info-strong);">0 ms</span>
               <span class="ltv-kpi-sub">Sub-50ms Carrier SLA</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3651,12 +3651,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">MITIGATION STATE</span>
-              <span id="flowspecKpiMitigationState" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">OPTIMAL</span>
+              <span id="flowspecKpiMitigationState" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">OPTIMAL</span>
               <span class="ltv-kpi-sub">TCAM Wire-Speed Policer</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">MITIGATION EFFICIENCY</span>
-              <span id="flowspecKpiEffectiveness" class="ltv-kpi-val" style="color: #0284c7;">100% (45G drop)</span>
+              <span id="flowspecKpiEffectiveness" class="ltv-kpi-val" style="color: var(--color-info-strong);">100% (45G drop)</span>
               <span class="ltv-kpi-sub">Suppression Pacing</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3735,12 +3735,12 @@
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">RAMAN DISTRIBUTED GAIN</span>
-              <span id="ramanKpiGain" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">+12.4 dB</span>
+              <span id="ramanKpiGain" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">+12.4 dB</span>
               <span class="ltv-kpi-sub">On-Off Distributed Gain</span>
             </div>
             <div class="otdr-kpi-card">
               <span class="ltv-kpi-label">OSNR IMPROVEMENT</span>
-              <span id="ramanKpiOsnr" class="ltv-kpi-val" style="color: #0284c7;">+4.8 dB</span>
+              <span id="ramanKpiOsnr" class="ltv-kpi-val" style="color: var(--color-info-strong);">+4.8 dB</span>
               <span class="ltv-kpi-sub">Carrier Quality Boost</span>
             </div>
             <div class="otdr-kpi-card">
@@ -3819,11 +3819,11 @@
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">ACTIVE RTT LATENCY</span>
-              <span id="srMplsKpiLatency" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">1.8 ms</span>
+              <span id="srMplsKpiLatency" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">1.8 ms</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">LABEL STACK DEPTH</span>
-              <span id="srMplsKpiStack" class="ltv-kpi-val" style="color: #0284c7;">2 Labels</span>
+              <span id="srMplsKpiStack" class="ltv-kpi-val" style="color: var(--color-info-strong);">2 Labels</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">STATUS &amp; EXPOSURE</span>
@@ -3901,11 +3901,11 @@
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">MEAN DGD &amp; OSNR PENALTY</span>
-              <span id="pmdKpiMeanDgd" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.39 ps (-0.08dB)</span>
+              <span id="pmdKpiMeanDgd" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.39 ps (-0.08dB)</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">PEAK MAXWELLIAN DGD</span>
-              <span id="pmdKpiPeakDgd" class="ltv-kpi-val" style="color: #0284c7;">1.25 ps (Tol 12ps)</span>
+              <span id="pmdKpiPeakDgd" class="ltv-kpi-val" style="color: var(--color-info-strong);">1.25 ps (Tol 12ps)</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">STATUS &amp; EXPOSURE</span>
@@ -4001,11 +4001,11 @@
           <div class="ltv-kpis-row" style="margin-bottom: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px;">
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">FORWARDING DELAY</span>
-              <span id="evpnStatLatency" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">0.85 ms</span>
+              <span id="evpnStatLatency" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">0.85 ms</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">ARP SUPPRESSION</span>
-              <span id="evpnStatArp" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">88%</span>
+              <span id="evpnStatArp" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">88%</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">UNDERLAY MTU HEADROOM</span>
@@ -4013,15 +4013,15 @@
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">BGP EVPN NLRIS</span>
-              <span id="evpnStatNlri" class="ltv-kpi-val" style="color: #c084fc; font-size: 1.05rem;">516</span>
+              <span id="evpnStatNlri" class="ltv-kpi-val" style="color: var(--qc-purple-text); font-size: 1.05rem;">516</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">REPLICATED BUM LOAD</span>
-              <span id="evpnStatBum" class="ltv-kpi-val" style="color: #f59e0b; font-size: 1.05rem;">18.5 Mbps</span>
+              <span id="evpnStatBum" class="ltv-kpi-val" style="color: var(--ds-warning); font-size: 1.05rem;">18.5 Mbps</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">SUBSCRIBER REVENUE AT RISK</span>
-              <span id="evpnStatRevenue" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">PKR 0</span>
+              <span id="evpnStatRevenue" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">PKR 0</span>
             </div>
           </div>
 
@@ -4090,27 +4090,27 @@
           <div class="ltv-kpis-summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px;">
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">SPM PHASE SHIFT (Φspm)</span>
-              <span id="kerrStatSpm" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.28 rad</span>
+              <span id="kerrStatSpm" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.28 rad</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">XPM JITTER (Φxpm)</span>
-              <span id="kerrStatXpm" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">0.34 rad</span>
+              <span id="kerrStatXpm" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">0.34 rad</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">FWM CROSSTALK RATIO</span>
-              <span id="kerrStatFwm" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">-41.2 dBc</span>
+              <span id="kerrStatFwm" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">-41.2 dBc</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">NONLINEAR OSNR PENALTY</span>
-              <span id="kerrStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.31 dB</span>
+              <span id="kerrStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.31 dB</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">SPM THRESHOLD MARGIN</span>
-              <span id="kerrStatMargin" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">+5.5 dB</span>
+              <span id="kerrStatMargin" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">+5.5 dB</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">REVENUE AT RISK</span>
-              <span id="kerrStatRevenue" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">PKR 0</span>
+              <span id="kerrStatRevenue" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">PKR 0</span>
             </div>
           </div>
 
@@ -4170,27 +4170,27 @@
           <div class="ltv-kpis-summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px;">
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">BANDWIDTH UTILIZATION</span>
-              <span id="mplsTeStatUtil" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">65%</span>
+              <span id="mplsTeStatUtil" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">65%</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">UNRESERVED HEADROOM</span>
-              <span id="mplsTeStatHeadroom" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">3500 Mbps</span>
+              <span id="mplsTeStatHeadroom" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">3500 Mbps</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">FRR FAILOVER TIME</span>
-              <span id="mplsTeStatLatency" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">42.5 ms</span>
+              <span id="mplsTeStatLatency" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">42.5 ms</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">CAPACITY DEFICIT</span>
-              <span id="mplsTeStatDeficit" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0 Mbps</span>
+              <span id="mplsTeStatDeficit" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0 Mbps</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">LSP HEALTH STATUS</span>
-              <span id="mplsTeStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">OPTIMAL</span>
+              <span id="mplsTeStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">OPTIMAL</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">REVENUE AT RISK</span>
-              <span id="mplsTeStatRevenue" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">PKR 0</span>
+              <span id="mplsTeStatRevenue" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">PKR 0</span>
             </div>
           </div>
 
@@ -4265,27 +4265,27 @@
           <div class="ltv-kpis-summary-grid" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px;">
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">CONTRACTED CIR</span>
-              <span id="mefEthernetStatCir" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">100 Mbps</span>
+              <span id="mefEthernetStatCir" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">100 Mbps</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">CONFORMING (GREEN)</span>
-              <span id="mefEthernetStatConforming" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">95 Mbps (100%)</span>
+              <span id="mefEthernetStatConforming" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">95 Mbps (100%)</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">EXCESS (YELLOW)</span>
-              <span id="mefEthernetStatYellow" class="ltv-kpi-val" style="color: #f59e0b; font-size: 1.05rem;">0 Mbps (0%)</span>
+              <span id="mefEthernetStatYellow" class="ltv-kpi-val" style="color: var(--ds-warning); font-size: 1.05rem;">0 Mbps (0%)</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">VIOLATING (RED DROP)</span>
-              <span id="mefEthernetStatRedDrop" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0 Mbps (0%)</span>
+              <span id="mefEthernetStatRedDrop" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0 Mbps (0%)</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">MEF SLA VERDICT</span>
-              <span id="mefEthernetStatCompliance" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">OPTIMAL</span>
+              <span id="mefEthernetStatCompliance" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">OPTIMAL</span>
             </div>
             <div class="ltv-kpi-card">
               <span class="ltv-kpi-label">REVENUE AT RISK</span>
-              <span id="mefEthernetStatRevenue" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">PKR 0</span>
+              <span id="mefEthernetStatRevenue" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">PKR 0</span>
             </div>
           </div>
 
@@ -4355,27 +4355,27 @@
           <div class="sim-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; background: rgba(0,0,0,0.03); padding: 10px; border-radius: 8px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Ring State</span>
-              <span id="erpsStatState" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">IDLE</span>
+              <span id="erpsStatState" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">IDLE</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Switchover Time</span>
-              <span id="erpsStatSwitchTime" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">1.98 ms</span>
+              <span id="erpsStatSwitchTime" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">1.98 ms</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Sub-50ms SLA</span>
-              <span id="erpsStatCompliance" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Carrier Grade</span>
+              <span id="erpsStatCompliance" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Carrier Grade</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">RPL Port</span>
-              <span id="erpsStatRpl" class="ltv-kpi-val" style="color: #fbbf24; font-size: 1.05rem;">BLOCKED</span>
+              <span id="erpsStatRpl" class="ltv-kpi-val" style="color: var(--ds-warning); font-size: 1.05rem;">BLOCKED</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Failover Loss Window</span>
-              <span id="erpsStatLoss" class="ltv-kpi-val" style="color: #f59e0b; font-size: 1.05rem;">13.4 Mb</span>
+              <span id="erpsStatLoss" class="ltv-kpi-val" style="color: var(--ds-warning); font-size: 1.05rem;">13.4 Mb</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Protected Base</span>
-              <span id="erpsStatSubscribers" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">420 Sub</span>
+              <span id="erpsStatSubscribers" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">420 Sub</span>
             </div>
           </div>
 
@@ -4442,27 +4442,27 @@
           <div class="sim-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; background: rgba(0,0,0,0.03); padding: 10px; border-radius: 8px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">One-Way Frame Delay</span>
-              <span id="y1731StatDelay" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.27 ms</span>
+              <span id="y1731StatDelay" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.27 ms</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Packet Jitter (99th)</span>
-              <span id="y1731StatJitter" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.21 ms</span>
+              <span id="y1731StatJitter" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.21 ms</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Synthetic Loss (FLR)</span>
-              <span id="y1731StatFlr" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.0001%</span>
+              <span id="y1731StatFlr" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.0001%</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Availability State</span>
-              <span id="y1731StatAvailability" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">AVAILABLE</span>
+              <span id="y1731StatAvailability" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">AVAILABLE</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">SLA Overall Verdict</span>
-              <span id="y1731StatVerdict" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Full SLA Compliance</span>
+              <span id="y1731StatVerdict" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Full SLA Compliance</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Contractual Penalty</span>
-              <span id="y1731StatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="y1731StatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -4524,27 +4524,27 @@
           <div class="sim-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; background: rgba(0,0,0,0.03); padding: 10px; border-radius: 8px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Circuit Status</span>
-              <span id="pwStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Optimal</span>
+              <span id="pwStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Optimal</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Buffer Margin</span>
-              <span id="pwStatMargin" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">+3.8 ms</span>
+              <span id="pwStatMargin" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">+3.8 ms</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Reordered Rate</span>
-              <span id="pwStatReordered" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.05%</span>
+              <span id="pwStatReordered" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.05%</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Sequence Recovery</span>
-              <span id="pwStatRecovery" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">100%</span>
+              <span id="pwStatRecovery" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">100%</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">MPLS Stack Overhead</span>
-              <span id="pwStatOverhead" class="ltv-kpi-val" style="color: #3b82f6; font-size: 1.05rem;">26 B (+1.73%)</span>
+              <span id="pwStatOverhead" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">26 B (+1.73%)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Penalty Exposure</span>
-              <span id="pwStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="pwStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -4616,27 +4616,27 @@
           <div class="sim-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; background: rgba(0,0,0,0.03); padding: 10px; border-radius: 8px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Session Status</span>
-              <span id="bfdStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Optimal</span>
+              <span id="bfdStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Optimal</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Detection Window</span>
-              <span id="bfdStatDetect" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">150 ms</span>
+              <span id="bfdStatDetect" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">150 ms</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Failover Speedup</span>
-              <span id="bfdStatSpeedup" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">600x Faster</span>
+              <span id="bfdStatSpeedup" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">600x Faster</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">False Flap Risk</span>
-              <span id="bfdStatFlap" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.00%</span>
+              <span id="bfdStatFlap" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.00%</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">PDU Rate</span>
-              <span id="bfdStatRate" class="ltv-kpi-val" style="color: #a78bfa; font-size: 1.05rem;">20 pkts/s</span>
+              <span id="bfdStatRate" class="ltv-kpi-val" style="color: var(--qc-purple-text); font-size: 1.05rem;">20 pkts/s</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">SLA Penalty Risk</span>
-              <span id="bfdStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="bfdStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -4708,27 +4708,27 @@
           <div class="sim-stats-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px; background: rgba(0,0,0,0.03); padding: 10px; border-radius: 8px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Instance Health</span>
-              <span id="vplsStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Optimal</span>
+              <span id="vplsStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Optimal</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Full-Mesh PWs</span>
-              <span id="vplsStatMesh" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">6 Mesh PWs</span>
+              <span id="vplsStatMesh" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">6 Mesh PWs</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">MAC Occupancy</span>
-              <span id="vplsStatMacUtil" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">28.6% (2340)</span>
+              <span id="vplsStatMacUtil" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">28.6% (2340)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">BUM Replication</span>
-              <span id="vplsStatBum" class="ltv-kpi-val" style="color: #c084fc; font-size: 1.05rem;">30 Mbps</span>
+              <span id="vplsStatBum" class="ltv-kpi-val" style="color: var(--qc-purple-text); font-size: 1.05rem;">30 Mbps</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">MAC Flap Rate</span>
-              <span id="vplsStatFlap" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0 moves/s</span>
+              <span id="vplsStatFlap" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0 moves/s</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">SLA Penalty Risk</span>
-              <span id="vplsStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="vplsStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -4789,27 +4789,27 @@
           <div class="sim-kpi-summary-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Route Status</span>
-              <span id="botdaStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Optimal Integrity</span>
+              <span id="botdaStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Optimal Integrity</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Brillouin Peak (BFS)</span>
-              <span id="botdaStatBfs" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">10.855 GHz</span>
+              <span id="botdaStatBfs" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">10.855 GHz</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Max Peak Strain</span>
-              <span id="botdaStatMaxStrain" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">880 µε (44.0%)</span>
+              <span id="botdaStatMaxStrain" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">880 µε (44.0%)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Spatial Resolution</span>
-              <span id="botdaStatSpatialRes" class="ltv-kpi-val" style="color: #a78bfa; font-size: 1.05rem;">3.06 m (Δz)</span>
+              <span id="botdaStatSpatialRes" class="ltv-kpi-val" style="color: var(--qc-purple-text); font-size: 1.05rem;">3.06 m (Δz)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Est. Fatigue Life</span>
-              <span id="botdaStatFatigueLife" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">30.0 Years</span>
+              <span id="botdaStatFatigueLife" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">30.0 Years</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">SLA Penalty Risk</span>
-              <span id="botdaStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="botdaStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -4875,27 +4875,27 @@
           <div class="sim-kpi-summary-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Pool Status</span>
-              <span id="cgnatStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Optimal Scaling</span>
+              <span id="cgnatStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Optimal Scaling</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Pool Saturation</span>
-              <span id="cgnatStatSaturation" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">88.7% (28,500 Subs)</span>
+              <span id="cgnatStatSaturation" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">88.7% (28,500 Subs)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Oversub Ratio</span>
-              <span id="cgnatStatOversub" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">55.9:1 Ratio</span>
+              <span id="cgnatStatOversub" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">55.9:1 Ratio</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Session Load</span>
-              <span id="cgnatStatSessions" class="ltv-kpi-val" style="color: #a78bfa; font-size: 1.05rem;">380 / 1024</span>
+              <span id="cgnatStatSessions" class="ltv-kpi-val" style="color: var(--qc-purple-text); font-size: 1.05rem;">380 / 1024</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Port Exhaustion Drops</span>
-              <span id="cgnatStatDrops" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0.0% (Zero Drop)</span>
+              <span id="cgnatStatDrops" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0.0% (Zero Drop)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">SLA Penalty Risk</span>
-              <span id="cgnatStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="cgnatStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -4961,27 +4961,27 @@
           <div class="sim-kpi-summary-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 14px;">
             <div class="sim-stat-box">
               <span class="sim-stat-label">Chassis Status</span>
-              <span id="oltChassisStatStatus" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">Optimal Margin</span>
+              <span id="oltChassisStatStatus" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">Optimal Margin</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Port Saturation</span>
-              <span id="oltChassisStatSaturation" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">36.0% (8,840 Subs)</span>
+              <span id="oltChassisStatSaturation" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">36.0% (8,840 Subs)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Optical Link Margin</span>
-              <span id="oltChassisStatMargin" class="ltv-kpi-val" style="color: #38bdf8; font-size: 1.05rem;">+9.54 dB</span>
+              <span id="oltChassisStatMargin" class="ltv-kpi-val" style="color: var(--color-info-strong); font-size: 1.05rem;">+9.54 dB</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Installed Ports</span>
-              <span id="oltChassisStatPorts" class="ltv-kpi-val" style="color: #a78bfa; font-size: 1.05rem;">192 Ports (12 Slots)</span>
+              <span id="oltChassisStatPorts" class="ltv-kpi-val" style="color: var(--qc-purple-text); font-size: 1.05rem;">192 Ports (12 Slots)</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">Total Link Loss</span>
-              <span id="oltChassisStatLoss" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">23.56 dB</span>
+              <span id="oltChassisStatLoss" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">23.56 dB</span>
             </div>
             <div class="sim-stat-box">
               <span class="sim-stat-label">SLA Penalty Risk</span>
-              <span id="oltChassisStatPenalty" class="ltv-kpi-val" style="color: #10b981; font-size: 1.05rem;">0% (PKR 0)</span>
+              <span id="oltChassisStatPenalty" class="ltv-kpi-val" style="color: var(--ds-success); font-size: 1.05rem;">0% (PKR 0)</span>
             </div>
           </div>
 
@@ -31898,22 +31898,22 @@
         <div class="daily-closing-kpi-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px;">
           <div class="mom-kpi-card">
             <span class="mom-kpi-label">Total Collections</span>
-            <span id="dcKpiTotal" class="mom-kpi-value" style="color: #0e5b4d;">PKR 0</span>
+            <span id="dcKpiTotal" class="mom-kpi-value" style="color: var(--green);">PKR 0</span>
             <span id="dcKpiCount" class="mom-kpi-sub">0 Receipts</span>
           </div>
           <div class="mom-kpi-card">
             <span class="mom-kpi-label">Physical Cash In</span>
-            <span id="dcKpiCash" class="mom-kpi-value" style="color: #10b981;">PKR 0</span>
+            <span id="dcKpiCash" class="mom-kpi-value" style="color: var(--ds-success);">PKR 0</span>
             <span class="mom-kpi-sub">Counter &amp; field till</span>
           </div>
           <div class="mom-kpi-card">
             <span class="mom-kpi-label">Digital Collections</span>
-            <span id="dcKpiDigital" class="mom-kpi-value" style="color: #2563eb;">PKR 0</span>
+            <span id="dcKpiDigital" class="mom-kpi-value" style="color: var(--color-info-strong);">PKR 0</span>
             <span class="mom-kpi-sub">JazzCash / Easypaisa</span>
           </div>
           <div class="mom-kpi-card">
             <span class="mom-kpi-label">Expenses Paid</span>
-            <span id="dcKpiExpenses" class="mom-kpi-value" style="color: #b91c1c;">-PKR 0</span>
+            <span id="dcKpiExpenses" class="mom-kpi-value" style="color: var(--ds-danger);">-PKR 0</span>
             <span class="mom-kpi-sub">Daily disbursements</span>
           </div>
           <div class="mom-kpi-card" style="background: #f0fdf4; border-color: #86efac;">
@@ -31923,7 +31923,7 @@
           </div>
           <div class="mom-kpi-card">
             <span class="mom-kpi-label">Net Day Balance</span>
-            <span id="dcKpiNetBalance" class="mom-kpi-value" style="color: #475569;">PKR 0</span>
+            <span id="dcKpiNetBalance" class="mom-kpi-value" style="color: var(--muted);">PKR 0</span>
             <span class="mom-kpi-sub">Total collections - expenses</span>
           </div>
         </div>
@@ -31937,7 +31937,7 @@
         <div class="daily-closing-split" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-bottom: 14px;">
           <!-- Shop Attribution Table -->
           <div class="daily-closing-box" style="border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; padding: 10px; background: var(--bg-surface, #f8fafc);">
-            <h3 style="font-size: 13px; font-weight: 700; margin: 0 0 8px 0; color: #0e5b4d;">🏪 Shop &amp; Channel Attribution</h3>
+            <h3 style="font-size: 13px; font-weight: 700; margin: 0 0 8px 0; color: var(--green);">🏪 Shop &amp; Channel Attribution</h3>
             <div style="overflow-x: auto;">
               <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
                 <thead>
@@ -31958,7 +31958,7 @@
 
           <!-- Expenses Table -->
           <div class="daily-closing-box" style="border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; padding: 10px; background: var(--bg-surface, #f8fafc);">
-            <h3 style="font-size: 13px; font-weight: 700; margin: 0 0 8px 0; color: #b91c1c;">📋 Operating Expenses Paid Today</h3>
+            <h3 style="font-size: 13px; font-weight: 700; margin: 0 0 8px 0; color: var(--ds-danger);">📋 Operating Expenses Paid Today</h3>
             <div style="overflow-x: auto;">
               <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
                 <thead>
@@ -31983,7 +31983,7 @@
         <div id="dailyClosingHandoverSection" class="daily-closing-handover-wrap" style="border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; padding: 12px; background: var(--bg-surface, #f8fafc); margin-bottom: 14px;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
             <div>
-              <h3 style="font-size: 13px; font-weight: 700; margin: 0; color: #0e5b4d;">🤝 End-of-Day Cash Handover &amp; Variance Audit</h3>
+              <h3 style="font-size: 13px; font-weight: 700; margin: 0; color: var(--green);">🤝 End-of-Day Cash Handover &amp; Variance Audit</h3>
               <span class="urdu-subtitle" style="font-size: 11px; color: #64748b;">کلیکشن ہینڈ اوور، متوقع بنام وصول شدہ کیش اور فرق کی جانچ پڑتال</span>
             </div>
             <div id="handoverVarianceBadge" class="badge" style="font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 4px; background: #dcfce7; color: #166534;">
@@ -32041,7 +32041,7 @@
         <div class="daily-closing-receipts-wrap"
  style="border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; padding: 10px; background: var(--bg-surface, #f8fafc);">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-            <h3 style="font-size: 13px; font-weight: 700; margin: 0; color: #0e5b4d;">🧾 Customer Receipts Recorded Today</h3>
+            <h3 style="font-size: 13px; font-weight: 700; margin: 0; color: var(--green);">🧾 Customer Receipts Recorded Today</h3>
             <span id="dailyClosingReceiptsCount" class="badge" style="font-size: 11px; padding: 3px 8px; background: #e2e8f0; color: #334155; font-weight: 600; border-radius: 4px;">0 Receipts</span>
           </div>
 

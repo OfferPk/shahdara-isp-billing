@@ -5926,7 +5926,7 @@ html, body {
   padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  font: 500 13px/1.5 system-ui, -apple-system, sans-serif;
+  font: 500 16px/1.5 system-ui, -apple-system, sans-serif;
   background: var(--surface, var(--color-neutral-0));
   color: var(--ink);
   resize: vertical;

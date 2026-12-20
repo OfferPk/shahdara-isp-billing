@@ -109,7 +109,7 @@ test('G14c6: media scale, weights, rgba and physical census', () => {
   assert.equal(count(/color-mix\(/g), 145); // G14f3 re-pin // G14f1 re-pin
   // Physical insets are symmetric pairs, centred transforms
   // and deliberate anchors; amount alignment stays right.
-  assert.equal(values('left').length + values('right').length, 14);
+  assert.equal(values('left').length + values('right').length, 15); // slot2-0840: nav slider deliberate physical left anchor (RTL highlight)
   assert.equal(values('text-align').filter((v) => v === 'right').length, 6);
   assert.equal(values('text-align').filter((v) => v === 'left').length, 0);
 });

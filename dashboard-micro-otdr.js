@@ -1037,7 +1037,7 @@ export function setupMicroOtdrModal(state, {
         kpiFaultDistance.style.color = metrics.linkStatus === 'Critical' ? '#ef4444' : '#f59e0b';
       } else {
         kpiFaultDistance.textContent = 'Intact (0 Break)';
-        kpiFaultDistance.style.color = '#10b981';
+        kpiFaultDistance.style.color = 'var(--ds-success)';
       }
     }
     if (kpiReturnLoss) {

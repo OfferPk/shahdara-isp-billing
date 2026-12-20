@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'shahdara-isp-billing-';
 // build.mjs rewrites CACHE_NAME (adds a content hash) and APP_FILES (every file in dist/) in dist/sw.js (#210).
-const CACHE_NAME = 'shahdara-isp-billing-v37-f3817de813';
-const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-3T3ZDAHF.js","./chunk-4DU4H5ND.js","./chunk-7DVJUBV5.js","./chunk-ATXEEUGY.js","./chunk-FQ6CV2KC.js","./chunk-GS6BCOPX.js","./chunk-RKIC5PBT.js","./chunk-T66YISMO.js","./chunk-UAHEWJSB.js","./chunk-V2Y6K5UY.js","./chunk-Y5VR2YHU.js","./chunk-ZXBJOII6.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css"];
+const CACHE_NAME = 'shahdara-isp-billing-v37-21870ee97c';
+const APP_FILES = ["./","./app.bundle.css","./app.js","./bulk-collect.js","./chunk-3T3ZDAHF.js","./chunk-4DU4H5ND.js","./chunk-7DVJUBV5.js","./chunk-ATXEEUGY.js","./chunk-FQ6CV2KC.js","./chunk-GS6BCOPX.js","./chunk-RKIC5PBT.js","./chunk-T66YISMO.js","./chunk-UAHEWJSB.js","./chunk-V2Y6K5UY.js","./chunk-Y5VR2YHU.js","./chunk-ZXBJOII6.js","./collect-setup.js","./customer-import.js","./customer-plan.js","./index.html","./manifest.webmanifest","./payments-inbox.js","./screen-router.js","./urdu-font.css","./views/analytics.html"];
 
 // Bypass the HTTP cache while precaching so a new worker never stores files from the previous deploy.
 const freshRequest = url => (typeof Request === 'function' ? new Request(url, { cache:'reload' }) : url);
@@ -27,11 +27,13 @@ function notifyClients(message) {
 // An app-module/asset request (it has a file extension) must never be
 // answered with the app shell: that would serve HTML where the page
 // expects JS/CSS and fail silently later. SPA routes have no extension
-// and keep the shell fallback.
+// and keep the shell fallback. Load phase-4: .html is an asset too — the
+// lazy analytics fragment (views/analytics.html) must never be answered
+// with the whole shell, which the loader would inject into the view.
 function isAssetRequest(request) {
   try {
     const path = new URL(request.url).pathname;
-    return /\.(?:js|css|json|png|jpe?g|svg|webp|webmanifest|ico|woff2?|ttf|map)$/i.test(path);
+    return /\.(?:html?|js|css|json|png|jpe?g|svg|webp|webmanifest|ico|woff2?|ttf|map)$/i.test(path);
   } catch {
     return false;
   }

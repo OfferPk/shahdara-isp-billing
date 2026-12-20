@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor, missingCurrentMonthBillDue
+  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -4088,7 +4088,8 @@ function renderDashboard() {
   const activeSubscribersEl = $('#dashboardActiveCustomers');
   if (activeSubscribersEl) {
     activeSubscribersEl.textContent = `${kpis.activeSubscribers} (${kpis.activePercent}%)`;
-    $('#dashboardActiveCustomersPeriod').textContent = t('dash_kpi_active_period', null, { offline: kpis.offlineSubscribers, notset: kpis.unsetSubscribers });
+    const idCounts = customerCountSummary(state);
+    $('#dashboardActiveCustomersPeriod').textContent = t('dash_kpi_active_period', null, { offline: kpis.offlineSubscribers, notset: kpis.unsetSubscribers, total: idCounts.totalRecords, archived: idCounts.archivedCustomers });
   }
   // Home Dashboard overhaul: the guarded writes for the deleted grid
   // cards (Bill status, Monthly billed revenue, This month's
@@ -5483,6 +5484,11 @@ function renderCustomers() {
   $('#customerCount').textContent = selectedServiceFilter === 'all' && selectedBillingFilter === 'all' && customerAreaFilter === 'all' && customerQuery.trim() === '' && customerRosterPill === 'all' && active.length === activeTotal ? activeTotal : `${active.length}/${activeTotal}`;
   $('#archivedCustomerCount').textContent = selectedServiceFilter === 'all' && selectedBillingFilter === 'all' && customerAreaFilter === 'all' && customerQuery.trim() === '' && archived.length === archivedTotal ? archivedTotal : `${archived.length}/${archivedTotal}`;
   $('#welcomeCount').textContent = countActiveCustomers(state.customers);
+  const welcomeSuffix = $('#welcomeCount')?.nextElementSibling;
+  if (welcomeSuffix) {
+    const idCounts = customerCountSummary(state);
+    welcomeSuffix.textContent = t('cust_welcome_count_suffix', null, { total: idCounts.totalRecords, archived: idCounts.archivedCustomers, next: idCounts.nextNumber });
+  }
   const emptySearch = $('#noSearchResults');
   if (emptySearch) {
     emptySearch.textContent = unifiedEmptyText || (customerQuery.trim() || customerAreaFilter !== 'all' ? t('cust_no_matching') : t('cust_no_match_filters'));
@@ -16865,7 +16871,8 @@ function saveNewCustomer(allowDuplicateName = false) {
     if (customerNotice) customerNotice.hidden = true;
     $('#addCustomerDialog').close();
     selectCustomer(addedCustomer.id);
-    toast(t('addcust_toast_added', null, { number: addedCustomer.customerNumber }));
+    const idCounts = customerCountSummary(state);
+    toast(t('addcust_toast_added', null, { number: addedCustomer.customerNumber, total: idCounts.totalRecords, active: idCounts.activeCustomers, archived: idCounts.archivedCustomers, gaps: idCounts.gapCount }));
   } catch (error) {
     resetDuplicateReview();
     showAddCustomerError(addCustomerMessage(error.message));
@@ -16888,6 +16895,24 @@ function openAddCustomerDialog() {
   }
   clearAddCustomerError();
   resetDuplicateReview();
+  // ID/count clarity: show the exact next ID and why it can differ
+  // from the active total (deleted gaps + archived records).
+  const idCountPreview = (() => {
+    let el = $('#addCustomerIdCountPreview');
+    if (!el) {
+      el = document.createElement('p');
+      el.id = 'addCustomerIdCountPreview';
+      el.className = 'form-hint add-customer-id-count-preview';
+      el.setAttribute('role', 'status');
+      const actions = $('#addCustomerForm .add-customer-actions');
+      if (actions) actions.before(el);
+    }
+    return el;
+  })();
+  if (idCountPreview) {
+    const idCounts = customerCountSummary(state);
+    idCountPreview.textContent = `${t('bvouch_connection')} #${idCounts.nextNumber} · ${t('fbag_col_total')} ${idCounts.totalRecords} · ${t('status_active')} ${idCounts.activeCustomers} · ${t('cust_archived')} ${idCounts.archivedCustomers} · ID gap ${idCounts.gapCount}`;
+  }
   populateReferrerOptions();
   refreshMohallaOptions();
   $('#addCustomerDialog').showModal();

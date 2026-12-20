@@ -72,7 +72,7 @@ test('F2: validation, hints, duplicate card and toast ride t() in app.js', () =>
   assert.ok(app.includes("t('addcust_err_negative', null, { label: t(labelKey) })"));
   assert.ok(app.includes('duplicateReasonText(reason)'));
   assert.ok(app.includes("t('addcust_dup_open')"));
-  assert.ok(app.includes("t('addcust_toast_added', null, { number: addedCustomer.customerNumber })"));
+  assert.ok(app.includes("t('addcust_toast_added', null, { number: addedCustomer.customerNumber,"));
   assert.ok(app.includes("wirePhoneValidationHelper('#newCustomerPhone','#newCustomerPhoneHint',addCustomerMessage)"));
   assert.ok(app.includes("wireCnicValidationHelper('#newCustomerCnic','#newCustomerCnicHint',addCustomerMessage)"));
   // The profile form hints keep their existing behaviour (no translator).

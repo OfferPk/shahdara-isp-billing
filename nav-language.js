@@ -339,7 +339,7 @@ export const TRANSLATIONS = {
     addcust_dup_saved_mohalla: "Mohalla / area: {value}",
     addcust_dup_saved_zone: "Zone: {value}",
     addcust_dup_open: "Open existing profile",
-    addcust_toast_added: "Customer #{number} added as a separate record.",
+    addcust_toast_added: "Customer #{number} added as a separate record. Now {total} records · {active} active · {archived} archived · {gaps} deleted/skipped IDs (never reused).",
     addcust_phone: "Phone number",
     addcust_address: "Address",
     addcust_cnic: "CNIC (National ID)",
@@ -595,7 +595,7 @@ export const TRANSLATIONS = {
     cust_welcome_eyebrow: 'CUSTOMER LEDGER',
     cust_welcome_heading: 'Select a customer to open their ledger',
     cust_welcome_pick: 'Pick a customer from the list to see their bills, payments and history, or use + Add Customer.',
-    cust_welcome_count_suffix: 'customers · up to 24 months per customer',
+    cust_welcome_count_suffix: 'active customers · {total} records total · {archived} archived · next ID #{next}',
 
     // Dashboard screen — Urdu auto-translation phase 2
     dash_eyebrow_live: 'LIVE SUMMARY',
@@ -2331,7 +2331,7 @@ export const TRANSLATIONS = {
     dash_note_profit_plur: 'Profit not set for {count} profiles missing a selling amount or provider cost; excluded from expected package profit.',
     dash_note_provcost_sing: 'Provider cost not set for {count} active profile; excluded from expected monthly provider cost.',
     dash_note_provcost_plur: 'Provider cost not set for {count} active profiles; excluded from expected monthly provider cost.',
-    dash_kpi_active_period: '{offline} offline · {notset} not set',
+    dash_kpi_active_period: '{offline} offline · {notset} not set · {total} records · {archived} archived',
     dash_billstatus_empty: 'No bills recorded for current month',
     dash_billstatus_value: '{paid} paid · {unpaid} unpaid',
     dash_billstatus_period: '{partial} partial · {total} total bills in {month}',
@@ -6279,7 +6279,7 @@ export const TRANSLATIONS = {
     addcust_dup_saved_mohalla: "محلہ / علاقہ: {value}",
     addcust_dup_saved_zone: "زون: {value}",
     addcust_dup_open: "موجودہ پروفائل کھولیں",
-    addcust_toast_added: "گاہک #{number} الگ ریکارڈ کے طور پر شامل ہو گیا۔",
+    addcust_toast_added: "گاہک #{number} الگ ریکارڈ کے طور پر شامل ہو گیا۔ اب کل ریکارڈ {total} · فعال {active} · محفوظ شدہ {archived} · حذف/چھوڑی ہوئی آئی ڈیز {gaps} (دوبارہ استعمال نہیں ہوتیں)۔",
     addcust_phone: "فون نمبر",
     addcust_address: "پتہ",
     addcust_cnic: "شناختی کارڈ (قومی شناخت)",
@@ -6526,7 +6526,7 @@ export const TRANSLATIONS = {
     cust_welcome_eyebrow: 'گاہک لیجر',
     cust_welcome_heading: 'لیجر کھولنے کے لیے ایک گاہک منتخب کریں',
     cust_welcome_pick: 'بل، ادائیگیاں اور تاریخ دیکھنے کے لیے فہرست سے ایک گاہک چنیں، یا + گاہک شامل کریں استعمال کریں۔',
-    cust_welcome_count_suffix: 'گاہک · فی گاہک 24 مہینے تک',
+    cust_welcome_count_suffix: 'فعال گاہک · کل ریکارڈ {total} · محفوظ شدہ {archived} · اگلی آئی ڈی #{next}',
 
     // Dashboard screen — Urdu auto-translation phase 2
     dash_eyebrow_live: 'براہ راست خلاصہ',
@@ -8260,7 +8260,7 @@ export const TRANSLATIONS = {
     dash_note_profit_plur: 'منافع {count} پروفائلز کے لیے طے نہیں جن میں فروخت رقم یا فراہم کنندہ لاگت نہیں؛ متوقع پیکیج منافع سے خارج۔',
     dash_note_provcost_sing: 'فراہم کنندہ لاگت {count} فعال پروفائل کے لیے طے نہیں؛ متوقع ماہانہ فراہم کنندہ لاگت سے خارج۔',
     dash_note_provcost_plur: 'فراہم کنندہ لاگت {count} فعال پروفائلز کے لیے طے نہیں؛ متوقع ماہانہ فراہم کنندہ لاگت سے خارج۔',
-    dash_kpi_active_period: '{offline} آف لائن · {notset} منتخب نہیں',
+    dash_kpi_active_period: '{offline} آف لائن · {notset} منتخب نہیں · کل ریکارڈ {total} · محفوظ شدہ {archived}',
     dash_billstatus_empty: 'رواں مہینے کے لیے کوئی بل درج نہیں',
     dash_billstatus_value: '{paid} ادا شدہ · {unpaid} غیر ادا شدہ',
     dash_billstatus_period: '{partial} جزوی · {total} کل بل {month} میں',

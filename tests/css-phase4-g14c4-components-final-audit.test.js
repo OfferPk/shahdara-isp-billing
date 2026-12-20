@@ -96,5 +96,5 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   assert.equal(count(/font-family\s*:\s*var\(--font-urdu\);/g), 1);
   assert.equal(count(/font-family\s*:\s*var\(--font-mono\);/g), 4); // Slot5 re-pin item30 placeholder strip mono (2026-12-18).
   assert.equal(count(/font-family\s*:\s*ui-monospace/g), 0);
-  assert.equal(count(/font-family\s*:\s*inherit;/g), 4); // Slot5 re-pin: due-list chips inherit app font (2026-12-17).
+  assert.equal(count(/font-family\s*:\s*inherit;/g), 5) // slot2-css-2130 area select inherit +1; // Slot5 re-pin: due-list chips inherit app font (2026-12-17).
 });

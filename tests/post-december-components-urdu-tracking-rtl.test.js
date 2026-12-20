@@ -53,7 +53,7 @@ for (const [name, sels] of GROUPS) {
 
 test('urdu-tracking: census + deliberate pins + English intact', () => {
   // 12 tracked base rules + 1 reset declaration (comments stripped).
-  assert.equal((bare.match(/letter-spacing:/g) || []).length, 14 /* slot2-css-0646 Urdu label reset +1 */);
+  assert.equal((bare.match(/letter-spacing:/g) || []).length, 15 /* slot2-css-2130 payroll reset +1; slot2-css-0646 Urdu label reset +1 */);
   assert.equal((bare.match(/letter-spacing:\s*normal;/g) || []).length, 1);
   // English tracking sources unchanged.
   assert.match(bare, /\.ds-kpi__label \{[^}]*letter-spacing: 1\.1px;/);

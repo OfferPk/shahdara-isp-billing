@@ -56,18 +56,30 @@ function cleanText(value) {
 }
 function meaningfulText(value) {
   const text = cleanText(value);
-  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return PLACEHOLDERS.has(text.toLowerCase().replace(/[.!]+$/, '')) ? '' : text;
 }
-function canonicalId(value) { return foldDigits(cleanText(value)).toUpperCase(); }
+function canonicalId(value) {
+  const id = foldDigits(cleanText(value)).toUpperCase();
+  return PLACEHOLDERS.has(id.toLowerCase().replace(/[.!]+$/, '')) ? '' : id;
+}
 function truthyFlag(value) {
-  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted'].includes(cleanText(value).toLowerCase()));
+  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted','voided','cancelled'].includes(cleanText(value).toLowerCase().replace(/[.!]+$/, '')));
+}
+function statusWord(value) {
+  return cleanText(value).toLowerCase().replace(/[.!]+$/, '');
+}
+function isDoneStatus(value) {
+  return ['done', 'completed', 'complete', 'finished'].includes(statusWord(value));
+}
+function isGoneStatus(value) {
+  return ['archived', 'deleted', 'voided', 'cancelled'].includes(statusWord(value));
 }
 function strictThresholdNumber(value, { floor = false } = {}) {
   if (typeof value === 'boolean' || value === null || value === undefined) return null;
   let n;
   if (typeof value === 'number') n = value;
   else if (typeof value === 'string') {
-    const text = foldDigits(value).trim();
+    const text = foldDigits(value).trim().replace(/٬/g, '').replace(/٫/g, '.').replace(/[,\s\u00a0]/g, '');
     if (!/^\d+(\.\d+)?$/.test(text)) return null;
     n = Number(text);
   } else return null;
@@ -112,23 +124,29 @@ export function parseThreshold(value) {
 export function sanitizePendingWorks(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
-  const seen = new Set();
+  const indexById = new Map();
   for (const entry of value) {
+    try {
     if (!entry || typeof entry !== 'object') continue;
-    if (truthyFlag(entry.deleted) || truthyFlag(entry.archived) || truthyFlag(entry.voided)) continue;
+    if (truthyFlag(entry.deleted) || truthyFlag(entry.archived) || truthyFlag(entry.voided) || isGoneStatus(entry.status)) continue;
     const note = meaningfulText(entry.note);
     if (!note) continue;
     const id = canonicalId(entry.id);
-    if (id && seen.has(id)) continue;
-    if (id) seen.add(id);
-    out.push({
+    const record = {
       id,
       note,
       source: meaningfulText(entry.source),
       threshold: strictThresholdNumber(entry.threshold, { floor: true }),
-      status: cleanText(entry.status).toLowerCase() === 'done' ? 'done' : 'pending',
+      status: isDoneStatus(entry.status) ? 'done' : 'pending',
       createdAt: cleanCreatedAt(entry.createdAt)
-    });
+    };
+    // Same work twice (merged backup) is one item: last row wins.
+    if (id && indexById.has(id)) out[indexById.get(id)] = record;
+    else {
+      if (id) indexById.set(id, out.length);
+      out.push(record);
+    }
+    } catch { continue; }
   }
   return out;
 }
@@ -176,12 +194,14 @@ export function countActiveCustomers(customers) {
   const seen = new Set();
   let count = 0;
   for (const c of customers) {
+    try {
     if (!c || typeof c !== 'object') continue;
-    if (truthyFlag(c.archived) || truthyFlag(c.deleted)) continue;
+    if (truthyFlag(c.archived) || truthyFlag(c.deleted) || truthyFlag(c.voided) || isGoneStatus(c.status)) continue;
     const id = canonicalId(c.id);
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
     count += 1;
+    } catch { continue; }
   }
   return count;
 }
@@ -192,8 +212,10 @@ export function countActiveCustomers(customers) {
  * always report due: false, remaining: null.
  */
 export function progressFor(item, customerCount) {
-  const parsedCount = typeof customerCount === 'string' && /^\d+(\.\d+)?$/.test(foldDigits(customerCount).trim())
-    ? Number(foldDigits(customerCount).trim())
+  const countText = typeof customerCount === 'string'
+    ? foldDigits(customerCount).trim().replace(/٬/g, '').replace(/٫/g, '.').replace(/[,\s\u00a0]/g, '') : '';
+  const parsedCount = typeof customerCount === 'string' && /^\d+(\.\d+)?$/.test(countText)
+    ? Number(countText)
     : (typeof customerCount === 'number' ? customerCount : NaN);
   const current = Number.isFinite(parsedCount) ? Math.max(0, Math.floor(parsedCount)) : 0;
   const threshold = item ? strictThresholdNumber(item.threshold, { floor: true }) : null;
@@ -208,7 +230,7 @@ export function progressFor(item, customerCount) {
 
 /** DUE = threshold set AND current count >= threshold (pending items only for the badge). */
 export function isDue(item, customerCount) {
-  if (!item || item.status === 'done') return false;
+  if (!item || isDoneStatus(item.status)) return false;
   return progressFor(item, customerCount).due;
 }
 
@@ -312,7 +334,7 @@ export function sortedPendingWorks(items, customerCount) {
 /** Filtered list: 'all' | 'due' | 'pending' | 'done', in sorted order. */
 export function filterPendingWorks(items, customerCount, filter = 'all') {
   const sorted = sortedPendingWorks(items, customerCount);
-  filter = cleanText(filter).toLowerCase();
+  filter = cleanText(filter).toLowerCase().replace(/[.!]+$/, '');
   if (filter === 'due') return sorted.filter((item) => isDue(item, customerCount));
   if (filter === 'pending') return sorted.filter((item) => item.status === 'pending');
   if (filter === 'done') return sorted.filter((item) => item.status === 'done');

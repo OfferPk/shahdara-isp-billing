@@ -70,7 +70,8 @@ function parseTariffAmount(value) {
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/\u066B/g, '.').replace(/[,\u066C]/g, '')
-    .trim().replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '');
+    .trim().replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '')
+    .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|only)\s*$/i, '').trim();
   if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
@@ -81,6 +82,33 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const pkr = (n) => `PKR ${(parseTariffAmount(n) ?? 0).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 
+
+// Re-audit guards (2026-12-20): stored flags/status/ids arrive in many
+// spellings from imports and older saves. A gone or FREE customer must
+// never be tariff-updated because the flag was the word 'yes' instead
+// of boolean true, an active customer must not be skipped for 'Active.',
+// and the same customer under id 9 / '09' must be updated once — the
+// stored id itself is never rewritten, only the lookup key folds.
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const foldWord = (value) => String(value ?? '').normalize('NFKC')
+  .replace(/[\u0640\u00AD\u200B-\u200D\u2060\uFEFF\u061C\u202A-\u202E\u2066-\u2069]/g, '')
+  .trim().toLowerCase().replace(/[.!؟?]+$/g, '').replace(/[\s_-]+/g, ' ').trim();
+const PLACEHOLDER_WORDS = new Set(['unknown', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'tbd', 'not set', 'نامعلوم']);
+const isPlaceholderWord = (value) => PLACEHOLDER_WORDS.has(foldWord(value))
+  || /^[-\s]+$/.test(String(value ?? '').trim());
+const flagIsSet = (value, words) => value === true || value === 1
+  || (typeof value === 'string' && words.includes(foldWord(value)));
+const isArchivedFlag = (value) => flagIsSet(value, ['yes', 'haan', 'han', 'true', 'archived', 'archive']);
+const isFreeFlag = (value) => flagIsSet(value, ['yes', 'haan', 'han', 'true', 'free', 'free connection', 'muft', 'مفت']);
+const isActiveStatus = (value) => ['active', 'فعال'].includes(foldWord(value));
+function tariffIdKey(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  const text = String(value ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).trim();
+  return /^\d+$/.test(text) ? (text.replace(/^0+(?=\d)/, '')) : text;
+}
+
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -89,10 +117,11 @@ function parseTariffMonth(month) {
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .trim();
-  const match = /^(\d{4})-(\d{2})$/.exec(text);
+  const match = /^(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?(?:[T ].*)?$/.exec(text);
   if (!match) return null;
   const year = Number(match[1]); const mon = Number(match[2]);
-  return year >= 1 && mon >= 1 && mon <= 12 ? { year, mon, key: text } : null;
+  const key = `${match[1]}-${String(mon).padStart(2, '0')}`;
+  return year >= 1900 && year <= 2100 && mon >= 1 && mon <= 12 ? { year, mon, key } : null;
 }
 
 /** 'YYYY-MM' one month later (pure string math — no Date/timezone drift).
@@ -120,8 +149,9 @@ export function tariffMonthLabel(month) {
  */
 export function tariffEffectiveMonth(customer, referenceDate = new Date()) {
   const currentMonth = pakistanMonthKey(referenceDate);
-  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
-  const currentBillExists = bills.some(bill => parseTariffMonth(bill?.month)?.key === currentMonth);
+  const rawBills = safeGet(customer, 'bills');
+  const bills = Array.isArray(rawBills) ? rawBills : [];
+  const currentBillExists = bills.some(bill => parseTariffMonth(safeGet(bill, 'month'))?.key === currentMonth);
   return currentBillExists ? nextTariffMonth(currentMonth) : currentMonth;
 }
 
@@ -172,24 +202,30 @@ export function listTariffMatches(state, { packageId = '', currentRate = null } 
   const seenIds = new Set();
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   for (const customer of customers) {
-    if (!customer || customer.archived === true) continue;
+    if (!customer || typeof customer !== 'object') continue;
+    if (isArchivedFlag(safeGet(customer, 'archived'))) continue;
     // A row without an id cannot be updated safely (an undefined-id lookup
     // could land on the wrong record), and a duplicated id must be
-    // updated — and noticed — exactly once.
-    if (customer.id === null || customer.id === undefined || customer.id === '') continue;
-    if (seenIds.has(customer.id)) continue;
-    if (customer.serviceStatus !== 'active') continue;
-    const info = currentPackageInfo(customer);
+    // updated — and noticed — exactly once. Placeholder ids ('unknown',
+    // 'N/A') are no id at all. A throwing getter skips that row only,
+    // never the whole batch.
+    const rawId = safeGet(customer, 'id');
+    if (rawId === null || rawId === undefined || rawId === '' || isPlaceholderWord(rawId)) continue;
+    const idKey = tariffIdKey(rawId);
+    if (!idKey || seenIds.has(idKey)) continue;
+    if (!isActiveStatus(safeGet(customer, 'serviceStatus'))) continue;
+    let info;
+    try { info = currentPackageInfo(customer); } catch { continue; }
     if (info.packageId !== plan.id || info.fee === null) continue;
     if (rate !== null && cents(info.fee) !== cents(rate)) continue;
-    seenIds.add(customer.id);
-    if (customer.isFreeConnection === true) { freeSkipped++; continue; }
+    seenIds.add(idKey);
+    if (isFreeFlag(safeGet(customer, 'isFreeConnection'))) { freeSkipped++; continue; }
     rows.push({
-      customerId: customer.id,
-      customerNumber: customer.customerNumber,
-      name: customer.name ?? '',
-      phone: customer.phone ?? '',
-      mohalla: customer.mohalla ?? '',
+      customerId: rawId,
+      customerNumber: safeGet(customer, 'customerNumber'),
+      name: safeGet(customer, 'name') ?? '',
+      phone: safeGet(customer, 'phone') ?? '',
+      mohalla: safeGet(customer, 'mohalla') ?? '',
       packageId: plan.id,
       packageLabel: info.label || plan.label,
       speedMbps: info.speedMbps,
@@ -216,14 +252,17 @@ export function buildTariffPreview(state, { packageId = '', currentRate = null, 
   const { rows, freeSkipped } = listTariffMatches(state, { packageId, currentRate });
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const byId = new Map();
-  for (const c of customers) if (c && !byId.has(c.id)) byId.set(c.id, c);
+  for (const c of customers) {
+    const cid = safeGet(c, 'id');
+    if (c && cid !== null && cid !== undefined && !byId.has(tariffIdKey(cid))) byId.set(tariffIdKey(cid), c);
+  }
   const previewRows = rows
     .filter(row => cents(row.oldRate) !== cents(next))
     .map(row => ({
       ...row,
       newRate: next,
       delta: Number((next - row.oldRate).toFixed(2)),
-      effectiveMonth: tariffEffectiveMonth(byId.get(row.customerId), referenceDate)
+      effectiveMonth: tariffEffectiveMonth(byId.get(tariffIdKey(row.customerId)), referenceDate)
     }));
   return {
     packageId: plan.id,
@@ -271,9 +310,13 @@ export function applyBulkTariffUpdate(state, { packageId = '', currentRate = nul
  * rate-lock promise (issued bills unchanged).
  */
 export function buildTariffNoticeText({ name = '', packageLabel = '', oldRate = 0, newRate = 0, effectiveMonth = '' } = {}) {
-  const firstName = cleanNoticeText(name);
+  const cleanName = cleanNoticeText(name);
+  const firstName = isPlaceholderWord(cleanName) ? '' : cleanName;
+  const cleanLabel = cleanNoticeText(packageLabel);
+  const label = isPlaceholderWord(cleanLabel) ? '' : cleanLabel;
   const greeting = firstName ? `Assalam o Alaikum ${firstName}! ` : 'Assalam o Alaikum! ';
-  return `${greeting}Shahdara Fiber Net ki taraf se ittila hai ke aap ke package (${cleanNoticeText(packageLabel)}) ki monthly fee ${pkr(oldRate)} se ${pkr(newRate)} ho gayi hai. Nayi fee ${tariffMonthLabel(effectiveMonth)} ke bill se lagu hogi. Aap ke pehle se jaari bills mein koi tabdeeli nahi hui. Shukriya!`;
+  const packagePart = label ? `aap ke package (${label}) ki` : 'aap ke package ki';
+  return `${greeting}Shahdara Fiber Net ki taraf se ittila hai ke ${packagePart} monthly fee ${pkr(oldRate)} se ${pkr(newRate)} ho gayi hai. Nayi fee ${tariffMonthLabel(effectiveMonth)} ke bill se lagu hogi. Aap ke pehle se jaari bills mein koi tabdeeli nahi hui. Shukriya!`;
 }
 
 /**
@@ -286,18 +329,26 @@ export function buildTariffNoticeQueue(appliedRows = []) {
   const seen = new Set();
   return rows.filter(row => {
     if (!row || typeof row !== 'object') return false;
-    if (row.customerId === null || row.customerId === undefined || row.customerId === '') return true;
-    if (seen.has(row.customerId)) return false;
-    seen.add(row.customerId);
+    const cid = safeGet(row, 'customerId');
+    if (cid === null || cid === undefined || cid === '' || isPlaceholderWord(cid)) return true;
+    const key = tariffIdKey(cid);
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   }).map(row => {
-    const text = buildTariffNoticeText(row);
-    const result = formatWhatsAppUrl(row.phone || '', text);
+    const plain = {
+      name: safeGet(row, 'name'), packageLabel: safeGet(row, 'packageLabel'),
+      oldRate: safeGet(row, 'oldRate'), newRate: safeGet(row, 'newRate'),
+      effectiveMonth: safeGet(row, 'effectiveMonth')
+    };
+    const text = buildTariffNoticeText(plain);
+    const phone = safeGet(row, 'phone');
+    const result = formatWhatsAppUrl(isPlaceholderWord(phone) ? '' : (phone || ''), text);
     return {
-      customerId: row.customerId,
-      customerNumber: row.customerNumber,
-      name: row.name,
-      phone: row.phone ?? '',
+      customerId: safeGet(row, 'customerId'),
+      customerNumber: safeGet(row, 'customerNumber'),
+      name: plain.name,
+      phone: phone ?? '',
       text,
       whatsappUrl: result.validPhone ? result.url : null
     };
@@ -310,9 +361,13 @@ export function tariffNoticeCopyText(queue = []) {
   return entries
     .filter(entry => entry && typeof entry === 'object')
     .map(entry => {
-      const number = entry.customerNumber === null || entry.customerNumber === undefined || entry.customerNumber === ''
-        ? '' : `#${entry.customerNumber} `;
-      return `${number}${cleanNoticeText(entry.name)}: ${String(entry.text ?? '')}`;
+      const rawNumber = safeGet(entry, 'customerNumber');
+      const number = rawNumber === null || rawNumber === undefined || rawNumber === '' || isPlaceholderWord(rawNumber)
+        ? '' : `#${rawNumber} `;
+      const rawName = cleanNoticeText(safeGet(entry, 'name'));
+      const name = isPlaceholderWord(rawName) ? '' : rawName;
+      const text = String(safeGet(entry, 'text') ?? '');
+      return name ? `${number}${name}: ${text}` : `${number}${text}`;
     })
     .join('\n\n');
 }

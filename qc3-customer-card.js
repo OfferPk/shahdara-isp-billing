@@ -71,11 +71,21 @@ function plainFigure(value) {
 function isPlaceholderText(value) {
   if (typeof value !== 'string') return true;
   const text = foldTypedDigits(value).trim().toLowerCase().replace(/\s+/g, ' ');
-  return ['', '-', '--', '\u2013', '\u2014', 'n/a', 'na', 'null', 'undefined', 'none', 'not set'].includes(text);
+  return ['', '-', '--', '---', '...', '?', '\u2013', '\u2014', 'n/a', 'na', 'n.a.', 'null', 'undefined', 'none', 'not set', 'not-set', 'unknown', 'tbd', 'unassigned'].includes(text);
 }
 
 function cleanLabel(value) {
-  return typeof value === 'string' ? foldTypedDigits(value).trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string'
+    ? foldTypedDigits(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim().replace(/\s+/g, ' ')
+    : '';
+}
+
+// A damaged record may throw on a plain field read; a throwing read
+// is a missing field, never a crash on the collection card. Fields
+// are read one by one — spreading the record would run every getter
+// it carries, including ones this card never shows.
+function safeField(record, field) {
+  try { return record?.[field]; } catch { return undefined; }
 }
 
 
@@ -85,12 +95,32 @@ function cleanLabel(value) {
  */
 export function qc3MonthlyPackage(source, catalogue) {
   if (!source || typeof source !== 'object' || Array.isArray(source)) return null;
-  const packageName = isPlaceholderText(source.packageSpeed) ? '' : cleanLabel(source.packageSpeed);
-  const selling = plainFigure(source.monthlySellingAmount);
+  const rawSpeed = safeField(source, 'packageSpeed');
+  const packageName = isPlaceholderText(rawSpeed) ? '' : cleanLabel(rawSpeed);
+  const selling = plainFigure(safeField(source, 'monthlySellingAmount'));
   return packagePriceForCustomer(
-    { ...source, packageSpeed: packageName, monthlySellingAmount: selling !== null && selling > 0 ? selling : null },
+    { packageSpeed: packageName, monthlySellingAmount: selling !== null && selling > 0 ? selling : null },
     catalogue,
   );
+}
+
+// The card subtitle names the package the operator sells, not the
+// catalogue id a record may carry: an id spelling resolves to its
+// catalogue label, a label spelling stays as recorded.
+function qc3PackageDisplayName(rawSpeed, catalogue) {
+  if (isPlaceholderText(rawSpeed)) return '';
+  const recorded = cleanLabel(rawSpeed);
+  if (!Array.isArray(catalogue)) return recorded;
+  const key = recorded.toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const entry of catalogue) {
+    if (!entry || typeof entry !== 'object') continue;
+    const entryId = cleanLabel(safeField(entry, 'id'));
+    if (entryId && entryId.toLowerCase().replace(/[^a-z0-9]/g, '') === key) {
+      const label = cleanLabel(safeField(entry, 'label'));
+      if (label && !isPlaceholderText(label)) return label;
+    }
+  }
+  return recorded;
 }
 
 /**
@@ -106,21 +136,39 @@ export function qc3MonthlyPackage(source, catalogue) {
  */
 export function qc3CardActions(source, catalogue) {
   const customer = source && typeof source === 'object' && !Array.isArray(source) ? source : {};
-  const phone = typeof customer.phone === 'string' || typeof customer.phone === 'number'
-    ? foldTypedDigits(String(customer.phone))
-    : customer.phone;
+  const rawPhone = safeField(customer, 'phone');
+  const phone = typeof rawPhone === 'string' || typeof rawPhone === 'number'
+    ? foldTypedDigits(String(rawPhone))
+    : rawPhone;
   const target = contactActionTargets(phone);
-  // A three-digit fragment is not a diallable number: the card
-  // shows the disabled Call state instead of a tel: link to nowhere.
-  const diallable = target && target.tel.replace(/\D/g, '').length >= 10 ? target.tel : null;
-  const lat = typeof customer.gpsLat === 'string' ? plainFigure(customer.gpsLat) : customer.gpsLat;
-  const lng = typeof customer.gpsLng === 'string' ? plainFigure(customer.gpsLng) : customer.gpsLng;
+  // A three-digit fragment is not a diallable number, a placeholder
+  // number (one digit repeated, an all-zero subscriber part) dials
+  // nobody, and no real number carries more than fifteen digits:
+  // the card shows the disabled Call state instead of a tel: link
+  // to nowhere.
+  const telDigits = target ? target.tel.replace(/\D/g, '') : '';
+  const subscriber = telDigits.replace(/^(?:92|0)/, '');
+  const placeholderPhone = /^(\d)\1+$/.test(telDigits) || /^(\d)\1+$/.test(subscriber);
+  const diallable = target && telDigits.length >= 10 && telDigits.length <= 15 && !placeholderPhone
+    ? target.tel : null;
+  // The pin fields pass through as recorded (a leading + and the
+  // lat/lng fallback spellings are the pin helper's own reading);
+  // only the fields the helper reads are handed over.
+  const pin = {
+    gpsLat: safeField(customer, 'gpsLat'),
+    gpsLng: safeField(customer, 'gpsLng'),
+    lat: safeField(customer, 'lat'),
+    lng: safeField(customer, 'lng'),
+  };
+  const lat = plainFigure(pin.gpsLat) ?? plainFigure(pin.lat);
+  const lng = plainFigure(pin.gpsLng) ?? plainFigure(pin.lng);
   // A 0,0 pin is the placeholder every unset GPS field defaults to,
-  // never a place in the Atlantic the operator should navigate to.
-  const mapsUrl = lat === 0 && lng === 0 ? null : googleMapsUrl({ ...customer, gpsLat: lat, gpsLng: lng });
+  // never a place in the Atlantic the operator should navigate to —
+  // whichever field spelling carried the zeros.
+  const mapsUrl = lat === 0 && lng === 0 ? null : googleMapsUrl(pin);
   return {
     monthlyPackage: qc3MonthlyPackage(customer, catalogue),
-    packageName: isPlaceholderText(customer.packageSpeed) ? '' : cleanLabel(customer.packageSpeed),
+    packageName: qc3PackageDisplayName(safeField(customer, 'packageSpeed'), catalogue),
     callHref: diallable,
     mapsUrl,
   };

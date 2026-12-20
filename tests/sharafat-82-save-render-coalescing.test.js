@@ -364,9 +364,13 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // Installation fee Not Written Yet queue (2026-12-20): 105 → 107 —
 // the queue's Save & next and its Undo, both after
 // updateCustomerProfile writes connectionFee, return unused.
-test('Sharafat 82: no other save() call site changed — 107 sites, none using the return value', () => {
+// Written fee vs cash collected (2026-12-20): 107 → 106 — the
+// queue's three writes (fee save, undo, collected-cash save) now
+// share one persistIfnw helper with a single bare save() site,
+// return unused; no new save() site was added for the collect save.
+test('Sharafat 82: no other save() call site changed — 106 sites, none using the return value', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 107, `save() must still have 107 call sites (found ${sites.length})`);
+  assert.equal(sites.length, 106, `save() must still have 106 call sites (found ${sites.length})`);
   assert.ok(!/= save\(\)/.test(app), 'no caller may use save()\'s return value');
   assert.ok(!/if \(save\(\)/.test(app), 'no caller may branch on save()');
   assert.ok(!/return save\(\)/.test(app), 'no caller may return save()');

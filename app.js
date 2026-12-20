@@ -696,7 +696,7 @@ import { setLiveWaada, clearLiveWaadaIfMatched } from './waada-write.js';
 import { wadaDashboardTotals, wadaDashboardCustomers, wadaDashboardSearchRows, wadaDashboardSummaryText, wadaDashboardHtml, wadaDashboardCsv, wadaDashboardFilename } from './wada-dashboard.js';
 import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
 import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
-import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError } from './installation-dashboard.js';
+import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError, installationFeeQueueOpenCollect, installationFeeQueueCloseCollect, installationFeeQueueRecordCollected, installationFeeCollectedError } from './installation-dashboard.js';
 import { normalizePaymentFailureList, recordPaymentFailure, removePaymentFailure, paymentFailuresSorted, paymentFailuresForCustomer, paymentFailureCountsForCustomer, paymentFailureAllHtml, paymentFailureSummaryText, paymentFailureCsv, paymentFailureFilename } from './payment-failure.js';
 import { normalizeCorrectionApprovalList, recordCorrectionApproval, removeCorrectionApproval, approvalsSorted, approvalsForPeriod, approvalsMissingSecondApprover, correctionApprovalAllHtml, correctionApprovalSummaryText, correctionApprovalCsv, correctionApprovalFilename } from './correction-approval.js';
 import { normalizePartPaymentReceiptNoteList, recordPartPaymentReceiptNote, removePartPaymentReceiptNote, findPartPaymentReceiptNote, receiptNotesForCustomer, receiptNotesSorted, receiptNoteAllHtml, receiptNoteSummaryText, receiptNoteCsv, receiptNoteFilename, receiptsMissingReceiptNotes, reconcileReceiptNote } from './part-payment-receipt-note.js';
@@ -3143,16 +3143,21 @@ function renderInstallFeeQueue(sectionEl) {
   boxEl.querySelectorAll('.ifnw-skip, .ifnw-back, .ifnw-undo').forEach((btn) => { btn.style.flex = '1 1 96px'; });
   const ifnwProfileEl = boxEl.querySelector('.ifnw-profile');
   if (ifnwProfileEl) ifnwProfileEl.style.flex = '1 1 120px';
-  boxEl.querySelectorAll('.ifnw-current, .ifnw-remaining, .ifnw-written').forEach((el) => {
+  boxEl.querySelectorAll('.ifnw-current, .ifnw-remaining, .ifnw-written, .ifnw-collect-editor, .ifnw-recon').forEach((el) => {
     el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;';
   });
   boxEl.querySelectorAll('.ifnw-written-row, .ifnw-head').forEach((el) => {
     el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;box-sizing:border-box;overflow-wrap:anywhere;';
   });
-  const ifnwLabelEl = boxEl.querySelector('.ifnw-fee-label');
-  if (ifnwLabelEl) ifnwLabelEl.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;';
-  const ifnwInputEl = boxEl.querySelector('.ifnw-fee-input');
-  if (ifnwInputEl) ifnwInputEl.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
+  boxEl.querySelectorAll('.ifnw-fee-label').forEach((labelEl) => {
+    labelEl.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;';
+  });
+  boxEl.querySelectorAll('.ifnw-fee-input, .ifnw-collect-input').forEach((inputEl) => {
+    inputEl.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
+  });
+  boxEl.querySelectorAll('.ifnw-recon-line').forEach((el) => { el.style.overflowWrap = 'anywhere'; });
+  const ifnwCollectSaveEl = boxEl.querySelector('.ifnw-collect-save');
+  if (ifnwCollectSaveEl) ifnwCollectSaveEl.style.flex = '1 1 140px';
   const ifnwErrorEl = boxEl.querySelector('.ifnw-error');
   if (ifnwErrorEl) ifnwErrorEl.style.overflowWrap = 'anywhere';
   const ifnwFillEl = boxEl.querySelector('.ifnw-progress-fill');
@@ -3160,8 +3165,20 @@ function renderInstallFeeQueue(sectionEl) {
   if (!boxEl.dataset.ifnwBound) {
     boxEl.dataset.ifnwBound = '1';
     boxEl.addEventListener('click', (event) => {
+      // One persist point for every queue write (fee save, undo,
+      // collected-cash save): the same save path, return unused.
+      const persistIfnw = () => { save(); };
       const profileBtn = event.target.closest('[data-ifnw-profile]');
       if (profileBtn) { selectCustomer(profileBtn.dataset.ifnwProfile); return; }
+      const collectBtn = event.target.closest('[data-ifnw-collect]');
+      if (collectBtn) {
+        const opened = installationFeeQueueOpenCollect(installFeeQueueSession, state.customers || [], collectBtn.dataset.ifnwCollect);
+        if (opened.ok) { installFeeQueueSession = opened.session; installFeeQueueError = ''; }
+        renderDashboard();
+        const collectInputEl = document.querySelector('#installFeeQueueBox [data-ifnw-collect-input]');
+        if (collectInputEl) collectInputEl.focus();
+        return;
+      }
       const jumpBtn = event.target.closest('[data-ifnw-jump]');
       if (jumpBtn) {
         const jumped = installationFeeQueueJump(installFeeQueueSession, state.customers || [], jumpBtn.dataset.ifnwJump);
@@ -3201,9 +3218,43 @@ function renderInstallFeeQueue(sectionEl) {
         }
         installFeeQueueSession = result.session;
         installFeeQueueError = '';
-        save();
+        persistIfnw();
         if (selectedCustomerId === result.savedId) renderDetail();
         toast(langNow === 'ur' ? 'فیس محفوظ ہو گئی۔' : 'Installation fee saved.');
+        return;
+      }
+      if (action === 'collect-cancel') {
+        installFeeQueueSession = installationFeeQueueCloseCollect(installFeeQueueSession).session;
+        installFeeQueueError = '';
+        renderDashboard();
+        return;
+      }
+      if (action === 'collect-save') {
+        const collectInputEl = boxEl.querySelector('[data-ifnw-collect-input]');
+        const result = installationFeeQueueRecordCollected(
+          installFeeQueueSession, state.customers || [],
+          actionBtn.dataset.ifnwCollectId, collectInputEl ? collectInputEl.value : '');
+        if (!result.ok) {
+          // A refused collected amount saves nothing; the error stays
+          // on screen in the operator's language, typed text kept.
+          installFeeQueueError = installationFeeCollectedError(result.code, langNow);
+          renderDashboard();
+          const keptEl = document.querySelector('#installFeeQueueBox [data-ifnw-collect-input]');
+          if (keptEl && collectInputEl) { keptEl.value = collectInputEl.value; keptEl.focus(); }
+          return;
+        }
+        try {
+          state = updateCustomerProfile(state, result.savedId, { connectionFeeCollected: result.collected });
+        } catch (err) {
+          installFeeQueueError = err && err.message ? err.message : installationFeeCollectedError('invalid', langNow);
+          renderDashboard();
+          return;
+        }
+        installFeeQueueSession = result.session;
+        installFeeQueueError = '';
+        persistIfnw();
+        if (selectedCustomerId === result.savedId) renderDetail();
+        toast(langNow === 'ur' ? 'وصول شدہ رقم محفوظ ہو گئی۔' : 'Collected amount saved.');
         return;
       }
       if (action === 'skip' || action === 'back') {
@@ -3217,9 +3268,11 @@ function renderInstallFeeQueue(sectionEl) {
       }
       if (action === 'undo') {
         const result = installationFeeQueueUndo(installFeeQueueSession, state.customers || []);
-        if (result.ok && result.undone && result.undone.type === 'save') {
+        if (result.ok && result.undone && (result.undone.type === 'save' || result.undone.type === 'collect')) {
           try {
-            state = updateCustomerProfile(state, result.undone.id, { connectionFee: result.undone.prevFee });
+            state = result.undone.type === 'save'
+              ? updateCustomerProfile(state, result.undone.id, { connectionFee: result.undone.prevFee })
+              : updateCustomerProfile(state, result.undone.id, { connectionFeeCollected: result.undone.prevCollected ?? null });
           } catch (err) {
             installFeeQueueError = err && err.message ? err.message : installationFeeInputError('invalid', langNow);
             renderDashboard();
@@ -3227,7 +3280,7 @@ function renderInstallFeeQueue(sectionEl) {
           }
           installFeeQueueSession = result.session;
           installFeeQueueError = '';
-          save();
+          persistIfnw();
           if (selectedCustomerId === result.undone.id) renderDetail();
           return;
         }

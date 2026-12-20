@@ -95,7 +95,7 @@ test('tail: census — physical family closed', () => {
   assert.equal((bare.match(/padding-right:/g) || []).length, 0);
   assert.equal((bare.match(/(?<![-\w])left:/g) || []).length, 0);
   assert.equal((bare.match(/padding-left:/g) || []).length, 0);
-  assert.equal((bare.match(/margin-inline-start:/g) || []).length, 18) // slot2-css-2130 QC chevron push +1;
+  assert.equal((bare.match(/margin-inline-start:/g) || []).length, 19) // slot2-css-0053 recovery toggle chevron push +1; // slot2-css-2130 QC chevron push +1;
   assert.equal((bare.match(/padding-inline:/g) || []).length, 6);
   assert.equal((bare.match(/padding-inline-end:/g) || []).length, 3) // slot2-css-2130 analytics chevron room +1;
   assert.equal((bare.match(/inset-inline-start:/g) || []).length, 3); // + smart-alert-card::before (item32)

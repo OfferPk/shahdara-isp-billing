@@ -35,8 +35,8 @@ test('8 Charts badge one line, title squeezes', () => {
   assert.ok(comp.includes('#dashboardChartsTitle{min-width:0}'));
 });
 test('9 analytics category summary chevron flips when open', () => {
-  assert.ok(comp.includes('.analytics-category summary::after{content:"\\25be";position:absolute;inset-inline-end:var(--space-3);color:var(--muted);transition:transform var(--motion-fast) ease}'));
-  assert.ok(comp.includes('.analytics-category[open] summary::after{transform:rotate(180deg)}'));
+  assert.ok(comp.includes('.analytics-category>summary::after{content:"\\25be";position:absolute;inset-inline-end:var(--space-3);color:var(--muted);transition:transform var(--motion-fast) ease}'));
+  assert.ok(comp.includes('.analytics-category[open]>summary::after{transform:rotate(180deg)}'));
 });
 test('10 payroll paid label Urdu joins kept in RTL', () => {
   assert.ok(comp.includes('[dir="rtl"] .payroll-paid-strip .payroll-paid-label,.lang-ur .payroll-paid-strip .payroll-paid-label{letter-spacing:normal}'));

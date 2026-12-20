@@ -74,7 +74,7 @@ test('G14c4-4: all seventeen !important accounted for by category', () => {
 });
 
 test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
-  assert.equal(count(/@media/g), 87) // slot2-css-1558 ghost grid mobile +1 // +1 slot2-css-1236 reminder-stages mobile card (2026-12-20); // +3 slot2-css-next title/pills/tag media (2026-12-20); // +1 Installation Batch B phone grid block (2026-12-18). // Slot5 re-pin item30 campaign-queue <=640px block (2026-12-18); prior item29 upstream-card <=640px block (2026-12-18); prior: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18) + item26 partner-card <=640px block (2026-12-18).
+  assert.equal(count(/@media/g), 88) // slot2-css-0053 KPI grid phone +1 // slot2-css-1558 ghost grid mobile +1 // +1 slot2-css-1236 reminder-stages mobile card (2026-12-20); // +3 slot2-css-next title/pills/tag media (2026-12-20); // +1 Installation Batch B phone grid block (2026-12-18). // Slot5 re-pin item30 campaign-queue <=640px block (2026-12-18); prior item29 upstream-card <=640px block (2026-12-18); prior: expenses <=480px toolbar (2026-12-17) + item23 sort-select <=620px block (2026-12-18) + item26 partner-card <=640px block (2026-12-18).
   const bp = (v) => count(new RegExp(
     '@media[^{]*\\((?:min|max)-width:\\s*' + v + '\\)', 'g'));
   assert.equal(bp('480px'), 35); // +1 slot2-css-next pills wrap (2026-12-20) // +1 Batch B summary/list grid.
@@ -83,7 +83,7 @@ test('G14c4-5: sheet census final — breakpoints, radius, z, fonts', () => {
   // Radius: fully token-ridden, no literal px left
   // (G14c9 rode the eight 6/9/16px sites on --radius-6/9/16;
   // G14d3 rode the last four on --radius-2/7/11, closing it).
-  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 185) // slot2-css-1346 billing select+badge radius +2 // +1 upstream delete radius (2026-12-18); // Slot5 re-pin item30 editor+placeholder radius-sm (2026-12-18); prior item29 overheads input radius (2026-12-18); prior: due-list chip pill radius (2026-12-17) + item26 payroll Remove / partner text-button radius (2026-12-18).
+  assert.equal(count(/border-radius\s*:[^;]*var\(--radius/g), 186) // slot2-css-0053 small-action radius +1 // slot2-css-1346 billing select+badge radius +2 // +1 upstream delete radius (2026-12-18); // Slot5 re-pin item30 editor+placeholder radius-sm (2026-12-18); prior item29 overheads input radius (2026-12-18); prior: due-list chip pill radius (2026-12-17) + item26 payroll Remove / partner text-button radius (2026-12-18).
   assert.equal(count(/border-radius\s*:[^;]*\dpx/g), 0);
   // One stacking step between nav and modal.
   // G14d9 re-pin: it rides --z-1055 (named G14d7).

@@ -1128,7 +1128,7 @@ export function generatePnlPrintHtml(pnlData, {
         .bold { font-weight: 700; }
         .section-heading { font-size: 14px; font-weight: 700; color: #0f172a; margin: 16px 0 8px 0; border-left: 4px solid #0e5b4d; padding-left: 8px; }
         .signatures { display: flex; justify-content: space-between; margin-top: 40px; padding-top: 20px; }
-        .sig-box { width: 200px; text-align: center; border-top: 1px solid #64748b; padding-top: 6px; font-size: 11px; color: #475569; }
+        .sig-box { width: 200px; text-align: center; border-top: 1px solid #64748b; padding-top: 6px; font-size: 11px; color: var(--muted); }
       </style>
     </head>
     <body>
@@ -1426,14 +1426,14 @@ export function setupPnlModal(getState, { onToast = () => {} } = {}) {
         if (emptyState) emptyState.hidden = true;
         tableBody.innerHTML = rows.map(d => {
           const statusBadge = d.status === 'PROFITABLE'
-            ? '<span class="status-badge" style="background: rgba(16,185,129,0.15); color: #059669; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Profitable</span>'
+            ? '<span class="status-badge" style="background: rgba(16,185,129,0.15); color: var(--ds-brand); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Profitable</span>'
             : d.status === 'NET_DEFICIT'
-              ? '<span class="status-badge" style="background: rgba(239,68,68,0.15); color: #dc2626; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Deficit</span>'
+              ? '<span class="status-badge" style="background: rgba(239,68,68,0.15); color: var(--ds-danger); padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">Deficit</span>'
               : '<span class="status-badge" style="background: rgba(100,116,139,0.15); color: #475569; padding: 2px 6px; border-radius: 4px; font-weight: 600; font-size: 11px;">No Activity</span>';
 
           return `
             <tr style="${d.isCurrent ? 'background: rgba(14,91,77,0.06); font-weight: 600;' : ''}">
-              <td>${d.month} ${d.isCurrent ? '<span style="font-size: 11px; color: var(--accent, #0e5b4d); font-weight: 700;">(Selected)</span>' : ''}</td>
+              <td>${d.month} ${d.isCurrent ? '<span style="font-size: 11px; color: var(--green); font-weight: 700;">(Selected)</span>' : ''}</td>
               <td style="text-align: right; color: var(--ds-success);">PKR ${d.income.toLocaleString()}</td>
               <td style="text-align: right; color: var(--ds-danger);">PKR ${d.expenses.toLocaleString()}</td>
               <td style="text-align: right; font-weight: 700; color: ${d.netProfit >= 0 ? 'var(--ds-success)' : 'var(--ds-danger)'};">${d.netProfit >= 0 ? '+' : ''}PKR ${d.netProfit.toLocaleString()}</td>

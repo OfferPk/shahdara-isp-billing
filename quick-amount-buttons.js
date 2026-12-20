@@ -34,9 +34,10 @@
 function foldTypedDigits(text) {
   return text
     .normalize('NFKC')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066c/g, '')
     .replace(/\u066b/g, '.');
 }
 
@@ -83,9 +84,17 @@ const QUICK_AMOUNT_PLACEHOLDERS = new Set([
 // own slash, the id's hyphen) name the same package, and Urdu
 // digits in the speed name the same figure as ASCII digits.
 function normalizeKey(value) {
-  return foldTypedDigits(String(value ?? ''))
+  // Only a plain string or number names a package: an object whose
+  // text conversion throws (or a symbol) is a damaged record, never
+  // a crash on the entry form and never a guessed match. Letters of
+  // any script count, so an Urdu-script package name matches its
+  // catalogue row exactly as a Latin one does; tatweel and vowel
+  // marks are decoration and name nothing.
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldTypedDigits(String(value))
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
+    .replace(/[\u064b-\u065f\u0670]/g, '')
+    .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 /**
@@ -104,12 +113,14 @@ export function packagePriceForCustomer(customer, catalogue) {
   // A placeholder package names no package at all, even when a
   // catalogue row carries the same placeholder word as its label.
   if (typeof rawSpeed === 'string'
-    && QUICK_AMOUNT_PLACEHOLDERS.has(rawSpeed.trim().toLowerCase())) return null;
+    && QUICK_AMOUNT_PLACEHOLDERS.has(foldTypedDigits(rawSpeed).trim().toLowerCase())) return null;
   const wanted = normalizeKey(rawSpeed);
   if (!wanted || !Array.isArray(catalogue)) return null;
   // A duplicated catalogue row whose price is damaged must not
   // shadow a later row for the same package with a usable price.
-  for (const entry of catalogue) {
+  for (let i = 0; i < catalogue.length; i += 1) {
+    let entry;
+    try { entry = catalogue[i]; } catch { continue; }
     if (!entry || typeof entry !== 'object') continue;
     if (normalizeKey(safeField(entry, 'label')) !== wanted
       && normalizeKey(safeField(entry, 'id')) !== wanted) continue;
@@ -164,14 +175,22 @@ export function packageChipLabel(packagePrice) {
  */
 export function dedupeQuickAmountChips(entries = []) {
   const seen = new Set();
-  return (Array.isArray(entries) ? entries : []).filter((entry) => {
+  const list = Array.isArray(entries) ? entries : [];
+  const kept = [];
+  for (let i = 0; i < list.length; i += 1) {
+    let entry;
+    // A damaged chip slot that throws on read is skipped, never a
+    // crash that takes the whole chip row down with it.
+    try { entry = list[i]; } catch { continue; }
     // A chip value may arrive as a typed string ("1000", Urdu
     // digits) from the row builder; it names the same rupees as
     // the numeric chip, so the two still dedupe to one.
     const value = entry ? finitePositiveRupees(safeField(entry, 'value')) : null;
-    if (value === null) return true;
-    if (seen.has(value)) return false;
-    seen.add(value);
-    return true;
-  });
+    if (value !== null) {
+      if (seen.has(value)) continue;
+      seen.add(value);
+    }
+    kept.push(entry);
+  }
+  return kept;
 }

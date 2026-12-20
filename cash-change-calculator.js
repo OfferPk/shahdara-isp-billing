@@ -30,6 +30,9 @@
 // overflow figure is not an amount and prints as ''.
 export function formatCashChangeAmount(cents) {
   if (typeof cents !== 'number' || !Number.isFinite(cents) || cents < 0) return '';
+  // Money moves in whole paisa: a fraction of a cent prints nothing
+  // instead of a rounded figure the till never held.
+  if (!Number.isInteger(cents)) return '';
   if (cents > Number.MAX_SAFE_INTEGER) return '';
   return `PKR ${(cents / 100).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
@@ -39,6 +42,8 @@ export function formatCashChangeAmount(cents) {
 // ASCII equivalents, so a figure typed on an Urdu keyboard works.
 function asciiDigits(text) {
   return text
+    .normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u00ad\u0640]/g, '')
     .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/٫/g, '.')
@@ -61,10 +66,15 @@ export function cashChangeFigureCents(value) {
   }
   if (typeof value !== 'string') return null;
   const text = asciiDigits(value).trim().replace(/\s/g, '');
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(text)) return null;
+  // Proper grouping in either system the operator may type: western
+  // thousands (1,000,000) or lakh grouping (10,00,000). A grouping
+  // that is neither is still not a plain typed figure.
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3}|\d+)(?:\.\d*)?$|^\.\d+$/.test(text)) return null;
   const plain = text.replace(/,/g, '');
   const dot = plain.indexOf('.');
-  const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
+  // Leading zeros name nothing: a long zero-padded figure is still
+  // the small figure after them, never an overflow refusal.
+  const whole = (dot === -1 ? plain : plain.slice(0, dot) || '0').replace(/^0+(?=\d)/, '');
   const fraction = dot === -1 ? '' : plain.slice(dot + 1);
   if (whole.length > 14) return null;
   let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));

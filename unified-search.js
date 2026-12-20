@@ -42,15 +42,25 @@ const foldUnifiedText = (value) => {
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 };
-const UNIFIED_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', '[object object]', 'none', 'n/a', '-', '—']);
+// Placeholder band by canonical key, so 'unknown', 'TBD', '--',
+// 'n.a.' and 'not available' are the same never-typed value as the
+// old 'n/a'/'-' spellings, in display fields and in the query box.
+const UNIFIED_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'undefined',
+  'nan', 'todo', 'tbd', 'xxx', 'objectobject']);
+const unifiedPlaceholderKey = (text) => text.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
 function cleanUnifiedDisplay(value) {
   const text = foldUnifiedText(value).replace(/\s+/g, ' ').trim();
-  return UNIFIED_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text)) ? '' : text;
 }
 function cleanUnifiedQuery(query) {
   if (typeof query !== 'string') return '';
-  return foldUnifiedText(query).replace(/\s+/g, ' ').trim();
+  const text = foldUnifiedText(query).replace(/\s+/g, ' ').trim();
+  return UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text)) ? '' : text;
 }
+// A damaged record whose field getter throws reads as that field
+// missing; the rest of the section still renders.
+const unifiedSafeGet = (entry, key) => { try { return entry?.[key]; } catch { return undefined; } };
 // Strict money in rupees -> integer cents, or null: Urdu digits and
 // grouped thousands are real typing; booleans, lists, hex, exponent
 // and sub-cent figures invent an amount nobody recorded.
@@ -60,8 +70,8 @@ function unifiedAmountCents(value) {
     if (!Number.isFinite(value)) return null;
     rupees = value;
   } else if (typeof value === 'string') {
-    const text = foldUnifiedText(value).trim();
-    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return null;
+    const text = foldUnifiedText(value).trim().replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(text)) return null;
     rupees = Number(text.replace(/,/g, ''));
   } else return null;
   const cents = Math.round(rupees * 100);
@@ -69,8 +79,8 @@ function unifiedAmountCents(value) {
   return cents;
 }
 function unifiedCustomerNumberText(value) {
-  const text = foldUnifiedText(value).trim();
-  if (!/^\d+$/.test(text)) return '—';
+  const text = foldUnifiedText(value).trim().replace(/^#\s*/, '');
+  if (!/^\d+$/.test(text) || /^0+$/.test(text)) return '—';
   return text.replace(/^0+(?=\d)/, '');
 }
 const UNIFIED_METHODS = { cash: 'Cash', jazzcash: 'JazzCash', easypaisa: 'Easypaisa', banktransfer: 'Bank Transfer', bank: 'Bank', online: 'Online', cheque: 'Cheque', check: 'Cheque' };
@@ -79,24 +89,29 @@ function unifiedMethodText(value) {
   if (!text) return 'Other';
   return UNIFIED_METHODS[text.toLowerCase().replace(/[^a-z]/g, '')] || text;
 }
+const UNIFIED_TAKEN_BACK = new Set(['true', 'yes', 'on', 'voided', 'void',
+  'cancelled', 'canceled', 'reversed', 'trashed', 'deleted', 'removed']);
+const unifiedWordKey = (value) => cleanUnifiedDisplay(value).toLowerCase().replace(/[^a-z]/g, '');
 function unifiedIsVoided(entry) {
-  const flag = entry?.voided;
+  const flag = unifiedSafeGet(entry, 'voided');
   if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'voided', 'void'].includes(flag.trim().toLowerCase())) return true;
-  const status = cleanUnifiedDisplay(entry?.status).toLowerCase();
-  return status === 'voided' || status === 'void';
+  if (typeof flag === 'string' && UNIFIED_TAKEN_BACK.has(unifiedWordKey(flag))) return true;
+  // 'not voided' keys to 'notvoided', never a taken-back word.
+  return UNIFIED_TAKEN_BACK.has(unifiedWordKey(unifiedSafeGet(entry, 'status')));
 }
 // A real calendar day only: Urdu digits and a datetime prefix read
 // fine; an impossible day, year zero or junk reads as no date.
 function unifiedDateText(value) {
   const text = foldUnifiedText(value).trim();
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
+  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?.*)?$/.exec(text);
   if (!m) return '';
   const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
   if (year < 1900 || year > 2100 || month < 1 || month > 12) return '';
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] || 0) > 59)) return '';
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day >= 1 && day <= days ? `${m[1]}-${m[2]}-${m[3]}` : '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return day >= 1 && day <= days ? `${m[1]}-${pad(month)}-${pad(day)}` : '';
 }
 // Display rows only: a non-record never counts, and the same payment
 // id never lists twice.
@@ -104,7 +119,9 @@ function cleanUnifiedEntries(entries) {
   const seen = new Set();
   return (Array.isArray(entries) ? entries : []).filter((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
-    const id = cleanUnifiedDisplay(entry.paymentId ?? entry.id).toLowerCase();
+    const rawId = cleanUnifiedDisplay(unifiedSafeGet(entry, 'paymentId') ?? unifiedSafeGet(entry, 'id')).toLowerCase();
+    // Hash-zero ids are one id; placeholder ids never dedupe rows.
+    const id = /^0+$/.test(rawId) ? '0' : rawId;
     if (!id) return true;
     if (seen.has(id)) return false;
     seen.add(id);
@@ -161,10 +178,10 @@ export function unifiedPaymentsEmptyText(query) {
  * voided entry reads Voided on the amount label, never Paid.
  */
 function unifiedPaymentRowHtml(entry, today) {
-  const number = unifiedCustomerNumberText(entry?.customerNumber);
-  const name = cleanUnifiedDisplay(entry?.customerName) || cleanUnifiedDisplay(entry?.paidBy) || 'Customer';
-  const day = paymentDayLabel(unifiedDateText(entry?.date), today);
-  const method = unifiedMethodText(entry?.method);
+  const number = unifiedCustomerNumberText(unifiedSafeGet(entry, 'customerNumber'));
+  const name = cleanUnifiedDisplay(unifiedSafeGet(entry, 'customerName')) || cleanUnifiedDisplay(unifiedSafeGet(entry, 'paidBy')) || 'Customer';
+  const day = paymentDayLabel(unifiedDateText(unifiedSafeGet(entry, 'date')), today);
+  const method = unifiedMethodText(unifiedSafeGet(entry, 'method'));
   const voided = unifiedIsVoided(entry);
   return `
     <article class="fcs-card">
@@ -180,7 +197,7 @@ function unifiedPaymentRowHtml(entry, today) {
         </div>
         <div class="fcs-dues-col">
           <span class="fcs-dues-label">${voided ? 'Voided' : 'Paid'}</span>
-          <strong class="fcs-dues-val${voided ? '' : ' settled'}">${escapeUnifiedSearchHtml(formatUnifiedSearchPkrAmount(entry?.amount))}</strong>
+          <strong class="fcs-dues-val${voided ? '' : ' settled'}">${escapeUnifiedSearchHtml(formatUnifiedSearchPkrAmount(unifiedSafeGet(entry, 'amount')))}</strong>
         </div>
       </div>
     </article>`;

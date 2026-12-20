@@ -77,15 +77,34 @@ const normalizedQuery = (query) => {
     .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
     .replace(/\s+/g, ' ').trim();
 };
+// A damaged record whose field getter throws is skipped, never a
+// crash for the whole list search.
+const unifiedSafeGet = (customer, key) => { try { return customer?.[key]; } catch { return undefined; } };
+const UNIFIED_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'undefined',
+  'nan', 'todo', 'tbd', 'xxx', 'objectobject']);
+const unifiedPlaceholderKey = (text) => String(text ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+const unifiedIsPlaceholder = (value) => {
+  const text = normalizedQuery(value);
+  return text === null || UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text));
+};
+const UNIFIED_GONE_WORDS = new Set(['deleted', 'trashed', 'removed', 'merged', 'gone']);
+const unifiedWordKey = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z]/g, '');
 const unifiedIsDeleted = (customer) => {
-  const flag = customer?.deleted;
+  const flag = unifiedSafeGet(customer, 'deleted');
   if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes'].includes(flag.trim().toLowerCase())) return true;
-  return String(customer?.status ?? '').trim().toLowerCase() === 'deleted';
+  if (typeof flag === 'string' && ['true', 'yes', 'on', 'deleted'].includes(unifiedWordKey(flag))) return true;
+  if (UNIFIED_GONE_WORDS.has(unifiedWordKey(unifiedSafeGet(customer, 'status')))) return true;
+  // Merged into a real record: gone. A placeholder target is an
+  // migration artefact, not a merge, so the customer stays.
+  const mergedInto = unifiedSafeGet(customer, 'mergedInto');
+  return mergedInto !== null && mergedInto !== undefined && !unifiedIsPlaceholder(mergedInto);
 };
 const unifiedRecordKey = (customer) => {
-  const id = normalizedQuery(customer?.id);
-  return id ? id.toLowerCase() : '';
+  const id = normalizedQuery(unifiedSafeGet(customer, 'id'));
+  if (!id || unifiedIsPlaceholder(id)) return '';
+  const bare = id.replace(/^#\s*/, '').toLowerCase();
+  return /^0+$/.test(bare) ? '0' : bare;
 };
 
 /**
@@ -100,10 +119,13 @@ export function unifiedIdentifierIsExplicitId(query) {
   const needle = normalizedQuery(query);
   if (!needle) return false;
   // A lone "#" (or "#" with only punctuation) names no ID at all.
-  if (needle.startsWith('#')) return /^[0-9a-z][0-9a-z_-]*$/i.test(needle.slice(1).trim());
+  if (needle.startsWith('#')) return /^[0-9a-z][0-9a-z_.-]*$/i.test(needle.slice(1).trim());
   const compact = needle.replace(/[\s()+-]/g, '');
   if (/^\d+$/.test(compact)) return false;
-  return needle.length >= 4 && /[-_]/.test(needle) && /\d/.test(needle) && /[a-z]/i.test(needle) && /^[0-9a-z_-]+$/i.test(needle);
+  // Dot ids ('seed.001') and spaced-dash ids ('seed - 001') are the
+  // same explicit id typed with its separator spaced out.
+  const joined = needle.replace(/\s*-\s*/g, '-');
+  return joined.length >= 4 && /[-_.]/.test(joined) && /\d/.test(joined) && /[a-z]/i.test(joined) && /^[0-9a-z_.-]+$/i.test(joined);
 }
 
 /**
@@ -114,10 +136,17 @@ export function unifiedIdentifierIsExplicitId(query) {
  * name branch (SISP-165). A blank query matches everyone.
  */
 export function unifiedIdentifierMatches(customer, query) {
-  const needle = normalizedQuery(query);
+  const rawNeedle = normalizedQuery(query);
+  const needle = rawNeedle === null ? null : rawNeedle.replace(/\s*-\s*/g, '-');
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
+  // A throwing gone-state getter means the record state is unknown:
+  // skip it rather than guess it is live.
+  try { void customer.deleted; void customer.status; void customer.mergedInto; } catch { return false; }
   if (needle === null || unifiedIsDeleted(customer)) return false;
   if (!needle) return true;
+  // A placeholder query ('unknown', 'tbd') was never typed text for
+  // a real customer; it matches nobody, not the placeholder row.
+  if (unifiedIsPlaceholder(needle)) return false;
   // An explicit ID is answered by the exact match alone — the box
   // never guesses a phone number for a query the operator marked
   // as an ID.
@@ -146,9 +175,11 @@ export function unifiedIdentifierMatches(customer, query) {
  */
 export function filterCustomersByUnifiedIdentifier(customers, query) {
   const list = Array.isArray(customers) ? customers : [];
-  const needle = normalizedQuery(query);
+  const rawNeedle = normalizedQuery(query);
+  const needle = rawNeedle === null ? null : rawNeedle.replace(/\s*-\s*/g, '-');
   if (needle === null) return [];
   if (!needle) return list.slice();
+  if (unifiedIsPlaceholder(needle)) return [];
   // An explicit ID answers exactly or not at all — the box never
   // guesses a phone number for a query the operator marked as an ID.
   if (unifiedIdentifierIsExplicitId(needle)) {
@@ -166,7 +197,9 @@ export function filterCustomersByUnifiedIdentifier(customers, query) {
   }
   const seen = new Set();
   return list.filter((customer) => {
-    if (!unifiedIdentifierMatches(customer, needle)) return false;
+    let matched = false;
+    try { matched = unifiedIdentifierMatches(customer, needle); } catch { return false; }
+    if (!matched) return false;
     const key = unifiedRecordKey(customer);
     if (!key) return true;
     if (seen.has(key)) return false;

@@ -154,6 +154,7 @@ function strictNum(value) {
   const s = value.trim()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
     .replace(/\u066B/g, '.');
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
   const n = Number(s);
@@ -507,7 +508,7 @@ export function renderDwdmBudgetSvg(metrics, options = {}) {
       <!-- Left Panel: Optical Span Budget & OSNR Waterfall -->
       <g transform="translate(24, 20)">
         <text x="0" y="16" font-size="13px" font-weight="700" fill="var(--text-color, #0f172a)">Optical Link Budget &amp; Cascaded EDFA ASE Waterfall</text>
-        <text x="0" y="32" font-size="10px" fill="#64748b">Route: ${ch.name} | Total Span: ${ch.totalDistanceKm} km (${ch.spansCount} spans)</text>
+        <text x="0" y="32" font-size="10px" fill="#64748b">Route: ${String(ch.name ?? '').slice(0, 64)} | Total Span: ${ch.totalDistanceKm} km (${ch.spansCount} spans)</text>
 
         <!-- Waterfall Chart -->
         <g transform="translate(0, 48)">

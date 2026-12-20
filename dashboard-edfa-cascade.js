@@ -143,6 +143,7 @@ function strictNum(value) {
   const s = value.trim()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
     .replace(/\u066B/g, '.');
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
   const n = Number(s);
@@ -638,7 +639,7 @@ export function generateEdfaCascadeReport(dynamics) {
   return `========================================================================
 SHAHDARA ISP DWDM CASCADED EDFA OPTICAL TRANSMISSION AUDIT REPORT
 Standards: ITU-T G.692 / G.661 / G.662 / G.680
-Date/Time (PKT): ${new Date().toISOString()}
+Date/Time (UTC): ${new Date().toISOString()}
 ========================================================================
 
 1. TARGET DWDM ROUTE IDENTIFICATION & TOPOLOGY:
@@ -695,7 +696,7 @@ Date/Time (PKT): ${new Date().toISOString()}
  */
 export function exportEdfaCascadeJson(dynamics) {
   const d = dynamics || calculateEdfaCascadeDynamics();
-  const jsonStr = JSON.stringify(d, null, 2);
+  const jsonStr = JSON.stringify(d, null, 2).replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -737,7 +738,7 @@ export function exportEdfaCascadeCsv(dynamics) {
       isSelected ? d.totalOpticalPowerDbm : (l.baseLaunchPowerDbm + 10 * Math.log10(ch)),
       l.subscribersCount,
       l.monthlyRevenuePkr,
-      isSelected ? `"${d.overallStatus}"` : '"Nominal"'
+      isSelected ? `"${/^\s*[=+\-@\t\r]/.test(String(d.overallStatus ?? '')) ? "'" : ''}${String(d.overallStatus ?? '').replace(/"/g, '""')}"` : '"Nominal"'
     ]);
   });
 

@@ -37,8 +37,43 @@ export const BIG_WALLET_METHODS = Object.freeze(['Cash', 'JazzCash', 'Easypaisa'
 // or imported spelling (' jazzcash ', 'JAZZ-CASH', 'EasyPaisa') is
 // the same method as the canonical button label, never a stranger
 // that lights Other or vanishes from the big row.
+// Re-audit guards: one fold for method spellings — fullwidth,
+// tatweel, bidi isolates, soft hyphens and zero-width marks read as
+// the plain label, and spacing, hyphen and underscore spellings are
+// the same method, never a stranger that lights Other or vanishes.
+function bigWalletMethodLabel(method) {
+  if (typeof method !== 'string') return '';
+  return method
+    .normalize('NFKC')
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
 function bigWalletMethodKey(method) {
-  return typeof method === 'string' ? method.trim().toLowerCase().replace(/[\s-]+/g, '') : '';
+  return bigWalletMethodLabel(method).toLowerCase().replace(/[\s\-_./]+/g, '');
+}
+
+const BIG_WALLET_PLACEHOLDERS = new Set([
+  '', 'unknown', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--',
+  '?', 'tbd', 'select', 'select method', 'choose', 'choose method',
+]);
+
+function bigWalletMethodIsPlaceholder(method) {
+  return BIG_WALLET_PLACEHOLDERS.has(bigWalletMethodLabel(method).toLowerCase());
+}
+
+function bigWalletSafeList(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    try {
+      out.push(list[i]);
+    } catch {
+      // One damaged element skips that element only.
+    }
+  }
+  return out;
 }
 
 const BIG_WALLET_METHOD_KEYS = new Set(BIG_WALLET_METHODS.map(bigWalletMethodKey));
@@ -61,13 +96,13 @@ export function bigWalletMethodOtherMethods(methods) {
   // entries (nothing an operator could pick) never reach the list.
   const seen = new Set();
   const others = [];
-  for (const method of methods) {
-    if (typeof method !== 'string' || method.trim() === '') continue;
+  for (const method of bigWalletSafeList(methods)) {
+    if (typeof method !== 'string' || bigWalletMethodIsPlaceholder(method)) continue;
     if (bigWalletMethodIsBigMethod(method)) continue;
-    const key = method.trim().toLowerCase().replace(/\s+/g, ' ');
-    if (seen.has(key)) continue;
+    const key = bigWalletMethodKey(method);
+    if (!key || seen.has(key)) continue;
     seen.add(key);
-    others.push(method.trim());
+    others.push(bigWalletMethodLabel(method));
   }
   return others;
 }
@@ -79,13 +114,15 @@ export function bigWalletMethodOtherMethods(methods) {
 // a string — is never "other": nothing lights and no list is shown
 // for a value that cannot be recorded.
 export function bigWalletMethodIsOtherMethod(method, offeredMethods, isCashFamily) {
-  if (typeof method !== 'string' || method.trim() === '') return false;
+  if (typeof method !== 'string' || bigWalletMethodIsPlaceholder(method)) return false;
   if (!Array.isArray(offeredMethods)) return false;
-  // Offered means the same method, not the same spelling: case and
-  // spacing variants of an offered method still light Other.
-  const key = method.trim().toLowerCase().replace(/\s+/g, ' ');
-  const offered = offeredMethods.some((candidate) => typeof candidate === 'string'
-    && candidate.trim().toLowerCase().replace(/\s+/g, ' ') === key);
+  // Offered means the same method, not the same spelling: case,
+  // spacing, hyphen and fullwidth variants still light Other, and a
+  // placeholder entry in the offered list offers nothing.
+  const key = bigWalletMethodKey(method);
+  const offered = bigWalletSafeList(offeredMethods).some((candidate) => typeof candidate === 'string'
+    && !bigWalletMethodIsPlaceholder(candidate)
+    && bigWalletMethodKey(candidate) === key);
   if (!offered) return false;
   // Only a real true is cash-family; a damaged 'false' string from
   // storage must not suppress the Other button.
@@ -101,7 +138,7 @@ export function bigWalletMethodIsOtherMethod(method, offeredMethods, isCashFamil
 // when both read this one answer.
 export function bigWalletMethodPressedState(method, offeredMethods, isCashFamily) {
   const state = { Cash: false, JazzCash: false, Easypaisa: false, Other: false };
-  if (typeof method !== 'string' || method.trim() === '') return Object.freeze(state);
+  if (typeof method !== 'string' || bigWalletMethodIsPlaceholder(method)) return Object.freeze(state);
   const big = BIG_WALLET_METHODS.find(
     (candidate) => bigWalletMethodKey(candidate) === bigWalletMethodKey(method),
   );

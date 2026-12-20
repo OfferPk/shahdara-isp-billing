@@ -153,7 +153,7 @@ export function validateQuickAddCustomer(input = {}) {
     if (!phoneCheck.valid) {
       errors.phone = phoneCheck.message || 'Please enter a valid phone number.';
     } else if (/^(\d)\1+$/.test(phone.replace(/\D/g, ''))
-      || /^(\d)\1+$/.test(phone.replace(/\D/g, '').replace(/^(?:92|0)/, ''))) {
+      || /^(\d)\1+$/.test(phone.replace(/\D/g, '').replace(/^(?:923|03|92|0)/, ''))) {
       // A placeholder number dials nobody and can never receive the
       // receipt this quick-add exists to send.
       errors.phone = 'Please enter a valid phone number.';

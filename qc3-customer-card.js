@@ -147,7 +147,7 @@ export function qc3CardActions(source, catalogue) {
   // the card shows the disabled Call state instead of a tel: link
   // to nowhere.
   const telDigits = target ? target.tel.replace(/\D/g, '') : '';
-  const subscriber = telDigits.replace(/^(?:92|0)/, '');
+  const subscriber = telDigits.replace(/^(?:923|03|92|0)/, '');
   const placeholderPhone = /^(\d)\1+$/.test(telDigits) || /^(\d)\1+$/.test(subscriber);
   const diallable = target && telDigits.length >= 10 && telDigits.length <= 15 && !placeholderPhone
     ? target.tel : null;

@@ -65,7 +65,7 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value
+  return value.normalize('NFKC').replace(/\u0640/g, '')
     .replace(INVISIBLE_RE, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -77,6 +77,13 @@ function identityKey(value) {
     .toLowerCase()
     .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
     .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+
+const PLACEHOLDER_KEYS = new Set(['', '0', 'na', 'unknown', 'notknown', 'notset', 'none', 'null', 'nil', 'tbd', 'notavailable', 'notgiven', 'notrecorded', 'missing', 'placeholder', 'xxx', 'نامعلوم']);
+function isPlaceholder(value) {
+  const key = identityKey(value ?? '');
+  return PLACEHOLDER_KEYS.has(key) || /^0+$/.test(key);
 }
 
 function naturalCompare(a, b) {
@@ -119,6 +126,10 @@ function parseDate(value) {
     if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
     else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
     else return null;
+  } else if ((match = /^(\d{1,4})\.(\d{1,2})\.(\d{1,4})$/.exec(str))) {
+    if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    else return null;
   } else if ((match = /^(\d{1,2})[\s-]+([A-Za-z\u0600-\u06FF]+)[\s,-]+(\d{4})$/.exec(str))) {
     month = MONTH_NAMES[match[2].toLowerCase()];
     if (!month) return null;
@@ -148,7 +159,7 @@ function isDroppedRecord(record) {
 }
 
 function csvFormulaGuard(str) {
-  return /^[=+\-@|%]/.test(str) ? `'${str}` : str;
+  return /^["'\s]*[=+\-@|%]/.test(str) ? `'${str}` : str;
 }
 
 function text(value) {
@@ -206,6 +217,10 @@ function daysBetween(earlier, later) {
 // replaced return must carry its replacement serial; anything else
 // is refused outright rather than stored half-formed.
 export function normalizeRma(raw) {
+  try { return normalizeRmaInner(raw); } catch { return null; }
+}
+
+function normalizeRmaInner(raw) {
   if (!raw || typeof raw !== 'object' || isDroppedRecord(raw)) return null;
   const id = text(raw.id);
   const serial = text(raw.serial);
@@ -213,6 +228,7 @@ export function normalizeRma(raw) {
   const deviceType = cleanDeviceType(raw.deviceType);
   const status = cleanRmaStatus(raw.status);
   if (!id || !serial || !supplier) return null;
+  if (isPlaceholder(id) || isPlaceholder(serial) || isPlaceholder(supplier)) return null;
   if (!deviceType) return null;
   if (!status) return null;
   const dateSent = raw.dateSent === undefined || raw.dateSent === null || raw.dateSent === ''
@@ -225,22 +241,22 @@ export function normalizeRma(raw) {
   if (raw.dateReturned !== undefined && raw.dateReturned !== null && raw.dateReturned !== '' && !dateReturned) return null;
   const replacementSerial = text(raw.replacementSerial);
   const rejectionReason = text(raw.rejectionReason);
-  if (status === 'replaced' && !replacementSerial) return null;
+  if (status === 'replaced' && (!replacementSerial || isPlaceholder(replacementSerial))) return null;
   if (status === 'replaced' && identityKey(replacementSerial) === identityKey(serial)) return null;
-  if (status === 'rejected' && !rejectionReason) return null;
+  if (status === 'rejected' && (!rejectionReason || isPlaceholder(rejectionReason))) return null;
   if (dateSent && dateReturned && dateReturned < dateSent) return null;
   return {
     id,
     serial,
     deviceType,
     supplier,
-    faultNote: text(raw.faultNote),
-    rmaReference: text(raw.rmaReference) || null,
+    faultNote: isPlaceholder(raw.faultNote) ? '' : text(raw.faultNote),
+    rmaReference: isPlaceholder(raw.rmaReference) ? null : (text(raw.rmaReference) || null),
     dateSent,
     status,
-    replacementSerial: replacementSerial || null,
-    connectionId: text(raw.connectionId) || null,
-    rejectionReason: rejectionReason || null,
+    replacementSerial: replacementSerial && !isPlaceholder(replacementSerial) ? replacementSerial : null,
+    connectionId: isPlaceholder(raw.connectionId) ? null : (text(raw.connectionId) || null),
+    rejectionReason: rejectionReason && !isPlaceholder(rejectionReason) ? rejectionReason : null,
     dateReturned,
   };
 }
@@ -267,7 +283,7 @@ export function upsertRma(list, record) {
   const entry = normalizeRma(record);
   if (!entry) return entries;
   const idx = entries.findIndex((row) => identityKey(row.id) === identityKey(entry.id));
-  if (idx >= 0) entries[idx] = entry;
+  if (idx >= 0) entries[idx] = { ...entry, id: entries[idx].id };
   else entries.push(entry);
   return entries;
 }
@@ -378,13 +394,19 @@ export function buildRmaSummary(list) {
 }
 
 export function rmaSummaryText(summary) {
+  let totalRaw; let awaitingRaw; let byStatusRaw;
+  try {
+    totalRaw = summary?.total; awaitingRaw = summary?.awaiting;
+    byStatusRaw = summary?.byStatus && typeof summary.byStatus === 'object' ? summary.byStatus : {};
+  } catch { return 'No warranty returns recorded yet.'; }
   const count = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
-  const total = count(summary?.total);
+  const total = count(totalRaw);
   if (!total) return 'No warranty returns recorded yet.';
-  const byStatus = summary?.byStatus && typeof summary.byStatus === 'object' ? summary.byStatus : {};
-  const awaiting = Math.min(total, count(summary?.awaiting));
-  const parts = RMA_STATUSES.filter((status) => count(byStatus[status]) > 0)
-    .map((status) => `${count(byStatus[status])} ${RMA_STATUS_LABELS[status].toLowerCase()}`);
+  const byStatus = byStatusRaw;
+  const awaiting = Math.min(total, count(awaitingRaw));
+  const clamped = (status) => { try { return Math.min(total, count(byStatus[status])); } catch { return 0; } };
+  const parts = RMA_STATUSES.filter((status) => clamped(status) > 0)
+    .map((status) => `${clamped(status)} ${RMA_STATUS_LABELS[status].toLowerCase()}`);
   return `${total} warranty return${total === 1 ? '' : 's'} — ${awaiting} still with the supplier${parts.length ? ` (${parts.join(', ')})` : ''}.`;
 }
 

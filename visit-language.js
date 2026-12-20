@@ -42,17 +42,46 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC').replace(/\u0640/g, '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
     : '';
 }
 function foldDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
     String(ch.charCodeAt(0) % 16));
 }
-function foldKey(value) { return text(value).toLowerCase(); }
+function idText(value) {
+  return typeof value === 'number' && Number.isInteger(value) ? String(value) : text(value);
+}
+function foldKey(value) {
+  // Compare-only canonical key; stored spelling is never rewritten.
+  return foldDigits(text(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+const PLACEHOLDER_KEYS = new Set(['', '0', 'na', 'unknown', 'notknown', 'notset', 'none', 'null', 'nil', 'tbd', 'notavailable', 'notgiven', 'notrecorded', 'missing', 'placeholder', 'xxx', 'نامعلوم']);
+function isPlaceholder(value) {
+  const key = foldKey(value ?? '');
+  return PLACEHOLDER_KEYS.has(key) || /^0+$/.test(key);
+}
+function isGone(raw) {
+  for (const field of ['deleted', 'archived', 'isDeleted', 'isArchived', 'cancelled', 'canceled']) {
+    const v = raw[field];
+    if (v === true || v === 1) return true;
+    if (typeof v === 'string' && ['true', 'yes', 'haan'].includes(v.trim().toLowerCase())) return true;
+  }
+  const status = foldKey(raw.status || raw.state || '');
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void'].includes(status);
+}
 function cleanDate(value) {
   const date = foldDigits(text(value));
-  return validVisitLanguageDate(date) ? date : '';
+  if (validVisitLanguageDate(date)) return date;
+  const m = /^(\d{1,4})[/.](\d{1,2})[/.](\d{1,4})$/.exec(date);
+  if (!m) return '';
+  let iso;
+  if (m[1].length === 4) iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  else if (m[3].length === 4) iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  else return '';
+  return validVisitLanguageDate(iso) ? iso : '';
 }
 
 function isLeapYear(year) {
@@ -64,6 +93,7 @@ export function validVisitLanguageDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -72,19 +102,24 @@ export function validVisitLanguageDate(value) {
 }
 
 export function normalizeVisitLanguage(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  try { return normalizeVisitLanguageInner(raw); } catch { return null; }
+}
+
+function normalizeVisitLanguageInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isGone(raw)) return null;
+  const id = idText(raw.id);
   const customer = text(raw.customer);
   const visitDate = cleanDate(raw.visitDate);
   const language = text(raw.language);
   if (!id || !customer || !language) return null;
+  if (isPlaceholder(id) || isPlaceholder(customer) || isPlaceholder(language)) return null;
   if (!visitDate) return null;
   return {
     id,
     customer,
     visitDate,
     language,
-    note: text(raw.note),
+    note: isPlaceholder(raw.note) ? '' : text(raw.note),
   };
 }
 
@@ -204,7 +239,7 @@ export function visitLanguageAllHtml(list) {
 
 function csvCell(value) {
   let cell = String(value);
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^["'\s]*[=+\-@|%]/.test(cell)) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 

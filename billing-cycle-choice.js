@@ -31,27 +31,44 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const DIGIT_FOLD = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9',
   '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
-const foldDigits = (value) => String(value).replace(/[۰-۹٠-٩]/g, (ch) => DIGIT_FOLD[ch] ?? ch);
+const foldDigits = (value) => String(value).normalize('NFKC').replace(/[۰-۹٠-٩]/g, (ch) => DIGIT_FOLD[ch] ?? ch);
 const stripControls = (value) => String(value)
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640\u00AD]/g, '');
+// A placeholder id is not a customer: a cycle recorded for "unknown"
+// would silently move nobody's due date while looking saved.
+const PLACEHOLDERS = new Set(['unknown', 'na', 'none', 'nil', 'tbd', 'notknown',
+  'notavailable', 'missing', 'blank', 'نامعلوم', 'معلومنہیں', 'خالی', 'کوئینہیں']);
+const isPlaceholder = (value) => {
+  const compact = stripControls(foldDigits(text(value))).toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  return compact === '' || PLACEHOLDERS.has(compact);
+};
+const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
 const text = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   return typeof value === 'string'
     ? stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim() : '';
 };
 const idText = (value) => foldDigits(text(value));
-const idKey = (value) => idText(value).toLowerCase();
+const idKey = (value) => {
+  const key = stripControls(idText(value)).toLowerCase().replace(/\s+/g, ' ');
+  // A purely numeric id re-typed with leading zeros is the same customer;
+  // the stored id itself is never rewritten.
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+};
 // Urdu-digit / slash dates and months normalise to ASCII; years before
 // 2000 are a typing slip, never a real billing choice.
 const normalizeDate = (value) => {
   const str = foldDigits(text(value)).replace(/\//g, '-');
-  if (!DATE_RE.test(str) || Number(str.slice(0, 4)) < 2000) return null;
+  const year = Number(str.slice(0, 4));
+  if (!DATE_RE.test(str) || year < 2000 || year > 2100) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === str ? str : null;
 };
 const normalizeMonth = (value) => {
   const str = foldDigits(text(value)).replace(/\//g, '-');
-  return MONTH_RE.test(str) && Number(str.slice(0, 4)) >= 2000 ? str : null;
+  const year = Number(str.slice(0, 4));
+  return MONTH_RE.test(str) && year >= 2000 && year <= 2100 ? str : null;
 };
 
 /** True only for a real calendar date (2026-02-30 is rejected, never guessed). */
@@ -93,14 +110,15 @@ export function normalizeBillingDueDay(value) {
  */
 export function normalizeBillingCycleChoice(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const customerId = idText(value.customerId);
-  const dueDay = normalizeBillingDueDay(value.dueDay);
-  if (!customerId || dueDay === null) return null;
+  const customerId = stripControls(idText(safeGet(value, 'customerId')));
+  const dueDay = normalizeBillingDueDay(safeGet(value, 'dueDay'));
+  if (isPlaceholder(customerId) || dueDay === null) return null;
+  const note = text(safeGet(value, 'note'));
   return {
     customerId,
     dueDay,
-    changedAt: normalizeDate(value.changedAt),
-    note: text(value.note),
+    changedAt: normalizeDate(safeGet(value, 'changedAt')),
+    note: isPlaceholder(note) ? '' : note,
   };
 }
 
@@ -179,8 +197,10 @@ export function dueDateForBillMonth(choice, month) {
  * bill being raised (or explicitly re-resolved) moves to the new date.
  */
 export function dueDateForBill(input = {}) {
-  const { choice = null, month = '', existingDueDate = null } =
-    (input && typeof input === 'object') ? input : {};
+  const src = (input && typeof input === 'object') ? input : {};
+  const choice = safeGet(src, 'choice') ?? null;
+  const month = safeGet(src, 'month') ?? '';
+  const existingDueDate = safeGet(src, 'existingDueDate') ?? null;
   const cleanMonth = normalizeMonth(month);
   const existing = normalizeDate(existingDueDate);
   if (cleanMonth === null) return existing;
@@ -224,7 +244,8 @@ const fill = (template, params = {}) =>
 function resolveLabels(labels) {
   const out = { ...DEFAULT_LABELS };
   if (labels && typeof labels === 'object') {
-    for (const [key, value] of Object.entries(labels)) {
+    for (const key of Object.keys(DEFAULT_LABELS)) {
+      const value = safeGet(labels, key);
       if (typeof value === 'string' && value.trim() !== '') out[key] = value;
     }
   }

@@ -24,14 +24,21 @@ function plainAmount(value) {
   return Number.isFinite(amount) ? amount : null;
 }
 
+const squashKey = (value) => latinDigits(value)
+  .replace(/[\u0640\u200B-\u200D\u00AD\u202A-\u202E\u2066-\u2069]/g, '')
+  .replace(/[\s/_\-]+/g, '').toLocaleLowerCase();
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+
 export function billPackageById(id) {
-  const wanted = String(id ?? '').trim().toLocaleLowerCase();
+  // The same package typed fullwidth, spaced, or with a tatweel is the
+  // same package; the catalogue id itself never changes.
+  const wanted = squashKey(id ?? '');
   if (!wanted) return null;
-  return BILL_PACKAGES.find(plan => plan.id === wanted) ?? null;
+  return BILL_PACKAGES.find(plan => squashKey(plan.id) === wanted) ?? null;
 }
 
 export function billPackageByLabel(label) {
-  const squash = (value) => latinDigits(value).replace(/[\s/_\-]+/g, '').toLocaleLowerCase();
+  const squash = squashKey;
   const normalized = squash(label);
   if (!normalized) return null;
   return BILL_PACKAGES.find(plan => squash(plan.label) === normalized) ?? null;
@@ -51,9 +58,9 @@ export function billPackageByLabel(label) {
 // are all distinct today, so a fee maps to one package; if a future
 // entry shares a price, `find` returns the first in catalogue order.
 export function effectiveBillPackage(customer) {
-  const fee = plainAmount(customer?.monthlySellingAmount);
+  const fee = plainAmount(safeGet(customer, 'monthlySellingAmount'));
   return BILL_PACKAGES.find(p => Number.isFinite(fee) && fee > 0 && p.price === fee)
-    ?? billPackageByLabel(customer?.packageSpeed ?? '');
+    ?? billPackageByLabel(safeGet(customer, 'packageSpeed') ?? '');
 }
 
 export function classifyPackagePrice(value) {
@@ -66,8 +73,12 @@ export function classifyPackagePrice(value) {
 export function dataLimitFromPackageLabel(label) {
   const preset = billPackageByLabel(label);
   if (preset) return preset.dataLimit;
-  const match = latinDigits(label).match(/\b(\d[\d,]*(?:\.\d+)?)\s*(GB|GiB|TB|TiB)\b/i);
-  return match ? `${match[1].replace(/,/g, '')} ${match[2].toUpperCase()}` : '';
+  const match = latinDigits(label).match(/(^|[^\d.])(-)?(\d[\d,]*(?:\.\d+)?)\s*(GB|GiB|TB|TiB)\b/i);
+  if (!match || match[2]) return '';
+  const amount = Number(match[3].replace(/,/g, ''));
+  // Zero or an absurd limit is a typing slip, never a package limit.
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) return '';
+  return `${match[3].replace(/,/g, '')} ${match[4].toUpperCase()}`;
 }
 
 export function createBillPackageSnapshot(id) {
@@ -85,14 +96,18 @@ export function createBillPackageSnapshot(id) {
 
 export function validateBillPackageSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
-  const expected = createBillPackageSnapshot(snapshot.packageId);
+  const expected = createBillPackageSnapshot(safeGet(snapshot, 'packageId'));
   if (!expected) return null;
   // Numeric snapshot fields may round-trip through storage as text
-  // (including Urdu digits); compare them as amounts, the rest exactly.
+  // (including Urdu digits); compare them as amounts. Label and data
+  // limit may round-trip fullwidth or re-spaced; compare them squashed.
+  // The rest compares exactly, and the canonical snapshot is returned.
   const sameSnapshot = (candidate) => Object.keys(candidate).every(key => (
     key === 'nominalPrice' || key === 'speedMbps'
-      ? plainAmount(snapshot[key]) === candidate[key]
-      : snapshot[key] === candidate[key]
+      ? plainAmount(safeGet(snapshot, key)) === candidate[key]
+      : key === 'label' || key === 'dataLimit' || key === 'packageId'
+        ? squashKey(safeGet(snapshot, key) ?? '') === squashKey(candidate[key])
+        : safeGet(snapshot, key) === candidate[key]
   ));
   if (sameSnapshot(expected)) return expected;
   // Keep the former PKR 100 amount valid only for historical bill/receipt snapshots.

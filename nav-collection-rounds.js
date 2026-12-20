@@ -35,11 +35,13 @@ const foldDigitsQc=(v)=>String(v).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uf
 const strictNumQc=(v)=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const t=foldDigitsQc(v).trim();if(!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(t))return null;const n=Number(t.replace(/,/g,''));return Number.isFinite(n)?n:null;};
 const truthyQc=(v)=>v===true||v===1||(typeof v==='string'&&['true','yes','on','1'].includes(v.trim().toLowerCase()));
 const PLACEHOLDER_QC=new Set(['','-','null','undefined','none','n/a','__proto__','constructor','prototype']);
-const cleanIdQc=(v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const t=String(v).trim();return PLACEHOLDER_QC.has(t.toLowerCase())?null:t;};
+const cleanIdQc=(v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const t=foldDigitsQc(String(v)).trim();return PLACEHOLDER_QC.has(t.toLowerCase())?null:t;};
+const targetDateQc=(v)=>{const t=typeof v==='string'?foldDigitsQc(v).trim():'';return validDateQc(t)?t:getTodayDateString();};
+const safeReadQc=(obj,key)=>{try{return obj?.[key];}catch{return undefined;}};
 const validDateQc=(v)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;const d=new Date(v+'T00:00:00.000Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===v;};
 
 const textQc=(v)=>typeof v==='string'?v:(typeof v==='number'&&Number.isFinite(v)?String(v):'');
-const flatQc=(v)=>textQc(v).replace(/[\r\n\u2028\u2029]+/g,' ').trim();
+const flatQc=(v)=>textQc(v).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g,'').replace(/[\r\n\u2028\u2029]+/g,' ').trim();
 const outcomeQc=(v)=>{const t=textQc(v).trim().toLowerCase().replace(/[\s-]+/g,'_');return ['pending','paid','partial','promised','not_home','refused','dispute','no_answer','call_later'].includes(t)?t:'pending';};
 export const COLLECTION_PROMISES_STORAGE_KEY = 'shahdara_collection_promises_v1';
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
@@ -124,7 +126,7 @@ function createSafeElement(tag) {
  * @returns {{ date: string, collectedIds: string[] }}
  */
 export function getFieldRouteProgress(storage, dateStr) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store || typeof store.getItem !== 'function') {
     return { date: targetDate, collectedIds: [] };
@@ -153,7 +155,7 @@ export function getFieldRouteProgress(storage, dateStr) {
  * @returns {{ date: string, collectedIds: string[] }}
  */
 export function markRouteStopCollected(customerId, collected = true, storage, dateStr) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const progress = getFieldRouteProgress(store, targetDate);
   const set = new Set(progress.collectedIds || []);
@@ -184,7 +186,7 @@ export function markRouteStopCollected(customerId, collected = true, storage, da
  * @returns {{ date: string, collectedIds: string[] }}
  */
 export function clearFieldRouteProgress(storage, dateStr) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const empty = { date: targetDate, collectedIds: [] };
   if (store && typeof store.setItem === 'function') {
@@ -202,7 +204,7 @@ export function clearFieldRouteProgress(storage, dateStr) {
  * @returns {Record<string, string>} Mapping of customerId to note text
  */
 export function getFieldRouteNotes(storage, dateStr) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store || typeof store.getItem !== 'function') {
     return {};
@@ -231,12 +233,12 @@ export function getFieldRouteNotes(storage, dateStr) {
  * @returns {Record<string, string>} Updated notes mapping
  */
 export function saveFieldRouteNote(customerId, note, storage, dateStr) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const currentNotes = getFieldRouteNotes(store, targetDate);
   const cid = cleanIdQc(customerId);
   if (!cid) return currentNotes;
-  const trimmed = textQc(note).trim();
+  const trimmed = flatQc(note);
   if (trimmed) {
     currentNotes[cid] = trimmed;
   } else {
@@ -261,7 +263,7 @@ export function saveFieldRouteNote(customerId, note, storage, dateStr) {
  * @returns {Record<string, { outcome: string, promiseDate?: string|null, promiseAmount?: number|null, note?: string, timestamp?: string }>}
  */
 export function getFieldRouteOutcomes(storage, dateStr) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!store || typeof store.getItem !== 'function') {
     return {};
@@ -299,30 +301,28 @@ export function getFieldRouteOutcomes(storage, dateStr) {
  * @returns {object} Updated customer outcome record
  */
 export function saveFieldRouteOutcome(customerId, outcomeData, storage, dateStr, options = {}) {
-  const targetDate = dateStr || getTodayDateString();
+  const targetDate = targetDateQc(dateStr);
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   const currentOutcomes = getFieldRouteOutcomes(store, targetDate);
   const cid = cleanIdQc(customerId);
   if (!cid) return { outcome: 'pending' };
   customerId = cid;
-  const outcome = outcomeQc(typeof outcomeData === 'string' ? outcomeData : (outcomeData?.outcome || 'pending'));
-
-  const noteVal = typeof outcomeData === 'object'
-    ? String(outcomeData?.note || outcomeData?.visitNote || '').trim()
-    : '';
+  const outcome = outcomeQc(typeof outcomeData === 'string' ? outcomeData : (safeReadQc(outcomeData, 'outcome') || 'pending'));
+  const rawNote = typeof outcomeData === 'object' ? (safeReadQc(outcomeData, 'note') ?? safeReadQc(outcomeData, 'visitNote')) : '';
+  const noteVal = flatQc(rawNote);
 
   const nowIso = new Date().toISOString();
   const record = {
     outcome,
-    promiseDate: typeof outcomeData === 'object' && validDateQc(outcomeData?.promiseDate) ? outcomeData.promiseDate : null,
-    promiseAmount: typeof outcomeData === 'object' && strictNumQc(outcomeData?.promiseAmount) !== null ? Math.max(0, strictNumQc(outcomeData.promiseAmount)) : null,
+    promiseDate: typeof outcomeData === 'object' && validDateQc(safeReadQc(outcomeData, 'promiseDate')) ? safeReadQc(outcomeData, 'promiseDate') : null,
+    promiseAmount: typeof outcomeData === 'object' && strictNumQc(safeReadQc(outcomeData, 'promiseAmount')) !== null ? Math.max(0, strictNumQc(safeReadQc(outcomeData, 'promiseAmount'))) : null,
     note: noteVal,
     visitNote: noteVal,
     // Plan 2 (Plan 1-100): the follow-up date for this visit, used
     // by visit-outcomes.js buildNextActionQueue. Stored as recorded;
     // the queue derives a date when none is given.
-    nextActionDate: typeof outcomeData === 'object' && validDateQc(outcomeData?.nextActionDate) ? outcomeData.nextActionDate : null,
-    amount: typeof outcomeData === 'object' && strictNumQc(outcomeData?.amount) !== null ? Math.max(0, strictNumQc(outcomeData.amount)) : null,
+    nextActionDate: typeof outcomeData === 'object' && validDateQc(safeReadQc(outcomeData, 'nextActionDate')) ? safeReadQc(outcomeData, 'nextActionDate') : null,
+    amount: typeof outcomeData === 'object' && strictNumQc(safeReadQc(outcomeData, 'amount')) !== null ? Math.max(0, strictNumQc(safeReadQc(outcomeData, 'amount'))) : null,
     timestamp: nowIso
   };
 
@@ -508,8 +508,14 @@ export function saveFieldRouteCustomOrder(sector = 'All', orderedIds = [], stora
  * @returns {Array<string>}
  */
 export function moveRouteStop(customerId, direction, sector = 'All', fallbackOrder = [], storage) {
+  const cid = cleanIdQc(customerId);
   const currentOrder = getFieldRouteCustomOrder(sector, storage);
-  let orderList = currentOrder.length > 0 ? [...currentOrder] : [...fallbackOrder];
+  const seenMove=new Set();const cleanFallback=[];
+  for(const raw of Array.isArray(fallbackOrder)?fallbackOrder:[]){const id=cleanIdQc(raw);if(id&&!seenMove.has(id)){seenMove.add(id);cleanFallback.push(id);}}
+  let orderList = currentOrder.length > 0 ? [...currentOrder] : cleanFallback;
+  if (!cid) return orderList;
+  customerId = cid;
+  direction = typeof direction === 'string' ? direction.trim().toLowerCase() : direction;
 
   if (!orderList.includes(customerId)) {
     orderList.push(customerId);

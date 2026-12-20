@@ -25,6 +25,8 @@ export const PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH = 64;
 
 const PROMISE_LINK_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+const PROMISE_LINK_PLACEHOLDERS = new Set(['', '-', 'null', 'undefined', 'none', 'n/a', '__proto__', 'constructor', 'prototype']);
+function safePromiseRead(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 function cleanPromiseLinkText(value) {
   // Control, bidi and zero-width marks fold away with line breaks, so
   // an id can never hide characters or break the one-line display.
@@ -39,8 +41,8 @@ function cleanPromiseLinkText(value) {
 function strictPromiseAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : NaN;
   if (typeof value !== 'string') return NaN;
-  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
-  return /^-?\d+(\.\d+)?$/.test(text) ? Math.round(Number(text) * 100) / 100 : NaN;
+  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) >= 0xff10 ? ch.charCodeAt(0) - 0xff10 : ch.charCodeAt(0) % 16));
+  return /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(\.\d+)?$/.test(text) ? Math.round(Number(text.replace(/,/g, '')) * 100) / 100 : NaN;
 }
 
 function isPromiseLinkLeapYear(year) {
@@ -55,7 +57,7 @@ export function isStrictPromisePaymentLinkDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (year < 1 || month < 1 || month > 12) return false;
   let limit = PROMISE_LINK_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isPromiseLinkLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -75,9 +77,9 @@ export function isStrictPromisePaymentLinkDate(value) {
 export function normalizePromisePaymentLink(raw, fallbackDate) {
   if (typeof raw === 'string') raw = { promiseId: raw };
   if (!raw || typeof raw !== 'object') return null;
-  const promiseId = cleanPromiseLinkText(raw.promiseId).slice(0, PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH);
-  if (!promiseId) return null;
-  const rawDate = cleanPromiseLinkText(raw.date);
+  const promiseId = cleanPromiseLinkText(safePromiseRead(raw, 'promiseId')).slice(0, PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH);
+  if (PROMISE_LINK_PLACEHOLDERS.has(promiseId.toLowerCase())) return null;
+  const rawDate = cleanPromiseLinkText(safePromiseRead(raw, 'date'));
   const date = isStrictPromisePaymentLinkDate(rawDate)
     ? rawDate
     : (isStrictPromisePaymentLinkDate(fallbackDate) ? String(fallbackDate) : '');
@@ -93,7 +95,7 @@ export function normalizePromisePaymentLink(raw, fallbackDate) {
  */
 export function promisePaymentLinkOf(payment) {
   if (!payment || typeof payment !== 'object') return null;
-  return normalizePromisePaymentLink(payment.promiseLink, payment.date);
+  return normalizePromisePaymentLink(safePromiseRead(payment, 'promiseLink'), safePromiseRead(payment, 'date'));
 }
 
 /**
@@ -107,13 +109,13 @@ export function promisePaymentLinkOf(payment) {
  */
 function cleanPromiseRecord(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanPromiseLinkText(record.id);
-  const customer = cleanPromiseLinkText(record.customer);
-  const promisedDate = cleanPromiseLinkText(record.promisedDate);
-  if (!id || !customer || !isStrictPromisePaymentLinkDate(promisedDate)) return null;
-  const amountPromised = strictPromiseAmount(record.amountPromised);
+  const id = cleanPromiseLinkText(safePromiseRead(record, 'id'));
+  const customer = cleanPromiseLinkText(safePromiseRead(record, 'customer'));
+  const promisedDate = cleanPromiseLinkText(safePromiseRead(record, 'promisedDate'));
+  if (PROMISE_LINK_PLACEHOLDERS.has(id.toLowerCase()) || PROMISE_LINK_PLACEHOLDERS.has(customer.toLowerCase()) || !isStrictPromisePaymentLinkDate(promisedDate)) return null;
+  const amountPromised = strictPromiseAmount(safePromiseRead(record, 'amountPromised'));
   if (!Number.isFinite(amountPromised) || amountPromised <= 0) return null;
-  const paidDateRaw = cleanPromiseLinkText(record.paidDate);
+  const paidDateRaw = cleanPromiseLinkText(safePromiseRead(record, 'paidDate'));
   // A paid date that is present but damaged means the promise may
   // already be paid: refuse the record instead of offering it again.
   if (paidDateRaw && !isStrictPromisePaymentLinkDate(paidDateRaw)) return null;
@@ -141,7 +143,7 @@ export function openPromisesForCustomer(promises, customer) {
   const keys = new Set();
   const candidates = typeof customer === 'string'
     ? [customer]
-    : (customer && typeof customer === 'object' ? [customer.id, customer.name] : []);
+    : (customer && typeof customer === 'object' ? [safePromiseRead(customer, 'id'), safePromiseRead(customer, 'name')] : []);
   for (const field of candidates) {
     const key = cleanPromiseLinkText(field).toLowerCase();
     if (key) keys.add(key);
@@ -158,8 +160,8 @@ export function openPromisesForCustomer(promises, customer) {
   // One promise id is one promise, even when storage repeats the row.
   const seen = new Set();
   return out.sort(byPromisedThenId).filter((row) => {
-    if (seen.has(row.id)) return false;
-    seen.add(row.id);
+    if (seen.has(row.id.toLowerCase())) return false;
+    seen.add(row.id.toLowerCase());
     return true;
   });
 }
@@ -179,10 +181,11 @@ export function promisePaymentLinkSelectOptions(promises, selectedId) {
     const clean = cleanPromiseRecord(record);
     // The picker offers unpaid promises only, once each — a paid or
     // duplicated row is never offered for a second fulfilment.
-    if (!clean || clean.paidDate || seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (!clean || clean.paidDate || seen.has(clean.id.toLowerCase())) continue;
+    seen.add(clean.id.toLowerCase());
     open.push(clean);
   }
+  open.sort(byPromisedThenId);
   const selected = open.some((row) => row.id === wanted) ? wanted : '';
   const blank = `<option value=""${selected ? '' : ' selected'}>No promise</option>`;
   const options = open.map((clean) => {
@@ -214,9 +217,11 @@ export function paymentFulfillingPromise(promiseId, rows) {
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     // Voided in any stored spelling never counts as fulfilment.
-    const status = cleanPromiseLinkText(row.status).toLowerCase();
-    if (row.voided === true || row.voided === 'true' || row.voided === 1
-      || cleanPromiseLinkText(row.voidedAt) || status === 'void' || status === 'voided') continue;
+    const status = cleanPromiseLinkText(safePromiseRead(row, 'status')).toLowerCase();
+    const voidedFlag = safePromiseRead(row, 'voided');
+    if (voidedFlag === true || voidedFlag === 1
+      || (typeof voidedFlag === 'string' && ['true', 'yes', 'on', '1'].includes(voidedFlag.trim().toLowerCase()))
+      || cleanPromiseLinkText(safePromiseRead(row, 'voidedAt')) || ['void', 'voided', 'cancelled', 'canceled', 'reversed'].includes(status)) continue;
     const link = promisePaymentLinkOf(row);
     if (!link || link.promiseId !== wanted) continue;
     if (!found) { found = row; continue; }

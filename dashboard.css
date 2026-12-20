@@ -2254,6 +2254,8 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -2265,6 +2267,9 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 
 .otdr-select {
   font: 600 var(--text-md)/var(--leading-1-3) var(--font-sans);
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
   padding: var(--space-1) var(--space-2);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-6);
@@ -5146,7 +5151,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   }
 
   #workListModal .worklist-item-actions {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: var(--space-2);
   }
 
@@ -7551,7 +7556,7 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 .status-pill.status-pill-offline { background: var(--ds-danger-bg); color: var(--ds-danger); }
 @media (max-width: 640px) {
   .briefing-grid-2 { grid-template-columns: 1fr; }
-  #workListModal .worklist-item { contain-intrinsic-size: auto calc(var(--space-8) * 2 + var(--space-7)); }
+  #workListModal .worklist-item { contain-intrinsic-size: auto calc(var(--space-8) * 4 + var(--space-4)); }
 }
 .kpi-mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-8) * 3 + var(--space-3-5)), 1fr)); gap: var(--space-2); overflow-wrap: anywhere; }
 .kpi-mini-item { background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); overflow-wrap: anywhere; }

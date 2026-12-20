@@ -39,10 +39,32 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+// Canonical fold for typed identifiers/figures: fullwidth ASCII
+// (ｎｏｔｅ-１０００) reads as ASCII, and tatweel, soft-hyphen,
+// zero-width and bidi-control marks never change what a value is.
+function foldCanonical(value) {
+  return String(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+
+// A throwing getter is damaged input, never a crash.
+function safeGet(object, key) {
+  try { return object == null ? undefined : object[key]; } catch { return undefined; }
+}
+
+// Placeholder words are not an operator, an id, or an explanation.
+function isPlaceholder(value) {
+  const folded = foldCanonical(text(value)).toLowerCase().replace(/[\s._-]+/g, '');
+  return ['', 'na', 'n/a', 'unknown', 'none', 'null', 'nil', 'tbd', '?'].includes(folded);
+}
+
+
 // Urdu (۰-۹) and Arabic-Indic (٠-٩) digits read as ASCII, so a
 // figure, month, or date typed on an Urdu keyboard works.
 function asciiDigits(value) {
-  return String(value)
+  return foldCanonical(value)
     .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/٫/g, '.')
@@ -62,7 +84,7 @@ function decimalCents(value) {
   const body = asciiDigits(value).trim().replace(/\s/g, '');
   const sign = body.startsWith('-') ? -1 : 1;
   const digits = sign < 0 || body.startsWith('+') ? body.slice(1) : body;
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(digits)) return null;
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d*)?$|^\.\d+$/.test(digits)) return null;
   const plain = digits.replace(/,/g, '');
   const dot = plain.indexOf('.');
   const whole = dot === -1 ? plain : plain.slice(0, dot) || '0';
@@ -71,16 +93,17 @@ function decimalCents(value) {
   let cents = Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
   if (fraction.length > 2 && fraction[2] >= '5') cents += 1;
   cents *= sign;
-  return Number.isSafeInteger(cents) ? cents : null;
+  // Absurd figure (> PKR 100,000,000) refuses the record.
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= 10000000000 ? cents : null;
 }
 
 function integerCents(value) {
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && Math.abs(value) <= 10000000000 ? value : null;
   if (typeof value !== 'string') return null;
   const body = asciiDigits(value).trim();
   if (!/^-?\d+$/.test(body) || body.replace('-', '').length > 15) return null;
   const cents = Number(body);
-  return Number.isSafeInteger(cents) ? cents : null;
+  return Number.isSafeInteger(cents) && Math.abs(cents) <= 10000000000 ? cents : null;
 }
 
 function isLeapYear(year) {
@@ -114,14 +137,14 @@ export function validCashReconMonth(value) {
 // plain rupees figure converts exactly once. Anything else is
 // unusable (null), never guessed.
 function moneyCents(raw, key) {
-  const centsValue = raw[`${key}Cents`];
+  const centsValue = safeGet(raw, `${key}Cents`);
   // A cents field that is present must itself be a usable integer;
   // a fractional or overflow cents figure refuses the record
   // instead of silently falling back to the rupees figure.
   if (centsValue !== undefined && centsValue !== null && centsValue !== '') {
     return integerCents(centsValue);
   }
-  return decimalCents(raw[key]);
+  return decimalCents(safeGet(raw, key));
 }
 
 function escapeHtml(value) {
@@ -134,7 +157,8 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   const s = String(value ?? '');
-  const safe = /^[=+@\t\r]/.test(s) || /^-[^\d.]/.test(s) ? `'${s}` : s;
+  const folded = foldCanonical(s).trimStart();
+  const safe = /^[=+@\t\r]/.test(folded) || /^-[^\d.]/.test(folded) ? `'${s}` : s;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
@@ -150,11 +174,12 @@ function formatRs(cents) {
 // field. Derived figures are always recomputed from the inputs.
 export function normalizeCashRecon(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const month = validCashReconMonth(raw.month);
-  const operator = text(raw.operator);
-  const date = validCashReconDate(raw.date);
+  const id = text(safeGet(raw, 'id'));
+  const month = validCashReconMonth(safeGet(raw, 'month'));
+  const operator = text(safeGet(raw, 'operator'));
+  const date = validCashReconDate(safeGet(raw, 'date'));
   if (!id || !month || !operator || !date) return null;
+  if (isPlaceholder(id) || isPlaceholder(operator)) return null;
   const ledgerCashCents = moneyCents(raw, 'ledgerCash');
   const countedCents = moneyCents(raw, 'counted');
   const depositedCents = moneyCents(raw, 'deposited');
@@ -165,8 +190,8 @@ export function normalizeCashRecon(raw) {
     ledgerCashCents < 0 || countedCents < 0 ||
     depositedCents < 0 || inHandCents < 0
   ) return null;
-  const status = text(raw.status).toLowerCase() === 'locked' ? 'locked' : 'open';
-  const lockedDate = status === 'locked' ? validCashReconDate(raw.lockedDate) : null;
+  const status = foldCanonical(text(safeGet(raw, 'status'))).toLowerCase() === 'locked' ? 'locked' : 'open';
+  const lockedDate = status === 'locked' ? validCashReconDate(safeGet(raw, 'lockedDate')) : null;
   if (status === 'locked' && (!lockedDate || lockedDate < date)) return null;
   const accountedCents = countedCents + depositedCents + inHandCents;
   if (!Number.isSafeInteger(accountedCents)) return null;
@@ -181,11 +206,11 @@ export function normalizeCashRecon(raw) {
     accountedCents,
     differenceCents,
     balanced: differenceCents === 0,
-    explanation: text(raw.explanation),
+    explanation: isPlaceholder(safeGet(raw, 'explanation')) ? '' : text(safeGet(raw, 'explanation')),
     operator,
     date,
-    closeRef: text(raw.closeRef),
-    snapshotRef: text(raw.snapshotRef),
+    closeRef: text(safeGet(raw, 'closeRef')),
+    snapshotRef: text(safeGet(raw, 'snapshotRef')),
     status,
     lockedDate,
   });
@@ -195,10 +220,12 @@ export function normalizeCashReconList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
-  for (const raw of list) {
-    const record = normalizeCashRecon(raw);
-    if (record && !seen.has(record.id)) {
-      seen.add(record.id);
+  for (let i = 0; i < list.length; i += 1) {
+    const record = normalizeCashRecon(safeGet(list, i));
+    // Canonical id: CR-1, cr-1 and fullwidth spellings are one record.
+    const key = record ? foldCanonical(record.id).trim().toLowerCase() : '';
+    if (record && !seen.has(key)) {
+      seen.add(key);
       out.push(record);
     }
   }
@@ -216,7 +243,7 @@ export function addCashRecon(list, raw) {
   const base = normalizeCashReconList(list);
   const record = normalizeCashRecon(raw);
   if (!record) return base;
-  const existing = base.find((item) => item.id === record.id);
+  const existing = base.find((item) => foldCanonical(item.id).trim().toLowerCase() === foldCanonical(record.id).trim().toLowerCase());
   if (existing) return sameRecord(existing, record) ? base : base;
   return [...base, record];
 }
@@ -229,7 +256,7 @@ export function lockCashRecon(list, id, lockDate) {
   const base = normalizeCashReconList(list);
   const date = validCashReconDate(lockDate);
   if (!date) return base;
-  const index = base.findIndex((item) => item.id === text(id));
+  const index = base.findIndex((item) => foldCanonical(item.id).trim().toLowerCase() === foldCanonical(text(id)).trim().toLowerCase());
   if (index < 0) return base;
   const record = base[index];
   if (record.status === 'locked') return base;
@@ -240,7 +267,7 @@ export function lockCashRecon(list, id, lockDate) {
 }
 
 export function findCashRecon(list, id) {
-  return normalizeCashReconList(list).find((item) => item.id === text(id)) ?? null;
+  return normalizeCashReconList(list).find((item) => foldCanonical(item.id).trim().toLowerCase() === foldCanonical(text(id)).trim().toLowerCase()) ?? null;
 }
 
 export function cashReconsForMonth(list, month) {

@@ -20,21 +20,36 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 
 
 function cleanTemporarilyAwayText(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/[\u0000-\u0008\u000E-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function cleanTemporarilyAwayKey(value) {
   return idTemporarilyAwayText(value).toLowerCase();
 }
 
+function isTemporarilyAwayPlaceholder(clean) {
+  const stripped = clean.toLowerCase().replace(/^[\s()[\]{}.,:;!?'"]+/, '').replace(/[\s()[\]{}.,:;!?'"]+$/, '');
+  return PLACEHOLDERS.has(clean.toLowerCase()) || PLACEHOLDERS.has(stripped);
+}
+
+function isTemporarilyAwayDeletedFlag(raw) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && /^(yes|true|1|deleted|archived|removed)$/i.test(v.trim()));
+  return flag(raw.deleted) || flag(raw.archived) || flag(raw.status);
+}
+
 function idTemporarilyAwayText(value) {
-  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanTemporarilyAwayText(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  const clean = cleanTemporarilyAwayText(value);
+  return isTemporarilyAwayPlaceholder(clean) || /^-?0+$/.test(clean) || /^-\d+$/.test(clean) ? '' : clean;
 }
 
 function optTemporarilyAwayText(value) {
   const clean = cleanTemporarilyAwayText(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isTemporarilyAwayPlaceholder(clean) ? '' : clean;
+}
+
+function canonicalTemporarilyAwayDate(value) {
+  return foldTemporarilyAwayDigits(value).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
 }
 
 function foldTemporarilyAwayDigits(value) {
@@ -64,11 +79,15 @@ function escapeTemporarilyAwayHtml(value) {
 }
 
 export function normalizeTemporarilyAwayFlag(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try { return normalizeTemporarilyAwayFlagInner(raw); } catch { return null; }
+}
+
+function normalizeTemporarilyAwayFlagInner(raw) {
+  if (!raw || typeof raw !== 'object' || isTemporarilyAwayDeletedFlag(raw)) return null;
   const id = idTemporarilyAwayText(raw.id);
   const customerId = idTemporarilyAwayText(raw.customerId);
-  const awayFrom = foldTemporarilyAwayDigits(cleanTemporarilyAwayText(raw.awayFrom));
-  const returnDate = foldTemporarilyAwayDigits(optTemporarilyAwayText(raw.returnDate));
+  const awayFrom = canonicalTemporarilyAwayDate(cleanTemporarilyAwayText(raw.awayFrom));
+  const returnDate = canonicalTemporarilyAwayDate(optTemporarilyAwayText(raw.returnDate));
   const note = [...optTemporarilyAwayText(raw.note)].slice(0, TEMPORARILY_AWAY_NOTE_MAX_LENGTH).join('');
   if (!id || !customerId) return null;
   if (!isStrictTemporarilyAwayDate(awayFrom)) return null;
@@ -106,7 +125,7 @@ export function normalizeTemporarilyAwayFlagList(list) {
 export function loadTemporarilyAwayFlagList(storage) {
   try {
     const raw = storage?.getItem?.(TEMPORARILY_AWAY_FLAG_STORE_KEY);
-    return normalizeTemporarilyAwayFlagList(raw ? JSON.parse(raw) : []);
+    return normalizeTemporarilyAwayFlagList(raw ? JSON.parse(String(raw).replace(/^\uFEFF/, '')) : []);
   } catch {
     return [];
   }
@@ -165,7 +184,7 @@ export function hasTemporarilyAwayFlag(list, customerId) {
 export function isTemporarilyAwayFlagActive(flag, today) {
   const clean = normalizeTemporarilyAwayFlag(flag);
   if (!clean) return false;
-  today = foldTemporarilyAwayDigits(cleanTemporarilyAwayText(today));
+  today = canonicalTemporarilyAwayDate(cleanTemporarilyAwayText(today));
   if (!isStrictTemporarilyAwayDate(today)) return false;
   if (today < clean.awayFrom) return false;
   if (clean.returnDate && today > clean.returnDate) return false;

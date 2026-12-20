@@ -43,7 +43,7 @@ function csvFormulaSafe(s) {
   return /^[=+@]/.test(s) || /^-[^\d]/.test(s) ? `'${s}` : s;
 }
 
-const VALID_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const VALID_MONTH_RE = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
 function foldedMonthKey(value) {
   return typeof value === 'string' ? foldDigits(value.trim()) : '';
 }
@@ -52,10 +52,32 @@ function escapeSvgText(value) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+// Dues collection batch: only a real Date or a non-empty date string /
+// finite timestamp names a month — null/boolean/object inputs must
+// never guess the 1970 epoch month.
+function coerceDate(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+function safeCount(value) {
+  const n = parsePlainAmount(value);
+  return n === null || n <= 0 ? 0 : Math.floor(n);
+}
+function safeText(value, fallback = '') {
+  return typeof value === 'string' && value.trim() !== '' ? value : fallback;
+}
 
 export function monthKey(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(d.getTime())) return '';
+  const d = coerceDate(date);
+  if (!d) return '';
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
     year: 'numeric',
@@ -67,8 +89,8 @@ export function monthKey(date = new Date()) {
 }
 
 export function currentDayInPKT(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(d.getTime())) return 1;
+  const d = coerceDate(date);
+  if (!d) return 1;
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Karachi',
     day: 'numeric'
@@ -79,7 +101,7 @@ export function currentDayInPKT(date = new Date()) {
 export function formatAmount(value) {
   if (value === null || value === undefined || value === '') return '0';
   const num = parsePlainAmount(value);
-  if (num === null) return '0';
+  if (num === null || Math.round(num) === 0) return '0';
   return num.toLocaleString('en-US', { maximumFractionDigits: 0 });
 }
 
@@ -112,8 +134,9 @@ export function getCollectionTargets(storage = (typeof localStorage !== 'undefin
       const sanitized = {};
       for (const [key, val] of Object.entries(parsed)) {
         const amount = parsePlainAmount(val);
-        if (VALID_MONTH_RE.test(key) && amount !== null && Math.round(amount) > 0) {
-          sanitized[key] = Math.round(amount);
+        const foldedKey = foldedMonthKey(key);
+        if (VALID_MONTH_RE.test(foldedKey) && amount !== null && Math.round(amount) > 0) {
+          sanitized[foldedKey] = Math.round(amount);
         }
       }
       return sanitized;
@@ -132,7 +155,7 @@ export function getCollectionTargets(storage = (typeof localStorage !== 'undefin
  */
 export function getCollectionTarget(month, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   const targets = getCollectionTargets(storage);
-  return targets[month] ?? null;
+  return targets[foldedMonthKey(month)] ?? null;
 }
 
 /**
@@ -168,7 +191,7 @@ export function setCollectionTarget(month, amount, storage = (typeof localStorag
  */
 export function removeCollectionTarget(month, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   const targets = getCollectionTargets(storage);
-  delete targets[month];
+  delete targets[foldedMonthKey(month)];
   if (storage) {
     storage.setItem(COLLECTION_TARGETS_STORAGE_KEY, JSON.stringify(targets));
   }
@@ -192,19 +215,20 @@ export function clearCollectionTargets(storage = (typeof localStorage !== 'undef
  * @returns {{ daysInMonth: number, currentDay: number, daysRemaining: number, isCurrentMonth: boolean, isPastMonth: boolean, isFutureMonth: boolean }}
  */
 export function calculateMonthDaysMetrics(month, referenceDate = new Date()) {
+  const refDate = coerceDate(referenceDate) || new Date();
   const folded = foldedMonthKey(month);
-  month = VALID_MONTH_RE.test(folded) ? folded : monthKey(referenceDate);
+  month = VALID_MONTH_RE.test(folded) ? folded : monthKey(refDate);
   const [yearNum, monthNum] = month.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(yearNum, monthNum, 0)).getUTCDate();
 
-  const currentMonthStr = monthKey(referenceDate);
+  const currentMonthStr = monthKey(refDate);
   const isCurrentMonth = month === currentMonthStr;
   const isPastMonth = month < currentMonthStr;
   const isFutureMonth = month > currentMonthStr;
 
   let currentDay = 0;
   if (isCurrentMonth) {
-    currentDay = Math.max(1, Math.min(currentDayInPKT(referenceDate), daysInMonth));
+    currentDay = Math.max(1, Math.min(currentDayInPKT(refDate), daysInMonth));
   } else if (isPastMonth) {
     currentDay = daysInMonth;
   } else {
@@ -234,7 +258,8 @@ export function calculateMonthDaysMetrics(month, referenceDate = new Date()) {
  * @returns {Object} Target metrics
  */
 export function calculateCollectionTargetMetrics(state, month = null, options = {}) {
-  const referenceDate = options.referenceDate instanceof Date ? options.referenceDate : new Date();
+  options = options && typeof options === 'object' ? options : {};
+  const referenceDate = coerceDate(options.referenceDate) || new Date();
   const foldedSelected = foldedMonthKey(month);
   const selectedMonth = VALID_MONTH_RE.test(foldedSelected) ? foldedSelected : monthKey(referenceDate);
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -242,8 +267,8 @@ export function calculateCollectionTargetMetrics(state, month = null, options = 
   const daysInfo = calculateMonthDaysMetrics(selectedMonth, referenceDate);
   const closing = buildMonthlyClosingSnapshot(state, selectedMonth, referenceDate);
 
-  const collected = Number(closing.collection) || 0;
-  const billedAmount = Number(closing.billedAmount) || 0;
+  const collected = parsePlainAmount(closing?.collection) ?? 0;
+  const billedAmount = parsePlainAmount(closing?.billedAmount) ?? 0;
 
   const parsedTarget = options.target !== undefined && options.target !== null
     ? parsePlainAmount(options.target) : null;
@@ -359,7 +384,8 @@ export function calculateCollectionTargetMetrics(state, month = null, options = 
  * @returns {{ rows: Array<Object>, summary: Object }}
  */
 export function calculateCollectionTargetHistory(state, options = {}) {
-  const referenceDate = options.referenceDate instanceof Date ? options.referenceDate : new Date();
+  options = options && typeof options === 'object' ? options : {};
+  const referenceDate = coerceDate(options.referenceDate) || new Date();
   const rawCount = parsePlainAmount(options.monthsCount ?? 12);
   const count = rawCount === null || rawCount < 1 ? 12 : Math.min(60, Math.floor(rawCount));
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -442,7 +468,7 @@ export function renderCollectionTargetGaugeSvg(metrics) {
 
   const rawProgress = parsePlainAmount(metrics.progressPercent);
   const progress = Math.max(0, Math.min(150, rawProgress === null ? 0 : rawProgress));
-  const progressLabel = rawProgress === null ? 0 : rawProgress;
+  const progressLabel = rawProgress === null ? 0 : Math.max(0, rawProgress);
   const progressRatio = Math.min(1.0, progress / 100);
 
   // Angle calculations for 180 degree semi-circle: from 180 deg (PI) to 0 deg (0)
@@ -455,7 +481,7 @@ export function renderCollectionTargetGaugeSvg(metrics) {
   const largeArcFlag = sweepAngle > Math.PI ? 1 : 0;
 
   // Expected pace angle
-  const paceRatio = Math.max(0, Math.min(1.0, (metrics.expectedPacePercent || 0) / 100));
+  const paceRatio = Math.max(0, Math.min(1.0, (parsePlainAmount(metrics.expectedPacePercent) ?? 0) / 100));
   const paceAngle = paceRatio * Math.PI;
   const paceX = cx - (r - 2) * Math.cos(paceAngle);
   const paceY = cy - (r - 2) * Math.sin(paceAngle);
@@ -507,9 +533,9 @@ export function renderCollectionTargetGaugeSvg(metrics) {
       ${metrics.isCurrentMonth ? `
         <line x1="${paceX}" y1="${paceY}" x2="${paceOuterX}" y2="${paceOuterY}" stroke="#dc2626" stroke-width="3" stroke-linecap="round" />
         <circle cx="${paceOuterX}" cy="${paceOuterY}" r="3" fill="#dc2626" />
-        <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">Day ${metrics.currentDay} of ${metrics.daysInMonth} (${metrics.daysRemaining} days remaining)</text>
+        <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">Day ${safeCount(metrics.currentDay)} of ${safeCount(metrics.daysInMonth)} (${safeCount(metrics.daysRemaining)} days remaining)</text>
       ` : `
-        <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">${escapeSvgText(metrics.monthLabel)} (${metrics.daysInMonth} days total)</text>
+        <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">${escapeSvgText(metrics.monthLabel)} (${safeCount(metrics.daysInMonth)} days total)</text>
       `}
 
       <!-- Center Typography -->
@@ -552,9 +578,12 @@ export function renderCollectionTargetGaugeSvg(metrics) {
  */
 export function formatCollectionTargetWhatsApp(metrics, history = null) {
   metrics = metrics && typeof metrics === 'object' ? metrics : { hasTarget: false, monthLabel: '', collected: 0, billedAmount: 0 };
+  const monthLabel = safeText(metrics.monthLabel, '—');
+  const progressPct = parsePlainAmount(metrics.progressPercent) ?? 0;
+  const surplus = parsePlainAmount(metrics.surplusDeficit) ?? 0;
   const lines = [
     `🎯 *SHAHDARA ISP — MONTHLY COLLECTION TARGET REPORT*`,
-    `📅 *Month:* ${metrics.monthLabel}`,
+    `📅 *Month:* ${monthLabel}`,
     `━━━━━━━━━━━━━━━━━━━━`
   ];
 
@@ -567,24 +596,24 @@ export function formatCollectionTargetWhatsApp(metrics, history = null) {
   }
 
   lines.push(`🎯 Monthly Target: PKR ${formatAmount(metrics.target)}`);
-  lines.push(`💵 Actual Collected Cash: PKR ${formatAmount(metrics.collected)} (${metrics.progressPercent}%)`);
+  lines.push(`💵 Actual Collected Cash: PKR ${formatAmount(metrics.collected)} (${progressPct}%)`);
   lines.push(`⏳ Remaining to Collect: PKR ${formatAmount(metrics.remaining)}`);
   lines.push(`━━━━━━━━━━━━━━━━━━━━`);
 
   if (metrics.isCurrentMonth) {
-    lines.push(`📆 Days Left: ${metrics.daysRemaining} days (Day ${metrics.currentDay} of ${metrics.daysInMonth})`);
+    lines.push(`📆 Days Left: ${safeCount(metrics.daysRemaining)} days (Day ${safeCount(metrics.currentDay)} of ${safeCount(metrics.daysInMonth)})`);
     lines.push(`⚡ Required Daily Run-Rate: PKR ${formatAmount(metrics.requiredDailyRunRate)} / day`);
     lines.push(`📊 Current Daily Pace: PKR ${formatAmount(metrics.actualDailyRunRate)} / day`);
-    lines.push(`🔮 Projected Month-End: PKR ${formatAmount(metrics.projectedMonthEnd)} (${metrics.projectedStatus})`);
-    lines.push(`🚦 Pace Status: ${metrics.statusBadge}`);
+    lines.push(`🔮 Projected Month-End: PKR ${formatAmount(metrics.projectedMonthEnd)} (${safeText(metrics.projectedStatus, '—')})`);
+    lines.push(`🚦 Pace Status: ${safeText(metrics.statusBadge, '—')}`);
   } else {
     lines.push(`🏁 Final Result: ${metrics.isHit ? 'TARGET HIT' : 'TARGET MISSED'}`);
-    lines.push(`📈 Variance: PKR ${metrics.surplusDeficit >= 0 ? '+' : ''}${formatAmount(metrics.surplusDeficit)}`);
+    lines.push(`📈 Variance: PKR ${surplus >= 0 ? '+' : ''}${formatAmount(surplus)}`);
   }
 
   if (history?.summary && history.summary.targetedMonthsCount > 1) {
     lines.push(`━━━━━━━━━━━━━━━━━━━━`);
-    lines.push(`🏆 *Annual Target Hit Rate:* ${history.summary.hitRatePercent}% (${history.summary.targetHitCount}/${history.summary.targetedMonthsCount} months hit)`);
+    lines.push(`🏆 *Annual Target Hit Rate:* ${parsePlainAmount(history.summary.hitRatePercent) ?? 0}% (${safeCount(history.summary.targetHitCount)}/${safeCount(history.summary.targetedMonthsCount)} months hit)`);
   }
 
   lines.push(`\n🇵🇰 *اردو خلاصہ:*`);
@@ -622,7 +651,7 @@ export function generateCollectionTargetsCsv(history) {
     'Projected Month-End (PKR)'
   ];
 
-  const rows = (history?.rows ?? []).map(r => [
+  const rows = (Array.isArray(history?.rows) ? history.rows : []).filter(r => r && typeof r === 'object').map(r => [
     escapeCell(r.month),
     escapeCell(r.monthLabel),
     escapeCell(r.hasTarget ? r.target : 'NOT_SET'),
@@ -678,7 +707,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   <div class="divider"></div>
   <div class="row"><span>Target:</span><span class="bold">PKR ${formatAmount(metrics.target ?? 0)}</span></div>
   <div class="row"><span>Collected:</span><span class="bold">PKR ${formatAmount(metrics.collected)}</span></div>
-  <div class="row"><span>Progress:</span><span class="bold">${metrics.progressPercent ?? 0}%</span></div>
+  <div class="row"><span>Progress:</span><span class="bold">${parsePlainAmount(metrics.progressPercent) ?? 0}%</span></div>
   <div class="row"><span>Remaining:</span><span>PKR ${formatAmount(metrics.remaining ?? 0)}</span></div>
   <div class="divider"></div>
   <div class="row"><span>Req. Run-Rate:</span><span class="bold">PKR ${formatAmount(metrics.requiredDailyRunRate ?? 0)}/d</span></div>
@@ -692,19 +721,19 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   }
 
   // A4 Format
-  const historyRows = (history?.rows ?? []).map(r => `
+  const historyRows = (Array.isArray(history?.rows) ? history.rows : []).filter(r => r && typeof r === 'object').map(r => `
     <tr>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1;">${esc(r.monthLabel)}</td>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">${r.hasTarget ? 'PKR ' + formatAmount(r.target) : 'Not Set'}</td>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: bold;">PKR ${formatAmount(r.collected)}</td>
-      <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">${r.hasTarget ? r.progressPercent + '%' : '-'}</td>
+        <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">${r.hasTarget ? (parsePlainAmount(r.progressPercent) ?? 0) + '%' : '-'}</td>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">
         <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; background: ${r.isHit ? '#d1fae5; color: #065f46;' : (r.isPastMonth ? '#fee2e2; color: #991b1b;' : '#e0f2fe; color: #0369a1;')}">
           ${esc(r.hasTarget ? (r.isHit ? 'HIT' : (r.isPastMonth ? 'MISSED' : r.projectedStatus)) : 'NO TARGET')}
         </span>
       </td>
-      <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right; color: ${r.surplusDeficit >= 0 ? '#166534' : '#991b1b'};">
-        ${r.hasTarget ? (r.surplusDeficit >= 0 ? '+' : '') + 'PKR ' + formatAmount(r.surplusDeficit) : '-'}
+        <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right; color: ${(parsePlainAmount(r.surplusDeficit) ?? 0) >= 0 ? '#166534' : '#991b1b'};">
+        ${r.hasTarget ? ((parsePlainAmount(r.surplusDeficit) ?? 0) >= 0 ? '+' : '') + 'PKR ' + formatAmount(r.surplusDeficit) : '-'}
       </td>
     </tr>
   `).join('');
@@ -752,7 +781,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Progress Achieved</div>
-      <div class="kpi-val" style="color: ${metrics.isHit ? '#166534' : '#d97706'};">${metrics.hasTarget ? metrics.progressPercent + '%' : '-'}</div>
+      <div class="kpi-val" style="color: ${metrics.isHit ? '#166534' : '#d97706'};">${metrics.hasTarget ? (parsePlainAmount(metrics.progressPercent) ?? 0) + '%' : '-'}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Req. Daily Run-Rate</div>

@@ -90,6 +90,30 @@ function isMonthKey(value) {
   return canonicalMonthKey(value) !== null;
 }
 
+const PLACEHOLDER_TEXT = new Set(['unknown', 'n/a', 'na', 'none', '-', 'null',
+  'undefined', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+/** Placeholder-folded text: trailing punctuation never rescues a
+ *  placeholder ('Unknown.' is still unknown). */
+function placeholderKey(value) {
+  return foldDigits(stripInvisible(value)).normalize('NFKC').trim()
+    .toLowerCase().replace(/[.!\u06D4]+$/u, '').trim();
+}
+
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXT.has(placeholderKey(value));
+}
+
+/** Canonical customer-id key: '#007', '007' and 7 are one customer;
+ *  a placeholder id names nobody, so it keys as id-less (null). */
+function customerIdKey(value) {
+  if (value === null || value === undefined) return null;
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim()
+    .replace(/^#+/u, '').trim().toLowerCase();
+  if (!text || isPlaceholderText(text)) return null;
+  return /^\d+$/u.test(text) ? text.replace(/^0+(?=\d)/u, '') : text;
+}
+
 /** Year of a REAL calendar date (Urdu digits fold; 2026-02-30 and
  *  2025-13-01 have no year). */
 function yearOfDate(value) {
@@ -113,9 +137,8 @@ function dedupeCustomers(list) {
   const out = [];
   for (const customer of list) {
     if (!customer || typeof customer !== 'object') continue;
-    const rawId = customer.id;
-    if (rawId !== null && rawId !== undefined && String(rawId).trim() !== '') {
-      const key = foldDigits(stripInvisible(rawId)).trim().toLowerCase();
+    const key = customerIdKey(customer.id);
+    if (key !== null) {
       if (seen.has(key)) continue;
       seen.add(key);
     }
@@ -132,7 +155,9 @@ function dedupeCustomers(list) {
  * @returns {{ items: Array, page: number, pageSize: number, totalPages: number, totalItems: number, startIndex: number, endIndex: number }}
  */
 export function archivedRosterPage(archived, page = 1, pageSize = 15) {
-  const list = Array.isArray(archived) ? archived : [];
+  // A duplicated archived row (same id, '#007' or 7) is one customer:
+  // it must not inflate the page count or appear twice.
+  const list = dedupeCustomers(Array.isArray(archived) ? archived : []);
   const sizeText = typeof pageSize === 'string'
     ? stripInvisible(pageSize).normalize('NFKC').trim().toLowerCase() : '';
   if (sizeText === 'all' || pageSize === Infinity
@@ -203,9 +228,7 @@ export function buildRetentionView(customers) {
 
   let anonymous = 0;
   for (const customer of list) {
-    const customerKey = customer.id !== null && customer.id !== undefined && String(customer.id).trim() !== ''
-      ? foldDigits(stripInvisible(customer.id)).trim().toLowerCase()
-      : `__noid_${anonymous++}`;
+    const customerKey = customerIdKey(customer.id) ?? `__noid_${anonymous++}`;
     const archivedYear = yearOfDate(customer.archivedAt);
     if (archivedYear) {
       const row = ensureYear(archivedYear);
@@ -262,10 +285,11 @@ export function buildRetentionView(customers) {
 }
 
 function csvCell(value) {
-  let text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : stripInvisible(value);
   // Spreadsheet formula injection: a name/number starting with
-  // = + - @ (or tab/CR) must never execute when the CSV is opened.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  // = + - @ (or tab/CR) must never execute when the CSV is opened —
+  // leading spaces or a BOM before the sign do not make it safe.
+  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text.trimStart()}`;
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
@@ -294,8 +318,8 @@ export function retentionYearCsv(customers, year) {
         (sum, p) => sum + (parseAmount(p.amount) ?? 0), 0) * 100) / 100;
       const dueAmount = parseAmount(bill.dueAmount);
       rows.push([
-        customer.customerNumber ?? '',
-        customer.name ?? '',
+        isPlaceholderText(customer.customerNumber) ? '' : (customer.customerNumber ?? ''),
+        isPlaceholderText(customer.name) ? '' : (customer.name ?? ''),
         billMonth,
         dueAmount === null ? '' : dueAmount,
         payments.length,
@@ -336,7 +360,7 @@ export function retentionViewHtml(view) {
     `<td>${escapeHtml(countOf(row.billMonths))}</td>` +
     `<td>${escapeHtml(countOf(row.payments))}</td>` +
     `<td>${escapeHtml(countOf(row.archivedCustomers))}</td>` +
-    `<td>${escapeHtml(row.oldestMonth ?? '—')} – ${escapeHtml(row.newestMonth ?? '—')}</td>` +
+    `<td>${escapeHtml(canonicalMonthKey(row.oldestMonth) ?? '—')} – ${escapeHtml(canonicalMonthKey(row.newestMonth) ?? '—')}</td>` +
     `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}">Export ${escapeHtml(foldDigits(stripInvisible(row.year)).trim())} CSV</button></td></tr>`).join('');
   return '<div class="retention-view"><h4>Data retention — ledger age by year</h4>' +
     `<p>${escapeHtml(policy)}</p>` +

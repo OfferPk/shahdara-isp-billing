@@ -70,24 +70,56 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// One canonical fold for month/date/method identity: fullwidth and
+// Urdu/Arabic digits read as ASCII, tatweel/bidi respellings are the
+// same label, never a second bucket or a dropped collection.
+function foldDmText(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u0640\u200B-\u200F\uFEFF\u00AD\u2060\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[٠-٩۰-۹]/g, (d) => String(d.codePointAt(0) & 0xF));
+}
+function safeDmGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+const DM_MAX_PLAUSIBLE_CENTS = 100000000 * 100;
+
 function centsOf(value) {
-  const n = Number(value);
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.round(value * 100) : 0;
+  }
+  if (typeof value !== 'string') return 0;
+  const cleaned = foldDmText(value).replace(/٬/g, '').replace(/٫/g, '.')
+    .replace(/(?:Rs\.?|PKR)\s*/gi, '').replace(/,/g, '').trim().replace(/\/-$/, '').trim();
+  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(cleaned)) return 0;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? Math.round(n * 100) : 0;
 }
 
 function rupeesOf(cents) {
-  return Number((cents / 100).toFixed(2));
+  const n = typeof cents === 'number' && Number.isFinite(cents) ? cents : 0;
+  return Number((n / 100).toFixed(2));
+}
+function safeDmCount(value) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+function canonicalDmMonth(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDmText(value).trim();
+  if (!MONTH_RE.test(folded)) return '';
+  const year = Number(folded.slice(0, 4));
+  return year >= 1990 && year <= 2100 ? folded : '';
 }
 
 /** True for a real YYYY-MM month string. */
 export function validDailyMatrixMonth(value) {
-  return typeof value === 'string' && MONTH_RE.test(value);
+  return canonicalDmMonth(value) !== '';
 }
 
 /** Number of days in a YYYY-MM month (28–31); 0 for an invalid month. */
 export function lastDayOfDailyMatrixMonth(month) {
-  if (!validDailyMatrixMonth(month)) return 0;
-  const [year, monthNumber] = month.split('-').map(Number);
+  const canonical = canonicalDmMonth(month);
+  if (!canonical) return 0;
+  const [year, monthNumber] = canonical.split('-').map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
 }
 
@@ -99,9 +131,11 @@ export function lastDayOfDailyMatrixMonth(month) {
  */
 export function classifyDailyMatrixPayment(payment) {
   if (!payment || typeof payment !== 'object') return { bucket: 'digital' };
-  const shop = resolveShopCollector(payment.method, payment.paidBy);
+  const method = foldDmText(safeDmGet(payment, 'method')).trim();
+  const shop = resolveShopCollector(method, foldDmText(safeDmGet(payment, 'paidBy')).trim());
   if (shop) return { bucket: 'shop', shop };
-  if (String(payment.method ?? '').trim().toLowerCase() === 'cash') return { bucket: 'direct' };
+  const key = method.toLowerCase().replace(/[.!]+$/, '').trim();
+  if (key === 'cash' || key === 'نقد' || key === 'کیش') return { bucket: 'direct' };
   return { bucket: 'digital' };
 }
 
@@ -125,33 +159,59 @@ function emptyDay(day, shopNames) {
  *   One row per day 1..last day of the month, zero days included.
  */
 export function buildDailyMethodMatrix(state, month) {
-  const matrixMonth = validDailyMatrixMonth(month) ? month : pakistanMonth();
+  const matrixMonth = canonicalDmMonth(month) || pakistanMonth();
   const dayCount = lastDayOfDailyMatrixMonth(matrixMonth);
 
   // First pass: collect the month's counted payments in a deterministic
   // order so shop enumeration is stable for a given state.
   const counted = [];
-  for (const customer of (state && Array.isArray(state.customers) ? state.customers : [])) {
+  const seenPaymentIds = new Set();
+  const customers = (() => { try { return state && Array.isArray(state.customers) ? state.customers : []; } catch { return []; } })();
+  for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+    const bills = safeDmGet(customer, 'bills');
+    for (const bill of (Array.isArray(bills) ? bills : [])) {
       if (!bill || typeof bill !== 'object') continue;
-      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
-        if (!payment || typeof payment !== 'object') continue;
-        if (isVoidedPayment(payment)) continue;
-        const date = typeof payment.date === 'string' ? payment.date.trim() : '';
+      const payments = safeDmGet(bill, 'payments');
+      for (const payment of (Array.isArray(payments) ? payments : [])) {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        // A throwing getter on one damaged row skips that row only;
+        // the month's good collections still build.
+        let voided = false;
+        try {
+          void payment.method; void payment.paidBy; void payment.amount;
+          void payment.date; void payment.id; void payment.deleted; void payment.status;
+          voided = isVoidedPayment(payment);
+        } catch { continue; }
+        if (voided) continue;
+        if (safeDmGet(payment, 'deleted') === true) continue;
+        const statusKey = foldDmText(safeDmGet(payment, 'status')).trim().toLowerCase();
+        if (statusKey === 'deleted' || statusKey === 'voided') continue;
+        const rawDate = safeDmGet(payment, 'date');
+        let date = typeof rawDate === 'string' ? foldDmText(rawDate).trim() : '';
+        const dateTime = /^(\d{4}-\d{2}-\d{2})[T ]/.exec(date);
+        if (dateTime) date = dateTime[1];
         if (!DATE_RE.test(date) || date.slice(0, 7) !== matrixMonth) continue;
         // Impossible days (2026-10-32) and non-positive / unreadable
         // amounts are not collections: counting them inflates the
         // receipt count and can drag a day total below the cash taken.
         const dayNumber = Number(date.slice(8, 10));
         if (!(dayNumber >= 1 && dayNumber <= dayCount)) continue;
-        if (!(centsOf(payment.amount) > 0)) continue;
+        const amountCents = centsOf(safeDmGet(payment, 'amount'));
+        // Absurd money is a shifted column, not a collection.
+        if (!(amountCents > 0) || amountCents > DM_MAX_PLAUSIBLE_CENTS) continue;
+        const paymentId = foldDmText(safeDmGet(payment, 'id')).trim();
+        // A restored duplicate id is one collection, counted once.
+        if (paymentId) {
+          if (seenPaymentIds.has(paymentId)) continue;
+          seenPaymentIds.add(paymentId);
+        }
         counted.push({
           date,
-          day: Number(date.slice(8, 10)),
-          customerNumber: Number(customer.customerNumber) || 0,
-          paymentId: String(payment.id ?? ''),
-          amountCents: centsOf(payment.amount),
+          day: dayNumber,
+          customerNumber: Number(safeDmGet(customer, 'customerNumber')) || 0,
+          paymentId,
+          amountCents,
           bucket: classifyDailyMatrixPayment(payment)
         });
       }
@@ -202,7 +262,7 @@ export function buildDailyMethodMatrix(state, month) {
 // ---------------------------------------------------------------------------
 
 function amountCell(cents) {
-  return cents ? formatPKR(rupeesOf(cents)) : '—';
+  return typeof cents === 'number' && Number.isFinite(cents) && cents ? formatPKR(rupeesOf(cents)) : '—';
 }
 
 export function dailyMatrixTableHtml(matrix, lang = null) {
@@ -222,7 +282,7 @@ export function dailyMatrixTableHtml(matrix, lang = null) {
       <td class="dmm-num">${escapeHtml(amountCell(row.directCashCents))}</td>
       ${shops.map((name) => `<td class="dmm-num">${escapeHtml(amountCell(row.shops?.[name] ?? 0))}</td>`).join('')}
       <td class="dmm-num">${escapeHtml(amountCell(row.digitalCents))}</td>
-      <td class="dmm-num">${row.receiptCount || '—'}</td>
+      <td class="dmm-num">${safeDmCount(row.receiptCount) || '—'}</td>
       <td class="dmm-num dmm-strong">${escapeHtml(amountCell(row.totalCents))}</td>
     </tr>`).join('');
   const foot = `<tr>
@@ -230,7 +290,7 @@ export function dailyMatrixTableHtml(matrix, lang = null) {
       <td class="dmm-num">${escapeHtml(amountCell(totals.directCashCents))}</td>
       ${shops.map((name) => `<td class="dmm-num">${escapeHtml(amountCell(totals.shops?.[name] ?? 0))}</td>`).join('')}
       <td class="dmm-num">${escapeHtml(amountCell(totals.digitalCents))}</td>
-      <td class="dmm-num">${totals.receiptCount || '—'}</td>
+      <td class="dmm-num">${safeDmCount(totals.receiptCount) || '—'}</td>
       <td class="dmm-num dmm-strong">${escapeHtml(amountCell(totals.totalCents))}</td>
     </tr>`;
   return `<table class="daily-method-matrix-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table>`;
@@ -252,7 +312,7 @@ export function dailyMatrixCsvHeaders(matrix) {
     { key: 'directCash', label: 'Direct Cash' },
     // A shop name starting with =/+/-/@ is a spreadsheet formula when
     // the CSV opens; quote-prefix it so it stays a label.
-    ...shops.map((name, index) => ({ key: `shop${index}`, label: /^[=+\-@]/.test(String(name)) ? `'${name}` : name })),
+    ...shops.map((name, index) => ({ key: `shop${index}`, label: /^[=+\-@]/.test(foldDmText(name).replace(/^[\s\t]+/, '')) ? `'${name}` : name })),
     { key: 'digital', label: 'Digital (JazzCash/Easypaisa/Bank)' },
     { key: 'receipts', label: 'Receipts' },
     { key: 'total', label: 'Day Total' }
@@ -266,7 +326,7 @@ export function dailyMatrixCsvRows(matrix) {
       day: dayLabel,
       directCash: rupeesOf(row.directCashCents ?? 0),
       digital: rupeesOf(row.digitalCents ?? 0),
-      receipts: row.receiptCount ?? 0,
+      receipts: safeDmCount(row.receiptCount),
       total: rupeesOf(row.totalCents ?? 0)
     };
     shops.forEach((name, index) => { out[`shop${index}`] = rupeesOf(row.shops?.[name] ?? 0); });
@@ -285,7 +345,7 @@ export function dailyMatrixCsvNote(matrix) {
 }
 
 export function dailyMatrixCsvFilename(matrix) {
-  return `daily-method-matrix-${matrix?.month || 'month'}_filtered.csv`;
+  return `daily-method-matrix-${canonicalDmMonth(matrix?.month) || 'month'}_filtered.csv`;
 }
 
 export function buildDailyMatrixCsv(matrix) {
@@ -306,7 +366,7 @@ export function generateDailyMethodMatrixPrintHtml({ matrix, lang = null, genera
   const shops = Array.isArray(matrix?.shopNames) ? matrix.shopNames : [];
   const days = Array.isArray(matrix?.days) ? matrix.days : [];
   const totals = matrix?.totals ?? { directCashCents: 0, shops: {}, digitalCents: 0, receiptCount: 0, totalCents: 0 };
-  const printAmount = (cents) => (cents ? formatPKR(rupeesOf(cents)) : '—');
+  const printAmount = (cents) => (typeof cents === 'number' && Number.isFinite(cents) && cents ? formatPKR(rupeesOf(cents)) : '—');
   const head = [
     `<th>${escapeHtml(t('dmm_col_day', lang))}</th>`,
     `<th class="amt">${escapeHtml(t('dmm_col_direct', lang))}</th>`,
@@ -321,7 +381,7 @@ export function generateDailyMethodMatrixPrintHtml({ matrix, lang = null, genera
         <td class="amt">${escapeHtml(printAmount(row.directCashCents))}</td>
         ${shops.map((name) => `<td class="amt">${escapeHtml(printAmount(row.shops?.[name] ?? 0))}</td>`).join('')}
         <td class="amt">${escapeHtml(printAmount(row.digitalCents))}</td>
-        <td class="amt">${row.receiptCount || '—'}</td>
+        <td class="amt">${safeDmCount(row.receiptCount) || '—'}</td>
         <td class="amt strong">${escapeHtml(printAmount(row.totalCents))}</td>
       </tr>`).join('');
   const footRow = `
@@ -330,7 +390,7 @@ export function generateDailyMethodMatrixPrintHtml({ matrix, lang = null, genera
         <td class="amt">${escapeHtml(printAmount(totals.directCashCents))}</td>
         ${shops.map((name) => `<td class="amt">${escapeHtml(printAmount(totals.shops?.[name] ?? 0))}</td>`).join('')}
         <td class="amt">${escapeHtml(printAmount(totals.digitalCents))}</td>
-        <td class="amt">${totals.receiptCount || '—'}</td>
+        <td class="amt">${safeDmCount(totals.receiptCount) || '—'}</td>
         <td class="amt strong">${escapeHtml(printAmount(totals.totalCents))}</td>
       </tr>`;
 

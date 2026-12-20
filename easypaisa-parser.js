@@ -35,6 +35,32 @@ function foldUrduDigits(str) {
   });
 }
 
+// One canonical fold for every Easypaisa identity field: fullwidth and
+// Urdu/Arabic digits read as ASCII, and tatweel / bidi / zero-width
+// respellings of a label, name or TID are the same text, never a second
+// identity that dodges dedupe or drops the line.
+const EP_INVISIBLE_RE = /[\u0640\u200B-\u200F\uFEFF\u00AD\u2060\u202A-\u202E\u2066-\u2069]/g;
+function foldEpText(value) {
+  return foldUrduDigits(String(value ?? '')).replace(EP_INVISIBLE_RE, '');
+}
+const EP_PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a.', 'null', 'undefined', 'unknown', 'none', 'nil', '.', '..']);
+function isEpPlaceholder(value) {
+  const key = foldEpText(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (EP_PLACEHOLDERS.has(key)) return true;
+  const compact = key.replace(/[\s-]/g, '');
+  return compact.length >= 4 && /^0+$/.test(compact);
+}
+function cleanEpName(value) {
+  const folded = foldEpText(value).trim().replace(/\s+/g, ' ');
+  return isEpPlaceholder(folded) ? '' : folded;
+}
+function safeOwnerNumber(options) {
+  try { return options?.ownerNumber || ''; } catch { return ''; }
+}
+// The CSV guard's plausible-money ceiling, shared by every template: an
+// absurd figure is a shifted column, never a transfer.
+const EP_MAX_PLAUSIBLE_PKR = 100000000;
+
 export function normalizeEasypaisaPhone(value) {
   if (!value) return '';
   // A masked number is absent, never its surviving digits glued together.
@@ -82,8 +108,10 @@ export function inboxContentHash(text) {
  */
 export function parseEasypaisaAmount(val) {
   if (val === null || val === undefined || val === '') return null;
-  if (typeof val === 'number') return Number.isFinite(val) && val >= 0 ? val : null;
-  const cleaned = foldUrduDigits(val)
+  if (typeof val === 'number') return Number.isFinite(val) && val >= 0 && val <= EP_MAX_PLAUSIBLE_PKR ? val : null;
+  const cleaned = foldEpText(val)
+    .replace(/٬/g, '')
+    .replace(/٫/g, '.')
     .replace(/(?:Rs\.?|PKR)\s*/gi, '')
     .replace(/,/g, '')
     .trim()
@@ -94,7 +122,7 @@ export function parseEasypaisaAmount(val) {
   // column, not cash received.
   if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(cleaned)) return null;
   const num = Number(cleaned);
-  return Number.isFinite(num) && num >= 0 ? num : null;
+  return Number.isFinite(num) && num >= 0 && num <= EP_MAX_PLAUSIBLE_PKR ? num : null;
 }
 
 /**
@@ -107,13 +135,16 @@ export function parseEasypaisaAmount(val) {
 export function parsePakistanDateTime(rawDateStr) {
   const empty = { date: '', time: '', datetimeIso: '' };
   if (!rawDateStr || typeof rawDateStr !== 'string') return empty;
-  const clean = foldUrduDigits(rawDateStr).trim().replace(/\bat\b/gi, ' ').replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const clean = foldEpText(rawDateStr).trim().replace(/\bat\b/gi, ' ').replace(/,/g, ' ').replace(/\s+/g, ' ');
   const build = (year, month, day, hourRaw, minRaw, secRaw, ampm) => {
     const y = Number(year); const mo = Number(month); const d = Number(day);
     let h = hourRaw === undefined ? 0 : Number(hourRaw);
     const mi = minRaw === undefined ? 0 : Number(minRaw);
     const se = secRaw === undefined ? 0 : Number(secRaw);
     if (!(mo >= 1 && mo <= 12)) return empty;
+    // A placeholder/absurd year (1970 epoch, 0001, 9999) is not a
+    // transfer date; booking it would mint a month that never was.
+    if (!(y >= 1990 && y <= 2100)) return empty;
     // Real calendar day only: 31-Feb / 99-Oct must not mint a date.
     const probe = new Date(Date.UTC(y, mo - 1, d));
     if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== d) return empty;
@@ -199,7 +230,7 @@ const LABEL_VALUE_RE = new RegExp(
  */
 export function splitLabelValueLine(line) {
   if (!line || typeof line !== 'string') return null;
-  const match = String(line).trim().match(LABEL_VALUE_RE);
+  const match = foldEpText(line).trim().match(LABEL_VALUE_RE);
   if (!match) return null;
   return { key: match[1].toLowerCase(), value: match[2].trim() };
 }
@@ -218,7 +249,7 @@ export function splitReceiptSections(text) {
   if (!text || typeof text !== 'string') return { head: '', received: '', sent: '', charges: '' };
   let current = 'head';
   for (const line of String(text).split(/\r?\n/)) {
-    const trimmed = line.trim();
+    const trimmed = foldEpText(line).trim();
     const norm = trimmed.toLowerCase().replace(/[:\-]\s*$/, '');
     let header = null;
     for (const h of SECTION_HEADERS) {
@@ -242,12 +273,14 @@ export function splitReceiptSections(text) {
 
 /** Person names: strip digits + punctuation, collapse spaces, cap length. */
 export function cleanReceiptName(value) {
-  return String(value ?? '')
+  if (isEpPlaceholder(value)) return '';
+  const cleaned = foldEpText(value)
     .replace(/[0-9]/g, '')
     .replace(/[.,;:()\[\]{}'"]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 100);
+  return isEpPlaceholder(cleaned) || /^n a$/i.test(cleaned) ? '' : cleaned;
 }
 
 /** The value after a bare "Name" label line inside a section, the bare
@@ -279,7 +312,7 @@ export function sectionPhone(sectionText) {
   // Digit boundaries on both sides: a phone-shaped substring inside a
   // longer account number is not a phone. +92/0092 forms normalise to
   // the printed 03 form (normalizeReceiptPhone itself stays strict).
-  const match = String(sectionText).match(/(?<!\d)(?:\+92|0092|92|0)?3\d{9}(?!\d)/);
+  const match = foldEpText(sectionText).match(/(?<!\d)(?:\+92|0092|92|0)?3\d{9}(?!\d)/);
   return match ? normalizeEasypaisaPhone(match[0]) : '';
 }
 
@@ -308,19 +341,22 @@ export function sectionAmount(sectionText, label) {
  */
 export function normalizeReceiptPhone(value) {
   if (!value || typeof value !== 'string') return '';
-  if (value.includes('*')) return '';
-  const digits = value.replace(/\D/g, '');
+  if (foldEpText(value).includes('*')) return '';
+  const digits = foldEpText(value).replace(/\D/g, '');
   return /^03\d{9}$/.test(digits) ? digits : '';
 }
 
 /** TID normalisation: strip a leading '#' (app receipts print "#59444633759"), keep the printed characters otherwise. */
 export function normalizeReceiptTid(value) {
-  return String(value ?? '').trim().replace(/^#+/, '').trim();
+  const folded = foldEpText(value).trim().replace(/^#+/, '').trim();
+  // A placeholder TID is absent: stored as-is it would collapse every
+  // damaged row onto one dedupe key.
+  return isEpPlaceholder(folded) ? '' : folded;
 }
 
 /** True when the raw value's digits are an 11-digit 03 mobile number. */
 export function looksLikePhone(value) {
-  const digits = String(value ?? '').replace(/\D/g, '');
+  const digits = foldEpText(value).replace(/\D/g, '');
   return /^03\d{9}$/.test(digits);
 }
 
@@ -333,6 +369,7 @@ export function looksLikePhone(value) {
  */
 export function findReceiptDate(text) {
   if (!text || typeof text !== 'string') return { date: '', time: '', datetimeIso: '' };
+  text = foldEpText(text);
   const patterns = [
     /\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)?/i,
     /\d{4}[-/]\d{1,2}[-/]\d{1,2}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?)?/i,
@@ -364,6 +401,7 @@ const AppReceiptTemplate = {
   name: 'easypaisa_app_receipt',
   matches(text) {
     if (!text || typeof text !== 'string') return false;
+    text = foldEpText(text);
     const lower = text.toLowerCase();
     const hasSection = lower.includes('received by') || lower.includes('sent by');
     const hasTid = /(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*[A-Za-z0-9][A-Za-z0-9\-]{5,31}/i.test(text);
@@ -371,24 +409,25 @@ const AppReceiptTemplate = {
       && (lower.includes('easypaisa') || lower.includes('transaction successful'));
   },
   extract(rawText, options = {}) {
-    const sections = splitReceiptSections(rawText);
-    const tidMatch = rawText.match(/(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})/i);
+    const text = foldEpText(rawText);
+    const sections = splitReceiptSections(text);
+    const tidMatch = text.match(/(?:transaction\s*id|trx\s*id|txn\s*id|tid)\s*[:#]?\s*#?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,31})/i);
     const txnId = tidMatch ? normalizeReceiptTid(tidMatch[1]) : '';
     if (!txnId) return null;
 
     // Amounts: the Charges "Amount" line is the money; "Total Amount"
     // is the cross-check. A phone-shaped value is never money.
     const amount = sectionAmount(sections.charges, 'amount')
-      ?? sectionAmount(rawText, 'total amount')
-      ?? sectionAmount(rawText, 'amount');
-    if (amount === null || !Number.isFinite(amount)) return null;
+      ?? sectionAmount(text, 'total amount')
+      ?? sectionAmount(text, 'amount');
+    if (amount === null || !Number.isFinite(amount) || amount <= 0) return null;
     const fee = sectionAmount(sections.charges, 'fee') ?? 0;
     let total = sectionAmount(sections.charges, 'total amount')
-      ?? sectionAmount(rawText, 'total amount');
+      ?? sectionAmount(text, 'total amount');
     if (total === null) total = amount + fee;
     const totalMismatch = Math.abs(total - (amount + fee)) > 0.01;
 
-    const parsedDt = findReceiptDate(rawText);
+    const parsedDt = findReceiptDate(text);
     const senderName = sectionName(sections.sent);
     const senderNumber = sectionPhone(sections.sent);
     const senderAccountMasked = /\*/.test(sections.sent);
@@ -398,8 +437,8 @@ const AppReceiptTemplate = {
     // The app receipt's "You have received money." line is a Received
     // signal; the owner-number match in resolveDirection decides when
     // the operator's number is on either side.
-    const defaultDir = /you have received money/i.test(rawText) ? 'Received' : 'Unknown';
-    const direction = resolveDirection(senderNumber, receiverNumber, defaultDir, options.ownerNumber);
+    const defaultDir = /you have received money/i.test(text) ? 'Received' : 'Unknown';
+    const direction = resolveDirection(senderNumber, receiverNumber, defaultDir, safeOwnerNumber(options));
 
     return {
       status: 'Parsed',
@@ -434,14 +473,14 @@ const KeyValueTemplate = {
   name: 'easypaisa_key_value_email',
   matches(text) {
     if (!text || typeof text !== 'string') return false;
-    const lower = text.toLowerCase();
+    const lower = foldEpText(text).toLowerCase();
     const hasTxn = lower.includes('transaction id') || lower.includes('trx id') || lower.includes('transaction #');
     const hasEasypaisa = lower.includes('easypaisa') || lower.includes('money transfer') || lower.includes('transaction successful');
     return hasTxn && hasEasypaisa;
   },
   extract(rawText, options = {}) {
     // Strip HTML markup if present
-    const cleanText = rawText
+    const cleanText = foldEpText(rawText)
       .replace(/<\/(?:tr|div|p|li)>/gi, '\n')
       .replace(/<(?:br|\/td)\s*\/?>/gi, '\t')
       .replace(/<[^>]+>/g, ' ');
@@ -503,9 +542,9 @@ const KeyValueTemplate = {
     const rawDatetime = kv['datetime'] || kv['dateandtime'] || kv['date'] || '';
     const parsedDt = parsePakistanDateTime(rawDatetime);
 
-    const senderName = kv['sendername'] || kv['sender'] || '';
+    const senderName = cleanEpName(kv['sendername'] || kv['sender'] || '');
     const senderNumber = normalizeEasypaisaPhone(kv['sendernumber'] || kv['sendermobile'] || kv['senderaccount'] || '');
-    const receiverName = kv['receivername'] || kv['recipientname'] || kv['receiver'] || '';
+    const receiverName = cleanEpName(kv['receivername'] || kv['recipientname'] || kv['receiver'] || '');
     const receiverNumber = normalizeEasypaisaPhone(kv['receivernumber'] || kv['recipientnumber'] || kv['receivermobile'] || kv['receiveraccount'] || '');
 
     const rawAmount = kv['transferamount'] || kv['amount'];
@@ -522,20 +561,20 @@ const KeyValueTemplate = {
       amount = total - fee;
     }
 
-    if (amount === null || !Number.isFinite(amount)) {
+    if (amount === null || !Number.isFinite(amount) || amount <= 0) {
       return null;
     }
     const totalMismatch = total !== null && Math.abs(total - (amount + fee)) > 0.01;
 
     // Default direction inferred from text if ownerNumber not matching
     let defaultDir = 'Unknown';
-    if (/transfer to|sent/i.test(rawType) || /transfer.*to easypaisa was successful/i.test(rawText)) {
+    if (/transfer to|sent/i.test(rawType) || /transfer.*to easypaisa was successful/i.test(foldEpText(rawText))) {
       defaultDir = 'Sent';
-    } else if (/received|transfer from/i.test(rawType) || /received.*from/i.test(rawText)) {
+    } else if (/received|transfer from/i.test(rawType) || /received.*from/i.test(foldEpText(rawText))) {
       defaultDir = 'Received';
     }
 
-    const direction = resolveDirection(senderNumber, receiverNumber, defaultDir, options.ownerNumber);
+    const direction = resolveDirection(senderNumber, receiverNumber, defaultDir, safeOwnerNumber(options));
 
     return {
       status: 'Parsed',
@@ -568,31 +607,32 @@ const SmsReceivedTemplate = {
   name: 'easypaisa_sms_received',
   matches(text) {
     if (!text || typeof text !== 'string') return false;
-    const lower = text.toLowerCase();
+    const lower = foldEpText(text).toLowerCase();
     return (lower.includes('received rs') || lower.includes('received pkr')) &&
       (lower.includes('trx id') || lower.includes('transaction id'));
   },
   extract(rawText, options = {}) {
+    const text = foldEpText(rawText);
     const rx = /received\s+(?:rs\.?|pkr)?\s*([\d,.]+)\s+from\s+(.*?)\s*\(((?:\+92|0092|92|0)?3\d{9})\)/i;
-    const match = rawText.match(rx);
-    const txnMatch = rawText.match(/(?:trx\s*id|transaction\s*id|txnid)\s*[:\s]\s*(\w+)/i);
+    const match = text.match(rx);
+    const txnMatch = text.match(/(?:trx\s*id|transaction\s*id|txnid)\s*[:\s]\s*(\w+)/i);
 
     if (!match && !txnMatch) return null;
 
-    const amount = match ? parseEasypaisaAmount(match[1]) : parseEasypaisaAmount(rawText.match(/rs\.?\s*([\d,.]+)/i)?.[1]);
-    const txnId = txnMatch ? txnMatch[1].trim() : '';
-    if (!txnId || amount === null) return null;
+    const amount = match ? parseEasypaisaAmount(match[1]) : parseEasypaisaAmount(text.match(/rs\.?\s*([\d,.]+)/i)?.[1]);
+    const txnId = txnMatch ? normalizeReceiptTid(txnMatch[1]) : '';
+    if (!txnId || amount === null || amount <= 0) return null;
 
-    const senderName = match ? match[2].trim() : '';
+    const senderName = match ? cleanEpName(match[2]) : '';
     const senderNumber = match ? normalizeEasypaisaPhone(match[3]) : '';
 
-    const dtMatch = rawText.match(/on\s+(\d{1,2}[-/ ][A-Za-z0-9]{3,9}[-/ ]\d{4}(?:\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?)?)/i);
+    const dtMatch = text.match(/on\s+(\d{1,2}[-/ ][A-Za-z0-9]{3,9}[-/ ]\d{4}(?:\s+(?:at\s+)?\d{1,2}:\d{2}(?::\d{2})?)?)/i);
     const rawDatetime = dtMatch ? dtMatch[1].trim() : '';
     const parsedDt = parsePakistanDateTime(rawDatetime);
 
     const fee = 0;
     const total = amount;
-    const direction = resolveDirection(senderNumber, '', 'Received', options.ownerNumber);
+    const direction = resolveDirection(senderNumber, '', 'Received', safeOwnerNumber(options));
 
     return {
       status: 'Parsed',
@@ -606,7 +646,7 @@ const SmsReceivedTemplate = {
       senderName,
       senderNumber,
       receiverName: '',
-      receiverNumber: normalizeEasypaisaPhone(options.ownerNumber || ''),
+      receiverNumber: normalizeEasypaisaPhone(safeOwnerNumber(options)),
       amount,
       fee,
       total,
@@ -624,10 +664,11 @@ const CsvRowTemplate = {
   name: 'easypaisa_csv_row',
   matches(text) {
     if (!text || typeof text !== 'string') return false;
-    return text.includes(',') && /\b\d{10,12}\b/.test(text);
+    const folded = foldEpText(text);
+    return folded.includes(',') && /\b\d{10,12}\b/.test(folded);
   },
   extract(rawText, options = {}) {
-    const cols = rawText.split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
+    const cols = foldEpText(rawText).split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
     if (cols.length < 5) return null;
 
     // Search for a column that looks like a transaction ID (10-12 digits)
@@ -650,6 +691,7 @@ const CsvRowTemplate = {
 
     if (!numericCols.length) return null;
     const amount = numericCols[0].val;
+    if (!(amount > 0)) return null;
     const fee = numericCols.length > 2 ? numericCols[1].val : 0;
     const total = numericCols.length > 2 ? numericCols[2].val : (amount + fee);
 
@@ -658,7 +700,7 @@ const CsvRowTemplate = {
     const senderNumber = phones[0] || '';
     const receiverNumber = phones[1] || '';
 
-    const direction = resolveDirection(senderNumber, receiverNumber, 'Unknown', options.ownerNumber);
+    const direction = resolveDirection(senderNumber, receiverNumber, 'Unknown', safeOwnerNumber(options));
 
     return {
       status: 'Parsed',
@@ -834,7 +876,7 @@ export function parseEasypaisaCsv(csvText, options = {}) {
 
   // Determine headers
   const firstRow = parseCsvLine(lines[0]);
-  const normHeaders = firstRow.map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const normHeaders = firstRow.map(h => foldEpText(h).toLowerCase().replace(/[^a-z0-9]/g, ''));
 
   const findCol = (...candidates) => {
     for (const cand of candidates) {
@@ -889,12 +931,12 @@ export function parseEasypaisaCsv(csvText, options = {}) {
     // from the raw CSV line — the same transfer re-imported mints the
     // same key and dedupes. (The old `Date.now()` key changed on every
     // import, so re-imports duplicated the row.)
-    let txnId = cell(txnCol, 0, 0) || `EP-CSV-${inboxContentHash(lines[i])}`;
+    let txnId = normalizeReceiptTid(cell(txnCol, 0, 0)) || `EP-CSV-${inboxContentHash(lines[i])}`;
     const rawDate = cell(dateCol, 1, 1);
     const type = cell(typeCol, 3, 2) || 'Money Transfer to Easypaisa';
-    const senderName = cell(senderNameCol, 8, 3);
+    const senderName = cleanEpName(cell(senderNameCol, 8, 3));
     const senderNumber = normalizeEasypaisaPhone(cell(senderNumberCol, 9, 4));
-    const receiverName = cell(receiverNameCol, 10, 5);
+    const receiverName = cleanEpName(cell(receiverNameCol, 10, 5));
     const receiverNumber = normalizeEasypaisaPhone(cell(receiverNumberCol, 11, 6));
     const rawAmount = cell(amountCol, 5, 7);
     const rawFee = cell(feeCol, 6, 8) || '0';
@@ -908,15 +950,16 @@ export function parseEasypaisaCsv(csvText, options = {}) {
     const parsedDt = parsePakistanDateTime(rawDate);
 
     let direction = 'Unknown';
-    if (/^sent$/i.test(rawDirection)) direction = 'Sent';
-    else if (/^received$/i.test(rawDirection)) direction = 'Received';
-    else direction = resolveDirection(senderNumber, receiverNumber, 'Unknown', options.ownerNumber);
+    const foldedDirection = foldEpText(rawDirection).trim();
+    if (/^sent$/i.test(foldedDirection)) direction = 'Sent';
+    else if (/^received$/i.test(foldedDirection)) direction = 'Received';
+    else direction = resolveDirection(senderNumber, receiverNumber, 'Unknown', safeOwnerNumber(options));
 
     // Hardening guards: a shifted column must land in "Needs review",
     // never in the ledger as if it were money.
     const digitsOnly = value => String(value ?? '').replace(/\D/g, '');
     const phoneShaped = value => /^03\d{9}$/.test(digitsOnly(value));
-    const MAX_PLAUSIBLE_PKR = 100000000;
+    const MAX_PLAUSIBLE_PKR = EP_MAX_PLAUSIBLE_PKR;
     let forceReview = false;
     if (phoneShaped(rawAmount) || (amount !== null && amount > MAX_PLAUSIBLE_PKR)) forceReview = true;
     if (phoneShaped(rawTotal) || total > MAX_PLAUSIBLE_PKR) forceReview = true;
@@ -924,6 +967,12 @@ export function parseEasypaisaCsv(csvText, options = {}) {
     // a shifted column, and a present-but-impossible date (99-Oct)
     // must not book money into a month that does not exist.
     if (rawTotal && amount !== null && Math.abs(total - (amount + fee)) > 0.01) forceReview = true;
+    // A present-but-unreadable money cell (absurd billions now parse
+    // to null under the shared ceiling) is review, never silently
+    // replaced by amount + fee and booked as Parsed.
+    if (rawAmount && amount === null) forceReview = true;
+    if (rawTotal && parseEasypaisaAmount(rawTotal) === null) forceReview = true;
+    if (rawFee && rawFee !== '0' && parseEasypaisaAmount(rawFee) === null) forceReview = true;
     if (/^\s*-/.test(String(rawAmount)) || /^\s*-/.test(String(rawFee)) || /^\s*-/.test(String(rawTotal))) forceReview = true;
     if (rawDate && !parsedDt.date) forceReview = true;
     // A date is not a transaction id: using one as the dedupe key would

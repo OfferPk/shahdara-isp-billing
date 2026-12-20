@@ -24,13 +24,13 @@ const bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
 const RIGHT = 'linear-gradient(to right, black 96%, transparent)';
 const LEFT = 'linear-gradient(to left, black 96%, transparent)';
 
-test('census: hidden-scrollbar rows = 5, every one faded', () => {
-  // Fifth row: the Customers roster revenue grid scrolls as one
-  // phone row with the same fade + RTL mirror (C2 batch).
-  assert.equal((bare.match(/scrollbar-width:\s*none/g) || []).length, 5);
-  assert.equal((bare.match(/mask-image:/g) || []).length, 16);
-  assert.equal(bare.split(RIGHT).length - 1, 10);
-  assert.equal(bare.split(LEFT).length - 1, 6);
+test('census: hidden-scrollbar rows = 6, every one faded', () => {
+  // Fifth row: Customers roster revenue grid (C2 batch). Sixth row:
+  // Wada filter tabs fade + RTL mirror (slot2-css-1750 batch).
+  assert.equal((bare.match(/scrollbar-width:\s*none/g) || []).length, 6);
+  assert.equal((bare.match(/mask-image:/g) || []).length, 20);
+  assert.equal(bare.split(RIGHT).length - 1, 12);
+  assert.equal(bare.split(LEFT).length - 1, 8);
 });
 
 test('zone+shift strips keep LTR fade, gain RTL mirror', () => {

@@ -5856,4 +5856,24 @@ button:not([hidden]).recent-payment-pill{min-height:calc(var(--space-6) + var(--
 /* 9 Tag New Customers checkbox 22px, row label stays tap target */
 #nctTagModal .nct-select{width:22px;height:22px;min-height:22px;padding:0;border:0;background:transparent;accent-color:var(--green);flex:0 0 auto}
 
+/* Slot2 CSS 1750 batch 2026-12-20 (12 counted): wada tabs, summary, more-menu. */
+/* 1+2 Wada filter tabs scroll fade + RTL mirror, scrollbar hidden */
+.wada-filter-tabs{scrollbar-width:none;mask-image:linear-gradient(to right, black 96%, transparent);-webkit-mask-image:linear-gradient(to right, black 96%, transparent)}
+.wada-filter-tabs::-webkit-scrollbar{display:none}
+[dir="rtl"] .wada-filter-tabs{mask-image:linear-gradient(to left, black 96%, transparent);-webkit-mask-image:linear-gradient(to left, black 96%, transparent)}
+/* 3 Seven summary cards: styled summary lines, no browser-default p margin */
+:is(.owner-khata-summary,.install-tracker-summary,.pending-works-summary,.pole-landmark-summary,.hardware-recovery-summary,.outage-impact-summary,.inventory-book-summary){display:flex;flex-direction:column;gap:var(--space-1);margin:var(--space-1) 0 var(--space-2)}
+:is(.owner-khata-summary,.install-tracker-summary,.pending-works-summary,.pole-landmark-summary,.hardware-recovery-summary,.outage-impact-summary,.inventory-book-summary) p{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-2);margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+:is(.owner-khata-summary,.install-tracker-summary,.pending-works-summary,.pole-landmark-summary,.hardware-recovery-summary,.outage-impact-summary,.inventory-book-summary) p :is(span,strong){color:var(--ink)}
+/* 4 Partner share-detail headings */
+#partnerShareDetail h4{margin:var(--space-4) 0 var(--space-2);font-size:var(--text-sm);color:var(--ink)}
+/* 5 Photo se Hisaab icon aligned with label */
+#expenseScanBillBtn{display:inline-flex;align-items:center;gap:var(--space-1-5)}
+/* 6 Wada home chevron flips in RTL */
+[dir="rtl"] .wada-home-chevron,.lang-ur .wada-home-chevron{transform:scaleX(-1)}
+/* 7+8 More-menu search input full width, empty status takes no space */
+.more-menu-search{padding:var(--space-1) var(--space-1) 0}
+.more-menu-search-input{width:100%;padding:0 var(--space-2-5);border:var(--border-width) solid var(--line);background:var(--surface-soft);box-sizing:border-box}
+.more-menu-search-status{margin:var(--space-1) var(--space-0-5) 0;font-size:var(--text-xs);color:var(--muted)}
+.more-menu-search-status:empty{display:none}
 }

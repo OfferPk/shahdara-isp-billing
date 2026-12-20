@@ -22981,7 +22981,11 @@ function renderAnalytics() {
   // return — dashboard/backup paths that call renderPhase3 stay safe.
   const lazyHost = typeof document !== 'undefined' ? document.querySelector('[data-lazy-view="analytics"]') : null;
   if (lazyHost && !document.getElementById('analyticsPeriodNote')) {
-    if (typeof window !== 'undefined' && typeof window.__ensureLazyView === 'function') window.__ensureLazyView('analytics');
+    // Only a visible/requested analytics screen hydrates: background
+    // renderPhase3() at boot must not fetch the fragment eagerly, or
+    // the lazy win is lost. switchView un-hides before render on every
+    // real open path (tab, router, deep link).
+    if (!lazyHost.hidden && typeof window !== 'undefined' && typeof window.__ensureLazyView === 'function') window.__ensureLazyView('analytics');
     return;
   }
   const data=buildPhase3Analytics(state,new Date());

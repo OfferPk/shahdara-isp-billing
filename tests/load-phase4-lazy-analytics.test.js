@@ -95,6 +95,7 @@ test('fix10+11+12+13: bind-once hook, language observer, bilingual loading + ret
   assert.ok(router.includes('لوڈ ہو رہا ہے'), 'Urdu loading label');
   assert.ok(router.includes('data-lazy-retry'), 'retry button on fetch failure');
   assert.ok(router.includes('__ensureLazyView'), 'router exposes ensure for app guard');
+  assert.ok(app.includes('!lazyHost.hidden'), 'background renderPhase3 at boot must not hydrate eagerly');
   const navLang = await read('nav-language.js');
   assert.ok(navLang.includes('MutationObserver'), 'language pass re-applies to hydrated nodes');
 });

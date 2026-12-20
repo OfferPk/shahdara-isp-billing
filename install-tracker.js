@@ -112,17 +112,33 @@ const REQUEST_ID_RE = /^IR-(\d+)$/;
 const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 function foldDigits(text) {
-  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
-    const u = URDU_DIGITS.indexOf(ch);
-    return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
-  });
+  return text.replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[۰-۹٠-٩]/g, (ch) => {
+      const u = URDU_DIGITS.indexOf(ch);
+      return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
+    });
+}
+function canonicalId(value) {
+  return cleanText(value).normalize('NFC')
+    .replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .toLowerCase();
+}
+function truthyFlag(value) {
+  return value === true || value === 1 || (typeof value === 'string'
+    && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided', 'cancelled']
+      .includes(cleanText(value).toLowerCase().replace(/[.!]+$/, '')));
+}
+function isGone(entry) {
+  return truthyFlag(entry.archived) || truthyFlag(entry.deleted) || truthyFlag(entry.voided)
+    || ['archived', 'deleted', 'voided', 'cancelled']
+      .includes(cleanText(entry.status).toLowerCase().replace(/[.!]+$/, ''));
 }
 const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 function cleanText(value) {
-  return typeof value === 'string' ? value.replace(BIDI_RE, '').trim() : '';
+  return typeof value === 'string' ? value.replace(BIDI_RE, '').replace(/\s+/g, ' ').trim() : '';
 }
 function isPlaceholder(text) {
-  return /^(n\/?a|null|undefined|none|-+)$/i.test(text);
+  return /^(n\/?a|null|undefined|none|-+)$/i.test(text.replace(/[.!]+$/, ''));
 }
 function cleanName(value) {
   const name = cleanText(value);
@@ -134,7 +150,7 @@ function cleanName(value) {
 function strictDecimal(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const trimmed = foldDigits(value.trim()).replace(/,/g, '');
+  const trimmed = foldDigits(value.trim()).replace(/٬/g, '').replace(/٫/g, '.').replace(/[,\s\u00a0]/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(trimmed)) return null;
   const n = Number(trimmed);
   return Number.isFinite(n) ? n : null;
@@ -158,7 +174,7 @@ function strictCustomerNumber(value) {
   return n !== null && Number.isInteger(n) && n > 0 ? n : null;
 }
 function foldPayMethod(value) {
-  const key = cleanText(value).toLowerCase().replace(/[\s_-]+/g, '');
+  const key = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
   return PAY_METHOD_IDS.find((id) => id.replace(/[\s_-]+/g, '') === key) || '';
 }
 
@@ -358,7 +374,9 @@ export function sanitizeInstallRequests(value) {
   const out = [];
   const indexById = new Map();
   for (const entry of value) {
+    try {
     if (!entry || typeof entry !== 'object') continue;
+    if (isGone(entry)) continue;
     const requesterName = cleanName(entry.requesterName) || cleanName(entry.customerName);
     if (!requesterName) continue;
     const requestDate = validDate(entry.requestDate);
@@ -390,12 +408,13 @@ export function sanitizeInstallRequests(value) {
       createdAt: validStamp(entry.createdAt)
     };
     // Same request id twice (merged backup) is one request: last wins.
-    const key = record.id && !isPlaceholder(record.id) ? record.id.toLowerCase() : '';
+    const key = record.id && !isPlaceholder(record.id) ? canonicalId(record.id) : '';
     if (key && indexById.has(key)) out[indexById.get(key)] = record;
     else {
       if (key) indexById.set(key, out.length);
       out.push(record);
     }
+    } catch { continue; }
   }
   return out;
 }
@@ -428,7 +447,7 @@ export function saveInstallRequests(requests, storage) {
 function nextRequestId(requests) {
   let max = 0;
   for (const r of requests) {
-    const match = REQUEST_ID_RE.exec(String(r.id || ''));
+    const match = REQUEST_ID_RE.exec(canonicalId(r.id).toUpperCase());
     if (match) max = Math.max(max, Number(match[1]));
   }
   return `IR-${max + 1}`;
@@ -436,10 +455,10 @@ function nextRequestId(requests) {
 
 /** Resolves the stored delay reason: custom text wins over a preset. */
 export function resolveDelayReason(preset, custom) {
-  const typed = cleanText(custom);
+  const typed = cleanName(custom);
   if (typed) return typed;
-  const picked = cleanText(preset);
-  if (picked && picked !== 'Other') return picked;
+  const picked = cleanName(preset);
+  if (picked && picked.toLowerCase().replace(/[.!]+$/, '') !== 'other') return picked;
   return '';
 }
 
@@ -532,7 +551,7 @@ export function addInstallRequest(requests, input, { customers = [] } = {}) {
  */
 export function updateInstallRequest(requests, id, input, { customers = [] } = {}) {
   const clean = sanitizeInstallRequests(requests);
-  const index = clean.findIndex((r) => String(r.id) === String(id));
+  const index = clean.findIndex((r) => canonicalId(r.id) === canonicalId(id));
   if (index === -1) throw new Error('That request was not found.');
   const fields = buildRequestFields(input, { customers, existing: clean[index] });
   const out = [...clean];
@@ -548,8 +567,8 @@ export function updateInstallRequest(requests, id, input, { customers = [] } = {
  */
 export function deleteInstallRequest(requests, id) {
   const clean = sanitizeInstallRequests(requests);
-  if (!clean.some((r) => String(r.id) === String(id))) throw new Error('That request was not found.');
-  return clean.filter((r) => String(r.id) !== String(id));
+  if (!clean.some((r) => canonicalId(r.id) === canonicalId(id))) throw new Error('That request was not found.');
+  return clean.filter((r) => canonicalId(r.id) !== canonicalId(id));
 }
 
 /**
@@ -561,7 +580,7 @@ export function deleteInstallRequest(requests, id) {
  */
 export function markInstallRequestInstalled(requests, id, { installDate, delayReason } = {}) {
   const clean = sanitizeInstallRequests(requests);
-  const index = clean.findIndex((r) => String(r.id) === String(id));
+  const index = clean.findIndex((r) => canonicalId(r.id) === canonicalId(id));
   if (index === -1) throw new Error(t('insttrk_not_found'));
   const request = clean[index];
   if (validDate(request.installDate)) throw new Error('This connection is already marked installed.');
@@ -770,7 +789,7 @@ export function buildInstallCompletionPlan(request, input = {}, { customers = []
  */
 export function applyInstallCompletion(requests, plan, customer, stockDeductedAt) {
   const clean = sanitizeInstallRequests(requests);
-  const index = clean.findIndex((r) => String(r.id) === String(plan?.requestId));
+  const index = clean.findIndex((r) => canonicalId(r.id) === canonicalId(plan?.requestId));
   if (index === -1) throw new Error(t('insttrk_not_found'));
   const request = clean[index];
   const updated = { ...request, installDate: plan.installDate };

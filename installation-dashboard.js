@@ -43,19 +43,33 @@ export const INSTALLATION_FEE_PIE_COLORS = Object.freeze([
 const URDU_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 function foldDigits(text) {
-  return text.replace(/[۰-۹٠-٩]/g, (ch) => {
-    const u = URDU_DIGITS.indexOf(ch);
-    return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
-  });
+  return text.replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[۰-۹٠-٩]/g, (ch) => {
+      const u = URDU_DIGITS.indexOf(ch);
+      return String(u >= 0 ? u : ARABIC_DIGITS.indexOf(ch));
+    });
+}
+function canonicalId(value) {
+  return cleanText(value).normalize('NFC')
+    .replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .toLowerCase();
+}
+function isGone(entry) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string'
+    && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided', 'cancelled']
+      .includes(cleanText(v).toLowerCase().replace(/[.!]+$/, '')));
+  return flag(entry.archived) || flag(entry.deleted) || flag(entry.voided)
+    || ['archived', 'deleted', 'voided', 'cancelled']
+      .includes(cleanText(entry.status).toLowerCase().replace(/[.!]+$/, ''));
 }
 const BIDI_RE = /[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(BIDI_RE, '').trim();
+  return value.replace(BIDI_RE, '').replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(text) {
-  return /^(n\/?a|null|undefined|none|-+)$/i.test(text);
+  return /^(n\/?a|null|undefined|none|-+)$/i.test(text.replace(/[.!]+$/, ''));
 }
 function cleanName(value) {
   const name = cleanText(value);
@@ -119,7 +133,7 @@ function recordedFee(value) {
   let n = null;
   if (typeof value === 'number') n = value;
   else if (typeof value === 'string') {
-    const trimmed = foldDigits(value.trim()).replace(/,/g, '');
+    const trimmed = foldDigits(value.trim()).replace(/٬/g, '').replace(/٫/g, '.').replace(/[,\s\u00a0]/g, '');
     if (/^\d+(\.\d+)?$/.test(trimmed)) n = Number(trimmed);
   }
   if (n === null || !Number.isFinite(n) || n < 0) return null;
@@ -135,16 +149,18 @@ function cleanRows(rows) {
   const out = [];
   const indexById = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
+    try {
     if (!row || typeof row !== 'object') continue;
     const clean = { ...row, id: cleanText(row.id), name: cleanName(row.name), fee: recordedFee(row.fee) };
     // Same customer twice is one fee everywhere (totals/pie/csv/html):
     // last row wins, placeholder ids match nobody.
-    const key = clean.id && !isPlaceholder(clean.id) ? clean.id.toLowerCase() : '';
+    const key = clean.id && !isPlaceholder(clean.id) ? canonicalId(clean.id) : '';
     if (key && indexById.has(key)) out[indexById.get(key)] = clean;
     else {
       if (key) indexById.set(key, out.length);
       out.push(clean);
     }
+    } catch { continue; }
   }
   return out;
 }
@@ -158,6 +174,7 @@ function cleanRows(rows) {
  */
 function normalizeInstallationFeeRow(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  if (isGone(entry)) return null;
   const name = cleanName(entry.name);
   if (!name) return null;
   return {
@@ -172,11 +189,12 @@ export function normalizeInstallationFeeList(customers) {
   const out = [];
   const indexById = new Map();
   for (const entry of customers) {
-    const row = normalizeInstallationFeeRow(entry);
+    let row;
+    try { row = normalizeInstallationFeeRow(entry); } catch { continue; }
     if (!row) continue;
     // The same customer twice (a roster merged twice) is one
     // installation fee, not two: the last row wins, in place.
-    const key = row.id && !isPlaceholder(row.id) ? row.id.toLowerCase() : '';
+    const key = row.id && !isPlaceholder(row.id) ? canonicalId(row.id) : '';
     if (key && indexById.has(key)) {
       out[indexById.get(key)] = row;
     } else {
@@ -350,7 +368,7 @@ export function installationFeeHtml(totals, rows, monthly) {
     }).join('')}</ul>`
     : '<p>No customers match this list.</p>';
   return `<p>${escapeHtml(installationFeeSummaryText(base))}</p>`
-    + `<h4>Installation fee pie chart</h4>${installationFeePieHtml(slices, base.withFee || 0)}`
+    + `<h4>Installation fee pie chart</h4>${installationFeePieHtml(slices, slices.reduce((sum, slice) => sum + slice.count, 0))}`
     + `<h4>Customers by installation fee</h4>${rowsHtml}`
     + installationFeeMonthlyHtml(monthly);
 }

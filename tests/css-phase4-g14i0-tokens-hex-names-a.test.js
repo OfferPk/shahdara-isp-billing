@@ -97,6 +97,8 @@ test('G14i0-4: only muted ink, the partial trio, brand-border-soft, brand-bg-sof
         assert.equal(txt.split('var(' + n + ')').length - 1,
           { '--color-partial-ink': 25, '--color-partial-border': 24,
             '--color-partial-bg': 23 }[n], f + ' ' + n); // G14i8 ride3 close
+      } else if (f === 'components.css' && (n === '--color-muted-ink' || n === '--color-pending-ink')) {
+        assert.equal(txt.split('var(' + n + ')').length - 1, 1, f + ' ' + n); // slot2-css-next chart-empty/golden (2026-12-20)
       } else {
         assert.ok(!txt.includes('var(' + n + ')'), f + ' ' + n);
       }

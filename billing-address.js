@@ -40,6 +40,8 @@ function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   const cleaned = value
+    .replace(/\u200B/g, ' ')
+    .replace(/\u00AD/g, '')
     .replace(/[\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/\s+/g, ' ')
@@ -66,11 +68,34 @@ function foldKey(value) {
     .replace(/[\u064B-\u0652\u0670\u0640\u200B-\u200D]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/\s+/g, ' ');
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .map((token) => (/^\d+$/.test(token) ? token.replace(/^0+(?=\d)/, '') : token))
+    .join(' ');
 }
 
 function idKey(value) {
-  return text(value).toLowerCase();
+  return text(value).normalize('NFKC')
+    .replace(/[\u0640\u200B-\u200D\u00AD]/g, '')
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .toLowerCase();
+}
+
+// A placeholder is not a customer, an address, or a note: "unknown",
+// "N/A", "نامعلوم" and their disguised spellings (soft hyphen, tatweel,
+// zero-width, fullwidth) must never become a billing record a bill is
+// then delivered to. Matching only; real text is kept as entered.
+const PLACEHOLDERS = new Set(['unknown', 'na', 'none', 'nil', 'tbd', 'notknown',
+  'notavailable', 'missing', 'blank', 'نامعلوم', 'معلومنہیں', 'خالی', 'کوئینہیں']);
+function isPlaceholder(value) {
+  const compact = text(value).normalize('NFKC').toLowerCase()
+    .replace(/[\u0640\u200B-\u200D\u00AD\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  return compact === '' || PLACEHOLDERS.has(compact);
+}
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
 }
 
 function isLeapYear(year) {
@@ -79,7 +104,7 @@ function isLeapYear(year) {
 
 export function validBillingAddressDate(value) {
   if (typeof value !== 'string') return false;
-  const ascii = value.trim()
+  const ascii = value.trim().normalize('NFKC')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ascii);
@@ -87,7 +112,8 @@ export function validBillingAddressDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  // A year outside 1900-2100 is a typing slip, never an effective date.
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -112,20 +138,21 @@ function escapeCsv(value) {
 
 export function normalizeBillingAddress(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customer = text(raw.customer);
-  const billingAddress = text(raw.billingAddress);
-  const dateEffective = text(raw.dateEffective)
+  const id = text(safeGet(raw, 'id'));
+  const customer = text(safeGet(raw, 'customer'));
+  const billingAddress = text(safeGet(raw, 'billingAddress'));
+  const dateEffective = text(safeGet(raw, 'dateEffective')).normalize('NFKC')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
-  if (!id || !customer || !billingAddress) return null;
+  if (!id || isPlaceholder(customer) || isPlaceholder(billingAddress)) return null;
   if (!validBillingAddressDate(dateEffective)) return null;
+  const note = text(safeGet(raw, 'note'));
   return {
     id,
     customer,
     billingAddress,
     dateEffective,
-    note: text(raw.note),
+    note: isPlaceholder(note) ? '' : note,
   };
 }
 
@@ -196,7 +223,8 @@ export function billingAddressesForCustomer(list, customer) {
 export function deliveryAddressFor(list, customer, serviceAddress) {
   const record = findBillingAddress(list, customer);
   if (record) return record.billingAddress;
-  return text(serviceAddress);
+  const service = text(serviceAddress);
+  return isPlaceholder(service) ? '' : service;
 }
 
 // True when the billing address differs from the service address
@@ -214,7 +242,8 @@ export function billingAddressDiffers(billingAddress, serviceAddress) {
 // Where no billing address is set, that is said plainly: bills go to
 // the service address, and no billing address is invented.
 export function billingAddressSideBySideText(serviceAddress, record) {
-  const service = text(serviceAddress) || 'No service address noted.';
+  const serviceText = text(serviceAddress);
+  const service = (isPlaceholder(serviceText) ? '' : serviceText) || 'No service address noted.';
   const clean = normalizeBillingAddress(record);
   if (!clean) return `Service address: ${service}. Billing address: none set — bills go to the service address.`;
   const differs = billingAddressDiffers(clean.billingAddress, serviceAddress)

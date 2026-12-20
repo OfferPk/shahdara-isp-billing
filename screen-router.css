@@ -218,6 +218,27 @@ body.sr-screen-mode[data-screen="expenses"] #expensesView .table-card:has(#expen
   }
   body.sr-screen-mode[data-screen="reports"] .sr-primary-action { width: auto; border-radius: var(--radius-pill); }
   body.sr-screen-mode[data-screen="customers"] .sr-primary-action { width: auto; border-radius: var(--radius-pill); }
+  /* Customers phone scroll (Chief, 2026-12-20): on phones the pane is
+     height:auto and the page is the scroll container, but the list,
+     archived panel and new-customers list were non-scrollable (or
+     cramped inner) scroll boxes with overscroll contain, so a wheel
+     or touch swipe starting on them never chained to the page and
+     the Customers screen looked stuck. This is the mobile twin of
+     the desktop rule below: let them take natural height and let
+     the gesture chain. The roster table keeps horizontal scrolling
+     (contain on x) but chains vertically. Clear-dues and the sort
+     and the sort headers reach the 44px tap floor, Show More stops bleeding to
+     the screen edges, and the search-help card anchors to the pane
+     instead of clipping off either edge (Urdu RTL included). */
+  #customerList,
+  #archivedCustomersPanel,
+  .new-customers-list { overflow: visible; overscroll-behavior: auto; max-height: none; }
+  .customer-table-scroll { overscroll-behavior: contain auto; }
+  .customer-card-clear-dues { min-height: var(--btn-min-h); }
+  .customer-roster-table thead th { padding-block: var(--space-3); }
+  #customerPane .receipt-finder-show-more { display: flex; width: auto; margin-inline: var(--space-3); }
+  #customerPane .search-help { position: static; }
+  #customerPane .search-help-body { inset-inline: var(--space-3); top: auto; margin-top: var(--space-5); }
   .sr-screen-title { font-size: var(--text-lg); }
   /* On phones the header scrolls away so it never covers content. */
   .sr-screen-header { position: static; }

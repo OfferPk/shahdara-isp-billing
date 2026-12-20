@@ -33,7 +33,7 @@ const RECENT_SEARCH_MOHALLA_MAX = 80;
 function stripRecentSearchInvisible(value) {
   return value
     .replace(/[\u200B\uFEFF]/g, ' ')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '');
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '');
 }
 
 // Urdu and Arabic-Indic digits fold to ASCII, so a phone number
@@ -54,12 +54,25 @@ function capRecentSearchText(value, max) {
 }
 
 function cleanRecentSearchText(value, max = RECENT_SEARCH_TEXT_MAX) {
+  // A customer number stored as a plain integer is still that search;
+  // a flag or a list is not text.
+  if (typeof value === 'number') value = Number.isSafeInteger(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
   const cleaned = foldRecentSearchDigits(stripRecentSearchInvisible(value.normalize('NFKC')))
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^[\u200C\u200D]+|[\u200C\u200D]+$/g, '');
   return capRecentSearchText(cleaned, max);
+}
+
+// A placeholder word is no search text or mohalla: left in, it makes
+// a chip that searches for the word itself. A real word like pending
+// is not a placeholder and stays.
+const RECENT_SEARCH_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', 'unknown', 'tbd', '{name}', '{text}', '__proto__']);
+function cleanRecentSearchField(value, max) {
+  const cleaned = cleanRecentSearchText(value, max);
+  const bare = cleaned.toLowerCase().replace(/^[.!?]+|[.!?]+$/g, '');
+  return RECENT_SEARCH_PLACEHOLDERS.has(bare) || /^[-\u2013\u2014_]+$/.test(cleaned) ? '' : cleaned;
 }
 
 // A stored spelling of a known filter (paid_up, "paid up", fullwidth
@@ -69,17 +82,29 @@ function cleanRecentSearchText(value, max = RECENT_SEARCH_TEXT_MAX) {
 const RECENT_SEARCH_ALIASES = {
   'pending-dues': 'pending',
   'partial-paid': 'partial',
+  'partially-paid': 'partial',
+  'part-paid': 'partial',
   settled: 'paid',
   'over-due': 'overdue',
+  defaulter: 'overdue',
+  unpaid: 'due',
+  disconnected: 'suspended',
+  inactive: 'suspended',
+  recent: 'new',
   paidup: 'paid-up',
 };
 
 function foldRecentSearchFilter(value, allowed) {
   if (typeof value !== 'string') return 'all';
-  let text = stripRecentSearchInvisible(value.normalize('NFKC'))
+  let text = stripRecentSearchInvisible(value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, ''))
     .trim().toLowerCase().replace(/[_\s]+/g, '-').replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^[.!?()\[\]{}]+|[.!?()\[\]{}]+$/g, '').replace(/^-|-$/g, '');
   if (RECENT_SEARCH_ALIASES[text]) text = RECENT_SEARCH_ALIASES[text];
+  // A known filter stored in the other field still names its list,
+  // never the full list (same reading as the saved list).
+  if (allowed === BILLING_FILTERS && text === 'due') text = 'pending';
+  if (allowed === ACCOUNT_FILTERS && (text === 'pending' || text === 'partial')) text = 'due';
+  if (allowed === ACCOUNT_FILTERS && text === 'paid') text = 'paid-up';
   if (text === 'paid-up' && allowed === BILLING_FILTERS) text = 'paid';
   return allowed.includes(text) ? text : 'all';
 }
@@ -88,13 +113,17 @@ function escapeRecentSearchHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+function readRecentSearchField(raw, key) {
+  try { return raw[key]; } catch { return undefined; }
+}
+
 export function normalizeRecentSearch(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const entry = {
-    text: cleanRecentSearchText(raw.text),
-    statusFilter: foldRecentSearchFilter(raw.statusFilter, BILLING_FILTERS),
-    customerStatus: foldRecentSearchFilter(raw.customerStatus, ACCOUNT_FILTERS),
-    mohalla: cleanRecentSearchText(raw.mohalla, RECENT_SEARCH_MOHALLA_MAX),
+    text: cleanRecentSearchField(readRecentSearchField(raw, 'text'), RECENT_SEARCH_TEXT_MAX),
+    statusFilter: foldRecentSearchFilter(readRecentSearchField(raw, 'statusFilter'), BILLING_FILTERS),
+    customerStatus: foldRecentSearchFilter(readRecentSearchField(raw, 'customerStatus'), ACCOUNT_FILTERS),
+    mohalla: cleanRecentSearchField(readRecentSearchField(raw, 'mohalla'), RECENT_SEARCH_MOHALLA_MAX),
   };
   // A blank box with every filter cleared is not a search worth
   // remembering — recording it would fill the list with empty rows.
@@ -106,7 +135,9 @@ export function normalizeRecentSearchList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let raw;
+    try { raw = list[index]; } catch { continue; }
     const entry = normalizeRecentSearch(raw);
     if (!entry) continue;
     const key = recentSearchKey(entry);
@@ -124,11 +155,12 @@ export function recentSearchKey(entry) {
   // A tuple, never a joined string: search text or a mohalla that
   // itself carries the separator could otherwise spell the same
   // key as a different search and swallow it from the list.
+  const bare = value => value.toLowerCase().replace(/[.!?,;:]+$/, '');
   return JSON.stringify([
-    normalized.text.toLowerCase(),
+    bare(normalized.text),
     normalized.statusFilter,
     normalized.customerStatus,
-    normalized.mohalla.toLowerCase(),
+    bare(normalized.mohalla),
   ]);
 }
 
@@ -152,7 +184,13 @@ export function recentSearchFilterLabel(entry) {
   if (normalized.customerStatus === 'suspended') parts.push('Suspended');
   if (normalized.customerStatus === 'new') parts.push('New');
   if (normalized.mohalla) parts.push(normalized.mohalla);
-  return parts.join(' · ');
+  const seen = new Set();
+  return parts.filter(part => {
+    const key = part.toLowerCase().replace(/[.!?]+$/, '');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).join(' · ');
 }
 
 export function recentSearchRowText(entry) {

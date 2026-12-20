@@ -73,11 +73,16 @@ const stripInvisible = (value) => String(value ?? '')
 
 /** Display-clean a roster field: invisible/control characters out,
  *  whitespace collapsed, real spelling and case preserved. */
-const cleanField = (value) => stripInvisible(value)
+const cleanField = (value) => (typeof value === 'string' ? stripInvisible(value) : '')
   .replace(/[\u0000-\u001F\u007F]/gu, ' ').replace(/\s+/gu, ' ').trim();
 
-const PLACEHOLDER_NAMES = new Set(['unknown', 'n/a', 'na', '-', 'customer', 'name',
+const PLACEHOLDER_NAMES = new Set(['unknown', 'n/a', 'na', 'none', '-', 'customer', 'name',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+/** Placeholder check with trailing punctuation folded: 'Unknown.'
+ *  and the Urdu full-stop variant are still placeholders. */
+const isPlaceholderName = (value) => PLACEHOLDER_NAMES.has(
+  normalizeRosterName(value).replace(/[.!\u06D4]+$/u, '').trim());
 
 /** A roster entry is usable only with a real name: blank,
  *  invisible-only and placeholder-name rows are never planned. */
@@ -88,21 +93,27 @@ const usableEntry = (item) => {
   // only a blank/placeholder NAME makes an entry unusable.
   const mohalla = cleanField(item.mohalla);
   if (!name) return null;
-  if (PLACEHOLDER_NAMES.has(normalizeRosterName(name))) return null;
+  if (isPlaceholderName(name)) return null;
   return { ...item, name, mohalla };
 };
 
 const truthyFlag = (value) => value === true || value === 1
-  || ['true', 'yes', '1', 'archived', 'deleted'].includes(
-    foldDigits(stripInvisible(value)).trim().toLowerCase());
+  || ['true', 'yes', 'on', '1', 'archived', 'deleted'].includes(
+    foldDigits(stripInvisible(value)).normalize('NFKC').trim().toLowerCase()
+      .replace(/[.!]+$/u, '').trim());
 
 /** Deleted/merged/cancelled/opted-out records are not ACTIVE and must
  *  not satisfy a roster group; archived:'false' is still active. */
 const isInactiveCustomer = (customer) => {
   if (truthyFlag(customer.archived) || truthyFlag(customer.deleted)
     || truthyFlag(customer.merged) || truthyFlag(customer.optedOut)) return true;
-  if (customer.mergedInto) return true;
-  const status = foldDigits(stripInvisible(customer.status)).trim().toLowerCase();
+  // A placeholder mergedInto ('unknown', '-', '#0') names no target
+  // record: the customer is still live and satisfies the roster.
+  const mergedInto = foldDigits(stripInvisible(customer.mergedInto)).normalize('NFKC')
+    .trim().replace(/^#+/u, '').trim();
+  if (mergedInto && !/^0+$/u.test(mergedInto) && !isPlaceholderName(mergedInto)) return true;
+  const status = foldDigits(stripInvisible(customer.status)).normalize('NFKC').trim()
+    .toLowerCase().replace(/[.!]+$/u, '').replace(/[\s_]+/gu, '-').trim();
   return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'opted-out', 'optedout'].includes(status);
 };
 
@@ -144,8 +155,10 @@ export function planDefaultCustomerAdditions(customers, roster = DEFAULT_CUSTOME
     if (!customer || typeof customer !== 'object' || isInactiveCustomer(customer)) continue;
     // A duplicated record row (same id, numeric or string form) is one
     // customer: it must not satisfy a two-entry roster group alone.
-    if (customer.id !== null && customer.id !== undefined && String(customer.id).trim() !== '') {
-      const idKey = foldDigits(stripInvisible(customer.id)).trim().toLowerCase();
+    const rawIdKey = foldDigits(stripInvisible(customer.id)).normalize('NFKC').trim()
+      .replace(/^#+/u, '').trim().toLowerCase();
+    const idKey = /^\d+$/u.test(rawIdKey) ? rawIdKey.replace(/^0+(?=\d)/u, '') : rawIdKey;
+    if (idKey && !isPlaceholderName(idKey)) {
       if (seenIds.has(idKey)) continue;
       seenIds.add(idKey);
     }
@@ -196,7 +209,7 @@ export function applyDefaultCustomerRoster(state, referenceDate = new Date(), ro
     // First VALID Urdu spelling wins: a blank/invisible/placeholder
     // value must not block a real one later in the same group.
     const urdu = cleanField(item.nameUrdu);
-    if (urdu && !PLACEHOLDER_NAMES.has(normalizeRosterName(urdu)) && !rosterUrdu.has(key)) {
+    if (urdu && !isPlaceholderName(urdu) && !rosterUrdu.has(key)) {
       rosterUrdu.set(key, urdu);
     }
   }

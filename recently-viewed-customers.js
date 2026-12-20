@@ -23,13 +23,25 @@ export const RECENTLY_VIEWED_STORE_KEY = 'shahdara_recent_customers_v1';
 export const RECENTLY_VIEWED_MAX = 12;
 
 const RECENTLY_VIEWED_INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+function foldRecentlyViewedDigits(value) {
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9]/gu, (d) => String(d.codePointAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/gu, (d) => String(d.codePointAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/gu, (d) => String(d.codePointAt(0) - 0xFF10));
+}
 function cleanRecentlyViewedText(value) {
-  const text = typeof value === 'string' ? value.replace(RECENTLY_VIEWED_INVISIBLE, '').trim() : '';
-  return /^(unknown|unnamed|no name|n\/a|null|undefined|نامعلوم)$/i.test(text) ? '' : text;
+  const text = typeof value === 'string'
+    ? value.replace(RECENTLY_VIEWED_INVISIBLE, '')
+      .replace(/[\u0000-\u001F\u007F]/gu, ' ').replace(/\s+/gu, ' ').trim() : '';
+  const folded = text.normalize('NFKC').replace(/[.!\u06D4]+$/u, '').trim();
+  return /^(unknown|unnamed|no name|none|n\/a|na|-|null|undefined|نامعلوم)$/i.test(folded) ? '' : text;
 }
 function recentlyViewedFlagOn(value) {
-  return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const text = foldRecentlyViewedDigits(value.replace(RECENTLY_VIEWED_INVISIBLE, ''))
+    .normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/u, '').trim();
+  return ['true', 'yes', 'on', '1', 'archived', 'deleted'].includes(text);
 }
 
 function foldRecentlyViewedMohalla(entry) {
@@ -44,8 +56,11 @@ function foldRecentlyViewedMohalla(entry) {
 function cleanRecentlyViewedId(value) {
   // A float or unsafe-integer id cannot name one customer exactly.
   if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
-  const text = cleanRecentlyViewedText(value);
-  return /^0+$/.test(text) || /^-[0-9]/.test(text) ? '' : text;
+  const text = foldRecentlyViewedDigits(cleanRecentlyViewedText(value)).normalize('NFKC')
+    .trim().replace(/^#+/u, '').trim();
+  if (!text || /^0+$/.test(text) || /^-[0-9]/.test(text)) return '';
+  // '007' and the Urdu-digit spelling name the same customer as 7.
+  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/u, '') : text;
 }
 
 function foldRecentlyViewedDuesCents(value) {
@@ -82,7 +97,8 @@ function csvRecentlyViewedCell(value) {
 
 function validRecentlyViewedAt(value) {
   if (typeof value !== 'string') return '';
-  const text = cleanRecentlyViewedText(value);
+  // An imported Urdu-digit date stamp names the same day.
+  const text = foldRecentlyViewedDigits(cleanRecentlyViewedText(value)).normalize('NFKC');
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
   if (!m || Number.isNaN(Date.parse(text))) return '';
   const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
@@ -150,8 +166,15 @@ export function recentlyViewedRows(list, customers, duesById) {
     const customerId = cleanRecentlyViewedId(customer.id);
     if (!customerId) continue;
     const key = customerId.toLowerCase();
+    const statusText = foldRecentlyViewedDigits(
+      cleanRecentlyViewedText(customer.status ?? customer.serviceStatus))
+      .normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/u, '')
+      .replace(/[\s_]+/gu, '-').trim();
+    const mergedInto = cleanRecentlyViewedId(customer.mergedInto);
     const archived = recentlyViewedFlagOn(customer.deleted) || recentlyViewedFlagOn(customer.archived)
-      || cleanRecentlyViewedText(customer.status ?? customer.serviceStatus).toLowerCase() === 'archived';
+      || recentlyViewedFlagOn(customer.merged)
+      || ['archived', 'deleted', 'merged', 'cancelled', 'canceled', 'opted-out', 'optedout'].includes(statusText)
+      || mergedInto !== '';
     if (archived) { archivedIds.add(key); live.delete(key); continue; }
     if (!archivedIds.has(key) && !live.has(key)) live.set(key, customer);
   }

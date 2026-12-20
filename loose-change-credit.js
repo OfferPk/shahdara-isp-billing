@@ -39,12 +39,23 @@ import { PKR_DENOMINATIONS } from './pkr-notes.js';
 /** Round-up steps (PKR) offered by the chip — all real note values. */
 export const LOOSE_CHANGE_STEPS = Object.freeze([100, 500, 1000]);
 
+// One canonical fold for every loose-change figure: fullwidth and
+// Urdu/Arabic digits read as ASCII, tatweel/bidi respellings are the
+// same amount, never a dropped chip or a second tender identity.
 function foldDigits(value) {
-  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  });
+  return String(value).normalize('NFKC')
+    .replace(/[\u0640\u200B-\u200F\uFEFF\u00AD\u2060\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+    });
 }
+function safeLcGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+// Plausible-money ceiling shared with the other QC guards: an absurd
+// figure is a shifted column, never change to keep.
+const LC_MAX_PLAUSIBLE_CENTS = 100000000 * 100;
 
 // Exact decimal PKR -> cents. A boolean, array, hex/exponent or
 // malformed figure is not an amount; Urdu/Arabic-Indic digits read
@@ -56,7 +67,15 @@ function centsOf(amount) {
     if (!Number.isFinite(amount)) return NaN;
     text = String(amount);
   } else if (typeof amount === 'string') {
-    text = foldDigits(amount.trim());
+    text = foldDigits(amount.trim())
+      .replace(/^(?:Rs\.?|PKR)\s*/i, '')
+      .replace(/٬/g, '')
+      .replace(/٫/g, '.')
+      .trim();
+    if (text.includes(',')) {
+      if (!/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) return NaN;
+      text = text.replace(/,/g, '');
+    }
   } else return NaN;
   const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
   if (!match) return NaN;
@@ -83,7 +102,7 @@ function integerCentsOf(value) {
  */
 export function looseChangeSuggestions(owedAmount) {
   const owedCents = centsOf(owedAmount);
-  if (!Number.isFinite(owedCents) || owedCents <= 0) return [];
+  if (!Number.isFinite(owedCents) || owedCents <= 0 || owedCents > LC_MAX_PLAUSIBLE_CENTS) return [];
   const byTendered = new Map();
   for (const step of LOOSE_CHANGE_STEPS) {
     const stepCents = step * 100;
@@ -113,8 +132,13 @@ export function isLooseChangeTender(owedAmount, tenderedAmount) {
  * engine excludes) or the payment settled everything it generated.
  */
 export function looseChangeCreditCents(ledger) {
-  const value = integerCentsOf(ledger?.unappliedCreditCents);
-  return value !== null && value > 0 ? value : 0;
+  if (!ledger || typeof ledger !== 'object') return 0;
+  // A dead ledger row carries no credit, however it is labelled.
+  if (safeLcGet(ledger, 'deleted') === true || safeLcGet(ledger, 'voided') === true) return 0;
+  const status = foldDigits(String(safeLcGet(ledger, 'status') ?? '')).trim().toLowerCase();
+  if (status === 'deleted' || status === 'voided' || status === 'archived' || status === 'cancelled') return 0;
+  const value = integerCentsOf(safeLcGet(ledger, 'unappliedCreditCents'));
+  return value !== null && value > 0 && value <= LC_MAX_PLAUSIBLE_CENTS ? value : 0;
 }
 
 function escapeHtml(str) {
@@ -135,7 +159,13 @@ function escapeHtml(str) {
 export function looseChangeChipsMarkup(owedAmount, labelFor) {
   const suggestions = looseChangeSuggestions(owedAmount);
   if (!suggestions.length || typeof labelFor !== 'function') return '';
-  return suggestions.map(s => `<button type="button" class="loose-change-chip" data-loose-tender="${s.tendered}">🪙 ${escapeHtml(labelFor(s.tendered, s.change))}</button>`).join('');
+  try {
+    return suggestions.map(s => `<button type="button" class="loose-change-chip" data-loose-tender="${s.tendered}">🪙 ${escapeHtml(labelFor(s.tendered, s.change))}</button>`).join('');
+  } catch {
+    // A broken label builder hides the chip row; it never crashes
+    // the Quick Collect modal the collector is standing in.
+    return '';
+  }
 }
 
 // The round-up steps must stay real circulating note denominations —

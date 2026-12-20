@@ -28,10 +28,24 @@ export const ROUNDING_MODES = Object.freeze(['nearest', 'down', 'exact']);
 /** Note step every rounded credit lands on. */
 export const ROUNDING_STEP_PKR = 50;
 
+const ROUNDING_MODE_ALIASES = new Map([
+  ['قریب ترین', 'nearest'], ['قریب', 'nearest'],
+  ['نیچے', 'down'], ['کم', 'down'],
+  ['اصل', 'exact'], ['عین', 'exact'],
+]);
+// Plausible-money ceiling shared with the other QC guards.
+const BH_MAX_PLAUSIBLE_PKR = 100000000;
+function foldBhText(value) {
+  return String(value ?? '').normalize('NFKC').replace(/[\u0640\u200B-\u200F\uFEFF\u00AD\u2060\u202A-\u202E\u2066-\u2069]/g, '');
+}
+function safeBhGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
 function canonicalRoundingMode(mode) {
   if (typeof mode !== 'string') return null;
-  const clean = mode.replace(/[\u200B-\u200F\uFEFF]/g, '').trim().toLowerCase();
-  return ROUNDING_MODES.includes(clean) ? clean : null;
+  const clean = foldBhText(mode).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (ROUNDING_MODES.includes(clean)) return clean;
+  return ROUNDING_MODE_ALIASES.get(clean) ?? null;
 }
 
 export function isRoundingMode(mode) {
@@ -42,11 +56,11 @@ export function isRoundingMode(mode) {
 // thousands are read, bool/hex/exponent/array/blank coercions are not.
 function parseTagAmount(value) {
   if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) return null;
+    if (!Number.isFinite(value) || value < 0 || value > BH_MAX_PLAUSIBLE_PKR) return null;
     return value + 0;
   }
   if (typeof value !== 'string') return null;
-  let clean = value.replace(/[\u200B-\u200F\uFEFF]/g, '').trim()
+  let clean = foldBhText(value).trim().replace(/^(?:Rs\.?|PKR)\s*/i, '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/\u066B/g, '.').replace(/\u066C/g, ',');
@@ -56,7 +70,7 @@ function parseTagAmount(value) {
   }
   if (!/^\d+(\.\d+)?$/.test(clean)) return null;
   const parsed = Number(clean);
-  return Number.isFinite(parsed) && parsed <= Number.MAX_SAFE_INTEGER ? parsed : null;
+  return Number.isFinite(parsed) && parsed <= BH_MAX_PLAUSIBLE_PKR ? parsed : null;
 }
 
 /**
@@ -84,7 +98,7 @@ export function roundToNearest50(amountPKR, mode = 'nearest') {
   if (typeof amountPKR !== 'number' || !Number.isFinite(amountPKR)) {
     throw new TypeError('Rounding amount must be a finite number.');
   }
-  if (amountPKR < 0 || amountPKR > Number.MAX_SAFE_INTEGER) {
+  if (amountPKR < 0 || amountPKR > BH_MAX_PLAUSIBLE_PKR) {
     throw new RangeError('Rounding amount cannot be negative or unsafe.');
   }
   const canonicalMode = canonicalRoundingMode(mode);
@@ -130,7 +144,11 @@ export function roundingTagFor(rawAmount, roundedAmount, mode) {
  */
 export function sanitizeRoundingTag(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  return roundingTagFor(value.rawAmount, value.roundedAmount, value.mode);
+  // A dead tag describes no live rounding, however it is labelled.
+  if (safeBhGet(value, 'deleted') === true || safeBhGet(value, 'voided') === true) return null;
+  const status = foldBhText(safeBhGet(value, 'status')).trim().toLowerCase();
+  if (status === 'deleted' || status === 'voided' || status === 'archived' || status === 'cancelled') return null;
+  return roundingTagFor(safeBhGet(value, 'rawAmount'), safeBhGet(value, 'roundedAmount'), safeBhGet(value, 'mode'));
 }
 
 /**
@@ -141,10 +159,18 @@ export function sanitizeRoundingTag(value) {
  * rounded figure and rounding is its audit tag.
  */
 export function roundedAmountFor(amountPKR, options = {}) {
-  if (!options || typeof options !== 'object' || Array.isArray(options) || options.enabled !== true) {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
     return { amount: amountPKR, rounding: null };
   }
-  const mode = options.mode === undefined ? 'nearest' : options.mode;
+  // An unreadable toggle is an off toggle: the credit stays exact
+  // rather than crashing the flow that stamps it.
+  let enabled;
+  let rawMode;
+  try { enabled = options.enabled; rawMode = options.mode; } catch {
+    return { amount: amountPKR, rounding: null };
+  }
+  if (enabled !== true) return { amount: amountPKR, rounding: null };
+  const mode = rawMode === undefined ? 'nearest' : rawMode;
   const rounded = roundToNearest50(amountPKR, mode);
   return { amount: rounded, rounding: roundingTagFor(amountPKR, rounded, mode) };
 }

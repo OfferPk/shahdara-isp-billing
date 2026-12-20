@@ -35,13 +35,13 @@ test('F2: every form label, note, placeholder and button is keyed', () => {
     'no unkeyed field label remains');
 });
 
-test('F2: 130 new addcust keys in both dictionaries, parity holds', () => {
+test('F2: 132 new addcust keys in both dictionaries, parity holds', () => {
   const en = Object.keys(TRANSLATIONS.en).filter(k => k.startsWith('addcust_'));
   const ur = Object.keys(TRANSLATIONS.ur).filter(k => k.startsWith('addcust_'));
-  assert.equal(en.length, 130);
+  assert.equal(en.length, 132);
   assert.deepEqual(en.sort(), ur.sort());
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '91'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '91'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '95'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '95'));
   for (const key of en) {
     assert.ok(TRANSLATIONS.ur[key].trim(), `${key} has Urdu`);
     assert.notEqual(TRANSLATIONS.ur[key], TRANSLATIONS.en[key], `${key} is translated`);
@@ -72,7 +72,7 @@ test('F2: validation, hints, duplicate card and toast ride t() in app.js', () =>
   assert.ok(app.includes("t('addcust_err_negative', null, { label: t(labelKey) })"));
   assert.ok(app.includes('duplicateReasonText(reason)'));
   assert.ok(app.includes("t('addcust_dup_open')"));
-  assert.ok(app.includes("t('addcust_toast_added', null, { number: addedCustomer.customerNumber })"));
+  assert.ok(app.includes("t('addcust_toast_added_counts', null, { number: addedCustomer.customerNumber,"));
   assert.ok(app.includes("wirePhoneValidationHelper('#newCustomerPhone','#newCustomerPhoneHint',addCustomerMessage)"));
   assert.ok(app.includes("wireCnicValidationHelper('#newCustomerCnic','#newCustomerCnicHint',addCustomerMessage)"));
   // The profile form hints keep their existing behaviour (no translator).

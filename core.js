@@ -690,6 +690,59 @@ export function receiptPhoneSaveField(customer, displayedPhone) {
   return 'phone';
 }
 
+// ID/count clarity (Chief bug 2026-12-20: new ID 114, total 104):
+// customerNumber is a monotonic issued ID, never a headcount. Deleted
+// records leave gaps and archived records leave the active count, so
+// next ID > active total is correct — this summary makes the split
+// explicit everywhere the ID or a count is shown. IDs are never
+// reused: the counter only moves forward.
+export function customerCountSummary(stateOrCustomers, nextCustomerNumberHint) {
+  const customers = Array.isArray(stateOrCustomers)
+    ? stateOrCustomers
+    : (Array.isArray(stateOrCustomers?.customers) ? stateOrCustomers.customers : []);
+  const hint = nextCustomerNumberHint
+    ?? (Array.isArray(stateOrCustomers) ? undefined : stateOrCustomers?.nextCustomerNumber);
+  const counter = Number.isSafeInteger(hint) && hint > 0 ? hint : 1;
+  let totalRecords = 0, activeCustomers = 0, archivedCustomers = 0;
+  let serviceActive = 0, serviceOffline = 0, serviceNotSet = 0;
+  let duplicateNumbers = 0, invalidNumbers = 0, highestNumber = 0;
+  const seenNumbers = new Set();
+  const truthy = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(v.trim().toLowerCase()));
+  for (const customer of customers) {
+    totalRecords += 1;
+    let archived = false, status = 'not-set', number = null;
+    try {
+      archived = truthy(customer?.archived) || truthy(customer?.deleted)
+        || ['deleted', 'archived'].includes(String(customer?.status ?? '').trim().toLowerCase());
+      status = ['active', 'offline'].includes(customer?.serviceStatus) ? customer.serviceStatus : 'not-set';
+      number = customer?.customerNumber;
+    } catch { invalidNumbers += 1; continue; }
+    if (archived) archivedCustomers += 1;
+    else {
+      activeCustomers += 1;
+      if (status === 'active') serviceActive += 1;
+      else if (status === 'offline') serviceOffline += 1;
+      else serviceNotSet += 1;
+    }
+    if (Number.isSafeInteger(number) && number > 0) {
+      if (seenNumbers.has(number)) duplicateNumbers += 1;
+      seenNumbers.add(number);
+      if (number > highestNumber) highestNumber = number;
+    } else invalidNumbers += 1;
+  }
+  let nextNumber = Math.max(counter, highestNumber + 1, 1);
+  while (seenNumbers.has(nextNumber)) nextNumber += 1;
+  const issuedBelowNext = [...seenNumbers].filter((n) => n < nextNumber).length;
+  const gapCount = Math.max(0, (nextNumber - 1) - issuedBelowNext);
+  return {
+    totalRecords, activeCustomers, archivedCustomers,
+    serviceActive, serviceOffline, serviceNotSet,
+    highestNumber, nextNumber, gapCount,
+    duplicateNumbers, invalidNumbers,
+  };
+}
+
 export function addCustomer(state, name, referenceDate = new Date(), options = {}) {
   const cleaned = String(name ?? '').trim();
   if (!cleaned) throw new Error('Enter a customer name.');
@@ -788,6 +841,13 @@ export function addCustomer(state, name, referenceDate = new Date(), options = {
   const requested = Number.isSafeInteger(options.requestedCustomerNumber) && options.requestedCustomerNumber > 0
     ? options.requestedCustomerNumber : null;
   if (requested !== null && usedNumbers.has(requested)) throw new Error(`Connection ID #${requested} is already in use.`);
+  // A free number below the counter was already issued (deleted or
+  // skipped): reusing it would collide with old receipts/records.
+  const counterFloor = Number.isSafeInteger(state.nextCustomerNumber) && state.nextCustomerNumber > 0
+    ? state.nextCustomerNumber : 1;
+  if (requested !== null && requested < counterFloor) {
+    throw new Error(`Connection ID #${requested} was already issued and cannot be reused. The next safe ID is #${customerCountSummary(state).nextNumber}.`);
+  }
   let customerNumber = requested;
   if (customerNumber === null) {
     customerNumber = Math.max(state.nextCustomerNumber ?? 1, ...usedNumbers, 0);
@@ -1129,7 +1189,15 @@ export function filterCustomersByStatus(state, { serviceStatus = 'all', billingS
 }
 
 export function deleteCustomer(state, customerId) {
-  return { ...state, customers: state.customers.filter(c => c.id !== customerId) };
+  // Deleting never frees the ID: the counter is pinned past every
+  // issued number even when a legacy state carries no counter, so
+  // the next add can never reissue the deleted customer's ID.
+  const summary = customerCountSummary(state);
+  return {
+    ...state,
+    nextCustomerNumber: Math.max(summary.nextNumber, summary.highestNumber + 1),
+    customers: state.customers.filter(c => c.id !== customerId),
+  };
 }
 
 export function archiveCustomer(state, customerId, referenceDate = new Date(), disconnectDetails = null) {
@@ -6644,7 +6712,12 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
   }
   current.monthlyClosings.sort((a,b)=>b.month.localeCompare(a.month));
   current.customers.sort((a,b)=>a.customerNumber-b.customerNumber);
-  current.nextCustomerNumber = Math.max(existingState.nextCustomerNumber ?? 1, incomingState.nextCustomerNumber, ...current.customers.map(customer=>customer.customerNumber+1));
+  const safeCounter = (v) => Number.isSafeInteger(v) && v > 0 ? v : 1;
+  current.nextCustomerNumber = Math.max(safeCounter(existingState.nextCustomerNumber), safeCounter(incomingState.nextCustomerNumber), ...current.customers.map(customer=>customer.customerNumber+1));
+  // A counter-only advance is a real change: without it a restore
+  // whose only difference is deleted-ID history would never apply,
+  // and the next add could reissue a deleted customer's ID.
+  if (current.nextCustomerNumber !== safeCounter(existingState.nextCustomerNumber)) counts.changes++;
   // QC receipt numbering: the receipt-sequence counter is a top-level
   // state field like nextCustomerNumber — reconcile it the same way:
   // max(existing, incoming, seed-from-merged-payments). Without this

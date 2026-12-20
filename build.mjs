@@ -182,10 +182,10 @@ export const LAZY_DIALOG_IDS = [
   // dialogs whose setups are ALREADY deferred (18 createLazyModalController
   // + tube-shaving deferLowPriorityInit in app.js). nav-pwa hydrates the
   // fragment before those factories run, so no inner control is stranded.
-  // The 15 boot-bound mobile dialogs (setupMobile* called synchronously at
-  // boot, inner refs captured then) and slot B's mobileCustomerSearchModal /
-  // mobileQuickProfileModal stay in the shell: extracting them would break
-  // their inner buttons (zero-deletion), measured 119,085 B + 10,474 B.
+  // Boot-15 batch (same day): the 15 formerly boot-bound mobile dialogs
+  // below the tube entry now also run through createLazyModalController
+  // in app.js, so their setups bind only after hydration. Slot B's
+  // mobileCustomerSearchModal / mobileQuickProfileModal stay in the shell.
   'mobileOltsModal',
   'mobileFiberIdentifierModal',
   'mobileMpoModal',
@@ -204,7 +204,23 @@ export const LAZY_DIALOG_IDS = [
   'mobileFiberMicroscopeModal',
   'mobileConnectorCleaningModal',
   'mobileOtdrDeadzoneModal',
-  'mobileTubeShavingModal'
+  'mobileTubeShavingModal',
+  // Boot-15 (app.js-wrapped, hydration before setup):
+  'mobileOtdrTraceModal',
+  'mobileGpsBreadcrumbsModal',
+  'mobileOpmTestingModal',
+  'mobileVflModal',
+  'mobileFusionSpliceModal',
+  'mobileWifiSurveyModal',
+  'mobileOpticalBudgetModal',
+  'mobileFdtAllocationModal',
+  'mobileOntDiagnosticsModal',
+  'mobileFiberProbeModal',
+  'mobileSplitterTreeModal',
+  'mobileMacroBendModal',
+  'mobileAttenuatorModal',
+  'mobileOrlModal',
+  'mobileCleaverModal'
 ];
 export const LAZY_DIALOGS_FILE = 'views/dialogs.html';
 export const isLazyViewFile = (file) => file === LAZY_DIALOGS_FILE

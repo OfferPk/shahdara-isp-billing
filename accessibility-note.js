@@ -59,16 +59,25 @@ function text(value) {
   return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function placeholderKey(clean) {
+  return clean.toLowerCase().replace(/\u0640/g, '').replace(/[\u2010-\u2015]/g, '-').replace(/\./g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(clean) { return PLACEHOLDERS.has(placeholderKey(clean)); }
+
 function idText(value) {
   const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isPlaceholder(clean) || /^0+$/.test(clean) ? '' : clean;
 }
 
-function idKey(value) { return idText(value).toLowerCase(); }
+// Canonical identity for comparison only; a stored id is never rewritten.
+function idKey(value) {
+  const clean = idText(value).toLowerCase();
+  return /^\d+$/.test(clean) ? clean.replace(/^0+(?=\d)/, '') : clean;
+}
 
 function optText(value) {
   const clean = text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isPlaceholder(clean) ? '' : clean;
 }
 
 function foldDigits(value) {
@@ -92,6 +101,18 @@ export function validAccessibilityNoteDay(value) {
   return day >= 1 && day <= limit;
 }
 
+// Slash/datetime spellings normalise here; the strict validator above stays strict.
+// Absurd years outside 1900-2100 are refused rather than stored.
+function normalizeDay(value) {
+  const raw = foldDigits(text(value));
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ].*)?$/.exec(raw);
+  if (!match) return '';
+  const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return '';
+  const iso = `${match[1]}-${match[2]}-${match[3]}`;
+  return validAccessibilityNoteDay(iso) ? iso : '';
+}
+
 /**
  * One accessibility note, or null when half-formed.
  * A note needs an id, a screen, an issue in plain
@@ -100,17 +121,19 @@ export function validAccessibilityNoteDay(value) {
  * are dropped; the input is never mutated.
  */
 export function normalizeAccessibilityNote(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = idText(raw.id);
-  const screen = optText(raw.screen);
-  const issue = optText(raw.issue);
-  const workaround = optText(raw.workaround);
-  const date = foldDigits(text(raw.date));
-  if (!id) return null;
-  if (!screen) return null;
-  if (!issue) return null;
-  if (!validAccessibilityNoteDay(date)) return null;
-  return { id, screen, issue, workaround, date };
+  try {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const id = idText(raw.id);
+    const screen = optText(raw.screen);
+    const issue = optText(raw.issue);
+    const workaround = optText(raw.workaround);
+    const date = normalizeDay(raw.date);
+    if (!id) return null;
+    if (!screen) return null;
+    if (!issue) return null;
+    if (!date) return null;
+    return { id, screen, issue, workaround, date };
+  } catch { return null; }
 }
 
 /** Normalised accessibility notes only; a duplicate id is never rewritten, the first stays. */
@@ -309,8 +332,9 @@ export function accessibilityNoteScreenStatusHtml(list, screens) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+@]/.test(cell) && !/^\+?\d[\d\s-]*$/.test(cell)) cell = `'${cell}`;
-  else if (/^-/.test(cell) && !/^-\d+(\.\d+)?$/.test(cell)) cell = `'${cell}`;
+  const stripped = cell.replace(/^[ \t]+/, '');
+  if (/^[=+@|]/.test(stripped) && !/^\+?\d[\d\s-]*$/.test(stripped)) cell = `'${cell}`;
+  else if (/^-/.test(stripped) && !/^-\d+(\.\d+)?$/.test(stripped)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

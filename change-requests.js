@@ -90,24 +90,35 @@ function text(value) {
   return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function placeholderKey(clean) {
+  return clean.toLowerCase().replace(/\u0640/g, '').replace(/[\u2010-\u2015]/g, '-').replace(/\./g, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function isPlaceholder(clean) { return PLACEHOLDERS.has(placeholderKey(clean)); }
+
 function idText(value) {
   const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isPlaceholder(clean) || /^0+$/.test(clean) ? '' : clean;
 }
 
-function idKey(value) { return idText(value).toLowerCase(); }
+// Canonical identity for comparison only; a stored id is never rewritten.
+function idKey(value) {
+  const clean = idText(value).toLowerCase();
+  return /^\d+$/.test(clean) ? clean.replace(/^0+(?=\d)/, '') : clean;
+}
 
 function optText(value) {
   const clean = text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? null : clean;
+  return isPlaceholder(clean) ? null : clean;
 }
+
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 
 function foldDigits(value) {
   return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function foldEnum(value) {
-  return text(value).toLowerCase().replace(/[-_]+/g, '_').replace(/\s+/g, '_');
+  return text(value).toLowerCase().replace(/\u0640/g, '').replace(/[-_]+/g, '_').replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
 }
 
 function escapeHtml(value) {
@@ -121,8 +132,9 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let str = String(value ?? '');
-  if (/^[=+@]/.test(str) && !/^\+?\d[\d\s-]*$/.test(str)) str = `'${str}`;
-  else if (/^-/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = `'${str}`;
+  const stripped = str.replace(/^[ \t]+/, '');
+  if (/^[=+@|]/.test(stripped) && !/^\+?\d[\d\s-]*$/.test(stripped)) str = `'${str}`;
+  else if (/^-/.test(stripped) && !/^-\d+(\.\d+)?$/.test(stripped)) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -136,6 +148,17 @@ export function validChangeRequestDate(value) {
   return parsed.toISOString().slice(0, 10) === str ? str : null;
 }
 
+// Slash/datetime spellings normalise here; validChangeRequestDate stays strict.
+// Absurd years outside 1900-2100 are refused rather than stored.
+function normalizeDay(value) {
+  const raw = foldDigits(text(value));
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ].*)?$/.exec(raw);
+  if (!match) return null;
+  const year = Number(match[1]);
+  if (year < 1900 || year > 2100) return null;
+  return validChangeRequestDate(`${match[1]}-${match[2]}-${match[3]}`);
+}
+
 // One change request, normalised, or null when it is not a request:
 // no id, no customer, a type outside the four in the plan, a status
 // outside the four, an impossible requested date, or a declined
@@ -143,35 +166,36 @@ export function validChangeRequestDate(value) {
 // (for non-declined records) become null, never invented text;
 // a blank requested date becomes null, never a guessed date.
 export function normalizeChangeRequest(entry) {
-  if (!entry || typeof entry !== 'object') return null;
-  const id = idText(entry.id);
-  if (!id) return null;
-  const customerId = idText(entry.customerId);
-  if (!customerId) return null;
-  const type = foldEnum(entry.type);
-  if (!CHANGE_REQUEST_TYPES.includes(type)) return null;
-  const statusRaw = foldEnum(entry.status);
-  const status = statusRaw === '' ? 'pending' : statusRaw;
-  if (!CHANGE_REQUEST_STATUSES.includes(status)) return null;
-  const dateRequestedRaw = foldDigits(text(entry.dateRequested));
-  const dateRequested = dateRequestedRaw === ''
-    ? null
-    : validChangeRequestDate(dateRequestedRaw);
-  if (dateRequestedRaw !== '' && dateRequested === null) return null;
-  const declineReason = optText(entry.declineReason);
-  if (status === 'declined' && !declineReason) return null;
-  return {
-    id,
-    customerId,
-    customerName: optText(entry.customerName),
-    type,
-    detail: optText(entry.detail),
-    dateRequested,
-    status,
-    handler: optText(entry.handler),
-    fulfilledBy: optText(entry.fulfilledBy),
-    declineReason: status === 'declined' ? declineReason : null,
-  };
+  try {
+    if (!entry || typeof entry !== 'object') return null;
+    const id = idText(entry.id);
+    if (!id) return null;
+    const customerId = idText(entry.customerId);
+    if (!customerId) return null;
+    const type = foldEnum(entry.type);
+    if (!CHANGE_REQUEST_TYPES.includes(type)) return null;
+    const statusRaw = foldEnum(entry.status);
+    const status = statusRaw === '' ? 'pending' : statusRaw;
+    if (!CHANGE_REQUEST_STATUSES.includes(status)) return null;
+    const dateRequestedRaw = foldDigits(text(entry.dateRequested));
+    const dateIsPlaceholder = dateRequestedRaw === '' || isPlaceholder(dateRequestedRaw);
+    const dateRequested = dateIsPlaceholder ? null : normalizeDay(dateRequestedRaw);
+    if (!dateIsPlaceholder && dateRequested === null) return null;
+    const declineReason = optText(entry.declineReason);
+    if (status === 'declined' && !declineReason) return null;
+    return {
+      id,
+      customerId,
+      customerName: optText(entry.customerName),
+      type,
+      detail: optText(entry.detail),
+      dateRequested,
+      status,
+      handler: optText(entry.handler),
+      fulfilledBy: optText(entry.fulfilledBy),
+      declineReason: status === 'declined' ? declineReason : null,
+    };
+  } catch { return null; }
 }
 
 export function normalizeChangeRequestList(list) {
@@ -201,7 +225,7 @@ export function upsertChangeRequest(list, entry) {
   const row = normalizeChangeRequest(entry);
   if (!row) return rows;
   const idx = rows.findIndex((item) => idKey(item.id) === idKey(row.id));
-  if (idx >= 0) rows[idx] = row;
+  if (idx >= 0) rows[idx] = { ...row, id: rows[idx].id };
   else rows.push(row);
   return rows;
 }
@@ -234,7 +258,7 @@ export function setChangeRequestStatus(list, id, status, options = {}) {
   if (!ALLOWED_MOVES[current.status].includes(target)) {
     return { requests: rows, applied: false, refusal: 'illegal-transition' };
   }
-  const declineReason = optText(options?.declineReason);
+  const declineReason = optText(safeGet(options, 'declineReason'));
   if (target === 'declined' && !declineReason) {
     return { requests: rows, applied: false, refusal: 'decline-needs-reason' };
   }
@@ -245,7 +269,7 @@ export function setChangeRequestStatus(list, id, status, options = {}) {
   } else {
     next.declineReason = null;
     if (target === 'done') {
-      const link = optText(options?.fulfilledBy);
+      const link = optText(safeGet(options, 'fulfilledBy'));
       if (link) next.fulfilledBy = link;
     }
   }
@@ -278,10 +302,11 @@ function mohallaKey(label) {
 // mohalla recorded, who are never dropped from the list.
 export function filterChangeRequests(list, filters = {}) {
   const rows = normalizeChangeRequestList(list);
-  const type = foldEnum(filters?.type);
-  const status = foldEnum(filters?.status);
-  const mohalla = text(filters?.mohalla);
-  const customers = Array.isArray(filters?.customers) ? filters.customers : [];
+  const type = foldEnum(safeGet(filters, 'type'));
+  const status = foldEnum(safeGet(filters, 'status'));
+  const mohalla = text(safeGet(filters, 'mohalla'));
+  const customersRaw = safeGet(filters, 'customers');
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
   return rows.filter((row) => {
     if (type && row.type !== type) return false;
     if (status && row.status !== status) return false;
@@ -334,13 +359,25 @@ export function changeRequestSummaryText(list, customers = []) {
     + `${done} done, ${declined} declined.`;
 }
 
+function nameFor(names, customerId) {
+  try {
+    if (names && typeof names === 'object') {
+      if (names[customerId] !== undefined) return optText(names[customerId]);
+      const wanted = idKey(customerId);
+      for (const key of Object.keys(names)) if (idKey(key) === wanted) return optText(names[key]);
+    }
+  } catch { return null; }
+  return null;
+}
+
 export function changeRequestsHtml(list, options = {}) {
   const rows = sortChangeRequests(list);
-  const names = options?.names ?? {};
-  const customers = Array.isArray(options?.customers) ? options.customers : [];
+  const names = safeGet(options, 'names') ?? {};
+  const customersRaw = safeGet(options, 'customers');
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
   if (rows.length === 0) return '<p class="ds-note-text">No change requests recorded yet.</p>';
   const body = rows.map((row) => {
-    const name = optText(names[row.customerId]) || row.customerName || row.customerId;
+    const name = nameFor(names, row.customerId) || row.customerName || row.customerId;
     const mohalla = changeRequestMohallaOf(row, customers);
     const extra = row.status === 'declined'
       ? `Reason: ${escapeHtml(row.declineReason)}`
@@ -363,13 +400,14 @@ export function changeRequestsHtml(list, options = {}) {
 
 export function changeRequestsCsv(list, options = {}) {
   const rows = sortChangeRequests(list);
-  const names = options?.names ?? {};
-  const customers = Array.isArray(options?.customers) ? options.customers : [];
+  const names = safeGet(options, 'names') ?? {};
+  const customersRaw = safeGet(options, 'customers');
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
   const header = 'id,customer_id,customer_name,mohalla,type,date_requested,status,handler,detail,fulfilled_by,decline_reason';
   const body = rows.map((row) => [
     row.id,
     row.customerId,
-    optText(names[row.customerId]) || row.customerName || '',
+    nameFor(names, row.customerId) || row.customerName || '',
     changeRequestMohallaOf(row, customers),
     row.type,
     row.dateRequested || '',
@@ -383,6 +421,6 @@ export function changeRequestsCsv(list, options = {}) {
 }
 
 export function changeRequestFilename(date) {
-  const safe = validChangeRequestDate(date) || 'requests';
+  const safe = normalizeDay(date) || 'requests';
   return `change-requests-${safe}.csv`;
 }

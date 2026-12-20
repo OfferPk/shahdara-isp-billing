@@ -37,20 +37,41 @@
 
 function cleanText(value) {
   if (value === null || value === undefined) return '';
-  return String(value).normalize('NFKC').trim();
+  // Bidi/zero-width/control marks strip away; spaces collapse so a
+  // double-spaced package name is the same package.
+  return String(value).normalize('NFKC')
+    .replace(/[\u200b\u200e\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+const PLACEHOLDERS = new Set(['', '-', '\u2014', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '?']);
+function isPlaceholder(text) {
+  return PLACEHOLDERS.has(String(text ?? '').toLowerCase());
+}
+function canonicalId(value) {
+  if (typeof value !== 'string') return '';
+  const text = cleanText(value);
+  return isPlaceholder(text) ? '' : text.toLowerCase();
 }
 
 // Identity and explanation fields must arrive as real text: a
 // numeric or boolean id/name/basis is a forged record, not a
 // policy the collector can explain at the door.
 function strictText(value) {
-  return typeof value === 'string' ? value.normalize('NFKC').trim().replace(/\s+/g, ' ') : '';
+  if (typeof value !== 'string') return '';
+  const text = cleanText(value);
+  return isPlaceholder(text) ? '' : text;
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keypad are the same
 // figure, never a silently dropped fee.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return String(value)
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
@@ -65,9 +86,9 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  const raw = String(value ?? '');
-  const text = /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const raw = String(value ?? '').normalize('NFKC');
+  const text = /^\s*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function formatMoney(cents) {
@@ -76,37 +97,49 @@ function formatMoney(cents) {
   return `${sign}PKR ${Math.abs(cents / 100).toLocaleString('en-US')}`;
 }
 
+function parseFigure(value) {
+  // Grouping commas (western or lakh), fullwidth/Urdu digits and the
+  // Arabic separators read as written; anything else is no figure.
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(cleanText(value)).replace(/\u066b/g, '.').replace(/\u066c/g, ',');
+  if (!/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$/.test(text)) return null;
+  const amount = Number(text.replace(/,/g, ''));
+  return Number.isFinite(amount) ? amount : null;
+}
 function toCents(value) {
   if (value === null || value === undefined || value === '') return null;
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return null;
-    return Math.round(value * 100);
-  }
-  const text = foldDigits(cleanText(value));
-  if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
-  return Math.round(Number(text) * 100);
+  const amount = parseFigure(value);
+  if (amount === null) return typeof value === 'string' && cleanText(value) ? NaN : null;
+  const cents = Math.round(amount * 100);
+  return Math.abs(cents) > 1e14 ? NaN : cents;
 }
 
 function toCentsField(raw, centsRaw) {
   // A *Cents figure is already cents and is used as-is; only a plain
   // rupees figure converts (exactly once) via toCents.
   if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') {
-    if (typeof centsRaw === 'number' && Number.isFinite(centsRaw)) return Math.round(centsRaw);
-    const text = foldDigits(cleanText(centsRaw));
-    if (/^-?\d+(\.\d+)?$/.test(text)) return Math.round(Number(text));
+    const amount = parseFigure(centsRaw);
+    if (amount !== null) {
+      const cents = Math.round(amount);
+      return Math.abs(cents) > 1e14 ? NaN : cents;
+    }
+    // A damaged cents figure never resurrects a stale rupees figure
+    // beside it; the record reads as no fixed fee, never a guess.
+    if (typeof centsRaw === 'string' && cleanText(centsRaw)) return NaN;
   }
   return toCents(raw);
 }
 
 /** A strict YYYY-MM-DD date that really exists on the calendar. */
 export function validLateFeeDate(value) {
-  const text = cleanText(value);
+  const text = foldDigits(cleanText(value));
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
   const daysInMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (month === 2) {
     const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -124,8 +157,13 @@ function daysBetween(earlier, later) {
 }
 
 function splitList(value) {
-  if (Array.isArray(value)) return value.map((v) => cleanText(v)).filter(Boolean);
-  return cleanText(value).split(',').map((v) => v.trim()).filter(Boolean);
+  // Only real text names a package: a numeric or placeholder entry
+  // is dropped, never stored as a package the policy applies to.
+  const items = Array.isArray(value) ? value : (typeof value === 'string' ? value.split(',') : []);
+  return items
+    .filter((v) => typeof v === 'string')
+    .map((v) => cleanText(v))
+    .filter((v) => v && !isPlaceholder(v));
 }
 
 function dedupe(list) {
@@ -148,24 +186,25 @@ function dedupe(list) {
  */
 export function normalizeLateFeePolicy(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = strictText(raw.id);
-  const name = strictText(raw.name);
-  const basis = strictText(raw.basis || raw.feeBasis);
-  const effectiveDate = strictText(raw.effectiveDate);
+  const id = strictText(safeGet(raw, 'id'));
+  const name = strictText(safeGet(raw, 'name'));
+  const basis = strictText(safeGet(raw, 'basis') || safeGet(raw, 'feeBasis'));
+  const effectiveDate = foldDigits(strictText(safeGet(raw, 'effectiveDate')));
   if (!id || !name || !basis || !validLateFeeDate(effectiveDate)) return null;
   let graceDays = 0;
-  if (raw.graceDays !== null && raw.graceDays !== undefined && raw.graceDays !== '') {
-    if (typeof raw.graceDays === 'boolean') return null;
-    const folded = typeof raw.graceDays === 'string' ? foldDigits(raw.graceDays.trim()) : raw.graceDays;
+  const rawGrace = safeGet(raw, 'graceDays');
+  if (rawGrace !== null && rawGrace !== undefined && rawGrace !== '') {
+    if (typeof rawGrace === 'boolean') return null;
+    const folded = typeof rawGrace === 'string' ? foldDigits(rawGrace.trim()) : rawGrace;
     if (typeof folded === 'string' && !/^\d+$/.test(folded)) return null;
     const num = Number(folded);
-    if (!Number.isFinite(num) || num < 0 || Math.floor(num) !== num) return null;
+    if (!Number.isFinite(num) || num < 0 || num > 3660 || Math.floor(num) !== num) return null;
     graceDays = num;
   }
-  const feeCents = toCentsField(raw.feeAmount, raw.feeCents);
-  if (feeCents !== null && feeCents <= 0) return null;
-  const maximumCents = toCentsField(raw.maximumFee, raw.maximumFeeCents);
-  if (maximumCents !== null && maximumCents <= 0) return null;
+  const feeCents = toCentsField(safeGet(raw, 'feeAmount'), safeGet(raw, 'feeCents'));
+  if (Number.isNaN(feeCents) || (feeCents !== null && feeCents <= 0)) return null;
+  const maximumCents = toCentsField(safeGet(raw, 'maximumFee'), safeGet(raw, 'maximumFeeCents'));
+  if (Number.isNaN(maximumCents) || (maximumCents !== null && maximumCents <= 0)) return null;
   return {
     id,
     name,
@@ -173,7 +212,7 @@ export function normalizeLateFeePolicy(raw) {
     feeCents,
     basis,
     maximumFeeCents: maximumCents,
-    appliesToPackages: dedupe(splitList(raw.appliesToPackages ?? raw.appliesTo ?? '')),
+    appliesToPackages: dedupe(splitList(safeGet(raw, 'appliesToPackages') ?? safeGet(raw, 'appliesTo') ?? '')),
     effectiveDate,
   };
 }
@@ -204,11 +243,15 @@ export function upsertLateFeePolicy(list, raw) {
 }
 
 export function removeLateFeePolicy(list, id) {
-  return normalizeLateFeePolicyList(list).filter((p) => p.id.toLowerCase() !== cleanText(id).toLowerCase());
+  const wanted = canonicalId(id);
+  if (!wanted) return normalizeLateFeePolicyList(list);
+  return normalizeLateFeePolicyList(list).filter((p) => p.id.toLowerCase() !== wanted);
 }
 
 export function findLateFeePolicy(list, id) {
-  return normalizeLateFeePolicyList(list).find((p) => p.id.toLowerCase() === cleanText(id).toLowerCase()) ?? null;
+  const wanted = canonicalId(id);
+  if (!wanted) return null;
+  return normalizeLateFeePolicyList(list).find((p) => p.id.toLowerCase() === wanted) ?? null;
 }
 
 /**
@@ -217,7 +260,7 @@ export function findLateFeePolicy(list, id) {
  */
 export function policyForDate(list, date) {
   if (!validLateFeeDate(date)) return null;
-  const policies = normalizeLateFeePolicyList(list).filter((p) => p.effectiveDate <= cleanText(date));
+  const policies = normalizeLateFeePolicyList(list).filter((p) => p.effectiveDate <= foldDigits(cleanText(date)));
   if (!policies.length) return null;
   policies.sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : a.effectiveDate > b.effectiveDate ? -1 : a.id.localeCompare(b.id)));
   return policies[0];
@@ -225,13 +268,15 @@ export function policyForDate(list, date) {
 
 function extensionMatches(extension, bill) {
   if (!extension || typeof extension !== 'object') return false;
-  const extBillId = cleanText(extension.billId);
-  const billId = cleanText(bill.billId ?? bill.id);
+  // Canonical identity only: case variants match, a placeholder id
+  // matches nothing, so an extension never pauses the wrong bill.
+  const extBillId = canonicalId(safeGet(extension, 'billId'));
+  const billId = canonicalId(safeGet(bill, 'billId') ?? safeGet(bill, 'id'));
   if (extBillId && billId) return extBillId === billId;
-  const extMonth = cleanText(extension.billMonth);
-  const billMonth = cleanText(bill.billMonth);
-  const extCustomer = cleanText(extension.customerId);
-  const billCustomer = cleanText(bill.customerId);
+  const extMonth = foldDigits(cleanText(safeGet(extension, 'billMonth')));
+  const billMonth = foldDigits(cleanText(safeGet(bill, 'billMonth')));
+  const extCustomer = canonicalId(safeGet(extension, 'customerId'));
+  const billCustomer = canonicalId(safeGet(bill, 'customerId'));
   if (extMonth && billMonth && extCustomer && billCustomer) {
     return extMonth === billMonth && extCustomer === billCustomer;
   }
@@ -252,8 +297,11 @@ function extensionMatches(extension, bill) {
  * by this answer. A bill already paid is never charged: pass
  * bill.paid === true and the answer is "already paid".
  */
-export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
-  const asOf = cleanText(asOfDate);
+export function lateFeeForBill(input) {
+  const policies = safeGet(input, 'policies');
+  const bill = safeGet(input, 'bill');
+  const extensions = safeGet(input, 'extensions') ?? [];
+  const asOf = foldDigits(cleanText(safeGet(input, 'asOfDate')));
   const empty = (reason) => ({
     applies: false, reason, feeCents: null, policyId: null,
     policyName: null, effectiveDate: null, daysOverdue: null,
@@ -261,10 +309,12 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
   });
   if (!bill || typeof bill !== 'object') return empty('No bill supplied.');
   if (!validLateFeeDate(asOf)) return empty('Assessment date is not a real date.');
-  const dueDate = cleanText(bill.dueDate);
+  const dueDate = foldDigits(cleanText(safeGet(bill, 'dueDate')));
   if (!validLateFeeDate(dueDate)) return empty('Bill due date is not a real date.');
-  const paidMark = typeof bill.paid === 'string' ? bill.paid.trim().toLowerCase() : bill.paid;
-  if (paidMark === true || paidMark === 1 || paidMark === 'true' || paidMark === 'yes' || paidMark === 'paid') {
+  const rawPaid = safeGet(bill, 'paid');
+  const paidMark = typeof rawPaid === 'string' ? cleanText(rawPaid).toLowerCase() : rawPaid;
+  if (paidMark === true || paidMark === 1
+    || ['1', 'true', 'yes', 'paid', 'settled', 'clear', 'cleared'].includes(paidMark)) {
     return empty('Bill already paid.');
   }
   const policy = policyForDate(policies, asOf);
@@ -273,7 +323,7 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
     return { ...empty('Bill due before the policy effective date.'), policyId: policy.id, policyName: policy.name, effectiveDate: policy.effectiveDate };
   }
   const packages = policy.appliesToPackages;
-  const billPackage = cleanText(bill.package);
+  const billPackage = cleanText(safeGet(bill, 'package'));
   if (packages.length && (!billPackage || !packages.some((p) => p.toLowerCase() === billPackage.toLowerCase()))) {
     return { ...empty(billPackage ? 'Policy does not apply to this bill package.' : 'Bill package is unknown, so a package-scoped policy cannot charge it.'), policyId: policy.id, policyName: policy.name, effectiveDate: policy.effectiveDate };
   }
@@ -283,7 +333,7 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
   // can never pull the fee earlier.
   const extendedDates = (Array.isArray(extensions) ? extensions : [])
     .filter((e) => extensionMatches(e, bill))
-    .map((e) => cleanText(e.extendedDueDate))
+    .map((e) => foldDigits(cleanText(safeGet(e, 'extendedDueDate'))))
     .filter((d) => validLateFeeDate(d) && d > dueDate)
     .sort();
   const extended = extendedDates[extendedDates.length - 1];
@@ -324,15 +374,15 @@ export function lateFeeForBill({ policies, bill, extensions = [], asOfDate }) {
  */
 export function normalizeLateFeeWaiver(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = strictText(raw.id);
-  const billId = strictText(raw.billId ?? raw.billMonth);
-  const customerId = strictText(raw.customerId);
-  const approvalId = strictText(raw.approvalId);
-  const reason = strictText(raw.reason);
-  const date = strictText(raw.date);
+  const id = strictText(safeGet(raw, 'id'));
+  const billId = strictText(safeGet(raw, 'billId') ?? safeGet(raw, 'billMonth'));
+  const customerId = strictText(safeGet(raw, 'customerId'));
+  const approvalId = strictText(safeGet(raw, 'approvalId'));
+  const reason = strictText(safeGet(raw, 'reason'));
+  const date = foldDigits(strictText(safeGet(raw, 'date')));
   if (!id || !billId || !customerId || !approvalId || !reason || !validLateFeeDate(date)) return null;
-  const feeCents = toCentsField(raw.feeAmount, raw.feeCents);
-  if (feeCents === null || feeCents <= 0) return null;
+  const feeCents = toCentsField(safeGet(raw, 'feeAmount'), safeGet(raw, 'feeCents'));
+  if (feeCents === null || Number.isNaN(feeCents) || feeCents <= 0) return null;
   return { id, billId, customerId, approvalId, reason, date, feeCents };
 }
 
@@ -361,11 +411,15 @@ export function addLateFeeWaiver(list, raw) {
 }
 
 export function removeLateFeeWaiver(list, id) {
-  return normalizeLateFeeWaiverList(list).filter((w) => w.id !== cleanText(id));
+  const wanted = canonicalId(id);
+  if (!wanted) return normalizeLateFeeWaiverList(list);
+  return normalizeLateFeeWaiverList(list).filter((w) => w.id.toLowerCase() !== wanted);
 }
 
 export function waiversForCustomer(list, customerId) {
-  return normalizeLateFeeWaiverList(list).filter((w) => w.customerId === cleanText(customerId));
+  const wanted = canonicalId(customerId);
+  if (!wanted) return [];
+  return normalizeLateFeeWaiverList(list).filter((w) => w.customerId.toLowerCase() === wanted);
 }
 
 export function lateFeePolicySummaryText(policies) {
@@ -387,10 +441,12 @@ export function lateFeePolicyHtml(policy) {
 
 export function lateFeeResultHtml(result) {
   if (!result || typeof result !== 'object') return '';
-  const fee = result.applies
-    ? (result.feeCents === null ? 'Fee applies (amount per policy basis, not fixed)' : `Fee: ${escapeHtml(formatMoney(result.feeCents))}`)
+  const feeCents = safeGet(result, 'feeCents');
+  const fee = safeGet(result, 'applies') === true
+    ? (feeCents === null || feeCents === undefined ? 'Fee applies (amount per policy basis, not fixed)' : `Fee: ${escapeHtml(formatMoney(feeCents))}`)
     : 'No fee applies';
-  return `<div>${escapeHtml(fee)}${result.policyName ? ` — policy "${escapeHtml(result.policyName)}" (effective ${escapeHtml(result.effectiveDate ?? '')})` : ''} · ${escapeHtml(result.reason ?? '')}</div>`;
+  const policyName = cleanText(safeGet(result, 'policyName'));
+  return `<div>${escapeHtml(fee)}${policyName ? ` — policy "${escapeHtml(policyName)}" (effective ${escapeHtml(cleanText(safeGet(result, 'effectiveDate')))})` : ''} · ${escapeHtml(cleanText(safeGet(result, 'reason')))}</div>`;
 }
 
 export function lateFeePolicyCsv(policies) {

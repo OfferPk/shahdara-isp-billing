@@ -78,7 +78,9 @@ function asciiDigits(value) {
 
 function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return asciiDigits(text(value));
+  const id = asciiDigits(foldWide(text(value)));
+  // '#007', '007' and 7 are the same customer, never three records.
+  return /^#?\d+$/.test(id) ? id.replace(/^#?0+(?=\d)/, '') : id;
 }
 
 /** The fixed list of fields every customer record is expected to carry. */
@@ -93,17 +95,26 @@ export function customerCompletenessFieldLabel(field) {
 }
 
 /** A field counts as present only when it holds a real value, never blank. */
-const PLACEHOLDER_VALUES = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending', '?', 'xxx',
+const PLACEHOLDER_VALUES = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending', '?', 'xxx',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+
+// Fullwidth spellings (ｕｎｋｎｏｗｎ, ｄｅｌｅｔｅｄ) fold to plain ASCII
+// before any placeholder/status read, like Urdu digits already do.
+function foldWide(value) {
+  return value.replace(/[\uFF01-\uFF5E\u3000]/g, (ch) =>
+    ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 
 export function customerCompletenessFieldPresent(value) {
   if (typeof value === 'string') {
     // Placeholder spellings an import leaves behind ('N/A.', 'not-set',
     // 'N / A', '--', an invisible-wrapped 'unknown') are still missing.
-    const key = text(value).toLowerCase().replace(/[\s./_-]+/g, '');
-    // A zero-only string ('0', '000', '0.0') records no phone,
-    // package or address, exactly like the number zero below.
-    if (/^0+$/.test(key.replace(/,/g, ''))) return false;
+    const key = asciiDigits(foldWide(text(value))).toLowerCase()
+      .replace(/[\s./_()!\u060C\u061B\u061F\u06D4-]+/g, '');
+    // A zero-only string ('0', '+0', '۰', '０', '0.0') records no
+    // phone, package or address, exactly like the number zero below.
+    if (/^[+-]?0+$/.test(key.replace(/,/g, ''))) return false;
+    if (/^\?+$/.test(key)) return false;
     return !PLACEHOLDER_VALUES.has(key);
   }
   // A boolean, zero or negative number records no name, phone,
@@ -157,7 +168,10 @@ export function scoreCustomerCompleteness(record) {
   const present = EXPECTED_FIELDS.length - missingFields.length;
   return {
     id,
-    name: text(safeField(record, 'name')) || text(safeField(record, 'customerName')),
+    // A placeholder name ('unknown.') never shadows the real alias.
+    name: [safeField(record, 'name'), safeField(record, 'customerName')]
+      .map((value) => text(value))
+      .find((value) => value && customerCompletenessFieldPresent(value)) || '',
     present,
     expected: EXPECTED_FIELDS.length,
     missingFields,
@@ -183,10 +197,15 @@ export function scoreCustomerCompletenessList(records) {
     if (record && typeof record === 'object') {
       const flag = (v) => v === true || v === 1
         || (typeof v === 'string'
-          && /^(?:true|yes|1|archived|deleted|removed)$/i.test(text(v)));
+          && /^(?:true|yes|on|1|archived|deleted|removed)[.!]?$/i.test(foldWide(text(v))));
+      const status = foldWide(text(safeField(record, 'status')))
+        .toLowerCase().replace(/[.!]+$/, '');
+      // A record merged into another is gone from the live list; a
+      // placeholder mergedInto ('(unknown)') merges into nobody.
+      const mergedInto = safeField(record, 'mergedInto');
       if (flag(safeField(record, 'archived')) || flag(safeField(record, 'deleted'))
-        || ['archived', 'deleted', 'removed'].includes(
-          text(safeField(record, 'status')).toLowerCase())) continue;
+        || ['archived', 'deleted', 'removed'].includes(status)
+        || customerCompletenessFieldPresent(mergedInto)) continue;
     }
     const scored = scoreCustomerCompleteness(record);
     if (scored === null) continue;
@@ -207,7 +226,13 @@ export function scoreCustomerCompletenessList(records) {
 }
 
 const finiteCount = (value) => (Number.isFinite(value) ? value : 0);
-const missingOf = (scored) => (Array.isArray(scored?.missingFields) ? scored.missingFields : []);
+const missingOf = (scored) => {
+  if (Array.isArray(scored?.missingFields)) return scored.missingFields;
+  // A forged row naming its missing field as one string ('phone')
+  // still names it; it never reads complete by hiding the list.
+  return typeof scored?.missingFields === 'string'
+    ? scored.missingFields.split(/[,;\s]+/) : [];
+};
 
 /**
  * A scored row read defensively: counts clamped to what five
@@ -218,6 +243,12 @@ const missingOf = (scored) => (Array.isArray(scored?.missingFields) ? scored.mis
  */
 function saneScored(scored) {
   if (!scored || typeof scored !== 'object' || Array.isArray(scored)) return null;
+  // A damaged row whose getter throws is skipped, never a crash
+  // that takes the whole shop-wide summary down with it.
+  try { return saneScoredRow(scored); } catch { return null; }
+}
+
+function saneScoredRow(scored) {
   const expected = Math.max(0, Math.floor(finiteCount(scored.expected)));
   const missingSet = new Set(missingOf(scored)
     .map((field) => text(field).toLowerCase())

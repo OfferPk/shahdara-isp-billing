@@ -27,10 +27,10 @@ const LEFT = 'linear-gradient(to left, black 96%, transparent)';
 test('census: hidden-scrollbar rows = 6, every one faded', () => {
   // Fifth row: Customers roster revenue grid (C2 batch). Sixth row:
   // Wada filter tabs fade + RTL mirror (slot2-css-1750 batch).
-  assert.equal((bare.match(/scrollbar-width:\s*none/g) || []).length, 6);
-  assert.equal((bare.match(/mask-image:/g) || []).length, 20);
-  assert.equal(bare.split(RIGHT).length - 1, 12);
-  assert.equal(bare.split(LEFT).length - 1, 8);
+  assert.equal((bare.match(/scrollbar-width:\s*none/g) || []).length, 7); // slot2-css-0053 aging tabs row +1
+  assert.equal((bare.match(/mask-image:/g) || []).length, 24); // slot2-css-0053 aging fade+mirror +4
+  assert.equal(bare.split(RIGHT).length - 1, 14); // slot2-css-0053 aging +2
+  assert.equal(bare.split(LEFT).length - 1, 10); // slot2-css-0053 aging mirror +2
 });
 
 test('zone+shift strips keep LTR fade, gain RTL mirror', () => {

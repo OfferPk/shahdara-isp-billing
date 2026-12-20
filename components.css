@@ -5902,9 +5902,46 @@ button:not([hidden]).recent-payment-pill{min-height:calc(var(--space-6) + var(--
 .home-collapsible-summary .collapsible-badge{flex:none;white-space:nowrap}
 #dashboardChartsTitle{min-width:0}
 /* 9 Analytics category summaries get a chevron that flips when open */
-.analytics-category summary{position:relative;list-style:none;padding-inline-end:calc(var(--space-3) + var(--space-4))}
-.analytics-category summary::after{content:"\25be";position:absolute;inset-inline-end:var(--space-3);color:var(--muted);transition:transform var(--motion-fast) ease}
-.analytics-category[open] summary::after{transform:rotate(180deg)}
+.analytics-category>summary{position:relative;list-style:none;padding-inline-end:calc(var(--space-3) + var(--space-4))}
+.analytics-category>summary::after{content:"\25be";position:absolute;inset-inline-end:var(--space-3);color:var(--muted);transition:transform var(--motion-fast) ease}
+.analytics-category[open]>summary::after{transform:rotate(180deg)}
 /* 10 Payroll paid labels keep Urdu letter joins in RTL */
 [dir="rtl"] .payroll-paid-strip .payroll-paid-label,.lang-ur .payroll-paid-strip .payroll-paid-label{letter-spacing:normal}
+
+/* Slot2 CSS 0053 batch 2026-12-21 (16 counted): 2351 13 + receipt/aging/badge. */
+/* 2 Analytics checkboxes 18px, label stays tap target */
+.analytics-panel label input[type="checkbox"],.chart-card[data-analytics-card] label input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--green)}
+/* 3 Due recovery toggle reads tappable, chevron flips when open */
+.recovery-reasons summary{display:flex;align-items:center;gap:var(--space-1-5);min-height:44px;cursor:pointer;list-style:none;font-size:var(--text-xs);font-weight:700;color:var(--ds-muted)}
+.recovery-reasons summary::-webkit-details-marker{display:none}
+.recovery-reasons summary::after{content:"\25be";margin-inline-start:auto;color:var(--muted);transition:transform var(--motion-fast) ease}
+.recovery-reasons[open] summary::after{transform:rotate(180deg)}
+/* 8 ROI/Shaping report tables styled, side scroll inside container */
+.table-container{overflow-x:auto;overscroll-behavior:contain}
+.report-table{width:100%;min-width:calc(var(--space-8)*15);border-collapse:collapse;font-size:var(--text-sm)}
+.report-table th,.report-table td{padding:var(--space-2) var(--space-2-5);border-bottom:var(--border-width) solid var(--ds-line);text-align:start;vertical-align:top}
+.report-table thead th{background:var(--surface-soft);color:var(--ds-label);font-size:var(--text-table-head);font-weight:700;text-transform:uppercase}
+/* 9 QA sliders full width like the styled range sliders */
+.otdr-control-item:has(>.otdr-slider){flex:1 1 100%;flex-direction:column;align-items:stretch}
+.otdr-slider{width:100%;accent-color:var(--color-brand-600);cursor:pointer}
+[data-theme="dark"] .otdr-slider{accent-color:var(--green)}
+/* 10 Home tile subtitles back on phone, wrap instead of ellipsis */
+.home-primary-actions .home-primary-subtitle{display:block;white-space:normal;overflow:visible;text-overflow:clip}
+/* 11 QA KPI summary grid 4 across, 2 on phone */
+.otdr-kpi-summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-2-5);margin-bottom:var(--space-3)}
+@media (max-width:640px){.otdr-kpi-summary-grid{grid-template-columns:repeat(2,1fr)}}
+/* 12 Modal tables styled like the data tables */
+.modal-table{width:100%;border-collapse:collapse;font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+.modal-table th,.modal-table td{padding:var(--space-2) var(--space-2-5);border-bottom:var(--border-width) solid var(--ds-line);text-align:start;vertical-align:top}
+.modal-table thead th{background:var(--surface-soft);color:var(--ds-label);font-size:var(--text-table-head);font-weight:700;text-transform:uppercase}
+/* 13 Small action buttons token styled, both themes flip */
+.small-action-btn{background:var(--surface);color:var(--ink);border:var(--border-width) solid var(--line);border-radius:var(--radius-sm);padding:var(--space-1) var(--space-2-5);font-weight:600;cursor:pointer;white-space:nowrap}
+/* 14 Receipt pill label centred in its 44px tap height */
+.recent-payment-actions-menu>summary{display:inline-flex;align-items:center;justify-content:center}
+/* 15 Dues Aging tabs scroll fade + RTL mirror, scrollbar hidden */
+.aging-bucket-tabs-wrapper{scrollbar-width:none;mask-image:linear-gradient(to right, black 96%, transparent);-webkit-mask-image:linear-gradient(to right, black 96%, transparent)}
+.aging-bucket-tabs-wrapper::-webkit-scrollbar{display:none}
+[dir="rtl"] .aging-bucket-tabs-wrapper{mask-image:linear-gradient(to left, black 96%, transparent);-webkit-mask-image:linear-gradient(to left, black 96%, transparent)}
+/* 16 Physical count pending badge token pair flips together */
+.register-variance-badge.status-uncounted{background:var(--surface-soft);color:var(--muted)}
 }

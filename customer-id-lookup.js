@@ -49,7 +49,11 @@ export function normalizeCustomerIdQuery(query) {
 }
 
 const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__']);
-const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(normalizeCustomerIdQuery(value));
+const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
+  normalizeCustomerIdQuery(value).replace(/\s*\/\s*/g, '/'));
+// Only a stored string / finite number is a real id or number.
+const scalarText = (value) => (typeof value === 'string' ? value
+  : (typeof value === 'number' && Number.isFinite(value) ? String(value) : ''));
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const truthyFlag = (value) => value === true || value === 1
   || (typeof value === 'string'
@@ -77,13 +81,17 @@ export function customerIdLookupMatches(customer, query) {
   const needle = normalizeCustomerIdQuery(query);
   if (!needle || isPlaceholderText(needle) || !isRecord(customer)) return false;
   if (/^\d+$/.test(needle)) {
-    const stored = asciiDigits(customer.customerNumber).trim();
-    if (!/^\d+$/.test(stored)) return false;
-    // Digit-string compare: Number() rounds past 2^53 and would match
-    // a neighbouring connection ID.
-    return stored.replace(/^0+(?=\d)/, '') === needle.replace(/^0+(?=\d)/, '');
+    const canon = (digits) => digits.replace(/^0+(?=\d)/, '');
+    // Stored as '#102' is the same connection ID as 102.
+    const stored = asciiDigits(scalarText(customer.customerNumber)).trim()
+      .replace(/^#+\s*/, '');
+    if (/^\d+$/.test(stored) && canon(stored) === canon(needle)) return true;
+    // A purely numeric record id is an ID too, even when the
+    // customer number differs.
+    const storedId = normalizeCustomerIdQuery(scalarText(customer.id));
+    return /^\d+$/.test(storedId) && canon(storedId) === canon(needle);
   }
-  const storedId = normalizeCustomerIdQuery(customer.id);
+  const storedId = normalizeCustomerIdQuery(scalarText(customer.id));
   return storedId !== '' && !isPlaceholderText(storedId) && storedId === needle;
 }
 
@@ -122,7 +130,7 @@ export function customerIdLookupIsIdQuery(query) {
  *  "#" the app itself uses for a connection ID. */
 export function customerIdLookupUnknownText(query) {
   const needle = normalizeCustomerIdQuery(query);
-  if (!needle) return 'No customer with that ID found. Check the ID and try again.';
+  if (!needle || isPlaceholderText(needle)) return 'No customer with that ID found. Check the ID and try again.';
   const shown = needle.length > 40 ? `${needle.slice(0, 40)}…` : needle;
   const display = /^\d+$/.test(needle) ? `#${shown}` : shown;
   return `No customer with ID ${display} found. Check the ID and try again.`;

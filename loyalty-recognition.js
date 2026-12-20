@@ -38,7 +38,7 @@
 //     a record can never grow a field it does not own.
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
@@ -60,6 +60,27 @@ function cleanText(value) {
     .trim();
 }
 
+
+// Slot 7 Customers re-audit 2026-12-20: disguised-placeholder and
+// canonical-identity guards. Placeholder is checked BEFORE any
+// canonical key is built, so "N/A" can never canonicalise into a
+// real-looking identity. Stored ids/names are never rewritten;
+// canonical keys are for matching only.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function stripDisguise(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u0640\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+}
+function isPlaceholderText(value) {
+  const key = stripDisguise(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+  return PLACEHOLDER_KEYS.has(key);
+}
+function identityKey(value) {
+  return foldDigits(stripDisguise(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is refused). */
 export function validLoyaltyDate(value) {
   if (typeof value !== 'string') return null;
@@ -68,7 +89,7 @@ export function validLoyaltyDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const limit = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (day > limit) return null;
@@ -85,7 +106,7 @@ function compareDates(a, b) {
 
 /** Add whole calendar years, clamping 29 February to 28 February. */
 export function addLoyaltyYears(start, years) {
-  if (!validLoyaltyDate(start) || typeof years !== 'number' || !Number.isSafeInteger(years)) return null;
+  if (!validLoyaltyDate(start) || typeof years !== 'number' || !Number.isSafeInteger(years) || Math.abs(years) > 200) return null;
   const { year, month, day } = dateParts(validLoyaltyDate(start));
   const targetYear = year + years;
   const lastDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
@@ -95,7 +116,7 @@ export function addLoyaltyYears(start, years) {
 
 /** Add whole calendar months, clamping to the target month's last day. */
 export function addLoyaltyMonths(start, months) {
-  if (!validLoyaltyDate(start) || typeof months !== 'number' || !Number.isSafeInteger(months)) return null;
+  if (!validLoyaltyDate(start) || typeof months !== 'number' || !Number.isSafeInteger(months) || Math.abs(months) > 2400) return null;
   const { year, month, day } = dateParts(validLoyaltyDate(start));
   const total = year * 12 + (month - 1) + months;
   const targetYear = Math.floor(total / 12);
@@ -138,14 +159,17 @@ export function fullLoyaltyMonths(start, asOf) {
  * then the activation / connection date.
  */
 export function continuousStartDate(customer) {
+  try {
   if (!customer || typeof customer !== 'object') return null;
   const periods = Array.isArray(customer.periods) ? customer.periods : [];
   const validPeriods = periods
     .map((period) => {
+      try {
       if (!period || typeof period !== 'object') return null;
       const start = validLoyaltyDate(period.start);
       if (!start) return null;
       return { start, end: validLoyaltyDate(period.end) };
+      } catch { return null; }
     })
     .filter(Boolean)
     .sort((a, b) => compareDates(a.start, b.start) || compareDates(a.end ?? '9999-12-31', b.end ?? '9999-12-31'));
@@ -154,21 +178,26 @@ export function continuousStartDate(customer) {
     || validLoyaltyDate(customer.restartDate)
     || validLoyaltyDate(customer.activationDate)
     || validLoyaltyDate(customer.connectionDate);
+  } catch { return null; }
 }
 
 /** Latest supplied period for one customer, or null when none is usable. */
 export function latestServicePeriod(customer) {
+  try {
   if (!customer || typeof customer !== 'object' || !Array.isArray(customer.periods)) return null;
   const validPeriods = customer.periods
     .map((period) => {
+      try {
       if (!period || typeof period !== 'object') return null;
       const start = validLoyaltyDate(period.start);
       if (!start) return null;
       return { start, end: validLoyaltyDate(period.end) };
+      } catch { return null; }
     })
     .filter(Boolean)
     .sort((a, b) => compareDates(a.start, b.start) || compareDates(a.end ?? '9999-12-31', b.end ?? '9999-12-31'));
   return validPeriods.length > 0 ? validPeriods[validPeriods.length - 1] : null;
+  } catch { return null; }
 }
 
 /**
@@ -179,16 +208,17 @@ export function latestServicePeriod(customer) {
  * dates and customers without an id return null.
  */
 export function tenureFor(customer, asOf) {
+  try {
   const fixture = validLoyaltyDate(asOf);
   if (!fixture) return null;
   if (!customer || typeof customer !== 'object') return null;
   const customerId = cleanText(customer.id);
-  if (!customerId) return null;
+  if (!customerId || isPlaceholderText(customerId)) return null;
   const start = continuousStartDate(customer);
   const base = {
     customerId,
-    customerName: cleanText(customer.name ?? customer.customerName),
-    mohalla: cleanText(customer.mohalla ?? customer.area),
+    customerName: isPlaceholderText(cleanText(customer.name ?? customer.customerName)) ? '' : cleanText(customer.name ?? customer.customerName),
+    mohalla: isPlaceholderText(cleanText(customer.mohalla ?? customer.area)) ? '' : cleanText(customer.mohalla ?? customer.area),
     start,
     fullYears: null,
     fullMonths: null,
@@ -199,9 +229,9 @@ export function tenureFor(customer, asOf) {
   if (compareDates(start, fixture) > 0) return { ...base, status: 'future' };
   const archivedFlag = customer.archived === true || customer.archived === 1
     || (typeof customer.archived === 'string'
-      && ['true', 'yes', 'archived'].includes(customer.archived.trim().toLowerCase()))
+      && ['true', 'yes', 'archived'].includes(identityKey(customer.archived)))
     || ['archived', 'cancelled', 'canceled', 'expired'].includes(
-      String(customer.status ?? customer.serviceStatus ?? '').trim().toLowerCase());
+      identityKey(customer.status ?? customer.serviceStatus ?? ''));
   const cancellationDate = validLoyaltyDate(customer.cancellationDate);
   const expiryDate = validLoyaltyDate(customer.expiryDate);
   const archiveDate = archivedFlag ? validLoyaltyDate(
@@ -232,18 +262,19 @@ export function tenureFor(customer, asOf) {
     fullMonths: fullLoyaltyMonths(start, fixture),
     nextAnniversary: addLoyaltyYears(start, fullYears + 1),
   };
+  } catch { return null; }
 }
 
 /** Operator-set milestone in whole years; anything unusable is 1. */
 export function normalizeMilestoneYears(value) {
   if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value >= 1 ? value : 1;
+    return Number.isSafeInteger(value) && value >= 1 && value <= 100 ? value : 1;
   }
   if (typeof value === 'string') {
-    const folded = foldDigits(value.trim());
+    const folded = foldDigits(stripDisguise(value).trim());
     if (/^\d+$/.test(folded)) {
       const years = Number(folded);
-      if (Number.isSafeInteger(years) && years >= 1) return years;
+      if (Number.isSafeInteger(years) && years >= 1 && years <= 100) return years;
     }
   }
   return 1;
@@ -266,6 +297,7 @@ function cleanCount(value) {
 
 /** Plain-words payment standing from caller-supplied counts only. */
 export function standingLabel(standing) {
+  try {
   const billsCount = cleanCount(standing?.billsCount);
   const paidInFullCount = cleanCount(standing?.paidInFullCount);
   const outstandingCount = cleanCount(standing?.outstandingCount);
@@ -273,6 +305,7 @@ export function standingLabel(standing) {
   if (paidInFullCount > 0) return 'All bills paid in full';
   if (billsCount > 0) return 'Bills recorded';
   return 'No bills recorded';
+  } catch { return 'No bills recorded'; }
 }
 
 /**
@@ -288,9 +321,11 @@ export function buildRecognitionList(customers, { asOf, milestoneYears = 1, stan
   const milestone = normalizeMilestoneYears(milestoneYears);
   const standingById = new Map();
   for (const row of Array.isArray(standings) ? standings : []) {
-    if (row && typeof row === 'object' && cleanText(row.customerId)) {
-      standingById.set(cleanText(row.customerId).toLowerCase(), row);
-    }
+    try {
+      if (row && typeof row === 'object' && cleanText(row.customerId) && !isPlaceholderText(cleanText(row.customerId))) {
+        standingById.set(identityKey(row.customerId), row);
+      }
+    } catch { /* throwing-getter standing row skipped */ }
   }
   const rows = [];
   const seenCustomers = new Set();
@@ -298,7 +333,7 @@ export function buildRecognitionList(customers, { asOf, milestoneYears = 1, stan
     const tenure = tenureFor(customer, fixture);
     if (!tenure || tenure.status !== 'current') continue;
     if (tenure.fullYears < milestone) continue;
-    const identity = tenure.customerId.toLowerCase();
+    const identity = identityKey(tenure.customerId);
     if (seenCustomers.has(identity)) continue;
     seenCustomers.add(identity);
     const standing = standingById.get(identity);
@@ -328,7 +363,8 @@ const RECOGNITION_MOHALLA_ALIASES = Object.freeze({
 });
 
 export function canonicalRecognitionMohalla(value) {
-  const key = cleanText(value).toLocaleUpperCase().replace(/\s+/g, ' ');
+  if (isPlaceholderText(cleanText(value))) return null;
+  const key = stripDisguise(cleanText(value)).toLocaleUpperCase().replace(/\s+/g, ' ');
   if (!key) return null;
   const stripped = key.startsWith('MOHALLA ') ? key.slice('MOHALLA '.length).trim() : key;
   if (!stripped) return null;
@@ -339,8 +375,10 @@ export function canonicalRecognitionMohalla(value) {
 export function filterRecognitionByMohalla(rows, mohalla) {
   const wanted = canonicalRecognitionMohalla(mohalla);
   if (!wanted) return Array.isArray(rows) ? [...rows] : [];
-  return (Array.isArray(rows) ? rows : []).filter((row) => row && typeof row === 'object'
-    && canonicalRecognitionMohalla(row.mohalla) === wanted);
+  return (Array.isArray(rows) ? rows : []).filter((row) => {
+    try { return row && typeof row === 'object' && canonicalRecognitionMohalla(row.mohalla) === wanted; }
+    catch { return false; }
+  });
 }
 
 /**
@@ -349,39 +387,44 @@ export function filterRecognitionByMohalla(rows, mohalla) {
  * nothing: it carries no offer, no price, and no change of any kind.
  */
 export function thankYouDraft(row, variant = 'roman') {
+  try {
   if (!row || typeof row !== 'object') return '';
-  const name = cleanText(row.customerName) || cleanText(row.customerId);
+  const name = (isPlaceholderText(cleanText(row.customerName)) ? '' : cleanText(row.customerName))
+    || (isPlaceholderText(cleanText(row.customerId)) ? '' : cleanText(row.customerId));
   const years = cleanCount(row.fullYears);
   if (!name || years < 1) return '';
   if (cleanText(variant).toLowerCase() === 'urdu') {
     return `السلام علیکم ${name}! شاہدرہ فائبر نیٹ کی طرف سے دل سے شکریہ — آپ ${years} سال سے ہمارے ساتھ ہیں۔ آپ کے اعتماد پر ہی ہماری سروس چلتی ہے۔ شکریہ!`;
   }
   return `Assalam-o-Alaikum ${name}! Shahdara Fiber Net ki taraf se dil se shukriya — aap ${years} saal se hamare saath hain. Aap ke bharose par hi hamari service chalti hai. Shukriya!`;
+  } catch { return ''; }
 }
 
 // Only these keys ever survive normalisation of a send-log entry.
 const THANK_YOU_SEND_KEYS = ['id', 'customer', 'customerName', 'date', 'channel', 'variant'];
 
 export function normalizeThankYouSend(record) {
+  try {
   if (!record || typeof record !== 'object') return null;
   const id = cleanText(record.id);
   const customer = cleanText(record.customer);
   const date = validLoyaltyDate(record.date);
-  const channel = cleanText(record.channel).toLowerCase();
-  const variant = cleanText(record.variant).toLowerCase() || 'roman';
-  if (!id || !customer || !date) return null;
+  const channel = identityKey(record.channel);
+  const variant = identityKey(record.variant) || 'roman';
+  if (!id || !customer || !date || isPlaceholderText(id) || isPlaceholderText(customer)) return null;
   if (channel !== 'whatsapp') return null;
   if (variant !== 'roman' && variant !== 'urdu') return null;
   const out = {
     id,
     customer,
-    customerName: cleanText(record.customerName),
+    customerName: isPlaceholderText(cleanText(record.customerName)) ? '' : cleanText(record.customerName),
     date,
     channel,
     variant,
   };
   if (Object.keys(out).some((key) => !THANK_YOU_SEND_KEYS.includes(key))) return null;
   return out;
+  } catch { return null; }
 }
 
 export function normalizeThankYouSendList(list) {
@@ -389,11 +432,11 @@ export function normalizeThankYouSendList(list) {
   const byId = new Map();
   for (const item of list) {
     const record = normalizeThankYouSend(item);
-    if (record) byId.set(record.id.toLowerCase(), record);
+    if (record) byId.set(identityKey(record.id), record);
   }
   const seenSends = new Set();
   return [...byId.values()].filter((record) => {
-    const key = `${record.customer.toLowerCase()}|${record.date}|${record.variant}`;
+    const key = `${identityKey(record.customer)}|${record.date}|${record.variant}`;
     if (seenSends.has(key)) return false;
     seenSends.add(key);
     return true;
@@ -404,18 +447,20 @@ export function upsertThankYouSend(list, record) {
   const normalized = normalizeThankYouSend(record);
   const kept = normalizeThankYouSendList(list);
   if (!normalized) return kept;
-  return [...kept.filter((item) => item.id.toLowerCase() !== normalized.id.toLowerCase()
-    && !(item.customer.toLowerCase() === normalized.customer.toLowerCase()
+  return [...kept.filter((item) => identityKey(item.id) !== identityKey(normalized.id)
+    && !(identityKey(item.customer) === identityKey(normalized.customer)
       && item.date === normalized.date && item.variant === normalized.variant)), normalized];
 }
 
 export function removeThankYouSend(list, id) {
-  return normalizeThankYouSendList(list).filter((item) => item.id.toLowerCase() !== cleanText(id).toLowerCase());
+  if (isPlaceholderText(cleanText(id))) return normalizeThankYouSendList(list);
+  return normalizeThankYouSendList(list).filter((item) => identityKey(item.id) !== identityKey(id));
 }
 
 export function sendsForCustomer(list, customerId) {
+  if (isPlaceholderText(cleanText(customerId))) return [];
   return normalizeThankYouSendList(list)
-    .filter((item) => item.customer.toLowerCase() === cleanText(customerId).toLowerCase())
+    .filter((item) => identityKey(item.customer) === identityKey(customerId))
     .sort((a, b) => compareDates(b.date, a.date) || a.id.localeCompare(b.id));
 }
 
@@ -423,13 +468,15 @@ export function sendsForCustomer(list, customerId) {
 const RESTART_KEYS = ['customer', 'restartDate'];
 
 export function normalizeRestart(record) {
+  try {
   if (!record || typeof record !== 'object') return null;
   const customer = cleanText(record.customer);
   const restartDate = validLoyaltyDate(record.restartDate);
-  if (!customer || !restartDate) return null;
+  if (!customer || !restartDate || isPlaceholderText(customer)) return null;
   const out = { customer, restartDate };
   if (Object.keys(out).some((key) => !RESTART_KEYS.includes(key))) return null;
   return out;
+  } catch { return null; }
 }
 
 export function normalizeRestartList(list) {
@@ -437,7 +484,7 @@ export function normalizeRestartList(list) {
   const byCustomer = new Map();
   for (const item of list) {
     const record = normalizeRestart(item);
-    if (record) byCustomer.set(record.customer.toLowerCase(), record);
+    if (record) byCustomer.set(identityKey(record.customer), record);
   }
   return [...byCustomer.values()];
 }
@@ -446,15 +493,17 @@ export function upsertRestart(list, record) {
   const normalized = normalizeRestart(record);
   const kept = normalizeRestartList(list);
   if (!normalized) return kept;
-  return [...kept.filter((item) => item.customer.toLowerCase() !== normalized.customer.toLowerCase()), normalized];
+  return [...kept.filter((item) => identityKey(item.customer) !== identityKey(normalized.customer)), normalized];
 }
 
 export function removeRestart(list, customerId) {
-  return normalizeRestartList(list).filter((item) => item.customer.toLowerCase() !== cleanText(customerId).toLowerCase());
+  if (isPlaceholderText(cleanText(customerId))) return normalizeRestartList(list);
+  return normalizeRestartList(list).filter((item) => identityKey(item.customer) !== identityKey(customerId));
 }
 
 export function restartDateFor(list, customerId) {
-  const found = normalizeRestartList(list).find((item) => item.customer.toLowerCase() === cleanText(customerId).toLowerCase());
+  if (isPlaceholderText(cleanText(customerId))) return null;
+  const found = normalizeRestartList(list).find((item) => identityKey(item.customer) === identityKey(customerId));
   return found ? found.restartDate : null;
 }
 
@@ -481,10 +530,11 @@ export function recognitionHtml(rows, sends = []) {
   if (list.length === 0) return '<p>No loyal customer meets the milestone yet.</p>';
   const sentByCustomer = new Map();
   for (const send of normalizeThankYouSendList(sends)) {
-    sentByCustomer.set(send.customer, (sentByCustomer.get(send.customer) ?? 0) + 1);
+    const key = identityKey(send.customer);
+    sentByCustomer.set(key, (sentByCustomer.get(key) ?? 0) + 1);
   }
   const body = list.map((row) => {
-    const sentCount = sentByCustomer.get(row.customerId) ?? 0;
+    const sentCount = sentByCustomer.get(identityKey(row.customerId)) ?? 0;
     const sentNote = sentCount > 0 ? ` · Thank-you sent ${sentCount} time${sentCount === 1 ? '' : 's'}` : ' · Thank-you not sent yet';
     const anniversaryNote = row.isAnniversaryToday ? ' · Anniversary today' : '';
     const fullYears = cleanCount(row.fullYears);

@@ -46,7 +46,7 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
@@ -68,6 +68,27 @@ function text(value) {
     .trim();
 }
 
+
+// Slot 7 Customers re-audit 2026-12-20: disguised-placeholder and
+// canonical-identity guards. Placeholder is checked BEFORE any
+// canonical key is built, so "N/A" can never canonicalise into a
+// real-looking identity. Stored ids/names are never rewritten;
+// canonical keys are for matching only.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function stripDisguise(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u0640\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+}
+function isPlaceholderText(value) {
+  const key = stripDisguise(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+  return PLACEHOLDER_KEYS.has(key);
+}
+function identityKey(value) {
+  return foldDigits(stripDisguise(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
@@ -79,7 +100,7 @@ export function validAnniversaryMilestoneDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -88,32 +109,35 @@ export function validAnniversaryMilestoneDate(value) {
 function cleanAcknowledged(raw) {
   if (raw === true) return true;
   if (raw === false) return false;
-  const value = text(raw).toLowerCase();
+  const value = stripDisguise(text(raw)).toLowerCase();
   if (value === 'yes' || value === '\u06c1\u0627\u06ba') return true;
   if (value === 'no' || value === '\u0646\u06c1\u06cc\u06ba') return false;
   return null;
 }
 
 function cleanFollowup(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const date = foldDigits(text(raw.date));
-  const note = text(raw.note);
-  if (!validAnniversaryMilestoneDate(date) || !note) return null;
-  return { date, note };
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const date = foldDigits(text(raw.date));
+    const note = text(raw.note);
+    if (!validAnniversaryMilestoneDate(date) || !note || isPlaceholderText(note)) return null;
+    return { date, note };
+  } catch { return null; }
 }
 
 function normalizeEntry(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const customer = text(raw.customer);
   const dateReached = foldDigits(text(raw.dateReached));
-  if (!id || !customer) return null;
+  if (!id || !customer || isPlaceholderText(id) || isPlaceholderText(customer)) return null;
   if (!validAnniversaryMilestoneDate(dateReached)) return null;
   const yearsReached = raw.yearsReached;
-  if (typeof yearsReached !== 'number' || !Number.isSafeInteger(yearsReached) || yearsReached < 1) return null;
+  if (typeof yearsReached !== 'number' || !Number.isSafeInteger(yearsReached) || yearsReached < 1 || yearsReached > 100) return null;
   const acknowledged = cleanAcknowledged(raw.acknowledged);
   if (acknowledged === null) return null;
-  const note = text(raw.note);
+  const note = isPlaceholderText(text(raw.note)) ? '' : text(raw.note);
   const seenFollowups = new Set();
   const followups = (Array.isArray(raw.followups)
     ? raw.followups.map(cleanFollowup).filter(Boolean)
@@ -126,6 +150,7 @@ function normalizeEntry(raw) {
       : a.note.toLowerCase() < b.note.toLowerCase() ? -1
         : a.note.toLowerCase() > b.note.toLowerCase() ? 1 : 0));
   return { id, customer, yearsReached, dateReached, acknowledged, note, followups };
+  } catch { return null; }
 }
 
 export function normalizeAnniversaryMilestoneList(list) {
@@ -136,10 +161,10 @@ export function normalizeAnniversaryMilestoneList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id.toLowerCase())) continue;
-    const key = `${entry.customer.toLowerCase()}|${entry.yearsReached}`;
+    if (seenIds.has(identityKey(entry.id))) continue;
+    const key = `${identityKey(entry.customer)}|${entry.yearsReached}`;
     if (seenCustomerYears.has(key)) continue;
-    seenIds.add(entry.id.toLowerCase());
+    seenIds.add(identityKey(entry.id));
     seenCustomerYears.add(key);
     out.push(entry);
   }
@@ -150,36 +175,36 @@ export function recordAnniversaryMilestone(list, raw) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id.toLowerCase() === entry.id.toLowerCase())) return clean;
-  if (clean.some((item) => item.customer.toLowerCase() === entry.customer.toLowerCase() && item.yearsReached === entry.yearsReached)) return clean;
+  if (clean.some((item) => identityKey(item.id) === identityKey(entry.id))) return clean;
+  if (clean.some((item) => identityKey(item.customer) === identityKey(entry.customer) && item.yearsReached === entry.yearsReached)) return clean;
   return [...clean, entry];
 }
 
 export function removeAnniversaryMilestone(list, id) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const wanted = text(id);
-  if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  if (!wanted || isPlaceholderText(wanted)) return clean;
+  return clean.filter((item) => identityKey(item.id) !== identityKey(wanted));
 }
 
 export function findAnniversaryMilestone(list, id) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const wanted = text(id);
-  if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  if (!wanted || isPlaceholderText(wanted)) return null;
+  return clean.find((item) => identityKey(item.id) === identityKey(wanted)) || null;
 }
 
 export function addAnniversaryMilestoneNote(list, id, date, note) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const wanted = text(id);
   const followup = cleanFollowup({ date, note });
-  if (!wanted || !followup) return clean;
-  const target = clean.find((item) => item.id === wanted);
+  if (!wanted || isPlaceholderText(wanted) || !followup) return clean;
+  const target = clean.find((item) => identityKey(item.id) === identityKey(wanted));
   if (target && target.followups.some((item) => item.date === followup.date
     && item.note.toLowerCase() === followup.note.toLowerCase())) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (identityKey(item.id) !== identityKey(wanted)) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -199,16 +224,16 @@ export function anniversaryMilestoneSorted(list) {
 }
 
 export function milestonesForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
-  if (!wanted) return [];
-  return anniversaryMilestoneSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
+  const wanted = text(customer);
+  if (!wanted || isPlaceholderText(wanted)) return [];
+  return anniversaryMilestoneSorted(list).filter((item) => identityKey(item.customer) === identityKey(wanted));
 }
 
 export function anniversaryMilestoneCustomers(list) {
   const seen = new Set();
   const out = [];
   for (const item of anniversaryMilestoneSorted(list)) {
-    const key = item.customer.toLowerCase();
+    const key = identityKey(item.customer);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.customer);

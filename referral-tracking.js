@@ -51,7 +51,7 @@ export const REFERRAL_STATUS_IDS = Object.freeze(
 const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
@@ -67,10 +67,21 @@ function cleanText(value) {
     .trim();
 }
 
+function stripDisguise(value) {
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u0640\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+}
+// Placeholder is checked BEFORE any canonical key is built, so
+// "N/A" can never canonicalise into a real-looking identity.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+function isPlaceholderText(value) {
+  const key = stripDisguise(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+  return PLACEHOLDER_KEYS.has(key);
+}
 function identityKey(value) {
-  return foldDigits(cleanText(value))
+  return foldDigits(stripDisguise(cleanText(value)))
     .toLowerCase()
-    .replace(/[^a-z0-9\u0600-\u06FF]+/g, '')
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
     .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
 }
 
@@ -134,12 +145,14 @@ function parseDate(value) {
 // Archived, cancelled, deleted or opted-out records never count:
 // the flag spellings and the status spellings both drop the row.
 function isDroppedRecord(record) {
+  try {
   if (!record || typeof record !== 'object') return false;
-  const flag = (v) => v === true || (typeof v === 'string' && /^(true|yes|1)$/i.test(v.trim()));
+  const flag = (v) => v === true || (typeof v === 'string' && ['true', 'yes', '1'].includes(identityKey(v)));
   if ([record.archived, record.deleted, record.cancelled, record.canceled,
     record.optOut, record.optedOut, record.opt_out].some(flag)) return true;
   return ['archived', 'cancelled', 'canceled', 'deleted', 'optedout', 'optout', 'void']
     .includes(identityKey(record.status ?? record.state ?? ''));
+  } catch { return true; }
 }
 
 function csvFormulaGuard(str) {
@@ -177,16 +190,21 @@ function statusLabel(statusId) {
 }
 
 function nameFor(names, id) {
-  if (typeof names === 'function') return text(names(id)) || id;
-  if (names && typeof names === 'object') {
-    const exact = text(names[id]);
-    if (exact) return exact;
-    const wanted = identityKey(id);
-    for (const [key, value] of Object.entries(names)) {
-      if (identityKey(key) === wanted && text(value)) return text(value);
+  try {
+    if (typeof names === 'function') {
+      const supplied = text(names(id));
+      return supplied && !isPlaceholderText(supplied) ? supplied : id;
     }
-    return id;
-  }
+    if (names && typeof names === 'object') {
+      const exact = text(names[id]);
+      if (exact && !isPlaceholderText(exact)) return exact;
+      const wanted = identityKey(id);
+      for (const [key, value] of Object.entries(names)) {
+        if (identityKey(key) === wanted && text(value) && !isPlaceholderText(text(value))) return text(value);
+      }
+      return id;
+    }
+  } catch { return id; }
   return id;
 }
 
@@ -195,6 +213,7 @@ function nameFor(names, id) {
 // self-referral is rejected, never invented. An unknown status falls
 // back to pending; a bad date becomes null.
 export function normalizeReferral(record) {
+  try {
   if (isDroppedRecord(record)) return null;
   const referredCustomerId = text(
     record?.referredCustomerId ?? record?.referredId ?? record?.customerId,
@@ -202,16 +221,18 @@ export function normalizeReferral(record) {
   const referrerCustomerId = text(
     record?.referrerCustomerId ?? record?.referrerId ?? record?.referredByCustomerId,
   );
-  if (!referredCustomerId || !referrerCustomerId) return null;
+  if (!referredCustomerId || !referrerCustomerId
+    || isPlaceholderText(referredCustomerId) || isPlaceholderText(referrerCustomerId)) return null;
   if (identityKey(referredCustomerId) === identityKey(referrerCustomerId)) return null;
   const status = cleanStatus(record?.status);
   return {
     referredCustomerId,
     referrerCustomerId,
     date: validDate(record?.date ?? record?.referredAt ?? record?.at),
-    note: text(record?.note) || null,
+    note: isPlaceholderText(text(record?.note)) ? null : (text(record?.note) || null),
     status,
   };
+  } catch { return null; }
 }
 
 export function normalizeReferrals(records) {
@@ -245,6 +266,7 @@ export function upsertReferral(referrals, record) {
 }
 
 export function removeReferral(referrals, referredCustomerId) {
+  if (isPlaceholderText(text(referredCustomerId))) return normalizeReferrals(referrals);
   const wanted = identityKey(referredCustomerId ?? '');
   return normalizeReferrals(referrals)
     .filter((row) => identityKey(row.referredCustomerId) !== wanted);
@@ -259,7 +281,9 @@ export function deriveReferralStatuses(referrals, activatedCustomerIds) {
   const supplied = activatedCustomerIds instanceof Set || Array.isArray(activatedCustomerIds)
     ? [...activatedCustomerIds]
     : (activatedCustomerIds === null || activatedCustomerIds === undefined ? [] : [activatedCustomerIds]);
-  const activated = new Set(supplied.map((id) => identityKey(id ?? '')).filter(Boolean));
+  const activated = new Set(supplied
+    .filter((id) => !isPlaceholderText(text(id)))
+    .map((id) => identityKey(id ?? '')).filter(Boolean));
   return normalizeReferrals(referrals).map((row) => {
     if (row.status === 'not_eligible') return { ...row };
     return { ...row, status: activated.has(identityKey(row.referredCustomerId)) ? 'activated' : 'pending' };
@@ -272,7 +296,8 @@ export function deriveReferralStatuses(referrals, activatedCustomerIds) {
 // last), then referred name A–Z. A customer id with no supplied name
 // is shown as its id, never as a guessed name.
 export function buildReferralReport(referrals, options = {}) {
-  const names = options.names ?? options.customerNames ?? {};
+  let names = {};
+  try { names = options?.names ?? options?.customerNames ?? {}; } catch { names = {}; }
   const byReferrer = new Map();
   for (const row of normalizeReferrals(referrals)) {
     const referrerId = row.referrerCustomerId;
@@ -330,16 +355,28 @@ export function referralSummaryText(referrals) {
 function cleanReportGroup(group) {
   const referrals = (Array.isArray(group?.referrals) ? group.referrals : [])
     .filter((r) => r && typeof r === 'object' && !isDroppedRecord(r))
-    .map((r) => ({
-      referredCustomerId: text(r.referredCustomerId),
-      referredName: text(r.referredName) || text(r.referredCustomerId),
-      date: parseDate(r.date),
-      status: cleanStatus(r.status),
-    }))
-    .filter((r) => r.referredCustomerId);
+    .map((r) => {
+      try {
+        const referredId = text(r.referredCustomerId);
+        const referredName = text(r.referredName);
+        return {
+          referredCustomerId: referredId,
+          referredName: referredName && !isPlaceholderText(referredName) ? referredName : referredId,
+          date: parseDate(r.date),
+          status: cleanStatus(r.status),
+        };
+      } catch { return { referredCustomerId: '', referredName: '', date: null, status: 'pending' }; }
+    })
+    .filter((r) => r.referredCustomerId && !isPlaceholderText(r.referredCustomerId));
+  let referrerId = '';
+  let referrerName = '';
+  try {
+    referrerId = text(group?.referrerCustomerId);
+    referrerName = text(group?.referrerName);
+  } catch { referrerId = ''; referrerName = ''; }
   return {
-    referrerCustomerId: text(group?.referrerCustomerId),
-    referrerName: text(group?.referrerName) || text(group?.referrerCustomerId),
+    referrerCustomerId: referrerId,
+    referrerName: referrerName && !isPlaceholderText(referrerName) ? referrerName : referrerId,
     referrals,
     total: referrals.length,
     activated: referrals.filter((r) => r.status === 'activated').length,

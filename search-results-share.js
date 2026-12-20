@@ -36,15 +36,24 @@ export const SEARCH_RESULTS_SHARE_SENT_TEXT = 'List ready to send.';
 // One line of text, whitespace collapsed so one customer always
 // stays on one line: a name carrying a stray newline or double
 // space can never split the list.
-const SEARCH_SHARE_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', '[object object]', 'none', 'n/a', '-', '—']);
+// Placeholder band by canonical key ('unknown'/'TBD'/'--'/'n.a.'
+// are the old 'n/a'/'-' never-typed values). 'pending' is a real
+// billing status here, so it is deliberately not in the band.
+const SEARCH_SHARE_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
+  'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'undefined',
+  'nan', 'todo', 'tbd', 'xxx', 'objectobject']);
+const searchSharePlaceholderKey = (text) => text.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
 function cleanSearchResultsShareText(value) {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
   const text = String(value).normalize('NFKC')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
     .replace(/\s+/g, ' ').trim();
-  return SEARCH_SHARE_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return SEARCH_SHARE_PLACEHOLDER_KEYS.has(searchSharePlaceholderKey(text)) ? '' : text;
 }
+// A damaged row whose field getter throws reads as that field
+// missing; the rest of the shared list still renders.
+const searchShareSafeGet = (row, key) => { try { return row?.[key]; } catch { return undefined; } };
 // Strict money in rupees -> integer cents, or null (see dues below).
 function searchShareMoneyCents(value) {
   let rupees;
@@ -52,8 +61,8 @@ function searchShareMoneyCents(value) {
     if (!Number.isFinite(value)) return null;
     rupees = value;
   } else if (typeof value === 'string') {
-    const text = cleanSearchResultsShareText(value);
-    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return null;
+    const text = cleanSearchResultsShareText(value).replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+    if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(text)) return null;
     rupees = Number(text.replace(/,/g, ''));
   } else return null;
   const cents = Math.round(rupees * 100);
@@ -76,7 +85,7 @@ function escapeSearchResultsShareHtml(value) {
 // amount out of nothing. The value is the row's dues in rupees; the
 // result is in integer cents.
 export function searchResultsShareDuesCents(row) {
-  return searchShareMoneyCents(row?.totalDues);
+  return searchShareMoneyCents(searchShareSafeGet(row, 'totalDues'));
 }
 
 // Min-0 decimals, grouped like the other live lines: 250000 cents
@@ -85,8 +94,8 @@ export function formatSearchResultsShareAmount(cents) {
   let value = null;
   if (typeof cents === 'number' && Number.isSafeInteger(cents)) value = cents;
   else if (typeof cents === 'string') {
-    const text = cleanSearchResultsShareText(cents);
-    if (/^-?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text)) {
+    const text = cleanSearchResultsShareText(cents).replace(/\u066C/g, ',');
+    if (/^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})$/.test(text)) {
       const parsed = Number(text.replace(/,/g, ''));
       if (Number.isSafeInteger(parsed)) value = parsed;
     }
@@ -102,18 +111,28 @@ export function formatSearchResultsShareAmount(cents) {
 // A row with neither reads as status not recorded, never a guess.
 function searchResultsShareStatusText(row) {
   const seen = new Set();
-  const labels = (Array.isArray(row?.accountStatusLabels) ? row.accountStatusLabels : [])
-    .map((label) => cleanSearchResultsShareText(label))
+  const rawLabels = searchShareSafeGet(row, 'accountStatusLabels');
+  const labels = (Array.isArray(rawLabels) ? rawLabels : [])
+    .map((label) => cleanSearchResultsShareText(label).replace(/[.!]+$/, '').trim())
     .filter((label) => {
-      if (!label || seen.has(label.toLowerCase())) return false;
-      seen.add(label.toLowerCase());
+      const key = label.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!label || seen.has(key)) return false;
+      seen.add(key);
       return true;
     });
   if (labels.length > 0) return labels.join(' · ');
-  const billing = cleanSearchResultsShareText(row?.billingStatus).toLowerCase().replace(/[\s_-]+/g, '');
+  const billingRaw = searchShareSafeGet(row, 'billingStatus');
+  // 'not-set' is a real billing state, not a placeholder here.
+  if (typeof billingRaw === 'string' && searchSharePlaceholderKey(billingRaw.trim()) === 'notset') return 'Not set';
+  const billing = cleanSearchResultsShareText(billingRaw).toLowerCase().replace(/[^a-z]/g, '');
   if (billing === 'paid' || billing === 'paidup') return 'Paid';
-  if (billing === 'partial' || billing === 'partpaid') return 'Partial';
+  if (billing === 'partial' || billing === 'partpaid' || billing === 'partiallypaid') return 'Partial';
   if (billing === 'pending') return 'Pending';
+  if (billing === 'overdue') return 'Overdue';
+  if (billing === 'due') return 'Due';
+  if (billing === 'unpaid') return 'Unpaid';
+  if (billing === 'suspended') return 'Suspended';
+  if (billing === 'new') return 'New';
   if (billing !== '') return 'Not set';
   return 'status not recorded';
 }
@@ -123,11 +142,11 @@ function searchResultsShareStatusText(row) {
 // renders nothing.
 export function searchResultsShareLineText(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return '';
-  const name = cleanSearchResultsShareText(row.name) || 'Customer';
-  const mohalla = cleanSearchResultsShareText(row.mohalla)
-    || cleanSearchResultsShareText(row.area)
+  const name = cleanSearchResultsShareText(searchShareSafeGet(row, 'name')) || 'Customer';
+  const mohalla = cleanSearchResultsShareText(searchShareSafeGet(row, 'mohalla'))
+    || cleanSearchResultsShareText(searchShareSafeGet(row, 'area'))
     || 'Unassigned';
-  const phone = cleanSearchResultsShareText(row.phone) || 'no phone';
+  const phone = cleanSearchResultsShareText(searchShareSafeGet(row, 'phone')) || 'no phone';
   const duesCents = searchResultsShareDuesCents(row);
   const dues = duesCents === null
     ? 'dues not recorded'
@@ -158,7 +177,7 @@ export function searchResultsShareDraftHtml(text) {
   text = text.normalize('NFKC')
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
     .replace(/\r\n?/g, '\n').trim();
-  if (text === '') return '';
+  if (text === '' || SEARCH_SHARE_PLACEHOLDER_KEYS.has(searchSharePlaceholderKey(text))) return '';
   return `<div class="srs-share-draft" role="region" aria-label="${escapeSearchResultsShareHtml(SEARCH_RESULTS_SHARE_DRAFT_HEADING_TEXT)}">`
     + `<p class="srs-share-draft-heading">${escapeSearchResultsShareHtml(SEARCH_RESULTS_SHARE_DRAFT_HEADING_TEXT)}</p>`
     + `<pre class="srs-share-draft-text">${escapeSearchResultsShareHtml(text)}</pre>`

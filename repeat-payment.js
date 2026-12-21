@@ -44,10 +44,23 @@ export const REPEAT_PAYMENT_BUTTON_TEXT = 'Record another — empty amount';
 function text(value) {
   if (typeof value !== 'string') return '';
   return value
+    .normalize('NFKC')
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE0E\uFE0F\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// A placeholder copied from a chat or a sheet ('null', '(n/a)', '-')
+// is nobody and nothing: it must never open a form, name a row, or
+// stand as a receipt, a method, or a behaviour note.
+function isPlaceholder(clean) {
+  return /^[\[(]?\s*(null|undefined|n\/a|na|none|nil|-+|—)\s*[\])]?$/i.test(clean);
+}
+
+function usableId(value) {
+  const id = text(value);
+  return id && !isPlaceholder(id) ? id : '';
 }
 
 const MAX_CUSTOMER_ID_LENGTH = 128;
@@ -68,7 +81,7 @@ function escapeHtml(value) {
 // saved. Null when the customer id is unusable, so a repeat can
 // never open for nobody.
 export function repeatPaymentFormTarget(customerId) {
-  const id = text(customerId);
+  const id = usableId(customerId);
   if (!id || id.length > MAX_CUSTOMER_ID_LENGTH) return null;
   return { customerId: id, amount: '' };
 }
@@ -86,7 +99,7 @@ export function repeatPaymentHtml(target) {
     // Nothing else may ride along: a target carrying a method, month,
     // or any other field is not the empty repeat this button promises.
     if (Object.keys(target).some((key) => key !== 'customerId' && key !== 'amount')) return '';
-    id = text(target.customerId);
+    id = usableId(target.customerId);
     if (target.amount !== '') return '';
   } catch { return ''; }
   if (!id || id.length > MAX_CUSTOMER_ID_LENGTH) return '';

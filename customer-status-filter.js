@@ -59,7 +59,7 @@ export const CUSTOMER_STATUS_FILTERS = Object.freeze([
 ]);
 
 /** Unknown, blank, or missing values fall back to the full list. */
-const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u00ad\u061c]/g;
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f\u0640\u00ad\u061c]/g;
 const stripInvisible = (value) => String(value ?? '').replace(INVISIBLE_RE, '');
 
 export function normalizeCustomerStatusFilter(value) {
@@ -78,7 +78,20 @@ const asciiDigits = (value) => String(value ?? '').normalize('NFKC')
 // fold to the canonical 'YYYY-MM' the allocation engine is keyed by.
 const canonicalMonth = (value) => {
   const text = asciiDigits(stripInvisible(value)).trim();
-  const match = /^(\d{4})[-/](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
+  // Dot months and month names ('2026.11', 'Nov 2026') are the
+  // same bill month; an unknown month name is no bill.
+  const names = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const named = /^([a-z]{3,})\.?[\s-]+(\d{4})$/i.exec(text)
+    || /^(\d{4})[\s-]+([a-z]{3,})\.?$/i.exec(text);
+  if (named) {
+    const namePart = /^\d/.test(named[1]) ? named[2] : named[1];
+    const yearPart = /^\d/.test(named[1]) ? named[1] : named[2];
+    const monthNumber = names[namePart.slice(0, 3).toLocaleLowerCase()];
+    const namedYear = Number(yearPart);
+    if (!monthNumber || namedYear < 1900 || namedYear > 2100) return '';
+    return `${yearPart}-${String(monthNumber).padStart(2, '0')}`;
+  }
+  const match = /^(\d{4})[-/.](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
   const year = match ? Number(match[1]) : 0;
   if (!match || year < 1900 || year > 2100) return '';
   const monthNumber = Number(match[2]);
@@ -86,9 +99,19 @@ const canonicalMonth = (value) => {
   return `${match[1]}-${String(monthNumber).padStart(2, '0')}`;
 };
 const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__', 'tbd', 'nil', 'notset', 'not set', 'notrecorded', 'not recorded', 'نامعلوم']);
-const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
+const placeholderBase = (value) => PLACEHOLDER_TEXT.has(
   stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
     .replace(/\s*\/\s*/g, '/').replace(/[.!]+$/, ''));
+// A compound of placeholders ('N/A - unknown', 'unknown / tbd') is
+// still no name, no id and no place; a real compound ('Ahmad - Raza')
+// is kept whole.
+const isPlaceholderText = (value) => {
+  if (placeholderBase(value)) return true;
+  const text = stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/n\/a/g, 'na');
+  const parts = text.split(/\s*[-\u2013\u2014]\s*|\s*\/\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => placeholderBase(part));
+};
 const safeGet = (record, key) => { try { return record?.[key]; } catch { return undefined; } };
 // Cents are whole and exact: a fractional or unsafe-integer
 // balance is damaged data, never dues. A merely huge safe balance
@@ -103,7 +126,9 @@ const canonicalCustomerId = (raw) => {
     || isPlaceholderText(raw)) return '';
   const text = asciiDigits(stripInvisible(raw)).normalize('NFKC').trim().toLocaleLowerCase()
     .replace(/^#+\s*/, '');
-  // '#0102', '0102' and 102 are one customer.
+  // '#0102', '0102' and 102 are one customer. Zero is no usable
+  // id, so zero-id records are never merged or suspended.
+  if (/^0+$/.test(text)) return '';
   return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 };
 
@@ -207,8 +232,17 @@ export function customerIsNew(customer, currentMonth) {
   if (!isRecord(customer)) return false;
   const month = canonicalMonth(currentMonth);
   if (!month) return false;
+  // Dot dates and month names ('2026.12.01', '01 Dec 2026') are
+  // the same added day; an impossible day is still refused below.
+  const monthNames = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   const addedOn = asciiDigits(stripInvisible(safeGet(customer, 'addedOn'))).trim()
-    .replace(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/, '$1-$2-$3');
+    .replace(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})/, '$1-$2-$3')
+    .replace(/^(\d{1,2})\s+([a-z]{3,})\.?\s+(\d{4})$/i,
+      (whole, day, name, year) => (monthNames[name.slice(0, 3).toLocaleLowerCase()]
+        ? `${year}-${monthNames[name.slice(0, 3).toLocaleLowerCase()]}-${day}` : whole))
+    .replace(/^([a-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})$/i,
+      (whole, name, day, year) => (monthNames[name.slice(0, 3).toLocaleLowerCase()]
+        ? `${year}-${monthNames[name.slice(0, 3).toLocaleLowerCase()]}-${day}` : whole));
   const match = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
     .exec(addedOn);
   if (!match || Number(match[1]) < 1900 || Number(match[1]) > 2100) return false;

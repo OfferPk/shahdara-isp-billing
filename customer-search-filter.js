@@ -30,14 +30,24 @@ export const CUSTOMER_SEARCH_FIELDS = Object.freeze([
 ]);
 
 /** Unknown or blank field ids fall back to the historical default: name. */
-const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u00ad\u061c]/g;
+const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f\u0640\u00ad\u061c]/g;
 const stripInvisible = (value) => String(value ?? '').replace(INVISIBLE_RE, '');
 // Placeholder text is not a real id / mohalla: a stored 'undefined'
 // or 'n/a' names nobody and no place.
 const PLACEHOLDER_TEXT = new Set(['', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--', '{id}', '__proto__', 'tbd', 'nil', 'notset', 'not set', 'notrecorded', 'not recorded', 'نامعلوم']);
-const isPlaceholderText = (value) => PLACEHOLDER_TEXT.has(
+const placeholderBase = (value) => PLACEHOLDER_TEXT.has(
   stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, ' ')
     .replace(/\s*\/\s*/g, '/').replace(/[.!]+$/, ''));
+// A compound of placeholders ('N/A - unknown', 'unknown / tbd') is
+// still no name, no id and no place; a real compound ('Ahmad - Raza')
+// is kept whole.
+const isPlaceholderText = (value) => {
+  if (placeholderBase(value)) return true;
+  const text = stripInvisible(value).normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/n\/a/g, 'na');
+  const parts = text.split(/\s*[-\u2013\u2014]\s*|\s*\/\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => placeholderBase(part));
+};
 // A damaged record whose field getter throws must not crash the
 // whole search: that field reads as missing, the rest still match.
 const safeGet = (record, key) => { try { return record?.[key]; } catch { return undefined; } };
@@ -56,6 +66,10 @@ export function normalizeCustomerSearchField(field) {
     phone: 'mobile', phonenumber: 'mobile', mobilephone: 'mobile',
     whatsapp: 'mobile', cellphone: 'mobile', contact: 'mobile',
     mohalla: 'area', location: 'area', fullname: 'name',
+    // Urdu field names typed on the counter keyboard mean the
+    // same field; matching folds a copy only.
+    'نام': 'name', 'موبائل': 'mobile', 'موبائلنمبر': 'mobile',
+    'علاقہ': 'area', 'محلہ': 'area', 'شناخت': 'userid', 'کسٹمرآئیڈی': 'userid',
   }[id] ?? id;
   return CUSTOMER_SEARCH_FIELDS.some((entry) => entry.id === canonical) ? canonical : 'name';
 }
@@ -132,13 +146,17 @@ export function customerMatchesSearchField(customer, field, query) {
       // float-string '102.0' are still customer number 102.
       const numericText = (text) => text.replace(/^#+\s*/, '').trim()
         .replace(/\.0+$/, '').replace(/\.$/, '');
-      const noHash = numericText(asciiDigits(stripInvisible(rawQuery)));
+      // 'ID: 102' / 'No. 102' quoted off a bill is customer 102.
+      const unlabelled = rawQuery.replace(/^(?:customer\s*(?:id|number)|connection\s*id|id|no\.?|number)\s*[:#]?\s*/i, '');
+      const noHash = numericText(asciiDigits(stripInvisible(unlabelled)));
       if (/^\d+$/.test(noHash)) {
         const stored = numericText(asciiDigits(stripInvisible(scalarText(safeGet(customer, 'customerNumber')))));
         // Compare as digit strings (leading zeros aside), never as
         // Number: a long customer number past 2^53 must not match
         // its neighbour through float rounding.
         const canon = (digits) => digits.replace(/^0+(?=\d)/, '');
+        // Zero is no customer number; 036 stays customer 36.
+        if (canon(noHash) === '0') return false;
         return /^\d+$/.test(stored) && canon(stored) === canon(noHash);
       }
       const needle = normalizedText(rawQuery);
@@ -194,6 +212,8 @@ const canonicalCustomerId = (customer) => {
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
     .replace(/^#+\s*/, '');
   // '#0102', '0102' and 102 are one customer, never three rows.
+  // Zero is no usable id, so zero-id records are never merged.
+  if (/^0+$/.test(text)) return '';
   return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 };
 // One row per customer id: a duplicated record in the list must not
@@ -318,7 +338,20 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
   // and stray spaces fold to 'YYYY-MM'; an invalid month is no bill.
   const canonicalMonth = (value) => {
     const text = asciiDigits(stripInvisible(value)).trim();
-    const match = /^(\d{4})[-/](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
+    // Dot months and month names ('2026.11', 'Nov 2026') are the
+    // same bill month; an unknown month name is no bill.
+    const names = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const named = /^([a-z]{3,})\.?[\s-]+(\d{4})$/i.exec(text)
+      || /^(\d{4})[\s-]+([a-z]{3,})\.?$/i.exec(text);
+    if (named) {
+      const namePart = /^\d/.test(named[1]) ? named[2] : named[1];
+      const yearPart = /^\d/.test(named[1]) ? named[1] : named[2];
+      const monthNumber = names[namePart.slice(0, 3).toLocaleLowerCase()];
+      const namedYear = Number(yearPart);
+      if (!monthNumber || namedYear < 1900 || namedYear > 2100) return '';
+      return `${yearPart}-${String(monthNumber).padStart(2, '0')}`;
+    }
+    const match = /^(\d{4})[-/.](\d{1,2})$/.exec(text) || /^(\d{4})(\d{2})$/.exec(text);
     const year = match ? Number(match[1]) : 0;
     if (!match || year < 1900 || year > 2100) return '';
     const monthNumber = Number(match[2]);

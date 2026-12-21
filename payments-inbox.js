@@ -50,8 +50,58 @@ import { dsIcon } from './ds-icons.js';
 
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 
+// Re-audit helpers (Slot 3 QC refill): stored rows can arrive from CSV /
+// sheet / backup spellings, so flags, keys and dates are read by meaning,
+// never by raw truthiness. Stored record/schema/method strings unchanged.
+const INVISIBLE_MARKS = /[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u061c\u0640]/g;
+function cleanMarks(value) {
+  return String(value ?? '').replace(INVISIBLE_MARKS, '');
+}
+function flagValue(value) {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0 || value === null || value === undefined) return false;
+  if (typeof value === 'string') {
+    const v = cleanMarks(value).trim().toLowerCase().replace(/[.!]+$/, '');
+    if (['true', 'yes', 'y', '1', '01', 'recorded', 'archived', 'void', 'voided'].includes(v)) return true;
+    if (['false', 'no', 'n', '0', '00', '', 'unrecorded', 'active'].includes(v)) return false;
+  }
+  return Boolean(value);
+}
+function isRecordedRow(item) { return flagValue(item?.recorded); }
+function isArchivedCustomer(c) { return flagValue(c?.archived); }
+function canonicalKey(value) {
+  if (value === null || value === undefined) return '';
+  const v = cleanMarks(value).trim();
+  if (/^(?:n\/?a|none|null|undefined|-|—|–|\(none\))\.?$/i.test(v)) return '';
+  return v;
+}
+function validMonth(value) {
+  const v = cleanMarks(value).trim();
+  const m = /^(\d{4})[-/.](\d{1,2})$/.exec(v);
+  if (!m) return '';
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 ? `${m[1]}-${String(month).padStart(2, '0')}` : '';
+}
+function rowDateKey(item) {
+  const raw = cleanMarks(item?.date || (item?.datetimeIso ? String(item.datetimeIso).slice(0, 10) : '')).trim();
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(raw);
+  if (!m) return raw;
+  const month = Number(m[2]); const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return raw;
+  return `${m[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+function sortStamp(item) {
+  return cleanMarks(item?.datetimeIso || item?.date || '').trim();
+}
+function foldDigits(value) {
+  return cleanMarks(value).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+}
+
+
 export function dateKey(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
+  let d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) d = new Date();
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
       year: 'numeric',
@@ -91,7 +141,7 @@ export function getInboxSettings() {
     return {
       sheetUrl: typeof parsed.sheetUrl === 'string' ? parsed.sheetUrl.trim() : DEFAULT_SETTINGS.sheetUrl,
       ownerNumber: typeof parsed.ownerNumber === 'string' ? normalizeEasypaisaPhone(parsed.ownerNumber) || DEFAULT_SETTINGS.ownerNumber : DEFAULT_SETTINGS.ownerNumber,
-      autoMatchPhone: parsed.autoMatchPhone !== false
+      autoMatchPhone: parsed.autoMatchPhone === undefined ? true : flagValue(parsed.autoMatchPhone)
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -106,15 +156,16 @@ export function getInboxSettings() {
 export function saveInboxSettings(settings) {
   try {
     const current = getInboxSettings();
+    const input = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
     const updated = {
-      ...current,
-      ...settings,
-      ownerNumber: normalizeEasypaisaPhone(settings.ownerNumber || current.ownerNumber)
+      sheetUrl: typeof input.sheetUrl === 'string' ? input.sheetUrl.trim() : current.sheetUrl,
+      ownerNumber: normalizeEasypaisaPhone(input.ownerNumber || current.ownerNumber),
+      autoMatchPhone: input.autoMatchPhone === undefined ? current.autoMatchPhone : flagValue(input.autoMatchPhone)
     };
     localStorage.setItem(INBOX_SETTINGS_KEY, JSON.stringify(updated));
     return updated;
   } catch {
-    return { ...DEFAULT_SETTINGS, ...settings };
+    return getInboxSettings();
   }
 }
 
@@ -127,8 +178,8 @@ export function loadInboxItems() {
   try {
     const raw = localStorage.getItem(INBOX_STORAGE_KEY);
     if (!raw) return [];
-    const items = JSON.parse(raw);
-    return Array.isArray(items) ? items : [];
+    const items = JSON.parse(String(raw).replace(/^\ufeff/, ''));
+    return Array.isArray(items) ? items.filter(item => item && typeof item === 'object' && !Array.isArray(item)) : [];
   } catch {
     return [];
   }
@@ -152,19 +203,17 @@ export function loadInboxItems() {
  */
 export function planInboxCap(items = []) {
   const list = Array.isArray(items) ? items : [];
-  const unrecorded = list.filter(item => !item?.recorded);
-  const recorded = list.filter(item => item?.recorded);
+  const unrecorded = list.filter(item => !isRecordedRow(item));
+  const recorded = list.filter(item => isRecordedRow(item));
   if (unrecorded.length > INBOX_MAX_ROWS) {
     return { saved: list, dropped: 0, droppedUnrecorded: 0, droppedRecorded: 0, wouldDropUnrecorded: true };
   }
   const keepRecordedCount = INBOX_MAX_ROWS - unrecorded.length;
   const recordedNewest = [...recorded].sort((a, b) => {
-    const da = a.datetimeIso || a.date || '';
-    const db = b.datetimeIso || b.date || '';
-    return db.localeCompare(da) || inboxRowKey(b).localeCompare(inboxRowKey(a));
+    return sortStamp(b).localeCompare(sortStamp(a)) || inboxRowKey(b).localeCompare(inboxRowKey(a));
   });
   const keptRecorded = new Set(recordedNewest.slice(0, keepRecordedCount));
-  const saved = list.filter(item => !item?.recorded || keptRecorded.has(item));
+  const saved = list.filter(item => !isRecordedRow(item) || keptRecorded.has(item));
   const droppedRecorded = recorded.length - keptRecorded.size;
   return { saved, dropped: droppedRecorded, droppedUnrecorded: 0, droppedRecorded, wouldDropUnrecorded: false };
 }
@@ -205,8 +254,8 @@ export function saveInboxItems(items) {
  * @returns {string}
  */
 export function formatCapDrop(capResult) {
-  const dropped = capResult?.dropped || 0;
-  return dropped > 0 ? ` · ${dropped} dropped at cap` : '';
+  const dropped = Math.floor(Number(capResult?.dropped));
+  return Number.isFinite(dropped) && dropped > 0 ? ` · ${dropped} dropped at cap` : '';
 }
 
 /**
@@ -236,8 +285,11 @@ export function calculateInboxTotals(items = [], referenceDate = new Date()) {
   let needsReviewCount = 0;
   let unreadableCount = 0;
 
-  for (const item of items) {
-    const amt = Number(item.amount || 0);
+  const rows = (Array.isArray(items) ? items : []).filter(item => item && typeof item === 'object' && !Array.isArray(item));
+  for (const item of rows) {
+    const foldedAmount = typeof item.amount === 'string' ? foldDigits(item.amount).trim() : item.amount;
+    const hexAmount = typeof foldedAmount === 'string' && /^[+-]?0x[0-9a-f]+$/i.test(foldedAmount);
+    const amt = hexAmount ? 0 : Number(foldedAmount || 0);
     // Sharafat 54: a stored amount Number() cannot parse ("abc",
     // "1,000") is NaN, and adding it would poison every total it
     // touches to NaN. Skip such amounts from the money sums only —
@@ -249,19 +301,20 @@ export function calculateInboxTotals(items = [], referenceDate = new Date()) {
     // finite). The test is on Number(item.amount), not on amt: amt
     // has already been through `|| 0`, which would mask an
     // in-memory NaN to 0.
-    const unreadable = item.amount !== null && item.amount !== undefined && item.amount !== '' && !Number.isFinite(Number(item.amount));
+    const unreadable = hexAmount || (item.amount !== null && item.amount !== undefined && item.amount !== '' && !Number.isFinite(Number(foldedAmount)));
     if (unreadable) {
       unreadableCount++;
     }
-    const date = item.date || (item.datetimeIso ? item.datetimeIso.slice(0, 10) : '');
+    const date = rowDateKey(item);
     const isToday = date === todayDateStr;
     const isThisMonth = date.slice(0, 7) === currentMonthStr;
 
-    if (item.status === 'Needs review') {
+    if (cleanMarks(item.status).trim().toLowerCase() === 'needs review') {
       needsReviewCount++;
     }
 
-    if (item.direction === 'Received') {
+    const direction = cleanMarks(item.direction).trim().toLowerCase();
+    if (direction === 'received') {
       if (!unreadable) {
         totalReceived += amt;
         if (isToday) {
@@ -277,10 +330,10 @@ export function calculateInboxTotals(items = [], referenceDate = new Date()) {
       if (isThisMonth) {
         monthReceivedCount++;
       }
-      if (!item.recorded) {
+      if (!isRecordedRow(item)) {
         unrecordedCount++;
       }
-    } else if (item.direction === 'Sent') {
+    } else if (direction === 'sent') {
       if (!unreadable) {
         totalSent += amt;
         if (isToday) {
@@ -320,7 +373,7 @@ export function calculateInboxTotals(items = [], referenceDate = new Date()) {
       unrecordedCount,
       needsReviewCount,
       unreadableCount,
-      totalCount: items.length
+      totalCount: rows.length
     }
   };
 }
@@ -348,10 +401,11 @@ export function matchCustomerByPhone(phone, customers = []) {
   const matches = [];
   const seenIds = new Set();
   for (const c of customers) {
-    if (!c || c.archived) continue;
+    if (!c || typeof c !== 'object' || isArchivedCustomer(c)) continue;
     const heldPhones = [normalizeEasypaisaPhone(c.phone), normalizeEasypaisaPhone(c.customerPhone)];
-    if (heldPhones.includes(normPhone) && !seenIds.has(c.id)) {
-      seenIds.add(c.id);
+    const identity = c.id === null || c.id === undefined || c.id === '' ? c : String(c.id);
+    if (heldPhones.includes(normPhone) && !seenIds.has(identity)) {
+      seenIds.add(identity);
       matches.push(c);
     }
   }
@@ -383,8 +437,10 @@ const NAME_HONORIFICS = new Set([
 
 export function normalizeCustomerName(name) {
   if (!name || typeof name !== 'string') return '';
-  const tokens = String(name)
-    .normalize('NFKC')
+  if (/^(?:n\/?a|none|null|undefined|-|—|–|\(none\))\.?$/i.test(cleanMarks(name).trim())) return '';
+  const tokens = cleanMarks(name)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[.,;:'"()\[\]{}]/g, ' ')
     .replace(/[^a-z0-9\s]/g, ' ')
@@ -401,9 +457,13 @@ export function matchCustomerByName(name, customers = []) {
   const wanted = normName.split(' ');
 
   const active = [];
+  const seenCustomers = new Set();
   for (const c of customers) {
-    if (!c || c.archived) continue;
-    const normCustomer = normalizeCustomerName(c.name || '');
+    if (!c || typeof c !== 'object' || isArchivedCustomer(c)) continue;
+    const identity = c.id === null || c.id === undefined || c.id === '' ? c : String(c.id);
+    if (seenCustomers.has(identity)) continue;
+    seenCustomers.add(identity);
+    const normCustomer = normalizeCustomerName(typeof c.name === 'string' ? c.name : '');
     if (normCustomer) active.push({ customer: c, norm: normCustomer });
   }
 
@@ -438,7 +498,10 @@ export function findCandidateBillMonth(customer, dateStr, referenceDate = new Da
   if (!customer || !Array.isArray(customer.bills)) return currentMonth;
 
   // Look for unpaid / pending bills, sorted earliest first
-  const sortedBills = [...customer.bills].sort((a, b) => a.month.localeCompare(b.month));
+  const sortedBills = customer.bills
+    .filter(b => b && typeof b === 'object' && validMonth(b.month))
+    .map(b => ({ ...b, month: validMonth(b.month) }))
+    .sort((a, b) => a.month.localeCompare(b.month));
 
   // Sharafat 55: the earliest month with a real balance comes from the
   // allocation engine (the figure Quick Collect already uses) — the old
@@ -460,18 +523,17 @@ export function findCandidateBillMonth(customer, dateStr, referenceDate = new Da
         return b.month;
       }
     } else {
-      const due = Number(b.dueAmount || 0);
-      const paid = (b.payments ?? []).filter((p) => p?.voided !== true).reduce((sum, p) => sum + Number(p.amount || 0), 0);
-      if (due > paid || b.status === 'pending') {
+      const due = Number(foldDigits(b.dueAmount ?? '').replace(/[^0-9.+-]/g, '') || 0);
+      const paid = (Array.isArray(b.payments) ? b.payments : []).filter((p) => !flagValue(p?.voided)).reduce((sum, p) => sum + (Number(foldDigits(p?.amount ?? '')) || 0), 0);
+      if (due > paid || cleanMarks(b.status).trim().toLowerCase() === 'pending') {
         return b.month;
       }
     }
   }
 
   // Fallback to month of payment date
-  if (dateStr && /^\d{4}-\d{2}/.test(dateStr)) {
-    return dateStr.slice(0, 7);
-  }
+  const dateMonth = validMonth(cleanMarks(dateStr).trim().slice(0, 7));
+  if (dateMonth) return dateMonth;
 
   return currentMonth;
 }
@@ -490,7 +552,7 @@ export function findCandidateBillMonth(customer, dateStr, referenceDate = new Da
  */
 export function inboxRowKey(item) {
   if (!item || typeof item !== 'object') return '';
-  return item.mergeKey || item.txnId || '';
+  return canonicalKey(item.mergeKey) || canonicalKey(item.txnId);
 }
 
 /**
@@ -519,10 +581,10 @@ export function inboxContentKey(item) {
 // recorded, until a re-import supplies a real transaction id.
 function keyedInboxItem(item) {
   const copy = { ...item };
-  if (!copy.txnId && !copy.mergeKey) {
+  if (!canonicalKey(copy.txnId) && !canonicalKey(copy.mergeKey)) {
     copy.mergeKey = inboxContentKey(copy);
   }
-  if (!copy.txnId) {
+  if (!canonicalKey(copy.txnId)) {
     copy.status = 'Needs review';
   }
   return copy;
@@ -566,9 +628,10 @@ function describeImportConflict(prev, fresh) {
  * @returns {string} e.g. 'kept 2 · dropped 1 (no TID) · 0 duplicates'.
  */
 export function formatImportCounts(report) {
-  const kept = report?.kept ?? 0;
-  const dropped = report?.dropped ?? 0;
-  const duplicates = report?.duplicates ?? 0;
+  const count = v => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; };
+  const kept = count(report?.kept);
+  const dropped = count(report?.dropped);
+  const duplicates = count(report?.duplicates);
   return `kept ${kept} · dropped ${dropped} (no TID) · ${duplicates} duplicates`;
 }
 
@@ -597,15 +660,15 @@ export function mergeInboxItemsWithReport(existingItems = [], newItems = []) {
   let duplicates = 0;
 
   // Existing items first (TID-less stored rows get their bucket key here).
-  for (const item of existingItems) {
-    if (!item || typeof item !== 'object') continue;
+  for (const item of (Array.isArray(existingItems) ? existingItems : [])) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const keyed = keyedInboxItem(item);
     map.set(inboxRowKey(keyed), keyed);
   }
 
   // Overlay new items (preserving recorded flag if already recorded).
-  for (const item of newItems) {
-    if (!item || typeof item !== 'object') {
+  for (const item of (Array.isArray(newItems) ? newItems : [])) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
       dropped++;
       continue;
     }
@@ -616,12 +679,12 @@ export function mergeInboxItemsWithReport(existingItems = [], newItems = []) {
       duplicates++;
       const merged = {
         ...fresh,
-        recorded: prev.recorded || false,
+        recorded: isRecordedRow(prev),
         recordedPaymentId: prev.recordedPaymentId || null,
         recordedMonth: prev.recordedMonth || null,
         recordedCustomerId: prev.recordedCustomerId || null
       };
-      if (prev.recorded) {
+      if (isRecordedRow(prev)) {
         // D2: a recorded row represents a ledger payment — the re-import
         // must not move its money or party. (There is no in-app
         // hand-edit of inbox rows, so the "operator correction" being
@@ -648,9 +711,7 @@ export function mergeInboxItemsWithReport(existingItems = [], newItems = []) {
 
   // Return sorted newest first
   const items = Array.from(map.values()).sort((a, b) => {
-    const da = a.datetimeIso || a.date || '';
-    const db = b.datetimeIso || b.date || '';
-    return db.localeCompare(da) || inboxRowKey(b).localeCompare(inboxRowKey(a));
+    return sortStamp(b).localeCompare(sortStamp(a)) || inboxRowKey(b).localeCompare(inboxRowKey(a));
   });
   return { items, kept, dropped, duplicates };
 }
@@ -677,32 +738,34 @@ export function mergeInboxItems(existingItems = [], newItems = []) {
  * @returns {Object[]}
  */
 export function filterInboxItems(items = [], filters = {}, state = null, referenceDate = new Date()) {
-  const query = (filters.query || '').trim().toLowerCase();
-  const direction = filters.direction || 'all';
-  const status = filters.status || 'all';
-  const dateRange = filters.dateRange || 'all';
+  const safeFilters = filters && typeof filters === 'object' ? filters : {};
+  const query = cleanMarks(safeFilters.query ?? '').trim().toLowerCase();
+  const direction = cleanMarks(safeFilters.direction || 'all').trim().toLowerCase() || 'all';
+  const status = cleanMarks(safeFilters.status || 'all').trim().toLowerCase() || 'all';
+  const dateRange = cleanMarks(safeFilters.dateRange || 'all').trim().toLowerCase() || 'all';
   const todayStr = dateKey(referenceDate);
   const currentMonthStr = todayStr.slice(0, 7);
 
-  return items.filter(item => {
+  return (Array.isArray(items) ? items : []).filter(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
     // 1. Direction filter
     if (direction !== 'all') {
-      if (item.direction?.toLowerCase() !== direction.toLowerCase()) return false;
+      if (cleanMarks(item.direction).trim().toLowerCase() !== direction) return false;
     }
 
     // 2. Status filter
     if (status === 'recorded') {
-      const isRec = item.recorded || (state && item.txnId && findDuplicatePaymentReference(state, item.txnId));
+      const isRec = isRecordedRow(item) || (state && canonicalKey(item.txnId) && findDuplicatePaymentReference(state, canonicalKey(item.txnId)));
       if (!isRec) return false;
     } else if (status === 'unrecorded') {
-      const isRec = item.recorded || (state && item.txnId && findDuplicatePaymentReference(state, item.txnId));
-      if (isRec || item.direction !== 'Received') return false;
+      const isRec = isRecordedRow(item) || (state && canonicalKey(item.txnId) && findDuplicatePaymentReference(state, canonicalKey(item.txnId)));
+      if (isRec || cleanMarks(item.direction).trim().toLowerCase() !== 'received') return false;
     } else if (status === 'review') {
-      if (item.status !== 'Needs review') return false;
+      if (cleanMarks(item.status).trim().toLowerCase() !== 'needs review') return false;
     }
 
     // 3. Date filter
-    const itemDate = item.date || (item.datetimeIso ? item.datetimeIso.slice(0, 10) : '');
+    const itemDate = rowDateKey(item);
     if (dateRange === 'today') {
       if (itemDate !== todayStr) return false;
     } else if (dateRange === 'month') {
@@ -711,10 +774,10 @@ export function filterInboxItems(items = [], filters = {}, state = null, referen
 
     // 4. Query search
     if (query) {
-      const matchTxn = (item.txnId || '').toLowerCase().includes(query);
-      const matchSender = (item.senderName || '').toLowerCase().includes(query) || (item.senderNumber || '').includes(query);
-      const matchReceiver = (item.receiverName || '').toLowerCase().includes(query) || (item.receiverNumber || '').includes(query);
-      const matchAmount = String(item.amount || '').includes(query);
+      const matchTxn = cleanMarks(item.txnId ?? '').toLowerCase().includes(query);
+      const matchSender = cleanMarks(item.senderName ?? '').toLowerCase().includes(query) || cleanMarks(item.senderNumber ?? '').includes(query);
+      const matchReceiver = cleanMarks(item.receiverName ?? '').toLowerCase().includes(query) || cleanMarks(item.receiverNumber ?? '').includes(query);
+      const matchAmount = foldDigits(item.amount ?? '').includes(foldDigits(query));
       if (!matchTxn && !matchSender && !matchReceiver && !matchAmount) return false;
     }
 
@@ -738,32 +801,33 @@ export function recordInboxPayment({ state, txn, customerId, month, referenceDat
   if (!state || !Array.isArray(state.customers)) {
     throw new Error('Invalid app state');
   }
-  if (!txn || !txn.txnId) {
+  if (!txn || !canonicalKey(txn.txnId)) {
     throw new Error('Invalid transaction record: missing transaction ID');
   }
-  const amount = Number(txn.amount);
+  const txnId = canonicalKey(txn.txnId);
+  const amount = parseEasypaisaAmount(txn.amount) ?? Number(foldDigits(txn.amount ?? ''));
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error('Invalid transaction amount for payment recording');
   }
 
   // Deduplication check: check if this transaction ID was already recorded anywhere in CRM ledger
-  const dup = findDuplicatePaymentReference(state, txn.txnId);
+  const dup = findDuplicatePaymentReference(state, txnId);
   if (dup) {
-    throw new Error(`Transaction ${txn.txnId} was already recorded for #${dup.customerNumber} ${dup.customerName} in ${dup.month}.`);
+    throw new Error(`Transaction ${txnId} was already recorded for #${dup.customerNumber} ${dup.customerName} in ${dup.month}.`);
   }
 
-  const customer = state.customers.find(c => c.id === customerId);
+  const customer = state.customers.find(c => c && String(c.id) === String(customerId));
   if (!customer) {
     throw new Error('Selected customer not found in CRM');
   }
   // Sharafat 60 (D1(a)): an archived customer can never be recorded —
   // mirrors claimSuspensePayment (suspense-payments.js), same wording.
-  if (customer.archived) {
+  if (isArchivedCustomer(customer)) {
     throw new Error('Archived customers cannot receive payments. Unarchive the customer first.');
   }
 
-  const targetDate = txn.date || dateKey(referenceDate);
-  const targetMonth = month || findCandidateBillMonth(customer, targetDate, referenceDate);
+  const targetDate = rowDateKey(txn) || dateKey(referenceDate);
+  const targetMonth = validMonth(month) || findCandidateBillMonth(customer, targetDate, referenceDate);
 
   // Photo se Hisaab: the method is parameterised (Easypaisa or
   // JazzCash) instead of forked, and a <=100 KB audit thumbnail rides
@@ -774,16 +838,16 @@ export function recordInboxPayment({ state, txn, customerId, month, referenceDat
     date: targetDate,
     amount: amount,
     method,
-    paidBy: (txn.senderName || customer.name).slice(0, 100),
-    transactionId: txn.txnId,
+    paidBy: cleanMarks(typeof txn.senderName === 'string' && txn.senderName.trim() ? txn.senderName : (customer.name || '')).slice(0, 100),
+    transactionId: txnId,
     ...(typeof screenshot === 'string' && screenshot.startsWith('data:image/') ? { screenshot } : {})
   };
 
-  const nextState = addPayment(state, customerId, targetMonth, paymentFields, referenceDate);
+  const nextState = addPayment(state, customer.id, targetMonth, paymentFields, referenceDate);
 
-  const updatedCustomer = nextState.customers.find(c => c.id === customerId);
+  const updatedCustomer = nextState.customers.find(c => String(c.id) === String(customer.id));
   const targetBill = updatedCustomer?.bills?.find(b => b.month === targetMonth);
-  const recordedPayment = targetBill?.payments?.find(p => p.transactionId === txn.txnId) ||
+  const recordedPayment = targetBill?.payments?.find(p => canonicalKey(p.transactionId) === txnId) ||
     targetBill?.payments?.[targetBill.payments.length - 1];
 
   const updatedTxn = {
@@ -791,7 +855,7 @@ export function recordInboxPayment({ state, txn, customerId, month, referenceDat
     recorded: true,
     recordedPaymentId: recordedPayment?.id || null,
     recordedMonth: targetMonth,
-    recordedCustomerId: customerId
+    recordedCustomerId: customer.id
   };
 
   return {
@@ -818,7 +882,7 @@ export function recordInboxPayment({ state, txn, customerId, month, referenceDat
  * @returns {{ month: string, pending: Object[], duplicateGroups: Object[], unclaimed: Object[] }}
  */
 export function buildInboxWalletReview({ customers = [], month, settlements = [], suspenseEntries = [] } = {}) {
-  const report = buildWalletReconciliation(customers, month, settlements);
+  const report = buildWalletReconciliation(Array.isArray(customers) ? customers : [], month, Array.isArray(settlements) ? settlements : []);
   // The reconciliation report does not carry the voided flag on its
   // entries, and a voided payment must never be offered for
   // verification — collect voided payment ids from the raw ledger and
@@ -827,15 +891,15 @@ export function buildInboxWalletReview({ customers = [], month, settlements = []
   for (const customer of (Array.isArray(customers) ? customers : [])) {
     for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
       for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
-        if (payment?.voided === true && payment.id) voidedIds.add(payment.id);
+        if (flagValue(payment?.voided) && payment.id) voidedIds.add(payment.id);
       }
     }
   }
-  const pending = report.pendingVerification.filter((p) => !voidedIds.has(p.paymentId));
-  const duplicateGroups = report.duplicateGroups
+  const pending = (Array.isArray(report?.pendingVerification) ? report.pendingVerification : []).filter((p) => !voidedIds.has(p.paymentId));
+  const duplicateGroups = (Array.isArray(report?.duplicateGroups) ? report.duplicateGroups : [])
     .map((group) => ({ ...group, payments: group.payments.filter((p) => !voidedIds.has(p.paymentId)) }))
     .filter((group) => group.payments.length >= 2);
-  const unclaimed = unclaimedSuspense(suspenseEntries);
+  const unclaimed = unclaimedSuspense(Array.isArray(suspenseEntries) ? suspenseEntries : []);
   return { month, pending, duplicateGroups, unclaimed };
 }
 

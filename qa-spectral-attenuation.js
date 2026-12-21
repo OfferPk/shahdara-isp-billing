@@ -6,16 +6,28 @@
  */
 
 
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
 const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/٫/g,'.').replace(/−/g,'-');if(!s)return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;};
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
 const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
 const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
-const _str=(v,f='')=>typeof v==='string'&&v.trim()?v.trim():(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+function _txt(v,fb){return _str(v,fb);}
 const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=_str(v,'');if(/^[=+\-@\t\r]/.test(s.trimStart()))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r of list){if(!_isObj(r))continue;const id=_str(r.id,'');if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
-const _id=(v,cat)=>{if(typeof v!=='string')return null;const k=v.trim().toUpperCase().replace(/[\s/-]+/g,'_');return Object.prototype.hasOwnProperty.call(cat,k)?k:null;};
-const _date=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';if(typeof v==='boolean')return v?'YES':'NO';let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return /[",\n\r]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _field(o,k,dflt){const v=_get(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v);}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r.id).trim();if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _date=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?null:d;};
 
 export const SPECTRAL_ATTENUATION_STORAGE_KEY = 'shahdara_spectral_attenuation_certs_v1';
 
@@ -200,15 +212,20 @@ export const SHAHDARA_SPECTRAL_PRESETS = [
 export function calculateSpectralAttenuation(input = {}) {
   const params = _isObj(input) ? input : {};
   const invalidFields = [];
-  const fiberId = params.fiberTypeId === undefined ? 'G652D_LOW_WATER_PEAK' : _id(params.fiberTypeId, SPECTRAL_FIBER_TYPES);
-  const moistureId = params.moistureIngressId === undefined ? 'DRY_HERMETIC_SEALED' : _id(params.moistureIngressId, MOISTURE_INGRESS_LEVELS);
+  const _fiberRaw = _field(params, 'fiberTypeId', undefined);
+  const _moistureRaw = _field(params, 'moistureIngressId', undefined);
+  const _spanRaw0 = _field(params, 'spanLengthKm', undefined);
+  const _spliceRaw0 = _field(params, 'spliceCount', undefined);
+  const _connectorRaw0 = _field(params, 'connectorCount', undefined);
+  const fiberId = _fiberRaw === undefined ? 'G652D_LOW_WATER_PEAK' : _id(_fiberRaw, SPECTRAL_FIBER_TYPES);
+  const moistureId = _moistureRaw === undefined ? 'DRY_HERMETIC_SEALED' : _id(_moistureRaw, MOISTURE_INGRESS_LEVELS);
   if (!fiberId) invalidFields.push('fiberTypeId');
   if (!moistureId) invalidFields.push('moistureIngressId');
   const fiberType = SPECTRAL_FIBER_TYPES[fiberId] || SPECTRAL_FIBER_TYPES['G652D_LOW_WATER_PEAK'];
   const moisture = MOISTURE_INGRESS_LEVELS[moistureId] || MOISTURE_INGRESS_LEVELS['DRY_HERMETIC_SEALED'];
-  const spanRaw = params.spanLengthKm === undefined ? 10.0 : _num(params.spanLengthKm);
-  const spliceRaw = params.spliceCount === undefined ? 0 : _num(params.spliceCount);
-  const connectorRaw = params.connectorCount === undefined ? 2 : _num(params.connectorCount);
+  const spanRaw = _spanRaw0 === undefined ? 10.0 : _num(_spanRaw0);
+  const spliceRaw = _spliceRaw0 === undefined ? 0 : _num(_spliceRaw0);
+  const connectorRaw = _connectorRaw0 === undefined ? 2 : _num(_connectorRaw0);
   if (!Number.isFinite(spanRaw) || spanRaw < 0.1 || spanRaw > 100) invalidFields.push('spanLengthKm');
   if (!Number.isFinite(spliceRaw) || spliceRaw < 0 || spliceRaw > 50 || !Number.isInteger(spliceRaw)) invalidFields.push('spliceCount');
   if (!Number.isFinite(connectorRaw) || connectorRaw < 0 || connectorRaw > 20 || !Number.isInteger(connectorRaw)) invalidFields.push('connectorCount');
@@ -314,7 +331,7 @@ export function calculateSpectralAttenuation(input = {}) {
  * Validates input parameters for a spectral attenuation certification.
  */
 export function validateSpectralAttenuationInput(input = {}) {
-  const data = _isObj(input) ? input : {};
+  const data = _isObj(input) ? _safe(input) : {};
   const errors = [];
   if (!_str(data.subscriberName,'')) errors.push('Subscriber name or link route designation is required.');
   if (!_str(data.routeDescription,'')) errors.push('Route description / fiber span topology is required.');
@@ -333,14 +350,15 @@ export function validateSpectralAttenuationInput(input = {}) {
  * Builds an immutable, audit-ready certificate record with identifier format SPT-YYYYMM-XXXX.
  */
 export function buildSpectralAttenuationCertRecord(input = {}) {
-  const data = _isObj(input) ? input : {};
+  const data = _isObj(input) ? _safe(input) : {};
   const now = new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const certId = typeof data.id === 'string' && /^SPT-\d{6}-\d{4}$/.test(data.id) ? data.id : `SPT-${yearMonth}-${randomSuffix}`;
+  const _idNorm = _norm(data.id).trim();
+  const certId = /^SPT-\d{6}-\d{4}$/.test(_idNorm) ? _idNorm : `SPT-${yearMonth}-${randomSuffix}`;
   const analysis = calculateSpectralAttenuation(data);
   const ts = _date(data.timestamp);
-  const status = ['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED'].includes(data.status) ? data.status : 'VERIFIED';
+  const status = _canon(data.status, ['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED']) || 'VERIFIED';
   return {
     id: certId,
     timestamp: ts ? ts.toISOString() : now.toISOString(),
@@ -380,10 +398,24 @@ export function getSavedSpectralAttenuationCerts() {
   return _rows(inMemorySpectralCerts);
 }
 
-export function saveSpectralAttenuationCert(record) {
-  if (!_isObj(record) || !_str(record.id,'')) return null;
+export function saveSpectralAttenuationCert(record0) {
+  const record = _isObj(record0) ? _safe(record0) : null;
+  if (!record || !_str(record.id,'')) return null;
+  record.id = _norm(record.id).trim();
+  const _fid = _id(record.fiberTypeId, SPECTRAL_FIBER_TYPES); if (_fid) record.fiberTypeId = _fid;
+  const _mid = _id(record.moistureIngressId, MOISTURE_INGRESS_LEVELS); if (_mid) record.moistureIngressId = _mid;
+  const _st = _canon(record.status, ['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED']); if (_st) record.status = _st;
+  for (const _k of ['spanLengthKm','spliceCount','connectorCount']) if (Number.isFinite(_num(record[_k]))) record[_k] = _num(record[_k]);
+  if (_isObj(record.analysis)) {
+    const _a = record.analysis;
+    const _vid = _id(_a.verdict?.id, SPECTRAL_QA_VERDICTS); if (_vid) _a.verdict = { ..._a.verdict, id: _vid };
+    const _af = _id(_a.fiberType?.id ?? _a.fiberTypeId, SPECTRAL_FIBER_TYPES); if (_af) _a.fiberTypeId = _af;
+    const _am = _id(_a.moisture?.id ?? _a.moistureIngressId, MOISTURE_INGRESS_LEVELS); if (_am) _a.moistureIngressId = _am;
+    for (const _k of ['alpha1310','alpha1383','alpha1550','waterPeakDeltaDbKm','spanLengthKm','spliceCount','connectorCount']) if (Number.isFinite(_num(_a[_k]))) _a[_k] = _num(_a[_k]);
+    const _eb = _boolWritten(_a.isEBandUsable); if (_eb !== null) _a.isEBandUsable = _eb;
+  }
   const existing = getSavedSpectralAttenuationCerts();
-  const filtered = existing.filter(c => c.id !== record.id);
+  const filtered = existing.filter(c => _norm(c.id).trim() !== record.id);
   filtered.unshift(record);
   const trimmed = filtered.slice(0, 100);
 
@@ -399,11 +431,13 @@ export function saveSpectralAttenuationCert(record) {
 }
 
 export function updateSpectralAttenuationCertStatus(certId, newStatus) {
-  if (!['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED'].includes(newStatus)) return false;
+  newStatus = _canon(newStatus, ['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED']);
+  if (!newStatus || !_norm(certId).trim()) return false;
   const list = getSavedSpectralAttenuationCerts();
-  const target = list.find(c => c.id === certId);
+  const target = list.find(c => _norm(c.id).trim() === _norm(certId).trim());
   if (target) {
     target.status = newStatus;
+    inMemorySpectralCerts = list;
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.setItem(SPECTRAL_ATTENUATION_STORAGE_KEY, JSON.stringify(list));
@@ -456,13 +490,19 @@ export function calculateSpectralAttenuationMetrics(records = []) {
   for (const r of list) {
     const a = _isObj(r.analysis) ? r.analysis : {};
     const vid = _id(a.verdict?.id, SPECTRAL_QA_VERDICTS);
-    if (vid === 'CERTIFIED_FULL_SPECTRUM_PASS' && a.invalidInput !== true && r.invalidInput !== true) fullPass++;
-    else if (vid === 'CONDITIONAL_PASS_LEGACY_WATER_PEAK' && a.invalidInput !== true && r.invalidInput !== true) conditional++;
+    const _written = _boolWritten(a.isEBandUsable);
+    const _alpha = _num(a.alpha1383);
+    const _absurd = !Number.isFinite(_alpha) || _alpha < 0 || _alpha > 10;
+    const _badCalc = _absurd || _alpha > 0.35;
+    const _legacyPass = !vid && _written === true && !_badCalc;
+    const _isFull = (vid === 'CERTIFIED_FULL_SPECTRUM_PASS' || _legacyPass) && _written !== false && !_badCalc && a.invalidInput !== true && r.invalidInput !== true;
+    if (_isFull) fullPass++;
+    else if (vid === 'CONDITIONAL_PASS_LEGACY_WATER_PEAK' && !_absurd && _alpha <= 0.80 && a.invalidInput !== true && r.invalidInput !== true) conditional++;
     else failed++;
     const p = _clamp(a.alpha1383, 0, 10, 0);
     sumPeak += p;
     if (p > maxPeak) maxPeak = p;
-    if (a.isEBandUsable === true && vid === 'CERTIFIED_FULL_SPECTRUM_PASS') eBandReady++;
+    if (_written === true && _isFull) eBandReady++;
   }
 
   const passRate = ((fullPass + conditional) / total) * 100.0;
@@ -486,8 +526,12 @@ export function calculateSpectralAttenuationMetrics(records = []) {
  */
 
 function _safeSpectralAnalysis(input) {
-  const a = _isObj(input) ? input : {};
-  const verdict = SPECTRAL_QA_VERDICTS[_id(a.verdict?.id, SPECTRAL_QA_VERDICTS)] || SPECTRAL_QA_VERDICTS['FAILED_WATER_INGRESS_HAZARD'];
+  const a = _isObj(input) ? _safe(input) : {};
+  let verdict = SPECTRAL_QA_VERDICTS[_id(a.verdict?.id, SPECTRAL_QA_VERDICTS)] || SPECTRAL_QA_VERDICTS['FAILED_WATER_INGRESS_HAZARD'];
+  const _alphaRaw = _num(a.alpha1383);
+  const _written = _boolWritten(a.isEBandUsable);
+  if (a.invalidInput === true || _written === false || !Number.isFinite(_alphaRaw) || _alphaRaw < 0 || _alphaRaw > 10 || _alphaRaw > 0.80) verdict = SPECTRAL_QA_VERDICTS['FAILED_WATER_INGRESS_HAZARD'];
+  else if (_alphaRaw > 0.35 && verdict.id === 'CERTIFIED_FULL_SPECTRUM_PASS') verdict = SPECTRAL_QA_VERDICTS['CONDITIONAL_PASS_LEGACY_WATER_PEAK'];
   const fiberId = _id(a.fiberType?.id ?? a.fiberTypeId, SPECTRAL_FIBER_TYPES) || 'G652D_LOW_WATER_PEAK';
   const moistureId = _id(a.moisture?.id ?? a.moistureIngressId, MOISTURE_INGRESS_LEVELS) || 'DRY_HERMETIC_SEALED';
   const curvePoints = Array.isArray(a.curvePoints) ? a.curvePoints.filter(pt => _isObj(pt) && Number.isFinite(_num(pt.lambdaNm)) && Number.isFinite(_num(pt.alphaDbKm))).map(pt => ({ lambdaNm:_clamp(pt.lambdaNm,1260,1650,1310), alphaDbKm:_clamp(pt.alphaDbKm,0,10,0) })) : [];
@@ -496,10 +540,10 @@ function _safeSpectralAnalysis(input) {
     alpha1310:_clamp(a.alpha1310,0,10,0), alpha1383:_clamp(a.alpha1383,0,10,0), alpha1550:_clamp(a.alpha1550,0,10,0),
     waterPeakDeltaDbKm:_clamp(a.waterPeakDeltaDbKm,-10,10,0), spanLengthKm:_clamp(a.spanLengthKm,0,100,0),
     spliceCount:Math.round(_clamp(a.spliceCount,0,50,0)), connectorCount:Math.round(_clamp(a.connectorCount,0,20,0)),
-    isEBandUsable:a.isEBandUsable === true && verdict.id === 'CERTIFIED_FULL_SPECTRUM_PASS', curvePoints, discreteResults };
+    isEBandUsable:_written === true && verdict.id === 'CERTIFIED_FULL_SPECTRUM_PASS', curvePoints, discreteResults };
 }
 function _safeSpectralRecord(input) {
-  const record = _isObj(input) ? input : {};
+  const record = _isObj(input) ? _safe(input) : {};
   const hasAnalysis = _isObj(record.analysis);
   const analysis = _safeSpectralAnalysis(hasAnalysis ? record.analysis : { verdict:{ id:'FAILED_WATER_INGRESS_HAZARD' }, fiberTypeId:record.fiberTypeId, moistureIngressId:record.moistureIngressId, spanLengthKm:record.spanLengthKm, spliceCount:record.spliceCount, connectorCount:record.connectorCount });
   const d = _date(record.timestamp);
@@ -507,7 +551,7 @@ function _safeSpectralRecord(input) {
     subscriberName:_str(record.subscriberName,'Shahdara Fiber Span'), routeDescription:_str(record.routeDescription,'Trunk Route'),
     technicianName:_str(record.technicianName,'Shahdara Metrology Team'), notes:_str(record.notes,''),
     spanLengthKm:analysis.spanLengthKm || _clamp(record.spanLengthKm,0,100,0), spliceCount:analysis.spliceCount, connectorCount:analysis.connectorCount,
-    status:_str(record.status,'VERIFIED'), analysis };
+    status:_canon(record.status, ['VERIFIED','VERIFIED_AUDIT','ACTION_REQUIRED','ARCHIVED']) || 'VERIFIED', analysis };
 }
 
 export function renderSpectralAttenuationQaSvg(input) {
@@ -622,7 +666,7 @@ export function renderSpectralAttenuationQaSvg(input) {
  */
 export function generateSpectralAttenuationCertHtml(input, options = {}) {
   const record = _safeSpectralRecord(input);
-  const format = _isObj(options) ? (options.format || 'A4') : 'A4';
+  const format = _isObj(options) ? (_norm(_safe(options).format).trim().toUpperCase() || 'A4') : 'A4';
   const a = record.analysis;
   const v = a.verdict;
 

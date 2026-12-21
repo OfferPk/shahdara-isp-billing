@@ -5,16 +5,28 @@
  */
 
 
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
 const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/٫/g,'.').replace(/−/g,'-');if(!s)return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;};
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
 const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
 const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
-const _str=(v,f='')=>typeof v==='string'&&v.trim()?v.trim():(typeof v==='number'&&Number.isFinite(v)?String(v):f);
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+function _txt(v,fb){return _str(v,fb);}
 const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=_str(v,'');if(/^[=+\-@\t\r]/.test(s.trimStart()))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r of list){if(!_isObj(r))continue;const id=_str(r.id,'');if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
-const _id=(v,cat)=>{if(typeof v!=='string')return null;const k=v.trim().toUpperCase().replace(/[\s/-]+/g,'_');return Object.prototype.hasOwnProperty.call(cat,k)?k:null;};
-const _date=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?null:d;};
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';if(typeof v==='boolean')return v?'YES':'NO';let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return /[",\n\r]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _field(o,k,dflt){const v=_get(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v);}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+const _rows=list=>{if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r.id).trim();if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;};
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _date=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?null:d;};
 
 export const DDMI_CERT_STORAGE_KEY = 'shahdara_ddmi_certs_v1';
 
@@ -118,7 +130,7 @@ export function estimateLaserRulMonths(temperatureC = 25, txBiasCurrentMa = 15, 
   const baselineLifeMonths = 60;
   const nominalBias = _num(spec?.txBiasRangeMa?.nominal);
   const eolBias = _num(spec?.txBiasRangeMa?.eol);
-  if (![temp,bias,nominalBias,eolBias].every(Number.isFinite) || eolBias <= nominalBias) return 1;
+  if (![temp,bias,nominalBias,eolBias].every(Number.isFinite) || eolBias <= nominalBias || temp < -40 || temp > 125 || bias < 0 || bias > 100) return 1;
   const biasDegradationRatio = Math.max(0, Math.min(1.0, (bias - nominalBias) / (eolBias - nominalBias)));
   let thermalDegradationFactor = 1.0;
   if (temp > 25) {
@@ -158,13 +170,13 @@ export const DDMI_STATUS_VERDICTS = {
  * Checks a scalar value against standard 4-threshold SFF-8472 DDMI window.
  */
 export function checkThreshold(value, range = {}) {
-  const { minAlarm, minWarn, maxWarn, maxAlarm } = _isObj(range) ? range : {};
+  const { minAlarm, minWarn, maxWarn, maxAlarm } = _isObj(range) ? _safe(range) : {};
   const v = _num(value);
   if (![v,_num(minAlarm),_num(minWarn),_num(maxWarn),_num(maxAlarm)].every(Number.isFinite)) return 'ALARM_LOW';
-  if (v <= minAlarm) return 'ALARM_LOW';
-  if (v <= minWarn) return 'WARN_LOW';
-  if (v >= maxAlarm) return 'ALARM_HIGH';
-  if (v >= maxWarn) return 'WARN_HIGH';
+  if (v <= _num(minAlarm)) return 'ALARM_LOW';
+  if (v <= _num(minWarn)) return 'WARN_LOW';
+  if (v >= _num(maxAlarm)) return 'ALARM_HIGH';
+  if (v >= _num(maxWarn)) return 'WARN_HIGH';
   return 'NORMAL';
 }
 
@@ -190,25 +202,24 @@ function scoreChannel(val, minWarn, maxWarn, minAlarm, maxAlarm) {
  */
 export function evaluateDdmiTelemetry(input = {}) {
   const src = _isObj(input) ? input : {};
-  const {
-    temperatureC = 42.0,
-    voltageV = 3.31,
-    txBiasCurrentMa = 16.5,
-    txPowerDbm = 2.4,
-    rxPowerDbm = -18.2,
-    transceiverTypeId = 'GPON_CLASS_B_PLUS'
-  } = src;
+  const temperatureC = _field(src, 'temperatureC', 42.0);
+  const voltageV = _field(src, 'voltageV', 3.31);
+  const txBiasCurrentMa = _field(src, 'txBiasCurrentMa', 16.5);
+  const txPowerDbm = _field(src, 'txPowerDbm', 2.4);
+  const rxPowerDbm = _field(src, 'rxPowerDbm', -18.2);
+  const transceiverTypeId = _field(src, 'transceiverTypeId', 'GPON_CLASS_B_PLUS');
   const typeId = _id(transceiverTypeId, DDMI_TRANSCEIVER_TYPES);
   const invalidFields = [];
   if (!typeId) invalidFields.push('transceiverTypeId');
   const spec = DDMI_TRANSCEIVER_TYPES[typeId] || DDMI_TRANSCEIVER_TYPES.GPON_CLASS_B_PLUS;
   const raw = { temperatureC:_num(temperatureC), voltageV:_num(voltageV), txBiasCurrentMa:_num(txBiasCurrentMa), txPowerDbm:_num(txPowerDbm), rxPowerDbm:_num(rxPowerDbm) };
-  for (const [k,v] of Object.entries(raw)) if (!Number.isFinite(v)) invalidFields.push(k);
-  const temp = Number.isFinite(raw.temperatureC) ? Math.round(raw.temperatureC * 10) / 10 : 0;
-  const volt = Number.isFinite(raw.voltageV) ? Math.round(raw.voltageV * 100) / 100 : 0;
-  const bias = Number.isFinite(raw.txBiasCurrentMa) ? Math.round(raw.txBiasCurrentMa * 10) / 10 : 0;
-  const tx = Number.isFinite(raw.txPowerDbm) ? Math.round(raw.txPowerDbm * 10) / 10 : 0;
-  const rx = Number.isFinite(raw.rxPowerDbm) ? Math.round(raw.rxPowerDbm * 10) / 10 : 0;
+  const _bounds = { temperatureC:[-40,125], voltageV:[0,10], txBiasCurrentMa:[0,100], txPowerDbm:[-30,20], rxPowerDbm:[-60,20] };
+  for (const [k,v] of Object.entries(raw)) if (!Number.isFinite(v) || v < _bounds[k][0] || v > _bounds[k][1]) invalidFields.push(k);
+  const temp = Math.round(_clamp(raw.temperatureC,-40,125,0) * 10) / 10;
+  const volt = Math.round(_clamp(raw.voltageV,0,10,0) * 100) / 100;
+  const bias = Math.round(_clamp(raw.txBiasCurrentMa,0,100,0) * 10) / 10;
+  const tx = Math.round(_clamp(raw.txPowerDbm,-30,20,0) * 10) / 10;
+  const rx = Math.round(_clamp(raw.rxPowerDbm,-60,20,0) * 10) / 10;
 
   // Threshold evaluations
   const tempStatus = checkThreshold(temp, spec.tempRangeC);
@@ -330,7 +341,7 @@ export function buildDdmiCertRecord(input = {}) {
     transceiverTypeId = 'GPON_CLASS_B_PLUS',
     inspectedBy = 'Shahdara ISP Field QA Engineer',
     linemanNotes = ''
-  } = _isObj(input) ? input : {};
+  } = _isObj(input) ? _safe(input) : {};
   const evalResult = evaluateDdmiTelemetry({
     temperatureC,
     voltageV,
@@ -365,7 +376,7 @@ export function buildDdmiCertRecord(input = {}) {
     estimatedRulMonths: evalResult.estimatedRulMonths,
     verdictId: evalResult.verdict.id,
     verdictLabel: evalResult.verdict.label,
-    pass: evalResult.verdict.pass,
+    pass: evalResult.pass,
     inspectedBy: _str(inspectedBy, 'Shahdara ISP Field QA Engineer'),
     linemanNotes: _str(linemanNotes, ''),
     status: 'ACTIVE'
@@ -391,12 +402,19 @@ export function getSavedDdmiCerts(storage = null) {
 /**
  * Saves a new DDMI inspection record to localStorage.
  */
-export function saveDdmiCert(certRecord, storage = null) {
+export function saveDdmiCert(certRecord0, storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-  if (!store || !_isObj(certRecord) || !_str(certRecord.id,'')) return false;
+  const certRecord = _isObj(certRecord0) ? _safe(certRecord0) : null;
+  if (!store || !certRecord || !_str(certRecord.id,'')) return false;
+  certRecord.id = _norm(certRecord.id).trim();
+  const _tid = _id(certRecord.transceiverTypeId, DDMI_TRANSCEIVER_TYPES); if (_tid) certRecord.transceiverTypeId = _tid;
+  const _vid = _id(certRecord.verdictId, DDMI_STATUS_VERDICTS); if (_vid) certRecord.verdictId = _vid;
+  const _st = _canon(certRecord.status, ['ACTIVE','RESOLVED','REPLACED','ARCHIVED','ACTION_REQUIRED']); if (_st) certRecord.status = _st;
+  for (const _k of ['temperatureC','voltageV','txBiasCurrentMa','txPowerDbm','rxPowerDbm','healthScore','estimatedRulMonths']) if (Number.isFinite(_num(certRecord[_k]))) certRecord[_k] = _num(certRecord[_k]);
+  const _wp = _boolWritten(certRecord.pass); if (_wp !== null) certRecord.pass = _wp;
   try {
     const current = getSavedDdmiCerts(store);
-    const updated = [certRecord, ...current.filter(c => c.id !== certRecord.id)].slice(0, 50);
+    const updated = [certRecord, ...current.filter(c => _norm(c.id).trim() !== certRecord.id)].slice(0, 50);
     store.setItem(DDMI_CERT_STORAGE_KEY, JSON.stringify(updated));
     return true;
   } catch (_) {
@@ -409,10 +427,11 @@ export function saveDdmiCert(certRecord, storage = null) {
  */
 export function updateDdmiCertStatus(certId, newStatus, resolutionNotes = '', storage = null) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-  if (!store || !certId || !['ACTIVE','RESOLVED','REPLACED','ARCHIVED','ACTION_REQUIRED'].includes(newStatus)) return false;
+  newStatus = _canon(newStatus, ['ACTIVE','RESOLVED','REPLACED','ARCHIVED','ACTION_REQUIRED']);
+  if (!store || !_norm(certId).trim() || !newStatus) return false;
   try {
     const current = getSavedDdmiCerts(store);
-    const idx = current.findIndex(c => c.id === certId);
+    const idx = current.findIndex(c => _norm(c.id).trim() === _norm(certId).trim());
     if (idx === -1) return false;
     current[idx].status = newStatus;
     if (resolutionNotes) {
@@ -468,8 +487,11 @@ export function calculateDdmiCertMetrics(certs = []) {
   list.forEach(c => {
     scoreSum += _clamp(c.healthScore, 0, 100, 0);
     biasSum += _clamp(c.txBiasCurrentMa, 0, 100, 0);
-    if (c.verdictId === 'CERTIFIED_HEALTHY' && c.pass !== false && c.invalidInput !== true) certified++;
-    else if (c.verdictId === 'ACCEPTABLE_MONITOR' && c.pass !== false && c.invalidInput !== true) marginal++;
+    const _vid = _id(c.verdictId, DDMI_STATUS_VERDICTS);
+    const _written = _boolWritten(c.pass);
+    const _absurd = (Number.isFinite(_num(c.temperatureC)) && (_num(c.temperatureC) < -40 || _num(c.temperatureC) > 125)) || (Number.isFinite(_num(c.txBiasCurrentMa)) && (_num(c.txBiasCurrentMa) < 0 || _num(c.txBiasCurrentMa) > 100));
+    if (_vid === 'CERTIFIED_HEALTHY' && _written !== false && c.invalidInput !== true && !_absurd) certified++;
+    else if (_vid === 'ACCEPTABLE_MONITOR' && _written !== false && c.invalidInput !== true && !_absurd) marginal++;
     else critical++;
     const bias = _num(c.txBiasCurrentMa), rul = _num(c.estimatedRulMonths);
     if (!Number.isFinite(bias) || !Number.isFinite(rul) || bias >= 35 || rul <= 12) eolWarnings++;
@@ -492,7 +514,7 @@ export function calculateDdmiCertMetrics(certs = []) {
  */
 
 function _safeDdmiCert(certRecord) {
-  const cert = _isObj(certRecord) ? certRecord : {};
+  const cert = _isObj(certRecord) ? _safe(certRecord) : {};
   const fields = ['temperatureC','voltageV','txBiasCurrentMa','txPowerDbm','rxPowerDbm','transceiverTypeId'];
   const missing = fields.filter(k => cert[k] === undefined);
   const evalResult = evaluateDdmiTelemetry({
@@ -503,6 +525,12 @@ function _safeDdmiCert(certRecord) {
     rxPowerDbm: missing.includes('rxPowerDbm') ? 'invalid' : cert.rxPowerDbm,
     transceiverTypeId: missing.includes('transceiverTypeId') ? 'INVALID' : cert.transceiverTypeId
   });
+  const _written = _boolWritten(cert.pass);
+  const _vid = _id(cert.verdictId, DDMI_STATUS_VERDICTS);
+  if ((_written === false || _vid === 'CRITICAL_HARDWARE_DEFECT') && evalResult.pass) {
+    evalResult.verdict = DDMI_STATUS_VERDICTS.CRITICAL_HARDWARE_DEFECT;
+    evalResult.pass = false;
+  }
   const d = _date(cert.timestamp);
   return { cert, evalResult, dateStr: d ? d.toISOString().replace('T',' ').slice(0,19) : 'N/A' };
 }
@@ -547,7 +575,7 @@ export function formatDdmiCertWhatsApp(certRecord) {
 export function generateDdmiCertHtml(certRecord, format = 'standard') {
   const { cert, evalResult, dateStr } = _safeDdmiCert(certRecord);
 
-  if (format === 'thermal') {
+  if (_norm(format).trim().toLowerCase() === 'thermal') {
     return `
       <div class="ddmi-thermal-slip" style="width: 280px; font-family: monospace; font-size: 11px; line-height: 1.4; color: #000; padding: 10px; background: #fff;">
         <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">

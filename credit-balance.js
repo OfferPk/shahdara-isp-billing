@@ -48,7 +48,11 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).replace(/\u066C/g, ',').replace(/\u066B/g, '.').trim();
+  // Currency words (Rs. 1,000 / 1000 PKR), a leading + and the
+  // unicode minus are the same money typed another way; grouping
+  // rules below still refuse malformed figures outright.
+  const text = foldDigits(value.normalize('NFKC')).replace(/\u066C/g, ',').replace(/\u066B/g, '.').replace(/\u2212/g, '-').trim()
+    .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '').replace(/^\+(?=\d)/, '');
   const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
@@ -66,17 +70,34 @@ function cleanText(value) {
   return stripBidi(String(value).normalize('NFKC')).replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
-const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available']);
-function isPlaceholder(text) { return PLACEHOLDERS.has(String(text).toLowerCase()); }
-function canonicalKey(text) {
-  return foldDigits(String(text).normalize('NFKC')).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available', 'not set', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholder(text) {
+  // Punctuated placeholders ((unknown), [n/a], unknown!, نامعلوم۔)
+  // are the same placeholder wearing punctuation; strip the wrapping
+  // before the set lookup so none slips through as a real identity.
+  const raw = String(text).toLowerCase().trim();
+  if (PLACEHOLDERS.has(raw)) return true;
+  const cleaned = raw.replace(/\u0640/g, '').replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
 }
-function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.trim().toLowerCase())); }
+function canonicalKey(text) {
+  // Tatweel and a trailing dot cannot split one record into two.
+  return foldDigits(String(text).normalize('NFKC')).toLowerCase().replace(/\u0640/g, '').replace(/\s+/g, '').replace(/\.+$/, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+}
+function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1', 'haan', 'ہاں', 'جی ہاں'].includes(value.trim().toLowerCase().replace(/[.!,]+$/, ''))); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
   for (const key of ['deleted', 'archived', 'voided', 'cancelled', 'canceled', 'removed']) if (flagOn(safeGet(value, key))) return true;
-  const word = cleanText(safeGet(value, 'status') ?? safeGet(value, 'state')).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-  return ['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'opted out', 'inactive'].includes(word);
+  // Both fields are read: a live-looking status must never hide a
+  // deleted state behind it (and the other way round).
+  for (const key of ['status', 'state']) {
+    const word = cleanText(safeGet(value, key)).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+    if (['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'trashed', 'opted out', 'inactive'].includes(word)) return true;
+    if (cleanText(safeGet(value, key)) === 'حذف') return true;
+  }
+  return false;
 }
 
 
@@ -84,15 +105,32 @@ function isNonNegativeInteger(value) {
   return Number.isInteger(value) && value >= 0;
 }
 
-/** Strict calendar date: YYYY-MM-DD that really exists. */
-export function validCreditDate(value) {
-  if (typeof value !== 'string') return false;
-  const folded = foldDigits(value.normalize('NFKC')).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(folded)) return false;
-  const [year, month, day] = folded.split('-').map(Number);
-  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+// Dot/slash dates (2026.11.01, 2026/11/01) and a space/lower-t
+// datetime are the same calendar date; canonical form is YYYY-MM-DD.
+function canonicalCreditDate(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(stripBidi(value.normalize('NFKC')).trim());
+  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
+  if (raw.length > 10) {
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
+  }
+  const datePart = raw.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datePart)) return '';
+  const [year, month, day] = datePart.split('-').map(Number);
+  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return '';
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? datePart : '';
+}
+/** Strict calendar date that really exists (dot/slash spellings read). */
+export function validCreditDate(value) {
+  return canonicalCreditDate(value) !== '';
+}
+// A placeholder in the first field must not hide a real fallback
+// field behind it (customerId 'n/a' with customer 'C-101').
+function pickText(value, keys) {
+  const texts = keys.map((key) => cleanText(safeGet(value, key)));
+  return texts.find((text) => text !== '' && !isPlaceholder(text)) ?? texts.find((text) => text !== '') ?? '';
 }
 
 /**
@@ -136,23 +174,24 @@ const CREDIT_SOURCES = ['overpayment', 'adjustment'];
 export function normalizeCreditEntry(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isGone(value)) return null;
   const id = cleanText(safeGet(value, 'id'));
-  const customerId = cleanText(safeGet(value, 'customerId') ?? safeGet(value, 'customer'));
+  const customerId = pickText(value, ['customerId', 'customer']);
   const sourceKey = cleanText(safeGet(value, 'source')).toLowerCase().replace(/[^a-z]+/g, '');
   const source = ['overpayment', 'overpaid', 'excesspayment'].includes(sourceKey) ? 'overpayment'
     : ['adjustment', 'approvedadjustment', 'adjustmentapproved', 'manualadjustment'].includes(sourceKey) ? 'adjustment' : '';
   if (isPlaceholder(id) || isPlaceholder(customerId) || !CREDIT_SOURCES.includes(source)) return null;
   const amountCents = creditAmountCents(value);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = foldDigits(cleanText(safeGet(value, 'date')));
-  if (date !== '' && !validCreditDate(date)) return null;
-  const sourcePaymentId = cleanText(safeGet(value, 'sourcePaymentId') ?? safeGet(value, 'paymentId'));
-  const note = cleanText(safeGet(value, 'note') ?? safeGet(value, 'reason'));
+  const rawDate = cleanText(safeGet(value, 'date'));
+  const date = rawDate === '' ? '' : canonicalCreditDate(rawDate);
+  if (rawDate !== '' && date === '') return null;
+  const sourcePaymentId = pickText(value, ['sourcePaymentId', 'paymentId']);
+  const note = pickText(value, ['note', 'reason']);
   if (source === 'overpayment' && isPlaceholder(sourcePaymentId)) return null;
   if (source === 'adjustment' && isPlaceholder(note)) return null;
   return {
     id,
     customerId,
-    customerName: isPlaceholder(cleanText(safeGet(value, 'customerName') ?? safeGet(value, 'name'))) ? '' : cleanText(safeGet(value, 'customerName') ?? safeGet(value, 'name')),
+    customerName: isPlaceholder(pickText(value, ['customerName', 'name'])) ? '' : pickText(value, ['customerName', 'name']),
     source,
     sourcePaymentId,
     amountCents,
@@ -208,23 +247,24 @@ export function removeCreditEntry(list, applications, id) {
 export function normalizeCreditApplication(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isGone(value)) return null;
   const id = cleanText(safeGet(value, 'id'));
-  const creditEntryId = cleanText(safeGet(value, 'creditEntryId') ?? safeGet(value, 'entryId'));
-  const customerId = cleanText(safeGet(value, 'customerId') ?? safeGet(value, 'customer'));
-  const billId = cleanText(safeGet(value, 'billId') ?? safeGet(value, 'bill'));
+  const creditEntryId = pickText(value, ['creditEntryId', 'entryId']);
+  const customerId = pickText(value, ['customerId', 'customer']);
+  const billId = pickText(value, ['billId', 'bill']);
   if (isPlaceholder(id) || isPlaceholder(creditEntryId) || isPlaceholder(customerId) || isPlaceholder(billId)) return null;
   const amountCents = creditAmountCents(value);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = foldDigits(cleanText(safeGet(value, 'date')));
-  if (date !== '' && !validCreditDate(date)) return null;
+  const rawDate = cleanText(safeGet(value, 'date'));
+  const date = rawDate === '' ? '' : canonicalCreditDate(rawDate);
+  if (rawDate !== '' && date === '') return null;
   return {
     id,
     creditEntryId,
     customerId,
     billId,
-    billLabel: cleanText(safeGet(value, 'billLabel') ?? safeGet(value, 'billMonth')),
+    billLabel: pickText(value, ['billLabel', 'billMonth']),
     amountCents,
     date,
-    note: cleanText(safeGet(value, 'note') ?? safeGet(value, 'reason')),
+    note: pickText(value, ['note', 'reason']),
   };
 }
 
@@ -352,9 +392,12 @@ export function creditSummaryText(balance, labels = DEFAULT_CREDIT_BALANCE_LABEL
 }
 
 export function creditHtml(balance) {
-  if (!balance || !Array.isArray(balance.entries) || balance.entries.length === 0) return '<p>No credit recorded for this customer.</p>';
-  const allApps = Array.isArray(balance.applications) ? balance.applications : [];
-  const rows = balance.entries.filter((item) => item && typeof item === 'object').map((item) => {
+  // Getter-safe: a throwing accessor renders the empty line, never crashes.
+  const entries = balance && typeof balance === 'object' ? safeGet(balance, 'entries') : null;
+  if (!Array.isArray(entries) || entries.length === 0) return '<p>No credit recorded for this customer.</p>';
+  const rawApps = safeGet(balance, 'applications');
+  const allApps = Array.isArray(rawApps) ? rawApps : [];
+  const rows = entries.filter((item) => item && typeof item === 'object').map((item) => {
     const apps = allApps.filter((app) => app && typeof app === 'object' && canonicalKey(cleanText(safeGet(app, 'creditEntryId'))) === canonicalKey(cleanText(safeGet(item, 'id'))));
     const appText = apps.length === 0
       ? 'Not yet applied'
@@ -367,15 +410,17 @@ export function creditHtml(balance) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) text = `'${text}`;
+  if (typeof value === 'string' && /^\s*[=+\-@|%]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function creditCsv(balance) {
   const lines = ['date,source,credit_in_cents,applied_cents,remaining_cents,applied_to_bill'];
-  if (balance && Array.isArray(balance.entries)) {
-    for (const item of balance.entries.filter((x) => x && typeof x === 'object')) {
-      const bills = (Array.isArray(balance.applications) ? balance.applications : [])
+  const entries = balance && typeof balance === 'object' ? safeGet(balance, 'entries') : null;
+  const rawApps = balance && typeof balance === 'object' ? safeGet(balance, 'applications') : null;
+  if (Array.isArray(entries)) {
+    for (const item of entries.filter((x) => x && typeof x === 'object')) {
+      const bills = (Array.isArray(rawApps) ? rawApps : [])
         .filter((app) => app && typeof app === 'object' && canonicalKey(cleanText(safeGet(app, 'creditEntryId'))) === canonicalKey(cleanText(safeGet(item, 'id'))))
         .map((app) => cleanText(safeGet(app, 'billId')))
         .join('; ');

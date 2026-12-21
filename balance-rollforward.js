@@ -45,7 +45,11 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).replace(/\u066C/g, ',').replace(/\u066B/g, '.').trim();
+  // Currency words (Rs. 1,000 / 1000 PKR), a leading + and the
+  // unicode minus are the same money typed another way; grouping
+  // rules below still refuse malformed figures outright.
+  const text = foldDigits(value.normalize('NFKC')).replace(/\u066C/g, ',').replace(/\u066B/g, '.').replace(/\u2212/g, '-').trim()
+    .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '').replace(/^\+(?=\d)/, '');
   const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
@@ -59,7 +63,15 @@ function plainCents(value, opts) {
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 function foldMonth(value) {
-  return typeof value === 'string' ? foldDigits(value.normalize('NFKC')).trim() : '';
+  // Dot/slash months (2026.11) and a full date (2026-11-01) name the
+  // same month; canonical form is YYYY-MM, impossible days refused.
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})[-/.](\d{2})(?:[-/.](\d{2}))?$/.exec(foldDigits(value.normalize('NFKC')).trim());
+  if (!match) return '';
+  const [year, month, day] = [Number(match[1]), Number(match[2]), match[3] === undefined ? 1 : Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return '';
+  return `${match[1]}-${match[2]}`;
 }
 function cleanRollText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
@@ -67,17 +79,34 @@ function cleanRollText(value) {
   return stripBidi(String(value).normalize('NFKC')).replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
-const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available']);
-function isPlaceholder(text) { return PLACEHOLDERS.has(String(text).toLowerCase()); }
-function canonicalKey(text) {
-  return foldDigits(String(text).normalize('NFKC')).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available', 'not set', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholder(text) {
+  // Punctuated placeholders ((unknown), [n/a], unknown!, نامعلوم۔)
+  // are the same placeholder wearing punctuation; strip the wrapping
+  // before the set lookup so none slips through as a real identity.
+  const raw = String(text).toLowerCase().trim();
+  if (PLACEHOLDERS.has(raw)) return true;
+  const cleaned = raw.replace(/\u0640/g, '').replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
 }
-function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.trim().toLowerCase())); }
+function canonicalKey(text) {
+  // Tatweel and a trailing dot cannot split one record into two.
+  return foldDigits(String(text).normalize('NFKC')).toLowerCase().replace(/\u0640/g, '').replace(/\s+/g, '').replace(/\.+$/, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+}
+function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1', 'haan', 'ہاں', 'جی ہاں'].includes(value.trim().toLowerCase().replace(/[.!,]+$/, ''))); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
   for (const key of ['deleted', 'archived', 'voided', 'cancelled', 'canceled', 'removed']) if (flagOn(safeGet(value, key))) return true;
-  const word = cleanRollText(safeGet(value, 'status') ?? safeGet(value, 'state')).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-  return ['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'opted out', 'inactive'].includes(word);
+  // Both fields are read: a live-looking status must never hide a
+  // deleted state behind it (and the other way round).
+  for (const key of ['status', 'state']) {
+    const word = cleanRollText(safeGet(value, key)).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+    if (['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'trashed', 'opted out', 'inactive'].includes(word)) return true;
+    if (cleanRollText(safeGet(value, key)) === 'حذف') return true;
+  }
+  return false;
 }
 function safeCents(value) { return Number.isSafeInteger(value) ? value : null; }
 
@@ -168,8 +197,13 @@ export function buildCustomerRollForward(input) {
   const allLines = [...charges, ...payments, ...concessions];
   const unusableLines = allLines.filter((line) => line.amountCents === null);
 
-  const openingCents = toRollCents(safeGet(input, 'opening'));
-  const reportedCents = safeGet(input, 'reportedClosing') === undefined ? null : toRollCents(safeGet(input, 'reportedClosing'));
+  // Cents fields (openingCents/reportedClosingCents, the shape rows
+  // themselves carry) read as-is; rupee fields convert exactly once.
+  const openingCentsField = plainCents(safeGet(input, 'openingCents'));
+  const openingCents = openingCentsField !== null ? openingCentsField : toRollCents(safeGet(input, 'opening'));
+  const reportedCentsField = plainCents(safeGet(input, 'reportedClosingCents'));
+  const reportedCents = reportedCentsField !== null ? reportedCentsField
+    : safeGet(input, 'reportedClosing') === undefined ? null : toRollCents(safeGet(input, 'reportedClosing'));
   // A group total is null when any of its lines is unusable: a partial
   // sum presented as a total would hide the missing amount.
   const groupTotal = (lines) => (lines.some((line) => line.amountCents === null) ? null : sumLines(lines));
@@ -225,8 +259,11 @@ export function buildRollForwardTotals(rows) {
   for (const row of Array.isArray(rows) ? rows.filter((r) => r && typeof r === 'object') : []) {
     if (!row || typeof row !== 'object' || isGone(row)) continue;
     const customerId = cleanRollText(safeGet(row, 'customerId'));
-    const key = !isPlaceholder(customerId) && validRollMonth(safeGet(row, 'month'))
-      ? `${canonicalKey(customerId)}::${foldMonth(safeGet(row, 'month'))}` : Symbol();
+    // A row with no real customer or month is not a customer row;
+    // counting it would inflate the whole-business count.
+    if (isPlaceholder(customerId) || !validRollMonth(safeGet(row, 'month'))) continue;
+    const key = `${canonicalKey(customerId)}::${foldMonth(safeGet(row, 'month'))}`;
+    byCustomerMonth.delete(key); // last duplicate wins, at last position
     byCustomerMonth.set(key, row);
   }
   const list = [...byCustomerMonth.values()];
@@ -360,14 +397,15 @@ export function rollForwardTableHtml(rows) {
 
 const csvCell = (value) => {
   let text = String(value ?? '');
-  if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) text = `'${text}`;
+  if (typeof value === 'string' && /^\s*[=+\-@|%]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
 /** CSV over per-customer rows, one row per customer plus a totals row. */
 export function rollForwardCsv(rows, totals) {
   const lines = [['Customer', 'Mohalla', 'Month', 'Opening', 'Charges', 'Payments', 'Concessions', 'Computed closing', 'Reported closing', 'Reconciles', 'Difference'].map(csvCell).join(',')];
-  const num = (row, key) => (Number.isFinite(safeGet(row, key)) ? safeGet(row, key) : '');
+  // Fractional cents have no exact rupee figure; blank, never print 1.005.
+  const num = (row, key) => { const v = safeGet(row, key); return Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-9 ? v : ''; };
   const rec = (row) => (safeGet(row, 'reconciles') === true ? 'true' : safeGet(row, 'reconciles') === false ? 'false' : 'uncheckable');
   const csvText = (row, key) => { const v = safeGet(row, key); return (typeof v === 'string' || typeof v === 'number') ? stripBidi(String(v)) : ''; };
   for (const row of (Array.isArray(rows) ? rows : []).filter((r) => r && typeof r === 'object')) {

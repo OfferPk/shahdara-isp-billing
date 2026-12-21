@@ -18,15 +18,39 @@ function latinDigits(value) {
 function plainAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = latinDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '').trim();
+  let text = latinDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '').trim();
+  const pairs = { '[': ']', '(': ')', '{': '}' };
+  if (pairs[text[0]] && text[text.length - 1] === pairs[text[0]]) text = text.slice(1, -1).trim();
+  text = text
+    .replace(/^(?:pkr|rs\.?|\u20A8)\s*/i, '')
+    .replace(/\/-$/, '')
+    .replace(/^\+/, '')
+    .replace(/(\d)\s+(?=\d)/g, '$1')
+    .trim();
   if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
+const firstValue = (obj, keys) => {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value !== undefined && value !== null && String(value).trim() !== '') return value;
+  }
+  return undefined;
+};
+const isGoneRecord = (raw) => {
+  const truthy = (v) => v === true || v === 1
+    || (typeof v === 'string' && /^(true|yes|deleted|archived|gone|removed)$/i.test(v.trim()));
+  if (['deleted', 'isDeleted', 'is_deleted', 'archived', 'isArchived', 'is_archived']
+    .some((key) => truthy(safeGet(raw, key)))) return true;
+  const status = String(safeGet(raw, 'status') ?? safeGet(raw, 'state') ?? '').trim().toLowerCase();
+  return ['deleted', 'archived', 'gone', 'removed', 'trashed'].includes(status);
+};
 
-const squashKey = (value) => latinDigits(value)
-  .replace(/[\u0640\u200B-\u200D\u00AD\u202A-\u202E\u2066-\u2069]/g, '')
-  .replace(/[\s/_\-]+/g, '').toLocaleLowerCase();
+const squashKey = (value) => latinDigits(value).normalize('NFD')
+  .replace(/[\u0300-\u036F]/g, '')
+  .replace(/[\u0640\u200B-\u200D\u00AD\u034F\u061D\u180E\u2060\uFE0F\u202A-\u202E\u2066-\u2069]/g, '')
+  .replace(/[^\p{L}\p{N}]+/gu, '').toLocaleLowerCase();
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 export function billPackageById(id) {
@@ -58,9 +82,14 @@ export function billPackageByLabel(label) {
 // are all distinct today, so a fee maps to one package; if a future
 // entry shares a price, `find` returns the first in catalogue order.
 export function effectiveBillPackage(customer) {
-  const fee = plainAmount(safeGet(customer, 'monthlySellingAmount'));
+  const fee = plainAmount(firstValue(customer,
+    ['monthlySellingAmount', 'monthly_selling_amount', 'monthlyFee', 'fee', 'amount']));
+  const label = firstValue(customer,
+    ['packageSpeed', 'package_speed', 'packageLabel', 'package_label',
+     'package', 'packageId', 'package_id']) ?? '';
   return BILL_PACKAGES.find(p => Number.isFinite(fee) && fee > 0 && p.price === fee)
-    ?? billPackageByLabel(safeGet(customer, 'packageSpeed') ?? '');
+    ?? billPackageByLabel(label)
+    ?? billPackageById(label);
 }
 
 export function classifyPackagePrice(value) {
@@ -73,12 +102,14 @@ export function classifyPackagePrice(value) {
 export function dataLimitFromPackageLabel(label) {
   const preset = billPackageByLabel(label);
   if (preset) return preset.dataLimit;
-  const match = latinDigits(label).match(/(^|[^\d.])(-)?(\d[\d,]*(?:\.\d+)?)\s*(GB|GiB|TB|TiB)\b/i);
+  const match = latinDigits(label).match(
+    /(^|[^\d.])([-\u2212])?(\d[\d,]*(?:\.\d+)?)\s*(gigabytes?|terabytes?|G\.?B\.?|GiB|T\.?B\.?|TiB)(?![\p{L}])/iu);
   if (!match || match[2]) return '';
   const amount = Number(match[3].replace(/,/g, ''));
   // Zero or an absurd limit is a typing slip, never a package limit.
   if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) return '';
-  return `${match[3].replace(/,/g, '')} ${match[4].toUpperCase()}`;
+  const unit = /^t/i.test(match[4]) ? 'TB' : 'GB';
+  return `${match[3].replace(/,/g, '')} ${unit}`;
 }
 
 export function createBillPackageSnapshot(id) {
@@ -96,19 +127,37 @@ export function createBillPackageSnapshot(id) {
 
 export function validateBillPackageSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
-  const expected = createBillPackageSnapshot(safeGet(snapshot, 'packageId'));
+  if (isGoneRecord(snapshot)) return null;
+  const expected = createBillPackageSnapshot(firstValue(snapshot, ['packageId', 'package_id', 'id']));
   if (!expected) return null;
+  const field = (camel, snake) => firstValue(snapshot, [camel, snake]);
+  const speedAmount = (value) => plainAmount(
+    typeof value === 'string' ? value.replace(/\s*mbps\s*$/i, '') : value);
+  const limitMatches = (value, wanted) => {
+    if (!wanted) {
+      const compact = squashKey(value ?? '');
+      return compact === '' || ['unlimited', 'none', 'na', 'unknown', 'blank'].includes(compact);
+    }
+    return squashKey(value ?? '') === squashKey(wanted)
+      || dataLimitFromPackageLabel(value ?? '') === wanted;
+  };
   // Numeric snapshot fields may round-trip through storage as text
   // (including Urdu digits); compare them as amounts. Label and data
   // limit may round-trip fullwidth or re-spaced; compare them squashed.
   // The rest compares exactly, and the canonical snapshot is returned.
-  const sameSnapshot = (candidate) => Object.keys(candidate).every(key => (
-    key === 'nominalPrice' || key === 'speedMbps'
-      ? plainAmount(safeGet(snapshot, key)) === candidate[key]
-      : key === 'label' || key === 'dataLimit' || key === 'packageId'
-        ? squashKey(safeGet(snapshot, key) ?? '') === squashKey(candidate[key])
-        : safeGet(snapshot, key) === candidate[key]
-  ));
+  const snake = { packageId: 'package_id', nominalPrice: 'nominal_price',
+    speedMbps: 'speed_mbps', packageType: 'package_type', dataLimit: 'data_limit' };
+  const sameSnapshot = (candidate) => Object.keys(candidate).every(key => {
+    const value = field(key, snake[key] ?? key);
+    if (key === 'nominalPrice') return plainAmount(value) === candidate[key];
+    if (key === 'speedMbps') return speedAmount(value) === candidate[key];
+    if (key === 'label' || key === 'packageId') {
+      return squashKey(value ?? '') === squashKey(candidate[key]);
+    }
+    if (key === 'dataLimit') return limitMatches(value, candidate[key]);
+    if (key === 'packageType') return squashKey(value ?? '') === squashKey(candidate[key]);
+    return value === candidate[key];
+  });
   if (sameSnapshot(expected)) return expected;
   // Keep the former PKR 100 amount valid only for historical bill/receipt snapshots.
   const legacy = expected.packageId === '3mbps-100gb' ? { ...expected, nominalPrice:100 } : null;

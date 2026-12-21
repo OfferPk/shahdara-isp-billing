@@ -33,41 +33,82 @@ const DIGIT_FOLD = { '۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':
   '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9' };
 const foldDigits = (value) => String(value).normalize('NFKC').replace(/[۰-۹٠-٩]/g, (ch) => DIGIT_FOLD[ch] ?? ch);
 const stripControls = (value) => String(value)
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640\u00AD]/g, '');
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2065\uFEFF\u0640\u00AD\u034F\u061D\u180E\uFE0F]/g, '');
+const unwrapOuter = (value) => {
+  let out = String(value).trim();
+  for (;;) {
+    const pairs = { '[': ']', '(': ')', '{': '}' };
+    const close = pairs[out[0]];
+    if (!close || out[out.length - 1] !== close || out.length < 3) return out;
+    const inner = out.slice(1, -1).trim();
+    if (!inner) return out;
+    out = inner;
+  }
+};
 // A placeholder id is not a customer: a cycle recorded for "unknown"
 // would silently move nobody's due date while looking saved.
 const PLACEHOLDERS = new Set(['unknown', 'na', 'none', 'nil', 'tbd', 'notknown',
   'notavailable', 'missing', 'blank', 'نامعلوم', 'معلومنہیں', 'خالی', 'کوئینہیں']);
+const PLACEHOLDER_WORDS = new Set(['unknown', 'na', 'none', 'nil', 'tbd',
+  'missing', 'blank', 'available', 'known', 'yet', 'still', 'currently',
+  'now', 'not', 'no', 'نامعلوم', 'معلوم', 'نہیں', 'خالی', 'کوئی']);
 const isPlaceholder = (value) => {
   const compact = stripControls(foldDigits(text(value))).toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '');
-  return compact === '' || PLACEHOLDERS.has(compact);
+  if (compact === '' || PLACEHOLDERS.has(compact)) return true;
+  const words = stripControls(text(value)).toLowerCase()
+    .split(/[^\p{L}\p{N}]+/gu).filter(Boolean);
+  return words.length > 1 && words.every((word) => PLACEHOLDER_WORDS.has(word));
+};
+const isGoneRecord = (raw) => {
+  const truthy = (v) => v === true || v === 1
+    || (typeof v === 'string' && /^(true|yes|deleted|archived|gone|removed)$/i.test(text(v)));
+  if (['deleted', 'isDeleted', 'is_deleted', 'archived', 'isArchived', 'is_archived']
+    .some((key) => truthy(safeGet(raw, key)))) return true;
+  const status = text(safeGet(raw, 'status') ?? safeGet(raw, 'state')).toLowerCase();
+  return ['deleted', 'archived', 'gone', 'removed', 'trashed'].includes(status);
+};
+const firstValue = (raw, keys) => {
+  for (const key of keys) {
+    const value = safeGet(raw, key);
+    if (value !== undefined && value !== null
+      && (typeof value === 'object' || text(value) !== '')) return value;
+  }
+  return undefined;
 };
 const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
 const text = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   return typeof value === 'string'
-    ? stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim() : '';
+    ? unwrapOuter(stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim()) : '';
 };
 const idText = (value) => foldDigits(text(value));
-const idKey = (value) => {
-  const key = stripControls(idText(value)).toLowerCase().replace(/\s+/g, ' ');
-  // A purely numeric id re-typed with leading zeros is the same customer;
-  // the stored id itself is never rewritten.
-  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
-};
+const idKey = (value) => stripControls(idText(value)).normalize('NFD')
+  .replace(/[\u0300-\u036F]/g, '')
+  .toLowerCase().replace(/\s+/g, ' ')
+  .replace(/^#+/, '')
+  .replace(/[\s.,;:]+$/, '')
+  // An id re-typed with leading zeros in any numeric part is the same
+  // customer; the stored id itself is never rewritten.
+  .replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
 // Urdu-digit / slash dates and months normalise to ASCII; years before
 // 2000 are a typing slip, never a real billing choice.
 const normalizeDate = (value) => {
-  const str = foldDigits(text(value)).replace(/\//g, '-');
-  const year = Number(str.slice(0, 4));
+  const raw = foldDigits(text(value)).replace(/[\u2212\u2010-\u2015]/g, '-');
+  const match = /^(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})(?:[T\s].*)?$/.exec(raw);
+  if (!match) return null;
+  const str = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  const year = Number(match[1]);
   if (!DATE_RE.test(str) || year < 2000 || year > 2100) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === str ? str : null;
 };
 const normalizeMonth = (value) => {
-  const str = foldDigits(text(value)).replace(/\//g, '-');
-  const year = Number(str.slice(0, 4));
+  const raw = foldDigits(text(value)).replace(/[\u2212\u2010-\u2015]/g, '-');
+  const match = /^(\d{4})\s*[-/.]\s*(\d{1,2})$/.exec(raw);
+  if (!match) return null;
+  const str = `${match[1]}-${match[2].padStart(2, '0')}`;
+  const year = Number(match[1]);
   return MONTH_RE.test(str) && year >= 2000 && year <= 2100 ? str : null;
 };
 
@@ -92,8 +133,11 @@ export function normalizeBillingDueDay(value) {
   if (typeof value === 'string' && value.trim() !== '') {
     // Urdu digits and an ordinal suffix ("15th") are the same due day;
     // hex ("0xf") and fractions are not a day anyone chose.
-    const cleaned = foldDigits(stripControls(value)).trim().toLowerCase()
-      .replace(/(?:st|nd|rd|th)$/, '');
+    const cleaned = unwrapOuter(foldDigits(stripControls(value)).trim().toLowerCase())
+      .replace(/^(?:day|date)\s*[:#-]?\s*/, '')
+      .replace(/^[+#]/, '')
+      .replace(/(?:st|nd|rd|th)\.?$/, '')
+      .replace(/\.$/, '');
     if (!/^\d+$/.test(cleaned)) return null;
     const num = Number(cleaned);
     if (num >= 1 && num <= 31) return num;
@@ -110,14 +154,18 @@ export function normalizeBillingDueDay(value) {
  */
 export function normalizeBillingCycleChoice(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const customerId = stripControls(idText(safeGet(value, 'customerId')));
-  const dueDay = normalizeBillingDueDay(safeGet(value, 'dueDay'));
-  if (isPlaceholder(customerId) || dueDay === null) return null;
-  const note = text(safeGet(value, 'note'));
+  if (isGoneRecord(value)) return null;
+  const customerId = stripControls(idText(firstValue(value,
+    ['customerId', 'customer_id', 'customer', 'id'])));
+  const dueDay = normalizeBillingDueDay(firstValue(value, ['dueDay', 'due_day', 'day']));
+  if (isPlaceholder(customerId) || /^-?0+$/.test(customerId.replace(/^#+/, ''))
+    || /^-[1-9]/.test(customerId) || dueDay === null) return null;
+  const note = text(firstValue(value, ['note', 'notes']));
   return {
     customerId,
     dueDay,
-    changedAt: normalizeDate(safeGet(value, 'changedAt')),
+    changedAt: normalizeDate(firstValue(value,
+      ['changedAt', 'changed_at', 'change_date', 'changeDate'])),
     note: isPlaceholder(note) ? '' : note,
   };
 }
@@ -128,7 +176,9 @@ export function normalizeBillingCycleChoice(value) {
  * same input always yields the same list. Inputs are never mutated.
  */
 export function normalizeBillingCycleChoices(list) {
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list)) {
+    return (list && typeof list === 'object') ? normalizeBillingCycleChoices([list]) : [];
+  }
   const byCustomer = new Map();
   for (const entry of list) {
     const choice = normalizeBillingCycleChoice(entry);
@@ -198,9 +248,10 @@ export function dueDateForBillMonth(choice, month) {
  */
 export function dueDateForBill(input = {}) {
   const src = (input && typeof input === 'object') ? input : {};
-  const choice = safeGet(src, 'choice') ?? null;
-  const month = safeGet(src, 'month') ?? '';
-  const existingDueDate = safeGet(src, 'existingDueDate') ?? null;
+  const choice = firstValue(src, ['choice', 'cycleChoice', 'cycle_choice']) ?? null;
+  const month = firstValue(src, ['month', 'billMonth', 'bill_month']) ?? '';
+  const existingDueDate = firstValue(src,
+    ['existingDueDate', 'existing_due_date', 'dueDate', 'due_date']) ?? null;
   const cleanMonth = normalizeMonth(month);
   const existing = normalizeDate(existingDueDate);
   if (cleanMonth === null) return existing;
@@ -236,17 +287,18 @@ const DEFAULT_LABELS = {
 };
 
 const fill = (template, params = {}) =>
-  String(template ?? '').replaceAll(
-    /\{(\w+)\}/g,
-    (match, name) => (params[name] ?? match),
-  );
+  String(template ?? '')
+    .replaceAll(/\{\{\s*(\w+)\s*\}\}/g,
+      (match, name) => (params[name] ?? match))
+    .replaceAll(/\{\s*(\w+)\s*\}/g,
+      (match, name) => (params[name] ?? match));
 
 function resolveLabels(labels) {
   const out = { ...DEFAULT_LABELS };
   if (labels && typeof labels === 'object') {
     for (const key of Object.keys(DEFAULT_LABELS)) {
       const value = safeGet(labels, key);
-      if (typeof value === 'string' && value.trim() !== '') out[key] = value;
+      if (typeof value === 'string' && value.trim() !== '' && !isPlaceholder(value)) out[key] = value;
     }
   }
   return out;

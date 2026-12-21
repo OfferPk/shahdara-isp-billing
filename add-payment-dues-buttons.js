@@ -49,16 +49,18 @@ function finitePositiveRupees(value) {
     amount = value;
   } else if (typeof value === 'string') {
     const cleaned = foldDuesDigits(value)
-      .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+      .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069\u0640\u00ad]/g, '')
       .replace(/\u066c/g, ',')
       .replace(/\uff0c/g, ',')
-      .replace(/\u066b/g, '.')
+      .replace(/[\u066b\uff0e]/g, '.')
+      .replace(/\u00a0/g, ' ')
       .trim()
-      .replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/^(?:rs\.?|pkr\.?)\s*(?:\/-)?\s*/i, '')
+      .replace(/\s*(?:rs\.?|pkr\.?)\s*(?:\/-)?$/i, '')
       .replace(/\s*\/-$/, '')
       .replace(/^\+/, '')
       .replace(/\.$/, '');
-    if (!/^(?:\d+|\d{1,3}(?:[, ]\d{3})+)(?:\.\d+)?$/.test(cleaned)) return null;
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3})(?:\.\d+)?$/.test(cleaned)) return null;
     amount = Number(cleaned.replace(/[, ]/g, ''));
   } else {
     return null;
@@ -78,8 +80,11 @@ function finitePositiveRupees(value) {
  * and half of nothing is nothing.
  */
 export function addPaymentDuesFigures(input = {}) {
-  const { fullDues } = (input && typeof input === 'object' && !Array.isArray(input))
-    ? input : {};
+  let fullDues;
+  try {
+    fullDues = (input && typeof input === 'object' && !Array.isArray(input))
+      ? input.fullDues : undefined;
+  } catch { return { full: null, half: null }; }
   const full = finitePositiveRupees(fullDues);
   const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
   return { full, half };

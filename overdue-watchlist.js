@@ -48,23 +48,25 @@ function idText(value) {
   return foldDigits(text(value));
 }
 const PLACEHOLDERS = new Set(['', '—', '-', '–', '--', '?', '...', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'tbd', 'to be decided', 'not decided', 'نامعلوم']);
-function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase()); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim()); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y'].includes(text(v).toLowerCase()));
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(text(v).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim()));
   if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted) || flag(value.voided) || flag(value.reversed)) return true;
-  const status = text(value.status || value.state).toLowerCase().replace(/[\s_]+/g, '-');
+  const status = text(value.status || value.state).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim().replace(/[\s_]+/g, '-');
   return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'void', 'voided', 'reversed', 'refunded', 'settled', 'paid', 'closed', 'removed'].includes(status);
 }
 function datePart(value) {
-  const s = foldDigits(text(value));
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
+  const s = foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?=$|[T ])/, '$1-$2-$3');
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-](\d{2}):?(\d{2}))?)?$/.exec(s);
   if (!m) return '';
   if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
+  if (m[6] !== undefined && (Number(m[6]) > 14 || Number(m[7]) > 59 || (Number(m[6]) === 14 && Number(m[7]) !== 0))) return '';
   return validWatchlistDate(m[1]) ? m[1] : '';
 }
 function searchKey(value) {
-  return foldDigits(text(value)).toLowerCase().replace(/\s+/g, ' ');
+  const key = foldDigits(text(value)).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/\s+/g, ' ').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim();
+  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
 }
 
 function isLeapYear(year) {
@@ -85,16 +87,16 @@ export function validWatchlistDate(value) {
 }
 
 function moneyText(value) {
-  return foldDigits(value).trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/\u066b/g, '.');
+  return foldDigits(value).replace(/\u00a0/g, ' ').trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/[\u066b\uff0e]/g, '.');
 }
-const GROUPED = '(\\d+|\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})*,\\d{3})';
+const GROUPED = '(\\d+|\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})*,\\d{3}|\\d{1,3}( \\d{3})+|\\d{1,2}( \\d{2})* \\d{3})';
 
 function amountToCents(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) {
     if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return null;
     n = value;
-  } else if (typeof value === 'string' && new RegExp('^' + GROUPED + '(\\.\\d{1,2})?$').test(moneyText(value))) n = Number(moneyText(value).replace(/,/g, ''));
+  } else if (typeof value === 'string' && new RegExp('^' + GROUPED + '(\\.\\d{1,2})?$').test(moneyText(value))) n = Number(moneyText(value).replace(/[, ]/g, ''));
   if (n === null) return null;
   const cents = Math.round(n * 100);
   return cents > 0 && Number.isSafeInteger(cents) ? cents : null;
@@ -103,7 +105,7 @@ function amountToCents(value) {
 function centsField(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string' && new RegExp('^' + GROUPED + '$').test(moneyText(value))) n = Number(moneyText(value).replace(/,/g, ''));
+  else if (typeof value === 'string' && new RegExp('^' + GROUPED + '$').test(moneyText(value))) n = Number(moneyText(value).replace(/[, ]/g, ''));
   if (n === null || !Number.isInteger(n) || n <= 0 || !Number.isSafeInteger(n)) return null;
   return n;
 }
@@ -158,7 +160,11 @@ export function normalizeOverdueWatchlistList(value) {
   const seen = new Set();
   const seenActiveCustomers = new Set();
   const out = [];
-  for (const raw of value) {
+  let rawLength = 0;
+  try { rawLength = value.length; } catch { return []; }
+  for (let index = 0; index < rawLength; index += 1) {
+    let raw;
+    try { raw = value[index]; } catch { continue; }
     const entry = normalizeOverdueWatchlistEntry(raw);
     if (!entry || seen.has(searchKey(entry.id))) continue;
     if (!entry.removedDate) {
@@ -257,7 +263,7 @@ export function watchlistForOwner(list, query) {
 }
 
 export function watchlistTotalOverdueCents(list) {
-  return watchlistActive(list).reduce((sum, entry) => sum + entry.amountOverdueCents, 0);
+  return watchlistActive(list).reduce((sum, entry) => Math.min(Number.MAX_SAFE_INTEGER, sum + entry.amountOverdueCents), 0);
 }
 
 function rupees(cents) {
@@ -304,7 +310,7 @@ export function overdueWatchlistAllHtml(list, asOf) {
 
 function csvCell(value) {
   let s = String(value);
-  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (typeof value === 'string' && /^[\s\ufeff\u200b-\u200f\u202a-\u202e\u2060]*[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

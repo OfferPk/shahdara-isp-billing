@@ -37,6 +37,25 @@ export const UNIFIED_LEDGER_SEARCH_MIN_CHARS = 3;
 // A damaged options value (null, a string, a number from a caller
 // that lost its shape) reads as no options — never a thrown
 // destructuring that takes the whole search bar down.
+// A compound placeholder query ('n/a.', '(unknown)') is not a
+// search term: it matches nobody, however it was typed.
+const PLACEHOLDER_KEYS = new Set(['', 'n/a', 'na', 'not set', 'none', 'null', 'undefined', 'unknown', 'not available', 'tbd']);
+function isPlaceholderQuery(query) {
+  const key = String(query ?? '').normalize('NFKC').trim().toLowerCase()
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return PLACEHOLDER_KEYS.has(key);
+}
+// The receipt number as typed may carry its label ('receipt 276',
+// 'No. 276') and Urdu/Arabic/fullwidth digits; the exact receipt
+// lookup reads the number itself.
+function receiptQuery(query) {
+  return String(query ?? '').normalize('NFKC')
+    .replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf))
+    .replace(/^\s*(?:(?:receipt|number|no\.?)\s*[:#]?\s+|#\s*)/i, '')
+    .trim();
+}
+
 function deriveOf(options) {
   if (!options || typeof options !== 'object') return undefined;
   try {
@@ -75,10 +94,11 @@ export function unifiedLedgerSearchActive(query) {
 export function unifiedLedgerSearchMatches(entry, query, options) {
   const search = normalizeUnifiedLedgerSearch(query);
   if (!search.active) return true;
+  if (isPlaceholderQuery(search.query)) return false;
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   if (liveLedgerSearchMatches(entry, search.query)) return true;
   if (ledgerReferenceSearchMatches(entry, search.query)) return true;
-  return findTransactionByReceiptNumber([entry], search.query, { deriveReceiptNumber: deriveOf(options) }) !== null;
+  return findTransactionByReceiptNumber([entry], receiptQuery(search.query), { deriveReceiptNumber: deriveOf(options) }) !== null;
 }
 
 /**
@@ -93,7 +113,8 @@ export function searchLedgerUnified(transactions, query, options) {
   const list = Array.isArray(transactions) ? transactions : [];
   const search = normalizeUnifiedLedgerSearch(query);
   if (!search.active) return [...list];
-  const receiptHit = findTransactionByReceiptNumber(list, search.query, { deriveReceiptNumber: deriveOf(options) });
+  if (isPlaceholderQuery(search.query)) return [];
+  const receiptHit = findTransactionByReceiptNumber(list, receiptQuery(search.query), { deriveReceiptNumber: deriveOf(options) });
   return list.filter((entry) => {
     if (liveLedgerSearchMatches(entry, search.query)) return true;
     if (ledgerReferenceSearchMatches(entry, search.query)) return true;

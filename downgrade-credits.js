@@ -65,17 +65,65 @@ export function validDowngradeCreditDate(value) {
 }
 
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).normalize('NFKC').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
-const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'none', 'null', 'undefined', 'unknown', 'not available', 'tbd', '-', '--', '---', '.']);
+// Compound placeholders ('N/A.', '(unknown)', 'not-set!', '- -') are
+// still placeholders: brackets/punctuation at the edges and dash or
+// underscore separators never turn one into a real id or name.
+function placeholderKey(value) {
+  return String(value ?? '').normalize('NFKC').trim().toLowerCase()
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase());
+  const key = placeholderKey(value);
+  return PLACEHOLDERS.has(key) || PLACEHOLDERS.has(key.replace(/ /g, '/')) || key === '';
+}
+// A damaged row must not break the list: a throwing getter reads as
+// a missing field, and the rest of the record still judges itself.
+function field(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
+}
+// Gone in every field damaged/imported storage uses: status or
+// state naming a void/cancel/delete, a truthy voided/deleted flag
+// ('haan' included), or a voidedAt/deletedAt stamp. A written
+// 'false' / 'nahi' / 'no' / 0 is a live credit, never a gone one.
+const GONE_WORDS = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'removed', 'reversed', 'annulled']);
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'haan', 'y', 'void', 'voided'].includes(placeholderKey(value));
+}
+function isGoneCredit(record) {
+  if (GONE_WORDS.has(placeholderKey(field(record, 'status')))) return true;
+  if (GONE_WORDS.has(placeholderKey(field(record, 'state')))) return true;
+  if (flagOn(field(record, 'voided')) || flagOn(field(record, 'deleted'))) return true;
+  const stamp = (v) => typeof v === 'string' && v.trim() !== '' && !isPlaceholder(v);
+  return stamp(field(record, 'voidedAt')) || stamp(field(record, 'deletedAt'));
+}
+// Canonical id: case, separators and leading zeros in the number
+// part never make a second credit ('dc-0101.' is 'DC-101').
+function canonicalId(value) {
+  return cleanText(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+// A stored date may carry dot/slash separators or a time stamp;
+// it canonicalises to the strict YYYY-MM-DD the record shows. The
+// exported strict validator below stays strict, unchanged.
+function canonicalDate(value) {
+  const text = cleanText(value);
+  if (text === '') return '';
+  const m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(foldDigits(text));
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2]}-${m[3]}`;
+  return validDowngradeCreditDate(iso) ? iso : null;
 }
 function cleanText(value) {
   if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') return '';
   // Bidi/zero-width controls are stripped so a forged id spelling
   // cannot sit beside the real id as a second credit.
-  return String(value).normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
+  return String(value).normalize('NFKC').replace(/[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
 }
 function cleanField(value) {
   const text = cleanText(value);
@@ -89,12 +137,20 @@ function cleanField(value) {
  */
 export function downgradeCreditAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
-  if (Number.isInteger(record[centsKey])) return record[centsKey];
-  const plain = record[plainKey];
+  if (Number.isInteger(field(record, centsKey))) return field(record, centsKey);
+  const plain = field(record, plainKey);
   if (typeof plain === 'number' && Number.isFinite(plain)) return Math.round(plain * 100);
   if (typeof plain === 'string' && plain.trim() !== '' && !isPlaceholder(plain)) {
-    const parsed = Number(foldDigits(plain).trim());
-    if (Number.isFinite(parsed)) return Math.round(parsed * 100);
+    // Currency words, grouped thousands (comma or space), Arabic
+    // separators, fullwidth/Urdu digits and the '1500/-' writing
+    // read; hex, exponent, boolean and trailing junk never do.
+    const cleaned = foldDigits(plain).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+      .replace(/\/-$/, '').trim();
+    if (/^-?(?:\d{1,3}(?:[, ]\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) {
+      const parsed = Number(cleaned.replace(/[, ]/g, ''));
+      if (Number.isFinite(parsed)) return Math.round(parsed * 100);
+    }
   }
   return null;
 }
@@ -108,11 +164,12 @@ export function computeDowngradeCreditCents(daysUnused, dailyRateCents, paidForU
 }
 
 export function normalizeDowngradeCredit(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanField(record.id);
-  const customerId = cleanField(record.customerId);
-  const oldPackage = cleanField(record.oldPackage);
-  const newPackage = cleanField(record.newPackage);
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  if (isGoneCredit(record)) return null;
+  const id = cleanField(field(record, 'id'));
+  const customerId = cleanField(field(record, 'customerId'));
+  const oldPackage = cleanField(field(record, 'oldPackage'));
+  const newPackage = cleanField(field(record, 'newPackage'));
   if (!id || !customerId || !oldPackage || !newPackage) return null;
   if (oldPackage.toLowerCase() === newPackage.toLowerCase()) return null;
   // An upgrade (or same speed in different words) is not a downgrade:
@@ -124,9 +181,12 @@ export function normalizeDowngradeCredit(record) {
   const oldSpeed = speed(oldPackage);
   const newSpeed = speed(newPackage);
   if (oldSpeed !== null && newSpeed !== null && newSpeed >= oldSpeed) return null;
-  const downgradeDate = cleanText(record.downgradeDate);
-  if (downgradeDate !== '' && !validDowngradeCreditDate(downgradeDate)) return null;
-  const daysUnused = record.daysUnused;
+  const downgradeDate = canonicalDate(field(record, 'downgradeDate'));
+  if (downgradeDate === null) return null;
+  const rawDays = field(record, 'daysUnused');
+  const daysUnused = Number.isInteger(rawDays) ? rawDays
+    : (typeof rawDays === 'string' && /^\d+$/.test(foldDigits(rawDays).trim())
+      ? Number(foldDigits(rawDays).trim()) : NaN);
   if (!Number.isInteger(daysUnused) || daysUnused <= 0) return null;
   const dailyRateCents = downgradeCreditAmountCents(record, 'dailyRateCents', 'dailyRate');
   const paidCents = downgradeCreditAmountCents(record, 'paidForUnusedDaysCents', 'paidForUnusedDays');
@@ -140,13 +200,13 @@ export function normalizeDowngradeCredit(record) {
   if (supplied !== null && supplied !== creditCents) return null;
   // A placeholder stored figure is still a stored figure that does
   // not agree with the inputs — refuse, never quietly recompute.
-  if (supplied === null && (isPlaceholder(record.creditAmount) && cleanText(record.creditAmount) !== ''
-    || isPlaceholder(record.creditCents) && cleanText(record.creditCents) !== '')) return null;
-  const appliedBillId = cleanField(record.appliedBillId);
+  if (supplied === null && (isPlaceholder(field(record, 'creditAmount')) && cleanText(field(record, 'creditAmount')) !== ''
+    || isPlaceholder(field(record, 'creditCents')) && cleanText(field(record, 'creditCents')) !== '')) return null;
+  const appliedBillId = cleanField(field(record, 'appliedBillId'));
   return {
     id,
     customerId,
-    customerName: cleanField(record.customerName),
+    customerName: cleanField(field(record, 'customerName')),
     oldPackage,
     newPackage,
     downgradeDate,
@@ -155,7 +215,7 @@ export function normalizeDowngradeCredit(record) {
     paidForUnusedDaysCents: paidCents,
     creditCents,
     appliedBillId,
-    note: cleanText(record.note),
+    note: cleanField(field(record, 'note')),
   };
 }
 
@@ -167,8 +227,8 @@ export function normalizeDowngradeCreditList(list) {
     const normalized = normalizeDowngradeCredit(item);
     // A duplicated stored row must not double the credit total;
     // the first record wins, a credit is never quietly rewritten.
-    if (normalized && !seen.has(normalized.id)) {
-      seen.add(normalized.id);
+    if (normalized && !seen.has(canonicalId(normalized.id))) {
+      seen.add(canonicalId(normalized.id));
       out.push(normalized);
     }
   }
@@ -176,9 +236,9 @@ export function normalizeDowngradeCreditList(list) {
 }
 
 export function findDowngradeCredit(list, id) {
-  const clean = cleanText(id);
+  const clean = canonicalId(id);
   if (!clean) return null;
-  return normalizeDowngradeCreditList(list).find((c) => c.id === clean) || null;
+  return normalizeDowngradeCreditList(list).find((c) => canonicalId(c.id) === clean) || null;
 }
 
 /**
@@ -191,7 +251,7 @@ export function upsertDowngradeCredit(list, record) {
   const normalized = normalizeDowngradeCredit(record);
   const current = normalizeDowngradeCreditList(list);
   if (!normalized) return current;
-  const existing = current.find((c) => c.id === normalized.id);
+  const existing = current.find((c) => canonicalId(c.id) === canonicalId(normalized.id));
   if (existing) {
     if (JSON.stringify(existing) === JSON.stringify(normalized)) return current;
     return current;
@@ -201,18 +261,18 @@ export function upsertDowngradeCredit(list, record) {
 
 /** Remove an unapplied credit. An applied credit stays linked to its bill. */
 export function removeDowngradeCredit(list, id) {
-  const clean = cleanText(id);
+  const clean = canonicalId(id);
   const current = normalizeDowngradeCreditList(list);
   if (!clean) return current;
-  const target = current.find((c) => c.id === clean);
+  const target = current.find((c) => canonicalId(c.id) === clean);
   if (!target || target.appliedBillId) return current;
-  return current.filter((c) => c.id !== clean);
+  return current.filter((c) => canonicalId(c.id) !== clean);
 }
 
 export function creditsForCustomer(list, customerId) {
-  const clean = cleanText(customerId);
+  const clean = canonicalId(customerId);
   if (!clean) return [];
-  return normalizeDowngradeCreditList(list).filter((c) => c.customerId === clean);
+  return normalizeDowngradeCreditList(list).filter((c) => canonicalId(c.customerId) === clean);
 }
 
 export function appliedDowngradeCredits(list) {
@@ -233,21 +293,23 @@ export function totalDowngradeCreditsCents(list) {
  * applied — the lists are then left exactly unchanged.
  */
 export function applyDowngradeCredit(list, id, billId) {
-  const cleanId = cleanText(id);
-  const cleanBill = cleanText(billId);
+  const cleanId = canonicalId(id);
+  const cleanBill = cleanField(billId);
   const current = normalizeDowngradeCreditList(list);
   if (!cleanId || !cleanBill) return current;
-  const target = current.find((c) => c.id === cleanId);
+  const target = current.find((c) => canonicalId(c.id) === cleanId);
+  // Already applied (to this bill on a double-tap, or to another)
+  // stays exactly as written — never quietly re-pointed.
   if (!target || target.appliedBillId) return current;
-  return current.map((c) => (c.id === cleanId ? { ...c, appliedBillId: cleanBill } : c));
+  return current.map((c) => (canonicalId(c.id) === cleanId ? { ...c, appliedBillId: cleanBill } : c));
 }
 
 /** Clear a bill link only; the credit record itself stays untouched. */
 export function clearDowngradeCreditApplication(list, id) {
-  const clean = cleanText(id);
+  const clean = canonicalId(id);
   const current = normalizeDowngradeCreditList(list);
   if (!clean) return current;
-  return current.map((c) => (c.id === clean ? { ...c, appliedBillId: '' } : c));
+  return current.map((c) => (canonicalId(c.id) === clean ? { ...c, appliedBillId: '' } : c));
 }
 
 function formatRs(cents) {

@@ -52,9 +52,37 @@ function foldDigits(value) {
 }
 function cleanLine(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -64,12 +92,12 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day >= 1 && day <= limit;
@@ -92,7 +120,10 @@ function normalizeSteps(value) {
 }
 
 export function normalizeEducationNote(note) {
-  if (!note || typeof note !== 'object') return null;
+  try { return normalizeEducationNoteInner(note); } catch { return null; }
+}
+function normalizeEducationNoteInner(note) {
+  if (!note || typeof note !== 'object' || isDeadRow(note)) return null;
   const id = cleanText(note.id);
   const title = cleanText(note.title);
   const steps = normalizeSteps(note.steps);
@@ -107,8 +138,9 @@ export function normalizeEducationNoteList(list) {
   const seen = new Set();
   for (const item of list) {
     const clean = normalizeEducationNote(item);
-    if (clean && !seen.has(clean.id)) {
-      seen.add(clean.id);
+    const key = clean ? canonicalIdKey(clean.id) : '';
+    if (clean && !seen.has(key)) {
+      seen.add(key);
       out.push(clean);
     }
   }
@@ -117,14 +149,14 @@ export function normalizeEducationNoteList(list) {
 
 export function findEducationNote(list, id) {
   const clean = normalizeEducationNoteList(list);
-  return clean.find((note) => note.id === cleanText(id)) || null;
+  return clean.find((note) => canonicalIdKey(note.id) === canonicalIdKey(cleanText(id))) || null;
 }
 
 export function upsertEducationNote(list, note) {
   const cleanList = normalizeEducationNoteList(list);
   const clean = normalizeEducationNote(note);
   if (!clean) return cleanList;
-  if (cleanList.some((item) => item.id === clean.id)) return cleanList;
+  if (cleanList.some((item) => canonicalIdKey(item.id) === canonicalIdKey(clean.id))) return cleanList;
   return [...cleanList, clean];
 }
 
@@ -132,15 +164,18 @@ export function removeEducationNote(list, id) {
   const cleanList = normalizeEducationNoteList(list);
   const target = cleanText(id);
   if (!target) return cleanList;
-  return cleanList.filter((item) => item.id !== target);
+  return cleanList.filter((item) => canonicalIdKey(item.id) !== canonicalIdKey(target));
 }
 
 export function normalizeEducationShare(share) {
-  if (!share || typeof share !== 'object') return null;
+  try { return normalizeEducationShareInner(share); } catch { return null; }
+}
+function normalizeEducationShareInner(share) {
+  if (!share || typeof share !== 'object' || isDeadRow(share)) return null;
   const id = cleanText(share.id);
   const noteId = cleanText(share.noteId);
   const customerId = cleanText(share.customerId);
-  const sharedDate = foldDigits(cleanText(share.sharedDate));
+  const sharedDate = foldDigits(cleanText(share.sharedDate)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   if (!id || !noteId || !customerId || !sharedDate || !isStrictDate(sharedDate)) return null;
   return { id, noteId, customerId, sharedDate };
 }
@@ -151,8 +186,9 @@ export function normalizeEducationShareList(list) {
   const seen = new Set();
   for (const item of list) {
     const clean = normalizeEducationShare(item);
-    if (clean && !seen.has(clean.id)) {
-      seen.add(clean.id);
+    const key = clean ? canonicalIdKey(clean.id) : '';
+    if (clean && !seen.has(key)) {
+      seen.add(key);
       out.push(clean);
     }
   }
@@ -167,8 +203,8 @@ export function recordEducationShare(notes, shares, share) {
   const cleanShares = normalizeEducationShareList(shares);
   const clean = normalizeEducationShare(share);
   if (!clean) return cleanShares;
-  if (!cleanNotes.some((note) => note.id === clean.noteId)) return cleanShares;
-  if (cleanShares.some((item) => item.id === clean.id)) return cleanShares;
+  if (!cleanNotes.some((note) => canonicalIdKey(note.id) === canonicalIdKey(clean.noteId))) return cleanShares;
+  if (cleanShares.some((item) => canonicalIdKey(item.id) === canonicalIdKey(clean.id))) return cleanShares;
   return [...cleanShares, clean];
 }
 
@@ -176,7 +212,7 @@ export function removeEducationShare(list, id) {
   const cleanList = normalizeEducationShareList(list);
   const target = cleanText(id);
   if (!target) return cleanList;
-  return cleanList.filter((item) => item.id !== target);
+  return cleanList.filter((item) => canonicalIdKey(item.id) !== canonicalIdKey(target));
 }
 
 export function educationNotesSorted(list) {
@@ -188,7 +224,7 @@ export function educationSharesForNote(list, noteId) {
   const target = cleanText(noteId);
   if (!target) return [];
   return normalizeEducationShareList(list)
-    .filter((share) => share.noteId === target)
+    .filter((share) => canonicalIdKey(share.noteId) === canonicalIdKey(target))
     .sort((a, b) => b.sharedDate.localeCompare(a.sharedDate) || a.id.localeCompare(b.id));
 }
 
@@ -196,7 +232,7 @@ export function educationSharesForCustomer(list, customerId) {
   const target = cleanText(customerId);
   if (!target) return [];
   return normalizeEducationShareList(list)
-    .filter((share) => share.customerId.toLowerCase() === target.toLowerCase())
+    .filter((share) => canonicalIdKey(share.customerId) === canonicalIdKey(target))
     .sort((a, b) => b.sharedDate.localeCompare(a.sharedDate) || a.id.localeCompare(b.id));
 }
 
@@ -287,7 +323,7 @@ export function educationShareAllHtml(list, notes) {
 
 function csvCell(value) {
   let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  if (/^[=+\-@|%\t\r]/.test(text.trimStart())) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 

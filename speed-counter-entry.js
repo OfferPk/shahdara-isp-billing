@@ -90,10 +90,27 @@ function escapeHtml(value) {
 // Urdu (۰-۹) / Arabic-Indic (٠-٩) digits fold to ASCII: slips are
 // often written in Urdu digits and must resolve/parse the same.
 function foldDigits(value) {
-  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  });
+  return String(value ?? '').normalize('NFKC')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+    });
+}
+// Tatweel, Arabic vowel marks and bidi/invisible marks are decoration,
+// never identity: they must not split a name, letter or method in two.
+function cleanSpeedText(value) {
+  return foldDigits(value)
+    .replace(/[\u0640\u064b-\u0652\u0670\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
+const SPEED_PLACEHOLDERS = new Set(['', 'null', 'undefined', 'n/a', 'na', '-', '--', '.', 'none', 'unknown']);
+function speedSafe(source, prop) {
+  try { return source?.[prop]; } catch { return undefined; }
+}
+// Damaged boolean spellings from a restored sheet: 'true'/1 mean yes,
+// 'false'/0 mean no — a plain truthiness test reads both as yes.
+function speedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
 }
 
 // Strict counter amount: a plain decimal (comma grouping and Urdu
@@ -102,19 +119,21 @@ function parseSpeedAmount(value) {
   if (typeof value === 'boolean' || value === null || value === undefined) return NaN;
   let num;
   if (typeof value === 'string') {
-    const cleaned = foldDigits(value).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
-    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return NaN;
+    const cleaned = cleanSpeedText(value).trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+      .replace(/\u066c/g, '').replace(/\u066b/g, '.').replace(/[,\s]/g, '');
+    if (!/^\+?\d+(\.\d{1,2})?$/.test(cleaned)) return NaN;
     num = Number(cleaned);
-  } else {
+  } else if (typeof value === 'number' || typeof value === 'bigint') {
     num = Number(value);
-  }
-  if (!Number.isFinite(num) || num <= 0) return NaN;
+  } else return NaN;
+  if (!Number.isFinite(num) || num <= 0 || num > 1e12) return NaN;
   if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-6) return NaN;
   return Math.round(num * 100) / 100;
 }
 
 function normalizeName(value) {
-  return String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+  return cleanSpeedText(value).replace(/\s+/g, ' ').trim().toLocaleLowerCase();
 }
 
 // ---------------------------------------------------------------- method map
@@ -123,16 +142,17 @@ function normalizeName(value) {
 export function methodForSpeedKey(key) {
   // Exactly one letter. A whole word must never map by its first
   // letter ('Bank' is not Balla shop, 'Wallet' is not Waseem shop).
-  const letter = String(key ?? '').trim().toUpperCase();
+  const letter = cleanSpeedText(key ?? '').trim().toUpperCase();
   if (letter.length !== 1) return null;
   return Object.hasOwn(SPEED_ENTRY_METHOD_KEYS, letter) ? SPEED_ENTRY_METHOD_KEYS[letter] : null;
 }
 
 /** The speed letter for a real payment method, or null when it has none. */
 export function speedKeyForMethod(method) {
-  const wanted = String(method ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const wanted = cleanSpeedText(method ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  if (SPEED_PLACEHOLDERS.has(wanted)) return null;
   for (const [letter, value] of Object.entries(SPEED_ENTRY_METHOD_KEYS)) {
-    if (value.toLowerCase() === wanted) return letter;
+    if (cleanSpeedText(value).toLowerCase() === wanted) return letter;
   }
   return null;
 }
@@ -150,9 +170,10 @@ export function speedKeyForMethod(method) {
  * Archived customers never resolve: they cannot receive payments.
  */
 export function resolveSpeedEntryCustomer(state, queryText) {
-  const query = String(queryText ?? '').trim();
-  if (!query) return { status: 'empty' };
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const query = cleanSpeedText(queryText ?? '').trim();
+  if (!query || SPEED_PLACEHOLDERS.has(query.toLowerCase())) return { status: 'empty' };
+  const rawCustomers = speedSafe(state, 'customers');
+  const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
 
   // Connection ID: digits (an optional leading # is the roster style).
   // A digits-only cell is ALWAYS a connection ID and never falls through
@@ -162,11 +183,17 @@ export function resolveSpeedEntryCustomer(state, queryText) {
   // not-found, deterministically.
   const numberText = foldDigits(query).replace(/^#\s*/, '').trim();
   if (/^\d+$/.test(numberText)) {
-    const byNumber = customers.filter((c) => c && Number(c.customerNumber) === Number(numberText));
+    // Connection numbers start at 1 and stay short: 0 and absurd digit
+    // strings name nobody, even against a damaged stored number.
+    if (Number(numberText) <= 0 || numberText.replace(/^0+/, '').length > 10) {
+      return { status: 'not-found' };
+    }
+    const byNumber = customers.filter((c) => c
+      && Number(speedSafe(c, 'customerNumber')) === Number(numberText));
     if (byNumber.length === 0) return { status: 'not-found' };
     // An archived record sharing the number never blocks the active
     // customer who now holds it; two active holders stay ambiguous.
-    const activeByNumber = byNumber.filter((c) => !c.archived);
+    const activeByNumber = byNumber.filter((c) => !speedFlag(speedSafe(c, 'archived')));
     if (activeByNumber.length === 1) return { status: 'resolved', customer: activeByNumber[0] };
     if (activeByNumber.length > 1) {
       const sorted = [...activeByNumber].sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
@@ -176,7 +203,7 @@ export function resolveSpeedEntryCustomer(state, queryText) {
   }
 
   const matches = searchCustomers(state, query);
-  const active = matches.filter((c) => !c.archived);
+  const active = matches.filter((c) => !speedFlag(speedSafe(c, 'archived')));
   if (active.length === 0) {
     return matches.length > 0
       ? { status: 'archived', customer: matches[0] }
@@ -188,7 +215,7 @@ export function resolveSpeedEntryCustomer(state, queryText) {
   // (the other hits matched fuzzily through ledger fields), otherwise
   // the operator picks — the sheet never guesses.
   const wanted = normalizeName(query);
-  const exact = active.filter((c) => normalizeName(c.name) === wanted || normalizeName(c.nameUrdu) === wanted);
+  const exact = active.filter((c) => normalizeName(speedSafe(c, 'name')) === wanted || normalizeName(speedSafe(c, 'nameUrdu')) === wanted);
   if (exact.length === 1) return { status: 'resolved', customer: exact[0] };
   const sorted = [...active].sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
   return { status: 'ambiguous', candidates: sorted };
@@ -199,9 +226,12 @@ export function resolveSpeedEntryCustomer(state, queryText) {
 /** True when a sheet row carries no input at all (a blank draft line). */
 export function isBlankSpeedRow(row) {
   if (!row) return true;
-  return String(row.customerQuery ?? '').trim() === ''
-    && String(row.amount ?? '').trim() === ''
-    && String(row.methodKey ?? '').trim() === '';
+  // Placeholder-only cells ('null', '-', 'N/A') carry no slip either.
+  const blank = (value) => SPEED_PLACEHOLDERS.has(
+    cleanSpeedText(value ?? '').trim().toLowerCase());
+  return blank(speedSafe(row, 'customerQuery'))
+    && blank(speedSafe(row, 'amount'))
+    && blank(speedSafe(row, 'methodKey'));
 }
 
 /**
@@ -218,11 +248,11 @@ export function validateSpeedEntryRow(state, row) {
   let status = 'error';
   let candidates = null;
 
-  const resolution = resolveSpeedEntryCustomer(state, row?.customerQuery);
+  const resolution = resolveSpeedEntryCustomer(state, speedSafe(row, 'customerQuery'));
   if (resolution.status === 'resolved') {
     customer = resolution.customer;
     status = 'ok';
-    if (customer.isFreeConnection === true) {
+    if (speedFlag(speedSafe(customer, 'isFreeConnection'))) {
       errors.push({ code: 'free-connection', message: t('speed_entry_error_free') });
     }
   } else if (resolution.status === 'ambiguous') {
@@ -237,12 +267,12 @@ export function validateSpeedEntryRow(state, row) {
     errors.push({ code: 'customer-not-found', message: t('speed_entry_error_not_found') });
   }
 
-  const amount = parseSpeedAmount(row?.amount);
+  const amount = parseSpeedAmount(speedSafe(row, 'amount'));
   if (!Number.isFinite(amount)) {
     errors.push({ code: 'invalid-amount', message: t('speed_entry_error_amount') });
   }
 
-  const method = methodForSpeedKey(row?.methodKey);
+  const method = methodForSpeedKey(speedSafe(row, 'methodKey'));
   if (!method) {
     errors.push({ code: 'invalid-method', message: t('speed_entry_error_method') });
   }
@@ -270,11 +300,17 @@ export function summarizeSpeedEntryResults(results) {
   let amount = 0;
   for (const result of Array.isArray(results) ? results : []) {
     if (!result || result.status !== 'recorded') continue;
-    const value = Number(result.amount);
-    const method = typeof result.method === 'string' ? result.method.trim() : '';
-    // Totals count real recorded money only: no negative/zero rows,
-    // no missing method, no prototype-polluting bucket names.
-    if (!Number.isFinite(value) || value <= 0 || !method || ['__proto__', 'constructor', 'prototype'].includes(method)) continue;
+    const value = parseSpeedAmount(speedSafe(result, 'amount'));
+    const methodValue = speedSafe(result, 'method');
+    const rawMethod = typeof methodValue === 'string'
+      ? cleanSpeedText(methodValue).trim().replace(/\s+/g, ' ') : '';
+    // A decorated spelling of a real method joins that method's bucket.
+    const letter = speedKeyForMethod(rawMethod);
+    const method = letter ? SPEED_ENTRY_METHOD_KEYS[letter] : rawMethod;
+    // Totals count real recorded money only: no negative/zero/sub-paisa/
+    // absurd rows, no placeholder method, no polluting bucket names.
+    if (!Number.isFinite(value) || !method || SPEED_PLACEHOLDERS.has(method.toLowerCase())
+      || ['__proto__', 'constructor', 'prototype'].includes(method)) continue;
     count += 1;
     amount += value;
     const bucket = byMethod[method] ?? (byMethod[method] = { count: 0, amount: 0 });

@@ -48,11 +48,18 @@ function guardFold(value) {
   });
 }
 
+const GUARD_PLACEHOLDERS = new Set(['', 'null', 'undefined', 'n/a', 'na', '-', '--', '.', 'none', 'unknown']);
+function guardSafe(source, prop) {
+  try { return source[prop]; } catch { return undefined; }
+}
 function guardCents(value) {
   let num = null;
   if (typeof value === 'number') num = value;
+  else if (typeof value === 'bigint') num = Number(value);
   else if (typeof value === 'string') {
-    const text = guardFold(value).trim().replace(/,/g, '');
+    const text = guardFold(value).trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+      .replace(/\u066c/g, '').replace(/\u066b/g, '.').replace(/[,\s]/g, '');
     if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
     num = Number(text);
   } else return null;
@@ -63,11 +70,14 @@ function guardCents(value) {
 
 function guardPart(value) {
   if (value === null || value === undefined || typeof value === 'object' || typeof value === 'boolean') return '';
-  return encodeURIComponent(guardFold(value).normalize('NFKC')
+  const cleaned = guardFold(value).normalize('NFKC')
+    .replace(/[\u0640\u064b-\u0652\u0670]/g, '')
     .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim());
+    .trim();
+  // Placeholder spellings ('null', 'N/A', '-') name nobody: one empty part.
+  return GUARD_PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : encodeURIComponent(cleaned);
 }
 
 function guardMethodPart(value) {
@@ -77,13 +87,20 @@ function guardMethodPart(value) {
 function guardMonthPart(value) {
   const text = decodeURIComponent(guardPart(value));
   const m = text.match(/^(\d{4})[-/](\d{1,2})$/);
-  return m ? `${m[1]}-${m[2].padStart(2, '0')}` : encodeURIComponent(text);
+  if (!m) return encodeURIComponent(text);
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 ? `${m[1]}-${m[2].padStart(2, '0')}` : '';
 }
 
 function guardDatePart(value) {
   const text = decodeURIComponent(guardPart(value));
   const m = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
-  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : encodeURIComponent(text);
+  if (!m) return encodeURIComponent(text);
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] || 0;
+  return day >= 1 && day <= days
+    ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
 }
 
 /**
@@ -94,14 +111,14 @@ function guardDatePart(value) {
  */
 export function doubleTapSaveGuardKey(input) {
   const source = input && typeof input === 'object' ? input : {};
-  const cents = guardCents(source.amount);
+  const cents = guardCents(guardSafe(source, 'amount'));
   const amountPart = cents === null ? 'none' : String(cents);
   return [
-    guardPart(source.customerId),
+    guardPart(guardSafe(source, 'customerId')),
     amountPart,
-    guardMethodPart(source.method),
-    guardMonthPart(source.month),
-    guardDatePart(source.date)
+    guardMethodPart(guardSafe(source, 'method')),
+    guardMonthPart(guardSafe(source, 'month')),
+    guardDatePart(guardSafe(source, 'date'))
   ].join('|');
 }
 
@@ -117,7 +134,7 @@ export function createDoubleTapSaveGuard() {
  */
 export function doubleTapSaveGuardTryStart(guard, key) {
   if (!guard || typeof guard !== 'object' || Array.isArray(guard)) return false;
-  if (guard.saving === true) return false;
+  if (doubleTapSaveGuardIsSaving(guard)) return false;
   try {
     guard.saving = true;
     guard.key = typeof key === 'string' ? key : String(key ?? '');
@@ -138,7 +155,13 @@ export function doubleTapSaveGuardFinish(guard) {
 
 /** True while a save started through this guard is still in flight. */
 export function doubleTapSaveGuardIsSaving(guard) {
-  return Boolean(guard && typeof guard === 'object' && !Array.isArray(guard) && guard.saving === true);
+  if (!guard || typeof guard !== 'object' || Array.isArray(guard)) return false;
+  let saving;
+  try { saving = guard.saving; } catch { return true; }
+  // A damaged numeric flag (1, from a restored sheet) still means a
+  // save may be running: refuse until Finish clears it to a real false.
+  // Text stays strict, as pinned: 'yes' is not a save in flight.
+  return saving === true || saving === 1;
 }
 
 /**

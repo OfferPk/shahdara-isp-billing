@@ -97,18 +97,31 @@ function text(value) {
 // Urdu/Arabic-Indic digits fold to ASCII (date and arrears typed on
 // an Urdu keyboard read the same as their English twin).
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
+}
+function cleanText(value) {
+  return foldDigits(text(value)).replace(/[\u0640\uFE0E\uFE0F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+}
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'undefined', 'unknown', 'notset', 'unassigned']);
+function isPlaceholder(value) {
+  const cleaned = cleanText(value); const key = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return PLACEHOLDER_KEYS.has(key) && !/[\u0600-\u06FF]/.test(cleaned);
+}
+// One record however its id was stored: S-101, s-0101. and s.101 agree.
+function canonKey(value) {
+  return cleanText(value).toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^([a-z]+)0+(?=\d)/, '$1');
 }
 
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none', 'undefined', '?', 'unassigned']);
 
 // Placeholder spellings are empty, never a name, id or reference.
 function cleanField(value) {
-  const cleaned = foldDigits(text(value));
-  return PLACEHOLDERS.has(cleaned.toLowerCase().replace(/[\s_]+/g, '')) ? '' : cleaned;
+  const cleaned = cleanText(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
 }
 
 // A money value as a number, or null: blank/placeholder is not zero,
@@ -116,8 +129,11 @@ function cleanField(value) {
 function moneyNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value).trim().replace(/,/g, '');
-  if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+  let cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (isPlaceholder(cleaned)) return null;
+  cleaned = cleaned.replace(/^(?:pkr|rs\.?|rupees?)\s*/i, '').replace(/\s*(?:pkr|rs\.?|rupees?)$/i, '')
+    .replace(/\/-$/, '').replace(/(\d)\s+(?=\d)/g, '$1').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }
@@ -126,7 +142,14 @@ function moneyNumber(value) {
 function isTicked(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'y', 'done'].includes(value.trim().toLowerCase());
+  const key = value.trim().toLowerCase().replace(/[^a-z\u2713]/g, '');
+  return ['true', 'yes', 'y', 'haan', 'done', 'checked', 'complete', 'completed', '\u2713'].includes(key);
+}
+function isGoneMark(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'haan', 'voided', 'void', 'cancelled', 'canceled', 'deleted', 'removed']
+    .includes(value.trim().toLowerCase().replace(/[^a-z]/g, ''));
 }
 
 function escapeHtml(value) {
@@ -142,13 +165,13 @@ function csvCell(value) {
   let raw = text(value);
   // Spreadsheet formula guard: a name starting = + - @ (or tab/CR)
   // must open as text, never as a formula.
-  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  if (/^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/.test(raw)) raw = `'${raw}`;
   if (/[",\n\r]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
 
 export function validSuspensionDate(value) {
-  const raw = foldDigits(text(value));
+  const raw = foldDigits(text(value)).replace(/^(\d{4})[.\/](\d{2})[.\/](\d{2})/, '$1-$2-$3');
   if (!raw) return null;
   // A bare date, or an ISO datetime after a T/space separator —
   // trailing junk glued to the date is not a date.
@@ -164,7 +187,7 @@ export function validSuspensionDate(value) {
 export function suspensionMohallaKey(value) {
   const raw = cleanField(value);
   if (!raw) return null;
-  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
+  const stripped = raw.replace(/^mohalla[\s:\-]+/i, '').trim();
   if (!stripped || !cleanField(stripped)) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
   const compact = folded.replace(/\s+/g, '');
@@ -177,7 +200,7 @@ export function suspensionMohallaKey(value) {
 function suspensionMohallaLabel(value) {
   const raw = cleanField(value);
   if (!raw) return '';
-  const label = raw.replace(/^mohalla\s+/i, '').trim();
+  const label = raw.replace(/^mohalla[\s:\-]+/i, '').trim();
   return cleanField(label) ? label : '';
 }
 
@@ -214,12 +237,17 @@ function checklistIsComplete(checklist) {
 }
 
 export function normalizeSuspension(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try { return normalizeSuspensionInner(raw); } catch { return null; }
+}
+function normalizeSuspensionInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isGoneMark(raw.voided) || isGoneMark(raw.state) || cleanField(raw.deletedAt) || cleanField(raw.voidedAt)) return null;
   const id = cleanField(raw.id);
   const customerId = cleanField(raw.customerId);
   const suspensionDate = validSuspensionDate(raw.suspensionDate);
-  const reason = text(raw.reason).toLowerCase();
-  const status = text(raw.status).toLowerCase();
+  const reasonKey = cleanText(raw.reason).toLowerCase().replace(/[^a-z]/g, '');
+  const reason = reasonKey === 'nonpayment' ? 'non_payment' : reasonKey;
+  const status = cleanText(raw.status).toLowerCase().replace(/[^a-z]/g, '');
   if (!id || !customerId) return null;
   if (!suspensionDate) return null;
   if (!SUSPENSION_REASONS.includes(reason)) return null;
@@ -265,21 +293,21 @@ export function normalizeSuspensionList(list) {
   const byId = new Map();
   for (const row of list) {
     const entry = normalizeSuspension(row);
-    if (entry) byId.set(entry.id, entry);
+    if (entry && !byId.has(canonKey(entry.id))) byId.set(canonKey(entry.id), entry);
   }
   return [...byId.values()];
 }
 
 export function findSuspension(list, id) {
   const entries = normalizeSuspensionList(list);
-  return entries.find((entry) => entry.id === text(id)) ?? null;
+  return entries.find((entry) => canonKey(entry.id) === canonKey(id)) ?? null;
 }
 
 export function upsertSuspension(list, record) {
   const entry = normalizeSuspension(record);
   if (!entry) return Array.isArray(list) ? normalizeSuspensionList(list) : [];
   const entries = normalizeSuspensionList(list);
-  const at = entries.findIndex((row) => row.id === entry.id);
+  const at = entries.findIndex((row) => canonKey(row.id) === canonKey(entry.id));
   if (at >= 0) entries[at] = entry;
   else entries.push(entry);
   return entries;
@@ -287,7 +315,7 @@ export function upsertSuspension(list, record) {
 
 export function removeSuspension(list, id) {
   const entries = normalizeSuspensionList(list);
-  return entries.filter((entry) => entry.id !== text(id));
+  return entries.filter((entry) => canonKey(entry.id) !== canonKey(id));
 }
 
 // Tick or untick one checklist item on an open suspension.
@@ -296,7 +324,7 @@ export function removeSuspension(list, id) {
 // a half-ticked list can never slip through as complete.
 export function setChecklistItem(list, id, item, value) {
   const entries = normalizeSuspensionList(list);
-  const at = entries.findIndex((entry) => entry.id === text(id));
+  const at = entries.findIndex((entry) => canonKey(entry.id) === canonKey(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status !== 'open') return entries;
@@ -315,7 +343,7 @@ export function setChecklistItem(list, id, item, value) {
 // item remains: an incomplete list comes back unchanged.
 export function completeChecklist(list, id) {
   const entries = normalizeSuspensionList(list);
-  const at = entries.findIndex((entry) => entry.id === text(id));
+  const at = entries.findIndex((entry) => canonKey(entry.id) === canonKey(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status !== 'open') return entries;
@@ -332,7 +360,7 @@ export function completeChecklist(list, id) {
 // less leaves the suspension open, never half-closed.
 export function reconnectSuspension(list, id, reconnectionDate) {
   const entries = normalizeSuspensionList(list);
-  const at = entries.findIndex((entry) => entry.id === text(id));
+  const at = entries.findIndex((entry) => canonKey(entry.id) === canonKey(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status !== 'open') return entries;
@@ -350,7 +378,7 @@ export function reconnectSuspension(list, id, reconnectionDate) {
 // arrears figure, and its checklist ticks stay.
 export function reopenSuspension(list, id) {
   const entries = normalizeSuspensionList(list);
-  const at = entries.findIndex((entry) => entry.id === text(id));
+  const at = entries.findIndex((entry) => canonKey(entry.id) === canonKey(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status !== 'open') {
@@ -384,8 +412,9 @@ function byDateThenId(a, b) {
 export function suspensionsFiltered(list, filters = {}) {
   const entries = normalizeSuspensionList(list);
   const safe = filters && typeof filters === 'object' && !Array.isArray(filters) ? filters : {};
-  const status = text(safe.status).toLowerCase();
-  const reason = text(safe.reason).toLowerCase();
+  const status = cleanText(safe.status).toLowerCase().replace(/[^a-z]/g, '');
+  const reasonKey = cleanText(safe.reason).toLowerCase().replace(/[^a-z]/g, '');
+  const reason = reasonKey === 'nonpayment' ? 'non_payment' : reasonKey;
   const mohalla = cleanField(safe.mohalla) || (text(safe.mohalla).toLowerCase().replace(/[\s_]+/g, '') === 'unassigned' ? 'unassigned' : '');
   // The mohalla filter placeholder invites the word "Unassigned":
   // accept it (any case, underscores optional, a leading "Mohalla"
@@ -394,7 +423,7 @@ export function suspensionsFiltered(list, filters = {}) {
   // Without this, typing Unassigned would match nothing —
   // suspensionMohallaKey folds it to 'UNASSIGNED', while unassigned
   // suspensions carry mohallaKey null.
-  const stripped = text(mohalla).replace(/^mohalla\s+/i, '').trim();
+  const stripped = text(mohalla).replace(/^mohalla[\s:\-]+/i, '').trim();
   const wantedKey = stripped.toLowerCase().replace(/[\s_]+/g, '') === 'unassigned' ? '__unassigned__' : suspensionMohallaKey(mohalla);
   return entries
     .filter((entry) => (status ? entry.status === status : true))

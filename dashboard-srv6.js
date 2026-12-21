@@ -1,12 +1,32 @@
 import { formatPKR } from './core.js';
 
 // Strict telemetry guards: invalid/forged evidence never certifies Optimal.
-function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;let s=v.trim().replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/\u066b/g,'.').replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+// Re-audit layer: fullwidth/tatweel canonical reading, compound-placeholder,
+// getter isolation, absurd-value clamps. Stored shapes are never rewritten;
+// canonical forms are only used for matching/reading.
+function _foldText(v){return String(v??'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/\u0640/g,'').replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/[\u2212\u2010-\u2015]/g,'-').replace(/[\u202A-\u202E\u2066-\u2069]/g,'');}
+function _foldDigits(s){return _foldText(s).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n>=0x06F0?n-0x06F0:n-0x0660);});}
+function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
 function __fin(v,f=0){const n=__strictNum(v);return n===null?f:n;}
-function __flag(v){if(v===true)return true;if(v===false)return false;if(typeof v==='string'){const s=v.trim().toLowerCase();if(['true','1','yes'].includes(s))return true;if(['false','0','no'].includes(s))return false;}return null;}
-function __esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-function __csv(v){let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _flagKind(v){if(v===true||v===1)return 'true';if(v===false||v===0)return 'false';if(typeof v!=='string')return 'unknown';const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['true','yes','1','void','voided','cancelled','canceled','archived'].includes(s))return 'true';if(['false','no','0','active','live'].includes(s))return 'false';const t=s.split(/[^a-z0-9]+/).filter(Boolean);const hasT=t.some(x=>['true','yes','void','voided','archived'].includes(x));const hasF=t.some(x=>['false','no'].includes(x));if(hasT&&hasF)return 'ambiguous';return 'unknown';}
+function __flag(v){const k=_flagKind(v);return k==='true'?true:k==='false'?false:null;}
+function __esc(v){let s;try{s=String(v??'');}catch(e){s='';}return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function __csv(v){let s;try{s=String(v??'');}catch(e){s='';}s=_foldText(s).replace(/[\r\n]+/g,' ');if(/^\s*[=+\-@\t]/.test(s))s="'"+s.trimStart();return '"'+s.replace(/"/g,'""')+'"';}
 function __own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _safe(fn,fb){try{return fn();}catch(e){return fb;}}
+function _getState(o,k){try{return {ok:true,value:o==null?undefined:o[k]};}catch(e){return {ok:false,value:undefined};}}
+function _get(o,k){return _getState(o,k).value;}
+function _clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function _clampFin(v,lo,hi,fb=0){const n=__strictNum(v);return n===null?fb:_clamp(n,lo,hi);}
+function _money(v){const n=__strictNum(v);return n===null||n<0||n>100000000?null:n;}
+function _canonKey(v){if(v===undefined||v===null)return '';return _foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').replace(/\s*-\s*/g,'-').replace(/\s*:\s*/g,':').replace(/\s+/g,' ').trim();}
+function _canonEnum(obj,v){if(__own(obj,v))return v;if(typeof v!=='string')return null;const want=_foldText(v).trim().toUpperCase().replace(/[.!。]+$/,'').replace(/[\s-]+/g,'_');const hits=Object.keys(obj||{}).filter(k=>_foldText(k).trim().toUpperCase().replace(/[\s-]+/g,'_')===want);return hits.length===1?hits[0]:null;}
+function _canonId(list,v){const rows=Array.isArray(list)?list:[];const exact=rows.find(r=>_get(r,'id')===v);if(exact)return exact.id;const want=_canonKey(v);if(!want)return null;const hits=rows.filter(r=>_canonKey(_get(r,'id'))===want);return hits.length===1?hits[0].id:null;}
+function _canonArea(v){return _foldText(v).trim().toLowerCase().replace(/[.,;:!?()\[\]{}'"]/g,' ').replace(/\s+/g,' ').trim();}
+function _isPlaceholder(v){if(typeof v!=='string')return true;if(/[\u0600-\u06FF]/.test(v.replace(/\u0640/g,'')))return false;const a=_canonArea(v);if(!a)return true;const words=new Set(['n','a','na','unknown','none','null','tbd','placeholder','missing','empty','nil','dash','no','not','available','area']);const toks=a.split(/[\s\/\-_]+/).filter(Boolean);if(toks.length===1)return words.has(toks[0])&&toks[0]!=='a'&&toks[0]!=='n';return toks.length>0&&toks.every(t=>words.has(t));}
+function _areaMatch(area,aliases){if(typeof area!=='string'||_isPlaceholder(area))return false;const a=_canonArea(area);if(!a)return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=_canonArea(al);if(!x)return false;if(a===x)return true;const esc=x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});}
+function _statusKind(c){let raw;for(const k of ['manualStatus','serviceStatus','status']){const st=_getState(c,k);if(!st.ok)return 'unknown';const v=st.value;if(v!==undefined&&v!==null&&String(v).trim()!==''){raw=v;break;}}if(raw===undefined)return 'unknown';const s=_foldText(raw).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['archived','deleted','removed','gone'].includes(s))return 'archived';const toks=s.split(/[^a-z0-9]+/).filter(Boolean);const act=toks.some(t=>['active','online','connected','live'].includes(t));const off=toks.some(t=>['offline','inactive','disconnected','suspended'].includes(t));if(act&&off)return 'ambiguous';if(['active','online','connected','live'].includes(s))return 'active';if(['offline','inactive','disconnected','suspended'].includes(s))return 'offline';return 'unknown';}
+function _safeClone(v,depth=0){if(typeof v==='number')return Number.isFinite(v)?_clamp(v,-100000000,100000000):0;if(v===null||typeof v==='string'||typeof v==='boolean')return v;if(depth>6)return null;if(Array.isArray(v))return v.slice(0,200).map(x=>_safe(()=>_safeClone(x,depth+1),null));if(v&&typeof v==='object'){const out={};for(const k of Object.keys(v).slice(0,200)){const st=_getState(v,k);out[k]=st.ok?_safe(()=>_safeClone(st.value,depth+1),null):null;}return out;}return null;}
 
 
 /**
@@ -165,9 +185,10 @@ export function getSrv6SelectedPolicyId() {
 }
 
 export function setSrv6SelectedPolicyId(id) {
-  if (SHAHDARA_SRV6_POLICIES.some(p => p.id === id)) {
-    selectedPolicyId = id;
-    const policy = SHAHDARA_SRV6_POLICIES.find(p => p.id === id);
+  const canon = _canonId(SHAHDARA_SRV6_POLICIES, id);
+  if (canon) {
+    selectedPolicyId = canon;
+    const policy = SHAHDARA_SRV6_POLICIES.find(p => p.id === canon);
     simulationPayloadBytes = policy.baselinePayload;
     simulationInterfaceMtu = policy.interfaceMtu;
     simulationSegmentsLeft = policy.activeSegmentsLeft;
@@ -266,7 +287,7 @@ export function calculateSrv6HeaderOverhead(segmentsCount = 3, useMicroSid = fal
 export function calculateEffectivePathMtu(interfaceMtu = 1500, totalOverhead = 96) {
   const mtu = __strictNum(interfaceMtu);
   const oh = __strictNum(totalOverhead);
-  if (mtu === null || oh === null || mtu <= 0 || oh < 0) return null;
+  if (mtu === null || oh === null || mtu <= 0 || mtu > 9600 || oh < 0 || oh > 1072) return null;
   return Math.max(0, mtu - oh);
 }
 
@@ -277,89 +298,90 @@ export function calculateSrv6Dynamics(policy, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
   let invalid = false;
   let pol = null;
+  const overlay = (known, src) => {
+    const out = { ...(known || SHAHDARA_SRV6_POLICIES[0]) };
+    if (src && typeof src === 'object') {
+      for (const k of ['name','type','primaryArea','targetArea','ingressPe','egressPe','segmentList','interfaceMtu','baselinePayload','activeSegmentsLeft','bandwidthGbps','monthlyRevenuePkr','subscribersCount','transitNodes']) {
+        if (Object.prototype.hasOwnProperty.call(src, k)) { const st = _getState(src, k); if (!st.ok) invalid = true; else out[k] = st.value; }
+      }
+    }
+    if (known) out.id = known.id;
+    return out;
+  };
   if (policy !== undefined && policy !== null) {
-    const known = SHAHDARA_SRV6_POLICIES.find(x => policy && x.id === policy.id);
+    const canonId = _canonId(SHAHDARA_SRV6_POLICIES, _get(policy, 'id'));
+    const known = canonId ? SHAHDARA_SRV6_POLICIES.find(x => x.id === canonId) : null;
     if (!known) invalid = true;
-    pol = policy && typeof policy === 'object' ? { ...(known || {}), ...policy } : SHAHDARA_SRV6_POLICIES[0];
     if (!policy || typeof policy !== 'object') invalid = true;
-  } else if (opts.policyId !== undefined) {
-    pol = SHAHDARA_SRV6_POLICIES.find(x => x.id === opts.policyId) || null;
-    if (!pol) { invalid = true; pol = SHAHDARA_SRV6_POLICIES[0]; }
+    pol = overlay(known, policy && typeof policy === 'object' ? policy : null);
+    if (!known && policy && typeof policy === 'object') { const pid = _get(policy, 'id'); if (typeof pid === 'string') pol.id = pid; }
   } else {
-    pol = SHAHDARA_SRV6_POLICIES.find(p => p.id === selectedPolicyId) || SHAHDARA_SRV6_POLICIES[0];
+    const pidSt = _getState(opts, 'policyId');
+    if (!pidSt.ok) invalid = true;
+    if (pidSt.value !== undefined) {
+      const canonId = _canonId(SHAHDARA_SRV6_POLICIES, pidSt.value);
+      const found = canonId ? SHAHDARA_SRV6_POLICIES.find(x => x.id === canonId) : null;
+      if (!found) invalid = true;
+      pol = overlay(found, null);
+    } else {
+      pol = overlay(SHAHDARA_SRV6_POLICIES.find(x => x.id === selectedPolicyId) || SHAHDARA_SRV6_POLICIES[0], null);
+    }
   }
-  const payloadRaw = opts.payloadBytes !== undefined ? __strictNum(opts.payloadBytes) : simulationPayloadBytes;
-  const mtuRaw = opts.interfaceMtu !== undefined ? __strictNum(opts.interfaceMtu) : simulationInterfaceMtu;
-  const microRaw = opts.useMicroSid !== undefined ? __flag(opts.useMicroSid) : simulationMicroSidMode;
-  const segList = Array.isArray(pol.segmentList) ? pol.segmentList : [];
+  const optVal = (k, fb) => { const st = _getState(opts, k); if (!st.ok) { invalid = true; return fb; } return st.value !== undefined ? st.value : fb; };
+  const payloadRaw = __strictNum(optVal('payloadBytes', simulationPayloadBytes));
+  const mtuRaw = __strictNum(optVal('interfaceMtu', simulationInterfaceMtu));
+  const microRawVal = optVal('useMicroSid', simulationMicroSidMode);
+  const microKind = _flagKind(microRawVal);
+  const microRaw = microKind === 'true' ? true : microKind === 'false' ? false : null;
+  const segListRaw = _safe(() => pol.segmentList, null);
+  const segListIn = Array.isArray(segListRaw) ? segListRaw.slice(0, 64) : [];
+  if (!Array.isArray(segListRaw) || segListRaw.length > 64) invalid = true;
+  const segList = segListIn.map(seg => {
+    if (!seg || typeof seg !== 'object') { invalid = true; return { sid: '', behavior: '', node: '', desc: '' }; }
+    const sidSt = _getState(seg, 'sid'), behSt = _getState(seg, 'behavior'), nodeSt = _getState(seg, 'node'), descSt = _getState(seg, 'desc');
+    if (!sidSt.ok || !behSt.ok || !nodeSt.ok) invalid = true;
+    const sid = typeof sidSt.value === 'string' ? _foldText(sidSt.value).trim() : '';
+    const behavior = typeof behSt.value === 'string' ? _foldText(behSt.value).trim() : '';
+    const node = typeof nodeSt.value === 'string' ? nodeSt.value : '';
+    if (!sid || _isPlaceholder(sid) || !behavior || _isPlaceholder(behavior) || !node || _isPlaceholder(node)) invalid = true;
+    return { sid, behavior, node, desc: descSt.ok && typeof descSt.value === 'string' ? descSt.value : '' };
+  });
+  pol.segmentList = segList;
+  const seenSid = new Set();
+  for (const seg of segList) { const k = _canonKey(seg.sid); if (k && seenSid.has(k)) invalid = true; if (k) seenSid.add(k); }
   const segmentsCount = segList.length;
-  const slRaw = opts.segmentsLeft !== undefined ? __strictNum(opts.segmentsLeft) : simulationSegmentsLeft;
+  const slRaw = __strictNum(optVal('segmentsLeft', simulationSegmentsLeft));
   if (payloadRaw === null || payloadRaw < 64 || payloadRaw > 9000) invalid = true;
   if (mtuRaw === null || mtuRaw < 1280 || mtuRaw > 9600) invalid = true;
   if (microRaw === null) invalid = true;
-  if (!segmentsCount || segList.some(s => !s || typeof s.sid !== 'string' || !s.sid || typeof s.behavior !== 'string' || !s.behavior || typeof s.node !== 'string' || !s.node)) invalid = true;
+  if (!segmentsCount) invalid = true;
   if (slRaw === null || !Number.isInteger(slRaw) || slRaw < 0 || slRaw > segmentsCount - 1) invalid = true;
-  const payloadBytes = payloadRaw === null ? 0 : Math.round(payloadRaw);
-  const interfaceMtu = mtuRaw === null ? 0 : Math.round(mtuRaw);
+  const payloadBytes = payloadRaw === null ? 0 : _clamp(Math.round(payloadRaw), 0, 9000);
+  const interfaceMtu = mtuRaw === null ? 0 : _clamp(Math.round(mtuRaw), 0, 9600);
   const useMicroSid = microRaw === true;
-  const segmentsLeft = slRaw === null ? 0 : slRaw;
-
+  const segmentsLeft = slRaw === null ? 0 : _clamp(slRaw, 0, 64);
   const overhead = calculateSrv6HeaderOverhead(segmentsCount || 'invalid', useMicroSid);
   const classicOverhead = calculateSrv6HeaderOverhead(segmentsCount || 'invalid', false);
   if (overhead.invalid) invalid = true;
-  const effectivePmtu = calculateEffectivePathMtu(interfaceMtu, overhead.totalOverhead) ?? 0;
-
-  const totalPacketBytes = payloadBytes + overhead.totalOverhead;
-  const headroomBytes = interfaceMtu - totalPacketBytes;
-  const overheadPercentage = interfaceMtu > 0 ? Number(((overhead.totalOverhead / interfaceMtu) * 100).toFixed(2)) : 0;
-
-  const compressionSavingsBytes = Math.max(0, classicOverhead.totalOverhead - overhead.totalOverhead);
+  const effectivePmtu = _clamp(calculateEffectivePathMtu(interfaceMtu, overhead.totalOverhead) ?? 0, 0, 9600);
+  const totalPacketBytes = _clamp(payloadBytes + overhead.totalOverhead, 0, 10000);
+  const headroomBytes = _clamp(interfaceMtu - totalPacketBytes, -9600, 9600);
+  const overheadPercentage = interfaceMtu > 0 ? _clamp(Number(((overhead.totalOverhead / interfaceMtu) * 100).toFixed(2)), 0, 100) : 0;
+  const compressionSavingsBytes = _clamp(Math.max(0, classicOverhead.totalOverhead - overhead.totalOverhead), 0, 1072);
   const compressionSavingsPercent = classicOverhead.totalOverhead > 0
-    ? Number(((compressionSavingsBytes / classicOverhead.totalOverhead) * 100).toFixed(1))
-    : 0;
-
+    ? _clamp(Number(((compressionSavingsBytes / classicOverhead.totalOverhead) * 100).toFixed(1)), 0, 100) : 0;
   const activeSegment = !invalid && segList[segmentsLeft] ? segList[segmentsLeft] : null;
-
   const baseLatencyMs = typeof pol.type === 'string' && pol.type.includes('Traffic Engineering') ? 0.8 : 1.5;
-  const processingLatencyUs = Number(((segmentsCount * 0.15) + (useMicroSid ? 0.05 : 0)).toFixed(2));
-  const estimatedLatencyMs = Number((baseLatencyMs + (processingLatencyUs / 1000)).toFixed(3));
-
+  const processingLatencyUs = _clamp(Number(((segmentsCount * 0.15) + (useMicroSid ? 0.05 : 0)).toFixed(2)), 0, 1000);
+  const estimatedLatencyMs = _clamp(Number((baseLatencyMs + (processingLatencyUs / 1000)).toFixed(3)), 0, 10000);
   let status = SRV6_CONSTANTS.STATUS.OPTIMAL;
   let statusClass = 'optimal';
-
-  if (invalid) {
-    status = SRV6_CONSTANTS.STATUS.POLICY_DEVIATION;
-    statusClass = 'degraded';
-  } else if (totalPacketBytes > interfaceMtu) {
-    status = SRV6_CONSTANTS.STATUS.FRAGMENTATION_RISK;
-    statusClass = 'critical';
-  } else if (headroomBytes < 50) {
-    status = SRV6_CONSTANTS.STATUS.ELEVATED_MTU;
-    statusClass = 'degraded';
-  }
-
-  return {
-    policy: pol,
-    payloadBytes,
-    interfaceMtu,
-    useMicroSid,
-    segmentsCount,
-    segmentsLeft,
-    overhead,
-    classicOverhead,
-    effectivePmtu,
-    totalPacketBytes,
-    headroomBytes,
-    overheadPercentage,
-    compressionSavingsBytes,
-    compressionSavingsPercent,
-    activeSegment,
-    processingLatencyUs,
-    estimatedLatencyMs,
-    status,
-    statusClass,
-    invalid
-  };
+  if (invalid) { status = SRV6_CONSTANTS.STATUS.POLICY_DEVIATION; statusClass = 'degraded'; }
+  else if (totalPacketBytes > interfaceMtu) { status = SRV6_CONSTANTS.STATUS.FRAGMENTATION_RISK; statusClass = 'critical'; }
+  else if (headroomBytes < 50) { status = SRV6_CONSTANTS.STATUS.ELEVATED_MTU; statusClass = 'degraded'; }
+  return { policy: pol, payloadBytes, interfaceMtu, useMicroSid, segmentsCount, segmentsLeft, overhead, classicOverhead,
+    effectivePmtu, totalPacketBytes, headroomBytes, overheadPercentage, compressionSavingsBytes, compressionSavingsPercent,
+    activeSegment, processingLatencyUs, estimatedLatencyMs, status, statusClass, invalid };
 }
 
 /**
@@ -399,27 +421,41 @@ export function calculateSrv6Metrics(state = {}, options = {}) {
 /**
  * Pure-vector SVG visualizer for SRv6 Packet Header Stack and Hop-by-Hop Node Segment Journey.
  */
+function _srv6StatusCanon(v) {
+  if (typeof v !== 'string') return SRV6_CONSTANTS.STATUS.POLICY_DEVIATION;
+  const f = _foldText(v).trim().toLowerCase().replace(/[.!。]+$/, '');
+  const entries = [['optimal', SRV6_CONSTANTS.STATUS.OPTIMAL], ['elevated', SRV6_CONSTANTS.STATUS.ELEVATED_MTU],
+    ['fragmentation', SRV6_CONSTANTS.STATUS.FRAGMENTATION_RISK], ['policy deviation', SRV6_CONSTANTS.STATUS.POLICY_DEVIATION], ['deviation', SRV6_CONSTANTS.STATUS.POLICY_DEVIATION]];
+  const exact = entries.find(([, val]) => f === val.toLowerCase());
+  if (exact) return exact[1];
+  const hits = [...new Set(entries.filter(([k]) => f === k || f.startsWith(k + ' ') || f.includes(' ' + k)).map(([, val]) => val))];
+  return hits.length === 1 ? hits[0] : SRV6_CONSTANTS.STATUS.POLICY_DEVIATION;
+}
 export function renderSrv6DiagramSvg(dynamics, options = {}) {
   const dRaw = dynamics && typeof dynamics === 'object' && Object.keys(dynamics).length ? dynamics : calculateSrv6Dynamics();
-  const polRaw = dRaw.policy && typeof dRaw.policy === 'object' ? dRaw.policy : {};
-  const pol = { ...polRaw, name: typeof polRaw.name === 'string' && polRaw.name ? polRaw.name : 'Unknown SRv6 policy',
-    ingressPe: typeof polRaw.ingressPe === 'string' ? polRaw.ingressPe : 'PE-Unknown',
-    egressPe: typeof polRaw.egressPe === 'string' ? polRaw.egressPe : 'PE-Unknown',
-    type: typeof polRaw.type === 'string' ? polRaw.type : '',
-    segmentList: Array.isArray(polRaw.segmentList) ? polRaw.segmentList : [] };
-  const ohRaw = dRaw.overhead && typeof dRaw.overhead === 'object' ? dRaw.overhead : {};
-  const d = { ...dRaw, policy: pol,
-    overhead: { ipv6Base: Math.max(0, __fin(ohRaw.ipv6Base)), srhBase: Math.max(0, __fin(ohRaw.srhBase)),
-      sidListBytes: Math.max(0, __fin(ohRaw.sidListBytes)), totalOverhead: Math.max(0, __fin(ohRaw.totalOverhead)) },
-    totalPacketBytes: Math.max(1, __fin(dRaw.totalPacketBytes, 1)), interfaceMtu: Math.max(0, __fin(dRaw.interfaceMtu)),
-    headroomBytes: __fin(dRaw.headroomBytes), overheadPercentage: Math.max(0, __fin(dRaw.overheadPercentage)),
-    payloadBytes: Math.max(0, __fin(dRaw.payloadBytes)), segmentsCount: Math.max(0, __fin(dRaw.segmentsCount)),
-    segmentsLeft: Math.max(0, __fin(dRaw.segmentsLeft)), effectivePmtu: Math.max(0, __fin(dRaw.effectivePmtu)),
-    useMicroSid: dRaw.useMicroSid === true, compressionSavingsPercent: Math.max(0, __fin(dRaw.compressionSavingsPercent)),
-    compressionSavingsBytes: Math.max(0, __fin(dRaw.compressionSavingsBytes)),
-    status: typeof dRaw.status === 'string' && dRaw.status ? dRaw.status : SRV6_CONSTANTS.STATUS.POLICY_DEVIATION,
-    statusClass: typeof dRaw.statusClass === 'string' ? dRaw.statusClass : 'degraded',
-    activeSegment: dRaw.activeSegment && typeof dRaw.activeSegment === 'object' ? dRaw.activeSegment : null };
+  const polRaw0 = _safe(() => dRaw.policy, null);
+  const polRaw = polRaw0 && typeof polRaw0 === 'object' ? polRaw0 : {};
+  const segRaw = _get(polRaw, 'segmentList');
+  const pol = { name: typeof _get(polRaw,'name') === 'string' && _get(polRaw,'name') && !_isPlaceholder(_get(polRaw,'name')) ? _get(polRaw,'name') : 'Unknown SRv6 policy',
+    ingressPe: typeof _get(polRaw,'ingressPe') === 'string' ? _get(polRaw,'ingressPe') : 'PE-Unknown',
+    egressPe: typeof _get(polRaw,'egressPe') === 'string' ? _get(polRaw,'egressPe') : 'PE-Unknown',
+    type: typeof _get(polRaw,'type') === 'string' ? _get(polRaw,'type') : '',
+    segmentList: Array.isArray(segRaw) ? segRaw.slice(0, 12) : [] };
+  const ohRaw0 = _safe(() => dRaw.overhead, null);
+  const ohRaw = ohRaw0 && typeof ohRaw0 === 'object' ? ohRaw0 : {};
+  const actRaw = _safe(() => dRaw.activeSegment, null);
+  const d = { policy: pol,
+    overhead: { ipv6Base: _clampFin(_get(ohRaw,'ipv6Base'), 0, 1072), srhBase: _clampFin(_get(ohRaw,'srhBase'), 0, 1072),
+      sidListBytes: _clampFin(_get(ohRaw,'sidListBytes'), 0, 1072), totalOverhead: _clampFin(_get(ohRaw,'totalOverhead'), 0, 1072) },
+    totalPacketBytes: _clampFin(_get(dRaw,'totalPacketBytes'), 1, 10000, 1), interfaceMtu: _clampFin(_get(dRaw,'interfaceMtu'), 0, 9600),
+    headroomBytes: _clampFin(_get(dRaw,'headroomBytes'), -9600, 9600), overheadPercentage: _clampFin(_get(dRaw,'overheadPercentage'), 0, 100),
+    payloadBytes: _clampFin(_get(dRaw,'payloadBytes'), 0, 9000), segmentsCount: _clampFin(_get(dRaw,'segmentsCount'), 0, 64),
+    segmentsLeft: _clampFin(_get(dRaw,'segmentsLeft'), 0, 64), effectivePmtu: _clampFin(_get(dRaw,'effectivePmtu'), 0, 9600),
+    useMicroSid: _get(dRaw,'useMicroSid') === true, compressionSavingsPercent: _clampFin(_get(dRaw,'compressionSavingsPercent'), 0, 100),
+    compressionSavingsBytes: _clampFin(_get(dRaw,'compressionSavingsBytes'), 0, 1072),
+    status: _srv6StatusCanon(_get(dRaw,'status')),
+    statusClass: ['optimal','critical','degraded'].includes(_get(dRaw,'statusClass')) ? _get(dRaw,'statusClass') : 'degraded',
+    activeSegment: actRaw && typeof actRaw === 'object' ? { sid: typeof _get(actRaw,'sid') === 'string' ? _get(actRaw,'sid') : '', behavior: typeof _get(actRaw,'behavior') === 'string' ? _get(actRaw,'behavior') : '', node: typeof _get(actRaw,'node') === 'string' ? _get(actRaw,'node') : '' } : null };
   const opts = options && typeof options === 'object' ? options : {};
   const isDark = Boolean(opts.isDark);
 
@@ -453,7 +489,7 @@ export function renderSrv6DiagramSvg(dynamics, options = {}) {
   const nodeY = 220;
   const nodes = [
     { name: pol.ingressPe, role: 'Ingress PE (T.Encaps)', sid: 'Encapsulation' },
-    ...(pol.segmentList || []).map(s => ({ name: s && typeof s.node === 'string' ? s.node : 'Node-Unknown', role: s && typeof s.behavior === 'string' ? s.behavior : 'Unknown', sid: s && typeof s.sid === 'string' ? s.sid : '' })),
+    ...(pol.segmentList || []).map(s => ({ name: typeof _get(s,'node') === 'string' ? _get(s,'node') : 'Node-Unknown', role: typeof _get(s,'behavior') === 'string' ? _get(s,'behavior') : 'Unknown', sid: typeof _get(s,'sid') === 'string' ? _get(s,'sid') : '' })),
     { name: pol.egressPe, role: 'Egress PE (' + pol.type.split('/')[1]?.trim() + ')', sid: 'Decapsulation' }
   ];
 
@@ -563,46 +599,52 @@ export function renderSrv6DiagramSvg(dynamics, options = {}) {
  * Generate formatted ASCII audit report for SRv6 policy telemetry.
  */
 export function generateSrv6Report(dynamics, options = {}) {
-  const d = dynamics && typeof dynamics === 'object' && dynamics.policy ? dynamics : calculateSrv6Dynamics();
-  const pol = d.policy && typeof d.policy === 'object' ? d.policy : {};
-  const oh = d.overhead && typeof d.overhead === 'object' ? d.overhead : {};
-
+  const d0 = dynamics && typeof dynamics === 'object' && _safe(() => dynamics.policy, null) ? dynamics : calculateSrv6Dynamics();
+  const pol0 = _safe(() => d0.policy, null);
+  const pol = pol0 && typeof pol0 === 'object' ? pol0 : {};
+  const oh0 = _safe(() => d0.overhead, null);
+  const oh = oh0 && typeof oh0 === 'object' ? oh0 : {};
+  const textOr = (o, k, fb) => { const v = _get(o, k); return typeof v === 'string' && v && !_isPlaceholder(v) ? v : fb; };
+  const segRaw = _get(pol, 'segmentList');
+  const segList = Array.isArray(segRaw) ? segRaw.slice(0, 64) : [];
+  const act0 = _safe(() => d0.activeSegment, null);
+  const actSid = act0 && typeof _get(act0, 'sid') === 'string' ? _foldText(_get(act0, 'sid')).trim() : null;
   const lines = [
     '================================================================================',
     '       SHAHDARA METRO CARRIER NETWORK - SRv6 RFC 8986/8754 AUDIT REPORT        ',
     '================================================================================',
     `Date & Time        : ${new Date().toISOString()}`,
-    `Policy Identifier  : ${typeof pol.id === 'string' ? pol.id : 'unknown'}`,
-    `Policy Name        : ${typeof pol.name === 'string' ? pol.name : 'Unknown'}`,
-    `Service Type       : ${typeof pol.type === 'string' ? pol.type : 'Unknown'}`,
-    `Carrier Path       : ${typeof pol.primaryArea === 'string' ? pol.primaryArea : 'Unknown'} -> ${typeof pol.targetArea === 'string' ? pol.targetArea : 'Unknown'}`,
-    `Ingress / Egress   : ${typeof pol.ingressPe === 'string' ? pol.ingressPe : 'Unknown'} -> ${typeof pol.egressPe === 'string' ? pol.egressPe : 'Unknown'}`,
-    `Monthly Recurring  : ${formatPKR(Math.max(0, __fin(pol.monthlyRevenuePkr)))}`,
+    `Policy Identifier  : ${textOr(pol, 'id', 'unknown')}`,
+    `Policy Name        : ${textOr(pol, 'name', 'Unknown')}`,
+    `Service Type       : ${textOr(pol, 'type', 'Unknown')}`,
+    `Carrier Path       : ${textOr(pol, 'primaryArea', 'Unknown')} -> ${textOr(pol, 'targetArea', 'Unknown')}`,
+    `Ingress / Egress   : ${textOr(pol, 'ingressPe', 'Unknown')} -> ${textOr(pol, 'egressPe', 'Unknown')}`,
+    `Monthly Recurring  : ${formatPKR(_clampFin(_get(pol, 'monthlyRevenuePkr'), 0, 100000000))}`,
     '--------------------------------------------------------------------------------',
     'PACKET ENCAPSULATION & MTU HEADROOM TELEMETRY:',
-    `  Payload Size           : ${Math.max(0, __fin(d.payloadBytes))} Bytes`,
-    `  IPv6 Outer Base Header : ${Math.max(0, __fin(oh.ipv6Base))} Bytes`,
-    `  SRH Base Header        : ${Math.max(0, __fin(oh.srhBase))} Bytes`,
-    `  Segment List Overhead  : ${Math.max(0, __fin(oh.sidListBytes))} Bytes (${Math.max(0, __fin(d.segmentsCount))} SIDs, ${typeof oh.mode === 'string' ? oh.mode : 'Unknown'})`,
-    `  Total SRv6 Overhead    : ${Math.max(0, __fin(oh.totalOverhead))} Bytes (${Math.max(0, __fin(d.overheadPercentage))}% of interface MTU)`,
-    `  Total On-the-Wire Pkt  : ${Math.max(0, __fin(d.totalPacketBytes))} Bytes`,
-    `  Interface MTU          : ${Math.max(0, __fin(d.interfaceMtu))} Bytes`,
-    `  Headroom Available     : ${__fin(d.headroomBytes)} Bytes`,
-    `  Effective Path MTU     : ${Math.max(0, __fin(d.effectivePmtu))} Bytes`,
-    `  Micro-SID Compression  : ${d.useMicroSid ? 'Active (Saved ' + Math.max(0, __fin(d.compressionSavingsBytes)) + ' Bytes / ' + Math.max(0, __fin(d.compressionSavingsPercent)) + '%)' : 'Disabled (Classic 128-bit SIDs)'}`,
-    `  Forwarding Health      : ${typeof d.status === 'string' ? d.status : 'Unknown'}`,
+    `  Payload Size           : ${_clampFin(_get(d0,'payloadBytes'), 0, 9000)} Bytes`,
+    `  IPv6 Outer Base Header : ${_clampFin(_get(oh,'ipv6Base'), 0, 1072)} Bytes`,
+    `  SRH Base Header        : ${_clampFin(_get(oh,'srhBase'), 0, 1072)} Bytes`,
+    `  Segment List Overhead  : ${_clampFin(_get(oh,'sidListBytes'), 0, 1072)} Bytes (${_clampFin(_get(d0,'segmentsCount'), 0, 64)} SIDs, ${textOr(oh, 'mode', 'Unknown')})`,
+    `  Total SRv6 Overhead    : ${_clampFin(_get(oh,'totalOverhead'), 0, 1072)} Bytes (${_clampFin(_get(d0,'overheadPercentage'), 0, 100)}% of interface MTU)`,
+    `  Total On-the-Wire Pkt  : ${_clampFin(_get(d0,'totalPacketBytes'), 0, 10000)} Bytes`,
+    `  Interface MTU          : ${_clampFin(_get(d0,'interfaceMtu'), 0, 9600)} Bytes`,
+    `  Headroom Available     : ${_clampFin(_get(d0,'headroomBytes'), -9600, 9600)} Bytes`,
+    `  Effective Path MTU     : ${_clampFin(_get(d0,'effectivePmtu'), 0, 9600)} Bytes`,
+    `  Micro-SID Compression  : ${_get(d0,'useMicroSid') === true ? 'Active (Saved ' + _clampFin(_get(d0,'compressionSavingsBytes'), 0, 1072) + ' Bytes / ' + _clampFin(_get(d0,'compressionSavingsPercent'), 0, 100) + '%)' : 'Disabled (Classic 128-bit SIDs)'}`,
+    `  Forwarding Health      : ${_srv6StatusCanon(_get(d0,'status'))}`,
     '--------------------------------------------------------------------------------',
     'PROGRAMMED SEGMENT LIST (SRH ORDER):',
-    ...(pol.segmentList || []).map((s, idx) => {
-      const isCurrent = (d.activeSegment && s.sid === d.activeSegment.sid);
-      return `  [SID ${idx}] ${s && typeof s.sid === 'string' ? s.sid : 'unknown'} | ${String(s && s.behavior ? s.behavior : 'Unknown').padEnd(12)} | Node: ${s && typeof s.node === 'string' ? s.node : 'Unknown'} ${isCurrent ? '<-- [ACTIVE]' : ''}\n         Desc: ${s && typeof s.desc === 'string' ? s.desc : ''}`;
+    ...segList.map((seg, idx) => {
+      const sid = typeof _get(seg,'sid') === 'string' && !_isPlaceholder(_get(seg,'sid')) ? _foldText(_get(seg,'sid')).trim() : 'unknown';
+      const isCurrent = actSid && sid === actSid;
+      return `  [SID ${idx}] ${sid} | ${String(typeof _get(seg,'behavior') === 'string' ? _get(seg,'behavior') : 'Unknown').padEnd(12)} | Node: ${textOr(seg, 'node', 'Unknown')} ${isCurrent ? '<-- [ACTIVE]' : ''}\n         Desc: ${typeof _get(seg,'desc') === 'string' ? _get(seg,'desc') : ''}`;
     }),
     '--------------------------------------------------------------------------------',
-    `Processing Latency : ~${Math.max(0, __fin(d.processingLatencyUs))} us (Total path estimate: ~${Math.max(0, __fin(d.estimatedLatencyMs))} ms)`,
+    `Processing Latency : ~${_clampFin(_get(d0,'processingLatencyUs'), 0, 1000)} us (Total path estimate: ~${_clampFin(_get(d0,'estimatedLatencyMs'), 0, 10000)} ms)`,
     'Compliant with IETF RFC 8754 (IPv6 SRH) and RFC 8986 (SRv6 Network Programming).',
     '================================================================================'
   ];
-
   return lines.join('\n');
 }
 
@@ -610,25 +652,25 @@ export function generateSrv6Report(dynamics, options = {}) {
  * Export SRv6 telemetry snapshot to JSON string.
  */
 export function exportSrv6Json(dynamics) {
-  const d = dynamics && typeof dynamics === 'object' && dynamics.policy ? dynamics : calculateSrv6Dynamics();
+  const d = dynamics && typeof dynamics === 'object' && _safe(() => dynamics.policy, null) ? dynamics : calculateSrv6Dynamics();
   return JSON.stringify({
     exportedAt: new Date().toISOString(),
     standard: 'IETF RFC 8986 / RFC 8754',
-    policy: d.policy,
-    overhead: d.overhead,
+    policy: _safeClone(_safe(() => d.policy, null)),
+    overhead: _safeClone(_safe(() => d.overhead, null)),
     telemetry: {
-      payloadBytes: Math.max(0, __fin(d.payloadBytes)),
-      interfaceMtu: Math.max(0, __fin(d.interfaceMtu)),
-      totalPacketBytes: Math.max(0, __fin(d.totalPacketBytes)),
-      headroomBytes: __fin(d.headroomBytes),
-      effectivePmtu: Math.max(0, __fin(d.effectivePmtu)),
-      overheadPercentage: Math.max(0, __fin(d.overheadPercentage)),
-      useMicroSid: d.useMicroSid === true,
-      compressionSavingsBytes: Math.max(0, __fin(d.compressionSavingsBytes)),
-      compressionSavingsPercent: Math.max(0, __fin(d.compressionSavingsPercent)),
-      activeSegment: d.activeSegment,
-      estimatedLatencyMs: Math.max(0, __fin(d.estimatedLatencyMs)),
-      status: typeof d.status === 'string' ? d.status : 'Unknown'
+      payloadBytes: _clampFin(_get(d,'payloadBytes'), 0, 9000),
+      interfaceMtu: _clampFin(_get(d,'interfaceMtu'), 0, 9600),
+      totalPacketBytes: _clampFin(_get(d,'totalPacketBytes'), 0, 10000),
+      headroomBytes: _clampFin(_get(d,'headroomBytes'), -9600, 9600),
+      effectivePmtu: _clampFin(_get(d,'effectivePmtu'), 0, 9600),
+      overheadPercentage: _clampFin(_get(d,'overheadPercentage'), 0, 100),
+      useMicroSid: _get(d,'useMicroSid') === true,
+      compressionSavingsBytes: _clampFin(_get(d,'compressionSavingsBytes'), 0, 1072),
+      compressionSavingsPercent: _clampFin(_get(d,'compressionSavingsPercent'), 0, 100),
+      activeSegment: _safeClone(_safe(() => d.activeSegment, null)),
+      estimatedLatencyMs: _clampFin(_get(d,'estimatedLatencyMs'), 0, 10000),
+      status: _srv6StatusCanon(_get(d,'status'))
     }
   }, null, 2);
 }
@@ -637,39 +679,20 @@ export function exportSrv6Json(dynamics) {
  * Export SRv6 telemetry snapshot to CSV string.
  */
 export function exportSrv6Csv(dynamics) {
-  const d = dynamics && typeof dynamics === 'object' && dynamics.policy ? dynamics : calculateSrv6Dynamics();
-  const pol = d.policy && typeof d.policy === 'object' ? d.policy : {};
-  const oh = d.overhead && typeof d.overhead === 'object' ? d.overhead : {};
-
-  const headers = [
-    'PolicyId',
-    'PolicyName',
-    'ServiceType',
-    'PrimaryArea',
-    'TargetArea',
-    'IngressPe',
-    'EgressPe',
-    'PayloadBytes',
-    'InterfaceMtu',
-    'TotalPacketBytes',
-    'TotalOverheadBytes',
-    'EffectivePmtu',
-    'HeadroomBytes',
-    'MicroSidEnabled',
-    'SavingsPercent',
-    'Status',
-    'MonthlyRevenuePkr'
-  ];
-
+  const d = dynamics && typeof dynamics === 'object' && _safe(() => dynamics.policy, null) ? dynamics : calculateSrv6Dynamics();
+  const pol0 = _safe(() => d.policy, null);
+  const pol = pol0 && typeof pol0 === 'object' ? pol0 : {};
+  const oh0 = _safe(() => d.overhead, null);
+  const oh = oh0 && typeof oh0 === 'object' ? oh0 : {};
+  const headers = ['PolicyId','PolicyName','ServiceType','PrimaryArea','TargetArea','IngressPe','EgressPe','PayloadBytes','InterfaceMtu','TotalPacketBytes','TotalOverheadBytes','EffectivePmtu','HeadroomBytes','MicroSidEnabled','SavingsPercent','Status','MonthlyRevenuePkr'];
   const row = [
-    __csv(pol.id), __csv(pol.name), __csv(pol.type), __csv(pol.primaryArea), __csv(pol.targetArea),
-    __csv(pol.ingressPe), __csv(pol.egressPe),
-    Math.max(0, __fin(d.payloadBytes)), Math.max(0, __fin(d.interfaceMtu)), Math.max(0, __fin(d.totalPacketBytes)),
-    Math.max(0, __fin(oh.totalOverhead)), Math.max(0, __fin(d.effectivePmtu)), __fin(d.headroomBytes),
-    d.useMicroSid ? 'true' : 'false', Math.max(0, __fin(d.compressionSavingsPercent)),
-    __csv(d.status), Math.max(0, __fin(pol.monthlyRevenuePkr))
+    __csv(_get(pol,'id')), __csv(_get(pol,'name')), __csv(_get(pol,'type')), __csv(_get(pol,'primaryArea')), __csv(_get(pol,'targetArea')),
+    __csv(_get(pol,'ingressPe')), __csv(_get(pol,'egressPe')),
+    _clampFin(_get(d,'payloadBytes'), 0, 9000), _clampFin(_get(d,'interfaceMtu'), 0, 9600), _clampFin(_get(d,'totalPacketBytes'), 0, 10000),
+    _clampFin(_get(oh,'totalOverhead'), 0, 1072), _clampFin(_get(d,'effectivePmtu'), 0, 9600), _clampFin(_get(d,'headroomBytes'), -9600, 9600),
+    _get(d,'useMicroSid') === true ? 'true' : 'false', _clampFin(_get(d,'compressionSavingsPercent'), 0, 100),
+    __csv(_srv6StatusCanon(_get(d,'status'))), _clampFin(_get(pol,'monthlyRevenuePkr'), 0, 100000000)
   ];
-
   return headers.join(',') + '\n' + row.join(',');
 }
 

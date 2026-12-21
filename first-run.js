@@ -38,7 +38,7 @@
 
 export const DEFAULT_BUSINESS_NAME = 'Shahdara Fiber Net';
 
-const INVISIBLE = /[\u0640\u00AD\u200B-\u200D\u2060\uFEFF\u061C\u202A-\u202E\u2066-\u2069]/g;
+const INVISIBLE = /[\u0640\u00AD\u034F\u200B-\u200D\u2060\uFEFF\uFE0F\u061C\u061D\u202A-\u202E\u2066-\u2069]/g;
 const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'unknown', 'tbd', 'to be decided', 'نامعلوم']);
 function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
@@ -47,9 +47,40 @@ function stripInvisible(value) { return value.replace(INVISIBLE, ''); }
 function isPlaceholder(text) {
   const folded = stripInvisible(String(text ?? '').normalize('NFKC'))
     .trim().toLowerCase().replace(/[.!؟?]+$/g, '').replace(/[\s_-]+/g, ' ').trim();
-  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'))
-    || /^[-\s]+$/.test(String(text ?? '').trim());
+  if (PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'))
+    || /^[-\s]+$/.test(String(text ?? '').trim())) return true;
+  // Re-audit 2 (2026-12-21): compound placeholders ('unknown / n/a')
+  // are still no value; n/a folds to na before splitting.
+  const tokens = folded.replace(/n\/a/g, 'na').split(/[\s\/|+,;]+/).filter(Boolean);
+  return tokens.length >= 2 && tokens.every((token) => PLACEHOLDERS.has(token));
 }
+const unwrapBracket = (value) => {
+  let text = String(value ?? '').trim();
+  const pairs = { '[': ']', '(': ')', '{': '}' };
+  while (text.length >= 2 && pairs[text[0]] && text.endsWith(pairs[text[0]])) {
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+};
+const unwrapList = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    for (const key of ['items', 'data', 'records']) {
+      const inner = safeGet(value, key);
+      if (Array.isArray(inner)) return inner;
+      if (inner && typeof inner === 'object') return [inner];
+    }
+    return [value];
+  }
+  return [];
+};
+const fieldOf = (obj, keys) => {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+};
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 
@@ -61,7 +92,7 @@ function escapeHtml(value) {
 
 function cleanText(value, max = 100) {
   if (typeof value !== 'string') return '';
-  const text = stripInvisible(value.normalize('NFKC')).trim();
+  const text = unwrapBracket(stripInvisible(value.normalize('NFKC')).trim());
   return isPlaceholder(text) ? '' : [...text].slice(0, max).join('');
 }
 
@@ -82,7 +113,7 @@ export function validateOwnerPhone(value) {
     return { valid: false, normalized: '', reason: value == null || value === '' ? 'empty' : 'invalid' };
   }
   if (isPlaceholder(value)) return { valid: false, normalized: '', reason: 'empty' };
-  const raw = foldDigits(stripInvisible(value.normalize('NFKC'))).replace(/[\s\-().]/g, '');
+  const raw = foldDigits(stripInvisible(unwrapBracket(value.normalize('NFKC')).trim())).replace(/[\s\-().]/g, '');
   if (!raw || isPlaceholder(raw)) return { valid: false, normalized: '', reason: 'empty' };
   let digits = raw;
   if (digits.startsWith('+')) digits = digits.slice(1);
@@ -102,12 +133,12 @@ const nonBlank = (value) => cleanText(value) !== '';
  */
 export function businessSetupChecklist(input = {}) {
   const source = input && typeof input === 'object' ? input : {};
-  const digitalSettings = safeGet(source, 'digitalSettings') ?? {};
-  const receiptFooter = safeGet(source, 'receiptFooter') ?? {};
-  const ownerWhatsappPhone = safeGet(source, 'ownerWhatsappPhone') ?? '';
+  const digitalSettings = fieldOf(source, ['digitalSettings', 'digital_settings']) ?? {};
+  const receiptFooter = fieldOf(source, ['receiptFooter', 'receipt_footer']) ?? {};
+  const ownerWhatsappPhone = fieldOf(source, ['ownerWhatsappPhone', 'owner_whatsapp_phone']) ?? '';
   const settings = digitalSettings && typeof digitalSettings === 'object' ? digitalSettings : {};
   const footer = receiptFooter && typeof receiptFooter === 'object' ? receiptFooter : {};
-  let phone = validateOwnerPhone(safeGet(settings, 'ownerPhone'));
+  let phone = validateOwnerPhone(fieldOf(settings, ['ownerPhone', 'owner_phone']));
   if (!phone.valid) {
     const mirror = validateOwnerPhone(ownerWhatsappPhone);
     if (mirror.valid) phone = mirror;
@@ -116,8 +147,8 @@ export function businessSetupChecklist(input = {}) {
     {
       key: 'business-name',
       label: 'Business name',
-      done: nonBlank(safeGet(settings, 'ownerAccountTitle')),
-      detail: sanitizeBusinessName(safeGet(settings, 'ownerAccountTitle')),
+      done: nonBlank(fieldOf(settings, ['ownerAccountTitle', 'owner_account_title'])),
+      detail: sanitizeBusinessName(fieldOf(settings, ['ownerAccountTitle', 'owner_account_title'])),
     },
     {
       key: 'whatsapp-identity',
@@ -128,9 +159,11 @@ export function businessSetupChecklist(input = {}) {
     {
       key: 'receipt-branding',
       label: 'Receipt branding (footer, helpline, shops)',
-      done: nonBlank(safeGet(footer, 'footerText')) || nonBlank(safeGet(footer, 'helplineWhatsapp'))
-        || nonBlank(safeGet(footer, 'shopsText')) || nonBlank(safeGet(footer, 'easypaisaNumber'))
-        || nonBlank(safeGet(footer, 'nayapayNumber')),
+      done: nonBlank(fieldOf(footer, ['footerText', 'footer_text']))
+        || nonBlank(fieldOf(footer, ['helplineWhatsapp', 'helpline_whatsapp']))
+        || nonBlank(fieldOf(footer, ['shopsText', 'shops_text']))
+        || nonBlank(fieldOf(footer, ['easypaisaNumber', 'easypaisa_number']))
+        || nonBlank(fieldOf(footer, ['nayapayNumber', 'nayapay_number'])),
       detail: 'Footer and helpline shown on every receipt',
     },
   ];
@@ -146,16 +179,16 @@ export function businessSetupChecklist(input = {}) {
  */
 export function isFreshBusiness(input = {}) {
   const source = input && typeof input === 'object' ? input : {};
-  const customerCount = safeGet(source, 'customerCount') ?? 0;
-  const digitalSettings = safeGet(source, 'digitalSettings') ?? {};
-  const receiptFooter = safeGet(source, 'receiptFooter') ?? {};
-  const ownerWhatsappPhone = safeGet(source, 'ownerWhatsappPhone') ?? '';
+  const customerCount = fieldOf(source, ['customerCount', 'customer_count']) ?? 0;
+  const digitalSettings = fieldOf(source, ['digitalSettings', 'digital_settings']) ?? {};
+  const receiptFooter = fieldOf(source, ['receiptFooter', 'receipt_footer']) ?? {};
+  const ownerWhatsappPhone = fieldOf(source, ['ownerWhatsappPhone', 'owner_whatsapp_phone']) ?? '';
   // Exactly zero customers: negative, non-numeric, and positive counts
   // are all "not a fresh business", never a fresh one. A stored '00' or
   // fullwidth zero is still zero.
   const countOk = customerCount === 0
     || (typeof customerCount === 'string'
-      && /^0+(?:\.0+)?$/.test(foldDigits(customerCount.normalize('NFKC').trim())));
+      && /^0+(?:\.0+)?$/.test(foldDigits(unwrapBracket(customerCount.normalize('NFKC').trim()))));
   if (!countOk) return false;
   const checklist = businessSetupChecklist({ digitalSettings, receiptFooter, ownerWhatsappPhone });
   const whatsapp = checklist.steps.find((step) => step.key === 'whatsapp-identity');
@@ -170,15 +203,16 @@ export function isFreshBusiness(input = {}) {
  */
 export function emptyBusinessHtml({ businessName = '', checklist = null } = {}) {
   const name = sanitizeBusinessName(businessName);
-  const rawList = checklist && Array.isArray(checklist.steps)
-    ? checklist.steps
+  const rawSteps = checklist && typeof checklist === 'object' ? safeGet(checklist, 'steps') : null;
+  const rawList = rawSteps && typeof rawSteps === 'object'
+    ? unwrapList(rawSteps)
     : businessSetupChecklist().steps;
   const list = rawList.map((step) => {
     if (!step || typeof step !== 'object') return { label: '', detail: '', done: false };
     const label = safeGet(step, 'label'); const detail = safeGet(step, 'detail');
     return {
-      label: typeof label === 'string' && !isPlaceholder(label) ? label : '',
-      detail: typeof detail === 'string' && !isPlaceholder(detail) ? detail : '',
+      label: typeof label === 'string' && !isPlaceholder(label) ? unwrapBracket(label) : '',
+      detail: typeof detail === 'string' && !isPlaceholder(detail) ? unwrapBracket(detail) : '',
       done: safeGet(step, 'done') === true
     };
   });
@@ -215,7 +249,8 @@ export function shortcutActionFromUrl(url = '') {
   if (typeof url !== 'string') return null;
   let decoded = url;
   try { decoded = decodeURIComponent(url); } catch { decoded = url; }
-  const raw = stripInvisible(decoded.normalize('NFKC')).trim().replace(/^\.\//, '').replace(/^#\/?/, '')
+  const raw = unwrapBracket(stripInvisible(decoded.normalize('NFKC')).trim())
+    .replace(/^\.\//, '').replace(/^#\/?/, '')
     .split(/[?#]/)[0].replace(/\/+$/, '').trim().toLowerCase().replace(/[\s_]+/g, '-');
   if (raw === 'dues') return 'today-dues';
   if (raw === 'easypaisa') return 'payments-inbox';
@@ -230,10 +265,12 @@ export function shortcutActionFromUrl(url = '') {
  */
 export function manifestShortcutAlignment(manifest = {}) {
   const rawShortcuts = manifest && typeof manifest === 'object' ? safeGet(manifest, 'shortcuts') : null;
-  const declared = Array.isArray(rawShortcuts) ? rawShortcuts : [];
+  const declared = rawShortcuts && typeof rawShortcuts === 'object' ? unwrapList(rawShortcuts) : [];
+  const entryUrl = (entry) => unwrapBracket(String(safeGet(entry, 'url') ?? '').trim());
+  const entryName = (entry) => unwrapBracket(String(safeGet(entry, 'name') ?? '').trim());
   return MANIFEST_SHORTCUTS.map((expected) => {
-    const found = declared.find((entry) => entry && safeGet(entry, 'url') === expected.url)
-      || declared.find((entry) => entry && safeGet(entry, 'name') === expected.name)
+    const found = declared.find((entry) => entry && entryUrl(entry) === expected.url)
+      || declared.find((entry) => entry && entryName(entry) === expected.name)
       || null;
     return {
       name: expected.name,
@@ -241,7 +278,7 @@ export function manifestShortcutAlignment(manifest = {}) {
       action: expected.action,
       screen: expected.screen,
       inManifest: Boolean(found),
-      urlMatches: Boolean(found && safeGet(found, 'url') === expected.url),
+      urlMatches: Boolean(found && entryUrl(found) === expected.url),
       resolvesToAction: shortcutActionFromUrl(expected.url) === expected.action,
     };
   });

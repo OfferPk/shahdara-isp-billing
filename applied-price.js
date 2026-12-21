@@ -55,12 +55,43 @@ function isLeapYear(year) {
 // absurd years are refused, and a throwing getter skips one row
 // instead of crashing the whole list.
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const INVISIBLE_RE = /[\u0640\u00AD\u034F\u200B-\u200D\u2060\uFEFF\uFE0F\u061C\u061D\u202A-\u202E\u2066-\u2069]/g;
 const foldWord = (value) => String(value ?? '').normalize('NFKC')
-  .replace(/[\u0640\u00AD\u200B-\u200D\u2060\uFEFF\u061C\u202A-\u202E\u2066-\u2069]/g, '')
+  .replace(INVISIBLE_RE, '')
   .trim().toLowerCase().replace(/[.!؟?]+$/g, '').replace(/[\s_-]+/g, ' ').trim();
 const PLACEHOLDER_WORDS = new Set(['unknown', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'tbd', 'not set', 'نامعلوم']);
-const isPlaceholderWord = (value) => PLACEHOLDER_WORDS.has(foldWord(value))
-  || /^[-\s]+$/.test(String(value ?? '').trim());
+// Re-audit 2 (2026-12-21): compound placeholders ('unknown / n/a') are
+// still no value; n/a folds to na before splitting so its slash is
+// never read as a separator. Bracket paste ('[a1]') unwraps, extended
+// invisible marks clean, and backup shapes (snake_case fields,
+// items/data wrappers, single-object lists, dot dates) read as the
+// record they plainly are. Stored spelling/schema never rewritten.
+const isPlaceholderWord = (value) => {
+  const folded = foldWord(value);
+  if (PLACEHOLDER_WORDS.has(folded) || /^[-\s]+$/.test(String(value ?? '').trim())) return true;
+  const tokens = folded.replace(/n\/a/g, 'na').split(/[\s\/|+,;]+/).filter(Boolean);
+  return tokens.length >= 2 && tokens.every((token) => PLACEHOLDER_WORDS.has(token));
+};
+const unwrapBracket = (value) => {
+  let text = String(value ?? '').trim();
+  const pairs = { '[': ']', '(': ')', '{': '}' };
+  while (text.length >= 2 && pairs[text[0]] && text.endsWith(pairs[text[0]])) {
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+};
+const unwrapList = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    for (const key of ['items', 'data', 'records']) {
+      const inner = safeGet(value, key);
+      if (Array.isArray(inner)) return inner;
+      if (inner && typeof inner === 'object') return [inner];
+    }
+    return [value];
+  }
+  return [];
+};
 function appliedIdKey(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   const text = latinDigits(String(value ?? '')).trim();
@@ -69,8 +100,8 @@ function appliedIdKey(value) {
 const packageSquashKey = (value) => normalizeAppliedPackageKey(value).replace(/[^a-z0-9\u0600-\u06FF]+/g, '');
 function canonicalAppliedDate(value) {
   if (typeof value !== 'string') return null;
-  const text = latinDigits(value).trim();
-  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ].*)?$/.exec(text);
+  const text = unwrapBracket(latinDigits(value).replace(INVISIBLE_RE, '')).trim();
+  const match = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ].*)?$/.exec(text);
   if (!match) return null;
   const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
   if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
@@ -93,8 +124,8 @@ export function billDateForApplied(value) {
   if (typeof value !== 'string') return null;
   const canonical = canonicalAppliedDate(value);
   if (canonical) return canonical;
-  const text = latinDigits(value).trim();
-  const match = /^(\d{4})[-\/](\d{1,2})$/.exec(text);
+  const text = unwrapBracket(latinDigits(value).replace(INVISIBLE_RE, '')).trim();
+  const match = /^(\d{4})[-\/.](\d{1,2})$/.exec(text);
   if (match) {
     const year = Number(match[1]); const month = Number(match[2]);
     if (year >= 1900 && year <= 2100 && month >= 1 && month <= 12) {
@@ -105,7 +136,7 @@ export function billDateForApplied(value) {
 }
 
 function cleanText(value) {
-  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'string') return unwrapBracket(value.normalize('NFKC').replace(INVISIBLE_RE, '')).trim();
   // Ledger ids are sometimes stored as numbers; keep them as text ids.
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
@@ -116,7 +147,7 @@ function cleanText(value) {
 // spacing still resolve to the same package history.
 export function normalizeAppliedPackageKey(value) {
   const text = cleanText(value).normalize('NFKC')
-    .replace(/[\u0640\u00AD\u200B-\u200D\u2060\uFEFF\u061C]/g, '');
+    .replace(INVISIBLE_RE, '');
   if (!text.trim() || isPlaceholderWord(text)) return '';
   return latinDigits(text).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[.!؟?]+$/g, '').trim();
 }
@@ -124,9 +155,12 @@ export function normalizeAppliedPackageKey(value) {
 function finiteAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string') {
-    const text = latinDigits(value).replace(/\u066B/g, '.').replace(/[,\u066C]/g, '')
+    const text = unwrapBracket(latinDigits(value).replace(INVISIBLE_RE, '')
+      .replace(/\u066B/g, '.').replace(/[,\u066C]/g, '')
       .trim().replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '')
-      .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|only)\s*$/i, '').trim();
+      .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|rupees|only)\s*$/i, '').trim())
+      .replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '')
+      .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|rupees|only)\s*$/i, '').trim();
     if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
     const amount = Number(text);
     return Number.isFinite(amount) ? amount : null;
@@ -138,19 +172,19 @@ export function normalizeAppliedPrice(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const id = cleanText(safeGet(input, 'id'));
   if (!id || isPlaceholderWord(id)) return null;
-  const customerId = cleanText(safeGet(input, 'customerId') ?? safeGet(input, 'customer'));
+  const customerId = cleanText(safeGet(input, 'customerId') ?? safeGet(input, 'customer_id') ?? safeGet(input, 'customer'));
   if (!customerId || isPlaceholderWord(customerId)) return null;
-  const billId = cleanText(safeGet(input, 'billId') ?? safeGet(input, 'bill') ?? safeGet(input, 'billMonth'));
+  const billId = cleanText(safeGet(input, 'billId') ?? safeGet(input, 'bill_id') ?? safeGet(input, 'bill') ?? safeGet(input, 'billMonth') ?? safeGet(input, 'bill_month'));
   if (!billId || isPlaceholderWord(billId)) return null;
-  const packageKey = normalizeAppliedPackageKey(safeGet(input, 'packageKey') ?? safeGet(input, 'packageId') ?? safeGet(input, 'label') ?? safeGet(input, 'packageLabel') ?? safeGet(input, 'package'));
+  const packageKey = normalizeAppliedPackageKey(safeGet(input, 'packageKey') ?? safeGet(input, 'package_key') ?? safeGet(input, 'packageId') ?? safeGet(input, 'package_id') ?? safeGet(input, 'label') ?? safeGet(input, 'packageLabel') ?? safeGet(input, 'package_label') ?? safeGet(input, 'package'));
   if (!packageKey) return null;
-  const priceApplied = finiteAmount(safeGet(input, 'priceApplied') ?? safeGet(input, 'price') ?? safeGet(input, 'amount'));
+  const priceApplied = finiteAmount(safeGet(input, 'priceApplied') ?? safeGet(input, 'price_applied') ?? safeGet(input, 'price') ?? safeGet(input, 'amount'));
   if (priceApplied === null || priceApplied < 0) return null;
-  const effectiveDate = canonicalAppliedDate(cleanText(safeGet(input, 'effectiveDate') ?? safeGet(input, 'date')));
+  const effectiveDate = canonicalAppliedDate(cleanText(safeGet(input, 'effectiveDate') ?? safeGet(input, 'effective_date') ?? safeGet(input, 'date')));
   if (!effectiveDate) return null;
-  const billDate = billDateForApplied(safeGet(input, 'billDate') ?? safeGet(input, 'billMonth') ?? safeGet(input, 'month'));
+  const billDate = billDateForApplied(safeGet(input, 'billDate') ?? safeGet(input, 'bill_date') ?? safeGet(input, 'billMonth') ?? safeGet(input, 'bill_month') ?? safeGet(input, 'month'));
   if (!billDate) return null;
-  const rawLabel = cleanText(safeGet(input, 'packageLabel') ?? safeGet(input, 'label') ?? safeGet(input, 'packageKey') ?? safeGet(input, 'packageId') ?? safeGet(input, 'package'));
+  const rawLabel = cleanText(safeGet(input, 'packageLabel') ?? safeGet(input, 'package_label') ?? safeGet(input, 'label') ?? safeGet(input, 'packageKey') ?? safeGet(input, 'package_key') ?? safeGet(input, 'packageId') ?? safeGet(input, 'package_id') ?? safeGet(input, 'package'));
   return {
     id,
     customerId,
@@ -173,10 +207,10 @@ function sortApplied(a, b) {
 }
 
 export function normalizeAppliedPriceList(list) {
-  if (!Array.isArray(list)) return [];
+  if (!list || typeof list !== 'object') return [];
   const seen = new Set();
   const out = [];
-  for (const item of list) {
+  for (const item of unwrapList(list)) {
     const record = normalizeAppliedPrice(item);
     if (!record || seen.has(appliedIdKey(record.id))) continue;
     seen.add(appliedIdKey(record.id));
@@ -239,13 +273,13 @@ function expectedPriceFromHistory(history, packageKey, billDate, baseline) {
   const key = packageSquashKey(packageKey);
   if (!key) return null;
   const revisions = [];
-  if (Array.isArray(history)) {
-    for (const item of history) {
+  if (history && typeof history === 'object') {
+    for (const item of unwrapList(history)) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-      const revisionKey = packageSquashKey(safeGet(item, 'packageKey') ?? safeGet(item, 'packageId') ?? safeGet(item, 'label') ?? safeGet(item, 'packageLabel'));
+      const revisionKey = packageSquashKey(safeGet(item, 'packageKey') ?? safeGet(item, 'package_key') ?? safeGet(item, 'packageId') ?? safeGet(item, 'package_id') ?? safeGet(item, 'label') ?? safeGet(item, 'packageLabel') ?? safeGet(item, 'package_label'));
       if (revisionKey !== key) continue;
-      const amount = finiteAmount(safeGet(item, 'amount') ?? safeGet(item, 'price') ?? safeGet(item, 'newAmount'));
-      const effectiveDate = canonicalAppliedDate(cleanText(safeGet(item, 'effectiveDate') ?? safeGet(item, 'date')));
+      const amount = finiteAmount(safeGet(item, 'amount') ?? safeGet(item, 'price') ?? safeGet(item, 'newAmount') ?? safeGet(item, 'new_amount'));
+      const effectiveDate = canonicalAppliedDate(cleanText(safeGet(item, 'effectiveDate') ?? safeGet(item, 'effective_date') ?? safeGet(item, 'date')));
       if (amount === null || amount < 0 || !effectiveDate) continue;
       revisions.push({ amount, effectiveDate });
     }

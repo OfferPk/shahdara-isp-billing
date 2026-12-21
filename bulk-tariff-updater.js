@@ -66,17 +66,31 @@ const cents = (value) => Math.round(Number(value) * 100);
 function parseTariffAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = value.normalize('NFKC')
+  const text = unwrapBracket(value.normalize('NFKC')
+    .replace(/[\u034F\uFE0F\u061D]/g, '')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/\u066B/g, '.').replace(/[,\u066C]/g, '')
     .trim().replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '')
-    .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|only)\s*$/i, '').trim();
+    .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|rupees|only)\s*$/i, '').trim())
+    .replace(/^(?:rs\.?|pkr|\u20A8)\s*/i, '')
+    .replace(/\s*(?:\/-|rs\.?|pkr|\u20A8|روپے|rupees|only)\s*$/i, '').trim();
   if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
-const cleanNoticeText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
+const unwrapBracket = (value) => {
+  let text = String(value ?? '').trim();
+  const pairs = { '[': ']', '(': ')', '{': '}' };
+  while (text.length >= 2 && pairs[text[0]] && text.endsWith(pairs[text[0]])) {
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+};
+const cleanNoticeText = (value) => unwrapBracket(
+  String(value ?? '').normalize('NFKC')
+    .replace(/[\u0640\u00AD\u034F\u200B-\u200D\u2060\uFEFF\uFE0F\u061C\u061D\u202A-\u202E\u2066-\u2069]/g, '')
+).replace(/\s+/g, ' ').trim();
 const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -91,11 +105,38 @@ const pkr = (n) => `PKR ${(parseTariffAmount(n) ?? 0).toLocaleString('en-PK', { 
 // stored id itself is never rewritten, only the lookup key folds.
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 const foldWord = (value) => String(value ?? '').normalize('NFKC')
-  .replace(/[\u0640\u00AD\u200B-\u200D\u2060\uFEFF\u061C\u202A-\u202E\u2066-\u2069]/g, '')
+  .replace(/[\u0640\u00AD\u034F\u200B-\u200D\u2060\uFEFF\uFE0F\u061C\u061D\u202A-\u202E\u2066-\u2069]/g, '')
   .trim().toLowerCase().replace(/[.!؟?]+$/g, '').replace(/[\s_-]+/g, ' ').trim();
 const PLACEHOLDER_WORDS = new Set(['unknown', 'n/a', 'na', 'none', 'null', 'undefined', '-', '--', 'tbd', 'not set', 'نامعلوم']);
-const isPlaceholderWord = (value) => PLACEHOLDER_WORDS.has(foldWord(value))
-  || /^[-\s]+$/.test(String(value ?? '').trim());
+// Re-audit 2 (2026-12-21): compound placeholders, bracket paste,
+// extended invisible marks, snake_case backup fields, wrapper lists,
+// dot/month-name months and an absurd-fee ceiling. n/a folds to na
+// before splitting; stored spelling/schema/counters never rewritten.
+const isPlaceholderWord = (value) => {
+  const folded = foldWord(value);
+  if (PLACEHOLDER_WORDS.has(folded) || /^[-\s]+$/.test(String(value ?? '').trim())) return true;
+  const tokens = folded.replace(/n\/a/g, 'na').split(/[\s\/|+,;]+/).filter(Boolean);
+  return tokens.length >= 2 && tokens.every((token) => PLACEHOLDER_WORDS.has(token));
+};
+const unwrapList = (value) => {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === 'object') {
+    for (const key of ['items', 'data', 'records']) {
+      const inner = safeGet(value, key);
+      if (Array.isArray(inner)) return inner;
+      if (inner && typeof inner === 'object') return [inner];
+    }
+    return [value];
+  }
+  return [];
+};
+const fieldOf = (obj, keys) => {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
+};
 const flagIsSet = (value, words) => value === true || value === 1
   || (typeof value === 'string' && words.includes(foldWord(value)));
 const isArchivedFlag = (value) => flagIsSet(value, ['yes', 'haan', 'han', 'true', 'archived', 'archive']);
@@ -103,9 +144,10 @@ const isFreeFlag = (value) => flagIsSet(value, ['yes', 'haan', 'han', 'true', 'f
 const isActiveStatus = (value) => ['active', 'فعال'].includes(foldWord(value));
 function tariffIdKey(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  const text = String(value ?? '').normalize('NFKC')
+  const text = unwrapBracket(String(value ?? '').normalize('NFKC')
+    .replace(/[\u034F\uFE0F\u061D]/g, '')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).trim();
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).trim());
   return /^\d+$/.test(text) ? (text.replace(/^0+(?=\d)/, '')) : text;
 }
 
@@ -113,15 +155,27 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'];
 
 function parseTariffMonth(month) {
-  const text = String(month ?? '').normalize('NFKC')
+  const text = unwrapBracket(String(month ?? '').normalize('NFKC')
+    .replace(/[\u034F\uFE0F\u061D]/g, '')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .trim();
-  const match = /^(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?(?:[T ].*)?$/.exec(text);
-  if (!match) return null;
-  const year = Number(match[1]); const mon = Number(match[2]);
-  const key = `${match[1]}-${String(mon).padStart(2, '0')}`;
-  return year >= 1900 && year <= 2100 && mon >= 1 && mon <= 12 ? { year, mon, key } : null;
+    .trim());
+  const match = /^(\d{4})[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?(?:[T ].*)?$/.exec(text);
+  if (match) {
+    const year = Number(match[1]); const mon = Number(match[2]);
+    const key = `${match[1]}-${String(mon).padStart(2, '0')}`;
+    return year >= 1900 && year <= 2100 && mon >= 1 && mon <= 12 ? { year, mon, key } : null;
+  }
+  const named = /^(?:([A-Za-z]{3,9})[-\s]+(\d{4})|(\d{4})[-\s]+([A-Za-z]{3,9}))$/.exec(text);
+  if (named) {
+    const name = (named[1] || named[4]).toLowerCase();
+    const year = Number(named[2] || named[3]);
+    const mon = MONTH_NAMES.findIndex((monthName) => monthName.toLowerCase().startsWith(name)) + 1;
+    if (mon >= 1 && year >= 1900 && year <= 2100) {
+      return { year, mon, key: `${year}-${String(mon).padStart(2, '0')}` };
+    }
+  }
+  return null;
 }
 
 /** 'YYYY-MM' one month later (pure string math — no Date/timezone drift).
@@ -149,9 +203,9 @@ export function tariffMonthLabel(month) {
  */
 export function tariffEffectiveMonth(customer, referenceDate = new Date()) {
   const currentMonth = pakistanMonthKey(referenceDate);
-  const rawBills = safeGet(customer, 'bills');
-  const bills = Array.isArray(rawBills) ? rawBills : [];
-  const currentBillExists = bills.some(bill => parseTariffMonth(safeGet(bill, 'month'))?.key === currentMonth);
+  const bills = unwrapList(fieldOf(customer, ['bills', 'bill_list']));
+  const currentBillExists = bills.some(bill => parseTariffMonth(
+    fieldOf(bill, ['month', 'bill_month', 'monthKey', 'month_key']))?.key === currentMonth);
   return currentBillExists ? nextTariffMonth(currentMonth) : currentMonth;
 }
 
@@ -177,6 +231,7 @@ function hasInvalidRateFilter(value) {
 export function validateTariffNewRate(newRate, currentRate = null) {
   const next = normalizeRate(newRate);
   if (next === null) throw new Error('Enter a new monthly fee greater than zero.');
+  if (next > 1000000) throw new Error('The new fee is too large. Check the amount and try again.');
   const current = normalizeRate(currentRate);
   if (current !== null && cents(next) === cents(current)) {
     throw new Error('The new fee is the same as the current fee.');
@@ -200,10 +255,10 @@ export function listTariffMatches(state, { packageId = '', currentRate = null } 
   const rows = [];
   let freeSkipped = 0;
   const seenIds = new Set();
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = unwrapList(safeGet(state, 'customers'));
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    if (isArchivedFlag(safeGet(customer, 'archived'))) continue;
+    if (isArchivedFlag(fieldOf(customer, ['archived', 'is_archived', 'isArchived']))) continue;
     // A row without an id cannot be updated safely (an undefined-id lookup
     // could land on the wrong record), and a duplicated id must be
     // updated — and noticed — exactly once. Placeholder ids ('unknown',
@@ -211,18 +266,24 @@ export function listTariffMatches(state, { packageId = '', currentRate = null } 
     // never the whole batch.
     const rawId = safeGet(customer, 'id');
     if (rawId === null || rawId === undefined || rawId === '' || isPlaceholderWord(rawId)) continue;
+    const cleanId = typeof rawId === 'string' ? unwrapBracket(rawId) : rawId;
     const idKey = tariffIdKey(rawId);
     if (!idKey || seenIds.has(idKey)) continue;
-    if (!isActiveStatus(safeGet(customer, 'serviceStatus'))) continue;
+    if (!isActiveStatus(fieldOf(customer, ['serviceStatus', 'service_status']))) continue;
     let info;
-    try { info = currentPackageInfo(customer); } catch { continue; }
+    try {
+      info = currentPackageInfo({
+        packageSpeed: fieldOf(customer, ['packageSpeed', 'package_speed', 'packageLabel', 'package_label']),
+        monthlySellingAmount: fieldOf(customer, ['monthlySellingAmount', 'monthly_selling_amount', 'monthlyFee', 'monthly_fee'])
+      });
+    } catch { continue; }
     if (info.packageId !== plan.id || info.fee === null) continue;
     if (rate !== null && cents(info.fee) !== cents(rate)) continue;
     seenIds.add(idKey);
-    if (isFreeFlag(safeGet(customer, 'isFreeConnection'))) { freeSkipped++; continue; }
+    if (isFreeFlag(fieldOf(customer, ['isFreeConnection', 'is_free_connection', 'isFree']))) { freeSkipped++; continue; }
     rows.push({
-      customerId: rawId,
-      customerNumber: safeGet(customer, 'customerNumber'),
+      customerId: cleanId,
+      customerNumber: fieldOf(customer, ['customerNumber', 'customer_number']),
       name: safeGet(customer, 'name') ?? '',
       phone: safeGet(customer, 'phone') ?? '',
       mohalla: safeGet(customer, 'mohalla') ?? '',
@@ -250,7 +311,7 @@ export function buildTariffPreview(state, { packageId = '', currentRate = null, 
   }
   const next = validateTariffNewRate(newRate, currentRate);
   const { rows, freeSkipped } = listTariffMatches(state, { packageId, currentRate });
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = unwrapList(safeGet(state, 'customers'));
   const byId = new Map();
   for (const c of customers) {
     const cid = safeGet(c, 'id');

@@ -149,4 +149,7 @@ test('20 unified: placeholder query nobody, Urdu/labelled receipt exact, gone st
   assert.equal(searchLedgerUnified([a], '۲۷۶').length, 1);
   assert.equal(searchLedgerUnified([a], 'receipt 276').length, 1);
   assert.equal(unifiedLedgerSearchMatches(a, 'alpha'), true);
+  const rcpt = { customerName: 'Beta Two', amount: 500, receiptNumber: 'RCPT-103-202611-01' };
+  assert.equal(searchLedgerUnified([rcpt], 'RCPT-103-202611-01').length, 1);
+  assert.equal(searchLedgerUnified([rcpt], 'RCPT-103').length, 0);
 });

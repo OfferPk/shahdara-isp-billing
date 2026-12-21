@@ -52,7 +52,7 @@ function isPlaceholderQuery(query) {
 function receiptQuery(query) {
   return String(query ?? '').normalize('NFKC')
     .replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf))
-    .replace(/^\s*(?:receipt|rcpt|no\.?|number|#)\s*[:#-]?\s*/i, '')
+    .replace(/^\s*(?:(?:receipt|number|no\.?)\s*[:#]?\s+|#\s*)/i, '')
     .trim();
 }
 

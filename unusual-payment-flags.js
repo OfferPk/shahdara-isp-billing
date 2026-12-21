@@ -40,7 +40,82 @@
 //     not a date). Inputs are never mutated, and the module never
 //     reads storage, the clock, or the network.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// Read-side cleanup shared by this module: stored spellings, schemas
+// and counters are never rewritten; only the reading is canonical.
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\uFF10-\uFF19]/g, (c) => String(c.charCodeAt(0) - 0xFF10))
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.').replace(/\u066C/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'null', 'undefined', 'n/a', '(n/a)', 'na', '-', '--', 'none', 'nil']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().toLowerCase());
+}
+function canonicalId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  const id = foldDigits(value.normalize('NFKC')).replace(/[\u200B-\u200D\uFE0F\u00AD]/g, '').trim();
+  return isPlaceholder(id) ? '' : id;
+}
+function parseAmountString(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067E\u06D2)\s*/i, '')
+    .replace(/,/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(cleaned) ? Number(cleaned) : null;
+}
+function safeRead(obj, field) {
+  try { return obj?.[field]; } catch { return undefined; }
+}
+
+const DATE_RE = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+function canonicalDate(value) {
+  const m = DATE_RE.exec(foldDigits(text(value)));
+  if (!m) return '';
+  const y = Number(m[1]); const mo = Number(m[2]); const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
+  return `${m[1]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+function cleanText(value) {
+  const cleaned = text(value);
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+const CHANNELS = new Map([
+  ['cash', 'Cash'], ['\u0646\u0642\u062F', 'Cash'],
+  ['easypaisa', 'Easypaisa'], ['easy paisa', 'Easypaisa'], ['\u0627\u06CC\u0632\u06CC \u067E\u06CC\u0633\u06C1', 'Easypaisa'],
+  ['jazzcash', 'JazzCash'], ['jazz cash', 'JazzCash'], ['\u062C\u0627\u0632 \u06A9\u06CC\u0634', 'JazzCash'],
+  ['bank', 'Bank'], ['bank transfer', 'Bank'],
+]);
+function canonicalChannel(value) {
+  const cleaned = cleanText(value);
+  if (!cleaned) return '';
+  const key = cleaned.toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return CHANNELS.get(key) || CHANNELS.get(key.replace(/ /g, '')) || cleaned;
+}
+function canonicalMonth(value) {
+  const cleaned = cleanText(foldDigits(text(value)));
+  if (!cleaned) return '';
+  let m = /^(\d{4})[-\/](\d{1,2})(?:[-\/](\d{1,2}))?$/.exec(cleaned);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return `${m[1]}-${String(Number(m[2])).padStart(2, '0')}`;
+  const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  m = /^([A-Za-z]{3,9})\s+(\d{4})$/.exec(cleaned);
+  if (m && months[m[1].slice(0, 3).toLowerCase()]) return `${m[2]}-${String(months[m[1].slice(0, 3).toLowerCase()]).padStart(2, '0')}`;
+  return '';
+}
+function canonicalReason(value) {
+  const key = text(value).toLowerCase().replace(/[\s-]+/g, '_');
+  return UNUSUAL_FLAG_REASONS.includes(key) ? key : '';
+}
+function flagReasons(flag) {
+  const raw = safeRead(flag, 'reasons');
+  if (!Array.isArray(raw)) return null;
+  return [...new Set(raw.map(canonicalReason).filter(Boolean))];
+}
 
 export const UNUSUAL_FLAG_REASONS = ['amount_differs', 'no_bill', 'several_same_day'];
 export const UNUSUAL_FLAG_REASON_LABELS = {
@@ -70,11 +145,12 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let s = text(value);
-  if (/^[=+\-@\t]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  if (/^\s*[=+\-@|\t]/.test(s) && !/^-\d+(\.\d+)?$/.test(s.trim())) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function formatCents(cents) {
+  if (typeof cents === 'string') cents = parseAmountString(cents.replace(/^-/, '')) === null ? NaN : (cents.trim().startsWith('-') ? -1 : 1) * parseAmountString(cents.replace(/^-/, ''));
   if (!Number.isFinite(cents)) return '—';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(Math.round(cents));
@@ -85,14 +161,7 @@ export function formatCents(cents) {
 }
 
 function isValidDate(value) {
-  const m = DATE_RE.exec(text(value));
-  if (!m) return false;
-  const y = Number(m[1]);
-  const mo = Number(m[2]);
-  const d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+  return canonicalDate(value) !== '';
 }
 
 // Mohalla key in the Plan T spirit: "Mohalla Bani", "bani" and
@@ -101,7 +170,10 @@ function isValidDate(value) {
 // JABBIYAA, so it folds to the same key. Charyaa is its own mohalla
 // and never folds to Chamyaa.
 export function mohallaKey(value) {
-  const raw = text(value).replace(/^mohalla\s+/i, '').replace(/\s+/g, ' ').toLowerCase();
+  const raw = text(value).replace(/^(?:mohalla|\u0645\u062D\u0644\u06C1)\s+/i, '')
+    .replace(/\u0640/g, '').replace(/[\u06BE\u06C1]/g, '\u0647')
+    .replace(/\u06CC/g, '\u064A').replace(/\u06A9/g, '\u0643')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
   if (raw === '') return '__unassigned__';
   return raw === 'jabbiyaaa' ? 'jabbiyaa' : raw;
 }
@@ -110,7 +182,7 @@ export function mohallaKey(value) {
 // and a stored 'Charyaa' read the same; the folded JABBIYAAA
 // spelling reads as its canonical 'Jabbiyaa'.
 export function mohallaLabel(value) {
-  const raw = text(value).replace(/^mohalla\s+/i, '').trim();
+  const raw = text(value).replace(/^(?:mohalla|\u0645\u062D\u0644\u06C1)\s+/i, '').replace(/\u0640/g, '').trim();
   if (!raw) return '';
   if (mohallaKey(value) === 'jabbiyaa') return 'Jabbiyaa';
   return raw.split(/\s+/).map((word) => {
@@ -128,21 +200,27 @@ export function mohallaLabel(value) {
 const PLAIN_DECIMAL = /^-?\d+(\.\d{1,2})?$/;
 function centsOf(row, centsField, rupeeField) {
   if (!row || typeof row !== 'object') return null;
-  if (typeof row[centsField] === 'number' && Number.isFinite(row[centsField])) return Math.round(row[centsField]);
-  if (typeof row[rupeeField] === 'number' && Number.isFinite(row[rupeeField])) return Math.round(row[rupeeField] * 100);
-  if (typeof row[rupeeField] === 'string' && PLAIN_DECIMAL.test(row[rupeeField].trim())) {
-    return Math.round(Number(row[rupeeField].trim()) * 100);
+  // Cents and rupee fields are read separately: a damaged cents
+  // getter falls back to the rupee field instead of dropping the row.
+  const cents = safeRead(row, centsField);
+  if (typeof cents === 'number' && Number.isFinite(cents)) return Math.round(cents);
+  if (typeof cents === 'string') {
+    const parsed = parseAmountString(cents);
+    if (parsed !== null) return Math.round(parsed);
   }
-  return null;
+  const rupees = safeRead(row, rupeeField);
+  if (typeof rupees === 'number' && Number.isFinite(rupees)) return Math.round(rupees * 100);
+  const parsedRupees = parseAmountString(rupees);
+  return parsedRupees === null ? null : Math.round(parsedRupees * 100);
 }
 
 export function normalizeUnusualFlagSettings(settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
   const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v
-    : typeof v === 'string' && PLAIN_DECIMAL.test(v.trim()) ? Number(v.trim()) : NaN);
-  const tolerance = num(s.tolerancePercent);
-  const threshold = num(s.noBillThresholdCents);
-  const sameDay = num(s.sameDayThreshold);
+    : typeof v === 'string' ? (parseAmountString(v.trim().replace(/%$/, '')) ?? NaN) : NaN);
+  const tolerance = num(safeRead(s, 'tolerancePercent'));
+  const threshold = num(safeRead(s, 'noBillThresholdCents'));
+  const sameDay = num(safeRead(s, 'sameDayThreshold'));
   return {
     tolerancePercent: Number.isFinite(tolerance) && tolerance >= 0 ? tolerance : UNUSUAL_FLAG_DEFAULTS.tolerancePercent,
     noBillThresholdCents: Number.isFinite(threshold) && threshold >= 0 ? Math.round(threshold) : UNUSUAL_FLAG_DEFAULTS.noBillThresholdCents,
@@ -155,31 +233,33 @@ export function normalizeUnusualFlagSettings(settings) {
 // customer, date, or amount.
 export function normalizePaymentRow(row) {
   if (!row || typeof row !== 'object') return null;
-  if (row.voided === true) return null;
-  const customerId = text(row.customerId || row.customer);
-  const date = text(row.date);
+  if (safeRead(row, 'voided') === true) return null;
+  // Every field is read separately: one damaged getter empties only
+  // its own field, the rest of the row and list survive.
+  const customerId = canonicalId(safeRead(row, 'customerId') || safeRead(row, 'customer'));
+  const date = canonicalDate(safeRead(row, 'date'));
   const amountCents = centsOf(row, 'amountCents', 'amount');
-  if (!customerId || !isValidDate(date) || amountCents === null || amountCents <= 0) return null;
+  if (!customerId || !date || amountCents === null || amountCents <= 0) return null;
   return {
-    paymentId: text(row.paymentId || row.id || ''),
+    paymentId: canonicalId(safeRead(row, 'paymentId') || safeRead(row, 'id')),
     customerId,
-    customerName: text(row.customerName || row.name || ''),
-    mohalla: text(row.mohalla || row.area || ''),
-    billId: text(row.billId || row.bill || ''),
-    billMonth: text(row.billMonth || row.month || ''),
+    customerName: cleanText(safeRead(row, 'customerName') || safeRead(row, 'name')),
+    mohalla: cleanText(safeRead(row, 'mohalla') || safeRead(row, 'area')),
+    billId: canonicalId(safeRead(row, 'billId') || safeRead(row, 'bill')),
+    billMonth: canonicalMonth(safeRead(row, 'billMonth') || safeRead(row, 'month')),
     date,
     amountCents,
-    channel: text(row.channel || row.method || ''),
-    reference: text(row.reference || row.tid || row.receiptId || ''),
+    channel: canonicalChannel(safeRead(row, 'channel') || safeRead(row, 'method')),
+    reference: cleanText(safeRead(row, 'reference') || safeRead(row, 'tid') || safeRead(row, 'receiptId')),
   };
 }
 
 function normalizeBillRow(row) {
   if (!row || typeof row !== 'object') return null;
-  const billId = text(row.billId || row.id || '');
+  const billId = canonicalId(safeRead(row, 'billId') || safeRead(row, 'id'));
   const amountCents = centsOf(row, 'billAmountCents', 'amount');
   if (!billId || amountCents === null || amountCents < 0) return null;
-  return { billId, customerId: text(row.customerId || row.customer || ''), amountCents, billMonth: text(row.billMonth || row.month || '') };
+  return { billId, customerId: canonicalId(safeRead(row, 'customerId') || safeRead(row, 'customer')), amountCents, billMonth: canonicalMonth(safeRead(row, 'billMonth') || safeRead(row, 'month')) };
 }
 
 function reasonText(flag) {
@@ -197,7 +277,7 @@ function reasonText(flag) {
 // ids are excluded by the caller-supplied list.
 export function buildUnusualFlags({ payments, bills, settings, clearedPaymentIds } = {}) {
   const s = normalizeUnusualFlagSettings(settings);
-  const cleared = new Set((Array.isArray(clearedPaymentIds) ? clearedPaymentIds : []).map((id) => text(id)).filter(Boolean));
+  const cleared = new Set((Array.isArray(clearedPaymentIds) ? clearedPaymentIds : []).map((id) => canonicalId(id)).filter(Boolean));
   const billById = new Map();
   for (const b of Array.isArray(bills) ? bills : []) {
     const nb = normalizeBillRow(b);
@@ -262,15 +342,17 @@ export function buildUnusualFlags({ payments, bills, settings, clearedPaymentIds
 
 export function flagsFiltered(flags, { reason, mohalla } = {}) {
   const list = Array.isArray(flags) ? flags : [];
-  const reasonKey = text(reason);
+  const reasonKey = canonicalReason(reason);
   const mohallaRaw = text(mohalla);
   return list.filter((f) => {
-    if (!f || typeof f !== 'object' || !Array.isArray(f.reasons)) return false;
-    if (reasonKey && !f.reasons.includes(reasonKey)) return false;
+    if (!f || typeof f !== 'object') return false;
+    const reasons = flagReasons(f);
+    if (!reasons) return false;
+    if (text(reason) && !reasons.includes(reasonKey)) return false;
     if (mohallaRaw) {
       if (mohallaRaw === '__unassigned__') {
-        if (mohallaKey(f.mohalla) !== '__unassigned__') return false;
-      } else if (mohallaKey(f.mohalla) !== mohallaKey(mohallaRaw)) {
+        if (mohallaKey(safeRead(f, 'mohalla')) !== '__unassigned__') return false;
+      } else if (mohallaKey(safeRead(f, 'mohalla')) !== mohallaKey(mohallaRaw)) {
         return false;
       }
     }
@@ -284,9 +366,11 @@ export function buildFlagSummary(flags) {
   for (const r of UNUSUAL_FLAG_REASONS) byReason[r] = 0;
   let total = 0;
   for (const f of list) {
-    if (!f || typeof f !== 'object' || !Array.isArray(f.reasons)) continue;
+    if (!f || typeof f !== 'object') continue;
+    const reasons = flagReasons(f);
+    if (!reasons) continue;
     total += 1;
-    for (const r of f.reasons) if (r in byReason) byReason[r] += 1;
+    for (const r of reasons) byReason[r] += 1;
   }
   return { total, byReason };
 }
@@ -300,17 +384,16 @@ export function flagSummaryText(summary) {
 // Cleared-flag log: who reviewed a flag and why. Clearing never
 // touches the payment record; it only records the review here.
 function clearedEntry(e, paymentId) {
-  const date = text(e.date || '');
+  const amount = centsOf(e, 'amountCents', 'amount');
   return {
     paymentId,
-    customerId: text(e.customerId || ''),
-    customerName: text(e.customerName || ''),
-    date: isValidDate(date) ? date : '',
-    amountCents: typeof e.amountCents === 'number' && Number.isFinite(e.amountCents) && e.amountCents >= 0
-      ? Math.round(e.amountCents) : null,
-    reviewedBy: text(e.reviewedBy || ''),
-    reason: text(e.reason || ''),
-    clearedAt: text(e.clearedAt || ''),
+    customerId: canonicalId(safeRead(e, 'customerId')),
+    customerName: cleanText(safeRead(e, 'customerName')),
+    date: canonicalDate(safeRead(e, 'date')),
+    amountCents: amount !== null && amount >= 0 ? amount : null,
+    reviewedBy: cleanText(safeRead(e, 'reviewedBy')),
+    reason: cleanText(safeRead(e, 'reason')),
+    clearedAt: text(safeRead(e, 'clearedAt')),
   };
 }
 export function normalizeClearedList(list) {
@@ -318,7 +401,7 @@ export function normalizeClearedList(list) {
   const byId = new Map();
   for (const e of list) {
     if (!e || typeof e !== 'object') continue;
-    const paymentId = text(e.paymentId);
+    const paymentId = canonicalId(safeRead(e, 'paymentId'));
     if (!paymentId) continue;
     byId.set(paymentId, clearedEntry(e, paymentId));
   }
@@ -327,7 +410,7 @@ export function normalizeClearedList(list) {
 
 export function clearFlag(list, entry) {
   const clean = normalizeClearedList(list);
-  const paymentId = text(entry?.paymentId);
+  const paymentId = canonicalId(safeRead(entry, 'paymentId'));
   if (!paymentId) return clean;
   const next = clean.filter((e) => e.paymentId !== paymentId);
   next.push(clearedEntry(entry, paymentId));
@@ -335,7 +418,7 @@ export function clearFlag(list, entry) {
 }
 
 export function removeCleared(list, paymentId) {
-  return normalizeClearedList(list).filter((e) => e.paymentId !== text(paymentId));
+  return normalizeClearedList(list).filter((e) => e.paymentId !== canonicalId(paymentId));
 }
 
 export function flagsHtml(flags) {

@@ -33,7 +33,9 @@ function cleanText(value) {
 }
 function realText(value) {
   const s = cleanText(value);
-  return PLACEHOLDER_TEXT.has(s.toLowerCase()) ? '' : s;
+  const key = s.toLowerCase().replace(/[.\u3002!\u061F]+$/, '');
+  if (!key || /^[-\u2014\u2013_\s.]+$/.test(key)) return '';
+  return PLACEHOLDER_TEXT.has(key) ? '' : s;
 }
 function escapeHtml(value) {
   return String(value ?? '')
@@ -46,17 +48,29 @@ function canonicalSplitterType(value) {
   if (SPLITTER_TYPES[s]) return s;
   const tap = /^TAP[-_/]?(\d+)[-_/](\d+)$/.exec(s);
   if (tap && SPLITTER_TYPES[`TAP_${tap[1]}_${tap[2]}`]) return `TAP_${tap[1]}_${tap[2]}`;
+  const ratio = /^(\d+)[/:\-_：](\d+)$/.exec(s);
+  if (ratio && SPLITTER_TYPES[`${ratio[1]}:${ratio[2]}`]) return `${ratio[1]}:${ratio[2]}`;
   return '';
 }
 function canonicalDate(value) {
   if (typeof value !== 'string') return '';
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(foldDigits(value).trim());
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(foldDigits(value).trim());
   if (!m) return '';
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] || 0) > 59)) return '';
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   if (y < 1 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
   const dt = new Date(Date.UTC(y, mo - 1, d));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return '';
   return `${m[1]}-${m[2]}-${m[3]}`;
+}
+function canonicalPortStatus(value) {
+  if (typeof value !== 'string') return 'UNKNOWN';
+  const key = value.trim().toUpperCase().replace(/[\s-]+/g, '_').replace(/[.]+$/, '');
+  if (['PASS', 'PASSED', 'OK'].includes(key)) return 'PASS';
+  if (['CONDITIONAL_PASS', 'CONDITIONAL', 'MARGINAL'].includes(key)) return 'CONDITIONAL_PASS';
+  if (key === 'FAIL' || key === 'FAILED') return 'FAILED';
+  if (key.startsWith('FAILED_')) return key;
+  return 'UNKNOWN';
 }
 function safePorts(evaluation) {
   const ports = Array.isArray(evaluation?.ports) ? evaluation.ports : [];
@@ -67,7 +81,7 @@ function safePorts(evaluation) {
     maxAllowedLossDb: strictNum(p?.maxAllowedLossDb) ?? 0,
     marginDb: strictNum(p?.marginDb) ?? 0,
     outputPowerDbm: strictNum(p?.outputPowerDbm) ?? 0,
-    status: typeof p?.status === 'string' && p.status ? p.status : 'PASS',
+    status: canonicalPortStatus(p?.status),
     note: cleanText(p?.note),
   }));
 }

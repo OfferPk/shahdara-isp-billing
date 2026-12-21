@@ -6,18 +6,32 @@
 
 export const DISPERSION_STORAGE_KEY = 'shahdara_dispersion_certs_v1';
 
+// Guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape,
+// and an already-stored hyphen status shape (RE-INSPECTED) is never rewritten.
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const _miss=v=>v===undefined||v===null||v==='';
-const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
-const _ph=v=>typeof v!=='string'||v.trim()===''||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
-const _str=(v,f)=>_ph(v)?f:v.trim();
-const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
-const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(typeof k!=='string'||!k.trim())continue;if(seen.has(k))continue;seen.add(k);out.push(r)}return out};
-const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
-const _fin=(v,f)=>Number.isFinite(_num(v))?_num(v):f;
-const _dispPass=c=>{if(!c||typeof c!=='object'||c.invalidInput)return false;const std=BITRATE_DISPERSION_STANDARDS[c.targetBitrateId];const cd=_num(c.totalCdPsPerNm),dgd=_num(c.maxDgdMaxwellianPs);return c.overallPass===true&&c.cdPassed===true&&c.pmdPassed===true&&Number.isFinite(cd)&&Number.isFinite(dgd)&&(!std||(cd<=std.maxAllowedTotalCdPsPerNm&&dgd<=std.maxAllowedDgdPs))};
-const _dispDemote=c=>{if(c&&typeof c==='object'&&(c.overallPass===true||c.verdictId==='OPTIMAL'||c.verdictId==='MARGINAL')&&!_dispPass(c)){c.overallPass=false;c.verdictId='EXCEEDED';c.verdictLabel=DISPERSION_SEVERITY_LEVELS.EXCEEDED.label;c.verdictUrduLabel=DISPERSION_SEVERITY_LEVELS.EXCEEDED.urduLabel}return c};
-
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;if(allowed.includes(v))return v;const flat=_key(v);if(!flat)return null;const m=allowed.filter(a=>_key(a)===flat);return m.length===1?m[0]:null;}
+function _canonShape(v){const s=_norm(v).trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');return s||null;}
+function _statusShape(v){const s=_norm(v).trim();if(!s)return null;if(/^[A-Z0-9][A-Z0-9_-]*$/.test(s))return s;return _canonShape(s);}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['sample','test','demo','placeholder','unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded','customer','subscriber','technician'].includes(x));}
+const _ph=_isPlaceholder;
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+function _csv(v){let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(typeof v==='number'&&!Number.isFinite(v))s='';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return '"'+g.replace(/"/g,'""')+'"';}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clean(list,idKey){if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r[idKey]).trim();if(!id||_isPlaceholder(id))continue;if(seen.has(id))continue;seen.add(id);r[idKey]=id;out.push(r);}return out;}
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _dateStr=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?new Date().toISOString():d.toISOString();};
+const _badNum=(v,lo,hi)=>v===_THROW||(!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi));
 
 export const FIBER_DISPERSION_PROFILES = {
   G652D: {
@@ -142,6 +156,58 @@ export const DISPERSION_SEVERITY_LEVELS = {
   }
 };
 
+function _dispPass(c0){
+  const c=_isObj(c0)?_safe(c0):{};
+  if(_boolWritten(c.invalidInput)===true)return false;
+  const targetRaw=c.targetBitrateId!==undefined?c.targetBitrateId:(_isObj(c.targetStandard)?c.targetStandard.id:undefined);
+  const targetId=_miss(targetRaw)?'RATE_10G':_id(targetRaw,BITRATE_DISPERSION_STANDARDS);
+  if(!targetId)return false;
+  const fiberRaw=c.fiberProfileId!==undefined?c.fiberProfileId:(_isObj(c.fiberProfile)?c.fiberProfile.id:undefined);
+  if(!_miss(fiberRaw)&&!_id(fiberRaw,FIBER_DISPERSION_PROFILES))return false;
+  const std=BITRATE_DISPERSION_STANDARDS[targetId];
+  const cd=_num(c.totalCdPsPerNm),dgd=_num(c.maxDgdMaxwellianPs);
+  if(!Number.isFinite(cd)||!Number.isFinite(dgd)||cd<0||dgd<0||cd>std.maxAllowedTotalCdPsPerNm||dgd>std.maxAllowedDgdPs)return false;
+  const span=_num(c.spanLengthKm),wl=_num(c.operatingWavelengthNm),pmd=_num(c.pmdCoefficient),coef=_num(c.cdCoefficientPsPerNmKm);
+  if(c.spanLengthKm!==undefined&&!(span>=0.1&&span<=500))return false;
+  if(c.operatingWavelengthNm!==undefined&&!(wl>=1260&&wl<=1650))return false;
+  if(c.pmdCoefficient!==undefined&&!(pmd>0&&pmd<=5))return false;
+  if(c.cdCoefficientPsPerNmKm!==undefined&&!(Math.abs(coef)<=100))return false;
+  const verdictRaw=c.verdictId!==undefined?c.verdictId:(_isObj(c.verdict)?c.verdict.id:c.verdict);
+  const verdict=_miss(verdictRaw)?null:_canon(verdictRaw,Object.keys(DISPERSION_SEVERITY_LEVELS));
+  if(!_miss(verdictRaw)&&!verdict)return false;
+  if(verdict==='EXCEEDED')return false;
+  const flags=[_boolWritten(c.overallPass),_boolWritten(c.cdPassed),_boolWritten(c.pmdPassed)];
+  if(flags.some(f=>f===false))return false;
+  if(flags.every(f=>f===true))return true;
+  return verdict==='OPTIMAL'||verdict==='MARGINAL';
+}
+function _normDispCert(c0){
+  const c=_isObj(c0)?_safe(c0):{};
+  const pass=_dispPass(c);
+  const fiberId=_id(c.fiberProfileId!==undefined?c.fiberProfileId:(_isObj(c.fiberProfile)?c.fiberProfile.id:undefined),FIBER_DISPERSION_PROFILES);
+  const targetId=_id(c.targetBitrateId!==undefined?c.targetBitrateId:(_isObj(c.targetStandard)?c.targetStandard.id:undefined),BITRATE_DISPERSION_STANDARDS);
+  const verdictRaw=c.verdictId!==undefined?c.verdictId:(_isObj(c.verdict)?c.verdict.id:c.verdict);
+  const verdictCanon=_canon(verdictRaw,Object.keys(DISPERSION_SEVERITY_LEVELS));
+  const verdictId=pass?(verdictCanon==='MARGINAL'?'MARGINAL':'OPTIMAL'):'EXCEEDED';
+  const level=DISPERSION_SEVERITY_LEVELS[verdictId];
+  const numField=(v,lo,hi)=>{const n=_num(v);return Number.isFinite(n)?Math.max(lo,Math.min(hi,n)):v;};
+  return {...c,
+    id:_str(c.id,''),timestamp:typeof c.timestamp==='string'?_norm(c.timestamp):c.timestamp,
+    feederRouteName:_str(c.feederRouteName,''),originPop:_str(c.originPop,''),destinationNode:_str(c.destinationNode,''),
+    inspectedBy:_str(c.inspectedBy,''),linemanNotes:_str(c.linemanNotes,''),
+    fiberProfileId:fiberId||'',fiberProfileName:fiberId?FIBER_DISPERSION_PROFILES[fiberId].name:_str(c.fiberProfileName,''),
+    targetBitrateId:targetId||'',targetBitrateLabel:targetId?BITRATE_DISPERSION_STANDARDS[targetId].label:_str(c.targetBitrateLabel,''),
+    spanLengthKm:numField(c.spanLengthKm,0,500),operatingWavelengthNm:numField(c.operatingWavelengthNm,1260,1650),
+    pmdCoefficient:numField(c.pmdCoefficient,0,5),cdCoefficientPsPerNmKm:numField(c.cdCoefficientPsPerNmKm,-100,100),
+    totalCdPsPerNm:numField(c.totalCdPsPerNm,0,35000),meanDgdPs:numField(c.meanDgdPs,0,80),
+    maxDgdMaxwellianPs:numField(c.maxDgdMaxwellianPs,0,80),maxSafeBitrateGbps:numField(c.maxSafeBitrateGbps,0,100),
+    pmdPenaltyDb:numField(c.pmdPenaltyDb,0,99),
+    overallPass:pass,cdPassed:pass,pmdPassed:pass,
+    verdictId,verdictLabel:level.label,verdictUrduLabel:level.urduLabel,
+    invalidInput:_boolWritten(c.invalidInput)===true};
+}
+const _dispDemote=c=>_normDispCert(c);
+
 /**
  * Calculates Chromatic Dispersion coefficient D(lambda) in ps/(nm * km)
  * using the standard Sellmeier 3-term derivative formulation:
@@ -150,15 +216,11 @@ export const DISPERSION_SEVERITY_LEVELS = {
 export function calculateChromaticDispersionCoefficient(wavelengthNm, fiberProfile) {
   const profile = fiberProfile === undefined || fiberProfile === null ? FIBER_DISPERSION_PROFILES.G652D : fiberProfile;
   const _wl = _num(wavelengthNm);
-  const _s0 = profile && typeof profile === 'object' ? _num(profile.zeroDispersionSlope) : NaN;
-  const _wl0 = profile && typeof profile === 'object' ? _num(profile.zeroDispersionWavelengthNm) : NaN;
-  if (!Number.isFinite(_wl) || _wl <= 0 || !(_s0 > 0) || !(_wl0 > 0)) return 99.99; // invalid evidence = fail-side magnitude, never a nominal coefficient
-  const wl = Math.max(1200, Math.min(1700, _wl));
-  const s0 = _s0;
-  const wl0 = _wl0;
-
-  const d = (s0 / 4) * (wl - (Math.pow(wl0, 4) / Math.pow(wl, 3)));
-  return Math.round(d * 100) / 100;
+  const _s0 = _isObj(profile) ? _num(_get(profile,'zeroDispersionSlope')) : NaN;
+  const _wl0 = _isObj(profile) ? _num(_get(profile,'zeroDispersionWavelengthNm')) : NaN;
+  if (!Number.isFinite(_wl) || _wl < 1200 || _wl > 1700 || !(_s0 > 0 && _s0 <= 1) || !(_wl0 >= 1000 && _wl0 <= 1700)) return 99.99;
+  const d = (_s0 / 4) * (_wl - (Math.pow(_wl0, 4) / Math.pow(_wl, 3)));
+  return Math.round(Math.max(-100, Math.min(100, d)) * 100) / 100;
 }
 
 /**
@@ -168,67 +230,43 @@ export function calculateChromaticDispersionCoefficient(wavelengthNm, fiberProfi
  * Maxwellian Outage Probability DGD_max = 3.0 * DGD
  */
 export function evaluateLinkDispersion(input = {}) {
-  const _in = input && typeof input === 'object' ? input : null;
-  const { spanLengthKm = 12.5, operatingWavelengthNm = 1550, fiberProfileId = 'G652D', customPmdCoef = null, targetBitrateId = 'RATE_10G' } = _in || {};
-  const invalidInput = !_in || (!_miss(fiberProfileId) && !FIBER_DISPERSION_PROFILES[fiberProfileId])
-    || (!_miss(targetBitrateId) && !BITRATE_DISPERSION_STANDARDS[targetBitrateId])
-    || _badNum(spanLengthKm, 0.1, 500) || _badNum(operatingWavelengthNm, 1260, 1650)
-    || (!_miss(customPmdCoef) && (!Number.isFinite(_num(customPmdCoef)) || _num(customPmdCoef) <= 0 || _num(customPmdCoef) > 5));
-  const profile = FIBER_DISPERSION_PROFILES[fiberProfileId] || FIBER_DISPERSION_PROFILES.G652D;
-  const targetStandard = BITRATE_DISPERSION_STANDARDS[targetBitrateId] || BITRATE_DISPERSION_STANDARDS.RATE_10G;
-
-  const lengthKm = _miss(spanLengthKm) ? 12.5 : (Number.isFinite(_num(spanLengthKm)) && _num(spanLengthKm) > 0 ? _num(spanLengthKm) : 1.0);
-  const wl = _miss(operatingWavelengthNm) ? 1550 : (Number.isFinite(_num(operatingWavelengthNm)) ? Math.max(1260, Math.min(1650, _num(operatingWavelengthNm))) : 1550);
-  const pmdCoef = _miss(customPmdCoef) ? profile.nominalPmdCoef
-    : (Number.isFinite(_num(customPmdCoef)) && _num(customPmdCoef) > 0 ? _num(customPmdCoef) : profile.nominalPmdCoef);
-
-  // 1. Chromatic Dispersion
+  const _in = _isObj(input) ? input : null;
+  const pick=(raw,table,dflt)=>{if(raw===_THROW)return{obj:table[dflt],bad:true};if(_miss(raw))return{obj:table[dflt],bad:false};const k=_id(raw,table);return k?{obj:table[k],bad:false}:{obj:table[dflt],bad:true};};
+  const _f=pick(_in?_get(_in,'fiberProfileId'):undefined,FIBER_DISPERSION_PROFILES,'G652D');
+  const _t=pick(_in?_get(_in,'targetBitrateId'):undefined,BITRATE_DISPERSION_STANDARDS,'RATE_10G');
+  const profile=_f.obj, targetStandard=_t.obj;
+  const meas=(raw,dflt,lo,hi)=>{if(raw===_THROW)return{val:dflt,bad:true};if(_miss(raw))return{val:dflt,bad:false};const n=_num(raw);if(!Number.isFinite(n))return{val:dflt,bad:true};if(n<lo||n>hi)return{val:Math.max(lo,Math.min(hi,n)),bad:true};return{val:n,bad:false};};
+  const _span=meas(_in?_get(_in,'spanLengthKm'):undefined,12.5,0.1,500);
+  const _wl=meas(_in?_get(_in,'operatingWavelengthNm'):undefined,1550,1260,1650);
+  const _pmdRaw=_in?_get(_in,'customPmdCoef'):undefined;
+  const _pmd=meas(_pmdRaw,profile.nominalPmdCoef,0.001,5);
+  const invalidInput=!_in||_f.bad||_t.bad||_span.bad||_wl.bad||_pmd.bad;
+  const lengthKm=_span.val, wl=_wl.val, pmdCoef=_miss(_pmdRaw)?profile.nominalPmdCoef:_pmd.val;
   const cdCoefPsPerNmKm = calculateChromaticDispersionCoefficient(wl, profile);
   const totalCdPsPerNm = Math.round(Math.abs(cdCoefPsPerNmKm * lengthKm) * 10) / 10;
-
-  // 2. Polarization Mode Dispersion
-  // DGD = PMD_coef * sqrt(L)
   const meanDgdPs = Math.round(pmdCoef * Math.sqrt(lengthKm) * 100) / 100;
-  // Maximum statistical DGD (Maxwellian 99.999% confidence window is ~3.0x mean DGD)
   const maxDgdMaxwellianPs = Math.round(meanDgdPs * 3.0 * 100) / 100;
-
-  // 3. Maximum Safe Bitrate limit supported by link PMD
-  // Rule of thumb: Mean DGD <= 0.1 / Bitrate (10% of bit slot)
-  const maxPmdBitrateGbps = meanDgdPs > 0 ? Math.round((0.1 / (meanDgdPs * 1e-3)) * 10) / 10 : 100.0;
-
-  // 4. Verification against Target Bitrate Standard
+  const maxPmdBitrateGbps = meanDgdPs > 0 ? Math.min(100, Math.round((0.1 / (meanDgdPs * 1e-3)) * 10) / 10) : 100.0;
   const cdPassed = !invalidInput && totalCdPsPerNm <= targetStandard.maxAllowedTotalCdPsPerNm;
   const pmdPassed = !invalidInput && maxDgdMaxwellianPs <= targetStandard.maxAllowedDgdPs;
   const overallPass = cdPassed && pmdPassed;
-
-  // Margins
   const cdMarginPsPerNm = Math.round((targetStandard.maxAllowedTotalCdPsPerNm - totalCdPsPerNm) * 10) / 10;
   const pmdMarginPs = Math.round((targetStandard.maxAllowedDgdPs - maxDgdMaxwellianPs) * 100) / 100;
-
   let verdict = DISPERSION_SEVERITY_LEVELS.OPTIMAL;
-  if (!overallPass) {
-    verdict = DISPERSION_SEVERITY_LEVELS.EXCEEDED;
-  } else if (cdMarginPsPerNm < targetStandard.maxAllowedTotalCdPsPerNm * 0.2 || pmdMarginPs < targetStandard.maxAllowedDgdPs * 0.2) {
-    verdict = DISPERSION_SEVERITY_LEVELS.MARGINAL;
-  }
-
-  // Dispersion-induced Optical Power Penalty (approximate in dB)
+  if (!overallPass) verdict = DISPERSION_SEVERITY_LEVELS.EXCEEDED;
+  else if (cdMarginPsPerNm < targetStandard.maxAllowedTotalCdPsPerNm * 0.2 || pmdMarginPs < targetStandard.maxAllowedDgdPs * 0.2) verdict = DISPERSION_SEVERITY_LEVELS.MARGINAL;
   const bitPeriodPs = (1.0 / targetStandard.bitrateGbps) * 1000;
   const pulseBroadeningRatio = meanDgdPs / bitPeriodPs;
   const pmdPenaltyDb = Math.round(10.0 * Math.log10(1.0 + Math.pow(pulseBroadeningRatio * 2.5, 2)) * 100) / 100;
-
-  const warnings = [];
-  const recommendations = [];
+  const warnings = [], recommendations = [];
   if (invalidInput) {
     warnings.push('Invalid or unknown dispersion input: link cannot be certified until fiber profile, bitrate standard, span, wavelength and PMD coefficient are corrected.');
     recommendations.push('Correct the inspection inputs and re-measure; unknown evidence is never certified.');
   }
-
   if (!cdPassed) {
     warnings.push(`Total Chromatic Dispersion (${totalCdPsPerNm} ps/nm) exceeds standard limit (${targetStandard.maxAllowedTotalCdPsPerNm} ps/nm).`);
     recommendations.push('Install Dispersion Compensating Fiber (DCF) spool or switch to Narrow-Line DFB laser with pre-chirp compensation.');
   }
-
   if (!pmdPassed) {
     warnings.push(`Link Peak Maxwellian DGD (${maxDgdMaxwellianPs} ps) exceeds maximum tolerable receiver jitter (${targetStandard.maxAllowedDgdPs} ps).`);
     recommendations.push('Replace aged overhead aerial section; secure loose fiber coils and reduce wind mechanical vibration stress.');
@@ -236,65 +274,33 @@ export function evaluateLinkDispersion(input = {}) {
     warnings.push('Dispersion safety margin is under 20%. Link is prone to temperature-induced seasonal BER fluctuations.');
     recommendations.push('Schedule quarterly PMD polarimetry tests during extreme summer and winter temperature shifts.');
   }
-
   return {
-    spanLengthKm: lengthKm,
-    operatingWavelengthNm: wl,
-    fiberProfile: profile,
-    targetStandard,
-    pmdCoefficient: pmdCoef,
-    cdCoefficientPsPerNmKm: cdCoefPsPerNmKm,
-    totalCdPsPerNm,
-    meanDgdPs,
-    maxDgdMaxwellianPs,
-    maxPmdBitrateGbps,
-    cdPassed,
-    pmdPassed,
-    overallPass,
-    cdMarginPsPerNm,
-    pmdMarginPs,
-    pmdPenaltyDb,
-    verdict,
-    invalidInput: !!invalidInput,
-    warnings,
-    recommendations
+    spanLengthKm: lengthKm, operatingWavelengthNm: wl, fiberProfile: profile, targetStandard,
+    pmdCoefficient: pmdCoef, cdCoefficientPsPerNmKm: cdCoefPsPerNmKm, totalCdPsPerNm, meanDgdPs, maxDgdMaxwellianPs,
+    maxPmdBitrateGbps, cdPassed, pmdPassed, overallPass, cdMarginPsPerNm, pmdMarginPs, pmdPenaltyDb,
+    verdict, invalidInput: !!invalidInput, warnings, recommendations
   };
 }
 
 /**
  * Builds a validated dispersion inspection audit record.
  */
-export function buildDispersionCertRecord({
-  feederRouteName = 'Shahdara Main Trunk Feeder - Ring A',
-  spanLengthKm = 12.5,
-  operatingWavelengthNm = 1550,
-  fiberProfileId = 'G652D',
-  customPmdCoef = null,
-  targetBitrateId = 'RATE_10G',
-  originPop = 'Shahdara Central OLT / PoP-1',
-  destinationNode = 'Rachna Town Primary FAT-08 Hub',
-  inspectedBy = 'Saad (Lead Optical Transport Engineer)',
-  linemanNotes = ''
-} = {}) {
+export function buildDispersionCertRecord(input = {}) {
+  const _in=_isObj(input)?input:{};
+  const g=k=>_get(_in,k);
   const evalResult = evaluateLinkDispersion({
-    spanLengthKm,
-    operatingWavelengthNm,
-    fiberProfileId,
-    customPmdCoef,
-    targetBitrateId
+    spanLengthKm: g('spanLengthKm'), operatingWavelengthNm: g('operatingWavelengthNm'),
+    fiberProfileId: g('fiberProfileId'), customPmdCoef: g('customPmdCoef'), targetBitrateId: g('targetBitrateId')
   });
-
   const now = new Date();
   const yearMonth = now.toISOString().slice(0, 7).replace('-', '');
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const certId = `DSP-${yearMonth}-${randomSuffix}`;
-
   return {
-    id: certId,
+    id: `DSP-${yearMonth}-${randomSuffix}`,
     timestamp: now.toISOString(),
-    feederRouteName: _str(feederRouteName, 'Shahdara Feeder Route'),
-    originPop: _str(originPop, 'Central OLT'),
-    destinationNode: _str(destinationNode, 'Distribution Node'),
+    feederRouteName: _str(g('feederRouteName')===undefined?'Shahdara Main Trunk Feeder - Ring A':g('feederRouteName'), 'Shahdara Feeder Route'),
+    originPop: _str(g('originPop')===undefined?'Shahdara Central OLT / PoP-1':g('originPop'), 'Central OLT'),
+    destinationNode: _str(g('destinationNode')===undefined?'Rachna Town Primary FAT-08 Hub':g('destinationNode'), 'Distribution Node'),
     spanLengthKm: evalResult.spanLengthKm,
     operatingWavelengthNm: evalResult.operatingWavelengthNm,
     fiberProfileId: evalResult.fiberProfile.id,
@@ -306,7 +312,7 @@ export function buildDispersionCertRecord({
     totalCdPsPerNm: evalResult.totalCdPsPerNm,
     meanDgdPs: evalResult.meanDgdPs,
     maxDgdMaxwellianPs: evalResult.maxDgdMaxwellianPs,
-    maxPmdBitrateGbps: evalResult.maxPmdBitrateGbps,
+    maxSafeBitrateGbps: evalResult.maxPmdBitrateGbps,
     pmdPenaltyDb: evalResult.pmdPenaltyDb,
     cdPassed: evalResult.cdPassed,
     pmdPassed: evalResult.pmdPassed,
@@ -315,8 +321,8 @@ export function buildDispersionCertRecord({
     verdictLabel: evalResult.verdict.label,
     verdictUrduLabel: evalResult.verdict.urduLabel,
     invalidInput: !!evalResult.invalidInput,
-    inspectedBy: _str(inspectedBy, 'Shahdara Fiber Tech'),
-    linemanNotes: typeof linemanNotes === 'string' ? linemanNotes.trim() : ''
+    inspectedBy: _str(g('inspectedBy')===undefined?'Saad (Lead Optical Transport Engineer)':g('inspectedBy'), 'Shahdara Fiber Tech'),
+    linemanNotes: _str(g('linemanNotes'), '')
   };
 }
 
@@ -325,10 +331,13 @@ export function buildDispersionCertRecord({
  */
 export function saveDispersionCert(certRecord, storage) {
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-  if (!store || !certRecord || typeof certRecord !== 'object' || _ph(certRecord.id)) return false;
+  if (!store || !_isObj(certRecord)) return false;
+  if (typeof _get(certRecord,'id')!=='string') return false;
+  const cert=_normDispCert(certRecord);
+  if (_ph(cert.id)) return false;
   try {
     const existing = getSavedDispersionCerts(store);
-    const updated = [certRecord, ...existing.filter(r => r.id !== certRecord.id)];
+    const updated = [cert, ...existing.filter(r => r.id !== cert.id)];
     store.setItem(DISPERSION_STORAGE_KEY, JSON.stringify(updated.slice(0, 100)));
     return true;
   } catch (_) {
@@ -370,8 +379,8 @@ export function clearDispersionCerts(storage) {
  * Formats a WhatsApp summary dispatch message for NOC team and field technicians.
  */
 export function formatDispersionCertWhatsApp(certRecord) {
-  const cert = certRecord && typeof certRecord === 'object' ? certRecord : {};
-  const _pass = _dispPass(cert);
+  const cert = _normDispCert(certRecord);
+  const _pass = cert.overallPass;
   const _d = cert.timestamp ? new Date(cert.timestamp) : null;
   const dateStr = _d && !isNaN(_d.getTime()) ? _d.toISOString().replace('T', ' ').slice(0, 19) + ' PKT' : 'N/A';
   const _n = (v) => Number.isFinite(_num(v)) ? _num(v) : 'N/A';
@@ -401,7 +410,7 @@ export function formatDispersionCertWhatsApp(certRecord) {
     `• Result Status: ${_pass ? 'PASSED ✓' : 'FAILED ✗'}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `👨‍🔧 Certified By: ${_str(cert.inspectedBy, 'Shahdara Fiber Tech')}`,
-    `📝 Notes: ${typeof cert.linemanNotes === 'string' && cert.linemanNotes.trim() ? cert.linemanNotes.trim() : 'Dispersion characteristics verified within Telcordia GR-253 & ITU-T parameters.'}`,
+    `📝 Notes: ${cert.linemanNotes ? cert.linemanNotes : 'Dispersion characteristics verified within Telcordia GR-253 & ITU-T parameters.'}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Shahdara Optical Backbone & Fiber Transport QA Operations`
   ].join('\n');
@@ -455,7 +464,7 @@ export function generateDispersionCertsCsv(certs = []) {
     escapeCsv(c.maxPmdBitrateGbps),
     escapeCsv(c.pmdPenaltyDb),
     escapeCsv(c.verdictLabel),
-    escapeCsv(_dispPass(c) ? 'PASS' : 'FAIL'),
+    escapeCsv(c.overallPass ? 'PASS' : 'FAIL'),
     escapeCsv(c.inspectedBy),
     escapeCsv(c.linemanNotes)
   ].join(','));
@@ -468,8 +477,8 @@ export function generateDispersionCertsCsv(certs = []) {
  * Generates printable HTML documents (A4 Certificate & 80mm Thermal Slip).
  */
 export function generateDispersionCertHtml(certRecord, format = 'standard') {
-  const _raw = certRecord && typeof certRecord === 'object' ? certRecord : {};
-  const _pass = _dispPass(_raw);
+  const _raw = _normDispCert(certRecord);
+  const _pass = _raw.overallPass;
   const _n = (v) => Number.isFinite(_num(v)) ? _num(v) : 'N/A';
   const cert = { ..._raw,
     id: _esc(_str(_raw.id, 'DSP-PENDING')), feederRouteName: _esc(_str(_raw.feederRouteName, 'Shahdara Feeder Route')),
@@ -477,12 +486,12 @@ export function generateDispersionCertHtml(certRecord, format = 'standard') {
     fiberProfileId: _esc(_str(_raw.fiberProfileId, 'G652D')), fiberProfileName: _esc(_str(_raw.fiberProfileName, 'Standard SMF')),
     targetBitrateLabel: _esc(_str(_raw.targetBitrateLabel, '10G XGS-PON')),
     inspectedBy: _esc(_str(_raw.inspectedBy, 'Shahdara Fiber Tech')),
-    linemanNotes: _esc(typeof _raw.linemanNotes === 'string' ? _raw.linemanNotes : ''),
+    linemanNotes: _esc(_raw.linemanNotes),
     spanLengthKm: _n(_raw.spanLengthKm), operatingWavelengthNm: _n(_raw.operatingWavelengthNm),
     cdCoefficientPsPerNmKm: _n(_raw.cdCoefficientPsPerNmKm), totalCdPsPerNm: _n(_raw.totalCdPsPerNm),
     pmdCoefficient: _n(_raw.pmdCoefficient), meanDgdPs: _n(_raw.meanDgdPs),
     maxDgdMaxwellianPs: _n(_raw.maxDgdMaxwellianPs), maxPmdBitrateGbps: _n(_raw.maxPmdBitrateGbps),
-    overallPass: _pass, cdPassed: _pass && _raw.cdPassed === true, pmdPassed: _pass && _raw.pmdPassed === true,
+    overallPass: _pass, cdPassed: _pass, pmdPassed: _pass,
     verdictLabel: _esc(_pass ? _str(_raw.verdictLabel, DISPERSION_SEVERITY_LEVELS.OPTIMAL.label) : DISPERSION_SEVERITY_LEVELS.EXCEEDED.label) };
   const _d = _raw.timestamp ? new Date(_raw.timestamp) : null;
   const dateStr = _d && !isNaN(_d.getTime()) ? _d.toISOString().replace('T', ' ').slice(0, 19) : new Date().toISOString().slice(0, 19);
@@ -619,105 +628,59 @@ export function generateDispersionCertHtml(certRecord, format = 'standard') {
  * Pure vector SVG renderer for Chromatic & PMD dispersion curves.
  */
 export function renderDispersionAnalysisSvg(analysisRecord) {
-  const record = analysisRecord && typeof analysisRecord === 'object' ? analysisRecord : {};
-  const lengthKm = Number.isFinite(_num(record.spanLengthKm)) && _num(record.spanLengthKm) > 0 ? _num(record.spanLengthKm) : 12.5;
-  const targetWl = Number.isFinite(_num(record.operatingWavelengthNm)) ? Math.max(1260, Math.min(1650, _num(record.operatingWavelengthNm))) : 1550;
-  const _pass = _dispPass(record);
+  const record = _normDispCert(analysisRecord);
+  const lengthKm = Number.isFinite(_num(record.spanLengthKm)) && _num(record.spanLengthKm) > 0 ? _clamp(record.spanLengthKm,0,500) : 12.5;
+  const targetWl = Number.isFinite(_num(record.operatingWavelengthNm)) ? _clamp(record.operatingWavelengthNm,1260,1650) : 1550;
+  const _pass = record.overallPass;
   const profile = FIBER_DISPERSION_PROFILES[record.fiberProfileId] || FIBER_DISPERSION_PROFILES.G652D;
-
-  const width = 640;
-  const height = 240;
-
-  // Generate curve coordinates from 1280nm to 1620nm
-  // X: 1280 -> 70, 1620 -> 590 (scale = (590-70)/(1620-1280) = 520 / 340 = 1.5294 px/nm)
-  // Y: -5 ps/(nm*km) -> 170, +22 ps/(nm*km) -> 40 (range = 27, height = 130px, 4.81 px per unit)
-  function mapX(wl) {
-    return 70 + ((wl - 1280) / 340) * 520;
-  }
-  function mapY(d) {
-    return 160 - ((d - (-4)) / 26) * 120;
-  }
-
-  const zeroY = mapY(0);
-  const zeroX = mapX(profile.zeroDispersionWavelengthNm);
-
-  // Plot points
+  const width = 640, height = 240;
+  function mapX(wl) { return 70 + ((wl - 1280) / 340) * 520; }
+  function mapY(d) { return 160 - ((d - (-4)) / 26) * 120; }
+  const zeroY = mapY(0), zeroX = mapX(profile.zeroDispersionWavelengthNm);
   const points = [];
   for (let w = 1280; w <= 1620; w += 10) {
     const d = calculateChromaticDispersionCoefficient(w, profile);
     points.push(`${mapX(w).toFixed(1)},${mapY(d).toFixed(1)}`);
   }
   const polylinePath = points.join(' ');
-
   const currentD = calculateChromaticDispersionCoefficient(targetWl, profile);
-  const currentX = mapX(targetWl);
-  const currentY = mapY(currentD);
-
+  const currentX = mapX(targetWl), currentY = mapY(currentD);
   const verdictColor = _pass ? '#10b981' : '#ef4444';
-
+  const totalCd = Number.isFinite(_num(record.totalCdPsPerNm)) ? _clamp(record.totalCdPsPerNm,0,35000) : Math.round(Math.abs(currentD * lengthKm));
+  const maxDgd = Number.isFinite(_num(record.maxDgdMaxwellianPs)) ? _clamp(record.maxDgdMaxwellianPs,0,80) : 'N/A';
+  const maxRate = Number.isFinite(_num(record.maxSafeBitrateGbps)) ? _clamp(record.maxSafeBitrateGbps,0,100) : 'N/A';
   return `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="dispersion-analysis-svg" role="img" aria-label="Optical Fiber Chromatic & PMD Dispersion Analysis">
-      <defs>
-        <linearGradient id="dispBgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#0f172a"/>
-          <stop offset="100%" stop-color="#090d16"/>
-        </linearGradient>
-      </defs>
-
-      <!-- Background Frame -->
+      <defs><linearGradient id="dispBgGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#090d16"/></linearGradient></defs>
       <rect x="0" y="0" width="${width}" height="${height}" rx="10" fill="url(#dispBgGrad)" stroke="#334155" stroke-width="1.5"/>
-
-      <!-- Title & Fiber Standard -->
       <text x="20" y="24" fill="#94a3b8" font-size="10" font-weight="700" letter-spacing="0.5">CHROMATIC DISPERSION SPECTRAL CURVE D(λ)</text>
       <text x="620" y="24" fill="#38bdf8" font-size="10" font-weight="600" text-anchor="end">${profile.id} · ${lengthKm} km Feeder Span</text>
-
-      <!-- Grid Axis Lines -->
       <line x1="70" y1="${zeroY}" x2="590" y2="${zeroY}" stroke="#475569" stroke-width="1" stroke-dasharray="3,3"/>
       <text x="64" y="${zeroY + 3}" fill="#64748b" font-size="9" text-anchor="end">0</text>
-
       <line x1="70" y1="${mapY(10)}" x2="590" y2="${mapY(10)}" stroke="#1e293b" stroke-width="1"/>
       <text x="64" y="${mapY(10) + 3}" fill="#64748b" font-size="9" text-anchor="end">+10</text>
-
       <line x1="70" y1="${mapY(20)}" x2="590" y2="${mapY(20)}" stroke="#1e293b" stroke-width="1"/>
       <text x="64" y="${mapY(20) + 3}" fill="#64748b" font-size="9" text-anchor="end">+20</text>
-
-      <!-- Vertical Wavelength Reference Lines -->
-      <!-- 1310 nm -->
       <line x1="${mapX(1310)}" y1="35" x2="${mapX(1310)}" y2="170" stroke="#334155" stroke-width="0.8" stroke-dasharray="2,2"/>
       <text x="${mapX(1310)}" y="182" fill="#64748b" font-size="8" text-anchor="middle">1310nm</text>
-
-      <!-- 1490 nm -->
       <line x1="${mapX(1490)}" y1="35" x2="${mapX(1490)}" y2="170" stroke="#334155" stroke-width="0.8" stroke-dasharray="2,2"/>
       <text x="${mapX(1490)}" y="182" fill="#64748b" font-size="8" text-anchor="middle">1490nm</text>
-
-      <!-- 1550 nm -->
       <line x1="${mapX(1550)}" y1="35" x2="${mapX(1550)}" y2="170" stroke="#334155" stroke-width="0.8" stroke-dasharray="2,2"/>
       <text x="${mapX(1550)}" y="182" fill="#64748b" font-size="8" text-anchor="middle">1550nm</text>
-
-      <!-- Dispersion Curve Polyline -->
       <polyline points="${polylinePath}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>
-
-      <!-- Zero Dispersion Marker -->
       <circle cx="${zeroX}" cy="${zeroY}" r="4" fill="#f59e0b" stroke="#fff" stroke-width="1"/>
       <text x="${zeroX}" y="${zeroY - 8}" fill="#f59e0b" font-size="8" font-weight="700" text-anchor="middle">λ₀ ${profile.zeroDispersionWavelengthNm}nm</text>
-
-      <!-- Operating Wavelength Marker -->
       <circle cx="${currentX}" cy="${currentY}" r="5" fill="${verdictColor}" stroke="#ffffff" stroke-width="1.5"/>
       <line x1="${currentX}" y1="${currentY}" x2="${currentX}" y2="170" stroke="${verdictColor}" stroke-width="1.2" stroke-dasharray="2,2"/>
       <text x="${currentX}" y="${currentY - 10}" fill="#ffffff" font-size="9" font-weight="800" text-anchor="middle">${currentD} ps/(nm·km)</text>
-
-      <!-- Bottom KPI Ribbon -->
       <g transform="translate(20, 190)">
         <rect x="0" y="0" width="600" height="38" rx="6" fill="#141e2e" stroke="#1e293b" stroke-width="1"/>
         <text x="15" y="16" fill="#94a3b8" font-size="8" font-weight="700">TOTAL CHROMATIC DISPERSION</text>
-        <text x="15" y="30" fill="#38bdf8" font-size="12" font-weight="800" font-family="monospace">${Number.isFinite(_num(record.totalCdPsPerNm)) ? _num(record.totalCdPsPerNm) : Math.round(Math.abs(currentD * lengthKm))} ps/nm</text>
-
+        <text x="15" y="30" fill="#38bdf8" font-size="12" font-weight="800" font-family="monospace">${totalCd} ps/nm</text>
         <text x="210" y="16" fill="#94a3b8" font-size="8" font-weight="700">MAXWELLIAN PEAK DGD</text>
-        <text x="210" y="30" fill="#f59e0b" font-size="12" font-weight="800" font-family="monospace">${Number.isFinite(_num(record.maxDgdMaxwellianPs)) ? _num(record.maxDgdMaxwellianPs) : 'N/A'} ps</text>
-
+        <text x="210" y="30" fill="#f59e0b" font-size="12" font-weight="800" font-family="monospace">${maxDgd} ps</text>
         <text x="370" y="16" fill="#94a3b8" font-size="8" font-weight="700">MAX SUPPORTED BITRATE</text>
-        <text x="370" y="30" fill="#10b981" font-size="12" font-weight="800" font-family="monospace">~${Number.isFinite(_num(record.maxPmdBitrateGbps)) ? _num(record.maxPmdBitrateGbps) : 'N/A'} Gbps</text>
-
+        <text x="370" y="30" fill="#10b981" font-size="12" font-weight="800" font-family="monospace">~${maxRate} Gbps</text>
         <rect x="495" y="8" width="95" height="22" rx="4" fill="${verdictColor}"/>
         <text x="542" y="23" fill="#ffffff" font-size="9" font-weight="800" text-anchor="middle">${_pass ? 'APPROVED ✓' : 'LIMIT FAIL ✗'}</text>
       </g>
@@ -729,8 +692,9 @@ export function renderDispersionAnalysisSvg(analysisRecord) {
  * Initializes and wires the Chromatic & PMD Dispersion QA Modal Dialog.
  */
 export function setupDispersionCertModal(options = {}) {
-  const doc = options.document || (typeof document !== 'undefined' ? document : null);
-  const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const _opts=_isObj(options)?options:{};
+  const doc = _get(_opts,'document') || (typeof document !== 'undefined' ? document : null);
+  const storage = _get(_opts,'storage') || (typeof localStorage !== 'undefined' ? localStorage : null);
 
   if (!doc) {
     return {
@@ -964,8 +928,8 @@ export function setupDispersionCertModal(options = {}) {
       const record = buildDispersionCertRecord(currentReading);
       saveDispersionCert(record, storage);
       renderView();
-      if (typeof options.onToast === 'function') {
-        options.onToast(`✓ Logged Dispersion Certificate ${record.id} (${record.totalCdPsPerNm} ps/nm)`);
+      if (typeof _get(_opts,'onToast') === 'function') {
+        _get(_opts,'onToast')(`✓ Logged Dispersion Certificate ${record.id} (${record.totalCdPsPerNm} ps/nm)`);
       }
     };
   }
@@ -975,7 +939,7 @@ export function setupDispersionCertModal(options = {}) {
       if (notesInput) currentReading.linemanNotes = notesInput.value;
       const record = buildDispersionCertRecord(currentReading);
       const text = formatDispersionCertWhatsApp(record);
-      const clipboard = options.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
+      const clipboard = _get(_opts,'clipboard') || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
       let success = false;
       if (clipboard && typeof clipboard.writeText === 'function') {
         try {
@@ -983,8 +947,8 @@ export function setupDispersionCertModal(options = {}) {
           success = true;
         } catch (_) {}
       }
-      if (typeof options.onToast === 'function') {
-        options.onToast(success ? '✓ WhatsApp Dispersion Report copied to clipboard' : 'Report generated in console');
+      if (typeof _get(_opts,'onToast') === 'function') {
+        _get(_opts,'onToast')(success ? '✓ WhatsApp Dispersion Report copied to clipboard' : 'Report generated in console');
       }
     };
   }
@@ -993,8 +957,8 @@ export function setupDispersionCertModal(options = {}) {
     printA4Btn.onclick = () => {
       const record = buildDispersionCertRecord(currentReading);
       const html = generateDispersionCertHtml(record, 'standard');
-      if (typeof options.onPrint === 'function') {
-        options.onPrint(html);
+      if (typeof _get(_opts,'onPrint') === 'function') {
+        _get(_opts,'onPrint')(html);
       } else if (typeof window !== 'undefined') {
         const w = window.open('', '_blank');
         if (w) {
@@ -1010,8 +974,8 @@ export function setupDispersionCertModal(options = {}) {
     printThermalBtn.onclick = () => {
       const record = buildDispersionCertRecord(currentReading);
       const html = generateDispersionCertHtml(record, 'thermal');
-      if (typeof options.onPrint === 'function') {
-        options.onPrint(html);
+      if (typeof _get(_opts,'onPrint') === 'function') {
+        _get(_opts,'onPrint')(html);
       } else if (typeof window !== 'undefined') {
         const w = window.open('', '_blank');
         if (w) {
@@ -1027,11 +991,11 @@ export function setupDispersionCertModal(options = {}) {
     exportCsvBtn.onclick = () => {
       const records = getSavedDispersionCerts(storage);
       const csv = generateDispersionCertsCsv(records);
-      if (typeof options.onExportCsv === 'function') {
-        options.onExportCsv(csv, 'shahdara_dispersion_certificates.csv');
+      if (typeof _get(_opts,'onExportCsv') === 'function') {
+        _get(_opts,'onExportCsv')(csv, 'shahdara_dispersion_certificates.csv');
       }
-      if (typeof options.onToast === 'function') {
-        options.onToast(`Exported ${records.length} Dispersion certificates to CSV`);
+      if (typeof _get(_opts,'onToast') === 'function') {
+        _get(_opts,'onToast')(`Exported ${records.length} Dispersion certificates to CSV`);
       }
     };
   }
@@ -1040,8 +1004,8 @@ export function setupDispersionCertModal(options = {}) {
     clearHistoryBtn.onclick = () => {
       clearDispersionCerts(storage);
       renderView();
-      if (typeof options.onToast === 'function') {
-        options.onToast('Cleared dispersion certification log');
+      if (typeof _get(_opts,'onToast') === 'function') {
+        _get(_opts,'onToast')('Cleared dispersion certification log');
       }
     };
   }
@@ -1051,7 +1015,7 @@ export function setupDispersionCertModal(options = {}) {
     close: closeModal,
     getCurrentReading: () => ({ ...currentReading }),
     setReading: (newReading) => {
-      Object.assign(currentReading, newReading);
+      Object.assign(currentReading, _isObj(newReading)?_safe(newReading):{});
       renderView();
     }
   };

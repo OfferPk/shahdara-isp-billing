@@ -64,12 +64,21 @@ function isPlaceholder(value) {
   const folded = text(value).replace(/[\u0640\u064B-\u0652\u0670]/g, '');
   const key = folded.toLowerCase();
   const squashed = key.replace(/[\s./_\-۔،!؟?]+/g, '');
-  return PLACEHOLDERS.has(key) || PLACEHOLDERS.has(squashed)
+  if (PLACEHOLDERS.has(key) || PLACEHOLDERS.has(squashed)
     || PLACEHOLDERS.has(folded.trim().replace(/[۔.!]+$/, ''))
-    || /^\{.*\}$/.test(key);
+    || /^\{.*\}$/.test(key)) return true;
+  const parts = folded.replace(/\bn\s*\/\s*a\b/gi, 'na').split(/[\/|,;]+|\s+-\s+/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => isPlaceholder(part));
 }
 function preferenceField(raw, key) {
   try { return raw[key]; } catch { return undefined; }
+}
+function preferenceFirst(raw, keys) {
+  for (const key of keys) {
+    const value = preferenceField(raw, key);
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return undefined;
 }
 function cleanName(value) {
   const name = text(value);
@@ -78,7 +87,7 @@ function cleanName(value) {
 
 function isOptedOut(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', '1', 'on', 'y', 'opted-out', 'opted out', 'do-not-message', 'do not message', 'dnd', 'ہاں'].includes(value.normalize('NFKC').trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', '1', 'on', 'y', 'opted-out', 'opted out', 'opt-out', 'opt out', 'stop', 'do-not-message', 'do not message', 'dnd', 'ہاں'].includes(value.normalize('NFKC').trim().toLowerCase().replace(/[۔.!]+$/, ''));
 }
 
 function textId(value) {
@@ -90,15 +99,17 @@ function textId(value) {
 function phoneText(value) {
   if (isPlaceholder(value)) return '';
   return textId(value)
+    .replace(/^https?:\/\/(?:www\.)?wa\.me\//i, '')
+    .replace(/^(?:wa\.me\/|tel:|whatsapp:)/i, '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/\s+/g, '');
+    .replace(/[\s\-().\[\]\/]+/g, '');
 }
 
 function idKey(value) {
   // Matching key only (stored id never changes): Urdu/fullwidth digits
   // and leading zeros are the same customer, not a second preference.
-  const folded = textId(value)
+  const folded = textId(value).replace(/^[#\(\[]+/, '').replace(/[\.\)\]]+$/, '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .toLowerCase();
@@ -107,8 +118,8 @@ function idKey(value) {
 
 function isArchivedCustomer(item) {
   if (!item || typeof item !== 'object') return false;
-  if (isOptedOut(item.archived)) return true;
-  const status = text(item.status ?? item.serviceStatus).toLowerCase();
+  if (isOptedOut(preferenceField(item, 'archived'))) return true;
+  const status = text(preferenceField(item, 'status') ?? preferenceField(item, 'serviceStatus')).toLowerCase();
   return status === 'archived';
 }
 
@@ -116,7 +127,7 @@ function isArchivedCustomer(item) {
 // spellings mean the same customer, so lookups accept either.
 function itemCustomerId(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return '';
-  return textId(item.customerId ?? item.id);
+  return textId(preferenceFirst(item, ['customerId', 'customer_id', 'id']));
 }
 
 function escapeHtml(value) {
@@ -138,9 +149,9 @@ function csvCell(value) {
 // a restriction that is not in force.
 export function normalizeContactPreference(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const customerId = textId(preferenceField(raw, 'customerId') ?? preferenceField(raw, 'id'));
+  const customerId = textId(preferenceFirst(raw, ['customerId', 'customer_id', 'id']));
   if (!customerId) return null;
-  const doNotMessage = isOptedOut(preferenceField(raw, 'doNotMessage'));
+  const doNotMessage = isOptedOut(preferenceFirst(raw, ['doNotMessage', 'do_not_message']));
   const languageRaw = preferenceField(raw, 'language');
   const language = languageRaw === CONTACT_PREFERENCE_LANGUAGES.URDU
     ? CONTACT_PREFERENCE_LANGUAGES.URDU
@@ -149,15 +160,16 @@ export function normalizeContactPreference(raw) {
       : null;
   return {
     customerId,
-    customerName: cleanName(preferenceField(raw, 'customerName') ?? preferenceField(raw, 'name')),
-    whatsappNumber: phoneText(preferenceField(raw, 'whatsappNumber') ?? preferenceField(raw, 'preferredNumber') ?? preferenceField(raw, 'whatsappPhone')),
+    customerName: cleanName(preferenceFirst(raw, ['customerName', 'customer_name', 'name'])),
+    whatsappNumber: phoneText(preferenceFirst(raw, ['whatsappNumber', 'whatsapp_number', 'preferredNumber', 'preferred_number', 'whatsappPhone', 'whatsapp_phone'])),
     language,
     doNotMessage,
-    doNotMessageReason: doNotMessage ? cleanName(preferenceField(raw, 'doNotMessageReason') ?? preferenceField(raw, 'reason')) : '',
+    doNotMessageReason: doNotMessage ? cleanName(preferenceFirst(raw, ['doNotMessageReason', 'do_not_message_reason', 'reason'])) : '',
   };
 }
 
 export function normalizeContactPreferences(list) {
+  if (list && typeof list === 'object' && !Array.isArray(list)) list = [list];
   const byCustomer = new Map();
   for (const raw of Array.isArray(list) ? list : []) {
     const pref = normalizeContactPreference(raw);
@@ -203,12 +215,12 @@ export function removeContactPreference(list, customerId) {
 export function resolveContactRecipient({ customer, preference } = {}) {
   const rawPref = normalizeContactPreference(preference) ?? null;
   const cust = customer && typeof customer === 'object' && !Array.isArray(customer) ? customer : null;
-  const customerId = textId(cust?.id ?? cust?.customerId);
+  const customerId = cust ? textId(preferenceFirst(cust, ['id', 'customerId', 'customer_id'])) : '';
   const pref = rawPref && (!customerId || idKey(rawPref.customerId) === idKey(customerId)) ? rawPref : null;
-  const billingPhone = phoneText(cust?.whatsappPhone) || phoneText(cust?.phone);
+  const billingPhone = cust ? phoneText(preferenceFirst(cust, ['whatsappPhone', 'whatsapp_phone'])) || phoneText(preferenceField(cust, 'phone')) : '';
   return {
     customerId,
-    customerName: cleanName(cust?.name ?? cust?.customerName) || (pref ? pref.customerName : ''),
+    customerName: (cust ? cleanName(preferenceFirst(cust, ['name', 'customerName', 'customer_name'])) : '') || (pref ? pref.customerName : ''),
     whatsappNumber: (pref && pref.whatsappNumber) || billingPhone,
     language: pref ? pref.language : null,
     doNotMessage: pref ? pref.doNotMessage : false,
@@ -254,7 +266,7 @@ export function applyContactPreferencesToDrafts({ items, preferences, buildDraft
       counts.skipped += 1;
       skipped.push({
         customerId: pref.customerId,
-        customerName: cleanName(item?.customerName ?? item?.name) || pref.customerName || '—',
+        customerName: cleanName(preferenceFirst(item, ['customerName', 'customer_name', 'name'])) || pref.customerName || '—',
         reason: pref.doNotMessageReason || CONTACT_PREFERENCE_NO_REASON,
       });
       continue;
@@ -290,7 +302,7 @@ export function applyContactPreferencesToAudience({ customers, preferences } = {
     if (pref && pref.doNotMessage) {
       skipped.push({
         customerId: pref.customerId,
-        customerName: cleanName(customer?.name ?? customer?.customerName) || pref.customerName || '—',
+        customerName: cleanName(preferenceFirst(customer, ['name', 'customerName', 'customer_name'])) || pref.customerName || '—',
         reason: pref.doNotMessageReason || CONTACT_PREFERENCE_NO_REASON,
       });
       continue;

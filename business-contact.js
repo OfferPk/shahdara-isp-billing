@@ -25,7 +25,7 @@ function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   const cleaned = value
-    .replace(/[\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069\uFEFF\u034F\uFE0F\u061D\u00AD]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -33,12 +33,21 @@ function cleanText(value) {
     ? '' : cleaned;
 }
 
+// Bracketed paste ("[Dummy Co]", "(Dummy Person)") is the same name
+// without its paste wrapping; stored text drops only the wrapping.
+function unwrapBusinessContactText(value) {
+  let text = value;
+  while (/^[\[(].*[\])]$/.test(text) && text.length > 2) text = text.slice(1, -1).trim();
+  return text;
+
+}
+
 // Fold for matching only (display text is kept as entered): case,
 // Urdu/Arabic letter variants, vowel marks, tatweel, Urdu/Arabic
 // digits and punctuation all compare equal.
 function foldKey(value) {
   return cleanText(value)
-    .normalize('NFKC')
+    .normalize('NFKC').normalize('NFD').replace(/[\u0300-\u036F]/g, '')
     .toLowerCase()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -64,8 +73,25 @@ const BUSINESS_CONTACT_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', '
 function isBusinessContactPlaceholder(value) {
   const folded = value.normalize('NFKC').replace(/[\u0640\u064B-\u0652\u0670]/g, '');
   const key = folded.toLowerCase().replace(/[\s./_\-۔،!؟?]+/g, '');
-  return BUSINESS_CONTACT_PLACEHOLDERS.has(key)
-    || BUSINESS_CONTACT_PLACEHOLDERS.has(folded.trim().replace(/[۔.!]+$/, '').toLowerCase());
+  if (BUSINESS_CONTACT_PLACEHOLDERS.has(key)
+    || BUSINESS_CONTACT_PLACEHOLDERS.has(folded.trim().replace(/[۔.!]+$/, '').toLowerCase())) return true;
+  // Compound placeholder ("unknown / n/a", "none - nil") names nobody.
+  const parts = folded.replace(/\bn\s*\/\s*a\b/gi, 'na').split(/[\/|,;]+|\s+-\s+/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => isBusinessContactPlaceholder(part));
+}
+function businessContactFirst(raw, keys) {
+  for (const key of keys) {
+    const value = businessContactField(raw, key);
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return undefined;
+}
+function isGoneBusinessContact(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true','yes','1'].includes(v.trim().toLowerCase()));
+  if (flag(businessContactField(raw, 'deleted')) || flag(businessContactField(raw, 'archived'))) return true;
+  const status = cleanText(businessContactField(raw, 'status') ?? businessContactField(raw, 'state')).toLowerCase();
+  return ['deleted','archived','gone','removed','merged'].includes(status);
 }
 function businessContactField(raw, key) {
   try { return raw[key]; } catch { return undefined; }
@@ -75,7 +101,10 @@ function businessContactField(raw, key) {
 // all the same subscriber number, so 0300-1111111 and +92 300 1111111
 // are one contact, not two. Non-phone reach text folds as words.
 function reachKey(value) {
-  const folded = foldKey(value);
+  const pasted = cleanText(value)
+    .replace(/^https?:\/\/(?:www\.)?wa\.me\//i, '')
+    .replace(/^(?:wa\.me\/|tel:|whatsapp:)/i, '');
+  const folded = foldKey(pasted);
   const digits = folded.replace(/\D/g, '');
   if (digits.length >= 7 && digits.length >= folded.replace(/\s/g, '').length - 2) {
     let d = digits;
@@ -100,15 +129,16 @@ function tokensMatch(haystack, query) {
 
 export function normalizeBusinessContact(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (isGoneBusinessContact(raw)) return null;
   const id = cleanText(businessContactField(raw, 'id'));
-  const organisation = cleanText(businessContactField(raw, 'organisation'));
-  const contactName = cleanText(businessContactField(raw, 'contactName'));
+  const organisation = unwrapBusinessContactText(cleanText(businessContactFirst(raw, ['organisation', 'organization', 'org_name', 'company'])));
+  const contactName = unwrapBusinessContactText(cleanText(businessContactFirst(raw, ['contactName', 'contact_name', 'name'])));
   // A placeholder organisation/name names nobody to call.
-  if (!id || isBusinessContactPlaceholder(id)
+  if (!id || /^-?0+$/.test(id) || /^-\d+$/.test(id) || isBusinessContactPlaceholder(id)
     || !organisation || isBusinessContactPlaceholder(organisation)
     || !contactName || isBusinessContactPlaceholder(contactName)) return null;
   const role = cleanText(businessContactField(raw, 'role'));
-  const phoneOrAddress = cleanText(businessContactField(raw, 'phoneOrAddress'));
+  const phoneOrAddress = cleanText(businessContactFirst(raw, ['phoneOrAddress', 'phone_or_address', 'phone', 'address']));
   const note = cleanText(businessContactField(raw, 'note'));
   return {
     id,
@@ -121,6 +151,7 @@ export function normalizeBusinessContact(raw) {
 }
 
 export function normalizeBusinessContactList(list) {
+  if (list && typeof list === 'object' && !Array.isArray(list)) list = [list];
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const seenContacts = new Set();
@@ -228,7 +259,7 @@ export function businessContactAllHtml(list) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[ \t]*[=+\-@]/.test(text)) text = `'${text}`;
+  if (/^[ \t]*[=+\-@|＝＋－＠]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

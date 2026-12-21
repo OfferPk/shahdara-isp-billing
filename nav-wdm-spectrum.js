@@ -13,11 +13,23 @@
 
 export const WDM_SPECTRUM_STORAGE_KEY = 'shahdara_wdm_spectrum_audits_v1';
 
-function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
+function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/－/g,'-').replace(/．/g,'.').replace(/＋/g,'+');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
 function _key(v){return typeof v==='string'?v.trim().toUpperCase().replace(/[\s/-]+/g,'_'):''}
-function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
-function _csvQ(v){let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':_normTxt(v);if(_isPlaceholder(s))s='';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function _csvQ(v){let s=v==null?'':_normTxt(v);if(_isPlaceholder(s))s='';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function _plain(v){return v&&typeof v==='object'&&!Array.isArray(v)}
+function _normTxt(v){return String(v??'').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/－/g,'-').replace(/．/g,'.').replace(/／/g,'/').replace(/＋/g,'+').replace(/＝/g,'=').replace(/＠/g,'@').replace(/\u0640/g,'')}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const raw=_normTxt(v).trim().toUpperCase().replace(/\+/g,'_PLUS_').replace(/[^A-Z0-9]+/g,'_').replace(/_+/g,'_').replace(/^_+|_+$/g,'');if(allowed.includes(raw))return raw;const flat=raw.replace(/_/g,'');return allowed.find(a=>a.replace(/_/g,'')===flat)||null}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string')return false;const s=_normTxt(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing'].includes(x))}
+function _clean(v,fb=''){if(typeof v!=='string'&&typeof v!=='number')return fb;const s=_normTxt(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_isPlaceholder(s))?fb:s}
+const _THROW=Symbol('throw');
+function _get(o,k){try{return o?o[k]:undefined}catch{return undefined}}
+function _getS(o,k){try{return o?o[k]:undefined}catch{return _THROW}}
+function _field(o,k,dflt){const v=_getS(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v)}
+function _safeCopy(o){if(!_plain(o))return o;const out={};let keys=[];try{keys=Object.keys(o)}catch{return out}for(const k of keys){const v=_getS(o,k);if(v!==_THROW)out[k]=v}return out}
+function _clampN(v,lo,hi){const n=_num(v);return n===null?null:Math.min(hi,Math.max(lo,n))}
+function _disp(v,lo,hi,fb=0){const n=_clampN(v,lo,hi);return n===null?fb:n}
+
 
 function _esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 
@@ -162,19 +174,20 @@ export function calculateChromaticDispersion(wavelengthNm) {
 /**
  * Calculates multi-wavelength WDM spectrum metrics and compliance.
  */
-export function calculateWdmSpectrumMetrics({
-  gridType = 'CWDM_18CH',
-  channels = [],
-  noiseFloorDbm = -45.0,
-  resolutionBwNm = 0.1
-} = {}) {
-  const gridKey = _key(gridType);
-  const gridKnown = Boolean(WDM_GRIDS[gridKey]);
+export function calculateWdmSpectrumMetrics(input = {}) {
+  if (!_plain(input)) input = {};
+  const gridTypeRaw = _field(input, 'gridType', 'CWDM_18CH');
+  const channels = _field(input, 'channels', []);
+  const noiseFloorDbm = _field(input, 'noiseFloorDbm', -45.0);
+  const resolutionBwNm = _field(input, 'resolutionBwNm', 0.1);
+  const gridKey = _canon(gridTypeRaw, Object.keys(WDM_GRIDS));
+  const gridKnown = Boolean(gridKey);
+  const gridType = gridKey || _clean(gridTypeRaw, 'CWDM_18CH');
   const grid = WDM_GRIDS[gridKey] || WDM_GRIDS.CWDM_18CH;
   const noiseN = _num(noiseFloorDbm), resN = _num(resolutionBwNm);
-  const noiseFloor = noiseN === null ? -45.0 : noiseN;
-  const resBw = (resN === null || resN <= 0) ? 0.1 : resN;
-  let invalidInput = !gridKnown || noiseN === null || resN === null || resN <= 0;
+  const noiseFloor = noiseN === null ? -45.0 : Math.min(0, Math.max(-120, noiseN));
+  const resBw = (resN === null || resN <= 0) ? 0.1 : Math.min(resN, 10);
+  let invalidInput = [gridTypeRaw,channels,noiseFloorDbm,resolutionBwNm].includes(_THROW) || !gridKnown || noiseN === null || noiseN > 0 || noiseN < -120 || resN === null || resN <= 0 || resN > 10;
 
   if (!Array.isArray(channels) || channels.length === 0) {
     return {
@@ -206,20 +219,21 @@ export function calculateWdmSpectrumMetrics({
   for (const chRaw of channels) {
     const ch = _plain(chRaw) ? chRaw : {};
     if (!_plain(chRaw)) invalidInput = true;
-    const chId = (typeof ch.channelId === 'string' || typeof ch.channelId === 'number') ? String(ch.channelId).trim().toUpperCase() : '';
+    const _cid = _get(ch, 'channelId');
+    const chId = (typeof _cid === 'string' || typeof _cid === 'number') ? _normTxt(_cid).trim().toUpperCase().replace(/[^A-Z0-9]/g,'') : '';
     if (chId) { if (seenCh.has(chId)) continue; seenCh.add(chId); }
-    const nominal = grid.nominalChannels.find(nc => nc.id.toUpperCase() === chId) || null;
+    const nominal = grid.nominalChannels.find(nc => nc.id.toUpperCase().replace(/[^A-Z0-9]/g,'') === chId) || null;
     if (!nominal) invalidInput = true;
-    const powerN = _num(ch.powerDbm);
-    if (powerN === null) invalidInput = true;
-    const powerDbm = powerN === null ? -99 : powerN;
+    const powerN = _num(_get(ch, 'powerDbm'));
+    if (powerN === null || powerN > 30 || powerN < -99) invalidInput = true;
+    const powerDbm = powerN === null ? -99 : Math.min(30, Math.max(-99, powerN));
     const powerMw = powerN === null ? 0 : Math.pow(10, powerDbm / 10);
     totalPowerMw += powerMw;
     if (powerN !== null && powerDbm > maxP) maxP = powerDbm;
     if (powerN !== null && powerDbm < minP) minP = powerDbm;
-    const measuredN = _num(ch.measuredWavelengthNm);
-    if (measuredN === null) invalidInput = true;
-    const measuredWl = measuredN === null ? (nominal ? nominal.wavelengthNm : 0) : measuredN;
+    const measuredN = _num(_get(ch, 'measuredWavelengthNm'));
+    if (measuredN === null || measuredN < 1200 || measuredN > 1700) invalidInput = true;
+    const measuredWl = measuredN === null ? (nominal ? nominal.wavelengthNm : 0) : Math.min(1700, Math.max(1200, measuredN));
     const driftNm = nominal ? Math.round((measuredWl - nominal.wavelengthNm) * 1000) / 1000 : 0;
     const absDrift = Math.abs(driftNm);
     if (nominal && absDrift > maxDrift) maxDrift = absDrift;
@@ -229,7 +243,7 @@ export function calculateWdmSpectrumMetrics({
     const isDriftOk = Boolean(nominal) && absDrift <= grid.toleranceNm;
     const isOsnrOk = osnrDb >= 18.0;
     let chStatus = 'PASS';
-    if (!nominal || powerN === null || measuredN === null || !isDriftOk || osnrDb < 15.0) chStatus = 'FAIL';
+    if (!nominal || powerN === null || powerN > 30 || powerN < -99 || measuredN === null || measuredN < 1200 || measuredN > 1700 || !isDriftOk || osnrDb < 15.0) chStatus = 'FAIL';
     else if (osnrDb < 22.0 || absDrift > grid.toleranceNm * 0.75) chStatus = 'WARNING';
     analyzedChannels.push({
       channelId: nominal ? nominal.id : (chId || 'UNKNOWN'),
@@ -292,24 +306,28 @@ export function calculateWdmSpectrumMetrics({
 /**
  * Generates pure-vector SVG spectrum analyzer bar chart diagram.
  */
-export function renderWdmSpectrumSvg(metrics, { width = 720, height = 280 } = {}) {
-  if (!metrics || !Array.isArray(metrics.analyzedChannels) || metrics.analyzedChannels.length === 0) {
+export function renderWdmSpectrumSvg(metrics, opts = {}) {
+  if (!_plain(opts)) opts = {};
+  const width = _disp(_field(opts, 'width', 720), 200, 2000, 720);
+  const height = _disp(_field(opts, 'height', 280), 100, 1000, 280);
+  const _chans = _plain(metrics) ? _get(metrics, 'analyzedChannels') : null;
+  if (!Array.isArray(_chans) || _chans.length === 0) {
     return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="No WDM Spectrum Data">
       <rect width="${width}" height="${height}" fill="#0f172a" rx="8"/>
       <text x="${width / 2}" y="${height / 2}" fill="#94a3b8" text-anchor="middle" font-size="14" font-family="sans-serif">No WDM Channel Data Loaded</text>
     </svg>`;
   }
 
-  const channels = metrics.analyzedChannels;
+  const channels = _chans;
   const margin = { top: 40, right: 30, bottom: 50, left: 60 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
 
   // Power scale: Y-axis from -55 dBm to +10 dBm
   const _fin = (v, d) => { const n = _num(v); return n === null ? d : Math.min(30, Math.max(-120, n)); };
-  const noiseDbm = _fin(metrics.noiseFloorDbm, -45);
+  const noiseDbm = Math.min(0, Math.max(-120, _fin(_get(metrics, 'noiseFloorDbm'), -45)));
   const yMin = Math.min(-55, Math.floor(noiseDbm / 5) * 5 - 5);
-  const yMax = Math.max(10, Math.ceil(_fin(metrics.maxPowerDbm, 0) / 5) * 5 + 5);
+  const yMax = Math.max(10, Math.ceil(Math.min(30, _fin(_get(metrics, 'maxPowerDbm'), 0)) / 5) * 5 + 5);
   const yScale = val => margin.top + chartHeight - ((val - yMin) / (yMax - yMin)) * chartHeight;
 
   // Grid lines
@@ -336,29 +354,31 @@ export function renderWdmSpectrumSvg(metrics, { width = 720, height = 280 } = {}
   let barsSvg = '';
   channels.forEach((chRaw, idx) => {
     const ch = _plain(chRaw) ? chRaw : {};
-    const pDbm = _fin(ch.powerDbm, yMin);
+    const pDbm = Math.min(30, Math.max(-99, _fin(_get(ch, 'powerDbm'), yMin)));
+    const chStatus = _canon(_get(ch, 'status'), ['PASS','WARNING','FAIL']);
+    const chBand = _clean(_get(ch, 'band'), '');
     const x = margin.left + idx * step + (step - barWidth) / 2;
     const topY = Math.min(margin.top + chartHeight, Math.max(margin.top, yScale(pDbm)));
     const barH = Math.max(4, noiseY - topY);
 
     let barColor = '#0ea5e9'; // Cyan
-    if (ch.status === 'FAIL') barColor = '#ef4444'; // Red
-    else if (ch.status === 'WARNING') barColor = '#f59e0b'; // Amber
-    else if (ch.band === 'C-Band') barColor = '#10b981'; // Emerald
-    else if (ch.band === 'O-Band') barColor = '#38bdf8'; // Sky
-    else if (ch.band === 'L-Band') barColor = '#a855f7'; // Purple
+    if (chStatus === 'FAIL' || !chStatus) barColor = '#ef4444'; // Red
+    else if (chStatus === 'WARNING') barColor = '#f59e0b'; // Amber
+    else if (/^c/i.test(chBand)) barColor = '#10b981'; // Emerald
+    else if (/^o/i.test(chBand)) barColor = '#38bdf8'; // Sky
+    else if (/^l/i.test(chBand)) barColor = '#a855f7'; // Purple
 
     barsSvg += `
-      <g class="wdm-bar-group" data-channel-id="${_esc(ch.channelId)}">
+      <g class="wdm-bar-group" data-channel-id="${_esc(_clean(_get(ch, 'channelId'), 'UNKNOWN'))}">
         <rect x="${x}" y="${topY}" width="${barWidth}" height="${barH}" fill="${barColor}" rx="3" opacity="0.9"/>
         <!-- Peak power label -->
         <text x="${x + barWidth / 2}" y="${topY - 6}" fill="#f8fafc" font-size="10" font-weight="700" text-anchor="middle" font-family="monospace">${pDbm.toFixed(1)}</text>
         <!-- OSNR badge -->
         <rect x="${x}" y="${topY + 6}" width="${barWidth}" height="14" fill="#0f172a" opacity="0.7" rx="2"/>
-        <text x="${x + barWidth / 2}" y="${topY + 16}" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="monospace">${_fin(ch.osnrDb, 0)}dB</text>
+        <text x="${x + barWidth / 2}" y="${topY + 16}" fill="#94a3b8" font-size="8" text-anchor="middle" font-family="monospace">${_disp(_get(ch, 'osnrDb'), 0, 100)}dB</text>
         <!-- Wavelength X-axis label -->
-        <text x="${x + barWidth / 2}" y="${margin.top + chartHeight + 16}" fill="#f8fafc" font-size="9" font-weight="600" text-anchor="middle" font-family="sans-serif">${_esc(ch.channelId)}</text>
-        <text x="${x + barWidth / 2}" y="${margin.top + chartHeight + 28}" fill="#64748b" font-size="8" text-anchor="middle" font-family="sans-serif">${_num(ch.nominalWavelengthNm) === null ? '—' : _num(ch.nominalWavelengthNm)}nm</text>
+        <text x="${x + barWidth / 2}" y="${margin.top + chartHeight + 16}" fill="#f8fafc" font-size="9" font-weight="600" text-anchor="middle" font-family="sans-serif">${_esc(_clean(_get(ch, 'channelId'), 'UNKNOWN'))}</text>
+        <text x="${x + barWidth / 2}" y="${margin.top + chartHeight + 28}" fill="#64748b" font-size="8" text-anchor="middle" font-family="sans-serif">${_clampN(_get(ch, 'nominalWavelengthNm'), 1200, 1700) === null ? '—' : _clampN(_get(ch, 'nominalWavelengthNm'), 1200, 1700)}nm</text>
       </g>
     `;
   });
@@ -366,8 +386,8 @@ export function renderWdmSpectrumSvg(metrics, { width = 720, height = 280 } = {}
   return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="WDM Optical Spectrum Analyzer Graph">
     <rect width="${width}" height="${height}" fill="#0f172a" rx="8"/>
     <!-- Title and Metadata -->
-    <text x="${margin.left}" y="22" fill="#38bdf8" font-size="13" font-weight="700" font-family="sans-serif">${_esc(metrics.gridName)}</text>
-    <text x="${width - margin.right}" y="22" fill="${metrics.status === 'PASS' ? '#4ade80' : metrics.status === 'WARNING' ? '#fbbf24' : '#f87171'}" font-size="12" font-weight="700" text-anchor="end" font-family="sans-serif">Ripple: ${_fin(metrics.powerRippleDb, 0)} dB · Avg OSNR: ${_fin(metrics.avgOsnrDb, 0)} dB [${_esc(metrics.status)}]</text>
+    <text x="${margin.left}" y="22" fill="#38bdf8" font-size="13" font-weight="700" font-family="sans-serif">${_esc(_clean(_get(metrics, 'gridName'), 'WDM Spectrum'))}</text>
+    <text x="${width - margin.right}" y="22" fill="${_canon(_get(metrics, 'status'), ['PASS','WARNING','FAIL']) === 'PASS' ? '#4ade80' : _canon(_get(metrics, 'status'), ['PASS','WARNING','FAIL']) === 'WARNING' ? '#fbbf24' : '#f87171'}" font-size="12" font-weight="700" text-anchor="end" font-family="sans-serif">Ripple: ${_disp(_get(metrics, 'powerRippleDb'), 0, 60)} dB · Avg OSNR: ${_disp(_get(metrics, 'avgOsnrDb'), 0, 100)} dB [${_esc(_canon(_get(metrics, 'status'), ['PASS','WARNING','FAIL']) || 'NOT VERIFIED')}]</text>
     
     <!-- Grid and Axes -->
     ${gridLinesSvg}
@@ -383,26 +403,27 @@ export function renderWdmSpectrumSvg(metrics, { width = 720, height = 280 } = {}
  * Formats WhatsApp bilingual field dispatch message (English / Urdu).
  */
 export function formatWdmSpectrumWhatsApp(record) {
-  if (!_plain(record) || !_plain(record.metrics)) return 'NOT VERIFIED: no WDM spectrum metrics recorded.';
-  const m = record.metrics;
-  const ripple = _num(m.powerRippleDb), minOsnr = _num(m.minOsnrDb), drift = _num(m.maxDriftNm), tol = _num(m.toleranceNm);
-  const st = _key(m.status);
-  const contradiction = ripple === null || minOsnr === null || drift === null || tol === null || ripple > 4.5 || minOsnr < 16.0 || drift > tol;
-  const effStatus = !['PASS','WARNING','FAIL'].includes(st) ? 'NOT VERIFIED' : (contradiction && st !== 'FAIL' ? 'FAIL' : st);
+  if (!_plain(record) || !_plain(_get(record, 'metrics'))) return 'NOT VERIFIED: no WDM spectrum metrics recorded.';
+  const m = _get(record, 'metrics');
+  const g = k => _get(m, k), r = k => _get(record, k);
+  const ripple = _num(g('powerRippleDb')), minOsnr = _num(g('minOsnrDb')), drift = _num(g('maxDriftNm')), tol = _num(g('toleranceNm'));
+  const st = _canon(g('status'), ['PASS','WARNING','FAIL']);
+  const contradiction = ripple === null || minOsnr === null || drift === null || tol === null || ripple > 4.5 || minOsnr < 16.0 || drift > tol || ripple > 60 || minOsnr > 100 || drift > 100;
+  const effStatus = !st ? 'NOT VERIFIED' : (contradiction && st !== 'FAIL' ? 'FAIL' : st);
   const statusEmoji = effStatus === 'PASS' ? '✅' : effStatus === 'WARNING' ? '⚠️' : '🚨';
-  const fin = (v, d = 0) => { const n = _num(v); return n === null ? d : n; };
+  const grid = _canon(r('gridType'), Object.keys(WDM_GRIDS));
   return `🌐 *SHAHDARA ISP - OPTICAL WDM SPECTRUM REPORT* 🌐
-${statusEmoji} *Status / کیفیت:* ${effStatus === st ? (m.statusLabel || st) : effStatus}
-📍 *Area / علاقہ:* ${record.area || 'Shahdara Metro'}
-🎯 *Grid Standard / گرڈ:* ${m.gridName || record.gridType || '—'}
-📊 *Active Channels / چینلز:* ${fin(m.channelCount)}
-⚡ *Composite Total Power:* ${fin(m.totalPowerDbm)} dBm (${fin(m.totalPowerMw)} mW)
-⚖️ *Passband Ripple / ٹلٹ:* ${fin(m.powerRippleDb)} dB (${effStatus !== 'FAIL' && effStatus !== 'NOT VERIFIED' && ripple !== null && ripple <= 2.5 ? 'Balanced' : 'High Tilt'})
-📡 *Min / Avg OSNR:* ${fin(m.minOsnrDb)} dB / ${fin(m.avgOsnrDb)} dB
-⏱️ *Max Grid Drift / ویولینتھ انحراف:* ±${fin(m.maxDriftNm)} nm (Limit: ±${fin(m.toleranceNm)} nm)
-👤 *Technician / ٹیکنیشن:* ${record.technician || 'Shahdara Metro NOC'}
-📝 *Notes / تفصیالت:* ${record.notes || 'Routine WDM optical spectrum verification.'}
-⏰ *Timestamp:* ${record.timestamp || new Date().toISOString()}`;
+${statusEmoji} *Status / کیفیت:* ${effStatus === st ? _clean(g('statusLabel'), st) : effStatus}
+📍 *Area / علاقہ:* ${_clean(r('area'), 'Shahdara Metro')}
+🎯 *Grid Standard / گرڈ:* ${_clean(g('gridName'), '') || grid || _clean(r('gridType'), '—')}
+📊 *Active Channels / چینلز:* ${_disp(g('channelCount'), 0, 1000)}
+⚡ *Composite Total Power:* ${_disp(g('totalPowerDbm'), -99, 30)} dBm (${_disp(g('totalPowerMw'), 0, 1000)} mW)
+⚖️ *Passband Ripple / ٹلٹ:* ${_disp(g('powerRippleDb'), 0, 60)} dB (${effStatus !== 'FAIL' && effStatus !== 'NOT VERIFIED' && ripple !== null && ripple <= 2.5 ? 'Balanced' : 'High Tilt'})
+📡 *Min / Avg OSNR:* ${_disp(g('minOsnrDb'), 0, 100)} dB / ${_disp(g('avgOsnrDb'), 0, 100)} dB
+⏱️ *Max Grid Drift / ویولینتھ انحراف:* ±${_disp(g('maxDriftNm'), 0, 100)} nm (Limit: ±${_disp(g('toleranceNm'), 0, 100)} nm)
+👤 *Technician / ٹیکنیشن:* ${_clean(r('technician'), 'Shahdara Metro NOC')}
+📝 *Notes / تفصیالت:* ${_clean(r('notes'), 'Routine WDM optical spectrum verification.')}
+⏰ *Timestamp:* ${_clean(r('timestamp'), '') || new Date().toISOString()}`;
 }
 
 /**
@@ -410,32 +431,21 @@ ${statusEmoji} *Status / کیفیت:* ${effStatus === st ? (m.statusLabel || st)
  */
 export function generateWdmSpectrumCsv(records = []) {
   const headers = [
-    'Audit ID',
-    'Timestamp',
-    'Area',
-    'Grid Type',
-    'Technician',
-    'Channel Count',
-    'Total Power (dBm)',
-    'Max Power (dBm)',
-    'Min Power (dBm)',
-    'Ripple (dB)',
-    'Avg OSNR (dB)',
-    'Min OSNR (dB)',
-    'Max Drift (nm)',
-    'Compliance Status',
-    'Notes'
+    'Audit ID', 'Timestamp', 'Area', 'Grid Type', 'Technician', 'Channel Count',
+    'Total Power (dBm)', 'Max Power (dBm)', 'Min Power (dBm)', 'Ripple (dB)',
+    'Avg OSNR (dB)', 'Min OSNR (dB)', 'Max Drift (nm)', 'Compliance Status', 'Notes'
   ];
-
   const rows = (Array.isArray(records) ? records.filter(_plain) : []).map(r => {
-    const m = _plain(r.metrics) ? r.metrics : {};
+    const m = _plain(_get(r, 'metrics')) ? _get(r, 'metrics') : {};
+    const g = k => _get(m, k), q = k => _get(r, k);
+    const st = _canon(g('status'), ['PASS','WARNING','FAIL']);
+    const grid = _canon(q('gridType'), Object.keys(WDM_GRIDS));
     return [
-      r.id || '', r.timestamp || '', r.area || '', m.gridName || r.gridType || '', r.technician || '',
-      m.channelCount ?? 0, m.totalPowerDbm ?? '', m.maxPowerDbm ?? '', m.minPowerDbm ?? '',
-      m.powerRippleDb ?? '', m.avgOsnrDb ?? '', m.minOsnrDb ?? '', m.maxDriftNm ?? '', m.status || '', r.notes || ''
+      _clean(q('id'), ''), _clean(q('timestamp'), ''), _clean(q('area'), ''), _clean(g('gridName'), '') || grid || _clean(q('gridType'), ''), _clean(q('technician'), ''),
+      _clampN(g('channelCount'), 0, 1000) ?? 0, _clampN(g('totalPowerDbm'), -99, 30) ?? '', _clampN(g('maxPowerDbm'), -99, 30) ?? '', _clampN(g('minPowerDbm'), -99, 30) ?? '',
+      _clampN(g('powerRippleDb'), 0, 60) ?? '', _clampN(g('avgOsnrDb'), 0, 100) ?? '', _clampN(g('minOsnrDb'), 0, 100) ?? '', _clampN(g('maxDriftNm'), 0, 100) ?? '', st || _clean(g('status'), ''), _clean(q('notes'), '')
     ].map(_csv).join(',');
   });
-
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
 
@@ -454,7 +464,17 @@ export function loadWdmSpectrumAuditLog(storage = typeof localStorage !== 'undef
 export function saveWdmSpectrumAuditLog(records, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   if (!storage) return;
   try {
-    storage.setItem(WDM_SPECTRUM_STORAGE_KEY, JSON.stringify(Array.isArray(records) ? records.filter(_plain) : []));
+    const clean = (Array.isArray(records) ? records.filter(_plain) : []).map(r => {
+      const c = _safeCopy(r);
+      const grid = _canon(c.gridType, Object.keys(WDM_GRIDS)); if (grid) c.gridType = grid;
+      for (const k of ['area','technician','notes']) if (k in c) c[k] = _clean(c[k], '');
+      if (_plain(c.metrics)) {
+        c.metrics = _safeCopy(c.metrics);
+        const st = _canon(c.metrics.status, ['PASS','WARNING','FAIL']); if (st) c.metrics.status = st;
+      }
+      return c;
+    });
+    storage.setItem(WDM_SPECTRUM_STORAGE_KEY, JSON.stringify(clean));
   } catch {}
 }
 

@@ -38,36 +38,73 @@ function plainNumber(value) {
   if (typeof value !== 'string') return null;
   // Pakistani amount spellings ("1500/-", "Rs. 1,500", "1500 Rs")
   // are the same money; hex/exponent/array text still is not.
-  const raw = foldDigits(value.trim()).replace(/[,\u066c]/g, '')
-    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rs\.?|pkr)$/i, '').trim();
+  const raw = foldDigits(cleanText(stripInvisible(value).replace(/\s+/g, ' ').trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rupees?|rs\.?|pkr)$/i, '').trim()))
+    .replace(/[,\u066c]/g, '')
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rupees?|rs\.?|pkr)$/i, '').trim();
   return /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : null;
 }
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+const stripInvisible = (v) => String(v ?? '')
+  .replace(/[\u034f\ufe0f\u061d\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+// Bracket paste unwraps, extended invisibles strip, spaces tidy —
+// display text only; the stored spelling itself never changes.
+const cleanText = (value) => {
+  let text = stripInvisible(value).replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i++) {
+    const m = /^([\[({])(.*)([\])}])$/.exec(text);
+    if (!m || '([{'.indexOf(m[1]) !== ')]}'.indexOf(m[3])) break;
+    text = stripInvisible(m[2]).replace(/\s+/g, ' ').trim();
+  }
+  return text;
+};
 const foldKey = (value) => (typeof value === 'string'
-  ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
-    .trim().toLowerCase().replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
+  ? stripInvisible(value.normalize('NFKC'))
+    .trim().toLowerCase().replace(/^[\[({]+|[\])}]+$/g, '')
+    .replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
   : '');
 const flagTrue = (v) => v === true || v === 1
   || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'haan', 'han', 'free',
     'free connection', '\u0645\u0641\u062a', '\u06c1\u0627\u06ba']
     .includes(foldKey(foldDigits(v))));
-const isPlaceholder = (v) => typeof v === 'string'
-  && ['', '-', '--', '\u2014', '\u2013', '...', '?', '\u061f', 'n/a', 'na', 'null',
-    'none', 'nil', 'unknown', 'not set', 'notset', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']
-    .includes(foldKey(v));
+const PLACEHOLDER_KEYS = new Set(['', '-', '--', '\u2014', '\u2013', '...', '?', '\u061f',
+  'n/a', 'na', 'null', 'none', 'nil', 'unknown', 'not set', 'notset', 'tbd',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+// Compound placeholder ("unknown / n/a", "none - tbd") is absent too:
+// n/a folds to na first so the slash split never tears it apart.
+const isPlaceholder = (v) => {
+  if (typeof v !== 'string') return false;
+  const key = foldKey(v);
+  if (PLACEHOLDER_KEYS.has(key)) return true;
+  const parts = key.replace(/n\/a/g, 'na').split(/\s*(?:\/|\||,|;|-|\u2013|\u2014)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDER_KEYS.has(part));
+};
+// Backup/restore snake_case spellings read as the same field; the
+// stored schema itself is never rewritten.
+const pickField = (obj, keys) => {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value !== null && value !== undefined && !isPlaceholder(value)
+      && !(typeof value === 'string' && !value.trim())) return value;
+  }
+  return undefined;
+};
 const GONE_KEYS = new Set(['deleted', 'voided', 'trashed', 'archived', 'cancelled', 'canceled']);
 const isGoneCustomer = (customer) => flagTrue(safeGet(customer, 'archived'))
   || GONE_KEYS.has(foldKey(safeGet(customer, 'archived')))
-  || flagTrue(safeGet(customer, 'isArchived')) || flagTrue(safeGet(customer, 'isDeleted'))
-  || GONE_KEYS.has(foldKey(safeGet(customer, 'status')));
+  || flagTrue(safeGet(customer, 'isArchived')) || flagTrue(safeGet(customer, 'is_archived'))
+  || flagTrue(safeGet(customer, 'isDeleted')) || flagTrue(safeGet(customer, 'is_deleted'))
+  || foldKey(safeGet(customer, 'status')).split(/\s*(?:\/|\||,)\s*/)
+    .some((part) => GONE_KEYS.has(part));
 const canonicalCustomerId = (value) => {
-  const text = String(value).normalize('NFKC').trim().toLowerCase();
+  const text = cleanText(String(value).normalize('NFKC')).replace(/^#/, '').trim().toLowerCase();
   const m = /^([^0-9]*)([0-9]+)$/.exec(text);
   return m ? `${m[1]}${m[2].replace(/^0+(?=\d)/, '')}` : text;
 };
 function validDateKey(value) {
   if (typeof value !== 'string') return '';
-  const raw = foldDigits(value.trim()).replace(/\//g, '-');
+  const raw = foldDigits(cleanText(value)).replace(/\//g, '-')
+    .replace(/(\d)\.(\d)/g, '$1-$2').replace(/(\d)\.(\d)/g, '$1-$2');
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(raw);
   if (!m) return '';
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
@@ -93,11 +130,13 @@ function validMonthKey(value) {
  * @returns {number|null} The monthly dues in cents, or null
  */
 function monthlyDuesCents(customer) {
-  if (flagTrue(safeGet(customer, 'isFreeConnection')) || flagTrue(safeGet(customer, 'free'))) return 0;
+  if (flagTrue(safeGet(customer, 'isFreeConnection')) || flagTrue(safeGet(customer, 'is_free_connection'))
+    || flagTrue(safeGet(customer, 'free'))) return 0;
   // Blank/placeholder is not a measured zero, and only a plain
   // number is a package price — hex/array/boolean text is no dues
   // figure at all, while Urdu/fullwidth digits fold and count.
-  const value = plainNumber(safeGet(customer, 'monthlySellingAmount'));
+  const value = plainNumber(pickField(customer,
+    ['monthlySellingAmount', 'monthly_selling_amount', 'monthlyAmount', 'monthly_amount']));
   if (value === null || value < 0) return null;
   return Math.round(value * 100);
 }
@@ -112,12 +151,13 @@ function monthlyDuesCents(customer) {
  * @returns {string} The mohalla label to show
  */
 function customerMohallaLabel(customer) {
-  for (const raw of [safeGet(customer, 'mohalla'), safeGet(customer, 'area')]) {
+  for (const raw of [safeGet(customer, 'mohalla'), safeGet(customer, 'mohalla_name'), safeGet(customer, 'area')]) {
     if (isPlaceholder(raw) || !raw) continue;
-    const canonical = canonicalMohalla(raw);
+    const cleaned = typeof raw === 'string' ? cleanText(raw) : raw;
+    const canonical = canonicalMohalla(cleaned);
     if (canonical?.label) return canonical.label;
-    const text = typeof raw === 'string' ? raw.trim() : '';
-    if (text) return text;
+    const text = typeof cleaned === 'string' ? cleaned : '';
+    if (text && !isPlaceholder(text)) return text;
   }
   return UNASSIGNED_LABEL;
 }
@@ -151,21 +191,21 @@ export function calculateNewCustomers(state, referenceDate) {
     // date, so the added date rules; a present but unreadable or
     // impossible connection date still blocks the rescue, and
     // Urdu-digit dates fold to the same calendar day.
-    const connectionDate = safeGet(customer, 'connectionDate');
+    const connectionDate = pickField(customer, ['connectionDate', 'connection_date']);
     const hasConnection = !isPlaceholder(connectionDate)
       && connectionDate !== null && connectionDate !== undefined
       && !(typeof connectionDate === 'string' && !connectionDate.trim());
     const joinedDate = hasConnection
       ? validDateKey(connectionDate)
-      : validDateKey(safeGet(customer, 'addedOn'));
+      : validDateKey(pickField(customer, ['addedOn', 'added_on', 'joinedDate', 'joined_date']));
     if (!joinedDate || joinedDate.slice(0, 7) !== month) continue;
-    const rawName = safeGet(customer, 'name');
-    const rawPackage = safeGet(customer, 'packageSpeed');
+    const rawName = pickField(customer, ['name', 'customerName', 'customer_name']);
+    const rawPackage = pickField(customer, ['packageSpeed', 'package_speed', 'package']);
     customers.push({
-      name: typeof rawName === 'string' && !isPlaceholder(rawName) ? rawName
+      name: typeof rawName === 'string' && !isPlaceholder(rawName) ? cleanText(rawName)
         : (typeof rawName === 'number' && Number.isFinite(rawName) ? String(rawName) : ''),
       mohalla: customerMohallaLabel(customer),
-      package: typeof rawPackage === 'string' && !isPlaceholder(rawPackage) ? rawPackage.trim()
+      package: typeof rawPackage === 'string' && !isPlaceholder(rawPackage) ? cleanText(rawPackage)
         : (typeof rawPackage === 'number' && Number.isFinite(rawPackage)
           ? String(rawPackage) : ''),
       duesCents: monthlyDuesCents(customer),
@@ -200,12 +240,12 @@ export function newCustomersSectionHtml(summary) {
       : formatPKR(Math.round(duesValue) / 100);
     const packageLabel = typeof safeGet(customer, 'package') === 'string'
       && safeGet(customer, 'package') && !isPlaceholder(safeGet(customer, 'package'))
-      ? safeGet(customer, 'package') : t('dash_newcustomers_no_package');
+      ? cleanText(safeGet(customer, 'package')) : t('dash_newcustomers_no_package');
     const mohalla = typeof safeGet(customer, 'mohalla') === 'string'
       && safeGet(customer, 'mohalla') && !isPlaceholder(safeGet(customer, 'mohalla'))
-      ? safeGet(customer, 'mohalla') : UNASSIGNED_LABEL;
+      ? cleanText(safeGet(customer, 'mohalla')) : UNASSIGNED_LABEL;
     const name = typeof safeGet(customer, 'name') === 'string'
-      && !isPlaceholder(safeGet(customer, 'name')) ? safeGet(customer, 'name') : '';
+      && !isPlaceholder(safeGet(customer, 'name')) ? cleanText(safeGet(customer, 'name')) : '';
     const meta = `${mohalla} · ${packageLabel}`;
     return `<li><span class="provider-breakdown-name">${escapeHtml(name)}</span><strong>${escapeHtml(dues)}</strong><span class="provider-breakdown-meta">${escapeHtml(meta)}</span></li>`;
   }).join('');

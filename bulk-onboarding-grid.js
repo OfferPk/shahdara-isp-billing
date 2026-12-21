@@ -60,7 +60,19 @@ import { normalizePhonePlus92, phoneNationalKey } from './bulk-customer-import.j
 import { validateCustomerName } from './form-validation.js';
 import { t } from './nav-language.js';
 
-const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim();
+const stripInvisible = s => String(s ?? '').replace(/[\u034f\ufe0f\u061d\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+const tidy = s => stripInvisible(s).replace(/\s+/g, ' ').trim();
+// Bracket paste ("[Pattern Fake]", "(03001234567)") unwraps to the
+// value inside; only a matching pair around the whole cell goes.
+const unwrapCell = value => {
+  let text = tidy(value);
+  for (let i = 0; i < 3; i++) {
+    const m = /^([\[({])(.*)([\])}])$/.exec(text);
+    if (!m || '([{'.indexOf(m[1]) !== ')]}'.indexOf(m[3])) break;
+    text = tidy(m[2]);
+  }
+  return text;
+};
 
 // Re-audit guards: a throwing getter reads as absent, placeholder
 // spreadsheet cells ("-", "UNKNOWN!", fullwidth "Ｎ／Ａ") are absent
@@ -69,13 +81,23 @@ const tidy = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 // the same as the boolean the app writes. Stored ids never change.
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 const foldKey = value => (typeof value === 'string'
-  ? value.normalize('NFKC').replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
-    .trim().toLocaleLowerCase().replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
+  ? stripInvisible(value.normalize('NFKC'))
+    .trim().toLocaleLowerCase().replace(/^[\[({]+|[\])}]+$/g, '')
+    .replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
   : '');
 const PLACEHOLDER_KEYS = new Set(['', '-', '--', '\u2014', '\u2013', '...', '?', '\u061f',
-  'n/a', 'na', 'null', 'none', 'nil', 'unknown', 'not set', 'notset',
+  'n/a', 'na', 'null', 'none', 'nil', 'unknown', 'not set', 'notset', 'tbd',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
-const isPlaceholderCell = value => typeof value === 'string' && PLACEHOLDER_KEYS.has(foldKey(value));
+// Compound placeholder ("unknown / n/a", "none - tbd") is absent too:
+// n/a folds to na first so the slash split never tears it into n + a,
+// and every part must itself be a placeholder.
+const isPlaceholderCell = value => {
+  if (typeof value !== 'string') return false;
+  const key = foldKey(value);
+  if (PLACEHOLDER_KEYS.has(key)) return true;
+  const parts = key.replace(/n\/a/g, 'na').split(/\s*(?:\/|\||,|;|-|\u2013|\u2014)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every(part => PLACEHOLDER_KEYS.has(part));
+};
 const isAbsentCell = value => value === null || value === undefined || isPlaceholderCell(value)
   || (typeof value === 'string' && !value.trim());
 const flagOn = value => value === true || value === 1
@@ -91,7 +113,7 @@ const isFreeCustomer = customer => flagOn(safeGet(customer, 'isFreeConnection'))
   || flagOn(safeGet(customer, 'free'));
 const canonicalCustomerId = value => {
   if (value === null || value === undefined) return '';
-  const text = String(value).normalize('NFKC').trim().toLocaleLowerCase();
+  const text = unwrapCell(String(value).normalize('NFKC')).replace(/^#/, '').trim().toLocaleLowerCase();
   const m = /^([^0-9]*)([0-9]+)$/.exec(text);
   return m ? `${m[1]}${m[2].replace(/^0+(?=\d)/, '')}` : text;
 };
@@ -106,23 +128,28 @@ const truthyFree = value => flagOn(value);
 
 // Area/Urdu-name cells a spreadsheet would run as a formula on re-export
 // lose the leading formula characters (the bulk-import defuse rule).
-const defuse = value => (isPlaceholderCell(value) ? '' : tidy(value).replace(/^[=+\-@]+/, '').trim());
+const defuse = value => (isPlaceholderCell(value) ? '' : unwrapCell(value).replace(/^[=+\-@]+/, '').trim());
 
 // Fee parsing shares the import core: Urdu/Arabic digits, grouped and
 // semicolon-decimal amounts parse, paisa rounds to whole rupees, and a
 // typed-but-wrong fee (text, negative, formula, zero, absurd, sub-rupee)
 // is INVALID — never silently replaced by the catalogue price.
+// Bracket/rupees fee spellings ("(1,500) rupees", "Rs. 1,500/-")
+// are the same money before the shared fee parser judges it.
+const cleanFeeText = value => unwrapCell(tidy(value)
+  .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rupees?|rs\.?|pkr)$/i, '').trim())
+  .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rupees?|rs\.?|pkr)$/i, '').trim();
 const toFee = value => {
   if (isAbsentCell(value)) return { fee: null, invalid: false };
   if (typeof value !== 'string' && typeof value !== 'number') return { fee: null, invalid: true };
-  const parsed = parseFeeCell(String(value));
+  const parsed = parseFeeCell(cleanFeeText(value));
   if (parsed.invalid || (parsed.fee !== null && parsed.fee < 1)) return { fee: null, invalid: true };
   return parsed;
 };
 
 const cleanRosterDate = value => {
   if (isAbsentCell(value)) return '';
-  const full = normalizeDigits(value).trim().replace(/\//g, '-');
+  const full = normalizeDigits(unwrapCell(value)).trim().replace(/\//g, '-');
   if (full.length > 10 && !/[T ]/.test(full[10])) return null;
   const text = full.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
@@ -138,8 +165,8 @@ const cleanRosterDate = value => {
 function resolveEntryPackage({ packageIdRaw = '', packageText = '', feeRaw = '' } = {}) {
   const { fee, invalid } = toFee(feeRaw);
   if (invalid) return { skip: `Invalid fee: ${tidy(feeRaw)}` };
-  const idText = isPlaceholderCell(packageIdRaw) ? '' : normalizeDigits(packageIdRaw).trim().toLocaleLowerCase();
-  const text = isPlaceholderCell(packageText) ? '' : tidy(normalizeDigits(packageText));
+  const idText = isPlaceholderCell(packageIdRaw) ? '' : normalizeDigits(unwrapCell(packageIdRaw)).trim().toLocaleLowerCase();
+  const text = isPlaceholderCell(packageText) ? '' : tidy(normalizeDigits(unwrapCell(packageText)));
   if (idText) {
     const plan = BILL_PACKAGES.find(p => p.id.toLocaleLowerCase() === idText) ?? billPackageById(idText);
     if (!plan) return { skip: `Unknown package: ${tidy(packageIdRaw)}` };
@@ -187,10 +214,10 @@ function normalizeRosterRow(raw, ref) {
     return { skip: { ref, reason: 'Name looks like a spreadsheet formula.' } };
   }
   const rawName = safeGet(raw, 'name');
-  const nameCheck = validateCustomerName(typeof rawName === 'string' ? rawName : (rawName ?? ''));
+  const nameCheck = validateCustomerName(typeof rawName === 'string' ? unwrapCell(rawName) : (rawName ?? ''));
   if (!nameCheck.valid) return { skip: { ref, reason: nameCheck.message } };
   let phone = '';
-  const phoneRaw = isPlaceholderCell(safeGet(raw, 'phone')) ? '' : tidy(safeGet(raw, 'phone'));
+  const phoneRaw = isPlaceholderCell(safeGet(raw, 'phone')) ? '' : unwrapCell(safeGet(raw, 'phone'));
   if (phoneRaw) {
     phone = normalizePhonePlus92(phoneRaw);
     // Only a Pakistani mobile is stored; a landline/international number
@@ -245,7 +272,11 @@ export function parsePrivateRosterJson(text) {
     : Array.isArray(data?.roster) ? data.roster
     : Array.isArray(data?.customers) ? data.customers
     : Array.isArray(data?.entries) ? data.entries
-    : null;
+    : Array.isArray(data?.items) ? data.items
+    : Array.isArray(data?.data) ? data.data
+    : Array.isArray(data?.records) ? data.records
+    : (data && typeof data === 'object'
+      && ['name', 'customerName', 'customer_name', 'naam', 'customer'].some(key => key in data) ? [data] : null);
   if (!list) return { entries: [], skipped: [], error: 'no-list' };
   const entries = [];
   const skipped = [];
@@ -256,15 +287,15 @@ export function parsePrivateRosterJson(text) {
       return;
     }
     const result = normalizeRosterRow({
-      name: pickField(item, ['name', 'customerName', 'naam', 'customer']),
-      mohalla: pickField(item, ['mohalla', 'area', 'zone', 'location']),
-      phone: pickField(item, ['phone', 'mobile', 'cell', 'contact']),
-      packageText: pickField(item, ['package', 'pkg', 'plan', 'speed']),
+      name: pickField(item, ['name', 'customerName', 'customer_name', 'naam', 'customer']),
+      mohalla: pickField(item, ['mohalla', 'mohalla_name', 'area', 'zone', 'location']),
+      phone: pickField(item, ['phone', 'mobile', 'mobile_number', 'phone_number', 'cell', 'contact', 'whatsapp_number']),
+      packageText: pickField(item, ['package', 'package_name', 'pkg', 'plan', 'speed', 'package_speed']),
       packageIdRaw: pickField(item, ['packageId', 'package_id']),
-      feeRaw: pickField(item, ['fee', 'amount', 'price', 'monthlyFee']),
-      free: pickField(item, ['free', 'isFreeConnection', 'freeConnection']),
-      nameUrdu: pickField(item, ['nameUrdu', 'urduName', 'urdu']),
-      connectionDate: pickField(item, ['connectionDate', 'connection_date', 'joined', 'date'])
+      feeRaw: pickField(item, ['fee', 'amount', 'price', 'monthlyFee', 'monthly_fee', 'monthly_amount']),
+      free: pickField(item, ['free', 'isFreeConnection', 'is_free_connection', 'freeConnection', 'free_connection']),
+      nameUrdu: pickField(item, ['nameUrdu', 'urduName', 'urdu_name', 'name_urdu', 'urdu']),
+      connectionDate: pickField(item, ['connectionDate', 'connection_date', 'joined', 'joined_date', 'date'])
     }, ref);
     if (result.skip) skipped.push(result.skip);
     else entries.push(result.entry);
@@ -284,8 +315,13 @@ const CSV_HEADER_KEYS = {
   connectionDate: new Set(['connectiondate', 'joined', 'date', 'تاریخ'])
 };
 const csvHeaderKeyOf = cell => {
-  const key = normalizeDigits(cell).replace(/\([^)]*\)/g, ' ').trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-  for (const [field, keys] of Object.entries(CSV_HEADER_KEYS)) if (keys.has(key)) return field;
+  const keyOf = part => normalizeDigits(part).replace(/\([^)]*\)/g, ' ').trim().toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  // Slash compound headers ("WhatsApp / Mobile", "Fee / Amount")
+  // map by whichever side names a known column.
+  for (const part of [cell, ...String(cell ?? '').split(/[/|]/)]) {
+    const key = keyOf(part);
+    for (const [field, keys] of Object.entries(CSV_HEADER_KEYS)) if (keys.has(key)) return field;
+  }
   return null;
 };
 
@@ -384,7 +420,7 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
       // caller's entry must not crash the planner or the save.
       const pkg = safeGet(entry, 'package');
       usable.push({
-        name: entryName,
+        name: unwrapCell(entryName),
         mohalla: safeGet(entry, 'mohalla'),
         free: safeGet(entry, 'free'),
         phone: safeGet(entry, 'phone'),
@@ -440,16 +476,17 @@ export function importPrivateRoster(state, entries, { referenceDate = new Date()
       // name or an unusable phone fails the row, never lands stored;
       // a string free flag ("yes"/"haan") still means free.
       if (looksLikeFormula(entry.name)) throw new Error('Name looks like a spreadsheet formula.');
-      const rawEntryPhone = isPlaceholderCell(safeGet(entry, 'phone')) ? '' : safeGet(entry, 'phone');
+      const rawEntryPhone = isPlaceholderCell(safeGet(entry, 'phone')) ? '' : unwrapCell(safeGet(entry, 'phone'));
       const entryPhone = rawEntryPhone ? normalizePhonePlus92(rawEntryPhone) : '';
       if (rawEntryPhone && !entryPhone) throw new Error(`Invalid phone number: ${rawEntryPhone}`);
       const entryFree = truthyFree(safeGet(entry, 'free'));
       const fee = safeGet(safeGet(entry, 'package'), 'fee');
+      const feeText = typeof fee === 'string' ? cleanFeeText(fee) : fee;
       const feeOk = typeof fee === 'number'
         ? Number.isFinite(fee)
-        : (typeof fee === 'string' && /^\d+(\.\d+)?$/.test(normalizeDigits(fee).trim().replace(/,/g, '')));
-      if (!isAbsentCell(fee) && (!feeOk || Number(normalizeDigits(fee).replace(/,/g, '')) < 1
-        || Number(normalizeDigits(fee).replace(/,/g, '')) > MAX_IMPORT_FEE)) {
+        : (typeof fee === 'string' && /^\d+(\.\d+)?$/.test(normalizeDigits(feeText).trim().replace(/,/g, '')));
+      if (!isAbsentCell(fee) && (!feeOk || Number(normalizeDigits(feeText).replace(/,/g, '')) < 1
+        || Number(normalizeDigits(feeText).replace(/,/g, '')) > MAX_IMPORT_FEE)) {
         throw new Error(`Invalid fee: ${fee}`);
       }
       const connectionDate = cleanRosterDate(entry.connectionDate);
@@ -590,11 +627,13 @@ export function applyBulkSetup(state, edits, { referenceDate = new Date() } = {}
   // and counting the same customer twice.
   const merged = new Map();
   for (const edit of rawEdits) {
-    const editId = safeGet(edit, 'customerId');
+    const editId = unwrapCell(safeGet(edit, 'customerId'));
     const key = canonicalCustomerId(editId) || String(editId ?? '');
     const prev = merged.get(key) ?? { customerId: editId, phone: '', packageId: '' };
-    if (tidy(safeGet(edit, 'phone'))) prev.phone = safeGet(edit, 'phone');
-    if (tidy(safeGet(edit, 'packageId'))) prev.packageId = safeGet(edit, 'packageId');
+    // A compound-placeholder phone cell is "not touched", never an
+    // invalid number; bracket paste unwraps before any write.
+    if (tidy(safeGet(edit, 'phone')) && !isPlaceholderCell(safeGet(edit, 'phone'))) prev.phone = unwrapCell(safeGet(edit, 'phone'));
+    if (tidy(safeGet(edit, 'packageId')) && !isPlaceholderCell(safeGet(edit, 'packageId'))) prev.packageId = unwrapCell(safeGet(edit, 'packageId'));
     merged.set(key, prev);
   }
   for (const edit of merged.values()) {

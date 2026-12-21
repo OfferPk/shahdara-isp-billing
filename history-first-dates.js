@@ -24,30 +24,68 @@ export const HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT = 'date not recorded';
 function foldFirstDatesDigits(value) {
   return String(value ?? '')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10));
+}
+function unwrapFirstDatesCell(value) {
+  let text = String(value ?? '')
+    .replace(/[\u034F\uFE0F\u061D\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i++) {
+    const m = /^([\[({])(.*)([\])}])$/.exec(text);
+    if (!m || '([{'.indexOf(m[1]) !== ')]}'.indexOf(m[3])) break;
+    text = m[2].replace(/\s+/g, ' ').trim();
+  }
+  return text;
 }
 function cleanFirstDatesKey(value) {
   if (typeof value !== 'string') return '';
   return foldFirstDatesDigits(value.normalize('NFKC'))
-    .replace(/[\u0640\u00ad\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
-    .trim().toLowerCase().replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim();
+    .replace(/[\u034F\uFE0F\u061D\u0640\u00ad\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .trim().toLowerCase().replace(/^[\[({]+|[\])}]+$/g, '')
+    .replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim();
 }
 function safeFirstDatesGet(obj, key) {
   try { return obj?.[key]; } catch { return undefined; }
 }
 const FIRST_DATES_GONE = new Set(['deleted', 'voided', 'void', 'trashed',
   'archived', 'cancelled', 'canceled', 'reversed']);
+// Backup/restore snake_case spellings read as the same field; the
+// stored entry itself is never rewritten.
+function firstDatesField(entry, keys) {
+  for (const key of keys) {
+    const value = safeFirstDatesGet(entry, key);
+    if (value !== null && value !== undefined && value !== '') return value;
+  }
+  return undefined;
+}
 function isFirstDatesVoided(entry) {
-  const voided = safeFirstDatesGet(entry, 'voided');
+  const voided = firstDatesField(entry, ['voided', 'is_voided']);
   if (voided === true || voided === 1) return true;
   const key = cleanFirstDatesKey(voided);
   if (['true', 'yes', 'y', '1', 'on', 'haan'].includes(key) || FIRST_DATES_GONE.has(key)) return true;
-  if (safeFirstDatesGet(entry, 'isVoided') === true || safeFirstDatesGet(entry, 'isDeleted') === true) return true;
-  return FIRST_DATES_GONE.has(cleanFirstDatesKey(safeFirstDatesGet(entry, 'status')));
+  if (safeFirstDatesGet(entry, 'isVoided') === true || safeFirstDatesGet(entry, 'is_voided') === true
+    || safeFirstDatesGet(entry, 'isDeleted') === true || safeFirstDatesGet(entry, 'is_deleted') === true) return true;
+  return cleanFirstDatesKey(safeFirstDatesGet(entry, 'status'))
+    .split(/\s*(?:\/|\||,)\s*/).some((part) => FIRST_DATES_GONE.has(part));
 }
+const FIRST_DATES_MONTHS = { jan: '01', january: '01', feb: '02', february: '02',
+  mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06',
+  jul: '07', july: '07', aug: '08', august: '08', sep: '09', sept: '09',
+  september: '09', oct: '10', october: '10', nov: '11', november: '11',
+  dec: '12', december: '12' };
 function validFirstDatesDate(value) {
   if (typeof value !== 'string') return '';
-  const full = foldFirstDatesDigits(value.normalize('NFKC')).trim().replace(/\//g, '-');
+  let full = foldFirstDatesDigits(unwrapFirstDatesCell(value.normalize('NFKC')))
+    .trim().replace(/\//g, '-')
+    .replace(/(\d)\.(\d)/g, '$1-$2').replace(/(\d)\.(\d)/g, '$1-$2');
+  // Month-name dates ("2 Dec 2026", "Dec 2, 2026") name the same day.
+  const named = /^(\d{1,2})[ -]([A-Za-z]+)[ -](\d{4})$/.exec(full)
+    || (() => { const m = /^([A-Za-z]+) (\d{1,2}),? (\d{4})$/.exec(full);
+      return m ? [m[0], m[2], m[1], m[3]] : null; })();
+  if (named && FIRST_DATES_MONTHS[named[2].toLowerCase()]) {
+    full = `${named[3]}-${FIRST_DATES_MONTHS[named[2].toLowerCase()]}-${named[1].padStart(2, '0')}`;
+  }
   if (full.length > 10 && !/[T ]/.test(full[10])) return '';
   const date = full.slice(0, 10);
   const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(date);
@@ -60,16 +98,27 @@ function validFirstDatesDate(value) {
   return Number(m[3]) >= 1 && Number(m[3]) <= days ? date : '';
 }
 function saneFirstDatesAmount(entry) {
-  const amount = safeFirstDatesGet(entry, 'amountCents');
+  // Integer cents only — a string amount still never counts.
+  const amount = firstDatesField(entry, ['amountCents', 'amount_cents']);
   return Number.isInteger(amount) && amount > 0 && amount <= 999999999999;
 }
 function firstDatesType(entry) {
-  const key = cleanFirstDatesKey(safeFirstDatesGet(entry, 'type'))
+  const key = cleanFirstDatesKey(firstDatesField(entry, ['type', 'entry_type', 'entryType', 'kind', 'category']))
     .replace(/[\s_-]+/g, '');
-  if (key === '\u0628\u0644') return 'charge';
-  if (key === '\u0627\u062f\u0627\u0626\u06cc\u06af\u06cc') return 'payment';
-  if (key === 'advancepayment') return 'advance';
+  if (key === '\u0628\u0644' || key === 'bill' || key === 'invoice' || key === 'charges') return 'charge';
+  if (key === '\u0627\u062f\u0627\u0626\u06cc\u06af\u06cc'
+    || key === 'paid' || key === 'receipt' || key === 'paymentreceived' || key === 'cashreceived') return 'payment';
+  if (key === 'advancepayment' || key === 'advancepaid') return 'advance';
   return key;
+}
+// A wrapper ({items:[...]}) or one bare entry reads as the list.
+function firstDatesEntries(input) {
+  if (Array.isArray(input)) return input;
+  if (!input || typeof input !== 'object') return null;
+  for (const key of ['items', 'entries', 'records', 'data']) {
+    if (Array.isArray(safeFirstDatesGet(input, key))) return safeFirstDatesGet(input, key);
+  }
+  return firstDatesField(input, ['type', 'entry_type', 'entryType', 'kind']) !== undefined ? [input] : null;
 }
 
 
@@ -115,18 +164,19 @@ export function historyFirstDates(entries) {
     hasBill: false,
     hasPayment: false,
   };
-  if (!Array.isArray(entries)) return result;
-  for (const entry of entries) {
+  const list = firstDatesEntries(entries);
+  if (!list) return result;
+  for (const entry of list) {
     if (historyFirstDatesIsCharge(entry)) {
       result.hasBill = true;
-      const date = validFirstDatesDate(safeFirstDatesGet(entry, 'date'));
+      const date = validFirstDatesDate(firstDatesField(entry, ['date', 'transaction_date', 'transactionDate', 'entry_date', 'entryDate']));
       if (date !== '' && (result.firstBillDate === '' || firstDatesSortKey(date) < firstDatesSortKey(result.firstBillDate))) {
         result.firstBillDate = date;
       }
     }
     if (historyFirstDatesIsPayment(entry)) {
       result.hasPayment = true;
-      const date = validFirstDatesDate(safeFirstDatesGet(entry, 'date'));
+      const date = validFirstDatesDate(firstDatesField(entry, ['date', 'transaction_date', 'transactionDate', 'entry_date', 'entryDate']));
       if (date !== '' && (result.firstPaymentDate === '' || firstDatesSortKey(date) < firstDatesSortKey(result.firstPaymentDate))) {
         result.firstPaymentDate = date;
       }
@@ -141,11 +191,13 @@ export function historyFirstDates(entries) {
 // date was never recorded says so too, instead of a guessed date.
 export function historyFirstDatesText(firstDates) {
   if (!firstDates || typeof firstDates !== 'object' || Array.isArray(firstDates)) return '';
-  const billDate = safeFirstDatesGet(firstDates, 'hasBill') === true
-    ? (validFirstDatesDate(safeFirstDatesGet(firstDates, 'firstBillDate')) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
+  // Boolean flags only (a damaged 1/'false' still forges nothing);
+  // snake_case keys from a backup read as the same fields.
+  const billDate = firstDatesField(firstDates, ['hasBill', 'has_bill']) === true
+    ? (validFirstDatesDate(firstDatesField(firstDates, ['firstBillDate', 'first_bill_date'])) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
     : HISTORY_FIRST_DATES_NO_BILL_TEXT;
-  const paymentDate = safeFirstDatesGet(firstDates, 'hasPayment') === true
-    ? (validFirstDatesDate(safeFirstDatesGet(firstDates, 'firstPaymentDate')) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
+  const paymentDate = firstDatesField(firstDates, ['hasPayment', 'has_payment']) === true
+    ? (validFirstDatesDate(firstDatesField(firstDates, ['firstPaymentDate', 'first_payment_date'])) || HISTORY_FIRST_DATES_DATE_NOT_RECORDED_TEXT)
     : HISTORY_FIRST_DATES_NO_PAYMENT_TEXT;
   return `First bill: ${billDate} · First payment: ${paymentDate}`;
 }
@@ -165,6 +217,7 @@ function escapeFirstDatesHtml(value) {
 // recorded values, so there is nothing user-entered to escape, but
 // the line is escaped anyway before it reaches the page.
 export function historyFirstDatesHtml(entries) {
-  if (!Array.isArray(entries) || entries.length === 0) return '';
+  const list = firstDatesEntries(entries);
+  if (!list || list.length === 0) return '';
   return `<p class="notice">${escapeFirstDatesHtml(historyFirstDatesText(historyFirstDates(entries)))}</p>`;
 }

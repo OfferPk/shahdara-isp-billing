@@ -57,19 +57,22 @@ function cleanStillOwesText(value) {
 function canonicalStillOwesId(value) {
   const text = foldStillOwesDigits(cleanStillOwesText(value)).replace(/^[#\uFF03]/, '');
   if (STILL_OWES_PLACEHOLDERS.has(text.toLowerCase())) return '';
+  // A compound placeholder id is still no identity, never a line.
+  const parts = text.toLowerCase().split(/\s+\/\s+|\s*\|\s*/).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => STILL_OWES_PLACEHOLDERS.has(part))) return '';
   return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 }
 function stillOwesFlagOn(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') {
-    const text = cleanStillOwesText(value).toLowerCase().replace(/[!.,]+$/, '');
+    const text = cleanStillOwesText(value).toLowerCase().replace(/[!.,؟۔:]+$/, '');
     return ['true', 'yes', 'y', '1', 'archived', 'deleted', 'ہاں'].includes(text);
   }
   return false;
 }
 function stillOwesStatusGone(value) {
   if (typeof value !== 'string') return false;
-  const text = cleanStillOwesText(value).toLowerCase().replace(/[!.,]+$/, '');
+  const text = cleanStillOwesText(value).toLowerCase().replace(/[!.,؟۔:]+$/, '');
   return ['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived', 'منسوخ'].includes(text);
 }
 function stillOwesArchived(customer) {
@@ -88,7 +91,8 @@ function stillOwesBillVoided(bill) {
 function foldStillOwesDigits(text) {
   return text
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
-    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10))
+    .replace(/\u066B/g, '.');
 }
 // The canonical YYYY-MM of a bill month, or '' when it is not a
 // real month: Urdu/fullwidth digits and stray spaces fold, a
@@ -204,11 +208,36 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
     if (seenMonths.has(month)) continue;
     seenMonths.add(month);
     let balanceCents = null;
+    let summary;
     try {
-      const summary = forMonth(customerId, month);
-      balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
+      summary = forMonth(customerId, month);
     } catch {
       return null;
+    }
+    // Money fields are read separately: a damaged or throwing
+    // cents field falls back to the rupees field, never silence
+    // for the whole line. A string cents figure stays unusable
+    // exactly as pinned when no rupees field is present.
+    let centsThrew = false;
+    try {
+      balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
+    } catch {
+      balanceCents = null;
+      centsThrew = true;
+    }
+    if (balanceCents === null) {
+      try {
+        const rupees = summary?.balanceDue;
+        if (typeof rupees === 'number' && Number.isFinite(rupees)
+          && Math.abs(rupees * 100 - Math.round(rupees * 100)) < 1e-9) {
+          balanceCents = stillOwesFigureCents(Math.round(rupees * 100));
+        }
+      } catch {
+        balanceCents = null;
+      }
+      // A throwing cents field with no usable rupees field stays
+      // silent for the whole line, exactly as pinned.
+      if (balanceCents === null && centsThrew) return null;
     }
     if (balanceCents === null || balanceCents <= 0) continue;
     totalCents += balanceCents;
@@ -252,7 +281,7 @@ function stillOwesLineCents(line) {
   try { stillOwed = line.stillOwed; } catch { stillOwed = undefined; }
   if (typeof stillOwed === 'number' && Number.isFinite(stillOwed)) {
     // A forged absurd figure is no line at all, never a printed one.
-    if (stillOwed > STILL_OWES_MAX_CENTS / 100) return null;
+    if (Math.abs(stillOwed) > STILL_OWES_MAX_CENTS / 100) return null;
     return Math.round(stillOwed * 100);
   }
   // The cents field is read separately: a missing or damaged rupee
@@ -261,6 +290,12 @@ function stillOwesLineCents(line) {
   if (stillOwed !== undefined) return null;
   let cents;
   try { cents = line.stillOwedCents; } catch { return null; }
+  // A stored cents figure written as plain digits reads the same;
+  // a grouped or damaged spelling stays unusable.
+  if (typeof cents === 'string') {
+    const text = foldStillOwesDigits(cleanStillOwesText(cents));
+    cents = /^-?\d+$/.test(text) ? Number(text) : null;
+  }
   return stillOwesFigureCents(cents);
 }
 export function stillOwesLineText(line) {

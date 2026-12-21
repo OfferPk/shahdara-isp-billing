@@ -35,18 +35,21 @@
 // voided/archived spellings must never be read as a real taking.
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '')
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0640]/g, '')
     .replace(/\s+/g, ' ').trim();
 }
 function foldKey(value) {
   return cleanText(value).toLowerCase()
     .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
     .replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
-    .replace(/[.!؟]+$/g, '').trim();
+    .replace(/[.!؟۔:]+$/g, '').trim();
 }
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a', 'null', 'undefined', 'unknown', 'not recorded', 'not set', 'none', 'نامعلوم', 'معلوم نہیں']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(foldKey(value));
+  const key = foldKey(value);
+  if (PLACEHOLDERS.has(key)) return true;
+  const parts = key.split(/\s+\/\s+|\s*\|\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDERS.has(part));
 }
 function safeGet(record, key) {
   try { return record?.[key]; } catch { return undefined; }
@@ -59,7 +62,7 @@ function foldDigits(value) {
 }
 function stripCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs\.?|pkr|روپے|روپیہ)\s*/i, '');
+  out = out.replace(/^(?:rs\.?\s*:?|pkr\s*:?|روپے|روپیہ)\s*/i, '');
   out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
   out = out.replace(/\s*(?:\/-)$/i, '');
   return out.trim();
@@ -69,9 +72,17 @@ function strictMoney(value) {
     return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : NaN;
   }
   if (typeof value !== 'string') return NaN;
-  const text = stripCurrency(foldDigits(value).trim());
+  let text = stripCurrency(foldDigits(value).trim()).replace(/\s+/g, ' ');
+  // An accounting reversal "(500)" or trailing-minus "200-" nets
+  // negative, exactly as a signed reversal does.
+  let sign = 1;
+  const accounting = /^\((.+)\)$/.exec(text) || /^(.+)-$/.exec(text);
+  if (accounting && !text.startsWith('-')) { sign = -1; text = accounting[1].trim(); }
+  if (/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) {
+    return sign * Number(text.replace(/ /g, ''));
+  }
   if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return NaN;
-  return Number(text.replace(/,/g, ''));
+  return sign * Number(text.replace(/,/g, ''));
 }
 function strictCentsFigure(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : NaN;
@@ -102,8 +113,17 @@ export function isFiniteRoundInstant(value) {
  * nothing is never guessed into a time.
  */
 export function roundStampMs(stamp) {
-  if (typeof stamp === 'number') return Number.isSafeInteger(stamp) && stamp > 0 ? stamp : null;
+  // An epoch-seconds stamp (ten digits, the shape other tools
+  // write) is the same instant in milliseconds, never 1970.
+  const epochSeconds = (v) => (v >= 1000000000 && v < 100000000000 ? v * 1000 : v);
+  if (typeof stamp === 'number') {
+    return Number.isSafeInteger(stamp) && stamp > 0 ? epochSeconds(stamp) : null;
+  }
   if (typeof stamp !== 'string' || stamp.trim() === '') return null;
+  const digits = foldDigits(stamp).trim();
+  if (/^\d+$/.test(digits) && Number.isSafeInteger(Number(digits))) {
+    return epochSeconds(Number(digits));
+  }
   const text = foldDigits(cleanText(stamp)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})/, '$1-$2-$3');
   // An impossible calendar day must not roll into the next month.
   const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
@@ -155,7 +175,10 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
     const rawId = safeGet(row, 'id') ?? safeGet(row, 'paymentId') ?? '';
     const id = foldDigits(cleanText(rawId)).replace(/^#+/, '').trim();
     if (!isPlaceholder(id)) {
-      const idKey = foldKey(id);
+      // A prefixed id canonicalises across separators and leading
+      // zeros (CUST-013 is cust_13), so one payment counts once.
+      const idKey = foldKey(id).replace(/^([a-z]+)[-_ ]?0*(\d+)$/, '$1$2')
+        .replace(/^0+(?=\d)/, '');
       if (seenIds.has(idKey)) continue;
       seenIds.add(idKey);
     }

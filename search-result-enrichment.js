@@ -83,8 +83,8 @@ export function searchResultDuesCents(customer, allocations) {
 // drop, so a date or amount recorded either way reads the same.
 function foldEnrichmentDigits(value) {
   return value
-    .replace(/[\t\n\r\f\v\u200B\uFEFF]/g, ' ')
-    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '')
+    .replace(/[\t\n\r\f\v]/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) =>
       String(ch.codePointAt(0) - (ch.codePointAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)))
     .replace(/\u066B/g, '.').replace(/\u066C/g, '');
@@ -97,12 +97,16 @@ function foldEnrichmentDigits(value) {
 function enrichmentPaymentDay(value) {
   if (typeof value !== 'string') return null;
   const text = foldEnrichmentDigits(value.normalize('NFKC')).trim();
-  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):?(\d{2}))?)?$/
     .exec(text);
   if (!match) return null;
+  // An absurd year is a mistyped record, never a payment day.
+  if (Number(match[1]) < 2000 || Number(match[1]) > 2100) return null;
   if (match[4] !== undefined
     && (Number(match[4]) > 23 || Number(match[5]) > 59
       || (match[6] !== undefined && Number(match[6]) > 59))) return null;
+  if (match[7] !== undefined
+    && (Number(match[8]) > 14 || Number(match[9]) > 59)) return null;
   return normalizeLedgerDay(
     `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`);
 }
@@ -114,14 +118,23 @@ function enrichmentPaymentTakenBack(payment) {
   const flag = (value) => value === true || value === 1
     || (typeof value === 'string'
       && ['true', 'yes', '1', 'on', 'y'].includes(
-        foldEnrichmentDigits(value.normalize('NFKC')).trim().toLowerCase()));
-  if (flag(payment.voided) || flag(payment.deleted) || flag(payment.cancelled)) return true;
+        foldEnrichmentDigits(value.normalize('NFKC')).trim().toLowerCase()
+          .replace(/^[.!]+|[.!]+$/g, '')));
+  const stamped = (value) => value === true
+    || (typeof value === 'string' && value.trim()
+      && !ENRICHMENT_PLACEHOLDER_KEYS.has(
+        value.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')));
+  if (flag(payment.voided) || flag(payment.deleted) || flag(payment.cancelled)
+    || flag(payment.isVoided) || flag(payment.isDeleted) || flag(payment.isCancelled)
+    || stamped(payment.voidedAt) || stamped(payment.deletedAt)
+    || stamped(payment.cancelledAt)) return true;
   const state = typeof payment.status === 'string'
     ? foldEnrichmentDigits(payment.status.normalize('NFKC')).trim().toLowerCase()
-      .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '')
+      .replace(/[\s_\/.-]+/g, '-')
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
     : '';
   return ['voided', 'void', 'deleted', 'cancelled', 'canceled', 'reversed',
-    'trash', 'trashed'].includes(state);
+    'trash', 'trashed', 'refunded', 'refund', 'returned', 'chargeback'].includes(state);
 }
 
 // A positive amount as recorded: a plain number, or plain decimal
@@ -134,19 +147,25 @@ function enrichmentPaymentAmount(value) {
   }
   if (typeof value !== 'string') return null;
   const text = foldEnrichmentDigits(value.normalize('NFKC'))
-    .replace(/[\s,]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+    .replace(/[\s,]/g, '')
+    .replace(/^(?:rs\.?|pkr|\u20a8)/i, '').replace(/\/-$/, '');
+  if (!/^\+?(?:\d+(?:\.\d{1,2})?|\d+\.)$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
 
 export function searchResultLastPaymentDate(customer, referenceDate) {
-  if (!customer || typeof customer !== 'object') return null;
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
   // A payment dated after the reference day has not happened yet;
   // a mistyped future year must not become the last payment. With
   // no usable reference day, nothing is held back.
   const reference = enrichmentPaymentDay(referenceDate);
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
+  let bills = [];
+  try {
+    bills = Array.isArray(customer.bills) ? customer.bills : [];
+  } catch {
+    return null;
+  }
   let latest = null;
   for (const bill of bills) {
     let payments = [];
@@ -213,9 +232,16 @@ export function searchResultAccountStatusLabels(customer, context = {}) {
  * from it and nothing else.
  */
 export function searchResultEnrichment(customer, context = {}) {
-  const allocations = context?.allocations ?? null;
+  let allocations = null;
+  let duesCents = 0;
+  try {
+    allocations = context?.allocations ?? null;
+    duesCents = searchResultDuesCents(customer, allocations);
+  } catch {
+    duesCents = 0;
+  }
   return {
-    duesCents: searchResultDuesCents(customer, allocations),
+    duesCents,
     statusLabels: searchResultAccountStatusLabels(customer, context),
     lastPaymentDate: searchResultLastPaymentDate(customer, context?.referenceDate),
   };
@@ -230,7 +256,12 @@ export function searchResultEnrichment(customer, context = {}) {
  * nothing rather than a half-empty line.
  */
 export function searchResultEnrichmentHtml(enrichment) {
-  const rawLabels = Array.isArray(enrichment?.statusLabels) ? enrichment.statusLabels : [];
+  let rawLabels = [];
+  try {
+    rawLabels = Array.isArray(enrichment?.statusLabels) ? enrichment.statusLabels : [];
+  } catch {
+    return '';
+  }
   // Only plain words reach the row: a blank, invisible, repeated,
   // or non-word label drops out instead of leaving a stray
   // separator or a forged second line on the result.
@@ -245,14 +276,23 @@ export function searchResultEnrichmentHtml(enrichment) {
     // state spelled with different punctuation ('Paid up' /
     // 'paid-up') is one label, shown once in its first spelling.
     const key = label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-    if (!label || ENRICHMENT_PLACEHOLDER_KEYS.has(key) || seen.has(key)) continue;
+    // A compound placeholder label ('Unknown Status') names no state.
+    const compound = label.toLowerCase().split(/[^\p{L}\p{N}]+/u)
+      .some((token) => token && ENRICHMENT_PLACEHOLDER_KEYS.has(token));
+    if (!label || ENRICHMENT_PLACEHOLDER_KEYS.has(key) || compound || seen.has(key)) continue;
     seen.add(key);
     labels.push(label);
   }
   if (labels.length === 0) return '';
   const status = labels.map((label) => escapeSearchResultEnrichmentHtml(label)).join(' · ');
-  const day = enrichment?.lastPaymentDate
-    ? formatLedgerDay(enrichmentPaymentDay(enrichment.lastPaymentDate) || '')
+  let lastPaymentDate = null;
+  try {
+    lastPaymentDate = enrichment?.lastPaymentDate;
+  } catch {
+    lastPaymentDate = null;
+  }
+  const day = lastPaymentDate
+    ? formatLedgerDay(enrichmentPaymentDay(lastPaymentDate) || '')
     : '';
   const last = day
     ? `Last payment: ${escapeSearchResultEnrichmentHtml(day)}`

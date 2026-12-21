@@ -48,7 +48,7 @@ const foldSearchText = (value) => String(value ?? '')
   .normalize('NFKC')
   .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
   .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-  .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u064b-\u0652\u0670]/g, '')
+  .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u0640\u064b-\u0652\u0670]/g, '')
   .replace(/\u064a/g, '\u06cc').replace(/\u0649/g, '\u06cc')
   .replace(/\u0643/g, '\u06a9')
   .replace(/[\u0647\u0629]/g, '\u06c1')
@@ -58,7 +58,12 @@ const foldSearchText = (value) => String(value ?? '')
 
 const normalizedText = (value) => foldSearchText(value).trim().toLocaleLowerCase();
 
-const collapseSpaces = (value) => normalizedText(value).replace(/\s+/g, ' ');
+// Hyphen/underscore spellings answer the spaced query ('Test-Name' is
+// 'test name'), and edge punctuation is typing noise ('Test Name.',
+// 'test,') — internal marks (initials, 'n/a') stay.
+const collapseSpaces = (value) => normalizedText(value)
+  .replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
+  .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
 
 /** The Plan 427 name-order key: NFKC, trimmed, single-spaced, lowercased. */
 const normalizeName = (value) => collapseSpaces(value);
@@ -70,29 +75,46 @@ const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'notset',
   'notavailable', 'unknown', 'unnamed', 'noname', 'false', 'undefined',
   'nan', 'todo', 'tbd', 'pending', 'xxx', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 const placeholderKey = (value) => collapseSpaces(value).replace(/[^\p{L}\p{N}]+/gu, '');
+// A compound placeholder ('Unknown Father', 'Mr. Unknown') names
+// nobody just like the bare word.
 const isPlaceholderText = (value) => typeof value !== 'string'
-  || PLACEHOLDER_KEYS.has(placeholderKey(value));
+  || PLACEHOLDER_KEYS.has(placeholderKey(value))
+  || collapseSpaces(value).split(/[^\p{L}\p{N}]+/u)
+    .some((token) => token && PLACEHOLDER_KEYS.has(token));
 const flagOn = (value) => value === true || value === 1
   || (typeof value === 'string'
-    && ['true', 'yes', '1', 'on'].includes(collapseSpaces(value)));
+    && ['true', 'yes', '1', 'on', 'y'].includes(
+      collapseSpaces(value).replace(/^[.!]+|[.!]+$/g, '')));
 const statusKey = (value) => collapseSpaces(value)
-  .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '');
+  .replace(/[\s_\/.-]+/g, '-').replace(/^-+|-+$/g, '');
 // The same customer id however it was typed: '#007', '007' and '7'
 // are one customer; a placeholder id identifies nobody, so it never
 // dedupes two different customers into one row.
 const canonicalIdKey = (value) => {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const text = collapseSpaces(value).replace(/^#+/, '');
-  if (!text || PLACEHOLDER_KEYS.has(placeholderKey(text))) return '';
-  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+  if (/^-\d/.test(String(value).trim())) return '';
+  const compact = collapseSpaces(value).replace(/^#+/, '').replace(/^\+/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  // A zero id identifies nobody, so it never dedupes two customers.
+  if (!compact || /^0+$/.test(compact) || isPlaceholderText(String(value))) return '';
+  return compact.replace(/^(\p{L}*?)0+(?=\d)/u, '$1');
 };
 
 function customerNumberOrZero(customer) {
-  const raw = customer?.customerNumber;
-  const number = typeof raw === 'string'
-    ? Number(foldSearchText(raw).replace(/[,\s]/g, '').replace(/^#+/, ''))
-    : Number(raw);
-  return Number.isSafeInteger(number) && number > 0 ? number : 0;
+  try {
+    const raw = customer?.customerNumber;
+    // Plain decimal only: a hex/bool/array forge is no number at all.
+    if (typeof raw === 'string') {
+      const text = foldSearchText(raw).replace(/[,\s]/g, '')
+        .replace(/^#/, '').replace(/^\+/, '').replace(/\.$/, '');
+      const number = /^\d+$/.test(text) ? Number(text) : 0;
+      return Number.isSafeInteger(number) && number > 0
+        ? number : Number.MAX_SAFE_INTEGER;
+    }
+    return Number.isSafeInteger(raw) && raw > 0 ? raw : Number.MAX_SAFE_INTEGER;
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
+  }
 }
 
 // A deleted / opted-out record never ranks (the archived panel still
@@ -106,7 +128,10 @@ function rankableCustomers(list) {
       if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
       const status = statusKey(customer.status);
       if (flagOn(customer.deleted) || flagOn(customer.optOut)
-        || ['deleted', 'opt-out', 'optout', 'merged'].includes(status)) return false;
+        || flagOn(customer.isDeleted)
+        || (typeof customer.deletedAt === 'string' && customer.deletedAt.trim()
+          && !isPlaceholderText(customer.deletedAt))
+        || ['deleted', 'opt-out', 'optout', 'merged', 'merged-into'].includes(status)) return false;
       const mergedInto = customer.mergedInto;
       if ((typeof mergedInto === 'string' || typeof mergedInto === 'number')
         && !isPlaceholderText(String(mergedInto))) return false;
@@ -158,7 +183,7 @@ export function customerSearchRank(customer, query) {
 
 function customerSearchRankInner(customer, query) {
   const needle = collapseSpaces(query);
-  if (!needle || PLACEHOLDER_KEYS.has(placeholderKey(needle))
+  if (!needle || isPlaceholderText(needle)
     || !customer || typeof customer !== 'object' || Array.isArray(customer)) {
     return SEARCH_RESULT_RANK_OTHER;
   }
@@ -179,7 +204,21 @@ function customerSearchRankInner(customer, query) {
   // alias — the pooled matcher finds it — or through the landlord /
   // guarantor name, which the list's name branch matches by plain
   // contains. Either way it is a nickname match, never a name match.
-  if (fuzzyCustomerNameMatches(customer, query)) return SEARCH_RESULT_RANK_NICKNAME;
+  const pooled = {
+    ...customer,
+    name: typeof customer.name === 'string' && !isPlaceholderText(customer.name)
+      ? customer.name : undefined,
+    nameUrdu: typeof customer.nameUrdu === 'string' && !isPlaceholderText(customer.nameUrdu)
+      ? customer.nameUrdu : undefined,
+    fatherOrReferenceName: typeof customer.fatherOrReferenceName === 'string'
+      && !isPlaceholderText(customer.fatherOrReferenceName)
+      ? customer.fatherOrReferenceName : undefined,
+    landlordOrGuarantorName: typeof customer.landlordOrGuarantorName === 'string'
+      && !isPlaceholderText(customer.landlordOrGuarantorName)
+      ? customer.landlordOrGuarantorName : undefined,
+    searchAliases: aliasTexts(customer).filter((a) => !isPlaceholderText(a)),
+  };
+  if (fuzzyCustomerNameMatches(pooled, query)) return SEARCH_RESULT_RANK_NICKNAME;
   const nicknameTexts = [
     customer?.fatherOrReferenceName,
     ...aliasTexts(customer),

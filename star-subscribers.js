@@ -46,10 +46,12 @@ import { t } from './nav-language.js';
 export const STAR_TIMELY_PAYER_REQUIRED_MONTHS = 3;
 export const STAR_TIMELY_PAYER_DEADLINE_DAY = 10;
 
-const foldDigits = (value) => String(value ?? '').replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,
-  (ch) => String(ch.charCodeAt(0) % 16));
+const foldDigits = (value) => String(value ?? '')
+  .replace(/[\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
+  .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g,
+    (ch) => String(ch.charCodeAt(0) % 16));
 const canonicalMonth = (value) => {
-  const match = /^([1-9]\d{3})[-\/](\d{1,2})$/.exec(foldDigits(value).trim());
+  const match = /^([1-9]\d{3})[-/.](\d{1,2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const mon = Number(match[2]);
   return mon >= 1 && mon <= 12 ? `${match[1]}-${String(mon).padStart(2, '0')}` : null;
@@ -62,8 +64,11 @@ function plainAmount(value) {
     return Number.isFinite(value) && Math.round(value * 100) / 100 === value ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim().replace(/,/g, '');
-  if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
+  const text = foldDigits(value).trim()
+    .replace(/\u066b/g, '.').replace(/\u066c/g, '')
+    .replace(/[\s,]/g, '')
+    .replace(/^(?:rs\.?|pkr|\u20a8)/i, '').replace(/\/-$/, '');
+  if (!/^[+-]?(?:\d+(?:\.\d{1,2})?|\d+\.)$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
@@ -81,43 +86,66 @@ function plainCents(value) {
 const datePart = (value) => {
   if (typeof value !== 'string') return null;
   const text = foldDigits(value).trim();
-  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
-  if (!match || match[1].startsWith('0000-')) return null;
-  // An impossible clock time ('25:99') is no recorded date at all.
-  if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59
-    || (match[4] !== undefined && Number(match[4]) > 59))) return null;
-  return isValidWaadaDate(match[1]) ? match[1] : null;
+  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):?(\d{2}))?)?$/.exec(text);
+  if (!match) return null;
+  const day = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  if (Number(match[1]) < 2000 || Number(match[1]) > 2100) return null;
+  // An impossible clock time ('25:99') is no recorded date at all,
+  // and neither is an impossible zone offset ('+99:99').
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59
+    || (match[6] !== undefined && Number(match[6]) > 59))) return null;
+  if (match[7] !== undefined && (Number(match[8]) > 14 || Number(match[9]) > 59)) return null;
+  return isValidWaadaDate(day) ? day : null;
 };
 const flagOn = (value) => value === true || value === 1
-  || (typeof value === 'string' && ['true', 'yes', '1'].includes(foldDigits(value).trim().toLowerCase()));
+  || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'y'].includes(
+    foldDigits(value).trim().toLowerCase().replace(/^[.!]+|[.!]+$/g, '')));
+const stampedAt = (value) => value === true
+  || (typeof value === 'string' && value.trim()
+    && !isStarPlaceholder(value));
 // A placeholder ('N/A', '-', 'unknown') identifies nobody: it never
 // resolves a customer, never dedupes two settlement sources into
 // one, and a placeholder mergedInto merges into nobody.
 const STAR_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'false',
-  'undefined', 'nan', 'todo', 'tbd', 'pending', 'xxx']);
+  'undefined', 'nan', 'todo', 'tbd', 'pending', 'xxx',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 const starPlaceholderKey = (value) => foldDigits(value).trim().toLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, '');
-const isStarPlaceholder = (value) => STAR_PLACEHOLDER_KEYS.has(starPlaceholderKey(value));
+// A compound placeholder ('Unknown Father') identifies nobody either.
+const isStarPlaceholder = (value) => STAR_PLACEHOLDER_KEYS.has(starPlaceholderKey(value))
+  || foldDigits(value).trim().toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    .some((token) => token && STAR_PLACEHOLDER_KEYS.has(token));
 const inactiveCustomer = (customer) => {
-  const status = String(customer?.status ?? '').trim().toLowerCase()
-    .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '');
-  const mergedInto = customer?.mergedInto;
-  return flagOn(customer?.deleted)
-    || flagOn(customer?.archived)
-    || flagOn(customer?.optOut)
-    || ['deleted', 'merged', 'archived', 'archive', 'opt-out', 'optout'].includes(status)
-    || ((typeof mergedInto === 'string' || typeof mergedInto === 'number')
-      && !isStarPlaceholder(mergedInto));
+  try {
+    const status = String(customer?.status ?? '').trim().toLowerCase()
+      .replace(/[\s_\/.-]+/g, '-')
+      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    const mergedInto = customer?.mergedInto;
+    return flagOn(customer?.deleted)
+      || flagOn(customer?.archived)
+      || flagOn(customer?.optOut)
+      || flagOn(customer?.isDeleted) || flagOn(customer?.isArchived)
+      || stampedAt(customer?.deletedAt) || stampedAt(customer?.archivedAt)
+      || ['deleted', 'merged', 'merged-into', 'archived', 'archive', 'opt-out', 'optout'].includes(status)
+      || ((typeof mergedInto === 'string' || typeof mergedInto === 'number')
+        && !isStarPlaceholder(mergedInto));
+  } catch {
+    // A record whose own fields throw on read earns no star.
+    return true;
+  }
 };
 // '#007', '007' and '7' are the same customer; a placeholder id is
 // nobody, so it keys to nothing and dedupes nothing.
 const idKey = (value) => {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const text = foldDigits(value).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
-    .trim().toLowerCase().replace(/^#+/, '');
-  if (!text || isStarPlaceholder(text)) return '';
-  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+  if (/^-\d/.test(String(value).trim())) return '';
+  const compact = foldDigits(value).trim().toLowerCase()
+    .replace(/^#+/, '').replace(/^\+/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+  // A zero id identifies nobody, so it resolves and dedupes nothing.
+  if (!compact || /^0+$/.test(compact) || isStarPlaceholder(value)) return '';
+  return compact.replace(/^(\p{L}*?)0+(?=\d)/u, '$1');
 };
 
 function referenceDateString(referenceDate = new Date()) {
@@ -151,25 +179,57 @@ function resolveCustomer(state, customerInput) {
     return byId(customerInput);
   }
   if (!customerInput || typeof customerInput !== 'object' || Array.isArray(customerInput)) return null;
-  const number = plainAmount(customerInput.customerNumber);
+  let number = null;
+  let inputId;
+  try {
+    const rawNumber = customerInput.customerNumber;
+    number = plainAmount(typeof rawNumber === 'string'
+      ? rawNumber.trim().replace(/^#+/, '') : rawNumber);
+    inputId = customerInput.id;
+  } catch {
+    number = null;
+  }
+  const byNumber = number !== null && Number.isSafeInteger(number) && number > 0
+    ? customers.filter((customer) => {
+      try {
+        const raw = customer?.customerNumber;
+        return plainAmount(typeof raw === 'string'
+          ? raw.trim().replace(/^#+/, '') : raw) === number;
+      } catch { return false; }
+    })
+    : [];
   return customers.find((customer) => customer === customerInput)
-    ?? byId(customerInput.id)
-    ?? (number !== null && Number.isSafeInteger(number)
-      ? customers.find((customer) => plainAmount(customer?.customerNumber) === number)
-      : null)
+    ?? byId(inputId)
+    ?? byNumber.find((customer) => !inactiveCustomer(customer))
+    ?? byNumber[0]
     ?? customerInput;
 }
 // One bill per canonical month: a deleted/cancelled duplicate never
 // shadows the live bill, and a valid duplicate never double-counts.
 function billsByCanonicalMonth(customer) {
   const map = new Map();
-  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
-    const month = canonicalMonth(bill?.month);
-    if (!month || !bill || typeof bill !== 'object') continue;
-    const dead = flagOn(bill.deleted) || flagOn(bill.cancelled) || flagOn(bill.voided)
-      || ['deleted', 'cancelled', 'voided'].includes(String(bill.status ?? '').trim().toLowerCase());
-    if (!map.has(month) || (map.get(month).dead && !dead)) {
-      map.set(month, { bill: { ...bill, month }, dead });
+  let bills = [];
+  try {
+    bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  } catch {
+    return map;
+  }
+  for (const bill of bills) {
+    try {
+      const month = canonicalMonth(bill?.month);
+      if (!month || !bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
+      const billStatus = String(bill.status ?? '').trim().toLowerCase()
+        .replace(/[\s_\/.-]+/g, '-').replace(/^-+|-+$/g, '');
+      const dead = flagOn(bill.deleted) || flagOn(bill.cancelled) || flagOn(bill.voided)
+        || flagOn(bill.isDeleted) || stampedAt(bill.deletedAt)
+        || stampedAt(bill.cancelledAt) || stampedAt(bill.voidedAt)
+        || ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trash', 'trashed']
+          .includes(billStatus);
+      if (!map.has(month) || (map.get(month).dead && !dead)) {
+        map.set(month, { bill: { ...bill, month }, dead });
+      }
+    } catch {
+      continue;
     }
   }
   return new Map([...map.entries()].map(([month, entry]) => [month, entry.bill]));
@@ -239,11 +299,15 @@ export function starBillSettlement(customer, bill, allocations) {
       try {
         if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return false;
         const status = String(payment.status ?? '').trim().toLowerCase()
-          .replace(/[_\s]+/g, '-').replace(/^[.!-]+|[.!-]+$/g, '');
+          .replace(/[\s_\/.-]+/g, '-').replace(/^-+|-+$/g, '');
         return !flagOn(payment.voided) && !flagOn(payment.deleted)
-          && !flagOn(payment.cancelled)
+          && !flagOn(payment.cancelled) && !flagOn(payment.isVoided)
+          && !flagOn(payment.isDeleted)
+          && !stampedAt(payment.voidedAt) && !stampedAt(payment.deletedAt)
+          && !stampedAt(payment.cancelledAt)
           && !['voided', 'void', 'deleted', 'cancelled', 'canceled',
-            'reversed', 'trash', 'trashed'].includes(status);
+            'reversed', 'trash', 'trashed', 'refunded', 'refund',
+            'returned', 'chargeback'].includes(status);
       } catch {
         return false;
       }
@@ -290,16 +354,45 @@ export function starBillSettlement(customer, bill, allocations) {
 // month/date must fold before the engine sees it (clone, never mutate).
 function normalizedCustomer(customer) {
   if (!customer || typeof customer !== 'object') return customer;
+  let bills = [];
+  try {
+    bills = Array.isArray(customer.bills) ? customer.bills : [];
+  } catch {
+    bills = [];
+  }
+  let clone;
+  try {
+    clone = { ...customer };
+  } catch {
+    let safeId;
+    try { safeId = customer.id; } catch { safeId = undefined; }
+    clone = { id: safeId };
+  }
   return {
-    ...customer,
-    bills: (Array.isArray(customer.bills) ? customer.bills : []).map((bill) => (
-      bill && typeof bill === 'object'
-        ? { ...bill, month: canonicalMonth(bill.month) ?? bill.month,
-            payments: (Array.isArray(bill.payments) ? bill.payments : []).map((payment) => (
-              payment && typeof payment === 'object'
+    ...clone,
+    bills: bills.map((bill) => {
+      try {
+        if (!bill || typeof bill !== 'object') return bill;
+        let payments = [];
+        try {
+          payments = Array.isArray(bill.payments) ? bill.payments : [];
+        } catch {
+          payments = [];
+        }
+        return { ...bill, month: canonicalMonth(bill.month) ?? bill.month,
+          payments: payments.map((payment) => {
+            try {
+              return payment && typeof payment === 'object'
                 ? { ...payment, date: datePart(payment.date) ?? payment.date }
-                : payment)) }
-        : bill))
+                : payment;
+            } catch {
+              return payment;
+            }
+          }) };
+      } catch {
+        return bill;
+      }
+    })
   };
 }
 function normalizedState(state) {

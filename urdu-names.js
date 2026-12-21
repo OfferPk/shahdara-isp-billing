@@ -91,6 +91,7 @@ function transliterateWord(word) {
 const URDU_NAME_PLACEHOLDERS = new Set([
   '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
   'null', 'undefined', 'n/a', 'n.a', 'unknown', 'tbd',
+  'not set yet', 'no data', 'none', 'nil', 'no name', 'not recorded',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u06a9\u0648\u0626\u06cc \u0646\u06c1\u06cc\u06ba',
 ]);
 
@@ -99,6 +100,9 @@ function cleanDisplayName(value) {
   // NFKC folds fullwidth spellings; control characters are spacing,
   // never part of a name that reaches the screen.
   return value.normalize('NFKC')
+    // Tatweel, soft hyphen and the Arabic letter mark never ride
+    // into a shown name (a tatweel-only override is no override).
+    .replace(/[\u00ad\u061c\u0640]/g, '')
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -109,7 +113,17 @@ function cleanDisplayName(value) {
 // manual override over a real transliteration.
 function realDisplayName(value) {
   const cleaned = cleanDisplayName(value);
-  return URDU_NAME_PLACEHOLDERS.has(cleaned.toLowerCase().replace(/\.+$/, '')) ? '' : cleaned;
+  const bare = cleaned.toLowerCase()
+    .replace(/^[\s\[\](){}<>!?:;*\u2022\u00b7'"\u201c\u201d\u2018\u2019]+/, '')
+    .replace(/[\s\[\](){}<>!?:;*\u2022\u00b7'"\u201c\u201d\u2018\u2019.]+$/, '');
+  return URDU_NAME_PLACEHOLDERS.has(bare) ? '' : cleaned;
+}
+
+// The saved Roman name under either field spelling the ledger
+// has carried: name first, then the customerName alias.
+function romanDisplayName(customer) {
+  return realDisplayName(safeUrduGet(customer, 'name'))
+    || realDisplayName(safeUrduGet(customer, 'customerName'));
 }
 
 // A throwing getter on a damaged customer row reads as absent.
@@ -130,7 +144,9 @@ function realUrduOverride(customer) {
 // all mean Urdu; everything else keeps the saved Roman name.
 function isUrduLanguage(lang) {
   if (typeof lang !== 'string') return false;
-  const folded = lang.normalize('NFKC').trim().toLowerCase().replace(/[_\s]+/g, '-');
+  const folded = lang.normalize('NFKC').trim().toLowerCase()
+    .replace(/\(.*\)/g, '').trim().replace(/[.]+$/, '')
+    .replace(/[_\s]+/g, '-').replace(/-+$/, '');
   return folded === 'ur' || folded.startsWith('ur-') || folded === 'urdu'
     || folded.startsWith('urdu-') || folded === 'nastaliq'
     || cleanDisplayName(lang) === 'اردو';
@@ -154,7 +170,7 @@ export function transliterateRomanToUrdu(name) {
 // 'ur': manual nameUrdu override wins, then auto-transliteration, then Roman.
 // Anything else: the saved Roman name, untouched.
 export function displayCustomerName(customer, lang) {
-  const roman = realDisplayName(safeUrduGet(customer, 'name'));
+  const roman = romanDisplayName(customer);
   if (!isUrduLanguage(lang)) return roman;
   const override = realUrduOverride(customer);
   if (override) return override;
@@ -169,14 +185,14 @@ export function displayCustomerName(customer, lang) {
 export function urduNameFor(customer) {
   const override = realUrduOverride(customer);
   if (override) return override;
-  return transliterateRomanToUrdu(safeUrduGet(customer, 'name') ?? '');
+  return transliterateRomanToUrdu(romanDisplayName(customer));
 }
 
 // SISP-26 bilingual header: "Urdu name (Roman name)" when an Urdu rendering
 // exists and differs from the saved Roman name, else the Roman name alone.
 // The Roman name is never dropped, so records always match the saved name.
 export function bilingualCustomerName(customer) {
-  const roman = realDisplayName(safeUrduGet(customer, 'name'));
+  const roman = romanDisplayName(customer);
   const urdu = urduNameFor(customer);
   // An Urdu override with no Roman name yet stands alone — never
   // "علی خان ()" with empty brackets.
@@ -190,8 +206,11 @@ export function bilingualCustomerName(customer) {
 export function currentAppLanguage(win) {
   try {
     const w = win ?? (typeof window !== 'undefined' ? window : null);
-    const fromController = w?.languageController?.getCurrentLanguage?.()
-      ?? w?.languageController?.getLanguage?.();
+    // Each accessor stands alone: a throwing getCurrentLanguage
+    // must not hide a working getLanguage or the document lang.
+    const tryCall = (fn) => { try { return fn?.(); } catch { return undefined; } };
+    const fromController = tryCall(() => w?.languageController?.getCurrentLanguage?.())
+      ?? tryCall(() => w?.languageController?.getLanguage?.());
     // 'ur-PK' / 'urdu' from the controller or the document element
     // is Urdu, not a reason to fall back to English names.
     if (isUrduLanguage(fromController)) return 'ur';

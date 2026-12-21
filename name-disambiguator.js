@@ -45,6 +45,7 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
 const NAME_PLACEHOLDERS = new Set([
   '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
   'null', 'undefined', 'n/a', 'n.a', 'unknown', 'tbd',
+  'not set yet', 'no data', 'none', 'nil', 'no name', 'not recorded',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u06a9\u0648\u0626\u06cc \u0646\u06c1\u06cc\u06ba',
 ]);
 
@@ -69,6 +70,10 @@ export function normalizeCustomerNameKey(value) {
   if (typeof value !== 'string') return '';
   const key = value
     .normalize('NFKC')
+    // Soft hyphen / Arabic letter mark are invisible glue, and a
+    // combining accent (import spelling) is the plain letter.
+    .replace(/[\u00ad\u061c]/g, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
     // Invisible / bidi forge marks are a word boundary, not glue:
     // "Ali\u200BKhan" is Ali Khan, never "alikhan".
     .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
@@ -86,7 +91,10 @@ export function normalizeCustomerNameKey(value) {
     .trim();
   // Placeholder check before punctuation folding, so "n.a." is
   // still a placeholder and not the two-letter name "n a".
-  if (NAME_PLACEHOLDERS.has(foldNameDigits(key).replace(/\.+$/, ''))) return '';
+  const bareKey = foldNameDigits(key)
+    .replace(/^[\s\[\](){}<>!?:;*\u2022\u00b7'"\u201c\u201d\u2018\u2019]+/, '')
+    .replace(/[\s\[\](){}<>!?:;*\u2022\u00b7'"\u201c\u201d\u2018\u2019.]+$/, '');
+  if (NAME_PLACEHOLDERS.has(bareKey)) return '';
   // Urdu/Arabic/fullwidth digits in a name fold to Latin digits.
   // Punctuation is spacing, not identity: "Ali-Khan", "Ali/Khan",
   // "(Ali) Khan", "Ali: Khan" and "Ali Khan" are one namesake.
@@ -103,13 +111,27 @@ export function normalizeCustomerNameKey(value) {
 // deleted flag archive even when the boolean was never set.
 function isArchivedCustomer(customer) {
   const clean = (v) => (typeof v === 'string'
-    ? v.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
-      .trim().toLowerCase().replace(/[.!]+$/, '')
+    ? v.normalize('NFKC').replace(/[\u00ad\u061c\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+      .trim().toLowerCase()
+      .replace(/^[\s\[\](){}<>!?:;*]+/, '').replace(/[\s\[\](){}<>!?:;*.!]+$/, '')
     : '');
   const truthy = (v) => v === true || v === 1
     || ['true', 'yes', '1', 'on', 'archived', 'deleted'].includes(clean(v));
-  if (truthy(safeNameGet(customer, 'archived')) || truthy(safeNameGet(customer, 'deleted'))) return true;
-  return ['archived', 'deleted', 'cancelled', 'canceled', 'inactive'].includes(clean(safeNameGet(customer, 'status')));
+  // Gone hides behind more than one field spelling: the flag, the
+  // is-prefixed flag, the status/state word, or a gone-at stamp.
+  if (['archived', 'deleted', 'isArchived', 'isDeleted']
+    .some((k) => truthy(safeNameGet(customer, k)))) return true;
+  const stamped = (k) => {
+    const v = safeNameGet(customer, k);
+    if (typeof v === 'string') return clean(v) !== '' && !NAME_PLACEHOLDERS.has(clean(v))
+      && !['false', 'no', '0'].includes(clean(v));
+    if (typeof v === 'number') return Number.isFinite(v) && v > 0;
+    return v instanceof Date && !Number.isNaN(v.getTime());
+  };
+  if (stamped('deletedAt') || stamped('archivedAt')) return true;
+  const goneWords = ['archived', 'deleted', 'cancelled', 'canceled', 'inactive', 'gone', 'removed'];
+  return goneWords.includes(clean(safeNameGet(customer, 'status')))
+    || goneWords.includes(clean(safeNameGet(customer, 'state')));
 }
 
 // One canonical id: 12 and "12" are the same customer (a duplicated
@@ -119,7 +141,8 @@ function isArchivedCustomer(customer) {
 function canonicalCustomerId(customer) {
   const id = safeNameGet(customer, 'id');
   if (typeof id === 'number') {
-    if (!Number.isFinite(id)) return '';
+    // Zero is no identity: a zero-id row must not badge others.
+    if (!Number.isFinite(id) || id === 0) return '';
     // An unsafe integer id has already lost its identity.
     if (Number.isInteger(id) && !Number.isSafeInteger(id)) return '';
     return String(id);
@@ -129,9 +152,13 @@ function canonicalCustomerId(customer) {
     .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .trim();
   if (NAME_PLACEHOLDERS.has(cleaned.toLowerCase().replace(/\.+$/, ''))) return '';
-  // "012", "+12", fullwidth and Urdu-digit spellings are customer
-  // 12, never a second namesake of customer 12.
-  if (/^\+?\d+$/.test(cleaned)) return cleaned.replace(/^\+/, '').replace(/^0+(?=\d)/, '');
+  // "012", "+12", "#12", "12.0", fullwidth and Urdu-digit
+  // spellings are customer 12, never a second namesake of 12.
+  const numeric = cleaned.replace(/^#/, '');
+  if (/^\+?\d+(\.0+)?$/.test(numeric)) {
+    const bare = numeric.replace(/^\+/, '').replace(/\.0+$/, '').replace(/^0+(?=\d)/, '');
+    return bare === '0' ? '' : bare;
+  }
   return cleaned;
 }
 
@@ -196,7 +223,8 @@ function badgeCustomerNumber(value) {
         const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
         return String(code - base);
       });
-    if (/^\d+$/.test(folded)) raw = Number(folded);
+    // "#12", "+12", "1,000" and "12.0" are the badge number 12.
+    if (/^#?\+?[\d,]+(\.0+)?$/.test(folded)) raw = Number(folded.replace(/^[#+]/, '').replace(/,/g, '').replace(/\.0+$/, ''));
   }
   // An unsafe/absurd number is not a customer number: rendering
   // "#10000000000000000000" would badge the wrong identity.
@@ -227,7 +255,9 @@ export function sameNameInfo(state, customer, referenceDate = new Date(), index 
     .normalize('NFKC')
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
     .replace(/\s+/g, ' ').trim();
-  if (NAME_PLACEHOLDERS.has(zone.toLowerCase().replace(/\.+$/, ''))) zone = '';
+  const bareZone = zone.toLowerCase()
+    .replace(/^[\s\[\](){}<>!?:;*]+/, '').replace(/[\s\[\](){}<>!?:;*.]+$/, '');
+  if (NAME_PLACEHOLDERS.has(bareZone)) zone = '';
   // A damaged reference date (invalid Date, a date string) must
   // not crash every list that renders a badge.
   let ref = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);

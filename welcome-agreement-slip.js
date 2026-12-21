@@ -47,7 +47,16 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u034F\uFE0F\u061D]/g;
+// Re-audit 2: a bracket-wrapped paste ('[Pattern Fake]') unwraps.
+function unwrapBracket(value) {
+  let clean = value;
+  while (/^[[(].*[\])]$/.test(clean) && clean.length > 2) clean = clean.slice(1, -1).trim();
+  return clean;
+}
+function accentKey(value) {
+  return value.normalize('NFD').replace(/[\u0300-\u036F]/g, '').toLowerCase();
+}
 
 function foldDigits(value) {
   return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
@@ -61,11 +70,11 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value
+  return unwrapBracket(value
     .replace(INVISIBLE_RE, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim());
 }
 
 const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|na|nil|-{1,2}|—|–|\?|\.{2,})$/i;
@@ -78,7 +87,13 @@ function placeholderKey(value) {
 }
 function realText(value) {
   const clean = cleanText(value);
-  return PLACEHOLDER_RE.test(placeholderKey(clean)) ? '' : clean;
+  if (PLACEHOLDER_RE.test(placeholderKey(clean))) return '';
+  // Re-audit 2 fix 15: a compound placeholder ('unknown / n/a')
+  // never prints; n/a folds before splitting.
+  const parts = placeholderKey(clean).replace(/n\/a/g, 'na').split(/[\/|·,;]+|\s[-–—]\s/)
+    .map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDER_RE.test(part))) return '';
+  return clean;
 }
 // Re-audit 1959 fix 20: a throwing getter reads as absent.
 function safeGet(obj, key) {
@@ -91,13 +106,13 @@ function exactMoneyOrNull(value) {
 
 function cleanShops(value) {
   // Re-audit 1959 fix 18: a comma/semicolon shop string recovers.
-  if (typeof value === 'string') value = value.split(/[,;·]/);
+  if (typeof value === 'string') value = value.split(/[,;·\/|]/);
   if (!Array.isArray(value)) return [];
   const shops = [];
   const seen = new Set();
   for (const shop of value) {
     const clean = typeof shop === 'string' ? realText(shop) : '';
-    const key = clean.toLowerCase();
+    const key = accentKey(clean);
     if (clean && !seen.has(key)) { seen.add(key); shops.push(clean); }
   }
   return shops;
@@ -117,7 +132,7 @@ export function listWelcomePaymentShops(state) {
   const seen = new Set();
   const push = (name) => {
     const clean = realText(name);
-    const key = clean.toLowerCase();
+    const key = accentKey(clean);
     if (clean && !seen.has(key)) { seen.add(key); shops.push(clean); }
   };
   for (const method of PAYMENT_METHODS) push(resolveShopCollector(method));
@@ -138,13 +153,15 @@ export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, re
   const custody = normalizeCustodyFields(customer);
   // Fix 20: a month typed in Urdu digits prices the same month;
   // a negative or absurd rate is Not set, never printed.
-  const cleanMonth = foldDigits(cleanText(month));
+  const cleanMonth = foldDigits(cleanText(month)).replace(/^(\d{4})\/(\d{2})$/, '$1-$2');
   const rate = applicablePriceForMonth(customer, /^\d{4}-\d{2}$/.test(cleanMonth) ? cleanMonth : month);
   // Fix 15: only a positive connection number is a connection id;
   // 0 or a negative falls back to the record id, never '#-5'.
   const customerNumber = safeGet(customer, 'customerNumber');
+  const numberText = typeof customerNumber === 'string'
+    ? foldDigits(cleanText(customerNumber)).replace(/^#/, '') : '';
   const rawNumber = typeof customerNumber === 'string'
-    ? (/^\d+$/.test(foldDigits(customerNumber.trim())) ? Number(foldDigits(customerNumber.trim())) : null)
+    ? (/^\d+$/.test(numberText) ? Number(numberText) : null)
     : customerNumber;
   const connectionId = Number.isSafeInteger(rawNumber) && rawNumber > 0 ? rawNumber : null;
   // Fix 19: the payment deep link is only ever built on an
@@ -160,8 +177,16 @@ export function buildWelcomeSlipModel(customer, state, { month = '', baseUrl, re
     packageSpeed: realText(safeGet(customer, 'packageSpeed')),
     packageRate: exactMoneyOrNull(rate),
     // Re-audit 1959 fix 19: mohalla == zone prints once.
-    areaZone: [...new Set([realText(safeGet(customer, 'mohalla')), realText(safeGet(customer, 'zone'))]
-      .filter(Boolean))].join(' · '),
+    // Re-audit 2 fix 16 (cont.): mohalla/zone equal under case or
+    // accent prints once, first spelling kept.
+    areaZone: (() => {
+      const seenArea = new Set(); const parts = [];
+      for (const part of [realText(safeGet(customer, 'mohalla')), realText(safeGet(customer, 'zone'))]) {
+        const key = accentKey(part);
+        if (part && !seenArea.has(key)) { seenArea.add(key); parts.push(part); }
+      }
+      return parts.join(' · ');
+    })(),
     dueDay: WELCOME_SLIP_DUE_DAY,
     shops: listWelcomePaymentShops(state),
     custody: {
@@ -179,18 +204,20 @@ function ownershipText(value, lang) {
   // Re-audit 1959: 'ISP owned' / 'isp_owned' / 'customer owned'
   // spellings read as the custody they name.
   const clean = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
-  if (clean === 'isp-owned' || clean === 'company-owned') return t('prof_custody_own_isp', lang);
-  if (clean === 'customer-owned') return t('prof_custody_own_customer', lang);
+  // Re-audit 2 fix 17 (cont.): possessive spellings ("ISP's",
+  // "customer's own") read as the custody they name.
+  if (['isp-owned', 'company-owned', "isp's", 'isp', 'company'].includes(clean)) return t('prof_custody_own_isp', lang);
+  if (['customer-owned', "customer's-own", "customer's", 'customer-own'].includes(clean)) return t('prof_custody_own_customer', lang);
   return t('prof_not_recorded', lang);
 }
 function slipLang(lang) {
   const clean = cleanText(lang).toLowerCase();
-  return clean === 'ur' || clean === 'urdu' || clean === 'اردو' ? 'ur' : 'en';
+  return clean === 'ur' || clean === 'urdu' || clean === 'اردو' || /^ur[-_]/.test(clean) || clean === 'urdu-script' ? 'ur' : 'en';
 }
 function validIssuedDate(value) {
   // Re-audit 1959 fix 17: an impossible calendar date
   // ('2026-02-30') never prints as the issue date.
-  const clean = foldDigits(cleanText(value));
+  const clean = foldDigits(cleanText(value)).replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) return '';
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
@@ -214,8 +241,10 @@ export function buildWelcomeSlipSections(model, lang) {
   // line — every field is re-cleaned and re-validated here.
   const rate = exactMoneyOrNull(safeGet(m, 'packageRate'));
   const dueDayRaw = safeGet(m, 'dueDay');
-  const dueDay = Number.isInteger(dueDayRaw) && dueDayRaw >= 1 && dueDayRaw <= 31
-    ? dueDayRaw : WELCOME_SLIP_DUE_DAY;
+  const dueDayNum = typeof dueDayRaw === 'string' && /^\d{1,2}$/.test(foldDigits(cleanText(dueDayRaw)))
+    ? Number(foldDigits(cleanText(dueDayRaw))) : dueDayRaw;
+  const dueDay = Number.isInteger(dueDayNum) && dueDayNum >= 1 && dueDayNum <= 31
+    ? dueDayNum : WELCOME_SLIP_DUE_DAY;
   const depositRaw = exactMoneyOrNull(safeGet(custody, 'securityDeposit'));
   const deposit = depositRaw !== null && depositRaw > 0 ? depositRaw : null;
   const serialNumber = realText(safeGet(custody, 'serialNumber'));
@@ -296,7 +325,7 @@ export function buildWelcomeSlipWhatsAppText(model) {
     en.scanNote
   ];
   const deepLink = safeGet(m, 'deepLink');
-  if (typeof deepLink === 'string' && /^https?:\/\//i.test(deepLink.trim())) lines.push(`🔗 ${cleanText(deepLink)}`);
+  if (typeof deepLink === 'string' && /^https?:\/\//i.test(cleanText(deepLink))) lines.push(`🔗 ${cleanText(deepLink)}`);
   return lines.join('\n');
 }
 

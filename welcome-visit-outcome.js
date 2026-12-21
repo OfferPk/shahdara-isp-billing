@@ -37,7 +37,13 @@ export const WELCOME_VISIT_OUTCOME_FILENAME = 'welcome-visit-outcomes.csv';
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u034F\uFE0F\u061D]/g;
+// Re-audit 2: a bracket-wrapped paste ('[Pattern Fake]') unwraps.
+function unwrapBracket(value) {
+  let clean = value;
+  while (/^[[(].*[\])]$/.test(clean) && clean.length > 2) clean = clean.slice(1, -1).trim();
+  return clean;
+}
 
 function foldDigits(value) {
   return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
@@ -53,11 +59,11 @@ function foldDigits(value) {
 function text(value) {
   if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value
+  return unwrapBracket(value
     .replace(INVISIBLE_RE, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim());
 }
 
 const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|na|nil|-{1,2}|—|–|\?|\.{2,})$/i;
@@ -68,7 +74,14 @@ function placeholderKey(value) {
   const stripped = clean.replace(/[!?.…]+$/, '').trim();
   return stripped || clean;
 }
-function isPlaceholder(value) { return PLACEHOLDER_RE.test(placeholderKey(value)); }
+function isPlaceholder(value) {
+  if (PLACEHOLDER_RE.test(placeholderKey(value))) return true;
+  // Re-audit 2 fix 8: a compound placeholder ('unknown / n/a') is
+  // still a placeholder; n/a folds before splitting.
+  const parts = placeholderKey(value).replace(/n\/a/g, 'na').split(/[\/|·,;]+|\s[-–—]\s/)
+    .map((part) => part.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDER_RE.test(part));
+}
 // Re-audit 1959 fix 15: a throwing getter reads as absent.
 function safeGet(obj, key) {
   try { return obj == null ? undefined : obj[key]; } catch { return undefined; }
@@ -81,7 +94,9 @@ function strictFlag(value) {
 function identityKey(value) {
   // Re-audit 1959 fix 11: id identity folds leading zeros too
   // ('001' == '1'); stored ids are never rewritten.
-  const key = foldDigits(text(value)).toLowerCase();
+  // Re-audit 2 fix 12/13: identity also folds accents ('Café' ==
+  // 'Cafe') for matching only; the stored spelling stays verbatim.
+  const key = foldDigits(text(value)).normalize('NFD').replace(/[\u0300-\u036F]/g, '').toLowerCase();
   return /^0+(\d+)$/.test(key) ? key.replace(/^0+/, '') : key;
 }
 
@@ -102,8 +117,8 @@ export function validWelcomeVisitOutcomeDate(value) {
   return day <= limit;
 }
 
-const SETTLED_WORDS = new Set(['settled', 'done', 'complete', 'completed', 'resolved', 'all settled', 'mukammal', 'مکمل', 'theek', 'ٹھیک']);
-const OPEN_WORDS = new Set(['questions open', 'open', 'pending', 'questions', 'unresolved', 'not settled', 'sawal baqi', 'سوال باقی', 'baqi']);
+const SETTLED_WORDS = new Set(['settled', 'done', 'complete', 'completed', 'resolved', 'all settled', 'mukammal', 'مکمل', 'theek', 'ٹھیک', 'sab theek', 'all done', 'sab mukammal']);
+const OPEN_WORDS = new Set(['questions open', 'open', 'pending', 'questions', 'unresolved', 'not settled', 'sawal baqi', 'سوال باقی', 'baqi', 'open questions', 'pending questions']);
 
 export function foldWelcomeVisitOutcome(value) {
   // Fix 8: extra internal whitespace and a trailing full stop do
@@ -118,6 +133,7 @@ export function foldWelcomeVisitOutcome(value) {
 }
 
 function answeredFlag(value) {
+  if (typeof value === 'string' && /^(?:true|yes|1|done|answered|haan|ہاں|complete|completed)[!?.]*$/i.test(text(value))) return true;
   // Re-audit 1959 fix 13: 'done' / 'answered' / 'haan' / 'ہاں'
   // count as answered, like true/yes/1.
   if (strictFlag(value)) return true;
@@ -137,6 +153,9 @@ function cleanQuestion(raw) {
 }
 
 function cleanQuestions(raw) {
+  // Re-audit 2 fix 9 (cont.): a single question object (not a list)
+  // is one question, the shape a hand-edited backup can carry.
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) raw = [raw];
   const items = typeof raw === 'string'
     // Re-audit 1959 fix 14: a semicolon-joined question string
     // (the CSV shape) splits back into its questions.
@@ -163,11 +182,15 @@ function normalizeEntry(raw) {
     || strictFlag(safeGet(raw, 'isDeleted')) || strictFlag(safeGet(raw, 'isArchived'))
     || ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'trashed'].includes(status)) return null;
   const id = text(safeGet(raw, 'id'));
-  const customer = isPlaceholder(safeGet(raw, 'customer')) ? '' : text(safeGet(raw, 'customer'));
-  const date = foldDigits(text(safeGet(raw, 'date')));
+  const customerRaw = safeGet(raw, 'customer') ?? safeGet(raw, 'customer_name') ?? safeGet(raw, 'customerName');
+  const customer = isPlaceholder(customerRaw) ? '' : text(customerRaw);
+  // Re-audit 2 fix 9 (cont.): a slash YMD date ('2026/11/10') is
+  // the same day; stored output stays YYYY-MM-DD.
+  const date = foldDigits(text(safeGet(raw, 'date') ?? safeGet(raw, 'visit_date') ?? safeGet(raw, 'visitDate')))
+    .replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3');
   if (!id || !customer) return null;
   if (!validWelcomeVisitOutcomeDate(date)) return null;
-  const openQuestions = cleanQuestions(safeGet(raw, 'openQuestions'));
+  const openQuestions = cleanQuestions(safeGet(raw, 'openQuestions') ?? safeGet(raw, 'open_questions') ?? safeGet(raw, 'questions'));
   let outcome = foldWelcomeVisitOutcome(safeGet(raw, 'outcome'));
   if (!outcome) outcome = openQuestions.some((q) => !q.answered) ? 'questions open' : 'settled';
   const note = isPlaceholder(safeGet(raw, 'note')) ? '' : text(safeGet(raw, 'note'));
@@ -175,6 +198,12 @@ function normalizeEntry(raw) {
 }
 
 export function normalizeWelcomeVisitOutcomeList(list) {
+  // Re-audit 2 fix 9/10: a single-object record and an
+  // {items:[...]} wrapper load like the plain list.
+  if (list && typeof list === 'object' && !Array.isArray(list)) {
+    const wrapped = safeGet(list, 'items') ?? safeGet(list, 'outcomes') ?? safeGet(list, 'list');
+    list = Array.isArray(wrapped) ? wrapped : [list];
+  }
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
   const out = [];
@@ -351,8 +380,10 @@ function csvCell(value) {
   // Fix 13: a cell starting with = + - @ (or whitespace before one)
   // is a spreadsheet formula when the export is opened — neutralise
   // it. Every cell stays quoted, as before.
-  let clean = String(value ?? '').replace(/\r/g, ' ');
-  if (/^[\t ]*[=+\-@]/.test(clean)) clean = `'${clean}`;
+  // Re-audit 2 fix 11: a fullwidth formula lead ('＝') folds to
+  // '=' and a pipe lead is neutralised too.
+  let clean = String(value ?? '').replace(/\r/g, ' ').normalize('NFKC');
+  if (/^[\t ]*[=+\-@|]/.test(clean)) clean = `'${clean}`;
   return `"${clean.replace(/"/g, '""')}"`;
 }
 

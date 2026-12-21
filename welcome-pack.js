@@ -68,7 +68,16 @@ export const WELCOME_PACK_VARIANTS = Object.freeze({
 
 export const WELCOME_PACK_NOT_SET = 'Not set';
 
-const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u034F\uFE0F\u061D]/g;
+// Re-audit 2: a bracket-wrapped paste ('[Pattern Fake]') unwraps.
+function unwrapBracket(value) {
+  let clean = value;
+  while (/^[[(].*[\])]$/.test(clean) && clean.length > 2) clean = clean.slice(1, -1).trim();
+  return clean;
+}
+function accentKey(value) {
+  return value.normalize('NFD').replace(/[\u0300-\u036F]/g, '').toLowerCase();
+}
 
 // Urdu (U+06F0-06F9) and Arabic-Indic (U+0660-0669) digits fold to
 // ASCII so a figure typed on an Urdu keyboard is read, not dropped.
@@ -86,11 +95,11 @@ function foldDigits(value) {
 function text(value) {
   if (typeof value === 'number') return Number.isInteger(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value
+  return unwrapBracket(value
     .replace(INVISIBLE_RE, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim());
 }
 
 const PLACEHOLDER_RE = /^(?:unknown|n\/?a|none|null|not set|not recorded|tbd|na|nil|-{1,2}|—|–|\?|\.{2,})$/i;
@@ -104,7 +113,24 @@ function placeholderKey(value) {
 }
 function realText(value) {
   const clean = text(value);
-  return PLACEHOLDER_RE.test(placeholderKey(clean)) ? '' : clean;
+  if (PLACEHOLDER_RE.test(placeholderKey(clean))) return '';
+  // Re-audit 2 fix 1: a compound placeholder ('unknown / n/a',
+  // 'none - tbd') is still a placeholder; n/a is folded before
+  // splitting so its slash is not read as a separator.
+  const parts = placeholderKey(clean).replace(/n\/a/g, 'na').split(/[\/|·,;]+|\s[-–—]\s/)
+    .map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDER_RE.test(part))) return '';
+  return clean;
+}
+// Re-audit 2 fix 5 (cont.): a wa.me / tel: support paste reads as
+// the plain local number; any other support text stays verbatim.
+function canonicalSupport(value) {
+  const clean = realText(value);
+  const match = /^(?:https?:\/\/)?(?:wa\.me\/|tel:)(\+?\d[\d\s-]*)$/i.exec(clean);
+  if (!match) return clean;
+  let digits = foldDigits(match[1]).replace(/\D/g, '');
+  if (digits.startsWith('92') && digits.length === 12) digits = `0${digits.slice(2)}`;
+  return digits || clean;
 }
 // Re-audit 1959 fix 6: a throwing getter on a damaged record reads
 // as absent, never crashes the welcome draft.
@@ -157,7 +183,7 @@ function moneyOrNull(value) {
   } else if (typeof value === 'string') {
     // Re-audit: 'Rs 1,500' / 'PKR 1500' and grouped-space '1 500'
     // are the amount meant, like the comma-grouped form.
-    const clean = foldDigits(value.trim())
+    const clean = unwrapBracket(foldDigits(value.trim()).replace(/\s*(?:rupees?|rupay)$/i, '').trim())
       // Re-audit 1959 fix 3: Pakistani suffix forms '1500/-',
       // '1500 Rs', 'Rs. 1,500/-' are the amount meant.
       .replace(/\s*(?:\/-|rs\.?|pkr)$/i, '')
@@ -186,7 +212,7 @@ function validDueDayOrNull(value) {
     day = value;
   } else if (typeof value === 'string') {
     // Re-audit 1959 fix 4: an ordinal due day ('5th', '۱st') is day 5.
-    const clean = foldDigits(value.trim()).replace(/(\d)(?:st|nd|rd|th)$/i, '$1');
+    const clean = unwrapBracket(foldDigits(value.trim())).replace(/(\d)(?:st|nd|rd|th)$/i, '$1');
     if (!/^\d{1,2}$/.test(clean)) return null;
     day = Number(clean);
   } else {
@@ -198,13 +224,13 @@ function validDueDayOrNull(value) {
 function cleanMethodList(value) {
   // Re-audit 1959 fix 2: a comma/semicolon string of methods
   // ('Cash, Easypaisa') is recovered, placeholder entries dropped.
-  if (typeof value === 'string') value = value.split(/[,;]/);
+  if (typeof value === 'string') value = value.split(/[,;\/|·]/);
   if (!Array.isArray(value)) return [];
   const methods = [];
   const seen = new Set();
   for (const method of value) {
     const clean = realText(method);
-    const key = clean.toLowerCase();
+    const key = accentKey(clean);
     if (clean && !seen.has(key)) { seen.add(key); methods.push(clean); }
   }
   return methods;
@@ -249,14 +275,16 @@ function ordinalDay(day) {
 // a missing field stays null in the model.
 export function buildWelcomePack(input = {}) {
   const source = input ?? {};
-  const customerId = text(safeGet(source, 'customerId') ?? safeGet(source, 'id'));
-  const customerName = realText(safeGet(source, 'customerName') ?? safeGet(source, 'name'));
-  const packageName = realText(safeGet(source, 'package') ?? safeGet(source, 'packageSpeed'));
-  const monthlyAmount = moneyOrNull(safeGet(source, 'monthlyAmount') ?? safeGet(source, 'monthlySellingAmount'));
-  const dueDate = validDateOrNull(safeGet(source, 'dueDate'));
-  const dueDay = validDueDayOrNull(safeGet(source, 'dueDay'));
-  const paymentMethods = cleanMethodList(safeGet(source, 'paymentMethods'));
-  const supportContact = realText(safeGet(source, 'supportContact') ?? safeGet(source, 'supportPhone'));
+  // Re-audit 2 fix 4: snake_case backup/import aliases read like
+  // the camelCase fields; stored spelling is never rewritten.
+  const customerId = text(safeGet(source, 'customerId') ?? safeGet(source, 'customer_id') ?? safeGet(source, 'id'));
+  const customerName = realText(safeGet(source, 'customerName') ?? safeGet(source, 'customer_name') ?? safeGet(source, 'name'));
+  const packageName = realText(safeGet(source, 'package') ?? safeGet(source, 'package_name') ?? safeGet(source, 'packageSpeed') ?? safeGet(source, 'package_speed'));
+  const monthlyAmount = moneyOrNull(safeGet(source, 'monthlyAmount') ?? safeGet(source, 'monthly_amount') ?? safeGet(source, 'monthlySellingAmount') ?? safeGet(source, 'monthly_selling_amount'));
+  const dueDate = validDateOrNull(safeGet(source, 'dueDate') ?? safeGet(source, 'due_date'));
+  const dueDay = validDueDayOrNull(safeGet(source, 'dueDay') ?? safeGet(source, 'due_day'));
+  const paymentMethods = cleanMethodList(safeGet(source, 'paymentMethods') ?? safeGet(source, 'payment_methods'));
+  const supportContact = canonicalSupport(safeGet(source, 'supportContact') ?? safeGet(source, 'support_contact') ?? safeGet(source, 'supportPhone') ?? safeGet(source, 'support_phone'));
 
   const missing = [];
   if (!packageName) missing.push('package');
@@ -436,13 +464,15 @@ export function logWelcomePackSent(log, { customerId, sentAt, channel, variant }
     sentAt: time,
     // Re-audit 1959 fix 8 (cont.): channel folds case and a
     // placeholder channel falls back to whatsapp.
-    channel: realText(channel).toLowerCase() || 'whatsapp',
+    channel: realText(channel).toLowerCase().replace(/[!?.]+$/, '') || 'whatsapp',
     variant: normalizeWelcomePackVariant(variant),
   };
+  // Re-audit 2 fix 7: a snake_case stored send (customer_id /
+  // sent_at) is the same send; channel punctuation folds too.
   const duplicate = list.some((item) => item && typeof item === 'object'
-    && idKey(safeGet(item, 'customerId')) === idKey(entry.customerId)
-    && validSentAtOrNull(safeGet(item, 'sentAt')) === entry.sentAt
-    && (realText(safeGet(item, 'channel')).toLowerCase() || 'whatsapp') === entry.channel
+    && idKey(safeGet(item, 'customerId') ?? safeGet(item, 'customer_id')) === idKey(entry.customerId)
+    && validSentAtOrNull(safeGet(item, 'sentAt') ?? safeGet(item, 'sent_at')) === entry.sentAt
+    && (realText(safeGet(item, 'channel')).toLowerCase().replace(/[!?.]+$/, '') || 'whatsapp') === entry.channel
     && normalizeWelcomePackVariant(safeGet(item, 'variant')) === entry.variant);
   if (!duplicate) list.push(entry);
   return list;
@@ -451,7 +481,7 @@ export function logWelcomePackSent(log, { customerId, sentAt, channel, variant }
 export function findWelcomePackSends(log, customerId) {
   const id = idKey(customerId);
   if (!id || !Array.isArray(log)) return [];
-  return log.filter((entry) => entry && typeof entry === 'object' && idKey(safeGet(entry, 'customerId')) === id);
+  return log.filter((entry) => entry && typeof entry === 'object' && idKey(safeGet(entry, 'customerId') ?? safeGet(entry, 'customer_id')) === id);
 }
 
 export function welcomePackSentText(sends, labels = DEFAULT_WELCOME_PACK_LABELS) {

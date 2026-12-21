@@ -50,7 +50,8 @@ export const SWEEP_GROUPS = Object.freeze([
 const GROUP_BY_ID = Object.fromEntries(SWEEP_GROUPS.map((group) => [group.id, group]));
 
 function text(value) {
-  return value === null || value === undefined ? '' : String(value).trim();
+  return value === null || value === undefined ? ''
+    : String(value).replace(/[\u0640\uFE00-\uFE0F\u202A-\u202E\u2066-\u2069]/g, '').trim();
 }
 
 function escapeHtml(value) {
@@ -64,27 +65,72 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^[ \t]*[=+\-@|%\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
-// Urdu/Arabic-Indic digits fold to ASCII on both sides (amount, age,
-// month, date), so ۵۰۰ and 500 are the same figure.
+// Urdu/Arabic-Indic and fullwidth digits fold to ASCII on both sides
+// (amount, age, month, date), so ۵۰۰, ５００ and 500 are the same figure.
 function foldDigits(value) {
-  return text(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
-    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+  return text(value)
+    .replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code - (code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660));
+    })
+    .replace(/\uFF0D/g, '-');
 }
-const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '.']);
-function cleanLabel(value) {
+// Compound placeholders ('(unknown)', 'not-set!', 'N/A.') read as empty;
+// Urdu-script words are never placeholders.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'undefined', 'unknown', 'none', 'notset', 'notavailable', 'dash', 'blank', 'empty']);
+function isPlaceholder(value) {
   const label = text(value);
-  return PLACEHOLDERS.has(label.toLowerCase()) ? '' : label;
+  if (/[\u0627-\u064A\u066E-\u06D3]/.test(label)) return false;
+  if (['-', '--', '\u2014', '\u2013', '.', '...'].includes(label)) return true;
+  return PLACEHOLDER_KEYS.has(label.toLowerCase().replace(/[^a-z0-9]/g, ''));
 }
+function cleanLabel(value) {
+  return isPlaceholder(value) ? '' : text(value);
+}
+function cleanId(value) {
+  const id = foldDigits(value);
+  return isPlaceholder(id) ? '' : id;
+}
+// Canonical duplicate key, kept apart from the stored spelling: numeric
+// 001 / 1 / １ are one item, counted once.
+function canonicalIdKey(id) {
+  return /^\d+$/.test(id) ? String(Number(id)) : id.toLowerCase();
+}
+const canonicalWord = (value) => text(value).toLowerCase().replace(/[^a-z]/g, '');
 // Closed/recorded flags arrive in many spellings from stored rows:
-// true, 'true', 'yes', 1 all mean done; the written 'false'/'no'/0
-// stay live (never dropped as if closed).
+// true, 'true', 'yes', 'haan', 1 all mean done; the written
+// 'false'/'nahi'/0 stay live (never dropped as if closed).
 function flagIsTrue(value) {
   if (value === true || value === 1) return true;
-  return ['true', 'yes', 'y', '1'].includes(text(value).toLowerCase());
+  return ['true', 'yes', 'y', '1', 'haan'].includes(canonicalWord(value) || text(value).toLowerCase());
+}
+const MONTH_NAMES = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', sept: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
+// Stored month spellings (2026.12, 12/2026, Dec-2026) read as canonical
+// YYYY-MM; validSweepMonth stays strict after the digit fold.
+function storedMonth(value) {
+  const raw = foldDigits(value);
+  let match = /^(\d{4})[-/.](\d{1,2})$/.exec(raw);
+  if (match && Number(match[2]) >= 1 && Number(match[2]) <= 12) return `${match[1]}-${match[2].padStart(2, '0')}`;
+  match = /^(\d{1,2})[-/](\d{4})$/.exec(raw);
+  if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) return `${match[2]}-${match[1].padStart(2, '0')}`;
+  match = /^([A-Za-z]+)[- ](\d{4})$/.exec(raw) || /^(\d{4})[- ]([A-Za-z]+)$/.exec(raw);
+  if (match) {
+    const name = MONTH_NAMES[(match[1].length === 4 ? match[2] : match[1]).toLowerCase()];
+    if (name) return `${match[1].length === 4 ? match[1] : match[2]}-${name}`;
+  }
+  return '';
+}
+// Stored date spellings (2026.12.01, a datetime stamp) read as the
+// canonical day; validSweepDate stays strict.
+function storedDate(value) {
+  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(foldDigits(value));
+  if (!match) return null;
+  const date = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  return validSweepDate(date);
 }
 
 function isLeapYear(year) {
@@ -111,15 +157,27 @@ export function validSweepMonth(value) {
 /** PKR figure to integer cents, or null when unusable (never 0 for a missing figure). */
 function toCents(amount) {
   if (typeof amount === 'boolean' || amount === null || amount === undefined || amount === '') return null;
-  // '1,500', 'Rs. 1500', '۵۰۰' are the same figure; a measured zero is
-  // a real zero (usable), only blank/negative/non-finite is unusable.
-  const cleaned = typeof amount === 'string'
-    ? foldDigits(amount).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '').trim()
-    : amount;
-  if (cleaned === '') return null;
-  const num = Number(cleaned);
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.round(num * 100);
+  if (typeof amount === 'number') {
+    return Number.isFinite(amount) && amount >= 0 ? Math.round(amount * 100) : null;
+  }
+  if (typeof amount !== 'string') return null;
+  // '1,500', 'Rs. 1500', '1500 Rs', '1 500', '۵۰۰' are the same figure; a
+  // measured zero is a real zero (usable), only blank/negative/non-finite
+  // is unusable. Hex and scientific spellings are never money.
+  const cleaned = foldDigits(amount)
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+    .replace(/[\s,\u066C]/g, '').replace(/\u066B/g, '.').trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
+  return Math.round(Number(cleaned) * 100);
+}
+// The amountCents field is read on its own when the amount field is
+// missing or damaged: one bad field never drops the other.
+function centsFieldOf(raw) {
+  const value = raw.amountCents;
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') return Number.isInteger(value) && value >= 0 ? value : null;
+  const cleaned = foldDigits(value).replace(/[\s,]/g, '');
+  return /^\d+$/.test(cleaned) ? Number(cleaned) : null;
 }
 
 function fromCents(cents) {
@@ -132,21 +190,26 @@ function formatAmount(value) {
 }
 
 function ageDaysOf(row) {
-  if (row.ageDays === null || row.ageDays === undefined || row.ageDays === '') return null;
-  const num = Number(foldDigits(row.ageDays));
-  if (!Number.isFinite(num) || num < 0) return null;
-  return Math.floor(num);
+  const value = row.ageDays;
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+  const cleaned = foldDigits(value).replace(/[\s,]/g, '');
+  // A fractional or junk age is unrecorded, never rounded into a fact.
+  return /^\d+$/.test(cleaned) ? Number(cleaned) : null;
 }
 
 // One normalised sweep item, or null when the row is half-formed.
 // amountRequired: money groups need a usable amount; a handover day
 // may carry no amount and still counts as an unclosed day.
 function normalizeSweepItem(groupId, raw, amountRequired) {
+  try { return normalizeSweepItemInner(groupId, raw, amountRequired); } catch { return null; }
+}
+function normalizeSweepItemInner(groupId, raw, amountRequired) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
+  const id = cleanId(raw.id);
   if (!id) return null;
   const hasAmount = raw.amount !== null && raw.amount !== undefined && raw.amount !== '';
-  const cents = hasAmount ? toCents(raw.amount) : null;
+  const cents = (hasAmount ? toCents(raw.amount) : null) ?? centsFieldOf(raw);
   if (!amountRequired && hasAmount && cents === null) {
     // A handover day whose stated amount is unusable is flagged, not
     // quietly treated as a day with no amount at all.
@@ -154,8 +217,8 @@ function normalizeSweepItem(groupId, raw, amountRequired) {
       group: groupId,
       id,
       label: cleanLabel(raw.label) || id,
-      detail: text(raw.detail),
-      date: validSweepDate(raw.date),
+      detail: cleanLabel(raw.detail),
+      date: storedDate(raw.date),
       ageDays: ageDaysOf(raw),
       amount: null,
       amountCents: null,
@@ -169,8 +232,8 @@ function normalizeSweepItem(groupId, raw, amountRequired) {
       group: groupId,
       id,
       label: cleanLabel(raw.label) || id,
-      detail: text(raw.detail),
-      date: validSweepDate(raw.date),
+      detail: cleanLabel(raw.detail),
+      date: storedDate(raw.date),
       ageDays: ageDaysOf(raw),
       amount: null,
       amountCents: null,
@@ -182,8 +245,8 @@ function normalizeSweepItem(groupId, raw, amountRequired) {
     group: groupId,
     id,
     label: cleanLabel(raw.label) || id,
-    detail: text(raw.detail),
-    date: validSweepDate(raw.date),
+    detail: cleanLabel(raw.detail),
+    date: storedDate(raw.date),
     ageDays: ageDaysOf(raw),
     amount: cents === null ? null : fromCents(cents),
     amountCents: cents,
@@ -223,14 +286,16 @@ function buildGroup(groupId, items) {
 // A Plan 67 month-close record, read leniently: only a record whose
 // month matches and whose status is closed counts as closed.
 function closedMonthRecord(monthClose, month) {
-  if (!monthClose || typeof monthClose !== 'object') return null;
-  if (foldDigits(monthClose.month) !== month) return null;
-  if (text(monthClose.status).toLowerCase() !== 'closed') return null;
-  return {
-    month,
-    closedDate: validSweepDate(monthClose.closedDate) || '',
-    closedBy: text(monthClose.closedBy),
-  };
+  try {
+    if (!monthClose || typeof monthClose !== 'object') return null;
+    if (storedMonth(monthClose.month) !== month) return null;
+    if (canonicalWord(monthClose.status ?? monthClose.state) !== 'closed') return null;
+    return {
+      month,
+      closedDate: storedDate(monthClose.closedDate) || '',
+      closedBy: cleanLabel(monthClose.closedBy),
+    };
+  } catch { return null; }
 }
 
 /**
@@ -246,46 +311,57 @@ function closedMonthRecord(monthClose, month) {
  * @returns {object|null} null when a supplied month is not a valid YYYY-MM.
  */
 export function buildPrecloseSweep(input = {}) {
-  const month = foldDigits(input.month);
-  if (month && !validSweepMonth(month)) return null;
+  if (!input || typeof input !== 'object') input = {};
+  const month = storedMonth(input.month);
+  if (foldDigits(input.month) && !month) return null;
+  const safeList = (key) => { try { return Array.isArray(input[key]) ? input[key] : []; } catch { return []; } };
 
   const suspenseItems = [];
-  for (const raw of Array.isArray(input.suspenseItems) ? input.suspenseItems : []) {
+  for (const raw of safeList('suspenseItems')) {
     const item = normalizeSweepItem('suspense', raw, true);
     if (item) suspenseItems.push(item);
   }
 
   const walletItems = [];
-  for (const raw of Array.isArray(input.walletItems) ? input.walletItems : []) {
+  for (const raw of safeList('walletItems')) {
     if (!raw || typeof raw !== 'object') continue;
-    const bucket = text(raw.bucket).toLowerCase();
+    let bucket = '';
+    try { bucket = canonicalWord(raw.bucket ?? raw.status ?? raw.state); } catch { continue; }
     if (bucket !== 'unmatched' && bucket !== 'disputed') continue;
     const item = normalizeSweepItem('wallet', raw, true);
     if (item) walletItems.push(item);
   }
 
   const claimItems = [];
-  for (const raw of Array.isArray(input.claims) ? input.claims : []) {
+  for (const raw of safeList('claims')) {
     if (!raw || typeof raw !== 'object') continue;
-    if (flagIsTrue(raw.closed)) continue;
+    try {
+      if (flagIsTrue(raw.closed)) continue;
+      if (['closed', 'resolved', 'done', 'completed'].includes(canonicalWord(raw.status ?? raw.state))) continue;
+      if (cleanLabel(raw.closedAt ?? raw.resolvedAt) && !['false', 'nahi', 'no'].includes(canonicalWord(raw.closedAt ?? raw.resolvedAt))) continue;
+    } catch { continue; }
     const item = normalizeSweepItem('claims', raw, true);
     if (item) claimItems.push(item);
   }
 
   const handoverItems = [];
-  for (const raw of Array.isArray(input.handovers) ? input.handovers : []) {
+  for (const raw of safeList('handovers')) {
     if (!raw || typeof raw !== 'object') continue;
-    if (flagIsTrue(raw.handoverRecorded)) continue;
+    try {
+      if (flagIsTrue(raw.handoverRecorded)) continue;
+      if (['recorded', 'closed', 'done', 'completed'].includes(canonicalWord(raw.status ?? raw.state))) continue;
+      if (cleanLabel(raw.recordedAt) && !['false', 'nahi', 'no'].includes(canonicalWord(raw.recordedAt))) continue;
+    } catch { continue; }
     // A day is identified by its date; a row with neither an id nor
     // a date is still half-formed and is dropped.
-    const item = normalizeSweepItem('handovers', { ...raw, id: text(raw.id) || text(raw.date) }, false);
+    const item = normalizeSweepItem('handovers', { ...raw, id: cleanId(raw.id) || cleanId(raw.date) }, false);
     if (item) handoverItems.push(item);
   }
 
   // The same row listed twice (merged lists) is one item, counted once.
   const dedupe = (items) => {
     const seen = new Set();
-    return items.filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)));
+    return items.filter((item) => { const key = canonicalIdKey(item.id); return seen.has(key) ? false : (seen.add(key), true); });
   };
   const groups = [
     buildGroup('suspense', dedupe(suspenseItems)),
@@ -385,5 +461,6 @@ export function precloseSweepCsv(sweep) {
 }
 
 export function precloseSweepFilename(month) {
-  return validSweepMonth(month) ? `preclose-sweep-${foldDigits(month)}.csv` : 'preclose-sweep.csv';
+  const key = storedMonth(month);
+  return key ? `preclose-sweep-${key}.csv` : 'preclose-sweep.csv';
 }

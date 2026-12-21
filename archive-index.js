@@ -38,29 +38,35 @@ function urduDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
-    .replace(/[\u0640\u00AD\u061C\u2060]/g, '')
+    .replace(/[\u0640\u00AD\u061C\u2060\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180D\u206A-\u206F\uFE00-\uFE0F\uFFF0-\uFFF8]/g, '')
+    .replace(/[\u{E0100}-\u{E01EF}]/gu, '')
     .replace(/[\u0000-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'notavailable', 'namaloom', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const PLACEHOLDER_KEYS = new Set(['unknown', 'na', 'none', 'null', 'undefined', 'tbd', 'notset', 'notavailable', 'namaloom', 'untitled', 'missing', 'blank', 'empty', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const PLACEHOLDER_WORDS = new Set(['unknown', 'no', 'not', 'none', 'na', 'available', 'untitled', 'missing', 'blank', 'empty', 'pack', 'place', 'name', 'person', 'ref', 'reference', 'record', 'note', 'reason', 'set', 'tbd', 'null', 'undefined', 'namaloom', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function alnumKey(value) {
-  return cleanText(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return cleanText(value).normalize('NFD').replace(/[\u0300-\u036F\u064B-\u0652\u0670]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 }
 function isPlaceholder(value) {
   const text = cleanText(value);
-  return !/[\p{L}\p{N}]/u.test(text) || PLACEHOLDER_KEYS.has(alnumKey(text));
+  if (!/[\p{L}\p{N}]/u.test(text) || PLACEHOLDER_KEYS.has(alnumKey(text))) return true;
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return words.length > 1 && words.every((w) => PLACEHOLDER_WORDS.has(w))
+    && words.some((w) => ['unknown', 'no', 'not', 'untitled', 'missing', 'none', 'na'].includes(w));
 }
 function canonKey(value) {
-  return urduDigits(cleanText(value)).toLowerCase()
+  return urduDigits(cleanText(value)).normalize('NFD').replace(/[\u0300-\u036F\u064B-\u0652\u0670]/g, '').toLowerCase()
     .replace(/^[#\s]+/, '')
-    .replace(/[\s#._]/g, '')
+    .replace(/[\s#._+()\[\]{}'"`\/:;,]/g, '')
     .replace(/\d+/g, (n) => n.replace(/^0+(?=\d)/, ''));
 }
 
 function idText(value) {
   if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return String(value);
+  if (typeof value === 'bigint' && value >= 0n) return String(value);
   return cleanText(value);
 }
 
@@ -78,8 +84,12 @@ function hasWord(value) {
 
 function statusOut(raw) {
   const status = alnumKey(typeof raw.status === 'string' ? raw.status : raw.state);
-  if (['deleted', 'cancelled', 'canceled', 'optout', 'optedout', 'removed', 'void', 'voided', 'trashed'].includes(status)) return true;
-  for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled]) {
+  if (['deleted', 'cancelled', 'canceled', 'optout', 'optedout', 'removed', 'void', 'voided', 'trashed', 'mergedinto', 'merged'].includes(status)) return true;
+  for (const at of [raw.deletedAt, raw.removedAt, raw.cancelledAt]) {
+    if (at === true) return true;
+    if (typeof at === 'string' && /\d/.test(at) && !isPlaceholder(at)) return true;
+  }
+  for (const flag of [raw.deleted, raw.optOut, raw.optedOut, raw.cancelled, raw.isDeleted, raw.isRemoved, raw.isCancelled]) {
     if (flag === true || flag === 1) return true;
     if (typeof flag === 'string' && ['true', 'yes', 'on', '1', '\u06C1\u0627\u06BA'].includes(alnumKey(flag))) return true;
   }
@@ -90,17 +100,18 @@ function statusOut(raw) {
 function canonicalDate(value) {
   if (typeof value !== 'string') return '';
   const text = urduDigits(value).trim();
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+  const m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?)?$/.exec(text);
   if (!m) return '';
-  if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
-  return validArchiveDate(m[1]) ? m[1] : '';
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] || 0) > 59)) return '';
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  return validArchiveDate(day) ? day : '';
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 export function validArchiveDate(value) {
   if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(urduDigits(value).trim());
+  const m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(urduDigits(value).trim());
   if (!m) return false;
   const year = Number(m[1]);
   const month = Number(m[2]);
@@ -113,7 +124,11 @@ export function validArchiveDate(value) {
 
 export function normalizeArchiveYear(value) {
   if (typeof value === 'number' && Number.isInteger(value)) return value;
-  if (typeof value === 'string' && /^\d{4}$/.test(urduDigits(value).trim())) return Number(urduDigits(value).trim());
+  if (typeof value === 'bigint') return value >= 0n && value <= 9999n ? Number(value) : null;
+  if (typeof value === 'string') {
+    const text = urduDigits(value).trim().replace(/^[+([{'"\s]+/, '').replace(/[)\]}'".,\s]+$/, '').replace(/[,\s]/g, '');
+    if (/^\d{4}$/.test(text)) return Number(text);
+  }
   return null;
 }
 
@@ -143,7 +158,7 @@ function normalizeArchiveEntryInner(raw) {
 }
 
 function packKey(entry) {
-  return entry.packReference ? JSON.stringify([entry.year, alnumKey(entry.packKind), alnumKey(entry.packReference)]) : '';
+  return entry.packReference ? JSON.stringify([entry.year, canonKey(entry.packKind), canonKey(entry.packReference)]) : '';
 }
 
 export function normalizeArchiveList(list) {
@@ -202,8 +217,8 @@ export function archiveByYear(list, year) {
 
 export function archiveByKind(list, kind) {
   if (!cleanText(kind)) return archiveEntriesSorted(list);
-  const want = alnumKey(kind);
-  return archiveEntriesSorted(list).filter((entry) => alnumKey(entry.packKind) === want);
+  const want = canonKey(kind);
+  return archiveEntriesSorted(list).filter((entry) => canonKey(entry.packKind) === want);
 }
 
 export function archiveMissing(list) {

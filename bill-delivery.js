@@ -36,7 +36,7 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFE0E\uFE0F\uFEFF]/g;
 
 function foldDigits(value) {
   return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
@@ -53,16 +53,49 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
 }
 
+
+// Stored backup shapes: a compound placeholder ("N/A - unknown") is
+// no value at all, while a pure Urdu name or reason never is. The
+// n/a token is folded first so its letters cannot escape as a name.
+const PLACEHOLDER_TOKENS = new Set(['na', 'unknown', 'none', 'null', 'nil', 'tbd', 'missing', 'blank', 'empty', 'x', 'xx', 'xxx', 'not', 'recorded', 'available', 'given', 'no', 'name', 'customer', 'id', 'bill']);
+function isPlaceholderText(value) {
+  const cleaned = foldDigits(String(value ?? '').normalize('NFKC')).toLowerCase().replace(/n\s*\/\s*a/g, ' na ');
+  const tokens = cleaned.split(/[^a-z0-9\u0600-\u06FF]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
+function safeGet(value, key) {
+  try { return value?.[key]; } catch { return undefined; }
+}
+// Canonical id matching: "#C-001", "c 001" and "c001" are one id;
+// the stored spelling itself is never rewritten.
+function canonicalIdKey(value) {
+  const compact = foldDigits(String(value ?? '').normalize('NFKC')).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return compact.replace(/^([a-z\u0600-\u06FF]*)0+(\d.*)$/, '$1$2');
+}
+function isArchivedWord(value) {
+  const cleaned = String(value ?? '').normalize('NFKC').toLowerCase().replace(/[.!\s]+$/g, '').trim();
+  return ['archived', 'cancelled', 'canceled', 'منسوخ', 'محفوظ'].includes(cleaned);
+}
+function isTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'haan', 'archived', 'cancelled', 'canceled', 'منسوخ'].includes(value.normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/g, ''));
+}
+
+function firstText(value, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(value, key));
+    if (cleaned && !isPlaceholderText(cleaned)) return cleaned;
+  }
+  return '';
+}
 function isArchivedRecord(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = value.archived;
-  if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
-  const status = cleanText(value.status).toLowerCase();
-  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+  if (isTruthyFlag(safeGet(value, 'archived'))) return true;
+  return isArchivedWord(cleanText(safeGet(value, 'status'))) || isArchivedWord(cleanText(safeGet(value, 'state')));
 }
 
 /** A real calendar date as ASCII YYYY-MM-DD, or null. Urdu digits fold to ASCII. */
@@ -82,14 +115,33 @@ export function validDeliveryDate(value) {
   return canonicalDate(value) !== null;
 }
 
+// A stored date may carry dot/slash separators or a time part; it
+// reads back as the same calendar day. The strict validator above
+// stays ISO-only.
+function storedDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(cleaned);
+  if (!match) return null;
+  return canonicalDate(`${match[1]}-${match[2]}-${match[3]}`);
+}
+function firstStoredDate(value, keys) {
+  for (const key of keys) {
+    const raw = safeGet(value, key);
+    if (isPlaceholderText(cleanText(raw))) continue;
+    const date = storedDate(raw);
+    if (date) return date;
+  }
+  return null;
+}
+
 // A bill's due date may be a full date or a bill month (YYYY-MM,
 // counting as its first day); anything else is null, never guessed.
 // Urdu digits fold to ASCII in both shapes.
 export function dueDateForDelivery(value) {
-  const date = canonicalDate(value);
+  const date = storedDate(value);
   if (date) return date;
   const cleaned = foldDigits(cleanText(value));
-  const match = /^(\d{4})-(\d{2})$/.exec(cleaned);
+  const match = /^(\d{4})[-/.](\d{2})$/.exec(cleaned);
   if (match) {
     const month = Number(match[2]);
     if (month >= 1 && month <= 12) return `${match[1]}-${match[2]}-01`;
@@ -113,8 +165,20 @@ export const BILL_DELIVERY_METHOD_LABELS = Object.freeze({
 // "in person", "IN_PERSON") reads as that method; anything else
 // stays unknown and is refused by normalisation.
 function canonicalMethod(value) {
-  const cleaned = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  const raw = cleanText(value);
+  const urdu = { 'پیغام': 'message', 'کاغذ': 'paper', 'ہاتھ میں': 'in-person', 'ذاتی طور پر': 'in-person' };
+  if (urdu[raw]) return urdu[raw];
+  const cleaned = raw.toLowerCase().replace(/[.!]+$/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+  const labels = { 'handed-in-person': 'in-person', 'by-message': 'message', 'paper-left-at-premises': 'paper', 'inperson': 'in-person' };
+  if (labels[cleaned]) return labels[cleaned];
   return BILL_DELIVERY_METHODS.includes(cleaned) ? cleaned : '';
+}
+function firstMethod(value, keys) {
+  for (const key of keys) {
+    const method = canonicalMethod(safeGet(value, key));
+    if (method) return method;
+  }
+  return '';
 }
 
 // Bill references match case-insensitively with collapsed whitespace,
@@ -124,18 +188,21 @@ function canonicalMethod(value) {
 export function normalizeBillDeliveryBillKey(value) {
   const text = foldDigits(cleanText(value));
   if (!text) return '';
-  return text.replace(/\s+/g, ' ').toLowerCase();
+  // A labelled bill reference ("C-4 · 2026-11") keeps its parts; a
+  // plain id folds punctuation and zero padding to one key.
+  if (/[·|]/.test(text)) return text.replace(/\s+/g, ' ').toLowerCase();
+  return canonicalIdKey(text) || text.replace(/\s+/g, ' ').toLowerCase();
 }
 
 export function normalizeBillDelivery(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   if (isArchivedRecord(entry)) return null;
-  const id = cleanText(entry.id);
-  const billId = cleanText(entry.billId);
-  const customerId = cleanText(entry.customerId);
-  const method = canonicalMethod(entry.method);
-  const deliveredBy = cleanText(entry.deliveredBy);
-  const date = canonicalDate(entry.date);
+  const id = firstText(entry, ['id', 'recordId']);
+  const billId = firstText(entry, ['billId', 'bill']);
+  const customerId = firstText(entry, ['customerId', 'customer']);
+  const method = firstMethod(entry, ['method', 'channel']);
+  const deliveredBy = firstText(entry, ['deliveredBy', 'by']);
+  const date = firstStoredDate(entry, ['date', 'deliveredOn', 'deliveredAt']);
   if (!id || !billId || !customerId) return null;
   if (!method) return null;
   if (!deliveredBy || !date) return null;
@@ -154,7 +221,7 @@ export function normalizeBillDeliveryList(list) {
     // One record per bill: a second record for the same bill never
     // rewrites the first, and a duplicate id — a case variant
     // included — is never stored twice.
-    const idKey = record.id.toLowerCase();
+    const idKey = canonicalIdKey(record.id);
     const billKey = normalizeBillDeliveryBillKey(record.billId);
     if (seenIds.has(idKey)) continue;
     if (seenBills.has(billKey)) continue;
@@ -176,15 +243,15 @@ export function recordBillDelivery(list, entry) {
   const records = normalizeBillDeliveryList(list);
   const record = normalizeBillDelivery(entry);
   if (!record) return records;
-  if (records.some((item) => item.id.toLowerCase() === record.id.toLowerCase())) return records;
+  if (records.some((item) => canonicalIdKey(item.id) === canonicalIdKey(record.id))) return records;
   if (records.some((item) => normalizeBillDeliveryBillKey(item.billId) === normalizeBillDeliveryBillKey(record.billId))) return records;
   return [...records, record];
 }
 
 export function removeBillDelivery(list, id) {
-  const target = cleanText(id).toLowerCase();
+  const target = canonicalIdKey(cleanText(id));
   if (!target) return normalizeBillDeliveryList(list);
-  return normalizeBillDeliveryList(list).filter((record) => record.id.toLowerCase() !== target);
+  return normalizeBillDeliveryList(list).filter((record) => canonicalIdKey(record.id) !== target);
 }
 
 // Listed by delivery date, then bill, then deliverer A-Z, then id.
@@ -252,12 +319,12 @@ export function undeliveredBills(deliveries, bills) {
   for (const bill of bills) {
     if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
     if (isArchivedRecord(bill)) continue;
-    const billId = cleanText(bill.billId);
+    const billId = firstText(bill, ['billId', 'bill', 'id']);
     const key = normalizeBillDeliveryBillKey(billId);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     if (delivered.has(key)) continue;
-    out.push({ billId, dueDate: dueDateForDelivery(bill.dueDate) || '' });
+    out.push({ billId, dueDate: dueDateForDelivery(safeGet(bill, 'dueDate')) || dueDateForDelivery(safeGet(bill, 'month')) || '' });
   }
   return out.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.billId.localeCompare(b.billId));
 }
@@ -268,7 +335,7 @@ export function undeliveredBills(deliveries, bills) {
 // full undelivered list, but it cannot be placed "before its due
 // date", so it stays out of this chase list.
 export function undeliveredBillsBeforeDue(deliveries, bills, referenceDate) {
-  const reference = canonicalDate(referenceDate);
+  const reference = storedDate(referenceDate);
   if (!reference) return [];
   return undeliveredBills(deliveries, bills).filter(
     (bill) => bill.dueDate && bill.dueDate > reference);

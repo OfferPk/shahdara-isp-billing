@@ -41,7 +41,7 @@
 // money. An archived or cancelled bill is out of the report: it is
 // not going to be issued.
 
-const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFE0E\uFE0F\uFEFF]/g;
 
 function foldDigits(value) {
   return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
@@ -61,15 +61,48 @@ function cleanText(value) {
   return value.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
 }
 
-const foldKey = (value) => foldDigits(cleanText(value)).toLowerCase();
+const foldKey = (value) => canonicalIdKey(cleanText(value)) || foldDigits(cleanText(value)).toLowerCase();
 
+
+// Stored backup shapes: a compound placeholder ("N/A - unknown") is
+// no value at all, while a pure Urdu name or reason never is. The
+// n/a token is folded first so its letters cannot escape as a name.
+const PLACEHOLDER_TOKENS = new Set(['na', 'unknown', 'none', 'null', 'nil', 'tbd', 'missing', 'blank', 'empty', 'x', 'xx', 'xxx', 'not', 'recorded', 'available', 'given', 'no', 'name', 'customer', 'id', 'bill']);
+function isPlaceholderText(value) {
+  const cleaned = foldDigits(String(value ?? '').normalize('NFKC')).toLowerCase().replace(/n\s*\/\s*a/g, ' na ');
+  const tokens = cleaned.split(/[^a-z0-9\u0600-\u06FF]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
+function safeGet(value, key) {
+  try { return value?.[key]; } catch { return undefined; }
+}
+// Canonical id matching: "#C-001", "c 001" and "c001" are one id;
+// the stored spelling itself is never rewritten.
+function canonicalIdKey(value) {
+  const compact = foldDigits(String(value ?? '').normalize('NFKC')).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return compact.replace(/^([a-z\u0600-\u06FF]*)0+(\d.*)$/, '$1$2');
+}
+function isArchivedWord(value) {
+  const cleaned = String(value ?? '').normalize('NFKC').toLowerCase().replace(/[.!\s]+$/g, '').trim();
+  return ['archived', 'cancelled', 'canceled', 'منسوخ', 'محفوظ'].includes(cleaned);
+}
+function isTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'haan', 'archived', 'cancelled', 'canceled', 'منسوخ'].includes(value.normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/g, ''));
+}
+
+function firstText(value, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(value, key));
+    if (cleaned && !isPlaceholderText(cleaned)) return cleaned;
+  }
+  return '';
+}
 function isArchivedRecord(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = value.archived;
-  if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
-  const status = cleanText(value.status).toLowerCase();
-  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+  if (isTruthyFlag(safeGet(value, 'archived'))) return true;
+  return isArchivedWord(cleanText(safeGet(value, 'status'))) || isArchivedWord(cleanText(safeGet(value, 'state')));
 }
 
 function escapeHtml(value) {
@@ -92,11 +125,13 @@ function csvCell(value) {
 /** Billing month key: YYYY-MM, real month only. Urdu digits fold to ASCII. */
 function canonicalMonth(value) {
   const cleaned = foldDigits(cleanText(value));
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(cleaned) ? cleaned : null;
+  const match = /^(\d{4})[-/.](0[1-9]|1[0-2])$/.exec(cleaned);
+  return match ? `${match[1]}-${match[2]}` : null;
 }
 
 export function validBillExceptionMonth(value) {
-  return canonicalMonth(value) !== null;
+  const cleaned = foldDigits(cleanText(value));
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(cleaned);
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists. Urdu digits fold to ASCII. */
@@ -115,6 +150,24 @@ export function validBillExceptionDate(value) {
   return canonicalDate(value) !== null;
 }
 
+// A stored date may carry dot/slash separators or a time part; the
+// strict validator above stays ISO-only.
+function storedDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(cleaned);
+  if (!match) return null;
+  return canonicalDate(`${match[1]}-${match[2]}-${match[3]}`);
+}
+function firstStoredDate(value, keys) {
+  for (const key of keys) {
+    const raw = safeGet(value, key);
+    if (isPlaceholderText(cleanText(raw))) continue;
+    const date = storedDate(raw);
+    if (date) return date;
+  }
+  return null;
+}
+
 // Plain decimal only: digits with optional grouped thousands and an
 // optional fraction, Urdu digits and the Urdu decimal mark folded.
 // A hex, exponent, signed, or absurd figure is not money.
@@ -125,11 +178,13 @@ function plainDecimalCents(value) {
     return Number.isSafeInteger(cents) ? cents : null;
   }
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value.replace(INVISIBLE_RE, '').trim())
+  const cleaned = foldDigits(value.normalize('NFKC').replace(INVISIBLE_RE, '').trim())
     .replace(/\u066B/g, '.')
-    .replace(/\u066C/g, ',');
-  if (!/^\d+(\.\d+)?$/.test(cleaned) && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned)) return null;
-  const cents = Math.round(Number(cleaned.replace(/,/g, '')) * 100);
+    .replace(/\u066C/g, ',')
+    .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
+    .replace(/^\+\s*/, '');
+  if (!/^\d+(\.\d+)?$/.test(cleaned) && !/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cleaned) && !/^\d{1,3}( \d{3})+(\.\d+)?$/.test(cleaned)) return null;
+  const cents = Math.round(Number(cleaned.replace(/[, ]/g, '')) * 100);
   return Number.isSafeInteger(cents) ? cents : null;
 }
 
@@ -141,7 +196,8 @@ function plainIntegerCents(value) {
     return Number.isSafeInteger(value) && value >= 0 ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value.replace(INVISIBLE_RE, '').trim()).replace(/\u066C/g, ',');
+  if (isPlaceholderText(value)) return null;
+  const cleaned = foldDigits(value.normalize('NFKC').replace(INVISIBLE_RE, '').trim()).replace(/\u066C/g, ',').replace(/^(?:pkr|rs\.?|روپے)\s*/i, '').replace(/^\+\s*/, '');
   if (!/^\d+$/.test(cleaned) && !/^\d{1,3}(,\d{3})+$/.test(cleaned)) return null;
   const cents = Number(cleaned.replace(/,/g, ''));
   return Number.isSafeInteger(cents) ? cents : null;
@@ -156,13 +212,13 @@ function plainIntegerCents(value) {
  */
 export function billExceptionAmountCents(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const cents = plainIntegerCents(value.amountCents);
+  const cents = plainIntegerCents(safeGet(value, 'amountCents'));
   if (cents !== null) return cents;
-  return plainDecimalCents(value.amount);
+  return plainDecimalCents(safeGet(value, 'amount'));
 }
 
 function optionalCents(value) {
-  if (value === null || value === undefined || value === '') return null;
+  if (value === null || value === undefined || value === '' || (typeof value === 'string' && isPlaceholderText(value))) return null;
   if (typeof value === 'object') {
     return Array.isArray(value) ? null : billExceptionAmountCents(value);
   }
@@ -209,18 +265,20 @@ function formatRs(cents) {
 export function normalizeExceptionBill(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (isArchivedRecord(value)) return null;
-  const id = cleanText(value.id ?? value.billId);
-  const customerId = cleanText(value.customerId ?? value.customer);
-  const month = canonicalMonth(value.month ?? value.billMonth);
+  const id = firstText(value, ['id', 'billId']);
+  const customerId = firstText(value, ['customerId', 'customer']);
+  const month = canonicalMonth(safeGet(value, 'month')) || canonicalMonth(safeGet(value, 'billMonth'));
   if (!id || !customerId || !month) return null;
+  const priced = optionalCents(safeGet(value, 'pricedCents'));
+  const expected = optionalCents(safeGet(value, 'expectedCents'));
   return {
     id,
     customerId,
-    customerName: cleanText(value.customerName),
+    customerName: firstText(value, ['customerName', 'name']),
     month,
     amountCents: billExceptionAmountCents(value),
-    pricedCents: optionalCents(value.pricedCents ?? value.pricedAmount ?? null),
-    expectedCents: optionalCents(value.expectedCents ?? value.expectedAmount ?? null),
+    pricedCents: priced !== null ? priced : optionalCents(safeGet(value, 'pricedAmount')),
+    expectedCents: expected !== null ? expected : optionalCents(safeGet(value, 'expectedAmount')),
   };
 }
 
@@ -269,9 +327,9 @@ function compareExceptions(a, b) {
  * length against normalizeExceptionBillList(input).length.
  */
 export function buildBillExceptions(input) {
-  const bills = normalizeExceptionBillList(input?.bills);
-  const suspended = idSet(input?.suspendedCustomerIds);
-  const exited = idSet(input?.exitedCustomerIds);
+  const bills = normalizeExceptionBillList(safeGet(input, 'bills'));
+  const suspended = idSet(safeGet(input, 'suspendedCustomerIds'));
+  const exited = idSet(safeGet(input, 'exitedCustomerIds'));
   const seenCustomerMonth = new Set();
   const seenExceptionIds = new Map();
   const exceptions = [];
@@ -324,7 +382,10 @@ export function buildBillExceptions(input) {
 // A spelling variant of a catalogue word (" Zero Amount ",
 // "FIXED") reads as that word; anything else stays unknown.
 function canonicalWord(value, catalogue) {
-  const cleaned = cleanText(value).toLowerCase().replace(/[\s-]+/g, '_');
+  const raw = cleanText(value);
+  const urdu = { 'ٹھیک کیا': 'fixed', 'قبول': 'accepted', 'صفر رقم': 'zero_amount', 'دوہرا بل': 'duplicate_bill' };
+  if (urdu[raw] && catalogue.includes(urdu[raw])) return urdu[raw];
+  const cleaned = raw.toLowerCase().replace(/[.!]+$/g, '').replace(/[\s-]+/g, '_');
   return catalogue.includes(cleaned) ? cleaned : '';
 }
 
@@ -337,13 +398,13 @@ function canonicalWord(value, catalogue) {
  */
 export function normalizeExceptionClearance(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const exceptionId = cleanText(value.exceptionId);
-  const customerId = cleanText(value.customerId);
-  const billId = cleanText(value.billId);
-  const reason = canonicalWord(value.reason, BILL_EXCEPTION_REASONS);
-  const method = canonicalWord(value.method, BILL_EXCEPTION_CLEAR_METHODS);
-  const note = cleanText(value.note ?? value.reasonNote);
-  const date = canonicalDate(value.date ?? value.clearedDate);
+  const exceptionId = cleanText(safeGet(value, 'exceptionId'));
+  const customerId = firstText(value, ['customerId', 'customer']);
+  const billId = firstText(value, ['billId', 'bill']);
+  const reason = canonicalWord(safeGet(value, 'reason'), BILL_EXCEPTION_REASONS);
+  const method = canonicalWord(safeGet(value, 'method'), BILL_EXCEPTION_CLEAR_METHODS);
+  const note = firstText(value, ['note', 'reasonNote']);
+  const date = firstStoredDate(value, ['date', 'clearedDate']);
   if (!exceptionId || !customerId || !billId) return null;
   if (!reason || !method) return null;
   if (!note || !date) return null;
@@ -356,18 +417,18 @@ export function normalizeExceptionClearanceList(values) {
   const seen = new Set();
   for (const entry of values) {
     const clean = normalizeExceptionClearance(entry);
-    if (!clean || seen.has(clean.exceptionId)) continue;
-    seen.add(clean.exceptionId);
+    if (!clean || seen.has(foldKey(clean.exceptionId))) continue;
+    seen.add(foldKey(clean.exceptionId));
     out.push(clean);
   }
   return out;
 }
 
 export function findExceptionClearance(clearances, exceptionId) {
-  const target = cleanText(exceptionId);
+  const target = foldKey(cleanText(exceptionId));
   if (!target) return null;
   const list = normalizeExceptionClearanceList(clearances);
-  return list.find((entry) => entry.exceptionId === target) ?? null;
+  return list.find((entry) => foldKey(entry.exceptionId) === target) ?? null;
 }
 
 // Exceptions the report views can trust: plain objects naming a
@@ -379,20 +440,19 @@ function validExceptions(exceptions) {
   const seen = new Set();
   for (const entry of exceptions) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const id = cleanText(entry.id);
-    const reason = canonicalWord(entry.reason, BILL_EXCEPTION_REASONS);
-    if (!id || !reason || seen.has(id)) continue;
-    seen.add(id);
+    const id = cleanText(safeGet(entry, 'id'));
+    const reason = canonicalWord(safeGet(entry, 'reason'), BILL_EXCEPTION_REASONS);
+    if (!id || !reason || seen.has(foldKey(id))) continue;
+    seen.add(foldKey(id));
     out.push({
-      ...entry,
       id,
       reason,
-      customerId: cleanText(entry.customerId),
-      customerName: cleanText(entry.customerName),
-      billId: cleanText(entry.billId),
-      month: canonicalMonth(entry.month) || cleanText(entry.month),
+      customerId: firstText(entry, ['customerId', 'customer']),
+      customerName: firstText(entry, ['customerName', 'name']),
+      billId: firstText(entry, ['billId', 'bill']),
+      month: canonicalMonth(safeGet(entry, 'month')) || firstText(entry, ['month']),
       reasonLabel: BILL_EXCEPTION_REASON_LABELS[reason],
-      detail: cleanText(entry.detail),
+      detail: cleanText(safeGet(entry, 'detail')),
     });
   }
   return out;
@@ -411,29 +471,29 @@ export function applyBillExceptionClearance(exceptions, clearances, clearance) {
   const clean = normalizeExceptionClearance(clearance);
   if (!clean) return null;
   const open = openBillExceptions(exceptions, clearances);
-  const target = open.find((entry) => entry.id === clean.exceptionId);
+  const target = open.find((entry) => foldKey(entry.id) === foldKey(clean.exceptionId));
   if (!target) return null;
   if (foldKey(target.customerId) !== foldKey(clean.customerId)) return null;
   if (foldKey(target.billId) !== foldKey(clean.billId)) return null;
   if (target.reason !== clean.reason) return null;
   const list = normalizeExceptionClearanceList(clearances);
-  if (list.some((entry) => entry.exceptionId === clean.exceptionId)) return null;
+  if (list.some((entry) => foldKey(entry.exceptionId) === foldKey(clean.exceptionId))) return null;
   return [...list, clean];
 }
 
 /** Exceptions not yet cleared, in report order. */
 export function openBillExceptions(exceptions, clearances) {
-  const cleared = new Set(normalizeExceptionClearanceList(clearances).map((entry) => entry.exceptionId));
-  return validExceptions(exceptions).filter((entry) => !cleared.has(entry.id));
+  const cleared = new Set(normalizeExceptionClearanceList(clearances).map((entry) => foldKey(entry.exceptionId)));
+  return validExceptions(exceptions).filter((entry) => !cleared.has(foldKey(entry.id)));
 }
 
 /** Exceptions already cleared, each paired with its clearance record. */
 export function clearedBillExceptions(exceptions, clearances) {
   const list = normalizeExceptionClearanceList(clearances);
-  const byId = new Map(list.map((entry) => [entry.exceptionId, entry]));
+  const byId = new Map(list.map((entry) => [foldKey(entry.exceptionId), entry]));
   return validExceptions(exceptions)
-    .filter((entry) => byId.has(entry.id))
-    .map((entry) => ({ exception: entry, clearance: byId.get(entry.id) }));
+    .filter((entry) => byId.has(foldKey(entry.id)))
+    .map((entry) => ({ exception: entry, clearance: byId.get(foldKey(entry.id)) }));
 }
 
 export function billExceptionSummaryText(exceptions, clearances = []) {
@@ -453,21 +513,21 @@ export function billExceptionSummaryText(exceptions, clearances = []) {
 
 export function billExceptionHtml(exception, clearance = null) {
   if (!exception || typeof exception !== 'object' || Array.isArray(exception)) return '';
-  const reason = canonicalWord(exception.reason, BILL_EXCEPTION_REASONS);
-  const label = reason ? BILL_EXCEPTION_REASON_LABELS[reason] : cleanText(exception.reasonLabel) || cleanText(exception.reason);
+  const reason = canonicalWord(safeGet(exception, 'reason'), BILL_EXCEPTION_REASONS);
+  const label = reason ? BILL_EXCEPTION_REASON_LABELS[reason] : cleanText(safeGet(exception, 'reasonLabel')) || cleanText(safeGet(exception, 'reason'));
   const cleanClearance = clearance ? normalizeExceptionClearance(clearance) : null;
   const clearedLine = cleanClearance
     ? `<br><span>Cleared (${escapeHtml(BILL_EXCEPTION_CLEAR_METHOD_LABELS[cleanClearance.method])}, ${escapeHtml(cleanClearance.date)}): ${escapeHtml(cleanClearance.note)}</span>`
     : '';
-  return `<p><strong>${escapeHtml(exception.customerName || exception.customerId)}</strong> · ${escapeHtml(exception.month)} · <strong>${escapeHtml(label)}</strong><br><span>${escapeHtml(exception.detail || '')}</span>${clearedLine}</p>`;
+  return `<p><strong>${escapeHtml(firstText(exception, ['customerName', 'name', 'customerId', 'customer']))}</strong> · ${escapeHtml(cleanText(safeGet(exception, 'month')))} · <strong>${escapeHtml(label)}</strong><br><span>${escapeHtml(cleanText(safeGet(exception, 'detail')))}</span>${clearedLine}</p>`;
 }
 
 export function billExceptionCsv(exceptions, clearances = []) {
   const list = normalizeExceptionClearanceList(clearances);
-  const byId = new Map(list.map((entry) => [entry.exceptionId, entry]));
+  const byId = new Map(list.map((entry) => [foldKey(entry.exceptionId), entry]));
   const rows = [['Customer', 'Bill', 'Month', 'Reason', 'Detail', 'Status', 'Clearance method', 'Clearance note', 'Clearance date']];
   for (const entry of validExceptions(exceptions)) {
-    const clearance = byId.get(entry.id) ?? null;
+    const clearance = byId.get(foldKey(entry.id)) ?? null;
     rows.push([
       entry.customerName || entry.customerId,
       entry.billId,

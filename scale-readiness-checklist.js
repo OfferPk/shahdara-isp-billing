@@ -39,11 +39,11 @@ export function validScaleReadinessChecklistDay(value) {
 
 function cleanScaleReadinessChecklistText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
     : '';
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'not_set', 'n/a', 'n.a', 'na', '-', '--', '\u2014', '\u2013', 'none', 'null', 'undefined', 'unknown', 'tbd', '.', '...']);
 function foldDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
@@ -53,24 +53,52 @@ function foldDigits(value) {
   });
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanScaleReadinessChecklistText(value).toLowerCase());
+  const folded = foldFullwidthLetters(cleanScaleReadinessChecklistText(value)).toLowerCase().replace(/\s+/g, ' ')
+    .replace(/^[\s([{<"'`]+/, '').replace(/[\s)\]}>"'`.,;:!?]+$/, '');
+  return PLACEHOLDERS.has(folded);
 }
 function csvFormulaGuard(cell) {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^[=+\-@\t\r|%]/.test(cell) ? `'${cell}` : cell;
 }
+function foldFullwidthLetters(value) {
+  return String(value).replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String.fromCharCode(code >= 0xFF41 ? code - 0xFF41 + 97 : code - 0xFF21 + 65);
+  });
+}
+function canonDateText(value) {
+  return foldDigits(value).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
+function canonIdKey(value) {
+  return foldFullwidthLetters(String(value)).toLowerCase().replace(/\s+/g, '')
+    .replace(/(^|[^0-9])0+([0-9])/g, '$1$2');
+}
+function canonTextKey(value) {
+  return foldFullwidthLetters(String(value)).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function isDeletedRow(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes'].includes(foldFullwidthLetters(v).trim().toLowerCase()));
+  if (flag(raw.deleted) || flag(raw.archived)) return true;
+  const state = typeof raw.status === 'string' ? foldFullwidthLetters(raw.status).trim().toLowerCase() : '';
+  return state === 'deleted' || state === 'archived' || state === 'trashed' || state === 'removed';
+}
+
 
 
 export function foldScaleReadinessChecklistStatus(value) {
   if (value === true) return 'ready';
-  const text = cleanScaleReadinessChecklistText(value).toLowerCase();
+  const text = foldFullwidthLetters(cleanScaleReadinessChecklistText(value)).toLowerCase()
+    .replace(/^[\s([{<"'`]+/, '').replace(/[\s)\]}>"'`.,;:!?]+$/, '');
   if (text === 'ready' || text === 'ok' || text === 'yes' || text === 'true' || text === 'pass') return 'ready';
   return 'gap';
 }
 
 function scaleReadinessChecklistAreaByKey(key) {
-  const wanted = cleanScaleReadinessChecklistText(key).toLowerCase();
+  const squash = (v) => foldFullwidthLetters(cleanScaleReadinessChecklistText(v)).toLowerCase().replace(/[\s\-_]+/g, '');
+  const wanted = squash(key);
   if (!wanted) return null;
-  return SCALE_READINESS_CHECKLIST_AREAS.find((area) => area.key.toLowerCase() === wanted) || null;
+  return SCALE_READINESS_CHECKLIST_AREAS.find((area) => squash(area.key) === wanted || squash(area.label) === wanted) || null;
 }
 
 function normalizeScaleReadinessChecklistItem(raw) {
@@ -111,10 +139,11 @@ function normalizeScaleReadinessChecklistItems(value) {
   return SCALE_READINESS_CHECKLIST_AREAS.map((area) => byKey.get(area.key));
 }
 
-export function normalizeScaleReadinessChecklist(raw) {
+function normalizeScaleReadinessChecklistInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (isDeletedRow(raw)) return null;
   const id = cleanScaleReadinessChecklistText(raw.id);
-  const reviewDate = foldDigits(cleanScaleReadinessChecklistText(raw.reviewDate));
+  const reviewDate = canonDateText(cleanScaleReadinessChecklistText(raw.reviewDate));
   const reviewer = cleanScaleReadinessChecklistText(raw.reviewer);
   if (!id || isPlaceholder(id)) return null;
   if (!validScaleReadinessChecklistDay(reviewDate)) return null;
@@ -124,6 +153,10 @@ export function normalizeScaleReadinessChecklist(raw) {
   return { id, reviewDate, reviewer, items };
 }
 
+export function normalizeScaleReadinessChecklist(raw) {
+  try { return normalizeScaleReadinessChecklistInner(raw); } catch { return null; }
+}
+
 export function normalizeScaleReadinessChecklistList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
@@ -131,8 +164,8 @@ export function normalizeScaleReadinessChecklistList(list) {
   for (const raw of list) {
     let clean = null;
     try { clean = normalizeScaleReadinessChecklist(raw); } catch { clean = null; }
-    if (!clean || seenIds.has(clean.id)) continue;
-    seenIds.add(clean.id);
+    if (!clean || seenIds.has(canonIdKey(clean.id))) continue;
+    seenIds.add(canonIdKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -142,7 +175,7 @@ export function recordScaleReadinessChecklist(list, checklist) {
   const clean = normalizeScaleReadinessChecklist(checklist);
   if (!clean) return list;
   const known = normalizeScaleReadinessChecklistList(list);
-  if (known.some((item) => item.id === clean.id)) return list;
+  if (known.some((item) => canonIdKey(item.id) === canonIdKey(clean.id))) return list;
   return [...known, clean];
 }
 

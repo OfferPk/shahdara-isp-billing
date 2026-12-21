@@ -43,11 +43,11 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
     : '';
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'not_set', 'n/a', 'n.a', 'na', '-', '--', '\u2014', '\u2013', 'none', 'null', 'undefined', 'unknown', 'tbd', '.', '...']);
 function foldDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
@@ -57,11 +57,37 @@ function foldDigits(value) {
   });
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  const folded = foldFullwidthLetters(text(value)).toLowerCase().replace(/\s+/g, ' ')
+    .replace(/^[\s([{<"'`]+/, '').replace(/[\s)\]}>"'`.,;:!?]+$/, '');
+  return PLACEHOLDERS.has(folded);
 }
 function csvFormulaGuard(cell) {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^[=+\-@\t\r|%]/.test(cell) ? `'${cell}` : cell;
 }
+function foldFullwidthLetters(value) {
+  return String(value).replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String.fromCharCode(code >= 0xFF41 ? code - 0xFF41 + 97 : code - 0xFF21 + 65);
+  });
+}
+function canonDateText(value) {
+  return foldDigits(value).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
+function canonIdKey(value) {
+  return foldFullwidthLetters(String(value)).toLowerCase().replace(/\s+/g, '')
+    .replace(/(^|[^0-9])0+([0-9])/g, '$1$2');
+}
+function canonTextKey(value) {
+  return foldFullwidthLetters(String(value)).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function isDeletedRow(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes'].includes(foldFullwidthLetters(v).trim().toLowerCase()));
+  if (flag(raw.deleted) || flag(raw.archived)) return true;
+  const state = typeof raw.status === 'string' ? foldFullwidthLetters(raw.status).trim().toLowerCase() : '';
+  return state === 'deleted' || state === 'archived' || state === 'trashed' || state === 'removed';
+}
+
 
 
 function isLeapYear(year) {
@@ -84,7 +110,7 @@ export function validLaunchChecklistDate(value) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = foldDigits(text(raw.date));
+  const date = canonDateText(text(raw.date));
   const note = text(raw.note);
   if (!validLaunchChecklistDate(date) || !note || isPlaceholder(note)) return null;
   return { date, note };
@@ -95,16 +121,17 @@ function cleanStep(raw) {
   const step = text(raw.step);
   const owner = text(raw.owner);
   if (!step || !owner || isPlaceholder(step) || isPlaceholder(owner)) return null;
-  const doneDate = foldDigits(text(raw.doneDate));
+  const doneDate = canonDateText(text(raw.doneDate));
   if (doneDate !== '' && !validLaunchChecklistDate(doneDate)) return null;
   return { step, owner, doneDate };
 }
 
-function normalizeEntry(raw) {
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (isDeletedRow(raw)) return null;
   const id = text(raw.id);
   const mohalla = text(raw.mohalla);
-  const approvedDate = foldDigits(text(raw.approvedDate));
+  const approvedDate = canonDateText(text(raw.approvedDate));
   if (!id || !mohalla || isPlaceholder(id) || isPlaceholder(mohalla)) return null;
   if (!validLaunchChecklistDate(approvedDate)) return null;
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) return null;
@@ -113,7 +140,7 @@ function normalizeEntry(raw) {
   for (const rawStep of raw.steps) {
     const step = cleanStep(rawStep);
     if (!step) return null;
-    const key = step.step.toLowerCase();
+    const key = canonTextKey(step.step);
     if (seenSteps.has(key)) return null;
     seenSteps.add(key);
     steps.push(step);
@@ -130,13 +157,17 @@ function normalizeEntry(raw) {
     for (const rawFollowup of raw.followups) {
       const followup = cleanFollowup(rawFollowup);
       if (!followup) continue;
-      const key = `${followup.date}|${followup.note.toLowerCase()}`;
+      const key = `${followup.date}|${canonTextKey(followup.note)}`;
       if (seenFollowups.has(key)) continue;
       seenFollowups.add(key);
       followups.push(followup);
     }
   }
   return { id, mohalla, approvedDate, steps, complete, incompleteReason, followups };
+}
+
+function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
 }
 
 export function normalizeLaunchChecklistList(list) {
@@ -148,10 +179,10 @@ export function normalizeLaunchChecklistList(list) {
     let entry = null;
     try { entry = normalizeEntry(raw); } catch { entry = null; }
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
-    const key = entry.mohalla.toLowerCase();
+    if (seenIds.has(canonIdKey(entry.id))) continue;
+    const key = canonTextKey(entry.mohalla);
     if (seenMohallas.has(key)) continue;
-    seenIds.add(entry.id);
+    seenIds.add(canonIdKey(entry.id));
     seenMohallas.add(key);
     out.push(entry);
   }
@@ -162,8 +193,8 @@ export function recordLaunchChecklist(list, raw) {
   const clean = normalizeLaunchChecklistList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
-  if (clean.some((item) => item.mohalla.toLowerCase() === entry.mohalla.toLowerCase())) return clean;
+  if (clean.some((item) => canonIdKey(item.id) === canonIdKey(entry.id))) return clean;
+  if (clean.some((item) => canonTextKey(item.mohalla) === canonTextKey(entry.mohalla))) return clean;
   return [...clean, entry];
 }
 
@@ -189,8 +220,8 @@ export function addLaunchChecklistNote(list, id, date, note) {
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
-    const key = `${followup.date}|${followup.note.toLowerCase()}`;
-    if (item.followups.some((f) => `${f.date}|${f.note.toLowerCase()}` === key)) return item;
+    const key = `${followup.date}|${canonTextKey(followup.note)}`;
+    if (item.followups.some((f) => `${f.date}|${canonTextKey(f.note)}` === key)) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup] };
   });
@@ -205,12 +236,12 @@ export function tickLaunchChecklistStep(list, id, step, doneDate) {
   const clean = normalizeLaunchChecklistList(list);
   const wanted = text(id);
   const stepText = text(step);
-  const date = foldDigits(text(doneDate));
+  const date = canonDateText(text(doneDate));
   if (!wanted || !stepText || !validLaunchChecklistDate(date)) return clean;
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted || item.complete || date < item.approvedDate) return item;
-    const index = item.steps.findIndex((entry) => entry.step.toLowerCase() === stepText.toLowerCase());
+    const index = item.steps.findIndex((entry) => canonTextKey(entry.step) === canonTextKey(stepText));
     if (index === -1 || item.steps[index].doneDate !== '') return item;
     changed = true;
     const steps = item.steps.map((entry, i) => (i === index ? { ...entry, doneDate: date } : entry));
@@ -252,9 +283,9 @@ export function launchChecklistSorted(list) {
 }
 
 export function launchesForMohalla(list, mohalla) {
-  const wanted = text(mohalla).toLowerCase();
+  const wanted = canonTextKey(text(mohalla));
   if (!wanted) return [];
-  return launchChecklistSorted(list).filter((item) => item.mohalla.toLowerCase() === wanted);
+  return launchChecklistSorted(list).filter((item) => canonTextKey(item.mohalla) === wanted);
 }
 
 export function launchChecklistMohallas(list) {

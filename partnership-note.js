@@ -56,8 +56,21 @@ function foldDigits(value) {
 }
 function cleanLine(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = value.replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const bare = cleaned.toLowerCase().replace(/^[\s"'`([{<]+|[\s"'`)\]}>.:;!]+$/g, '');
+  return PLACEHOLDERS.has(bare) ? '' : cleaned;
+}
+// Re-audit guards: canonical matching key (stored id/partner text
+// untouched), punctuated placeholders refused, slash/dot dates read
+// as ISO on normalize (the strict validator stays ISO-only), absurd
+// years refused, and throwing getters read as absent.
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function canonKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(cleanLine(String(value))).toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+function noteKeyOf(note) {
+  return [canonKey(note.partner), canonKey(note.type), note.startDate].join('|');
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -76,7 +89,7 @@ export function validPartnershipNoteDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -93,13 +106,13 @@ export function validPartnershipNoteDate(value) {
  */
 export function normalizePartnershipNote(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const partner = text(raw.partner);
-  const type = text(raw.type);
-  const terms = text(raw.terms);
-  const startDate = foldDigits(text(raw.startDate));
-  const contact = foldDigits(text(raw.contact));
-  const recordedBy = text(raw.recordedBy);
+  const id = text(safeGet(raw, 'id'));
+  const partner = text(safeGet(raw, 'partner'));
+  const type = text(safeGet(raw, 'type'));
+  const terms = text(safeGet(raw, 'terms'));
+  const startDate = foldDigits(text(safeGet(raw, 'startDate'))).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+  const contact = foldDigits(text(safeGet(raw, 'contact')));
+  const recordedBy = text(safeGet(raw, 'recordedBy'));
   if (!id) return null;
   if (!partner) return null;
   if (!type) return null;
@@ -126,10 +139,10 @@ export function normalizePartnershipNoteList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizePartnershipNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    const noteKey = [note.partner.toLowerCase(), note.type.toLowerCase(), note.startDate].join('|');
+    if (!note || seen.has(canonKey(note.id))) continue;
+    const noteKey = noteKeyOf(note);
     if (seenNotes.has(noteKey)) continue;
-    seen.add(note.id);
+    seen.add(canonKey(note.id));
     seenNotes.add(noteKey);
     out.push(note);
   }
@@ -140,7 +153,7 @@ export function findPartnershipNote(list, id) {
   const clean = normalizePartnershipNoteList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => canonKey(note.id) === canonKey(wanted)) ?? null;
 }
 
 /**
@@ -151,7 +164,7 @@ export function recordPartnershipNote(list, raw) {
   const clean = normalizePartnershipNoteList(list);
   const note = normalizePartnershipNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => canonKey(item.id) === canonKey(note.id) || noteKeyOf(item) === noteKeyOf(note))) return clean;
   return [...clean, note];
 }
 
@@ -159,7 +172,7 @@ export function removePartnershipNote(list, id) {
   const clean = normalizePartnershipNoteList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => canonKey(note.id) !== canonKey(wanted));
 }
 
 /** Partnership notes by start date, then partner, then id, so the same list always reads the same way. */
@@ -174,9 +187,9 @@ export function partnershipNotesSorted(list) {
 
 /** Partnership notes for one partner, in start-date order; the partner match is case-insensitive. */
 export function partnershipNotesForPartner(list, partner) {
-  const wanted = text(partner).toLowerCase();
+  const wanted = canonKey(text(partner));
   if (!wanted) return [];
-  return partnershipNotesSorted(list).filter((note) => note.partner.toLowerCase() === wanted);
+  return partnershipNotesSorted(list).filter((note) => canonKey(note.partner) === wanted);
 }
 
 /**
@@ -187,7 +200,7 @@ export function partnershipPartners(list) {
   const clean = normalizePartnershipNoteList(list);
   const byLower = new Map();
   for (const note of clean) {
-    const key = note.partner.toLowerCase();
+    const key = canonKey(note.partner);
     if (!byLower.has(key)) byLower.set(key, note.partner);
   }
   return [...byLower.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
@@ -241,7 +254,7 @@ export function partnershipNotesForPartnerHtml(list, partner) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^[=+\-@\t\r|%]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

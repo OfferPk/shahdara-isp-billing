@@ -37,8 +37,24 @@ function foldDigits(value) {
 }
 function cleanLine(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = value.replace(/[\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const bare = cleaned.toLowerCase().replace(/^[\s"'`([{<]+|[\s"'`)\]}>.:;!]+$/g, '');
+  return PLACEHOLDERS.has(bare) ? '' : cleaned;
+}
+// Re-audit guards: canonical matching key (display/stored id untouched),
+// alias spellings read canonically, deleted rows never pin, and a
+// throwing getter on a damaged record reads as absent, never a crash.
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function canonKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDigits(cleanLine(String(value))).toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'deleted', 'archived', '1'].includes(cleanLine(value).toLowerCase().replace(/\.+$/, ''));
+}
+function canonWord(value) {
+  return cleanLine(value).toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s"'`([{<]+|[\s"'`)\]}>.:;!]+$/g, '').trim();
 }
 
 export const CONNECTION_TYPE_RESIDENTIAL = 'residential';
@@ -47,13 +63,14 @@ export const CONNECTION_TYPES = [CONNECTION_TYPE_RESIDENTIAL, CONNECTION_TYPE_CO
 
 /** The only valid stored values; anything else reads as 'residential'. */
 export function normalizeConnectionType(value) {
-  return value === CONNECTION_TYPE_COMMERCIAL_VIP ? CONNECTION_TYPE_COMMERCIAL_VIP : CONNECTION_TYPE_RESIDENTIAL;
+  return canonKey(value) === 'commercialvip' ? CONNECTION_TYPE_COMMERCIAL_VIP : CONNECTION_TYPE_RESIDENTIAL;
 }
 
 /** True when the customer record is tagged commercial / plaza VIP. */
 export function isCommercialVip(customer) {
   return !!customer && typeof customer === 'object' && !Array.isArray(customer)
-    && normalizeConnectionType(customer.connectionType) === CONNECTION_TYPE_COMMERCIAL_VIP;
+    && !flagOn(safeGet(customer, 'deleted'))
+    && normalizeConnectionType(safeGet(customer, 'connectionType')) === CONNECTION_TYPE_COMMERCIAL_VIP;
 }
 
 /**
@@ -63,7 +80,8 @@ export function isCommercialVip(customer) {
  */
 export function isOpenQueueItem(item) {
   if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
-  const status = cleanLine(item.status).toLowerCase();
+  if (flagOn(safeGet(item, 'deleted')) || flagOn(safeGet(item, 'archived'))) return false;
+  const status = canonWord(safeGet(item, 'status'));
   return status === 'open' || status === 'in progress';
 }
 
@@ -74,17 +92,27 @@ export function isOpenQueueItem(item) {
  * area-outage records (customerId AREA_OUTAGE) never pin.
  */
 export function queueItemCustomer(customers, item) {
-  const customerId = item && typeof item === 'object' ? item.customerId : null;
+  const customerId = item && typeof item === 'object' ? safeGet(item, 'customerId') : null;
   if (customerId === null || customerId === undefined || customerId === '') return null;
   if (typeof customerId === 'string' && !cleanLine(customerId)) return null;
   const asCustomer = (value) => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
-  if (typeof customers === 'function') return asCustomer(customers(customerId));
-  if (customers instanceof Map) return asCustomer(customers.get(customerId) ?? customers.get(String(customerId)));
+  const wanted = canonKey(customerId);
+  if (typeof customers === 'function') {
+    try { return asCustomer(customers(customerId)); } catch { return null; }
+  }
+  if (customers instanceof Map) {
+    const direct = customers.get(customerId) ?? customers.get(String(customerId));
+    if (direct !== undefined) return asCustomer(direct);
+    for (const [key, value] of customers) if (canonKey(key) === wanted && wanted) return asCustomer(value);
+    return null;
+  }
   if (Array.isArray(customers)) {
-    return asCustomer(customers.find((c) => c && typeof c === 'object' && !Array.isArray(c) && String(c.id) === String(customerId)));
+    return asCustomer(customers.find((c) => c && typeof c === 'object' && !Array.isArray(c) && wanted && canonKey(safeGet(c, 'id')) === wanted));
   }
   if (customers && typeof customers === 'object') {
-    return Object.hasOwn(customers, customerId) ? asCustomer(customers[customerId]) : null;
+    if (Object.hasOwn(customers, customerId)) return asCustomer(safeGet(customers, customerId));
+    for (const key of Object.keys(customers)) if (wanted && canonKey(key) === wanted) return asCustomer(safeGet(customers, key));
+    return null;
   }
   return null;
 }
@@ -101,7 +129,7 @@ export function isSlaPinned(item, customers) {
  */
 export function effectiveQueuePriority(item, customers) {
   if (isSlaPinned(item, customers)) return 'Urgent';
-  const priority = item ? cleanLine(item.priority).toLowerCase() : '';
+  const priority = item ? canonWord(safeGet(item, 'priority')) : '';
   return priority === 'urgent' ? 'Urgent' : 'Normal';
 }
 
@@ -113,7 +141,7 @@ export function effectiveQueuePriority(item, customers) {
  */
 export function priorityForNewQueueItem(customer, requestedPriority) {
   if (isCommercialVip(customer)) return 'Urgent';
-  return cleanLine(requestedPriority).toLowerCase() === 'urgent' ? 'Urgent' : 'Normal';
+  return canonWord(requestedPriority) === 'urgent' ? 'Urgent' : 'Normal';
 }
 
 /**
@@ -132,7 +160,8 @@ export function sortQueueBySla(items, customers) {
   const rest = [];
   const seenIds = new Set();
   for (const item of rows) {
-    const id = item && typeof item === 'object' ? cleanLine(typeof item.id === 'string' ? item.id : '') : '';
+    const rawId = item && typeof item === 'object' ? safeGet(item, 'id') : '';
+    const id = canonKey(rawId);
     if (id) {
       if (seenIds.has(id)) continue;
       seenIds.add(id);

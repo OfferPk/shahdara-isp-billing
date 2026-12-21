@@ -63,7 +63,22 @@ function foldCustodyDigits(value) {
     (ch) => String(ch.charCodeAt(0) % 16));
 }
 function stripCustodyForge(value) {
-  return String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+  return String(value).replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Re-audit guards: canonical matching key (stored id/key untouched),
+// punctuated placeholders refused, slash/dot dates read as ISO,
+// absurd years refused, archived spellings honoured, item-key
+// aliases read canonically, throwing getters read as absent.
+function safeCustodyGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function custodyCanonKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldCustodyDigits(custodyCleanText(String(value), 200)).toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+function custodyItemKey(value) {
+  const key = custodyCanonKey(value);
+  if (key === 'router') return 'router';
+  if (key === 'mediaconverter') return 'mediaConverter';
+  return '';
 }
 const CUSTODY_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set',
   'not recorded', 'none', 'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
@@ -71,7 +86,8 @@ function custodyCleanText(value, maxLength = 100) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const clean = stripCustodyForge(String(value).normalize('NFKC'))
     .replace(/\s+/g, ' ').trim().slice(0, maxLength);
-  return CUSTODY_PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, '')) ? '' : clean;
+  const bare = clean.toLowerCase().replace(/^[\s"'`([{<]+|[\s"'`)\]}>.:;!]+$/g, '');
+  return CUSTODY_PLACEHOLDERS.has(bare) ? '' : clean;
 }
 function custodyPlainMoney(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -82,23 +98,26 @@ function custodyPlainMoney(value) {
 function custodyCanonicalOwnership(value) {
   if (typeof value !== 'string') return '';
   const key = stripCustodyForge(value.normalize('NFKC')).trim().toLowerCase()
-    .replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+    .replace(/^[\s"'`([{<]+|[\s"'`)\]}>.:;!]+$/g, '')
+    .replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
   if (key === 'isp-owned' || key.startsWith('isp-owned-')) return CUSTODY_OWNERSHIP_ISP_OWNED;
   if (key === 'customer-owned' || key === 'customer-purchased') return CUSTODY_OWNERSHIP_CUSTOMER_OWNED;
   return '';
 }
 function custodyCanonicalDate(value) {
   if (typeof value !== 'string') return null;
-  const clean = foldCustodyDigits(stripCustodyForge(value)).trim();
+  const clean = foldCustodyDigits(stripCustodyForge(value)).trim()
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
-  if (!match || Number(match[1]) < 1) return null;
+  if (!match || Number(match[1]) < 1900 || Number(match[1]) > 2100) return null;
   const date = new Date(`${clean}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === clean ? clean : null;
 }
 function custodyCanonicalMonth(value) {
   if (typeof value !== 'string') return null;
   const clean = foldCustodyDigits(stripCustodyForge(value)).trim();
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(clean) && Number(clean.slice(0, 4)) >= 1 ? clean : null;
+  const year = Number(clean.slice(0, 4));
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(clean) && year >= 1900 && year <= 2100 ? clean : null;
 }
 
 export function isValidCustodyOwnership(value) {
@@ -119,7 +138,13 @@ function normalizeRecovered(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
   const out = {};
   for (const item of CUSTODY_ITEMS) {
-    out[item.key] = custodyCanonicalDate(source[item.key]);
+    let rawDate = safeCustodyGet(source, item.key);
+    if (rawDate === undefined) {
+      for (const key of Object.keys(source)) {
+        if (custodyItemKey(key) === item.key) { rawDate = safeCustodyGet(source, key); break; }
+      }
+    }
+    out[item.key] = custodyCanonicalDate(rawDate);
   }
   return out;
 }
@@ -128,21 +153,23 @@ function normalizeRecovered(raw) {
 // serial, no deposit, nothing recovered. Never throws on legacy records.
 export function normalizeCustodyFields(customer = {}) {
   const source = customer && typeof customer === 'object' && !Array.isArray(customer) ? customer : {};
-  const deposit = custodyPlainMoney(source.securityDeposit);
+  const deposit = custodyPlainMoney(safeCustodyGet(source, 'securityDeposit'));
   return {
-    routerOwnership: custodyCanonicalOwnership(source.routerOwnership),
-    mediaConverterOwnership: custodyCanonicalOwnership(source.mediaConverterOwnership),
-    serialNumber: custodyCleanText(source.serialNumber, 100),
+    routerOwnership: custodyCanonicalOwnership(safeCustodyGet(source, 'routerOwnership')),
+    mediaConverterOwnership: custodyCanonicalOwnership(safeCustodyGet(source, 'mediaConverterOwnership')),
+    serialNumber: custodyCleanText(safeCustodyGet(source, 'serialNumber'), 100),
     securityDeposit: deposit !== null && deposit >= 0
       ? Math.round(deposit * 100) / 100
       : null,
-    hardwareRecovered: normalizeRecovered(source.hardwareRecovered)
+    hardwareRecovered: normalizeRecovered(safeCustodyGet(source, 'hardwareRecovered'))
   };
 }
 
 // The app's disconnect action is archiving (see the mapping note above).
 export function isDisconnected(customer = {}) {
-  return customer?.archived === true;
+  const value = safeCustodyGet(customer, 'archived');
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'archived', '1'].includes(custodyCleanText(value, 20).toLowerCase().replace(/\.+$/, ''));
 }
 
 // Every custody item whose ownership is recorded, with its recovery state.
@@ -184,7 +211,7 @@ export function pendingHardwareRecovery(customers = []) {
   const seenIds = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
-    const id = custodyCleanText(customer.id, 200);
+    const id = custodyCanonKey(safeCustodyGet(customer, 'id'));
     if (id) {
       if (seenIds.has(id)) continue;
       seenIds.add(id);
@@ -192,7 +219,7 @@ export function pendingHardwareRecovery(customers = []) {
     const items = pendingRecoveryItems(customer);
     if (items.length > 0) list.push({ customer, items });
   }
-  const numberOf = (customer) => custodyPlainMoney(customer.customerNumber) ?? 0;
+  const numberOf = (customer) => custodyPlainMoney(safeCustodyGet(customer, 'customerNumber')) ?? 0;
   list.sort((a, b) => numberOf(a.customer) - numberOf(b.customer));
   return list;
 }
@@ -203,15 +230,16 @@ export function pendingHardwareRecovery(customers = []) {
 // history). Throws on an unknown item key or an invalid date so the UI
 // can never record a meaningless recovery.
 export function markHardwareRecovered(customer = {}, itemKey, recoveredDate) {
-  const item = CUSTODY_ITEMS.find(entry => entry.key === itemKey);
+  const canonicalKey = custodyItemKey(itemKey);
+  const item = CUSTODY_ITEMS.find(entry => entry.key === canonicalKey);
   if (!item) throw new Error(`Unknown custody item: ${String(itemKey)}.`);
   const canonicalDate = custodyCanonicalDate(recoveredDate);
   if (!canonicalDate) throw new Error('Enter a valid recovery date.');
   const fields = normalizeCustodyFields(customer);
-  if (fields.hardwareRecovered[itemKey] !== null) return { ...customer, hardwareRecovered: fields.hardwareRecovered };
+  if (fields.hardwareRecovered[canonicalKey] !== null) return { ...customer, hardwareRecovered: fields.hardwareRecovered };
   return {
     ...customer,
-    hardwareRecovered: { ...fields.hardwareRecovered, [itemKey]: canonicalDate }
+    hardwareRecovered: { ...fields.hardwareRecovered, [canonicalKey]: canonicalDate }
   };
 }
 
@@ -234,19 +262,20 @@ export function markAllHardwareRecovered(customer = {}, recoveredDate) {
 // record is saved, so a stock failure can never lose a recovery.
 export function recoveryStockMovement(customer = {}, itemKey) {
   const fields = normalizeCustodyFields(customer);
-  const item = CUSTODY_ITEMS.find(entry => entry.key === itemKey);
+  const canonicalKey = custodyItemKey(itemKey);
+  const item = CUSTODY_ITEMS.find(entry => entry.key === canonicalKey);
   if (!item) return null;
   const ownership = fields[item.ownershipField];
-  const recoveredAt = fields.hardwareRecovered[itemKey];
+  const recoveredAt = fields.hardwareRecovered[canonicalKey];
   if (ownership !== CUSTODY_OWNERSHIP_ISP_OWNED || recoveredAt === null) return null;
   return {
-    itemId: CUSTODY_STOCK_ITEM_IDS[itemKey],
+    itemId: CUSTODY_STOCK_ITEM_IDS[canonicalKey],
     kind: 'in',
     qty: 1,
     date: recoveredAt,
-    customerName: custodyCleanText(customer?.name, 100),
-    note: custodyCleanText(customer?.customerNumber, 100)
-      ? `Hardware recovered — ${item.label} (customer #${custodyCleanText(customer?.customerNumber, 100)})`
+    customerName: custodyCleanText(safeCustodyGet(customer, 'name'), 100),
+    note: custodyCleanText(safeCustodyGet(customer, 'customerNumber'), 100)
+      ? `Hardware recovered — ${item.label} (customer #${custodyCleanText(safeCustodyGet(customer, 'customerNumber'), 100)})`
       : `Hardware recovered — ${item.label}`
   };
 }
@@ -342,7 +371,7 @@ const isValidMonthKey = (value) => custodyCanonicalMonth(value) !== null;
 // a malformed record must never pose as a completed settlement.
 export function sanitizeDepositSettlement(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const settledAt = custodyCanonicalDate(raw.settledAt);
+  const settledAt = custodyCanonicalDate(safeCustodyGet(raw, 'settledAt'));
   if (!settledAt) return null;
   const seenOffsetMonths = new Set();
   const offsets = (Array.isArray(raw.offsets) ? raw.offsets : [])
@@ -356,13 +385,14 @@ export function sanitizeDepositSettlement(raw) {
   const seenChargeKeys = new Set();
   const hardwareCharges = (Array.isArray(raw.hardwareCharges) ? raw.hardwareCharges : [])
     .filter((row) => {
-      if (!row || seenChargeKeys.has(row.key) || !CUSTODY_ITEMS.some((item) => item.key === row.key)) return false;
-      seenChargeKeys.add(row.key);
+      const key = row ? custodyItemKey(safeCustodyGet(row, 'key')) : '';
+      if (!row || !key || seenChargeKeys.has(key)) return false;
+      seenChargeKeys.add(key);
       return true;
     })
     .map((row) => ({
-      key: row.key,
-      label: custodyCleanText(row.label, 100) || (CUSTODY_ITEMS.find((item) => item.key === row.key)?.label ?? row.key),
+      key: custodyItemKey(safeCustodyGet(row, 'key')),
+      label: custodyCleanText(safeCustodyGet(row, 'label'), 100) || (CUSTODY_ITEMS.find((item) => item.key === custodyItemKey(safeCustodyGet(row, 'key')))?.label ?? custodyItemKey(safeCustodyGet(row, 'key'))),
       amount: sanitizeMoney(row.amount),
       priceRecorded: row.priceRecorded === true
     }));
@@ -619,12 +649,12 @@ export function syncDepositRefundRoznamcha(days, customers) {
   const desired = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
-    const cleanId = custodyCleanText(customer.id, 200);
+    const cleanId = custodyCleanText(safeCustodyGet(customer, 'id'), 200);
     if (!cleanId) continue;
     const settlement = depositSettlementOf(customer);
     if (!settlement || settlement.roznamchaRefund !== true || !(settlement.refundAmount > 0)) continue;
-    if (desired.has(syncedDepositRefundOutflowId(cleanId))) continue;
-    desired.set(syncedDepositRefundOutflowId(cleanId), {
+    if (desired.has(custodyCanonKey(cleanId))) continue;
+    desired.set(custodyCanonKey(cleanId), {
       date: settlement.settledAt,
       outflow: syncedDepositRefundOutflow(customer, settlement)
     });
@@ -650,15 +680,22 @@ export function syncDepositRefundRoznamcha(days, customers) {
     for (const outflow of day.outflows) {
       const outflowId = typeof outflow?.id === 'string' ? outflow.id : '';
       if (!outflowId.startsWith(DEPOSIT_REFUND_OUTFLOW_PREFIX)) continue;
-      if (day.closed === true) { present.add(outflowId); continue; }
-      const want = desired.get(outflowId);
+      const canonId = custodyCanonKey(outflowId.slice(DEPOSIT_REFUND_OUTFLOW_PREFIX.length));
+      if (day.closed === true) { present.add(canonId); continue; }
+      if (present.has(canonId)) {
+        const dupTarget = writableDays()[dayIndex];
+        dupTarget.outflows = dupTarget.outflows.filter((o) => o.id !== outflowId);
+        removed += 1;
+        continue;
+      }
+      const want = desired.get(canonId);
       if (!want || want.date !== day.date) {
         const target = writableDays()[dayIndex];
         target.outflows = target.outflows.filter((o) => o.id !== outflowId);
         removed += 1;
         continue;
       }
-      present.add(outflowId);
+      present.add(canonId);
       if (!sameDepositRefundOutflow(outflow, want.outflow)) {
         const target = writableDays()[dayIndex];
         target.outflows = target.outflows.map((o) => (o.id === outflowId ? want.outflow : o));
@@ -668,8 +705,8 @@ export function syncDepositRefundRoznamcha(days, customers) {
   });
   // Pass 2: add missing outflows; a closed target day is reported in
   // skippedClosed, never mutated.
-  for (const [outflowId, want] of desired) {
-    if (present.has(outflowId)) continue;
+  for (const [canonId, want] of desired) {
+    if (present.has(canonId)) continue;
     const existingIndex = currentDays.findIndex((d) => d && d.date === want.date);
     if (existingIndex >= 0 && currentDays[existingIndex].closed === true) {
       skippedClosed += 1;
@@ -683,7 +720,7 @@ export function syncDepositRefundRoznamcha(days, customers) {
       target.push({ date: want.date, outflows: [want.outflow], closed: false });
       target.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     }
-    present.add(outflowId);
+    present.add(canonId);
     added += 1;
   }
   const daysChanged = added + updated + removed > 0;

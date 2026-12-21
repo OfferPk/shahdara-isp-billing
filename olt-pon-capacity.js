@@ -49,8 +49,56 @@ export const PON_PORT_CAPACITY_ONUS = 64;
 export const PON_SATURATION_ONUS = 56;
 export const GPON_DOWNSTREAM_MBPS = 2488;
 
+// Fullwidth phone-keyboard shapes and tatweel read as plain ASCII;
+// the recorded shape itself is never rewritten, only matching folds.
+function foldFullwidth(value) {
+  return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldFullwidth(value).trim() : '';
+}
+
+// A throwing getter drops only its own field, never the whole report.
+const UNREADABLE = Symbol('unreadable');
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return UNREADABLE; }
+}
+
+const PLACEHOLDER_TEXT = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+const PLACEHOLDER_TOKENS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'nil', 'missing', 'yet', 'recorded', 'available']);
+
+// A compound placeholder ("Not Available", "unknown / not set") names
+// nothing; a lone "a"/"n" or an Urdu name is a real label and stays.
+function isPlaceholderText(value) {
+  const text = cleanText(value).toLowerCase();
+  if (!text) return true;
+  if (PLACEHOLDER_TEXT.has(text)) return true;
+  const tokens = text.split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
+
+function realText(value) {
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
+  return isPlaceholderText(text) ? '' : text.slice(0, 100);
+}
+
+// One canonical key per customer/box/label: fullwidth, tatweel and
+// case never split one record in two; the first recorded shape stays.
+function canonicalKey(value) {
+  return realText(value).toLowerCase();
+}
+
+// A written number ("70", fullwidth digits) reads as a number; junk,
+// booleans and grouped/exponent shapes never coerce.
+function writtenNumber(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(cleanText(value));
+  return /^[+-]?\d+(\.\d+)?$/.test(text) ? Number(text) : null;
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII digits.
@@ -63,13 +111,14 @@ function foldDigits(text) {
 // Archived flag spellings from stored/imported rows: only an explicit
 // true/'true'/1/'1' archives; 'false'/0 stay active.
 function isArchivedFlag(value) {
+  if (value === UNREADABLE) return true;
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', '1'].includes(value.trim().toLowerCase()));
+    || (typeof value === 'string' && ['true', '1'].includes(cleanText(value).toLowerCase().replace(/\.+$/, '')));
 }
 
 function customerKey(customer) {
-  const id = customer?.id;
-  if (typeof id === 'string' && id.trim()) return id.trim();
+  const id = safeField(customer, 'id');
+  if (typeof id === 'string' && cleanText(id)) return canonicalKey(id);
   if (typeof id === 'number' && Number.isFinite(id)) return String(id);
   return '';
 }
@@ -104,19 +153,19 @@ export function parsePonPortNumber(oltPonPort) {
   const named = /pon(?:-\s*|\s+#?\s*|\s*#\s*)?(\d+)(?![\d.a-z])/i.exec(text);
   if (named) {
     const n = Number.parseInt(named[1], 10);
-    return Number.isSafeInteger(n) && n >= 1 ? n : null;
+    return Number.isSafeInteger(n) && n >= 1 && n <= 256 ? n : null;
   }
   const leading = /^(\d+)(?![\d.a-z])\s*(?:\/|$)/.exec(text);
   if (leading) {
     const n = Number.parseInt(leading[1], 10);
-    return Number.isSafeInteger(n) && n >= 1 ? n : null;
+    return Number.isSafeInteger(n) && n >= 1 && n <= 256 ? n : null;
   }
   return null;
 }
 
 /** Display label for a PON port number: 1 -> "PON-1". */
 export function ponPortLabel(portNumber) {
-  return Number.isSafeInteger(portNumber) && portNumber >= 1
+  return Number.isSafeInteger(portNumber) && portNumber >= 1 && portNumber <= 256
     ? `PON-${portNumber}`
     : 'PON-?';
 }
@@ -146,17 +195,22 @@ export function buildPonCapacityReport(customers) {
   let soldMbpsTotal = 0;
 
   const seenCustomers = new Set();
-  for (const customer of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let customer;
+    try { customer = list[index]; } catch { continue; }
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
-    if (isArchivedFlag(customer.archived)) continue;
+    if (isArchivedFlag(safeField(customer, 'archived'))) continue;
     const key = customerKey(customer);
     if (key) {
       if (seenCustomers.has(key)) continue;
       seenCustomers.add(key);
     }
     activeOnus += 1;
-    const optical = normalizeOpticalFields(customer);
-    const mbps = resolvePackageSpeedMbps(customer);
+    let optical;
+    try { optical = normalizeOpticalFields(customer); } catch { optical = { splitterBoxId: '', oltPonPort: '' }; }
+    let mbps = null;
+    try { mbps = resolvePackageSpeedMbps(customer); } catch { mbps = null; }
+    if (typeof mbps !== 'number' || !Number.isFinite(mbps) || mbps < 0) mbps = null;
     const sold = mbps === null ? 0 : mbps;
     soldMbpsTotal += sold;
     const portNumber = parsePonPortNumber(optical.oltPonPort);
@@ -164,7 +218,7 @@ export function buildPonCapacityReport(customers) {
       unassigned.activeOnus += 1;
       unassigned.soldMbps += sold;
       if (mbps === null) unassigned.unpricedCount += 1;
-      if (optical.oltPonPort) unreadable.add(optical.oltPonPort);
+      if (realText(optical.oltPonPort)) unreadable.add(realText(optical.oltPonPort));
       continue;
     }
     let row = byPort.get(portNumber);
@@ -175,16 +229,20 @@ export function buildPonCapacityReport(customers) {
         activeOnus: 0,
         soldMbps: 0,
         unpricedCount: 0,
-        boxIds: new Set(),
-        recordedLabels: new Set()
+        boxIds: new Map(),
+        recordedLabels: new Map()
       };
       byPort.set(portNumber, row);
     }
     row.activeOnus += 1;
     row.soldMbps += sold;
     if (mbps === null) row.unpricedCount += 1;
-    if (optical.splitterBoxId) row.boxIds.add(optical.splitterBoxId);
-    if (optical.oltPonPort) row.recordedLabels.add(optical.oltPonPort);
+    if (realText(optical.splitterBoxId) && !row.boxIds.has(canonicalKey(optical.splitterBoxId))) {
+      row.boxIds.set(canonicalKey(optical.splitterBoxId), realText(optical.splitterBoxId));
+    }
+    if (realText(optical.oltPonPort) && !row.recordedLabels.has(canonicalKey(optical.oltPonPort))) {
+      row.recordedLabels.set(canonicalKey(optical.oltPonPort), realText(optical.oltPonPort));
+    }
   }
 
   const ports = [...byPort.values()]
@@ -202,8 +260,8 @@ export function buildPonCapacityReport(customers) {
         unpricedCount: row.unpricedCount,
         oversubscriptionRatio: roundTo(soldMbps / GPON_DOWNSTREAM_MBPS, 2),
         level: ponSaturationLevel(row.activeOnus),
-        boxes: [...row.boxIds].sort(),
-        recordedLabels: [...row.recordedLabels].sort()
+        boxes: [...row.boxIds.values()].sort(),
+        recordedLabels: [...row.recordedLabels.values()].sort()
       };
     });
 
@@ -241,23 +299,39 @@ function formatMbps(mbps) {
 export function renderPonCapacityRows(report, tr) {
   if (typeof tr !== 'function') return '';
   const rows = [];
-  for (const row of Array.isArray(report?.ports) ? report.ports : []) {
+  const portRows = Array.isArray(safeField(report, 'ports')) ? safeField(report, 'ports') : [];
+  for (let index = 0; index < portRows.length; index += 1) {
+    let row;
+    try { row = portRows[index]; } catch { continue; }
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    if (typeof row.activeOnus !== 'number' || !Number.isInteger(row.activeOnus) || row.activeOnus < 0) continue;
+    const activeRaw = writtenNumber(safeField(row, 'activeOnus'));
+    if (activeRaw === null || !Number.isInteger(activeRaw) || activeRaw < 0) continue;
+    const activeOnus = Math.min(activeRaw, 10000);
     // The flag is re-derived from the ONU evidence, never trusted from
     // a stored/forged level string (which also keeps it out of the
     // class attribute unescaped).
-    const level = ponSaturationLevel(row.activeOnus);
-    const capacityOnus = Number.isSafeInteger(row.capacityOnus) && row.capacityOnus >= 1
-      ? row.capacityOnus : PON_PORT_CAPACITY_ONUS;
-    const freeOnus = capacityOnus - row.activeOnus;
-    const soldMbps = typeof row.soldMbps === 'number' && Number.isFinite(row.soldMbps) && row.soldMbps >= 0 ? row.soldMbps : 0;
-    const ratio = typeof row.oversubscriptionRatio === 'number' && Number.isFinite(row.oversubscriptionRatio) && row.oversubscriptionRatio >= 0 ? row.oversubscriptionRatio : 0;
-    const unpricedCount = Number.isInteger(row.unpricedCount) && row.unpricedCount > 0 ? row.unpricedCount : 0;
-    const label = typeof row.label === 'string' && row.label.trim() ? row.label.trim() : ponPortLabel(row.portNumber);
-    const boxIds = (Array.isArray(row.boxes) ? row.boxes : [])
-      .filter((boxId) => (typeof boxId === 'string' && boxId.trim()) || (typeof boxId === 'number' && Number.isFinite(boxId)))
-      .map((boxId) => String(boxId).trim());
+    const level = ponSaturationLevel(activeRaw);
+    const capacityRaw = writtenNumber(safeField(row, 'capacityOnus'));
+    const capacityOnus = capacityRaw !== null && Number.isInteger(capacityRaw) && capacityRaw >= 1
+      ? Math.min(capacityRaw, 1024) : PON_PORT_CAPACITY_ONUS;
+    const freeOnus = capacityOnus - activeOnus;
+    const soldRaw = writtenNumber(safeField(row, 'soldMbps'));
+    const soldMbps = soldRaw !== null && soldRaw >= 0 ? Math.min(soldRaw, 640000) : 0;
+    const ratioRaw = writtenNumber(safeField(row, 'oversubscriptionRatio'));
+    const ratio = ratioRaw !== null && ratioRaw >= 0 ? Math.min(ratioRaw, 300) : 0;
+    const unpricedRaw = writtenNumber(safeField(row, 'unpricedCount'));
+    const unpricedCount = unpricedRaw !== null && Number.isInteger(unpricedRaw) && unpricedRaw > 0
+      ? Math.min(unpricedRaw, 10000) : 0;
+    const label = realText(safeField(row, 'label')) || ponPortLabel(safeField(row, 'portNumber'));
+    const seenBoxes = new Set();
+    const boxIds = (Array.isArray(safeField(row, 'boxes')) ? safeField(row, 'boxes') : [])
+      .map((boxId) => realText(boxId))
+      .filter((boxId) => {
+        if (!boxId || seenBoxes.has(canonicalKey(boxId))) return false;
+        seenBoxes.add(canonicalKey(boxId));
+        return true;
+      })
+      .slice(0, 50);
     const detail = [
       tr('poncap_row_sold', { mbps: formatMbps(soldMbps) }),
       tr('poncap_row_ratio', { ratio: formatRatio(ratio) }),
@@ -274,15 +348,20 @@ export function renderPonCapacityRows(report, tr) {
     const boxes = boxIds.length
       ? `<p><small>${boxIds.map((boxId) => escapeHtml(boxId)).join(' · ')}</small></p>`
       : '';
-    rows.push(`<div class="pon-cap-row pon-cap-row-${level}"><p><span class="pon-cap-label">${escapeHtml(label)}</span><strong>${escapeHtml(tr('poncap_row_onus', { onus: row.activeOnus, max: capacityOnus }))}</strong><small>${escapeHtml(detail)}</small></p>${flag}${boxes}</div>`);
+    rows.push(`<div class="pon-cap-row pon-cap-row-${level}"><p><span class="pon-cap-label">${escapeHtml(label)}</span><strong>${escapeHtml(tr('poncap_row_onus',       { onus: activeOnus, max: capacityOnus }))}</strong><small>${escapeHtml(detail)}</small></p>${flag}${boxes}</div>`);
   }
-  const unassigned = report?.unassigned;
+  const unassigned = safeField(report, 'unassigned');
+  const unassignedRaw = unassigned && typeof unassigned === 'object'
+    ? writtenNumber(safeField(unassigned, 'activeOnus')) : null;
   if (unassigned && typeof unassigned === 'object'
-    && Number.isInteger(unassigned.activeOnus) && unassigned.activeOnus > 0) {
-    const unreadableLabels = (Array.isArray(unassigned.unreadableLabels) ? unassigned.unreadableLabels : [])
-      .filter((label) => typeof label === 'string' && label.trim());
-    const unassignedUnpriced = Number.isInteger(unassigned.unpricedCount) && unassigned.unpricedCount > 0
-      ? unassigned.unpricedCount : 0;
+    && unassignedRaw !== null && Number.isInteger(unassignedRaw) && unassignedRaw > 0) {
+    const unreadableLabels = (Array.isArray(safeField(unassigned, 'unreadableLabels')) ? safeField(unassigned, 'unreadableLabels') : [])
+      .map((label) => realText(label))
+      .filter(Boolean)
+      .slice(0, 50);
+    const unassignedUnpricedRaw = writtenNumber(safeField(unassigned, 'unpricedCount'));
+    const unassignedUnpriced = unassignedUnpricedRaw !== null && Number.isInteger(unassignedUnpricedRaw) && unassignedUnpricedRaw > 0
+      ? Math.min(unassignedUnpricedRaw, 10000) : 0;
     const note = [
       tr('poncap_unassigned_note'),
       unreadableLabels.length
@@ -290,7 +369,7 @@ export function renderPonCapacityRows(report, tr) {
         : '',
       unassignedUnpriced > 0 ? tr('poncap_row_unpriced', { count: unassignedUnpriced }) : ''
     ].filter(Boolean).join(' · ');
-    rows.push(`<div class="pon-cap-row pon-cap-row-unassigned"><p><span class="pon-cap-label">${escapeHtml(tr('poncap_unassigned'))}</span><strong>${escapeHtml(tr('poncap_unassigned_onus', { onus: unassigned.activeOnus }))}</strong><small>${escapeHtml(note)}</small></p></div>`);
+    rows.push(`<div class="pon-cap-row pon-cap-row-unassigned"><p><span class="pon-cap-label">${escapeHtml(tr('poncap_unassigned'))}</span><strong>${escapeHtml(tr('poncap_unassigned_onus',       { onus: Math.min(unassignedRaw, 10000) }))}</strong><small>${escapeHtml(note)}</small></p></div>`);
   }
   return rows.join('');
 }

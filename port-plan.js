@@ -36,30 +36,68 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
   if (typeof value !== 'string') return '';
-  // Urdu/Arabic-Indic digits read as ASCII; bidi/control marks never
-  // make the same unit/port/id look like a different record.
+  // Urdu/Arabic-Indic digits, fullwidth shapes and tatweel read as
+  // plain ASCII; bidi/control marks never make the same unit/port/id
+  // look like a different record. Matching folds, stored shape stays.
   return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .trim();
 }
 
-const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+// A throwing getter drops only its own field, never the whole list.
+const UNREADABLE = Symbol('unreadable');
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return UNREADABLE; }
+}
 
-// Placeholder words are not an id, a unit, a port or a person.
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+const PLACEHOLDER_TOKENS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'nil', 'missing', 'yet', 'recorded', 'available']);
+
+// Placeholder words are not an id, a unit, a port or a person. A
+// compound placeholder ("Not Available") names nothing; a lone
+// "a"/"n" or an Urdu name is real and stays.
 function realText(value) {
   const cleaned = text(value);
-  return PLACEHOLDER_TEXT.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const lower = cleaned.toLowerCase();
+  if (PLACEHOLDER_TEXT.has(lower)) return '';
+  const tokens = lower.split(/[^a-z0-9]+/).filter(Boolean);
+  if (tokens.length > 1 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token))) return '';
+  return cleaned;
+}
+
+// One canonical key per id/unit/port for matching only; the first
+// recorded shape is what stays stored and shown.
+function canonicalKey(value) {
+  return text(value).toLowerCase();
+}
+
+function canonicalPortKey(value) {
+  const cleaned = text(value).toLowerCase();
+  return /^\d+$/.test(cleaned) ? String(Number.parseInt(cleaned, 10)) : cleaned;
 }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+// Exact year-first shapes only: hyphen, slash or dot separators read
+// the same and store canonical YYYY-MM-DD; an ambiguous day-first
+// shape is refused, never guessed.
+function canonicalPlanDate(value) {
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(text(value));
+  if (!match) return '';
+  const canonical = `${match[1]}-${match[2]}-${match[3]}`;
+  return validOltPortPlanDate(canonical) ? canonical : '';
+}
+
 export function validOltPortPlanDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(text(value));
   if (!match) return false;
   const year = Number(match[1]);
   if (year < 1) return false;
@@ -81,18 +119,29 @@ function escapeHtml(value) {
 }
 
 function cleanPlan(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = realText(raw.id);
-  const unit = realText(raw.unit);
-  const port = realText(raw.port);
-  const datePlanned = text(raw.datePlanned);
-  if (!id || !unit || !port || !validOltPortPlanDate(datePlanned)) return null;
-  // Status spellings canonicalise ('USED'/' used ' stay used, never
-  // resurrect as planned); an unknown status is refused, not planned.
-  const statusText = text(raw.status).toLowerCase();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const idRaw = safeField(raw, 'id');
+  const unitRaw = safeField(raw, 'unit');
+  const portRaw = safeField(raw, 'port');
+  const dateRaw = safeField(raw, 'datePlanned');
+  const statusRaw = safeField(raw, 'status');
+  if ([idRaw, unitRaw, portRaw, dateRaw, statusRaw].includes(UNREADABLE)) return null;
+  const id = realText(idRaw);
+  const unit = realText(unitRaw);
+  const port = realText(portRaw);
+  const datePlanned = canonicalPlanDate(dateRaw);
+  if (!id || !unit || !port || !datePlanned) return null;
+  // Absurd identity shapes are damaged data, not a plan; a long
+  // planned-for note clamps for display instead of breaking the row.
+  if (id.length > 100 || unit.length > 100 || port.length > 100) return null;
+  if (/^\d+$/.test(port) && Number.parseInt(port, 10) > 1024) return null;
+  // Status spellings canonicalise ('USED'/' used '/'used.' stay used,
+  // never resurrect as planned); an unknown or ambiguous compound
+  // status is refused, not planned.
+  const statusText = text(statusRaw).toLowerCase().replace(/\.+$/, '');
   if (statusText !== '' && statusText !== 'planned' && statusText !== 'used') return null;
   const status = statusText === 'used' ? 'used' : 'planned';
-  const customerConnected = realText(raw.customerConnected);
+  const customerConnected = realText(safeField(raw, 'customerConnected')).slice(0, 100);
   // A used port names who is connected; a planned port carries no
   // connected name yet.
   if (status === 'used' && !customerConnected) return null;
@@ -101,14 +150,15 @@ function cleanPlan(raw) {
     unit,
     port,
     status,
-    plannedFor: realText(raw.plannedFor),
+    plannedFor: realText(safeField(raw, 'plannedFor')).slice(0, 100),
     datePlanned,
     customerConnected: status === 'used' ? customerConnected : '',
   };
 }
 
 function samePort(a, b) {
-  return a.unit.toLowerCase() === b.unit.toLowerCase() && a.port.toLowerCase() === b.port.toLowerCase();
+  return canonicalKey(a.unit) === canonicalKey(b.unit)
+    && canonicalPortKey(a.port) === canonicalPortKey(b.port);
 }
 
 export function normalizeOltPortPlanList(list) {
@@ -116,12 +166,14 @@ export function normalizeOltPortPlanList(list) {
   const seenIds = new Set();
   const seenPorts = [];
   const out = [];
-  for (const raw of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let raw;
+    try { raw = list[index]; } catch { continue; }
     const plan = cleanPlan(raw);
     if (!plan) continue;
-    if (seenIds.has(plan.id)) continue;
+    if (seenIds.has(canonicalKey(plan.id))) continue;
     if (seenPorts.some((kept) => samePort(kept, plan))) continue;
-    seenIds.add(plan.id);
+    seenIds.add(canonicalKey(plan.id));
     seenPorts.push(plan);
     out.push(plan);
   }
@@ -132,33 +184,33 @@ export function recordOltPortPlan(list, raw) {
   const base = normalizeOltPortPlanList(list);
   const plan = cleanPlan(raw);
   if (!plan) return null;
-  if (base.some((item) => item.id === plan.id)) return null;
+  if (base.some((item) => canonicalKey(item.id) === canonicalKey(plan.id))) return null;
   if (base.some((item) => samePort(item, plan))) return null;
   return [...base, plan];
 }
 
 export function removeOltPortPlan(list, id) {
   const base = normalizeOltPortPlanList(list);
-  const wanted = text(id);
+  const wanted = canonicalKey(id);
   if (!wanted) return base;
-  return base.filter((item) => item.id !== wanted);
+  return base.filter((item) => canonicalKey(item.id) !== wanted);
 }
 
 export function findOltPortPlan(list, id) {
-  const wanted = text(id);
+  const wanted = canonicalKey(id);
   if (!wanted) return null;
-  return normalizeOltPortPlanList(list).find((item) => item.id === wanted) ?? null;
+  return normalizeOltPortPlanList(list).find((item) => canonicalKey(item.id) === wanted) ?? null;
 }
 
 export function convertOltPortPlanToUsed(list, id, customerConnected) {
   const base = normalizeOltPortPlanList(list);
-  const customer = realText(customerConnected);
-  const wanted = text(id);
+  const customer = realText(customerConnected).slice(0, 100);
+  const wanted = canonicalKey(id);
   if (!wanted || !customer) return null;
-  const target = base.find((item) => item.id === wanted);
+  const target = base.find((item) => canonicalKey(item.id) === wanted);
   if (!target || target.status === 'used') return null;
   return base.map((item) =>
-    item.id === wanted ? { ...item, status: 'used', customerConnected: customer } : item,
+    canonicalKey(item.id) === wanted ? { ...item, status: 'used', customerConnected: customer } : item,
   );
 }
 
@@ -186,9 +238,9 @@ export function oltPortPlansSorted(list) {
 }
 
 export function oltPortPlansForUnit(list, unit) {
-  const wanted = text(unit);
+  const wanted = canonicalKey(unit);
   if (!wanted) return [];
-  return oltPortPlansSorted(list).filter((item) => item.unit.toLowerCase() === wanted.toLowerCase());
+  return oltPortPlansSorted(list).filter((item) => canonicalKey(item.unit) === wanted);
 }
 
 export function plannedOltPortPlans(list, unit) {
@@ -205,7 +257,7 @@ export function oltPortPlanUnits(list) {
   const units = [];
   const seen = new Set();
   for (const plan of normalizeOltPortPlanList(list)) {
-    const key = plan.unit.toLowerCase();
+    const key = canonicalKey(plan.unit);
     if (seen.has(key)) continue;
     seen.add(key);
     units.push(plan.unit);
@@ -242,6 +294,9 @@ export function oltPortPlanHtml(plan) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
+  // A fullwidth formula lead folds to ASCII before neutralising, so
+  // it cannot slip past as a live spreadsheet formula either.
+  if (/^[\uFF1D\uFF0B\uFF0D\uFF20]/.test(cell)) cell = text(cell);
   // Spreadsheet formula cells are neutralised, and CR quotes like LF.
   if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;

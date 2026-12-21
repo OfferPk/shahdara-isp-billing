@@ -32,7 +32,10 @@ function foldSummaryDigits(value) {
 }
 
 function canonicalSummaryDate(value) {
-  return typeof value === 'string' ? foldSummaryDigits(value) : value;
+  if (typeof value !== 'string') return value;
+  const text = foldSummaryDigits(value).trim();
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ][0-2]\d:[0-5]\d(?::[0-5]\d)?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : text;
 }
 
 // A strict amount: a finite number, or a numeric string (Urdu
@@ -69,7 +72,7 @@ function isLeapYear(year) {
  */
 export function isStrictSummaryDate(value) {
   if (typeof value !== 'string') return false;
-  const match = STRICT_SUMMARY_DATE.exec(canonicalSummaryDate(value));
+  const match = STRICT_SUMMARY_DATE.exec(typeof value === 'string' ? foldSummaryDigits(value) : value);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);

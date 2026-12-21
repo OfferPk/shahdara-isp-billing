@@ -208,12 +208,18 @@ function foldDigits(value) {
   });
 }
 function forgeText(value) {
-  return cleanText(value).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleanText(value).replace(/\u0640/g, '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function fieldText(value) {
   const out = forgeText(value);
-  return PLACEHOLDERS.has(out.toLocaleLowerCase()) ? '' : out;
+  return isCompoundPlaceholder(out) ? '' : out;
 }
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown ticket','unknown complaint','unknown technician','unknown fault','unknown note','unknown name','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const t=text.trim().toLowerCase();if(/^[\-–—_?.\s]+$/.test(t))return true;const k=placeholderKey(text);return PLACEHOLDERS.has(t)||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function canonIdKey(value){return String(value??'').replace(/\u0640/g,'').trim().toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+function stripPunctEnds(text){return text.replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').trim();}
+
 function idText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
   return fieldText(value);
@@ -225,18 +231,18 @@ function strictNumber(value) {
   return /^-?\d+(\.\d+)?$/.test(str) ? Number(str) : NaN;
 }
 function canonPrefixedId(value, prefix) {
-  const m = foldDigits(forgeText(value)).match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+  const m = foldDigits(stripPunctEnds(forgeText(value))).match(new RegExp(`^${prefix}\\s*-\\s*(\\d+)$`, 'i'));
   if (!m) return '';
   const n = Number(m[1]);
   return Number.isSafeInteger(n) && n > 0 ? `${prefix}-${n}` : '';
 }
 function canonEnum(value, allowed) {
-  const key = forgeText(value).toLocaleLowerCase().replace(/[\s_-]+/g, ' ');
+  const key = stripPunctEnds(forgeText(value)).toLocaleLowerCase().replace(/[\s_-]+/g, ' ');
   return allowed.find((a) => a.toLocaleLowerCase().replace(/[\s_-]+/g, ' ') === key) || '';
 }
 function validDateTime(value) {
-  const str = foldDigits(forgeText(value));
-  if (!DATE_TIME_RE.test(str) || str.startsWith('0000-')) return '';
+  const str = foldDigits(forgeText(value)).replace(/^(\d{4})\/(\d{2})\/(\d{2})T/, '$1-$2-$3T');
+  if (!DATE_TIME_RE.test(str) || str.startsWith('0000-') || Number(str.slice(0, 4)) > 2100) return '';
   const [date, time] = str.split('T');
   const [y, mo, d] = date.split('-').map(Number);
   const [h, mi] = time.split(':').map(Number);
@@ -284,9 +290,11 @@ export function pakistanTicketDateTimeNow(referenceDate = new Date()) {
 export function nextTicketId(existing) {
   let max = 100;
   for (const entry of (Array.isArray(existing) ? existing : [])) {
+    try {
     if (!entry || typeof entry !== 'object') continue;
     const canon = canonPrefixedId(entry.id, 'TKT');
     if (canon) max = Math.max(max, Number(canon.slice(4)));
+    } catch { continue; }
   }
   return `TKT-${max + 1}`;
 }
@@ -400,8 +408,9 @@ function round2(n) {
  * (0 when free or unpriced); qty is meters (decimals ok) or whole units.
  */
 export function sanitizeTicketMaterial(value) {
+  try {
   if (!value || typeof value !== 'object') return null;
-  const key = forgeText(value.key).toLocaleLowerCase().replace(/[\s_]+/g, '-');
+  const key = stripPunctEnds(forgeText(value.key)).toLocaleLowerCase().replace(/[\s_]+/g, '-');
   const material = TICKET_MATERIAL_BY_KEY[key];
   if (!material) return null;
   const qty = strictNumber(value.qty);
@@ -413,6 +422,7 @@ export function sanitizeTicketMaterial(value) {
     qty: round2(qty),
     amount: Number.isFinite(amount) && amount >= 0 ? round2(amount) : 0
   };
+  } catch { return null; }
 }
 
 export function sanitizeTicketMaterials(value) {
@@ -439,6 +449,7 @@ export function sanitizeTicketsWithReport(value) {
   const dropped = [];
   const seenIds = new Set();
   for (const entry of value) {
+   try {
     if (!entry || typeof entry !== 'object') { dropped.push({ raw: entry === undefined ? null : entry, reason: 'not a record' }); continue; }
     const id = canonPrefixedId(entry.id, 'TKT');
     if (!id) { dropped.push({ raw: entry, reason: 'invalid ticket id' }); continue; }
@@ -450,7 +461,7 @@ export function sanitizeTicketsWithReport(value) {
     const status = canonEnum(entry.status, TICKET_STATUSES) || 'Open';
     const resolvedAt = status === 'Resolved' ? validDateTime(entry.resolvedAt) : '';
     const materialsUsed = sanitizeTicketMaterials(entry.materialsUsed);
-    const billingType = entry.billingType === 'billed' ? 'billed' : 'free';
+    const billingType = stripPunctEnds(forgeText(entry.billingType)).toLocaleLowerCase() === 'billed' ? 'billed' : 'free';
     list.push({
       id,
       customerId,
@@ -487,8 +498,9 @@ export function sanitizeTicketsWithReport(value) {
       // sourced from the lineman's field bag; absent means the Main
       // Store (the SISP-42 default), so legacy tickets sanitize
       // byte-identically.
-      ...(forgeText(entry.stockSource).toLocaleLowerCase() === 'bag' ? { stockSource: 'bag' } : {})
+      ...(stripPunctEnds(forgeText(entry.stockSource)).toLocaleLowerCase() === 'bag' ? { stockSource: 'bag' } : {})
     });
+   } catch { dropped.push({ raw: null, reason: 'unreadable record' }); continue; }
   }
   return { list, dropped };
 }
@@ -657,14 +669,15 @@ export function setTicketStatus(list, id, status) {
   const clean = sanitizeTickets(list);
   const idx = clean.findIndex((t) => t.id === canonPrefixedId(id, 'TKT'));
   if (idx < 0) throw new Error('Ticket not found.');
-  if (status === 'Resolved') {
+  const cleanStatus = canonEnum(status, TICKET_STATUSES);
+  if (cleanStatus === 'Resolved') {
     throw new Error('Resolve a ticket with materials via resolveTicket.');
   }
-  if (!['Open', 'In Progress'].includes(status)) throw new Error('Unknown ticket status.');
+  if (!['Open', 'In Progress'].includes(cleanStatus)) throw new Error('Unknown ticket status.');
   const ticket = clean[idx];
   clean[idx] = {
     ...ticket,
-    status,
+    status: cleanStatus,
     // Reopening clears the resolution stamp; materials + charges stay on
     // the record so nothing about the field visit is silently lost.
     // Sharafat 66: on ANY move out of Resolved — Open and In Progress
@@ -719,7 +732,7 @@ export function resolveTicket(list, id, options = {}) {
   const ticket = clean[idx];
   if (ticket.status === 'Resolved') throw new Error('Ticket is already resolved.');
   const materialsUsed = sanitizeTicketMaterials(options.materialsUsed);
-  const billingType = options.billingType === 'billed' ? 'billed' : 'free';
+  const billingType = stripPunctEnds(forgeText(options.billingType)).toLocaleLowerCase() === 'billed' ? 'billed' : 'free';
   const newBilledAmount = billingType === 'billed'
     ? round2(materialsUsed.reduce((sum, line) => sum + line.amount, 0))
     : 0;
@@ -742,7 +755,7 @@ export function resolveTicket(list, id, options = {}) {
   delete baseTicket.stockSource;
   const resolved = {
     ...baseTicket,
-    ...(forgeText(options.stockSource).toLocaleLowerCase() === 'bag' ? { stockSource: 'bag' } : {}),
+    ...(stripPunctEnds(forgeText(options.stockSource)).toLocaleLowerCase() === 'bag' ? { stockSource: 'bag' } : {}),
     status: 'Resolved',
     // SISP-44: a caller that already knows the resolution time (the
     // complaint sync, mirroring a register resolution) stamps it
@@ -877,14 +890,14 @@ export function buildVisitPrefillFromTicket(ticket, customers = []) {
 /** Tickets for one customer, newest first. */
 export function ticketsForCustomer(list, customerId) {
   return sanitizeTickets(list)
-    .filter((t) => String(t.customerId) === String(customerId))
+    .filter((t) => canonIdKey(t.customerId) === canonIdKey(customerId))
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
 }
 
 /** Unpaid billed ticket charges for one customer (PKR rupees). */
 export function billedTicketChargesPending(list, customerId) {
   return round2(sanitizeTickets(list)
-    .filter((t) => String(t.customerId) === String(customerId)
+    .filter((t) => canonIdKey(t.customerId) === canonIdKey(customerId)
       && t.status === 'Resolved' && t.billingType === 'billed' && !t.chargePaid)
     .reduce((sum, t) => sum + t.billedAmount, 0));
 }
@@ -892,7 +905,7 @@ export function billedTicketChargesPending(list, customerId) {
 /** Pending billed charge lines for one customer, oldest ticket first. */
 export function pendingTicketChargeLines(list, customerId) {
   return sanitizeTickets(list)
-    .filter((t) => String(t.customerId) === String(customerId)
+    .filter((t) => canonIdKey(t.customerId) === canonIdKey(customerId)
       && t.status === 'Resolved' && t.billingType === 'billed' && !t.chargePaid && t.billedAmount > 0)
     .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }))
     .map((t) => ({ ticketId: t.id, amount: round2(t.billedAmount) }));
@@ -973,7 +986,7 @@ export function recurringTicketCount(list, customerId, referenceDate = new Date(
   const windowStart = ref - RECURRING_TICKET_WINDOW_DAYS * 24 * 3600 * 1000;
   let count = 0;
   for (const ticket of sanitizeTickets(list)) {
-    if (String(ticket.customerId) !== String(customerId)) continue;
+    if (canonIdKey(ticket.customerId) !== canonIdKey(customerId)) continue;
     const created = Date.parse(ticket.createdAt || '');
     if (Number.isFinite(created) && created <= ref && created >= windowStart) count++;
   }
@@ -986,11 +999,13 @@ export function hasRecurringFaultWarning(list, customerId, referenceDate = new D
 }
 
 export function filterTickets(list, filters = {}) {
+  const statusFilter = canonEnum(filters.status, TICKET_STATUSES);
+  const priorityFilter = canonEnum(filters.priority, TICKET_PRIORITIES);
   return sanitizeTickets(list).filter((t) => {
-    if (filters.status && t.status !== filters.status) return false;
-    if (filters.customer && String(t.customerId) !== String(filters.customer)) return false;
+    if (filters.status && t.status !== statusFilter) return false;
+    if (filters.customer && canonIdKey(t.customerId) !== canonIdKey(filters.customer)) return false;
     if (filters.technician && t.technician !== filters.technician) return false;
-    if (filters.priority && t.priority !== filters.priority) return false;
+    if (filters.priority && t.priority !== priorityFilter) return false;
     return true;
   });
 }

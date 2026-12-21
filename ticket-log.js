@@ -102,18 +102,24 @@ function foldDigits(value) {
   });
 }
 function cleanText(value) {
-  return text(value).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return text(value).replace(/\u0640/g, '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function fieldText(value) {
   const out = cleanText(value);
-  return PLACEHOLDERS.has(out.toLocaleLowerCase()) ? '' : out;
+  return isCompoundPlaceholder(out) ? '' : out;
 }
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown ticket','unknown complaint','unknown technician','unknown fault','unknown note','unknown name','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const t=text.trim().toLowerCase();if(/^[\-–—_?.\s]+$/.test(t))return true;const k=placeholderKey(text);return PLACEHOLDERS.has(t)||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function canonIdKey(value){return String(value??'').replace(/\u0640/g,'').trim().toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+function stripPunctEnds(text){return text.replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').trim();}
+
 function idText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
   return fieldText(value);
 }
 function enumValue(value, allowed) {
-  const key = cleanText(value).toLocaleLowerCase().replace(/[\s-]+/g, '_');
+  const key = stripPunctEnds(cleanText(value)).toLocaleLowerCase().replace(/[\s-]+/g, '_');
   return allowed.includes(key) ? key : '';
 }
 
@@ -132,8 +138,8 @@ function csvCell(value) {
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 export function validTicketDate(value) {
-  const str = foldDigits(text(value));
-  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
+  const str = foldDigits(text(value)).replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3');
+  if (!DATE_RE.test(str) || str.startsWith('0000-') || Number(str.slice(0, 4)) > 2100) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -153,6 +159,7 @@ export function wholeDaysBetweenTicketDates(dateA, dateB) {
 // no customer, or a category outside the plan's five. The returned
 // object is fresh; the input is never mutated.
 export function normalizeTicket(entry) {
+  try {
   if (!entry || typeof entry !== 'object') return null;
   const customerId = idText(entry.customerId);
   if (!customerId) return null;
@@ -173,6 +180,7 @@ export function normalizeTicket(entry) {
     assignee: fieldText(entry.assignee),
     note: fieldText(entry.note),
   };
+  } catch { return null; }
 }
 
 // Create one ticket. Returns null for a missing customer or an
@@ -192,7 +200,7 @@ export function normalizeTicketList(list) {
   for (const entry of list) {
     const ticket = normalizeTicket(entry);
     if (!ticket) continue;
-    const key = ticket.id.toLocaleLowerCase();
+    const key = canonIdKey(ticket.id);
     if (key && seen.has(key)) continue;
     if (key) seen.add(key);
     out.push(ticket);
@@ -209,10 +217,10 @@ export function updateTicketStatus(list, id, status) {
   const clean = normalizeTicketList(list);
   const nextStatus = enumValue(status, TICKET_STATUSES);
   if (!nextStatus) return clean;
-  const wanted = idText(id).toLocaleLowerCase();
+  const wanted = canonIdKey(idText(id));
   let changed = false;
   const out = clean.map((ticket) => {
-    if (ticket.id.toLocaleLowerCase() !== wanted) return ticket;
+    if (canonIdKey(ticket.id) !== wanted) return ticket;
     changed = true;
     return { ...ticket, status: nextStatus };
   });
@@ -228,10 +236,10 @@ export function closeTicket(list, id) {
 // every ticket unchanged. Setting an owner never changes status.
 export function updateTicketAssignee(list, id, assignee) {
   const clean = normalizeTicketList(list);
-  const wanted = idText(id).toLocaleLowerCase();
+  const wanted = canonIdKey(idText(id));
   let changed = false;
   const out = clean.map((ticket) => {
-    if (ticket.id.toLocaleLowerCase() !== wanted) return ticket;
+    if (canonIdKey(ticket.id) !== wanted) return ticket;
     changed = true;
     return { ...ticket, assignee: fieldText(assignee) };
   });
@@ -245,7 +253,7 @@ export function openTicketList(list) {
 }
 
 function normalizedMohallaLabel(value) {
-  return text(value).replace(/\s+/g, ' ').toLocaleLowerCase();
+  return cleanText(value).toLocaleLowerCase();
 }
 
 // Does one ticket's mohalla match the caller's mohalla filter?

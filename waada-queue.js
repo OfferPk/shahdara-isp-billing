@@ -32,16 +32,19 @@ export const WAADA_TIERS = Object.freeze({
 const foldDigits = (value) => String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g,
   (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0xff10 ? 0xff10 : ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
 const stripMarks = (value) => value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
-const cleanDateStr = (value) => (typeof value === 'string' ? stripMarks(foldDigits(value)).trim() : '');
+const cleanDateStr = (value) => (typeof value === 'string' ? stripMarks(foldDigits(value)).trim().replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3') : '');
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+const canonicalWaadaMonth = (v) => { const s = stripMarks(foldDigits(typeof v === 'string' ? v : '')).trim().replace(/[/.]/g, '-'); const m = /^(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?$/.exec(s); return m && Number(m[1]) >= 1 ? `${m[1]}-${m[2]}` : ''; };
 const canonicalId = (v) => stripMarks(foldDigits(typeof v === 'number' && Number.isFinite(v) ? String(v) : (typeof v === 'string' ? v : ''))).replace(/\s+/g, ' ').trim().toLowerCase().replace(/[\s_]+/g, '-');
-const isPlaceholderId = (v) => ['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'undefined', '0'].includes(canonicalId(v));
+const isPlaceholderId = (v) => ['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'undefined', '0'].includes(canonicalId(v).replace(/[.!]+$/, ''));
 const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'y', 'on', '1'].includes(stripMarks(v).trim().toLowerCase()));
 const isGoneRecord = (o) => {
   if (!o || typeof o !== 'object') return false;
-  if (flagOn(safeGet(o, 'deleted')) || flagOn(safeGet(o, 'cancelled')) || flagOn(safeGet(o, 'canceled')) || flagOn(safeGet(o, 'archived')) || flagOn(safeGet(o, 'voided')) || flagOn(safeGet(o, 'isDeleted'))) return true;
-  const status = stripMarks(String(safeGet(o, 'status') || safeGet(o, 'state') || '')).trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'voided', 'void', 'disconnected', 'removed', 'inactive'].includes(status);
+  if (flagOn(safeGet(o, 'deleted')) || flagOn(safeGet(o, 'cancelled')) || flagOn(safeGet(o, 'canceled')) || flagOn(safeGet(o, 'archived')) || flagOn(safeGet(o, 'voided')) || flagOn(safeGet(o, 'isDeleted')) || flagOn(safeGet(o, 'optOut')) || flagOn(safeGet(o, 'optedOut'))) return true;
+  // Both fields are read: a placeholder/active status must never hide
+  // a deleted state behind it (and the reverse).
+  const gone = ['deleted', 'cancelled', 'canceled', 'archived', 'voided', 'void', 'disconnected', 'removed', 'inactive', 'opt-out', 'optout'];
+  return [safeGet(o, 'status'), safeGet(o, 'state')].some((v) => gone.includes(stripMarks(String(v || '')).trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '')));
 };
 // Plain-decimal amount or null: finite number, or a folded string like
 // '500' / '500.50' / '-5'. Booleans, hex, exponents, commas, objects
@@ -140,7 +143,7 @@ export function addWaadaDays(dateStr, days) {
   const parts = parseWaadaParts(dateStr);
   // Whole-day offsets only: a boolean, fraction, hex string, NaN or
   // Infinity offset used to yield 'NaN-NaN-NaN' or silently shift by 1.
-  const offset = typeof days === 'string' && /^-?\d+$/.test(foldDigits(days).trim())
+  const offset = typeof days === 'string' && /^[+-]?\d+$/.test(foldDigits(days).trim())
     ? Number(foldDigits(days).trim()) : days;
   if (!parts || typeof offset !== 'number' || !Number.isInteger(offset)) return null;
   const d = new Date(Date.UTC(2000, parts.month - 1, parts.day));
@@ -178,6 +181,7 @@ export function dayOfMonthWaadaDate(todayStr, dayOfMonth) {
   // a past date: in the same-month branch the clamp floor is the month's
   // last day, which is always >= today; the rollover branch is next month
   // by construction.
+  if (year > 9999) return null;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return formatWaadaYmd(year, month, Math.min(day, daysInMonth));
 }
@@ -321,10 +325,10 @@ export function remainderWaadaChipDates(baseDateStr) {
  * the void path trust only this reader, never the raw stamp.
  */
 export function remainderWaadaOf(payment) {
-  const stamp = payment?.remainderWaada;
+  const stamp = safeGet(payment, 'remainderWaada');
   if (!stamp || typeof stamp !== 'object') return null;
-  const promiseDate = cleanDateStr(stamp.promiseDate);
-  const promiseAmount = parsePlainAmount(stamp.promiseAmount);
+  const promiseDate = cleanDateStr(safeGet(stamp, 'promiseDate'));
+  const promiseAmount = parsePlainAmount(safeGet(stamp, 'promiseAmount'));
   if (!isValidWaadaDate(promiseDate)) return null;
   if (promiseAmount === null || promiseAmount <= 0) return null;
   return { promiseDate, promiseAmount: Math.round(promiseAmount * 100) / 100 };
@@ -338,11 +342,11 @@ export function remainderWaadaOf(payment) {
  */
 export function isRemainderWaadaCurrent(customer, stamp) {
   if (!customer || typeof customer !== 'object' || !stamp) return false;
-  const liveAmount = parsePlainAmount(customer.promiseAmount);
-  const stampAmount = parsePlainAmount(stamp.promiseAmount);
-  return cleanDateStr(customer.promiseDate) === cleanDateStr(stamp.promiseDate)
+  const liveAmount = parsePlainAmount(safeGet(customer, 'promiseAmount'));
+  const stampAmount = parsePlainAmount(safeGet(stamp, 'promiseAmount'));
+  return cleanDateStr(safeGet(customer, 'promiseDate')) === cleanDateStr(safeGet(stamp, 'promiseDate'))
     && liveAmount !== null && stampAmount !== null && liveAmount === stampAmount
-    && cleanNote(customer.promiseNote) === REMAINDER_WAADA_NOTE;
+    && cleanNote(safeGet(customer, 'promiseNote')) === REMAINDER_WAADA_NOTE;
 }
 
 /**
@@ -352,13 +356,13 @@ export function isRemainderWaadaCurrent(customer, stamp) {
  * no usable previous promise.
  */
 export function remainderWaadaPreviousOf(payment) {
-  const prev = payment?.remainderWaada?.previousWaada;
+  const prev = safeGet(safeGet(payment, 'remainderWaada'), 'previousWaada');
   if (!prev || typeof prev !== 'object') return null;
-  const promiseDate = cleanDateStr(prev.promiseDate);
+  const promiseDate = cleanDateStr(safeGet(prev, 'promiseDate'));
   if (!isValidWaadaDate(promiseDate)) return null;
-  const amount = prev.promiseAmount === null || prev.promiseAmount === undefined || prev.promiseAmount === ''
+  const amount = safeGet(prev, 'promiseAmount') === null || safeGet(prev, 'promiseAmount') === undefined || safeGet(prev, 'promiseAmount') === ''
     ? null
-    : parsePlainAmount(prev.promiseAmount);
+    : parsePlainAmount(safeGet(prev, 'promiseAmount'));
   // Sharafat 69: a stamped non-positive amount (legacy Rs 0) restores as
   // amount-less, so both undo paths can restore the previous waada
   // instead of failing on the setter's refusal.
@@ -366,7 +370,7 @@ export function remainderWaadaPreviousOf(payment) {
   return {
     promiseDate,
     promiseAmount: cleanAmount !== null && cleanAmount <= 0 ? null : cleanAmount,
-    promiseNote: cleanNote(prev.promiseNote)
+    promiseNote: cleanNote(safeGet(prev, 'promiseNote'))
   };
 }
 
@@ -393,17 +397,17 @@ export function remainderWaadaPreviousOf(payment) {
  * still restores, exactly as voidPayment treats it.
  */
 export function clearedWaadaOf(payment) {
-  const stamp = payment?.clearedWaada;
+  const stamp = safeGet(payment, 'clearedWaada');
   if (!stamp || typeof stamp !== 'object') return null;
-  const promiseDate = cleanDateStr(stamp.promiseDate);
+  const promiseDate = cleanDateStr(safeGet(stamp, 'promiseDate'));
   if (!isValidWaadaDate(promiseDate)) return null;
-  const amount = parsePlainAmount(stamp.promiseAmount);
+  const amount = parsePlainAmount(safeGet(stamp, 'promiseAmount'));
   return {
     promiseDate,
     // A stamped negative/boolean/hex amount restores as amount-less,
     // never as a live negative promise (Sharafat 69 discipline).
     promiseAmount: amount !== null && amount > 0 ? amount : null,
-    promiseNote: cleanNote(stamp.promiseNote)
+    promiseNote: cleanNote(safeGet(stamp, 'promiseNote'))
   };
 }
 
@@ -419,15 +423,16 @@ export function clearedWaadaOf(payment) {
  */
 export function restoreClearedWaada(customer, stamp) {
   if (!customer || typeof customer !== 'object' || !stamp || typeof stamp !== 'object') return null;
-  const promiseDate = cleanDateStr(stamp.promiseDate);
+  const promiseDate = cleanDateStr(safeGet(stamp, 'promiseDate'));
   if (!isValidWaadaDate(promiseDate)) return null;
-  if (typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '') return null;
+  // Only a real live promise blocks restore; a placeholder date does not.
+  if (isValidWaadaDate(safeGet(customer, 'promiseDate'))) return null;
   const next = { ...customer, promiseDate };
-  const amount = parsePlainAmount(stamp.promiseAmount);
+  const amount = parsePlainAmount(safeGet(stamp, 'promiseAmount'));
   if (amount !== null && amount > 0) {
     next.promiseAmount = amount;
   }
-  const note = cleanNote(stamp.promiseNote);
+  const note = cleanNote(safeGet(stamp, 'promiseNote'));
   if (note !== '') {
     next.promiseNote = note;
   }
@@ -452,19 +457,24 @@ export function stampRemainderWaada(customer, month, paymentId, { promiseDate, p
   if (!isValidWaadaDate(promiseDate)) return null;
   const amount = parsePlainAmount(promiseAmount);
   if (amount === null || amount <= 0) return null;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const bill = bills.find((row) => row?.month === month);
-  const payment = bill?.payments?.find((row) => row?.id === paymentId);
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
+  const wantedMonth = canonicalWaadaMonth(month);
+  if (!wantedMonth) return null;
+  const paymentMatches = (row) => row && typeof row === 'object'
+    && (isPlaceholderId(paymentId) ? safeGet(row, 'id') === paymentId : canonicalId(safeGet(row, 'id')) === canonicalId(paymentId));
+  const bill = bills.find((row) => row && typeof row === 'object' && canonicalWaadaMonth(safeGet(row, 'month')) === wantedMonth
+    && (Array.isArray(safeGet(row, 'payments')) ? row.payments : []).some(paymentMatches));
+  const payment = bill ? bill.payments.find(paymentMatches) : null;
   if (!payment) return null;
   // Only a usable previous promise is kept on the stamp: an invalid
   // stored date or a negative/boolean amount never rides into undo.
-  const previousDate = cleanDateStr(customer.promiseDate);
-  const previousAmount = parsePlainAmount(customer.promiseAmount);
+  const previousDate = cleanDateStr(safeGet(customer, 'promiseDate'));
+  const previousAmount = parsePlainAmount(safeGet(customer, 'promiseAmount'));
   const previousWaada = isValidWaadaDate(previousDate)
     ? {
       promiseDate: previousDate,
       promiseAmount: previousAmount !== null && previousAmount > 0 ? previousAmount : null,
-      promiseNote: cleanNote(customer.promiseNote)
+      promiseNote: cleanNote(safeGet(customer, 'promiseNote'))
     }
     : null;
   const stamp = {
@@ -484,13 +494,14 @@ export function stampRemainderWaada(customer, month, paymentId, { promiseDate, p
   return {
     ...waadaed,
     bills: bills.map((row) => {
-      if (stampedBill || row?.month !== month) return row;
+      if (stampedBill || !row || typeof row !== 'object' || canonicalWaadaMonth(safeGet(row, 'month')) !== wantedMonth
+        || !(Array.isArray(safeGet(row, 'payments')) ? row.payments : []).some(paymentMatches)) return row;
       stampedBill = true;
       let stampedPayment = false;
       return {
         ...row,
-        payments: (Array.isArray(row.payments) ? row.payments : []).map((rowPayment) => {
-          if (stampedPayment || rowPayment?.id !== paymentId) return rowPayment;
+        payments: (Array.isArray(safeGet(row, 'payments')) ? row.payments : []).map((rowPayment) => {
+          if (stampedPayment || !paymentMatches(rowPayment)) return rowPayment;
           stampedPayment = true;
           return { ...rowPayment, remainderWaada: stamp };
         })
@@ -526,8 +537,9 @@ export function getWaadaTier(customer, outstanding, todayStr = getWaadaTodayStri
  * (renderCustomWaTemplate), which callers combine with this id.
  */
 export function waadaTemplateIdForTier(tier) {
-  if (tier === WAADA_TIERS.BROKEN) return 'brokenWaada';
-  if (tier === WAADA_TIERS.ACTIVE || tier === WAADA_TIERS.PROMISED) return 'politeReminder';
+  const value = stripMarks(String(tier && typeof tier === 'object' ? safeGet(tier, 'tier') || '' : tier || '')).trim().toLowerCase().replace(/[.!]+$/, '');
+  if (value === WAADA_TIERS.BROKEN) return 'brokenWaada';
+  if (value === WAADA_TIERS.ACTIVE || value === WAADA_TIERS.PROMISED) return 'politeReminder';
   return null;
 }
 

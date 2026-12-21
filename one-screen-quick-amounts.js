@@ -40,6 +40,8 @@ function foldTypedDigits(text) {
     .replace(/\u066c/g, '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0966-\u096f]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+    .replace(/([0-9])\ufe0f?\u20e3/g, '$1')
     .replace(/\u066b/g, '.');
 }
 
@@ -63,9 +65,32 @@ function usableRupees(amount) {
 function finitePositiveRupees(value) {
   if (typeof value === 'number') return usableRupees(value);
   if (typeof value !== 'string') return null;
-  const text = foldTypedDigits(value).trim();
+  let text = foldTypedDigits(value).trim();
+  text = text.replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*:?\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '')
+    .replace(/\s*\/-$/, '').trim();
+  const word = text.match(/^(\d+(?:\.\d*)?|\.\d+)\s+(lakh|lac|hazar|\u0644\u0627\u06a9\u06be|\u06c1\u0632\u0627\u0631)$/i);
+  if (word) {
+    const mult = /^(lakh|lac|\u0644\u0627\u06a9\u06be)$/i.test(word[2]) ? 100000 : 1000;
+    return usableRupees(Number(word[1]) * mult);
+  }
+  if (/^\d{1,3}(?: \d{2,3})+$/.test(text)) {
+    const groups = text.split(' ');
+    if (groups[groups.length - 1].length !== 3) return null;
+    text = groups.join('');
+  }
   if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
   return usableRupees(Number(text));
+}
+
+// A cents field is read separately: a damaged rupees field never
+// hides a valid stored cents figure, and the two never mix.
+function finitePositiveCents(value) {
+  const cents = typeof value === 'string' && /^\d+$/.test(foldTypedDigits(value).trim())
+    ? Number(foldTypedDigits(value).trim())
+    : value;
+  if (typeof cents !== 'number' || !Number.isFinite(cents) || cents <= 0) return null;
+  return usableRupees(cents / 100);
 }
 
 // A damaged record whose field read throws is a missing figure, never
@@ -106,9 +131,11 @@ function buttonLabel(words, amount) {
 export function oneScreenQuickAmountFigures(input = {}) {
   const fullDues = safeFigureGet(input, 'fullDues');
   const packagePrice = safeFigureGet(input, 'packagePrice');
-  const full = finitePositiveRupees(fullDues);
+  const full = finitePositiveRupees(fullDues)
+    ?? finitePositiveCents(safeFigureGet(input, 'fullDuesCents'));
   const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
-  const packageAmount = finitePositiveRupees(packagePrice);
+  const packageAmount = finitePositiveRupees(packagePrice)
+    ?? finitePositiveCents(safeFigureGet(input, 'packagePriceCents'));
   return { full, half, package: packageAmount };
 }
 
@@ -127,8 +154,10 @@ export function oneScreenQuickAmountButtonsHtml(figures = {}) {
   const full = safeFigureGet(figures, 'full');
   const half = safeFigureGet(figures, 'half');
   const packageAmount = safeFigureGet(figures, 'package');
-  const fullAmount = finitePositiveRupees(full);
-  let halfAmount = finitePositiveRupees(half);
+  const fullAmount = finitePositiveRupees(full)
+    ?? finitePositiveCents(safeFigureGet(figures, 'fullCents'));
+  let halfAmount = finitePositiveRupees(half)
+    ?? finitePositiveCents(safeFigureGet(figures, 'halfCents'));
   // Half dues can never name more than the full dues: a damaged
   // figure pair renders the half button with plain words instead of
   // filling more than the customer owes.
@@ -138,7 +167,8 @@ export function oneScreenQuickAmountButtonsHtml(figures = {}) {
   const buttons = [
     { words: 'Full dues', amount: fullAmount, kind: 'full' },
     { words: 'Half dues', amount: halfAmount, kind: 'half' },
-    { words: 'Package price', amount: finitePositiveRupees(packageAmount), kind: 'package' },
+    { words: 'Package price', amount: finitePositiveRupees(packageAmount)
+      ?? finitePositiveCents(safeFigureGet(figures, 'packageCents')), kind: 'package' },
   ];
   return buttons.map(({ words, amount, kind }) => {
     const data = amount === null ? '' : ` data-qab-amount="${plainAmountText(amount)}"`;

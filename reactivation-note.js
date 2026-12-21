@@ -38,7 +38,7 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function text(value) {
   return cleanText(value);
 }
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'نامعلوم', 'معلوم نہیں']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'not set yet', 'no data', 'no name', 'no record', 'not available', 'not recorded', 'not provided', 'nil', 'نامعلوم', 'معلوم نہیں']);
 
 function foldDigits(value) {
   return String(value)
@@ -54,6 +54,7 @@ function cleanText(value) {
     .replace(/\u001b\[[0-9;]*m/g, ' ')
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/[\u00ad\u061c]/g, '')
     .replace(/\u200b/g, ' ')
     .replace(/\u0640/g, '')
     .replace(/\s+/g, ' ')
@@ -64,6 +65,8 @@ function isPlaceholder(value) {
   const folded = cleanText(value).toLowerCase()
     .replace(/_/g, '-')
     .replace(/[\u2013\u2014]/g, '-')
+    .replace(/^[\s([{<"'*]+/g, '')
+    .replace(/[\s)\]}>"'*]+$/g, '')
     .replace(/[.\u06d4!\u061f?]+$/g, '')
     .trim();
   return PLACEHOLDERS.has(folded);
@@ -76,26 +79,57 @@ function idText(value) {
 }
 
 function idKey(value) {
-  const folded = foldDigits(idText(value)).toLowerCase();
-  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
+  const folded = foldDigits(idText(value)).toLowerCase()
+    .replace(/^#\s*/, '')
+    .replace(/(\d),(?=\d)/g, '$1');
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)(?:\.0+)?$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
 function identityKey(value) {
-  return cleanText(value).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  return cleanText(value).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک');
 }
 
 function isGone(raw) {
+  const unwrap = (v) => cleanText(v).toLowerCase()
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/[.\u06d4!\u061f?]+$/g, '');
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
-  if (flag(raw.deleted) || flag(raw.archived)) return true;
-  const status = cleanText(raw.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
-  return ['deleted', 'archived'].includes(status);
+    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(unwrap(v)));
+  const goneAt = (v) => v === true || (typeof v === 'number' && v > 0)
+    || (typeof v === 'string' && cleanText(v) !== '' && !isPlaceholder(v));
+  if (flag(raw.deleted) || flag(raw.archived) || flag(raw.isDeleted)) return true;
+  if (goneAt(raw.deletedAt) || goneAt(raw.archivedAt)) return true;
+  return ['deleted', 'archived'].includes(unwrap(raw.status))
+    || ['deleted', 'archived'].includes(unwrap(raw.state));
+}
+
+function safeItems(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  let length = 0;
+  try { length = list.length; } catch { return out; }
+  for (let i = 0; i < length; i += 1) {
+    try { out.push(list[i]); } catch { /* skip unreadable element */ }
+  }
+  return out;
+}
+
+function foldDateShape(value) {
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.trim())
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/[\u2212\u2010-\u2015]/g, '-')
+    .replace(/\s*-\s*/g, '-')
+    .replace(/\.+$/g, '');
 }
 
 function csvSafe(value) {
   let str = String(value ?? '').replace(/\r\n?/g, ' ');
-  if (/^\s*[=+\-@\t]/.test(str)) str = `'${str.trimStart()}`;
+  if (/^\s*[=+\-@|\t]/.test(str)) str = `'${str.trimStart()}`;
   return str;
 }
 
@@ -105,7 +139,7 @@ function isLeapYear(year) {
 }
 
 function foldedNoteDate(value) {
-  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+  return foldDateShape(value);
 }
 
 export function validReactivationNoteDate(value) {
@@ -143,9 +177,10 @@ function normalizeEntryInner(raw) {
   if (!id || isPlaceholder(customer) || isPlaceholder(reason)) return null;
   if (!validReactivationNoteDate(returnDate)) return null;
   const followupSeen = new Set();
-  const followups = (Array.isArray(raw.followups)
-    ? raw.followups.map(cleanFollowup).filter(Boolean)
-    : []).filter((f) => {
+  const rawFollowups = Array.isArray(raw.followups)
+    ? safeItems(raw.followups)
+    : (raw.followups && typeof raw.followups === 'object' ? [raw.followups] : []);
+  const followups = rawFollowups.map(cleanFollowup).filter(Boolean).filter((f) => {
     if (f.date < returnDate) return false;
     const key = `${f.date}|${identityKey(f.note)}`;
     if (followupSeen.has(key)) return false;
@@ -163,7 +198,7 @@ export function normalizeReactivationNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
   const out = [];
-  for (const raw of list) {
+  for (const raw of safeItems(list)) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
     if (seenIds.has(idKey(entry.id))) continue;
@@ -262,7 +297,7 @@ export function stillDormantCustomers(list, customers) {
   }
   const seen = new Set();
   const out = [];
-  for (const raw of customers) {
+  for (const raw of safeItems(customers)) {
     const customer = typeof raw === 'number' ? idText(raw) : text(raw);
     if (!customer || isPlaceholder(customer)) continue;
     const key = identityKey(customer);

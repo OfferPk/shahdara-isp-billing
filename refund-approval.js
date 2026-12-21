@@ -48,14 +48,14 @@ function foldDigits(text) {
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return foldDigits(value.normalize('NFKC'))
+  return foldDigits(value.normalize('NFKC').replace(/\u0640/g, ''))
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 function idText(value) {
   const text = cleanText(value);
-  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return isPlaceholder(text) ? '' : text;
 }
 function plainToCents(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -63,7 +63,9 @@ function plainToCents(value) {
     return Number.isSafeInteger(cents) ? cents : null;
   }
   if (typeof value === 'string') {
-    const text = foldDigits(value.trim()).replace(/,/g, '');
+    const text = moneyText(value)
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\/-$/, '')
+      .replace(/,/g, '').replace(/(\d)\s+(?=\d)/g, '$1');
     if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
     const cents = Math.round(Number(text) * 100);
     return Number.isSafeInteger(cents) ? cents : null;
@@ -72,12 +74,62 @@ function plainToCents(value) {
 }
 function centsValue(value) {
   if (Number.isSafeInteger(value)) return value;
-  if (typeof value === 'string' && /^[+-]?\d+$/.test(foldDigits(value.trim()))) {
-    const cents = Number(foldDigits(value.trim()));
-    return Number.isSafeInteger(cents) ? cents : null;
+  if (typeof value === 'string') {
+    const text = moneyText(value).replace(/,/g, '').replace(/(\d)\s+(?=\d)/g, '$1');
+    if (/^[+-]?\d+$/.test(text)) {
+      const cents = Number(text);
+      return Number.isSafeInteger(cents) ? cents : null;
+    }
   }
   return null;
 }
+
+function moneyText(value) {
+  return foldDigits(value.normalize('NFKC').trim()).replace(/\u0640/g, '');
+}
+
+// Stored-form rescue (re-audit): fullwidth ASCII and tatweel fold
+// away, a compound placeholder ("N/A - name") is no value at all
+// while a pure Urdu name is real, fallback field spellings are
+// read when the primary field is missing or a placeholder, and
+// one throwing getter must never hide the rest of the row/list.
+const PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|undefined|not[\s-]+set|نامعلوم)(?:$|[\s\-\/:.,|()])/i;
+function isPlaceholder(text) {
+  if (!text) return true;
+  const stripped = text.replace(/^[([{]+/, '').replace(/[)\]}.]+$/, '');
+  if (/^[-?._]+$/.test(stripped)) return true;
+  return PLACEHOLDER_RE.test(stripped);
+}
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+function pickText(raw, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(raw, key));
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+// Canonical identity: "#REF-1", "ref1", and "REF-01" are one
+// record; the stored spelling itself is never rewritten.
+function canonicalKey(value) {
+  const cleaned = foldDigits(cleanText(value)).toLowerCase().replace(/^#+/, '')
+    .replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+  return cleaned.replace(/\d+/g, (run) => String(Number(run)));
+}
+function isGoneRecord(record) {
+  const words = ['true', 'yes', '1', 'void', 'voided', 'reversed', 'cancelled',
+    'canceled', 'archived', 'deleted', 'haan', 'ji haan', 'ہاں', 'جی ہاں', 'منسوخ'];
+  for (const key of ['voided', 'archived', 'deleted']) {
+    const flag = safeGet(record, key);
+    if (flag === true || flag === 1) return true;
+    if (typeof flag === 'string'
+      && words.includes(cleanText(flag).toLowerCase().replace(/[.]+$/, ''))) return true;
+  }
+  const status = cleanText(safeGet(record, 'status')).toLowerCase().replace(/[.]+$/, '');
+  return words.includes(status);
+}
+
 
 function tierLimit(value) {
   if (value === null || value === undefined) return null;
@@ -123,9 +175,29 @@ export function validRefundApprovalDate(value) {
   return day <= limit;
 }
 
-function moneyToCents(centsRaw, rupeesValue) {
-  if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') return centsValue(centsRaw);
-  return plainToCents(rupeesValue);
+function moneyFrom(record, centsKeys, plainKeys) {
+  for (const key of centsKeys) {
+    const raw = safeGet(record, key);
+    if (raw === null || raw === undefined || raw === '') continue;
+    if (typeof raw === 'string' && isPlaceholder(cleanText(raw))) continue;
+    return centsValue(raw);
+  }
+  for (const key of plainKeys) {
+    const raw = safeGet(record, key);
+    if (raw === null || raw === undefined || raw === '') continue;
+    if (typeof raw === 'string' && isPlaceholder(cleanText(raw))) continue;
+    return plainToCents(raw);
+  }
+  return null;
+}
+// A stored slash/dot/datetime date is read as its calendar date;
+// the public validator stays strict ISO only.
+function canonicalDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(cleaned);
+  if (!m) return '';
+  const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return validRefundApprovalDate(iso) ? iso : '';
 }
 
 /**
@@ -136,13 +208,15 @@ function moneyToCents(centsRaw, rupeesValue) {
  */
 export function normalizeRefundApproval(input) {
   if (!input || typeof input !== 'object') return null;
-  const id = idText(input.id);
-  const refundRef = idText(input.refundRef);
-  const approver = idText(input.approver);
-  const date = cleanText(input.date);
+  if (isGoneRecord(input)) return null;
+  const id = pickText(input, ['id', 'approvalId', 'recordId']);
+  const refundRef = pickText(input, ['refundRef', 'refund_ref', 'reference', 'ref', 'refundId']);
+  const approver = pickText(input, ['approver', 'approvedBy', 'approved_by', 'approverName']);
+  const date = canonicalDate(pickText(input, ['date', 'approvalDate', 'approval_date', 'approvedDate']));
   if (!id || !refundRef || !approver) return null;
-  if (!validRefundApprovalDate(date)) return null;
-  const amountCents = moneyToCents(input.amountCents, input.amount);
+  if (!date) return null;
+  const amountCents = moneyFrom(input, ['amountCents'],
+    ['amount', 'approvedAmount', 'approved_amount', 'refundAmount', 'refund_amount']);
   if (amountCents === null || amountCents <= 0) return null;
   return { id, refundRef, approver, date, amountCents };
 }
@@ -153,8 +227,8 @@ export function normalizeRefundApprovalList(list) {
   const seen = new Set();
   for (const item of list) {
     const clean = normalizeRefundApproval(item);
-    if (!clean || seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (!clean || seen.has(canonicalKey(clean.id))) continue;
+    seen.add(canonicalKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -169,35 +243,40 @@ export function recordRefundApproval(list, input) {
   const clean = normalizeRefundApproval(input);
   if (!clean) return null;
   const base = normalizeRefundApprovalList(list);
-  if (base.some((item) => item.id === clean.id)) return null;
+  if (base.some((item) => canonicalKey(item.id) === canonicalKey(clean.id))) return null;
   return [...base, clean];
 }
 
 export function removeRefundApproval(list, id) {
   const cleanId = cleanText(id);
-  if (!cleanId) return normalizeRefundApprovalList(list);
-  return normalizeRefundApprovalList(list).filter((item) => item.id !== cleanId);
+  if (!cleanId || isPlaceholder(cleanId)) return normalizeRefundApprovalList(list);
+  const wanted = canonicalKey(cleanId);
+  return normalizeRefundApprovalList(list).filter((item) => canonicalKey(item.id) !== wanted);
 }
 
 export function findRefundApproval(list, id) {
   const cleanId = cleanText(id);
-  if (!cleanId) return null;
-  return normalizeRefundApprovalList(list).find((item) => item.id === cleanId) ?? null;
+  if (!cleanId || isPlaceholder(cleanId)) return null;
+  const wanted = canonicalKey(cleanId);
+  return normalizeRefundApprovalList(list).find((item) => canonicalKey(item.id) === wanted) ?? null;
 }
 
 /** Approvals for one refund reference, in recorded order. */
 export function approvalsForRefund(list, refundRef) {
   const ref = cleanText(refundRef);
-  if (!ref) return [];
-  return normalizeRefundApprovalList(list).filter((item) => item.refundRef === ref);
+  if (!ref || isPlaceholder(ref)) return [];
+  const wanted = canonicalKey(ref);
+  return normalizeRefundApprovalList(list).filter((item) => canonicalKey(item.refundRef) === wanted);
 }
 
 /** All approvals, by date, then refund reference, then id. */
 export function approvalsSorted(list) {
   return normalizeRefundApprovalList(list).sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    if (a.refundRef !== b.refundRef) return a.refundRef < b.refundRef ? -1 : 1;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    const refA = canonicalKey(a.refundRef); const refB = canonicalKey(b.refundRef);
+    if (refA !== refB) return refA < refB ? -1 : 1;
+    const idA = canonicalKey(a.id); const idB = canonicalKey(b.id);
+    return idA < idB ? -1 : idA > idB ? 1 : 0;
   });
 }
 
@@ -205,11 +284,15 @@ export function approvalsSorted(list) {
  * Approvals inside a period, inclusive at both ends. Either bound
  * may be empty (open-ended); an empty or reversed range yields [].
  */
-export function approvalsForPeriod(list, { from = '', to = '' } = {}) {
-  const fromDate = cleanText(from);
-  const toDate = cleanText(to);
-  if (fromDate && !validRefundApprovalDate(fromDate)) return [];
-  if (toDate && !validRefundApprovalDate(toDate)) return [];
+export function approvalsForPeriod(list, bounds = {}) {
+  const rawFrom = bounds && typeof bounds === 'object'
+    ? pickText(bounds, ['from', 'fromDate', 'start']) : '';
+  const rawTo = bounds && typeof bounds === 'object'
+    ? pickText(bounds, ['to', 'toDate', 'end']) : '';
+  const fromDate = rawFrom ? canonicalDate(rawFrom) : '';
+  const toDate = rawTo ? canonicalDate(rawTo) : '';
+  if (rawFrom && !fromDate) return [];
+  if (rawTo && !toDate) return [];
   if (fromDate && toDate && fromDate > toDate) return [];
   return approvalsSorted(list).filter((item) => {
     if (fromDate && item.date < fromDate) return false;
@@ -227,12 +310,15 @@ export function approvalsForPeriod(list, { from = '', to = '' } = {}) {
  */
 export function normalizeRefundForCheck(input) {
   if (!input || typeof input !== 'object') return null;
-  const refundRef = idText(input.refundRef);
+  if (isGoneRecord(input)) return null;
+  const refundRef = pickText(input, ['refundRef', 'refund_ref', 'reference', 'ref', 'refundId', 'id']);
   if (!refundRef) return null;
-  const amountCents = moneyToCents(input.amountCents, input.amount);
+  const amountCents = moneyFrom(input, ['amountCents'],
+    ['amount', 'approvedAmount', 'approved_amount', 'refundAmount', 'refund_amount']);
   if (amountCents === null || amountCents <= 0) return null;
-  const date = cleanText(input.date);
-  if (date && !validRefundApprovalDate(date)) return null;
+  const rawDate = pickText(input, ['date', 'refundDate', 'refund_date']);
+  const date = rawDate ? canonicalDate(rawDate) : '';
+  if (rawDate && !date) return null;
   return { refundRef, amountCents, date };
 }
 
@@ -285,8 +371,8 @@ export function refundsMissingApproval(refunds, approvals, operatorTierLimitCent
   return refunds
     .map((refund) => normalizeRefundForCheck(refund))
     .filter((clean) => {
-      if (!clean || seen.has(clean.refundRef.toLowerCase())) return false;
-      seen.add(clean.refundRef.toLowerCase());
+      if (!clean || seen.has(canonicalKey(clean.refundRef))) return false;
+      seen.add(canonicalKey(clean.refundRef));
       return refundApprovalStatus(clean, approvals, operatorTierLimitCents) === 'missing-approval';
     });
 }

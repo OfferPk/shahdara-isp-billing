@@ -81,14 +81,14 @@ function foldDigits(text) {
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return foldDigits(value.normalize('NFKC'))
+  return foldDigits(value.normalize('NFKC').replace(/\u0640/g, ''))
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 function idText(value) {
   const text = cleanText(value);
-  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return isPlaceholder(text) ? '' : text;
 }
 function plainToCents(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -96,7 +96,9 @@ function plainToCents(value) {
     return Number.isSafeInteger(cents) ? cents : null;
   }
   if (typeof value === 'string') {
-    const text = foldDigits(value.trim()).replace(/,/g, '');
+    const text = moneyText(value)
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\/-$/, '')
+      .replace(/,/g, '').replace(/(\d)\s+(?=\d)/g, '$1');
     if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return null;
     const cents = Math.round(Number(text) * 100);
     return Number.isSafeInteger(cents) ? cents : null;
@@ -105,20 +107,107 @@ function plainToCents(value) {
 }
 function centsValue(value) {
   if (Number.isSafeInteger(value)) return value;
-  if (typeof value === 'string' && /^[+-]?\d+$/.test(foldDigits(value.trim()))) {
-    const cents = Number(foldDigits(value.trim()));
-    return Number.isSafeInteger(cents) ? cents : null;
+  if (typeof value === 'string') {
+    const text = moneyText(value).replace(/,/g, '').replace(/(\d)\s+(?=\d)/g, '$1');
+    if (/^[+-]?\d+$/.test(text)) {
+      const cents = Number(text);
+      return Number.isSafeInteger(cents) ? cents : null;
+    }
   }
   return null;
 }
 
-function isVoided(record) {
-  const flag = record.voided;
-  if (flag === true || flag === 1) return true;
-  const words = ['true', 'yes', '1', 'void', 'voided', 'reversed', 'cancelled', 'canceled'];
-  if (typeof flag === 'string' && words.includes(flag.trim().toLowerCase())) return true;
-  const status = cleanText(record.status).toLowerCase();
+function moneyText(value) {
+  return foldDigits(value.normalize('NFKC').trim()).replace(/\u0640/g, '');
+}
+
+// Stored-form rescue (re-audit): fullwidth ASCII and tatweel fold
+// away, a compound placeholder ("N/A - name") is no value at all
+// while a pure Urdu name is real, fallback field spellings are
+// read when the primary field is missing or a placeholder, and
+// one throwing getter must never hide the rest of the row/list.
+const PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|undefined|not[\s-]+set|نامعلوم)(?:$|[\s\-\/:.,|()])/i;
+function isPlaceholder(text) {
+  if (!text) return true;
+  const stripped = text.replace(/^[([{]+/, '').replace(/[)\]}.]+$/, '');
+  if (/^[-?._]+$/.test(stripped)) return true;
+  return PLACEHOLDER_RE.test(stripped);
+}
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+function pickText(raw, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(raw, key));
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+// Canonical identity: "#REF-1", "ref1", and "REF-01" are one
+// record; the stored spelling itself is never rewritten.
+function canonicalKey(value) {
+  const cleaned = foldDigits(cleanText(value)).toLowerCase().replace(/^#+/, '')
+    .replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+  return cleaned.replace(/\d+/g, (run) => String(Number(run)));
+}
+function isGoneRecord(record) {
+  const words = ['true', 'yes', '1', 'void', 'voided', 'reversed', 'cancelled',
+    'canceled', 'archived', 'deleted', 'haan', 'ji haan', 'ہاں', 'جی ہاں', 'منسوخ'];
+  for (const key of ['voided', 'archived', 'deleted']) {
+    const flag = safeGet(record, key);
+    if (flag === true || flag === 1) return true;
+    if (typeof flag === 'string'
+      && words.includes(cleanText(flag).toLowerCase().replace(/[.]+$/, ''))) return true;
+  }
+  const status = cleanText(safeGet(record, 'status')).toLowerCase().replace(/[.]+$/, '');
   return words.includes(status);
+}
+
+// A stored slash/dot/datetime date is read as its calendar date;
+// the public validator above stays strict ISO only.
+function canonicalDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(cleaned);
+  if (!m) return '';
+  const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return validRefundDate(iso) ? iso : '';
+}
+function canonicalSourceKind(value) {
+  const key = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
+  if (key === 'credit' || key === 'creditbalance') return 'credit';
+  if (key === 'overpayment') return 'overpayment';
+  return '';
+}
+function canonicalMethod(value) {
+  const key = cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
+  const map = {
+    cash: 'cash', cashinhand: 'cash', bank: 'bank_transfer',
+    banktransfer: 'bank_transfer', transfer: 'bank_transfer',
+    mobilewallet: 'mobile_wallet', wallet: 'mobile_wallet',
+    easypaisa: 'mobile_wallet', jazzcash: 'mobile_wallet',
+    cheque: 'cheque', check: 'cheque', other: 'other',
+  };
+  return map[key] ?? '';
+}
+function moneyFrom(record, centsKeys, plainKeys) {
+  for (const key of centsKeys) {
+    const raw = safeGet(record, key);
+    if (raw === null || raw === undefined || raw === '') continue;
+    if (typeof raw === 'string' && isPlaceholder(cleanText(raw))) continue;
+    return centsValue(raw);
+  }
+  for (const key of plainKeys) {
+    const raw = safeGet(record, key);
+    if (raw === null || raw === undefined || raw === '') continue;
+    if (typeof raw === 'string' && isPlaceholder(cleanText(raw))) continue;
+    return plainToCents(raw);
+  }
+  return null;
+}
+
+
+function isVoided(record) {
+  return isGoneRecord(record);
 }
 function tierLimit(value) {
   if (value === null || value === undefined || value === 0) return null;
@@ -133,9 +222,7 @@ function tierLimit(value) {
  */
 export function refundAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
-  const centsRaw = record[centsKey];
-  if (centsRaw !== null && centsRaw !== undefined && centsRaw !== '') return centsValue(centsRaw);
-  return plainToCents(record[plainKey]);
+  return moneyFrom(record, [centsKey], [plainKey]);
 }
 
 export const REFUND_METHODS = ['cash', 'bank_transfer', 'mobile_wallet', 'cheque', 'other'];
@@ -144,33 +231,31 @@ export const REFUND_SOURCE_KINDS = ['credit', 'overpayment'];
 export function normalizeRefund(record) {
   if (!record || typeof record !== 'object') return null;
   if (isVoided(record)) return null;
-  const id = idText(record.id);
-  const customerId = idText(record.customerId);
-  const sourceKind = cleanText(record.sourceKind).toLowerCase().replace(/[\s-]+/g, '');
-  const sourceId = idText(record.sourceId);
-  const reason = idText(record.reason);
-  const method = cleanText(record.method).toLowerCase().replace(/[\s-]+/g, '_');
+  const id = pickText(record, ['id', 'refundId', 'recordId']);
+  const customerId = pickText(record, ['customerId', 'customer_id', 'customerID', 'customerRef']);
+  const sourceKind = canonicalSourceKind(pickText(record, ['sourceKind', 'source_kind', 'sourceType', 'source_type']));
+  const sourceId = pickText(record, ['sourceId', 'source_id', 'sourceRef', 'source_ref']);
+  const reason = pickText(record, ['reason', 'refundReason', 'note', 'remarks']);
+  const method = canonicalMethod(pickText(record, ['method', 'paymentMethod', 'payment_method', 'refundMethod']));
   if (!id || !customerId || !sourceKind || !sourceId || !reason || !method) return null;
-  if (!REFUND_SOURCE_KINDS.includes(sourceKind)) return null;
-  if (!REFUND_METHODS.includes(method)) return null;
-  const refundDate = cleanText(record.refundDate);
-  if (!validRefundDate(refundDate)) return null;
-  const amountCents = refundAmountCents(record, 'amountCents', 'amount');
+  const refundDate = canonicalDate(pickText(record, ['refundDate', 'refund_date', 'date', 'paymentDate']));
+  if (!refundDate) return null;
+  const amountCents = moneyFrom(record, ['amountCents'], ['amount', 'refundAmount', 'refund_amount']);
   if (amountCents === null || amountCents <= 0) return null;
-  const sourceAmountCents = refundAmountCents(record, 'sourceAmountCents', 'sourceAmount');
+  const sourceAmountCents = moneyFrom(record, ['sourceAmountCents'], ['sourceAmount', 'source_amount']);
   if (sourceAmountCents === null || sourceAmountCents <= 0) return null;
   if (amountCents > sourceAmountCents) return null;
   return {
     id,
     customerId,
-    customerName: idText(record.customerName),
+    customerName: pickText(record, ['customerName', 'customer_name', 'name']),
     sourceKind,
     sourceId,
     sourceAmountCents,
     amountCents,
     reason,
     method,
-    approvalId: idText(record.approvalId),
+    approvalId: pickText(record, ['approvalId', 'approval_id', 'approvalRef', 'approval_ref']),
     refundDate,
   };
 }
@@ -182,12 +267,12 @@ export function normalizeRefundList(list) {
   const sources = new Map();
   for (const item of list) {
     const normalized = normalizeRefund(item);
-    if (!normalized || seenIds.has(normalized.id.toLowerCase())) continue;
-    const key = `${normalized.sourceKind}|${normalized.sourceId.toLowerCase()}`;
+    if (!normalized || seenIds.has(canonicalKey(normalized.id))) continue;
+    const key = `${normalized.sourceKind}|${canonicalKey(normalized.sourceId)}`;
     const source = sources.get(key);
     if (source && (source.amount !== normalized.sourceAmountCents
       || source.used + normalized.amountCents > normalized.sourceAmountCents)) continue;
-    seenIds.add(normalized.id.toLowerCase());
+    seenIds.add(canonicalKey(normalized.id));
     sources.set(key, {
       amount: normalized.sourceAmountCents,
       used: (source?.used ?? 0) + normalized.amountCents,
@@ -199,21 +284,26 @@ export function normalizeRefundList(list) {
 
 export function findRefund(list, id) {
   const clean = cleanText(id);
-  if (!clean) return null;
-  return normalizeRefundList(list).find((r) => r.id === clean) ?? null;
+  if (!clean || isPlaceholder(clean)) return null;
+  const wanted = canonicalKey(clean);
+  return normalizeRefundList(list).find((r) => canonicalKey(r.id) === wanted) ?? null;
 }
 
 export function refundsForCustomer(list, customerId) {
   const clean = cleanText(customerId);
-  if (!clean) return [];
-  return normalizeRefundList(list).filter((r) => r.customerId === clean);
+  if (!clean || isPlaceholder(clean)) return [];
+  const wanted = canonicalKey(clean);
+  return normalizeRefundList(list).filter((r) => canonicalKey(r.customerId) === wanted);
 }
 
 export function refundsForSource(list, sourceKind, sourceId) {
-  const kind = cleanText(sourceKind);
+  const kind = canonicalSourceKind(sourceKind);
   const sid = cleanText(sourceId);
-  if (!kind || !sid) return [];
-  return normalizeRefundList(list).filter((r) => r.sourceKind === kind && r.sourceId === sid);
+  if (!kind || !sid || isPlaceholder(sid)) return [];
+  const wanted = canonicalKey(sid);
+  return normalizeRefundList(list).filter(
+    (r) => r.sourceKind === kind && canonicalKey(r.sourceId) === wanted,
+  );
 }
 
 export function totalRefundedForSource(list, sourceKind, sourceId) {
@@ -241,7 +331,8 @@ export function sourceRemaining(list, sourceKind, sourceId) {
  * nothing and never opens the approval record itself.
  */
 export function checkRefundApproval(amountCents, tierLimitCents, approvalId) {
-  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+  const amount = typeof amountCents === 'string' ? centsValue(amountCents) : amountCents;
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
     return { allowed: false, reason: 'Refund amount is not a positive figure.' };
   }
   const tier = tierLimit(tierLimitCents);
@@ -251,7 +342,7 @@ export function checkRefundApproval(amountCents, tierLimitCents, approvalId) {
   if (tier === null) {
     return { allowed: true, reason: 'No operator tier limit set.' };
   }
-  if (amountCents <= tier) {
+  if (amount <= tier) {
     return { allowed: true, reason: 'Within the operator tier.' };
   }
   if (idText(approvalId)) {
@@ -264,7 +355,7 @@ export function upsertRefund(list, record, tierLimitCents = null) {
   const current = normalizeRefundList(list);
   const normalized = normalizeRefund(record);
   if (!normalized) return current;
-  const existing = current.find((r) => r.id === normalized.id);
+  const existing = current.find((r) => canonicalKey(r.id) === canonicalKey(normalized.id));
   if (existing) {
     // An id already recorded is never rewritten: an identical
     // re-save leaves the list unchanged, and different figures

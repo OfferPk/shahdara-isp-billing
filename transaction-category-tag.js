@@ -34,7 +34,7 @@ function foldCategoryTag(value) {
   // Bidi and zero-width marks pasted around a tag carry no meaning;
   // the stored word underneath is still the tag.
   return typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim().toLowerCase()
+    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim().toLowerCase().replace(/[.\u06d4,;:!]+$/, '')
     : '';
 }
 

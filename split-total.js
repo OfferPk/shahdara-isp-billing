@@ -29,24 +29,29 @@
 // plain non-negative decimal figure is a leg: hex, exponent,
 // boolean, array and object input never coerce into money.
 function parseSplitFigure(value) {
+  if (typeof value === 'bigint') value = Number(value);
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0 ? value : null;
+    if (!Number.isFinite(value) || value < 0 || value > 1e12) return null;
+    // A sub-paisa figure is damaged in every shape, number or text.
+    return Math.abs(value * 100 - Math.round(value * 100)) > 1e-6 ? null : value;
   }
   if (typeof value !== 'string') return null;
-  const folded = value.trim()
+  const folded = value.trim().normalize('NFKC')
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+    .replace(/\u066c/g, '').replace(/\u066b/g, '.')
     .replace(/[,\s]/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  if (!/^\+?\d+(\.\d{1,2})?$/.test(folded)) return null;
   const n = Number(folded);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) && n <= 1e12 ? n : null;
 }
 
 // PKR amounts use the app's min-0 decimals: whole rupees print with
 // no decimals, a paisa figure prints only the decimals it has.
 export function formatSplitTotalAmount(amount) {
   const value = parseSplitFigure(amount);
-  if (value === null) return '';
+  if (value === null || value === 0) return '';
   return `PKR ${value.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 

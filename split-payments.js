@@ -54,7 +54,7 @@ export function validSplitReceiptDate(value) {
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').trim();
+  return foldStored(value.normalize('NFKC').replace(INVISIBLE_RE, '')).replace(/\s+/g, ' ').trim();
 }
 
 function foldDigits(text) {
@@ -63,6 +63,73 @@ function foldDigits(text) {
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
 }
+
+
+// Stored-form rescue (re-audit): fullwidth ASCII and tatweel fold
+// away, a compound placeholder ("N/A - name") is no value at all
+// while a pure Urdu name is real, and one throwing getter must
+// never hide the rest of the row or the list. Text stays
+// string-only: a number, boolean, or object is never an identity.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+function foldStored(value) {
+  return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/\u0640/g, '');
+}
+const PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|نامعلوم)(?:$|[\s\-\/:.,|])/i;
+function isPlaceholder(cleaned) {
+  if (!cleaned) return true;
+  if (/^[-?._]+$/.test(cleaned)) return true;
+  return PLACEHOLDER_RE.test(cleaned);
+}
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+function pickText(raw, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(raw, key));
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+// Canonical identity: "#REC-001", "rec1", and "REC-1" are one
+// record; the stored spelling itself is never rewritten.
+function canonicalKey(value) {
+  const cleaned = foldDigits(cleanText(value)).toLowerCase().replace(/^#+/, '').replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return cleaned.replace(/\d+/g, (run) => String(Number(run)));
+}
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = safeGet(value, 'archived');
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'archived', 'haan', 'ji haan', 'ہاں', 'جی ہاں']
+    .includes(cleanText(flag).toLowerCase().replace(/[.]+$/, ''))) return true;
+  const status = cleanText(safeGet(value, 'status')).toLowerCase().replace(/[.]+$/, '');
+  return status === 'archived' || status === 'cancelled' || status === 'canceled' || status === 'منسوخ';
+}
+// A stored dot/slash/datetime date is read as its calendar date;
+// the public validator stays strict ISO only.
+function canonicalDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(cleaned) || /^(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})$/.exec(cleaned);
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return validDateIso(iso) ? iso : null;
+}
+function centsFromStored(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string') {
+    const text = foldDigits(foldStored(value).trim());
+    if (/^-?\d+$/.test(text)) {
+      const parsed = Number(text);
+      if (Number.isSafeInteger(parsed)) return parsed;
+    }
+  }
+  return null;
+}
+
+function validDateIso(iso) { return validSplitReceiptDate(iso) !== null; }
 
 /** Strict rupees to cents: plain decimal only, at most two places. */
 function strictRupeesCents(value) {
@@ -73,7 +140,7 @@ function strictRupeesCents(value) {
     return cents;
   }
   if (typeof value === 'string') {
-    const text = foldDigits(value.trim());
+    const text = foldDigits(foldStored(value).trim());
     if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
     const cents = Math.round(Number(text) * 100);
     return Number.isSafeInteger(cents) ? cents : null;
@@ -91,11 +158,12 @@ function strictRupeesCents(value) {
  */
 export function splitPartAmountCents(part) {
   if (!part || typeof part !== 'object') return null;
-  let cents = null;
-  if ('amountCents' in part && part.amountCents !== undefined && part.amountCents !== null) {
-    cents = Number.isSafeInteger(part.amountCents) ? part.amountCents : null;
-  } else if ('amount' in part) {
-    cents = strictRupeesCents(part.amount);
+  let cents = centsFromStored(safeGet(part, 'amountCents'));
+  if (cents === null) {
+    for (const key of ['amount', 'partAmount', 'value']) {
+      const raw = safeGet(part, key);
+      if (raw !== undefined && raw !== null && raw !== '') { cents = strictRupeesCents(raw); break; }
+    }
   }
   if (cents === null || cents <= 0) return null;
   return cents;
@@ -111,11 +179,12 @@ const WALLET_ALIASES = new Set(['jazzcash', 'jazz cash', 'easypaisa', 'easy pais
 
 export function splitMethodGroup(method) {
   const raw = cleanText(method);
-  if (!raw) return null;
-  const key = raw.toLowerCase().replace(/[\s-]+/g, ' ').trim();
-  if (CASH_ALIASES.has(key) || key.startsWith('cash at ')) return 'cash';
-  if (BANK_ALIASES.has(key)) return 'bank_transfer';
-  if (WALLET_ALIASES.has(key)) return 'mobile_wallet';
+  if (!raw || isPlaceholder(raw)) return null;
+  const key = raw.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[\s\-_]+/g, ' ').replace(/[.]+$/, '').trim();
+  if (!key) return null;
+  if (CASH_ALIASES.has(key) || key.startsWith('cash at ') || key.startsWith('cash ')) return 'cash';
+  if (BANK_ALIASES.has(key) || key.startsWith('bank transfer') || key.startsWith('raast')) return 'bank_transfer';
+  if (WALLET_ALIASES.has(key) || /^(jazz ?cash|easy ?paisa|naya ?pay)\b/.test(key)) return 'mobile_wallet';
   return key;
 }
 
@@ -131,7 +200,7 @@ const SPLIT_PART_KEYS = ['method', 'group', 'amountCents'];
 
 export function normalizeSplitPart(part) {
   if (!part || typeof part !== 'object') return null;
-  const method = cleanText(part.method);
+  const method = pickText(part, ['method', 'paymentMethod', 'mode']);
   const amountCents = splitPartAmountCents(part);
   if (!method || amountCents === null) return null;
   const group = splitMethodGroup(method);
@@ -145,20 +214,21 @@ export function normalizeSplitPart(part) {
 const SPLIT_RECEIPT_KEYS = ['id', 'receiptNumber', 'customer', 'customerName', 'date', 'parts', 'totalCents', 'note'];
 
 export function normalizeSplitReceipt(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const receiptNumber = cleanText(record.receiptNumber);
-  const customer = cleanText(record.customer);
-  const date = validSplitReceiptDate(record.date);
+  if (!record || typeof record !== 'object' || isArchivedRecord(record)) return null;
+  const id = pickText(record, ['id', 'splitId', 'recordId']);
+  const receiptNumber = pickText(record, ['receiptNumber', 'receiptNo', 'receipt']);
+  const customer = pickText(record, ['customer', 'customerId']);
+  const date = canonicalDate(pickText(record, ['date', 'receiptDate', 'paymentDate']));
   if (!id || !receiptNumber || !customer || !date) return null;
-  if (!Array.isArray(record.parts) || record.parts.length < 2) return null;
+  const rawParts = safeGet(record, 'parts') || safeGet(record, 'splitParts');
+  if (!Array.isArray(rawParts) || rawParts.length < 2) return null;
   const parts = [];
   const seenMethods = new Set();
-  for (const rawPart of record.parts) {
+  for (const rawPart of rawParts) {
     const part = normalizeSplitPart(rawPart);
     if (!part) return null;
     // The same method twice is not a split across methods.
-    const methodKey = part.method.toLowerCase();
+    const methodKey = part.method.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
     if (seenMethods.has(methodKey)) return null;
     seenMethods.add(methodKey);
     parts.push(part);
@@ -166,22 +236,26 @@ export function normalizeSplitReceipt(record) {
   const totalCents = parts.reduce((sum, part) => sum + part.amountCents, 0);
   // A caller-supplied total that disagrees with its parts is
   // refused outright, never silently corrected to match.
-  if (record.totalCents !== undefined && record.totalCents !== null && record.totalCents !== '') {
-    if (!Number.isInteger(record.totalCents) || record.totalCents !== totalCents) return null;
+  const storedTotalCents = safeGet(record, 'totalCents');
+  if (storedTotalCents !== undefined && storedTotalCents !== null && storedTotalCents !== ''
+      && !(typeof storedTotalCents === 'string' && isPlaceholder(cleanText(storedTotalCents)))) {
+    if (centsFromStored(storedTotalCents) !== totalCents) return null;
   }
-  if (record.total !== undefined && record.total !== null && record.total !== '') {
-    const supplied = strictRupeesCents(record.total);
+  const storedTotal = safeGet(record, 'total') ?? safeGet(record, 'totalAmount');
+  if (storedTotal !== undefined && storedTotal !== null && storedTotal !== ''
+      && !(typeof storedTotal === 'string' && isPlaceholder(cleanText(storedTotal)))) {
+    const supplied = strictRupeesCents(storedTotal);
     if (supplied === null || supplied !== totalCents) return null;
   }
   const out = {
     id,
     receiptNumber,
     customer,
-    customerName: cleanText(record.customerName),
+    customerName: pickText(record, ['customerName', 'name']),
     date,
     parts,
     totalCents,
-    note: cleanText(record.note),
+    note: pickText(record, ['note', 'remarks']),
   };
   if (Object.keys(out).some((key) => !SPLIT_RECEIPT_KEYS.includes(key))) return null;
   return out;
@@ -200,9 +274,9 @@ export function normalizeSplitReceiptList(list) {
   for (const item of list) {
     const record = normalizeSplitReceipt(item);
     if (!record) continue;
-    const numberKey = record.receiptNumber.toLowerCase();
-    if (seenIds.has(record.id) || seenNumbers.has(numberKey)) continue;
-    seenIds.add(record.id);
+    const numberKey = canonicalKey(record.receiptNumber);
+    if (seenIds.has(canonicalKey(record.id)) || seenNumbers.has(numberKey)) continue;
+    seenIds.add(canonicalKey(record.id));
     seenNumbers.add(numberKey);
     out.push(record);
   }
@@ -214,22 +288,22 @@ export function upsertSplitReceipt(list, record) {
   const normalized = normalizeSplitReceipt(record);
   const base = normalizeSplitReceiptList(list);
   if (!normalized) return base;
-  if (base.some((item) => item.id === normalized.id || item.receiptNumber.toLowerCase() === normalized.receiptNumber.toLowerCase())) return base;
+  if (base.some((item) => canonicalKey(item.id) === canonicalKey(normalized.id) || canonicalKey(item.receiptNumber) === canonicalKey(normalized.receiptNumber))) return base;
   return [...base, normalized];
 }
 
 export function findSplitReceipt(list, receiptNumber) {
-  const wanted = cleanText(receiptNumber).toLowerCase();
-  if (!wanted) return null;
-  return normalizeSplitReceiptList(list).find((item) => item.receiptNumber.toLowerCase() === wanted) || null;
+  const wanted = canonicalKey(receiptNumber);
+  if (!wanted || isPlaceholder(cleanText(receiptNumber))) return null;
+  return normalizeSplitReceiptList(list).find((item) => canonicalKey(item.receiptNumber) === wanted) || null;
 }
 
 /** One customer's split receipts, newest date first, then receipt number A–Z. */
 export function splitReceiptsForCustomer(list, customer) {
-  const wanted = cleanText(customer);
-  if (!wanted) return [];
+  const wanted = canonicalKey(customer);
+  if (!wanted || isPlaceholder(cleanText(customer))) return [];
   return normalizeSplitReceiptList(list)
-    .filter((item) => item.customer === wanted)
+    .filter((item) => canonicalKey(item.customer) === wanted)
     .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.receiptNumber < b.receiptNumber ? -1 : a.receiptNumber > b.receiptNumber ? 1 : 0)));
 }
 

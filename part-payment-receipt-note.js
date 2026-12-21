@@ -51,7 +51,7 @@
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').trim();
+  return foldStored(value.normalize('NFKC').replace(INVISIBLE_RE, '')).replace(/\s+/g, ' ').trim();
 }
 
 function foldDigits(text) {
@@ -59,6 +59,81 @@ function foldDigits(text) {
     const code = ch.charCodeAt(0);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
+}
+
+
+// Stored-form rescue (re-audit): fullwidth ASCII and tatweel fold
+// away, a compound placeholder ("N/A - name") is no value at all
+// while a pure Urdu name is real, and one throwing getter must
+// never hide the rest of the row or the list. Text stays
+// string-only: a number, boolean, or object is never an identity.
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+function foldStored(value) {
+  return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/\u0640/g, '');
+}
+const PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|نامعلوم)(?:$|[\s\-\/:.,|])/i;
+function isPlaceholder(cleaned) {
+  if (!cleaned) return true;
+  if (/^[-?._]+$/.test(cleaned)) return true;
+  return PLACEHOLDER_RE.test(cleaned);
+}
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+function pickText(raw, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(raw, key));
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+// Canonical identity: "#REC-001", "rec1", and "REC-1" are one
+// record; the stored spelling itself is never rewritten.
+function canonicalKey(value) {
+  const cleaned = foldDigits(cleanText(value)).toLowerCase().replace(/^#+/, '').replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return cleaned.replace(/\d+/g, (run) => String(Number(run)));
+}
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = safeGet(value, 'archived');
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'archived', 'haan', 'ji haan', 'ہاں', 'جی ہاں']
+    .includes(cleanText(flag).toLowerCase().replace(/[.]+$/, ''))) return true;
+  const status = cleanText(safeGet(value, 'status')).toLowerCase().replace(/[.]+$/, '');
+  return status === 'archived' || status === 'cancelled' || status === 'canceled' || status === 'منسوخ';
+}
+// A stored dot/slash/datetime date is read as its calendar date;
+// the public validator stays strict ISO only.
+function canonicalDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(cleaned) || /^(\d{4})[\/.](\d{1,2})[\/.](\d{1,2})$/.exec(cleaned);
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return validDateIso(iso) ? iso : null;
+}
+function centsFromStored(value) {
+  if (Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string') {
+    const text = foldDigits(foldStored(value).trim());
+    if (/^-?\d+$/.test(text)) {
+      const parsed = Number(text);
+      if (Number.isSafeInteger(parsed)) return parsed;
+    }
+  }
+  return null;
+}
+
+function validDateIso(iso) { return validReceiptNoteDate(iso); }
+function canonicalMonth(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{1,2})$/.exec(cleaned);
+  if (!m) return null;
+  const month = Number(m[2]);
+  if (Number(m[1]) < 1 || month < 1 || month > 12) return null;
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
 }
 
 /** Strict rupees to cents: plain decimal only, at most two places. */
@@ -70,7 +145,7 @@ function strictRupeesCents(value) {
     return cents;
   }
   if (typeof value === 'string') {
-    const text = foldDigits(value.trim());
+    const text = foldDigits(foldStored(value).trim());
     if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
     const cents = Math.round(Number(text) * 100);
     return Number.isSafeInteger(cents) ? cents : null;
@@ -109,26 +184,30 @@ function rupeesValue(value) {
   return strictRupeesCents(value);
 }
 
-function centsField(record, centsKey, rupeesKey) {
+function centsField(record, centsKey, rupeesKeys) {
   if (record === null || record === undefined || typeof record !== 'object') return null;
-  if (centsKey in record) return centsValue(record[centsKey]);
-  if (rupeesKey in record) return rupeesValue(record[rupeesKey]);
+  const cents = centsFromStored(safeGet(record, centsKey));
+  if (cents !== null) return cents;
+  for (const key of [].concat(rupeesKeys)) {
+    const raw = safeGet(record, key);
+    if (raw !== undefined && raw !== null && raw !== '') return rupeesValue(raw);
+  }
   return null;
 }
 
 /** One bill line of a receipt note, or null when half-formed. */
 export function normalizeReceiptNoteBill(value) {
   if (!value || typeof value !== 'object') return null;
-  const billRef = cleanText(value.billRef);
+  const billRef = pickText(value, ['billRef', 'ref', 'billId', 'billNumber']);
   if (billRef === '') return null;
-  const dueCents = centsField(value, 'dueCents', 'due');
-  const paidCents = centsField(value, 'paidCents', 'paid');
+  const dueCents = centsField(value, 'dueCents', ['due', 'dueAmount']);
+  const paidCents = centsField(value, 'paidCents', ['paid', 'paidAmount']);
   if (!Number.isInteger(dueCents) || dueCents < 0) return null;
   if (!Number.isInteger(paidCents) || paidCents < 0) return null;
   if (paidCents > dueCents) return null;
-  const month = cleanText(value.month);
-  if (month !== '' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
-  if (month !== '' && Number(month.slice(0, 4)) < 1) return null;
+  const rawMonth = pickText(value, ['month', 'billMonth', 'period']);
+  const month = rawMonth === '' ? '' : canonicalMonth(rawMonth);
+  if (month === null) return null;
   return {
     billRef,
     month,
@@ -145,8 +224,8 @@ export function normalizeReceiptNoteBillList(values) {
   for (const value of values) {
     const bill = normalizeReceiptNoteBill(value);
     if (bill === null) continue;
-    if (seen.has(bill.billRef)) continue;
-    seen.add(bill.billRef);
+    if (seen.has(canonicalKey(bill.billRef))) continue;
+    seen.add(canonicalKey(bill.billRef));
     out.push(bill);
   }
   return out;
@@ -154,28 +233,37 @@ export function normalizeReceiptNoteBillList(values) {
 
 /** One part-payment receipt note, or null when half-formed. */
 export function normalizePartPaymentReceiptNote(value) {
-  if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const receiptNo = cleanText(value.receiptNo);
-  const customer = cleanText(value.customer);
-  const date = cleanText(value.date);
+  if (!value || typeof value !== 'object' || isArchivedRecord(value)) return null;
+  const id = pickText(value, ['id', 'noteId']);
+  const receiptNo = pickText(value, ['receiptNo', 'receiptNumber', 'receipt']);
+  const customer = pickText(value, ['customer', 'customerId']);
+  const date = canonicalDate(pickText(value, ['date', 'noteDate', 'receiptDate']));
   if (id === '' || receiptNo === '' || customer === '') return null;
-  if (!validReceiptNoteDate(date)) return null;
-  if (!Array.isArray(value.bills) || value.bills.length === 0) return null;
+  if (!date) return null;
+  const rawBills = safeGet(value, 'bills') || safeGet(value, 'billLines') || safeGet(value, 'lines');
+  if (!Array.isArray(rawBills) || rawBills.length === 0) return null;
   // A note with any half-formed bill line, or with a duplicate bill
   // reference, is refused outright: silently dropping a line the
   // customer was shown, or showing two lines for one bill, would hide
   // which figure the customer actually received.
-  if (value.bills.some((bill) => normalizeReceiptNoteBill(bill) === null)) return null;
-  const rawRefs = value.bills.map((bill) => cleanText(bill.billRef));
+  if (rawBills.some((bill) => normalizeReceiptNoteBill(bill) === null)) return null;
+  const rawRefs = rawBills.map((bill) => canonicalKey(normalizeReceiptNoteBill(bill).billRef));
   if (new Set(rawRefs).size !== rawRefs.length) return null;
-  const bills = normalizeReceiptNoteBillList(value.bills);
+  const bills = normalizeReceiptNoteBillList(rawBills);
   if (bills.length === 0) return null;
   let unallocatedCents = 0;
-  if (value.unallocatedCents !== undefined && value.unallocatedCents !== null) {
-    const parsed = centsValue(value.unallocatedCents);
+  const storedUnallocated = safeGet(value, 'unallocatedCents');
+  if (storedUnallocated !== undefined && storedUnallocated !== null
+      && !(typeof storedUnallocated === 'string' && isPlaceholder(cleanText(storedUnallocated)))) {
+    const parsed = centsFromStored(storedUnallocated);
     if (!Number.isInteger(parsed) || parsed < 0) return null;
     unallocatedCents = parsed;
+  } else {
+    const fallback = centsField(value, 'unallocatedCents', ['unallocated']);
+    if (fallback !== null) {
+      if (!Number.isInteger(fallback) || fallback < 0) return null;
+      unallocatedCents = fallback;
+    }
   }
   return { id, receiptNo, customer, date, bills, unallocatedCents };
 }
@@ -188,9 +276,9 @@ export function normalizePartPaymentReceiptNoteList(values) {
   for (const value of values) {
     const note = normalizePartPaymentReceiptNote(value);
     if (note === null) continue;
-    const receiptKey = note.receiptNo.toLowerCase();
-    if (seenIds.has(note.id) || seenReceipts.has(receiptKey)) continue;
-    seenIds.add(note.id);
+    const receiptKey = canonicalKey(note.receiptNo);
+    if (seenIds.has(canonicalKey(note.id)) || seenReceipts.has(receiptKey)) continue;
+    seenIds.add(canonicalKey(note.id));
     seenReceipts.add(receiptKey);
     out.push(note);
   }
@@ -201,31 +289,35 @@ export function recordPartPaymentReceiptNote(list, value) {
   const clean = normalizePartPaymentReceiptNoteList(list);
   const note = normalizePartPaymentReceiptNote(value);
   if (note === null) return null;
-  if (clean.some((entry) => entry.id === note.id || entry.receiptNo.toLowerCase() === note.receiptNo.toLowerCase())) return clean;
+  if (clean.some((entry) => canonicalKey(entry.id) === canonicalKey(note.id) || canonicalKey(entry.receiptNo) === canonicalKey(note.receiptNo))) return clean;
   return [...clean, note];
 }
 
 export function removePartPaymentReceiptNote(list, id) {
-  return normalizePartPaymentReceiptNoteList(list).filter((entry) => entry.id !== cleanText(id));
+  const wanted = canonicalKey(id);
+  if (!wanted || isPlaceholder(cleanText(id))) return normalizePartPaymentReceiptNoteList(list);
+  return normalizePartPaymentReceiptNoteList(list).filter((entry) => canonicalKey(entry.id) !== wanted);
 }
 
 export function findPartPaymentReceiptNote(list, id) {
-  return normalizePartPaymentReceiptNoteList(list).find((entry) => entry.id === cleanText(id)) || null;
+  const wanted = canonicalKey(id);
+  if (!wanted || isPlaceholder(cleanText(id))) return null;
+  return normalizePartPaymentReceiptNoteList(list).find((entry) => canonicalKey(entry.id) === wanted) || null;
 }
 
 export function receiptNotesForCustomer(list, customer) {
-  const wanted = cleanText(customer).toLowerCase();
-  if (wanted === '') return [];
+  const wanted = canonicalKey(customer);
+  if (wanted === '' || isPlaceholder(cleanText(customer))) return [];
   return normalizePartPaymentReceiptNoteList(list).filter(
-    (entry) => entry.customer.toLowerCase() === wanted,
+    (entry) => canonicalKey(entry.customer) === wanted,
   );
 }
 
 export function receiptNotesForReceipt(list, receiptNo) {
-  const wanted = cleanText(receiptNo).toLowerCase();
-  if (wanted === '') return [];
+  const wanted = canonicalKey(receiptNo);
+  if (wanted === '' || isPlaceholder(cleanText(receiptNo))) return [];
   return normalizePartPaymentReceiptNoteList(list).filter(
-    (entry) => entry.receiptNo.toLowerCase() === wanted,
+    (entry) => canonicalKey(entry.receiptNo) === wanted,
   );
 }
 
@@ -351,13 +443,13 @@ export function receiptNoteFilename() {
  */
 export function receiptsMissingReceiptNotes(receiptNos, notes) {
   const clean = normalizePartPaymentReceiptNoteList(notes);
-  const covered = new Set(clean.map((note) => note.receiptNo.toLowerCase()));
+  const covered = new Set(clean.map((note) => canonicalKey(note.receiptNo)));
   const missing = [];
   const seen = new Set();
   for (const raw of Array.isArray(receiptNos) ? receiptNos : []) {
     const receiptNo = cleanText(raw);
-    if (receiptNo === '') continue;
-    const key = receiptNo.toLowerCase();
+    if (receiptNo === '' || isPlaceholder(receiptNo)) continue;
+    const key = canonicalKey(receiptNo);
     if (seen.has(key) || covered.has(key)) continue;
     seen.add(key);
     missing.push(receiptNo);
@@ -384,37 +476,37 @@ export function reconcileReceiptNote(note, dues) {
       problems.push('A dues entry is not a bill record.');
       continue;
     }
-    const billRef = cleanText(entry.billRef);
+    const billRef = pickText(entry, ['billRef', 'ref', 'billId']);
     if (billRef === '') {
       problems.push('A dues entry has no bill reference.');
       continue;
     }
-    const dueCents = centsField(entry, 'dueCents', 'due');
+    const dueCents = centsField(entry, 'dueCents', ['due', 'dueAmount']);
     if (!Number.isInteger(dueCents) || dueCents < 0) {
       problems.push(`Bill ${billRef} in the customer's dues has no usable due figure.`);
       continue;
     }
-    if (duesMap.has(billRef)) {
+    if (duesMap.has(canonicalKey(billRef))) {
       problems.push(`Bill ${billRef} appears twice in the customer's dues.`);
       continue;
     }
-    duesMap.set(billRef, dueCents);
+    duesMap.set(canonicalKey(billRef), { ref: billRef, dueCents });
   }
   for (const bill of clean.bills) {
-    if (!duesMap.has(bill.billRef)) {
+    if (!duesMap.has(canonicalKey(bill.billRef))) {
       problems.push(`Bill ${bill.billRef} is on the note but not in the customer's dues.`);
       continue;
     }
-    if (duesMap.get(bill.billRef) !== bill.dueCents) {
-      problems.push(`Bill ${bill.billRef} due figure on the note (${formatReceiptNoteCents(bill.dueCents)}) does not match the customer's dues (${formatReceiptNoteCents(duesMap.get(bill.billRef))}).`);
+    if (duesMap.get(canonicalKey(bill.billRef)).dueCents !== bill.dueCents) {
+      problems.push(`Bill ${bill.billRef} due figure on the note (${formatReceiptNoteCents(bill.dueCents)}) does not match the customer's dues (${formatReceiptNoteCents(duesMap.get(canonicalKey(bill.billRef)).dueCents)}).`);
     }
     if (bill.paidCents + bill.remainingCents !== bill.dueCents) {
       problems.push(`Bill ${bill.billRef} paid plus remaining does not equal its due figure.`);
     }
   }
-  for (const billRef of duesMap.keys()) {
-    if (!clean.bills.some((bill) => bill.billRef === billRef)) {
-      problems.push(`Bill ${billRef} is in the customer's dues but missing from the note.`);
+  for (const [key, entry] of duesMap) {
+    if (!clean.bills.some((bill) => canonicalKey(bill.billRef) === key)) {
+      problems.push(`Bill ${entry.ref} is in the customer's dues but missing from the note.`);
     }
   }
   return { ok: problems.length === 0, problems };

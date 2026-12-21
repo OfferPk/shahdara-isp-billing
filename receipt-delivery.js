@@ -79,9 +79,43 @@ const cleanRef = (value) => {
   return PLACEHOLDER_REFS.has(key) ? '' : cleaned;
 };
 const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
+const foldDigits = (value) => value
+  .replace(/([0-9])\uFE0F?\u20E3/g, '$1')
+  .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
+  .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+  .replace(/[\u0966-\u096F]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+  .replace(/[\u09E6-\u09EF]/g, (ch) => String(ch.charCodeAt(0) - 0x09E6));
+const STATUS_ALIASES = new Map([
+  ['بھیج دیا', 'sent'], ['بھیجا گیا', 'sent'], ['بھیج دی', 'sent'], ['ارسال شدہ', 'sent'],
+  ['زیر التوا', 'pending'], ['زیرِ التوا', 'pending'], ['انتظار', 'pending'], ['باقی', 'pending'],
+  ['ناکام', 'failed'], ['ناکامی', 'failed'],
+  ['تیار', 'generated'], ['تیار ہے', 'generated'], ['بن گئی', 'generated'],
+]);
+const canonicalStatus = (value) => {
+  const cleaned = text(value).replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
+  if (STATUS_ALIASES.has(cleaned)) return STATUS_ALIASES.get(cleaned);
+  const raw = cleaned.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+  return RECEIPT_DELIVERY_STATUSES.includes(raw) ? raw : '';
+};
+const firstValue = (record, keys) => {
+  for (const key of keys) {
+    const value = safeGet(record, key);
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return undefined;
+};
+const firstRef = (record, keys) => {
+  for (const key of keys) {
+    const cleaned = cleanRef(safeGet(record, key));
+    if (cleaned) return cleaned;
+  }
+  return '';
+};
 const TIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 const validTime = (value) => {
-  const time = text(value);
+  const time = foldDigits(text(value))
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?:[T ](.*))?$/, (m, y, mo, d, rest) => `${y}-${mo}-${d}${rest ? `T${rest}` : ''}`)
+    .replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:.*)$/, '$1T$2');
   const m = TIME_PATTERN.exec(time);
   if (!m) return null;
   const [, y, mo, d, hh, mm, ss] = m;
@@ -97,24 +131,29 @@ const validTime = (value) => {
 const MAX_DELIVERY_COUNT = 1000000;
 const strictCount = (value) => {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.min(Math.floor(value), MAX_DELIVERY_COUNT);
-  if (typeof value === 'string' && /^\d+$/.test(text(value))) return Math.min(Number(text(value)), MAX_DELIVERY_COUNT);
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(text(value)))) return Math.min(Number(foldDigits(text(value))), MAX_DELIVERY_COUNT);
   return 0;
 };
 const cleanNote = (value) => {
-  let note = text(value).slice(0, 200);
+  const cleaned = text(value);
+  if (PLACEHOLDER_REFS.has(cleaned.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, ''))) return '';
+  let note = cleaned.slice(0, 200);
   if (note.length && note.charCodeAt(note.length - 1) >= 0xD800 && note.charCodeAt(note.length - 1) <= 0xDBFF) note = note.slice(0, -1);
-  return note;
+  if (/[\u0300-\u036F\u064B-\u0652\u0670]/.test(cleaned.charAt(200))) note = note.slice(0, -1);
+  return note.replace(/[\u0300-\u036F\u064B-\u0652\u0670\u200C\u200D]+$/g, '');
 };
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /** True when the value is one of the four delivery statuses. */
 export function isReceiptDeliveryStatus(value) {
-  return RECEIPT_DELIVERY_STATUSES.includes(value);
+  return RECEIPT_DELIVERY_STATUSES.includes(value) || Boolean(canonicalStatus(value));
 }
 
 /** Human label for a status; unknown values read as 'Generated'. */
 export function receiptDeliveryStatusLabel(status) {
-  return RECEIPT_DELIVERY_STATUS_LABELS[status] || RECEIPT_DELIVERY_STATUS_LABELS.generated;
+  return RECEIPT_DELIVERY_STATUS_LABELS[status]
+    || RECEIPT_DELIVERY_STATUS_LABELS[canonicalStatus(status)]
+    || RECEIPT_DELIVERY_STATUS_LABELS.generated;
 }
 
 /**
@@ -139,20 +178,20 @@ export function normalizeReceiptDelivery(entry) {
       lastAttemptAt: null,
     };
   }
-  const rawStatus = text(safeGet(entry, 'status')).toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
-  const status = isReceiptDeliveryStatus(rawStatus) ? rawStatus : 'generated';
-  const attempts = strictCount(safeGet(entry, 'attempts'));
-  const retries = Math.min(strictCount(safeGet(entry, 'retries')), Math.max(attempts, 1));
+  const status = canonicalStatus(firstValue(entry, ['status', 'statusText', 'deliveryStatus']))
+    || canonicalStatus(safeGet(entry, 'deliveryStatus')) || 'generated';
+  const attempts = strictCount(firstValue(entry, ['attempts', 'attemptCount', 'attemptsCount']));
+  const retries = Math.min(strictCount(firstValue(entry, ['retries', 'retryCount', 'retriesCount'])), Math.max(attempts, 1));
   return {
-    receiptRef: cleanRef(safeGet(entry, 'receiptRef')),
-    paymentId: cleanRef(safeGet(entry, 'paymentId')),
-    channel: cleanRef(safeGet(entry, 'channel')),
+    receiptRef: firstRef(entry, ['receiptRef', 'receipt_ref', 'receiptNo']),
+    paymentId: firstRef(entry, ['paymentId', 'payment_id']),
+    channel: firstRef(entry, ['channel', 'channelName', 'method']),
     status,
-    sentAt: status === 'sent' ? validTime(safeGet(entry, 'sentAt')) : null,
+    sentAt: status === 'sent' ? validTime(firstValue(entry, ['sentAt', 'sent_at'])) : null,
     attempts,
     retries,
-    lastFailure: status === 'failed' ? cleanNote(safeGet(entry, 'lastFailure')) : '',
-    lastAttemptAt: validTime(safeGet(entry, 'lastAttemptAt')),
+    lastFailure: status === 'failed' ? cleanNote(firstValue(entry, ['lastFailure', 'failureNote', 'failure'])) : '',
+    lastAttemptAt: validTime(firstValue(entry, ['lastAttemptAt', 'last_attempt_at'])),
   };
 }
 
@@ -165,9 +204,9 @@ export function normalizeReceiptDelivery(entry) {
 export function createReceiptDelivery(input = {}) {
   const record = isRecord(input) ? input : {};
   return normalizeReceiptDelivery({
-    receiptRef: safeGet(record, 'receiptRef') ?? '',
-    paymentId: safeGet(record, 'paymentId') ?? '',
-    channel: safeGet(record, 'channel') ?? '',
+    receiptRef: firstRef(record, ['receiptRef', 'receipt_ref', 'receiptNo']),
+    paymentId: firstRef(record, ['paymentId', 'payment_id']),
+    channel: firstRef(record, ['channel', 'channelName', 'method']),
     status: 'generated',
   });
 }
@@ -248,15 +287,16 @@ export function markDeliveryRetry(entry, retriedAt) {
  */
 export function deliveryFromSharedRecord(receiptRef, sharedRecord) {
   const sharedValue = isRecord(sharedRecord) ? safeGet(sharedRecord, 'shared') : undefined;
+  const sharedText = text(sharedValue).toLowerCase().replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
   const isShared = sharedValue === true || sharedValue === 1
-    || ['true', 'yes'].includes(text(sharedValue).toLowerCase());
+    || ['true', 'yes', 'on', '1', 'ہاں'].includes(sharedText);
   if (isRecord(sharedRecord) && isShared) {
     return normalizeReceiptDelivery({
       receiptRef,
       status: 'sent',
-      sentAt: safeGet(sharedRecord, 'sharedAt'),
+      sentAt: firstValue(sharedRecord, ['sharedAt', 'shared_at', 'sentAt', 'sent_at']),
       attempts: 1,
-      channel: safeGet(sharedRecord, 'method') || '',
+      channel: firstRef(sharedRecord, ['method', 'channel', 'channelName']),
     });
   }
   return createReceiptDelivery({ receiptRef });
@@ -274,8 +314,9 @@ function dedupedEntries(entries) {
   const out = [];
   for (const entry of entries) {
     const current = normalizeReceiptDelivery(entry);
+    const foldKey = (value) => value.toLowerCase().replace(/[-_\s]+/g, '');
     const key = current.receiptRef || current.paymentId
-      ? `${current.receiptRef}|||${current.paymentId}` : null;
+      ? `${foldKey(current.receiptRef)}|||${foldKey(current.paymentId)}` : null;
     if (key !== null) {
       if (seen.has(key)) continue;
       seen.add(key);

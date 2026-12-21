@@ -41,10 +41,24 @@ function cleanPreferredCollectionDayText(value) {
 // a damaged record must never invent one out of 'undefined' or 'N/A'.
 const PREFERRED_COLLECTION_DAY_PLACEHOLDERS = new Set([
   'undefined', 'null', 'nan', 'n/a', 'na', 'none', 'unknown', 'missing',
-  'placeholder', 'tbd', '-', '--', '.', '?',
+  'placeholder', 'tbd', '-', '--', '.', '?', 'نامعلوم', 'معلوم نہیں', 'معلومنہیں',
 ]);
 function isPreferredCollectionDayPlaceholder(value) {
-  return PREFERRED_COLLECTION_DAY_PLACEHOLDERS.has(cleanPreferredCollectionDayText(value).toLowerCase());
+  const raw = cleanPreferredCollectionDayText(value).toLowerCase();
+  const cleaned = raw.replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
+  return PREFERRED_COLLECTION_DAY_PLACEHOLDERS.has(raw)
+    || PREFERRED_COLLECTION_DAY_PLACEHOLDERS.has(cleaned)
+    || (raw !== '' && cleaned === '');
+}
+function cleanPreferredCollectionDayTextOrNumber(value) {
+  return cleanPreferredCollectionDayText(typeof value === 'number' && Number.isFinite(value) ? String(value) : value);
+}
+function firstPreferredCollectionDayText(values) {
+  for (const value of values) {
+    const cleaned = cleanPreferredCollectionDayTextOrNumber(value);
+    if (cleaned && !isPreferredCollectionDayPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
 }
 // One throwing getter on a damaged record must not crash the list.
 function safePreferredCollectionDayRead(raw, key) {
@@ -59,18 +73,33 @@ function safePreferredCollectionDayRecord(raw, keys) {
 
 // Slice without leaving a lone high surrogate at the cut.
 function slicePreferredCollectionDayText(value, maxLength) {
-  const sliced = value.slice(0, maxLength);
+  let sliced = value.slice(0, maxLength);
   const last = sliced.charCodeAt(sliced.length - 1);
-  return last >= 0xD800 && last <= 0xDBFF ? sliced.slice(0, -1) : sliced;
+  if (last >= 0xD800 && last <= 0xDBFF) sliced = sliced.slice(0, -1);
+  // A cut before a combining mark must not leave its base letter bare,
+  // and a trailing combining/ZWJ mark never rides the cap.
+  if (/[\u0300-\u036F\u064B-\u0652\u0670]/.test(value.charAt(maxLength))) sliced = sliced.slice(0, -1);
+  return sliced.replace(/[\u0300-\u036F\u064B-\u0652\u0670\u200C\u200D]+$/g, '');
 }
 
 // Urdu/Arabic-Indic digits fold to ASCII, so a weekday or date typed
 // in Urdu digits reads as typed.
 function foldPreferredCollectionDayDigits(value) {
   return value
+    .replace(/([0-9])\uFE0F?\u20E3/g, '$1')
     .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10));
+    .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[\u0966-\u096F]/g, ch => String(ch.charCodeAt(0) - 0x0966))
+    .replace(/[\u09E6-\u09EF]/g, ch => String(ch.charCodeAt(0) - 0x09E6))
+    .replace(/[\u0A66-\u0A6F]/g, ch => String(ch.charCodeAt(0) - 0x0A66))
+    .replace(/[\u0AE6-\u0AEF]/g, ch => String(ch.charCodeAt(0) - 0x0AE6));
+}
+function canonicalPreferredCollectionDayDate(value) {
+  const folded = foldPreferredCollectionDayDigits(cleanPreferredCollectionDayText(value))
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})/, '$1-$2-$3')
+    .replace(/^(\d{4}-\d{2}-\d{2})[T ].*$/, '$1');
+  return isStrictPreferredCollectionDayDate(folded) ? folded : '';
 }
 
 // A day figure is an integer or a plain digit string: booleans, hex,
@@ -86,7 +115,7 @@ function strictPreferredCollectionDayInt(value) {
 
 function cleanPreferredCollectionDayKey(value) {
   // 'CUST-1', 'cust 1' and 'CUST_1' are one customer, never two notes.
-  return cleanPreferredCollectionDayText(value).toLowerCase().replace(/[-_\s]+/g, '');
+  return cleanPreferredCollectionDayTextOrNumber(value).toLowerCase().replace(/[-_\s]+/g, '');
 }
 
 function isPreferredCollectionDayLeapYear(year) {
@@ -124,29 +153,30 @@ function escapePreferredCollectionDayHtml(value) {
 
 export function normalizePreferredCollectionDay(rawInput) {
   const raw = safePreferredCollectionDayRecord(rawInput,
-    ['id', 'customerId', 'kind', 'reason', 'notedBy', 'notedDate', 'weekday', 'dayOfMonth']);
+    ['id', 'noteId', 'customerId', 'customer_id', 'customerID', 'kind', 'preferredKind',
+     'reason', 'reasonText', 'notedBy', 'noted_by', 'notedDate', 'noted_date', 'date',
+     'weekday', 'weekdayIndex', 'dayOfMonth', 'day_of_month']);
   if (!raw) return null;
-  const id = cleanPreferredCollectionDayText(raw.id);
-  const customerId = cleanPreferredCollectionDayText(raw.customerId);
-  const kindKey = cleanPreferredCollectionDayKey(raw.kind).replace(/[-_\s]/g, '');
-  const kind = kindKey === 'weekday' ? PREFERRED_COLLECTION_DAY_KIND_WEEKDAY
-    : kindKey === 'dayofmonth' ? PREFERRED_COLLECTION_DAY_KIND_DAY_OF_MONTH : '';
-  const reason = slicePreferredCollectionDayText(cleanPreferredCollectionDayText(raw.reason), PREFERRED_COLLECTION_DAY_REASON_MAX_LENGTH);
-  const notedByRaw = cleanPreferredCollectionDayText(raw.notedBy);
-  const notedBy = isPreferredCollectionDayPlaceholder(notedByRaw) ? ''
-    : slicePreferredCollectionDayText(notedByRaw, PREFERRED_COLLECTION_DAY_BY_MAX_LENGTH);
-  const notedDate = foldPreferredCollectionDayDigits(cleanPreferredCollectionDayText(raw.notedDate));
+  const id = firstPreferredCollectionDayText([raw.id, raw.noteId]);
+  const customerId = firstPreferredCollectionDayText([raw.customerId, raw.customer_id, raw.customerID]);
+  const kindRaw = firstPreferredCollectionDayText([raw.kind, raw.preferredKind]);
+  const kindKey = cleanPreferredCollectionDayKey(kindRaw).replace(/[-_\s.:۔]/g, '');
+  const kind = ['weekday', 'dayofweek', 'ہفتےکادن', 'ہفتہوار'].includes(kindKey) ? PREFERRED_COLLECTION_DAY_KIND_WEEKDAY
+    : ['dayofmonth', 'dateofmonth', 'مہینےکیتاریخ'].includes(kindKey) ? PREFERRED_COLLECTION_DAY_KIND_DAY_OF_MONTH : '';
+  const reason = slicePreferredCollectionDayText(firstPreferredCollectionDayText([raw.reason, raw.reasonText]), PREFERRED_COLLECTION_DAY_REASON_MAX_LENGTH);
+  const notedBy = slicePreferredCollectionDayText(firstPreferredCollectionDayText([raw.notedBy, raw.noted_by]), PREFERRED_COLLECTION_DAY_BY_MAX_LENGTH);
+  const notedDateRaw = firstPreferredCollectionDayText([raw.notedDate, raw.noted_date, raw.date]);
+  const notedDate = notedDateRaw ? canonicalPreferredCollectionDayDate(notedDateRaw) : '';
   if (!id || !customerId) return null;
-  if (isPreferredCollectionDayPlaceholder(id) || isPreferredCollectionDayPlaceholder(customerId)) return null;
   if (!kind) return null;
-  if (!reason || isPreferredCollectionDayPlaceholder(reason)) return null;
-  if (notedDate && !isStrictPreferredCollectionDayDate(notedDate)) return null;
+  if (!reason) return null;
+  if (notedDateRaw && !notedDate) return null;
   if (kind === PREFERRED_COLLECTION_DAY_KIND_WEEKDAY) {
-    const weekday = strictPreferredCollectionDayInt(raw.weekday);
+    const weekday = [raw.weekday, raw.weekdayIndex].map(strictPreferredCollectionDayInt).find(v => v !== null) ?? null;
     if (weekday === null || weekday < 0 || weekday > 6) return null;
     return { id, customerId, kind, weekday, dayOfMonth: null, reason, notedBy, notedDate };
   }
-  const dayOfMonth = strictPreferredCollectionDayInt(raw.dayOfMonth);
+  const dayOfMonth = [raw.dayOfMonth, raw.day_of_month].map(strictPreferredCollectionDayInt).find(v => v !== null) ?? null;
   if (dayOfMonth === null || dayOfMonth < 1 || dayOfMonth > 31) return null;
   return { id, customerId, kind, weekday: null, dayOfMonth, reason, notedBy, notedDate };
 }
@@ -261,22 +291,30 @@ export function preferredCollectionDaySectionHtml(customerInput, list, labelsInp
     ['heading', 'intro', 'kind', 'kindWeekday', 'kindDayOfMonth', 'weekday', 'dayOfMonth',
      'reason', 'reasonPlaceholder', 'notedBy', 'date', 'save', 'remove', 'none', 'weekdayNames']) || {};
   const note = preferredCollectionDayForCustomer(list, customer.id);
-  const heading = cleanPreferredCollectionDayText(labels.heading) || 'Preferred collection day';
-  const intro = cleanPreferredCollectionDayText(labels.intro) || 'The day Saad should knock — so the visit is expected, not wasted.';
-  const kindLabel = cleanPreferredCollectionDayText(labels.kind) || 'Preferred day';
-  const kindWeekday = cleanPreferredCollectionDayText(labels.kindWeekday) || 'Day of the week';
-  const kindDayOfMonth = cleanPreferredCollectionDayText(labels.kindDayOfMonth) || 'Date of the month';
-  const weekdayLabel = cleanPreferredCollectionDayText(labels.weekday) || 'Weekday';
-  const dayOfMonthLabel = cleanPreferredCollectionDayText(labels.dayOfMonth) || 'Date of the month';
-  const reasonLabel = cleanPreferredCollectionDayText(labels.reason) || 'Reason';
-  const reasonPlaceholder = cleanPreferredCollectionDayText(labels.reasonPlaceholder) || 'e.g. Salary day, home all day';
-  const notedByLabel = cleanPreferredCollectionDayText(labels.notedBy) || 'Noted by';
-  const dateLabel = cleanPreferredCollectionDayText(labels.date) || 'Date';
-  const saveLabel = cleanPreferredCollectionDayText(labels.save) || 'Save';
-  const removeLabel = cleanPreferredCollectionDayText(labels.remove) || 'Remove';
-  const noneText = cleanPreferredCollectionDayText(labels.none) || 'No preferred collection day recorded for this customer.';
-  const weekdayOptions = PREFERRED_COLLECTION_DAY_WEEKDAY_NAMES.map((name, index) =>
-    `<option value="${index}"${note && note.kind === PREFERRED_COLLECTION_DAY_KIND_WEEKDAY && note.weekday === index ? ' selected' : ''}>${escapePreferredCollectionDayHtml(name)}</option>`).join('');
+  const labelText = (value, fallback) => {
+    const cleaned = cleanPreferredCollectionDayText(value);
+    return cleaned && !isPreferredCollectionDayPlaceholder(cleaned) ? cleaned : fallback;
+  };
+  const heading = labelText(labels.heading, 'Preferred collection day');
+  const intro = labelText(labels.intro, 'The day Saad should knock — so the visit is expected, not wasted.');
+  const kindLabel = labelText(labels.kind, 'Preferred day');
+  const kindWeekday = labelText(labels.kindWeekday, 'Day of the week');
+  const kindDayOfMonth = labelText(labels.kindDayOfMonth, 'Date of the month');
+  const weekdayLabel = labelText(labels.weekday, 'Weekday');
+  const dayOfMonthLabel = labelText(labels.dayOfMonth, 'Date of the month');
+  const reasonLabel = labelText(labels.reason, 'Reason');
+  const reasonPlaceholder = labelText(labels.reasonPlaceholder, 'e.g. Salary day, home all day');
+  const notedByLabel = labelText(labels.notedBy, 'Noted by');
+  const dateLabel = labelText(labels.date, 'Date');
+  const saveLabel = labelText(labels.save, 'Save');
+  const removeLabel = labelText(labels.remove, 'Remove');
+  const noneText = labelText(labels.none, 'No preferred collection day recorded for this customer.');
+  const suppliedNames = Array.isArray(labels.weekdayNames) && labels.weekdayNames.length === 7 ? labels.weekdayNames : null;
+  const weekdayOptions = PREFERRED_COLLECTION_DAY_WEEKDAY_NAMES.map((name, index) => {
+    const supplied = suppliedNames ? cleanPreferredCollectionDayText(safePreferredCollectionDayRead(suppliedNames, index)) : '';
+    const shown = supplied && !isPreferredCollectionDayPlaceholder(supplied) ? supplied : name;
+    return `<option value="${index}"${note && note.kind === PREFERRED_COLLECTION_DAY_KIND_WEEKDAY && note.weekday === index ? ' selected' : ''}>${escapePreferredCollectionDayHtml(shown)}</option>`;
+  }).join('');
   const currentHtml = note
     ? `<p class="pcd-current"><strong>${escapePreferredCollectionDayHtml(preferredCollectionDayText(note, labels.weekdayNames))}</strong>${note.notedBy || note.notedDate ? `<span class="pcd-meta"> — ${escapePreferredCollectionDayHtml([note.notedBy, note.notedDate].filter(Boolean).join(', '))}</span>` : ''}</p>`
     : `<p class="pcd-none">${escapePreferredCollectionDayHtml(noneText)}</p>`;

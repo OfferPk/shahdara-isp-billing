@@ -56,10 +56,11 @@ export async function readPdfText(file, { importer = url => import(/* @vite-igno
       const y = Math.round(item.transform[5]);
       const key = [...rows.keys()].find(k => Math.abs(k - y) <= 2) ?? y;
       if (!rows.has(key)) rows.set(key, []);
-      rows.get(key).push({ x: item.transform[4], s: item.str });
+      rows.get(key).push({ x: item.transform[4], s: item.str.trim() });
     }
     [...rows.entries()].sort((a, b) => b[0] - a[0])
-      .forEach(([, items]) => lines.push(items.sort((a, b) => a.x - b.x).map(i => i.s.trim()).join(', ')));
+      .forEach(([, items]) => lines.push(items.sort((a, b) => a.x - b.x)
+        .map(i => (items.length > 1 && /[",]/.test(i.s) ? `"${i.s.replace(/"/g, '""')}"` : i.s)).join(', ')));
   }
   return lines.join('\n');
 }

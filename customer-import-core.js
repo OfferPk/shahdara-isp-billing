@@ -13,7 +13,7 @@ import { BILL_PACKAGES, billPackageByLabel } from './package-catalog.js';
 import { applyCustomerPlan } from './customer-plan.js';
 import { validateCustomerName, validatePakistanPhone } from './form-validation.js';
 
-const PHONE_RE = /(?:\(\s*0(3\d{2})\)[\s-]?(\d{7})|(?:\+?92[\s-]?|0092[\s-]?|0)?3\d{2}[\s-]?\d{7})(?!\d)/;
+const PHONE_RE = /(?:(?:\+?92|0092)[\s-]?\(\s*(3\d{2})\)[\s-]?(\d{7})|\(\s*0(3\d{2})\)[\s-]?(\d{7})|0(3\d{2})[.\s-](\d{3})[.\s-](\d{4})|0(3\d{2})\.(\d{7})|(?:\+?92[\s-]?|0092[\s-]?|0)?3\d{2}[\s-]?\d{7})(?!\d)/;
 const SPEED_RE = /(\d+(?:\.\d+)?)\s*(?:mbps|mb\/s|mbs|mb|mbit)(?![a-z])/i;
 const DATA_RE = /(\d+(?:\.\d+)?)\s*(gb|tb)(?![a-z])/i;
 const UNLIMITED_RE = /\bunlimited\b/i;
@@ -24,11 +24,11 @@ const MARKED_AMOUNT_RE = [
 const BARE_AMOUNT_RE = /(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{2,7}(?:\.\d+)?)(?![\w])/g;
 
 const HEADER_KEYS = {
-  name: /^(customer\s*)?(name|naam|customer|نام|کسٹمر)$/,
-  package: /^(package|pkg|(connection\s*)?speed|plan|internet|connection|mbps|package\s*\(?mbps\)?|پیکیج|اسپیڈ|پیکج)$/,
+  name: /^(customer\s*)?(name|naam|customer|نام|کسٹمر)(\s*name)?$/,
+  package: /^(package(\s*name)?|pkg|(connection\s*)?speed(\s*\(?mbps\)?)?|plan|internet|connection|mbps|package\s*\(?mbps\)?|پیکیج|اسپیڈ|پیکج)$/,
   fee: /^(monthly\s*)?(fee|amount|price|rs|pkr|bill|rate|charges?|monthly|فیس|رقم|بل)(\s*\(?(rs|pkr)\)?)?$/,
   phone: /^((customer\s*)?(phone|mobile|cell|contact|number|whatsapp)(\s*(no|number))?|فون|موبائل|نمبر|واٹس\s*ایپ)$/,
-  area: /^((area|mohalla|address|location|zone|block|street)(\s+(area|mohalla|address))?|علاقہ|محلہ|پتہ)$/
+  area: /^((area|mohalla|address|location|zone|block|street)(\s+(area|mohalla|address|name))?|علاقہ|محلہ|پتہ)$/
 };
 
 /** Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth digits -> ASCII, so a list
@@ -97,11 +97,15 @@ export function parseFeeCell(cell) {
   if (!raw) return { fee: null, invalid: false };
   if (/^[=+\-]/.test(raw)) return { fee: null, invalid: true };
   // Spaced grouping ("3 000") is the same fee the free-line parser accepts.
-  const cleaned = raw.replace(/(rs\.?|pkr|₨|\/-|rupees?)/gi, '').trim().replace(/^(\d{1,3}(?: \d{3})+)(\.\d+)?$/, (m, g, d) => g.replace(/ /g, '') + (d ?? ''));
+  const unwrapped = raw.replace(/^[[({]\s*(.*?)\s*[\])}]$/, (m, g) => g)
+    .replace(/\s*(?:\/\s*month|per\s+month|monthly|only)\s*$/i, '').trim();
+  const kMatch = unwrapped.replace(/(rs\.?|pkr|₨)/gi, '').trim().match(/^(\d+(?:\.\d+)?)\s*k$/i);
+  if (kMatch) { const fee = toAmount(String(Number(kMatch[1]) * 1000)); return { fee, invalid: fee == null }; }
+  const cleaned = unwrapped.replace(/(rs\.?|pkr|₨|\/-|rupees?)/gi, '').trim().replace(/^(\d{1,3}(?: \d{3})+)(\.\d+)?$/, (m, g, d) => g.replace(/ /g, '') + (d ?? ''));
   const fee = toAmount(cleaned);
   return { fee, invalid: fee == null };
 }
-const tidy = s => String(s ?? '').replace(/^[\s,;:|\-–—.]+|[\s,;:|\-–—]+$/g, '').replace(/\s+/g, ' ').trim();
+const tidy = s => String(s ?? '').replace(/^[\s,;:|\-–—.\[\]{}()'"“”‘’]+|[\s,;:|\-–—\[\]{}()'"“”‘’]+$/g, '').replace(/\s+/g, ' ').trim();
 // Area cells a spreadsheet would run as a formula on re-export lose the
 // leading formula characters (the bulk-wizard defuse rule, now in core too).
 const defuseArea = s => tidy(s).replace(/^[=+\-@]+/, '').trim();
@@ -153,13 +157,23 @@ export function splitRecords(text) {
 }
 
 /** Package for a speed/data/fee combination, or a custom label (speed text) when nothing matches. */
+const PLACEHOLDER_WORDS = new Set(['unknown', 'n/a', 'na', 'none', 'not set', 'no package', '-', '—', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+/** 'unknown', 'N/A - not set', 'none / unknown': placeholder compounds are no package. */
+export const isPlaceholderPackageLabel = value => {
+  const label = tidy(value).toLowerCase();
+  if (!label) return true;
+  if (PLACEHOLDER_WORDS.has(label)) return true;
+  const parts = label.split(/\s+[-/–—]\s+/).filter(Boolean);
+  return parts.length > 1 && parts.every(part => PLACEHOLDER_WORDS.has(part));
+};
+
 export function matchPackage({ speed = null, dataGb = null, unlimited = false, fee = null, raw = '' } = {}) {
   const foldNum = v => (typeof v === 'number' && Number.isFinite(v) ? v
     : typeof v === 'string' && /^\d+(\.\d+)?$/.test(normalizeDigits(v).trim()) ? Number(normalizeDigits(v).trim()) : null);
   speed = foldNum(speed); dataGb = foldNum(dataGb); fee = fee == null ? null : strictFee(fee);
   const byLabel = raw ? billPackageByLabel(raw) : null;
   if (byLabel) return { packageId: byLabel.id, packageLabel: byLabel.label, fee: fee ?? byLabel.price, feeFromPackage: fee == null };
-  if (!(speed > 0)) return { packageId: null, packageLabel: /^\s*0\s*(mbps|mb\/s|mbs|mb|mbit)\b/i.test(raw) ? '' : tidy(raw), fee, feeFromPackage: false };
+  if (!(speed > 0)) return { packageId: null, packageLabel: /^\s*0\s*(mbps|mb\/s|mbs|mb|mbit)\b/i.test(raw) || isPlaceholderPackageLabel(raw) ? '' : tidy(raw), fee, feeFromPackage: false };
   let candidates = BILL_PACKAGES.filter(p => p.speedMbps === speed);
   if (dataGb != null) candidates = candidates.filter(p => p.dataLimit === `${dataGb} GB`);
   else if (unlimited) candidates = candidates.filter(p => !p.dataLimit);
@@ -172,10 +186,10 @@ export function matchPackage({ speed = null, dataGb = null, unlimited = false, f
 
 /** Pull phone, speed, data, amount out of free text; what is left is name (+ area). */
 export function parseFreeLine(line) {
-  let rest = ` ${normalizeDigits(line)} `;
+  let rest = ` ${normalizeDigits(line).replace(/^\s*\d{1,4}\s*[.)]\s+/, '')} `;
   // A CNIC typed next to the name is not a customer field here; keep it
   // out of the stored name instead of polluting it.
-  rest = rest.replace(/\b\d{5}-\d{7}-\d\b/g, ' , ').replace(/(?<![\d-])\d{13}(?![\d-])/g, ' , ');
+  rest = rest.replace(/\b\d{5}-\d{7}-\d\b/g, ' , ').replace(/(?<![\d+\-])\d{13}(?![\d-])/g, ' , ');
   const take = re => { const m = rest.match(re); if (m) rest = rest.replace(m[0], ' , '); return m; };
   const phoneM = take(PHONE_RE);
   const speedM = take(SPEED_RE);
@@ -199,9 +213,18 @@ export function parseFreeLine(line) {
     // A marked zero fee ("Rs 0", "0/-") is typed-but-wrong, not absent:
     // the package price must not silently replace it.
     || /(?:\brs\.?|\bpkr|₨)\s*:?\s*0+(?:\.0+)?(?![\d.])/i.test(rest)
-    || /(?<![\w.])0+(?:\.0+)?\s*(?:\/-|rs\b\.?|pkr\b|rupees?\b)/i.test(rest)
+    || /(?<![\w.,])0+(?:\.0+)?\s*(?:\/-|rs\b\.?|pkr\b|rupees?\b)/i.test(rest)
     || [...rest.matchAll(/(?<![\w.])(\d[\d,]{6,})(?![\w])/g)].some(m => Number(m[1].replace(/,/g, '')) > MAX_IMPORT_FEE);
+  // A register number typed with its hash ('#101') is not the fee.
+  rest = rest.replace(/#\s*\d+\b/g, ' , ');
   for (const re of MARKED_AMOUNT_RE) { const m = take(re); if (m) { fee = toAmount(m[1]); break; } }
+  if (fee == null) {
+    const kFee = rest.match(/(?<![\w.])(\d+(?:\.\d+)?)\s*k\b/i);
+    if (kFee && toAmount(String(Number(kFee[1]) * 1000)) >= 100) {
+      fee = toAmount(String(Number(kFee[1]) * 1000));
+      rest = rest.replace(kFee[0], ' , ');
+    }
+  }
   if (fee == null) {
     const spaced = rest.match(/(?<![\w.])(\d{1,3}(?: \d{3})+)(?![\w])/);
     if (spaced && toAmount(spaced[1].replace(/ /g, '')) >= 100) {
@@ -215,8 +238,12 @@ export function parseFreeLine(line) {
     if (m) { fee = toAmount(m[1]); rest = rest.slice(0, m.index) + ' , ' + rest.slice(m.index + m[0].length); }
   }
   rest = rest.replace(/\b(rs\.?|pkr|rupees?)\b/gi, ' ');
-  rest = rest.replace(/\b(whats?app|phone|mobile|contact|cell)\s*[:#-]\s*/gi, ' , ');
-  const parts = rest.split(/[,\t;|]+/).map(tidy).filter(Boolean);
+  rest = rest.replace(/\b(whats?app|phone|mobile|contact|cell|tel|mob|ph|fee|amount|area|mohalla|address)\s*[:#-]\s*/gi, ' , ');
+  rest = rest.replace(/\b(whats?app|tel|mob|ph)\b/gi, ' ');
+  rest = rest.replace(/\s*(?:\/\s*month|per\s+month|monthly|only)\s*(?=[,\t;|]|$)/gi, ' ');
+  const parts = (rest.includes('"')
+    ? splitDelimited(rest, ',').flatMap(part => part.split(/[\t;|]+/))
+    : rest.split(/[,\t;|]+/)).map(tidy).filter(Boolean);
   return {
     name: parts[0] ?? '',
     area: defuseArea(parts.slice(1).filter(part => part !== '/').join(', ')),
@@ -234,7 +261,7 @@ function detectHeader(lines) {
   const first = lines[0] ?? '';
   const delim = first.includes('\t') ? '\t' : first.includes(',') ? ',' : first.includes(';') ? ';' : first.includes('|') ? '|' : null;
   if (!delim) return null;
-  const cells = splitDelimited(first, delim).map(c => normalizeDigits(c).toLowerCase().replace(/[^\p{L}\p{N}() ]+/gu, ' ').replace(/\s+/g, ' ').trim());
+  const cells = splitDelimited(first, delim).map(c => normalizeDigits(c).replace(/[_-]+/g, ' ').toLowerCase().replace(/[^\p{L}\p{N}() ]+/gu, ' ').replace(/\s+/g, ' ').trim());
   if (cells.some(c => /\d{3,}/.test(c))) return null;
   const map = {};
   cells.forEach((c, i) => {
@@ -295,13 +322,12 @@ export function parseCustomerList(text) {
 }
 
 /** Re-derive package id/fee after the user edits a row's package text. */
-const PLACEHOLDER_PACKAGE_LABELS = new Set(['unknown', 'n/a', 'na', 'none', 'not set', 'no package', '-', '—', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 export function updateRowPackage(row, label) {
   if (!row || typeof row !== 'object') return null;
   const plan = billPackageByLabel(label);
   // A placeholder label ('unknown', 'N/A') is no package at all, never
   // a package name stored on the customer.
-  const cleanLabel = PLACEHOLDER_PACKAGE_LABELS.has(tidy(label).toLowerCase()) ? '' : tidy(label);
+  const cleanLabel = isPlaceholderPackageLabel(label) ? '' : tidy(label);
   // A typed fee that is not a real fee is flagged, never kept as-is
   // for the import step to trip over.
   const typedFeeInvalid = !row.feeFromPackage && row.fee != null && strictFee(row.fee) == null;
@@ -338,7 +364,7 @@ export function computeStatuses(rows, customers = []) {
     let detail = '';
     if (!nameCheck.valid) { status = 'error'; detail = nameCheck.message; }
     else if (looksLikeFormula(row.name)) { status = 'error'; detail = 'Name looks like a spreadsheet formula — remove the first character.'; }
-    else if (row.feeInvalid) { status = 'error'; detail = 'Fee looks wrong — fix it or clear it.'; }
+    else if (row.feeInvalid || Number(row.fee) > MAX_IMPORT_FEE || Number(row.fee) < 0) { status = 'error'; detail = 'Fee looks wrong — fix it or clear it.'; }
     else if (row.phoneInvalid || isPlaceholderPhone(row.phone)) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else if (row.phone && !validatePakistanPhone(row.phone).valid && !validatePakistanPhone(row.phone).tip) { status = 'error'; detail = 'Phone number looks wrong.'; }
     else {

@@ -21,7 +21,7 @@
  */
 
 /** Collapse whitespace and trim, so "  Bani  " and "Bani" compare equal. */
-const INVISIBLE_RE = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const INVISIBLE_RE = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f\ufeff]/g;
 function cleanText(value) {
   // Damaged shapes (symbol, null-prototype object, NaN/Infinity)
   // are blank text, never a crash and never the word "NaN".
@@ -50,7 +50,12 @@ const PLACEHOLDERS = new Set(['na', 'unknown', 'none', 'null', 'undefined',
 const isPlaceholderText = (value) => {
   if (typeof value !== 'string' && typeof value !== 'number') return true;
   const key = cleanText(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  return key === '' || PLACEHOLDERS.has(key);
+  if (key === '' || PLACEHOLDERS.has(key)) return true;
+  // Compound placeholder ("unknown / n/a", Urdu pair too) is the
+  // same imported blank; a real compound place name stays.
+  const parts = cleanText(value).replace(/\bn\s*\/\s*a\b/gi, 'na').split(/[/|\\,;]+/)
+    .map((part) => part.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDERS.has(part));
 };
 const truthyFlag = (value) => value === true || value === 1
   || (typeof value === 'string'
@@ -68,6 +73,7 @@ const isGoneRecord = (customer) => truthyFlag(safeGet(customer, 'archived'))
     const target = safeGet(customer, 'mergedInto');
     return target !== null && target !== undefined && target !== 0
       && !isPlaceholderText(target)
+      && canonicalCustomerId(target) !== '0'
       && !/^0+(\.0+)?$/.test(cleanText(target));
   })()
   // Status spellings fold: "archived.", fullwidth, "opted out" and
@@ -83,7 +89,10 @@ const canonicalCustomerId = (raw) => {
   // "#005", "# 5", "+5", "005" and 5 are one customer; placeholder
   // ids are no-id. Leading zeros on an alphanumeric id ("005A")
   // fold the same way ("5A").
-  const folded = cleanText(raw).toLocaleLowerCase().replace(/^[#+\s]+/, '')
+  const folded = cleanText(raw).toLocaleLowerCase()
+    // A label prefix ("ID: 5", "Customer No. 5") is not part of the id.
+    .replace(/^(?:customer\s*)?(?:id|no\.?|number)\s*[:#\-]?\s*/, '')
+    .replace(/^[#+\s]+/, '')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
   if (/^\d+$/.test(folded)) return folded.replace(/^0+(?=\d)/, '');
   return folded.replace(/^0+([1-9]\d*[a-z].*)$/, '$1');
@@ -212,6 +221,9 @@ export function findCustomersByMohallaAndName(customers, mohalla, nameQuery) {
     .filter((customer) => {
       if (!isRecord(customer) || isGoneRecord(customer)) return false;
       if (!mohallaAndNameMatches(customer, mohalla, nameQuery)) return false;
+      // A zero id is an imported blank row, never listed; a truly
+      // missing/placeholder id record is still kept below.
+      if (canonicalCustomerId(safeGet(customer, 'id')) === '0') return false;
       // One row per customer id; no-id records are kept.
       const id = canonicalCustomerId(safeGet(customer, 'id'));
       if (!id) return true;
@@ -228,7 +240,7 @@ export function findCustomersByMohallaAndName(customers, mohalla, nameQuery) {
  *  found. The mohalla is shown exactly as the operator chose it. */
 export function mohallaNameFilterSummaryText(matches, mohalla, nameQuery) {
   const count = Array.isArray(matches) ? matches.length : 0;
-  const place = cleanText(mohalla).replace(/"/g, "'");
+  const place = isPlaceholderText(mohalla) ? '' : cleanText(mohalla).replace(/"/g, "'");
   const name = cleanText(nameQuery).replace(/"/g, "'");
   const where = place && name
     ? `in ${place} matching "${name}"`

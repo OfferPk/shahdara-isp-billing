@@ -39,7 +39,7 @@ const stripControls = (value) => String(value)
   .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
   // Bidi isolates / arabic letter mark / word joiner variants too:
   // invisible direction controls never belong in a display name.
-  .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '');
+  .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE00-\uFE0F\uFEFF\u00AD]/g, '');
 // Imported placeholder text is not a name: a father recorded as
 // "N/A" / "unknown" / Urdu "namaloom" must fall through to the
 // nickname instead of being shown beside the formal name.
@@ -51,6 +51,12 @@ const placeholderKey = (value) => value.normalize('NFKC').toLocaleLowerCase()
 // "namaloom walid") are the same imported blank with a label word.
 const isPlaceholderName = (value) => {
   const key = placeholderKey(value);
+  // Compound placeholder ("unknown / n/a", Urdu pair too): every
+  // separated part is itself a placeholder, unlike a real compound
+  // name ("Aslam / Raza") which stays.
+  const parts = String(value).replace(/\bn\s*\/\s*a\b/gi, 'na').split(/[/|\\,;]+/).map((part) => placeholderKey(part)).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDER_NAMES.has(part)
+    || /^(mr|father|name|person)?unknown(father|name|person)?$/.test(part))) return true;
   return PLACEHOLDER_NAMES.has(key)
     || /^(mr|father|name|person)?unknown(father|name|person)?$/.test(key)
     || /^(\u0648\u0627\u0644\u062f)?\u0646\u0627\u0645\u0639\u0644\u0648\u0645(\u0648\u0627\u0644\u062f)?$/.test(key);
@@ -100,7 +106,7 @@ function firstNickname(customer, formalFold = '') {
   const raw = safeGet(customer, 'searchAliases');
   const list = Array.isArray(raw)
     ? raw
-    : (typeof raw === 'string' ? raw.split(/[,;،؛\n\r\t/|•·]+/) : []);
+    : (typeof raw === 'string' ? raw.split(/[,;،؛\n\r\t/|•·｜；，]+/) : []);
   for (let index = 0; index < list.length; index += 1) {
     // A damaged entry (throwing index getter) is skipped, never
     // allowed to break the whole list row.

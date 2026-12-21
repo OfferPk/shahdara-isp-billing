@@ -75,7 +75,8 @@ export const ROSTER_PILL_DEFS = Object.freeze([
 
 /** Unknown or blank pill ids fall back to the unfiltered roster: 'all'. */
 export function normalizeRosterPill(pillId) {
-  const id = stripInvisible(pillId).normalize('NFKC').trim().toLowerCase();
+  const id = stripInvisible(pillId).normalize('NFKC').trim().toLowerCase()
+    .replace(/^[([\s]+/, '').replace(/[)\]\s]+$/, '');
   return ROSTER_PILL_IDS.includes(id) ? id : 'all';
 }
 
@@ -92,7 +93,7 @@ const stripInvisible = (value) => (typeof value === 'string' || typeof value ===
   ? String(value) : '')
   // Bidi isolates / arabic letter mark too: an imported pill id,
   // status or amount carrying direction controls still folds.
-  .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/gu, '');
+  .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE00-\uFE0F\uFEFF\u00AD]/gu, '');
 const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
 
 /** Parse a PKR amount: plain decimal only (Urdu/grouped/fullwidth
@@ -105,7 +106,7 @@ const parseAmount = (value) => {
   let text = foldDigits(stripInvisible(value)).normalize('NFKC').trim()
     .replace(/\u066B/g, '.').replace(/^\+/, '')
     // Hand-typed promise amounts carry a currency label / "/-" tail.
-    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\/-$/, '').trim();
+    .replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '').replace(/\/-$/, '').trim();
   // Space-grouped thousands ("1 500") parse like comma grouping.
   if (/^-?\d{1,3}( \d{3})+(\.\d{1,2})?$/.test(text)) text = text.replace(/ /g, '');
   if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
@@ -135,9 +136,14 @@ const canonicalId = (value) => {
   if (typeof value === 'number' && !Number.isFinite(value)) return null;
   // Placeholder ids are not a customer; "#005", "# 5", "+5", "005"
   // and 5 are one; leading zeros on "005A" fold to "5A" the same way.
-  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim().replace(/^[#+\s]+/, '');
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim()
+    // A label prefix ("ID: 5", "Customer No. 5") is not part of the id.
+    .replace(/^(?:customer\s*)?(?:id|no\.?|number)\s*[:#\-]?\s*/i, '')
+    .replace(/^[#+\s]+/, '');
   const idKey = text.toLowerCase().replace(/[^a-z0-9]+/g, '');
   if (text === '' || idKey === '' || PLACEHOLDER_IDS.has(idKey)) return null;
+  // A zero id is an imported blank, never a counted customer.
+  if (/^0+(\.0+)?$/.test(text)) return null;
   if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
   return text.replace(/^0+([1-9]\d*[a-zA-Z].*)$/, '$1');
 };
@@ -159,7 +165,11 @@ const isInactiveCustomer = (customer) => {
   for (const key of ['archivedAt', 'deletedAt']) {
     const stamp = safeGet(customer, key);
     if ((typeof stamp === 'string' && stamp.trim() !== ''
-      && canonicalId(stamp) !== null) || (typeof stamp === 'number' && stamp > 0)) return true;
+      && canonicalId(stamp) !== null
+      // Compound placeholder stamp ("unknown / n/a") is no stamp.
+      && !stamp.replace(/\bn\s*\/\s*a\b/gi, 'na').split(/[/|\\,;]+/).map((part) => part.trim().toLowerCase().replace(/[^a-z0-9]+/g, ''))
+        .filter(Boolean).every((part) => PLACEHOLDER_IDS.has(part))
+      ) || (typeof stamp === 'number' && stamp > 0)) return true;
   }
   // Only a real merged-into target hides the row; a placeholder
   // ("N/A", "false", 0, "0") is an imported blank, not a merge.
@@ -176,10 +186,10 @@ const isInactiveCustomer = (customer) => {
  *  only); anything else is not a bill month. */
 const canonicalMonth = (value) => {
   const text = foldDigits(stripInvisible(value)).trim();
-  const match = text.match(/^(\d{4})-(\d{2})$/);
+  const match = text.match(/^(\d{4})[-\/.](\d{2})$/);
   if (!match) return null;
   const month = Number(match[2]);
-  return month >= 1 && month <= 12 ? text : null;
+  return month >= 1 && month <= 12 ? `${match[1]}-${match[2]}` : null;
 };
 
 const safeForMonth = (allocations, id, month) => {

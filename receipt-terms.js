@@ -93,8 +93,15 @@ export function receiptTermsNoteHtml(options = {}) {
   // A written 'false'/'0' flag (settings round-trip) must never switch
   // the contact actions on, and a null options bag must not crash the
   // receipt: only a real true (or the string 'true') enables them.
-  const rawFlag = options && typeof options === 'object' ? options.contactActions : false;
-  const contactActions = rawFlag === true || rawFlag === 'true';
+  let rawFlag = false;
+  try {
+    rawFlag = options && typeof options === 'object' ? options.contactActions : options;
+  } catch { rawFlag = false; }
+  const flagWord = typeof rawFlag === 'string'
+    ? rawFlag.trim().replace(/[\u0640\u00ad]/g, '').replace(/[.\u06d4:]+$/u, '').trim().toLowerCase()
+    : '';
+  const contactActions = rawFlag === true || rawFlag === 1
+    || ['true', 'yes', 'on', '1', '\u06c1\u0627\u06ba'].includes(flagWord);
   const numberMatch = RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/);
   const numberText = numberMatch ? numberMatch[0] : '';
   const labelText = numberMatch ? RECEIPT_SUPPORT_LINE.slice(0, numberMatch.index) : RECEIPT_SUPPORT_LINE;

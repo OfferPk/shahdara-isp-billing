@@ -23,7 +23,8 @@ export const COLLECTION_NOTE_MOHALLA_MAX_LENGTH = 60;
 function cleanCollectionNoteText(value) {
   // Control, zero-width and bidi-override characters never ride a
   // collector name or mohalla into the payment line.
-  return typeof value === 'string'
+  return typeof value === 'number' && Number.isFinite(value) ? String(value)
+    : typeof value === 'string'
     ? value.replace(/[\u00AD\u0640\u180E\u2060]+/g, '').replace(/[\u0000-\u001F\u007F\u200B-\u200D\u202A-\u202E\u2066-\u2069\uFEFF]+/g, ' ')
       .replace(/\s+/g, ' ').trim()
     : '';
@@ -32,10 +33,11 @@ function cleanCollectionNoteText(value) {
 // A placeholder word is not a collector or a mohalla.
 const COLLECTION_NOTE_PLACEHOLDERS = new Set([
   'undefined', 'null', 'nan', 'n/a', 'na', 'none', 'unknown', 'missing',
-  'placeholder', 'tbd', '-', '--', '.', '?',
+  'placeholder', 'tbd', '-', '--', '.', '?', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645',
 ]);
 function isCollectionNotePlaceholder(value) {
-  return COLLECTION_NOTE_PLACEHOLDERS.has(cleanCollectionNoteText(value).toLowerCase());
+  const word = cleanCollectionNoteText(value).toLowerCase().replace(/[:.\u06d4]+$/u, '');
+  return COLLECTION_NOTE_PLACEHOLDERS.has(word);
 }
 function safeCollectionNoteRead(raw, key) {
   try { return raw?.[key]; } catch { return undefined; }
@@ -49,7 +51,10 @@ function safeCollectionNoteRecord(raw, keys) {
 
 // Slice without leaving a lone high surrogate at the cut.
 function sliceCollectionNoteText(value, maxLength) {
-  const sliced = value.slice(0, maxLength);
+  let sliced = value.slice(0, maxLength);
+  const next = value.charCodeAt(maxLength);
+  if (next >= 0x0300 && next <= 0x036F) sliced = sliced.slice(0, -1);
+  sliced = sliced.replace(/[\u0300-\u036f\u200d]+$/u, '');
   const last = sliced.charCodeAt(sliced.length - 1);
   return last >= 0xD800 && last <= 0xDBFF ? sliced.slice(0, -1) : sliced;
 }
@@ -60,8 +65,7 @@ function cleanCollectionNoteKey(value) {
 
 /** The only two collection places: the shop counter or the field. */
 export function isCollectionPlace(value) {
-  const place = cleanCollectionNoteKey(value);
-  return place === COLLECTION_PLACE_SHOP || place === COLLECTION_PLACE_FIELD;
+  return normalizeCollectionPlace(value) !== '';
 }
 
 /**
@@ -73,6 +77,8 @@ export function isCollectionPlace(value) {
 const COLLECTION_PLACE_ALIASES = new Map([
   ['shop', COLLECTION_PLACE_SHOP],
   ['shopcounter', COLLECTION_PLACE_SHOP],
+  ['\u062F\u06A9\u0627\u0646\u067E\u0631', COLLECTION_PLACE_SHOP],
+  ['\u0645\u06CC\u062F\u0627\u0646', COLLECTION_PLACE_FIELD],
   ['\u062F\u06A9\u0627\u0646', COLLECTION_PLACE_SHOP],
   ['field', COLLECTION_PLACE_FIELD],
   ['fieldvisit', COLLECTION_PLACE_FIELD],
@@ -82,7 +88,7 @@ const COLLECTION_PLACE_ALIASES = new Map([
 export function normalizeCollectionPlace(value) {
   // Fullwidth letters and shop-counter / field_visit spellings fold to
   // the same two places; anything else is still dropped, never raw.
-  const key = cleanCollectionNoteKey(value)
+  const key = cleanCollectionNoteKey(value).replace(/[:.\u06d4]+$/u, '')
     .replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
     .replace(/[-_\s]+/g, '');
   return COLLECTION_PLACE_ALIASES.get(key) || '';
@@ -123,12 +129,14 @@ export function normalizeCollectionNote(rawInput) {
  */
 export function collectionNoteOf(paymentInput) {
   const payment = safeCollectionNoteRecord(paymentInput,
-    ['collectedBy', 'collectionPlace', 'collectionMohalla']);
+    ['collectedBy', 'collectionPlace', 'collectionMohalla', 'place', 'mohalla']);
   if (!payment) return null;
   return normalizeCollectionNote({
     collectedBy: payment.collectedBy,
     place: payment.collectionPlace,
+    collectionPlace: payment.place,
     mohalla: payment.collectionMohalla,
+    collectionMohalla: payment.mohalla,
   });
 }
 

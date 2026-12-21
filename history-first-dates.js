@@ -78,7 +78,7 @@ function validFirstDatesDate(value) {
   if (typeof value !== 'string') return '';
   let full = foldFirstDatesDigits(unwrapFirstDatesCell(value.normalize('NFKC')))
     .trim().replace(/\//g, '-')
-    .replace(/(\d)\.(\d)/g, '$1-$2').replace(/(\d)\.(\d)/g, '$1-$2');
+    .replace(/(\d)\.(\d)/g, (m, a, b) => `${a}-${b}`).replace(/(\d)\.(\d)/g, (m, a, b) => `${a}-${b}`);
   // Month-name dates ("2 Dec 2026", "Dec 2, 2026") name the same day.
   const named = /^(\d{1,2})[ -]([A-Za-z]+)[ -](\d{4})$/.exec(full)
     || (() => { const m = /^([A-Za-z]+) (\d{1,2}),? (\d{4})$/.exec(full);

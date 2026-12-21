@@ -104,7 +104,7 @@ const canonicalCustomerId = (value) => {
 function validDateKey(value) {
   if (typeof value !== 'string') return '';
   const raw = foldDigits(cleanText(value)).replace(/\//g, '-')
-    .replace(/(\d)\.(\d)/g, '$1-$2').replace(/(\d)\.(\d)/g, '$1-$2');
+    .replace(/(\d)\.(\d)/g, (m, a, b) => `${a}-${b}`).replace(/(\d)\.(\d)/g, (m, a, b) => `${a}-${b}`);
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(raw);
   if (!m) return '';
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];

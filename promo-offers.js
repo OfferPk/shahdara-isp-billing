@@ -40,7 +40,7 @@ const MOHALLA_ALIASES = Object.freeze({
 
 export function validPromoDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.trim());
+  const folded = foldDateShape(value);
   const match = DATE_PATTERN.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
@@ -59,7 +59,7 @@ function isLeapYear(year) {
 function text(value) {
   return cleanText(value);
 }
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'نامعلوم', 'معلوم نہیں']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', '-', '--', 'unknown', 'tbd', 'not set yet', 'no data', 'no name', 'no record', 'not available', 'not recorded', 'not provided', 'nil', 'نامعلوم', 'معلوم نہیں']);
 
 function foldDigits(value) {
   return String(value)
@@ -75,6 +75,7 @@ function cleanText(value) {
     .replace(/\u001b\[[0-9;]*m/g, ' ')
     .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
     .replace(/[\u202a-\u202e\u2066-\u2069\u200e\u200f\ufeff]/g, '')
+    .replace(/[\u00ad\u061c]/g, '')
     .replace(/\u200b/g, ' ')
     .replace(/\u0640/g, '')
     .replace(/\s+/g, ' ')
@@ -85,6 +86,8 @@ function isPlaceholder(value) {
   const folded = cleanText(value).toLowerCase()
     .replace(/_/g, '-')
     .replace(/[\u2013\u2014]/g, '-')
+    .replace(/^[\s([{<"'*]+/g, '')
+    .replace(/[\s)\]}>"'*]+$/g, '')
     .replace(/[.\u06d4!\u061f?]+$/g, '')
     .trim();
   return PLACEHOLDERS.has(folded);
@@ -97,26 +100,57 @@ function idText(value) {
 }
 
 function idKey(value) {
-  const folded = foldDigits(idText(value)).toLowerCase();
-  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
+  const folded = foldDigits(idText(value)).toLowerCase()
+    .replace(/^#\s*/, '')
+    .replace(/(\d),(?=\d)/g, '$1');
+  const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)(?:\.0+)?$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
 function identityKey(value) {
-  return cleanText(value).toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  return cleanText(value).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/ي/g, 'ی').replace(/ك/g, 'ک');
 }
 
 function isGone(raw) {
+  const unwrap = (v) => cleanText(v).toLowerCase()
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/[.\u06d4!\u061f?]+$/g, '');
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
-  if (flag(raw.deleted) || flag(raw.archived)) return true;
-  const status = cleanText(raw.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
-  return ['deleted', 'archived'].includes(status);
+    || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(unwrap(v)));
+  const goneAt = (v) => v === true || (typeof v === 'number' && v > 0)
+    || (typeof v === 'string' && cleanText(v) !== '' && !isPlaceholder(v));
+  if (flag(raw.deleted) || flag(raw.archived) || flag(raw.isDeleted)) return true;
+  if (goneAt(raw.deletedAt) || goneAt(raw.archivedAt)) return true;
+  return ['deleted', 'archived'].includes(unwrap(raw.status))
+    || ['deleted', 'archived'].includes(unwrap(raw.state));
+}
+
+function safeItems(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  let length = 0;
+  try { length = list.length; } catch { return out; }
+  for (let i = 0; i < length; i += 1) {
+    try { out.push(list[i]); } catch { /* skip unreadable element */ }
+  }
+  return out;
+}
+
+function foldDateShape(value) {
+  if (typeof value !== 'string') return '';
+  return foldDigits(value.trim())
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/[\u2212\u2010-\u2015]/g, '-')
+    .replace(/\s*-\s*/g, '-')
+    .replace(/\.+$/g, '');
 }
 
 function csvSafe(value) {
   let str = String(value ?? '').replace(/\r\n?/g, ' ');
-  if (/^\s*[=+\-@\t]/.test(str)) str = `'${str.trimStart()}`;
+  if (/^\s*[=+\-@|\t]/.test(str)) str = `'${str.trimStart()}`;
   return str;
 }
 
@@ -137,7 +171,7 @@ function normalizedText(value) {
 }
 
 function stripMohallaPrefix(value) {
-  const stripped = normalizedText(value).replace(/^(?:mohalla|mohalaa)\s+/iu, '');
+  const stripped = normalizedText(value).replace(/^(?:mohalla|mohalaa)\s*[:\-]?\s+/iu, '');
   return stripped || normalizedText(value);
 }
 
@@ -153,7 +187,9 @@ function readableLabel(value) {
 export function canonicalPromoMohalla(value) {
   const raw = cleanText(normalizedText(value));
   if (!raw || isPlaceholder(raw)) return null;
-  const stripped = stripMohallaPrefix(raw);
+  const stripped = stripMohallaPrefix(raw)
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '').trim();
+  if (!stripped || isPlaceholder(stripped)) return null;
   const key = identityKey(stripped);
   const canonical = MOHALLA_ALIASES[key];
   if (canonical) return { key: canonical.toLowerCase(), label: readableLabel(canonical), stored: canonical };
@@ -162,11 +198,11 @@ export function canonicalPromoMohalla(value) {
 
 function stringList(value) {
   const raw = Array.isArray(value)
-    ? value.flatMap((item) => (typeof item === 'string' ? item.split(/[,;\u061b]/) : [item]))
+    ? safeItems(value).flatMap((item) => (typeof item === 'string' ? item.split(/[,;\u061b]/) : [item]))
     : (typeof value === 'string' ? value.split(/[,;\u061b]/) : []);
   const seen = new Set();
   const out = [];
-  for (const item of raw) {
+  for (const item of safeItems(raw)) {
     const itemText = text(item);
     if (!itemText || isPlaceholder(itemText)) continue;
     const key = identityKey(itemText);
@@ -215,7 +251,7 @@ export function normalizePromoList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const record of list) {
+  for (const record of safeItems(list)) {
     const normalized = normalizePromo(record);
     if (!normalized || seen.has(idKey(normalized.id))) continue;
     seen.add(idKey(normalized.id));
@@ -253,7 +289,9 @@ export function promoStatus(promo, today) {
 }
 
 export function promoStatusLabel(status) {
-  const folded = text(status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  const folded = text(status).toLowerCase()
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/[.\u06d4!\u061f?]+$/g, '');
   return { upcoming: 'Upcoming', active: 'Active', expired: 'Expired' }[folded] || 'Not recorded';
 }
 
@@ -268,9 +306,12 @@ export function promoBenefit(promo, today) {
 
 export function filterPromos(list, filters = {}, today = '') {
   const records = normalizePromoList(list);
-  const status = text(filters?.status).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
-  const packageFilter = text(filters?.package);
-  const mohallaFilter = text(filters?.mohalla);
+  const filterValue = (key) => { try { return filters?.[key]; } catch { return ''; } };
+  const status = text(filterValue('status')).toLowerCase()
+    .replace(/^[\s([{<]+/g, '').replace(/[\s)\]}>]+$/g, '')
+    .replace(/[.\u06d4!\u061f?]+$/g, '');
+  const packageFilter = text(filterValue('package'));
+  const mohallaFilter = text(filterValue('mohalla'));
   const filterKey = mohallaFilter
     ? (canonicalPromoMohalla(mohallaFilter)?.key ?? null)
     : null;
@@ -322,7 +363,7 @@ export function normalizePromoApplicationList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const record of list) {
+  for (const record of safeItems(list)) {
     const normalized = normalizePromoApplication(record);
     if (!normalized || seen.has(idKey(normalized.id))) continue;
     seen.add(idKey(normalized.id));

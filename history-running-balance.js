@@ -25,7 +25,15 @@ export const HISTORY_RUNNING_BALANCE_TYPE_LABELS = Object.freeze({
   info: 'Info',
 });
 
-const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.']);
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.', 'nil', '?', 'not recorded', 'not available', 'not set', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholderText(value) {
+  const raw = foldDigits(String(value ?? '')).toLowerCase().trim();
+  if (PLACEHOLDERS.has(raw)) return true;
+  const cleaned = raw.replace(/\u0640/g, '').replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+}
 
 function foldDigits(value) {
   return String(value).replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
@@ -40,7 +48,7 @@ function cleanRunningBalanceKey(value) {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isSafeInteger(value))) return '';
   return foldDigits(String(value))
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
-    .trim().toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    .trim().toLowerCase().replace(/[._-]+/g, ' ').replace(/[!?]+$/g, '').replace(/\s+/g, ' ').trim();
 }
 
 const TYPE_SYNONYMS = {
@@ -68,11 +76,27 @@ function cleanRunningBalanceText(value) {
     .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
     .replace(/\s+/g, ' ').trim().slice(0, 200);
-  return PLACEHOLDERS.has(foldDigits(cleaned).toLowerCase()) ? '' : cleaned;
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
 
 function cleanRunningBalanceDate(value) {
-  const raw = foldDigits(cleanRunningBalanceText(value));
+  const folded = foldDigits(cleanRunningBalanceText(value));
+  // Dot/slash dates and a space/lower-t datetime canonicalise;
+  // other free text keeps its existing escaped rendering.
+  const dateLike = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(.*)$/.exec(folded);
+  if (dateLike && (folded[4] !== '-' || folded[7] !== '-' || /^[Tt ]/.test(dateLike[4]))) {
+    const rest = dateLike[4];
+    if (rest !== '') {
+      const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(rest);
+      if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
+    }
+    const candidate = `${dateLike[1]}-${dateLike[2]}-${dateLike[3]}`;
+    const y = Number(dateLike[1]); const m = Number(dateLike[2]); const d = Number(dateLike[3]);
+    const leapY = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
+    const lim = [31, leapY ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+    return y >= 1 && lim && d >= 1 && d <= lim ? candidate : '';
+  }
+  const raw = folded;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
   if (!match) return cleanRunningBalanceText(value) && !/^\d{4}-\d{2}-\d{2}$/.test(raw) && !/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/.test(String(value ?? '')) ? cleanRunningBalanceText(value) : (match ? raw : '');
   const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
@@ -83,15 +107,20 @@ function cleanRunningBalanceDate(value) {
 
 function isVoidedFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'voided', 'void'].includes(cleanRunningBalanceKey(value)));
+    || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'voided', 'void', 'haan', 'ہاں', 'جی ہاں'].includes(cleanRunningBalanceKey(value)));
 }
 
 function isGoneEntry(entry) {
   if (isVoidedFlag(safeField(entry, 'voided')) || isVoidedFlag(safeField(entry, 'deleted'))
     || isVoidedFlag(safeField(entry, 'archived')) || isVoidedFlag(safeField(entry, 'cancelled'))
+    || isVoidedFlag(safeField(entry, 'trashed'))
     || isVoidedFlag(safeField(entry, 'canceled'))) return true;
-  const status = cleanRunningBalanceKey(safeField(entry, 'status') || safeField(entry, 'state'));
-  return ['voided', 'void', 'deleted', 'archived', 'cancelled', 'canceled'].includes(status);
+  for (const key of ['status', 'state']) {
+    if (cleanRunningBalanceText(safeField(entry, key)) === 'حذف') return true;
+    const status = cleanRunningBalanceKey(safeField(entry, key));
+    if (['voided', 'void', 'deleted', 'archived', 'cancelled', 'canceled', 'trashed'].includes(status)) return true;
+  }
+  return false;
 }
 
 function finiteRunningBalanceCents(value) {
@@ -99,13 +128,44 @@ function finiteRunningBalanceCents(value) {
   // Number(null) is 0 and Number(true) is 1, and both would invent a
   // movement or a dues figure out of nothing.
   if (typeof value === 'string') {
-    const raw = foldDigits(value.trim()).replace(/[,\u066c\s]/g, '');
-    if (!/^-?\d+$/.test(raw)) return null;
+    const raw = foldDigits(value.trim()).replace(/\u2212/g, '-').replace(/[,\u066c\s]/g, '');
+    if (!/^[+-]?\d+$/.test(raw)) return null;
     value = Number(raw);
   }
   if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isSafeInteger(Math.round(value))) return null;
   if (Math.abs(value - Math.round(value)) > 1e-6) return null;
   return Math.round(value);
+}
+
+// A placeholder in the first field must not hide a real fallback
+// field behind it (type 'unknown' with kind 'payment').
+function pickType(entry) {
+  for (const key of ['type', 'kind', 'entryType']) {
+    const t = canonicalType(safeField(entry, key));
+    if (t) return t;
+  }
+  return '';
+}
+function pickCents(entry, keys) {
+  for (const key of keys) {
+    const v = finiteRunningBalanceCents(safeField(entry, key));
+    if (v !== null) return v;
+  }
+  return null;
+}
+function pickDate(entry) {
+  for (const key of ['date', 'entryDate']) {
+    const d = cleanRunningBalanceDate(safeField(entry, key));
+    if (d) return d;
+  }
+  return '';
+}
+function pickRef(entry) {
+  for (const key of ['ref', 'reference']) {
+    const r = cleanRunningBalanceText(safeField(entry, key));
+    if (r) return r;
+  }
+  return '';
 }
 
 // The signed movement of one entry, in cents. Charges and refunds
@@ -121,14 +181,14 @@ function finiteRunningBalanceCents(value) {
 export function historyRunningBalanceExpectedDelta(entry) {
   if (!entry || typeof entry !== 'object') return 0;
   if (isGoneEntry(entry)) return 0;
-  const amountCents = finiteRunningBalanceCents(safeField(entry, 'amountCents'));
+  const amountCents = pickCents(entry, ['amountCents', 'cents']);
   if (amountCents === null || amountCents < 0) return 0;
-  const type = canonicalType(safeField(entry, 'type'));
+  const type = pickType(entry);
   if (type === 'info') return 0;
   if (type === 'charge' || type === 'refund') return amountCents;
   if (type === 'payment' || type === 'advance' || type === 'adjustment') return -amountCents;
   if (type === 'credit') {
-    return canonicalType(safeField(entry, 'source')) === 'adjustment' ? -amountCents : 0;
+    return canonicalType(safeField(entry, 'source')) === 'adjustment' || canonicalType(safeField(entry, 'sourceType')) === 'adjustment' ? -amountCents : 0;
   }
   return 0;
 }
@@ -145,20 +205,20 @@ export function historyRunningBalanceRows(entries) {
   return entries.map((entry, index) => {
     const safe = entry && typeof entry === 'object' ? entry : {};
     const deltaCents = historyRunningBalanceExpectedDelta(safe);
-    const recorded = finiteRunningBalanceCents(safeField(safe, 'runningBalanceCents'));
+    const recorded = pickCents(safe, ['runningBalanceCents', 'balanceAfterCents', 'balanceCents']);
     const balanceAfterCents = recorded === null ? previousBalanceCents : recorded;
-    const rawAmount = finiteRunningBalanceCents(safeField(safe, 'amountCents'));
+    const rawAmount = pickCents(safe, ['amountCents', 'cents']);
     const row = {
       index,
-      date: cleanRunningBalanceDate(safeField(safe, 'date')),
-      label: HISTORY_RUNNING_BALANCE_TYPE_LABELS[canonicalType(safeField(safe, 'type'))] || 'Payment',
-      type: canonicalType(safeField(safe, 'type')) || cleanRunningBalanceKey(safeField(safe, 'type')) || 'payment',
+      date: pickDate(safe),
+      label: HISTORY_RUNNING_BALANCE_TYPE_LABELS[pickType(safe)] || 'Payment',
+      type: pickType(safe) || cleanRunningBalanceKey(safeField(safe, 'type')) || 'payment',
       amountCents: rawAmount === null || rawAmount < 0 ? 0 : rawAmount,
       deltaCents,
       previousBalanceCents: balanceAfterCents - deltaCents,
       balanceAfterCents,
       voided: isGoneEntry(safe),
-      ref: cleanRunningBalanceText(safeField(safe, 'ref')),
+      ref: pickRef(safe),
     };
     previousBalanceCents = balanceAfterCents;
     return row;
@@ -177,7 +237,7 @@ export function historyRunningBalanceChainCheck(entries) {
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
     const expectedCents = previousBalanceCents + historyRunningBalanceExpectedDelta(entry);
-    const recorded = entry && typeof entry === 'object' ? finiteRunningBalanceCents(safeField(entry, 'runningBalanceCents')) : null;
+    const recorded = entry && typeof entry === 'object' ? pickCents(entry, ['runningBalanceCents', 'balanceAfterCents', 'balanceCents']) : null;
     const actualCents = recorded === null ? previousBalanceCents : recorded;
     if (actualCents !== expectedCents) {
       return {
@@ -232,7 +292,7 @@ export function historyRunningBalanceFinal(entries) {
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     const entry = entries[i];
-    const balance = entry && typeof entry === 'object' ? finiteRunningBalanceCents(safeField(entry, 'runningBalanceCents')) : null;
+    const balance = entry && typeof entry === 'object' ? pickCents(entry, ['runningBalanceCents', 'balanceAfterCents', 'balanceCents']) : null;
     if (balance !== null) return balance;
   }
   return 0;
@@ -317,6 +377,7 @@ export function historyRunningBalanceColumnHtml(shownEntries, allEntries) {
     return `<tr><td>${escapeRunningBalanceHtml(date)}</td><td>${escapeRunningBalanceHtml(row.label)}${escapeRunningBalanceHtml(voided)}</td><td class="col-num">${escapeRunningBalanceHtml(amount)}</td><td class="col-num balance-num ${balanceClass}">${escapeRunningBalanceHtml(after)}</td></tr>`;
   }).join('');
   const finalCents = historyRunningBalanceFinal(full);
-  const finalLabel = shownEntries.length === full.length ? 'Final balance' : 'Final balance (full history)';
+  const sameHistory = shownEntries.length === full.length && shownEntries.every((entry, i) => entry === full[i]);
+  const finalLabel = sameHistory ? 'Final balance' : 'Final balance (full history)';
   return `<table class="statement-table"><thead><tr><th>Date</th><th>Transaction</th><th class="col-num">Amount</th><th class="col-num">Balance after</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="3"><strong>${escapeRunningBalanceHtml(finalLabel)}</strong></td><td class="col-num balance-num ${finalCents > 0 ? 'is-due' : 'is-settled'}"><strong>${escapeRunningBalanceHtml(formatRunningBalanceAmount(finalCents))}</strong></td></tr></tfoot></table>`;
 }

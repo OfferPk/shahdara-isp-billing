@@ -57,13 +57,14 @@ const undoFoldDigits = (value) => String(value).replace(/[۰-۹٠-٩０-９]/g, 
 const undoCleanText = (value) => {
   if (value === null || value === undefined || typeof value === 'object' || typeof value === 'boolean') return '';
   return undoFoldDigits(value).normalize('NFKC')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\u0640/g, '')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 };
 const undoCanonId = (value) => {
-  const text = undoCleanText(value);
+  const text = undoCleanText(value).replace(/^#/, '');
   if (!text || undoPlaceholder(text)) return '';
   return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 };
@@ -71,7 +72,17 @@ const undoAmount = (value) => {
   let num = null;
   if (typeof value === 'number') num = value;
   else if (typeof value === 'string') {
-    const text = undoFoldDigits(value).trim().replace(/,/g, '');
+    let text = undoFoldDigits(value).replace(/[．٫]/g, '.').replace(/\u0640/g, '').trim()
+      .replace(/^(?:pkr|rs\.?|روپے|روپیہ)[\s]*/i, '').replace(/[\s]*(?:pkr|rs\.?|روپے|روپیہ)\s*$/i, '')
+      .replace(/\/-\s*$/, '').trim();
+    if (/[,\u066C\s]/.test(text.replace(/^[-+]/, ''))) {
+      const parts = text.replace(/^[-+]/, '').split('.')[0].split(/[,\u066C\s]+/);
+      const western = parts[0].length <= 3 && parts.slice(1).every((x) => x.length === 3);
+      const lakh = parts[0].length <= 2 && parts[parts.length - 1].length === 3
+        && parts.slice(1, -1).every((x) => x.length === 2);
+      if (!/^[+-]?\d[\d,\u066C\s]*\d(\.\d{1,2})?$/.test(text) || !(western || lakh)) return 0;
+    }
+    text = text.replace(/[,\u066C\s]/g, '');
     if (!/^[+-]?\d+(\.\d{1,2})?$/.test(text)) return 0;
     num = Number(text);
   } else return 0;
@@ -79,7 +90,7 @@ const undoAmount = (value) => {
   if (Math.abs(num * 100 - Math.round(num * 100)) > 1e-6) return 0;
   return num;
 };
-const undoPlaceholder = (text) => /^(?:—|–|-|--|---|\.\.\.|null|undefined|n\/a|none|unknown|tbd|unassigned)$/i.test(text);
+const undoPlaceholder = (text) => /^(?:—|–|-|--|---|\.\.\.|null|undefined|n\/a|n\.a\.?|none|unknown|tbd|unassigned|نامعلوم)$/i.test(text);
 const undoSafeRead = (entry, field) => { try { return entry?.[field]; } catch { return undefined; } };
 
 /** The undo window: 10 seconds from the collection moment. */
@@ -106,13 +117,13 @@ export function findCollectedPayment(state, customerId, paymentId) {
   const pid = undoCanonId(paymentId);
   if (!cid || !pid || !Array.isArray(state?.customers)) return null;
   const undoFlag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided'].includes(undoCleanText(v).toLowerCase()));
+    || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided', 'ہاں', 'جی ہاں'].includes(undoCleanText(v).toLowerCase().replace(/[.!]+$/, '')));
   // Voided payments stay findable: core refuses their undo with its
   // honest void message (pinned), never a silent gone. Only removed
   // (archived/deleted, any flag spelling) payments are not found.
   const undoDead = (pay) => undoFlag(undoSafeRead(pay, 'deleted')) || undoFlag(undoSafeRead(pay, 'archived'))
-    || ['deleted', 'archived']
-      .includes(undoCleanText(undoSafeRead(pay, 'status')).toLowerCase());
+    || ['deleted', 'archived', 'منسوخ']
+      .includes(undoCleanText(undoSafeRead(pay, 'status')).toLowerCase().replace(/[.!]+$/, ''));
   for (const customer of state.customers) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
     if (undoCanonId(undoSafeRead(customer, 'id')) !== cid) continue;
@@ -129,12 +140,12 @@ export function findCollectedPayment(state, customerId, paymentId) {
 }
 
 /** Toast body: "✅ <amount> collected from <name>" + " (<ref>)" when a ref exists. */
-export function buildQuickUndoMessage({ amount, customerName, receiptRef } = {}) {
+export function buildQuickUndoMessage(entry = {}) {
   const base = t('qundo_collected', null, {
-    amount: formatPKR(undoAmount(amount)),
-    name: undoCleanText(customerName)
+    amount: formatPKR(undoAmount(undoSafeRead(entry, 'amount'))),
+    name: undoCleanText(undoSafeRead(entry, 'customerName'))
   });
-  const ref = undoCleanText(receiptRef);
+  const ref = undoCleanText(undoSafeRead(entry, 'receiptRef'));
   return ref && !undoPlaceholder(ref) ? `${base} (${ref})` : base;
 }
 
@@ -279,10 +290,12 @@ export function createQuickUndoController(deps = {}) {
     tickMs: tickMsRaw = QUICK_UNDO_TICK_MS,
     windowMs: windowMsRaw = QUICK_UNDO_WINDOW_MS
   } = deps;
-  const windowMs = Number.isFinite(windowMsRaw) && windowMsRaw > 0
-    ? Math.min(windowMsRaw, QUICK_UNDO_WINDOW_MS) : QUICK_UNDO_WINDOW_MS;
-  const tickMs = Number.isFinite(tickMsRaw) && tickMsRaw > 0
-    ? Math.min(tickMsRaw, windowMs) : QUICK_UNDO_TICK_MS;
+  const windowNum = typeof windowMsRaw === 'string' ? Number(undoFoldDigits(windowMsRaw).trim()) : windowMsRaw;
+  const tickNum = typeof tickMsRaw === 'string' ? Number(undoFoldDigits(tickMsRaw).trim()) : tickMsRaw;
+  const windowMs = Number.isFinite(windowNum) && windowNum > 0
+    ? Math.min(windowNum, QUICK_UNDO_WINDOW_MS) : QUICK_UNDO_WINDOW_MS;
+  const tickMs = Number.isFinite(tickNum) && tickNum > 0
+    ? Math.min(tickNum, windowMs) : QUICK_UNDO_TICK_MS;
   const nowSafe = () => {
     try {
       const value = now();
@@ -338,13 +351,17 @@ export function createQuickUndoController(deps = {}) {
 
   function offer(entry) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)
-      || !undoCanonId(entry.customerId) || !undoCanonId(entry.paymentId)) return false;
+      || !undoCanonId(undoSafeRead(entry, 'customerId')) || !undoCanonId(undoSafeRead(entry, 'paymentId'))) return false;
     // Replacement rule: retire the previous offer before presenting.
     clearOffer();
-    pendingEntry = { ...entry };
+    pendingEntry = {};
+    for (const field of Object.keys(entry)) {
+      const v = undoSafeRead(entry, field);
+      if (v !== undefined) pendingEntry[field] = v;
+    }
     deadline = nowSafe() + windowMs;
     lastSecondsShown = secondsLeft();
-    const message = buildQuickUndoMessage(entry);
+    const message = buildQuickUndoMessage(pendingEntry);
     try {
       handle = typeof present === 'function'
         ? present({
@@ -384,11 +401,13 @@ export function createQuickUndoController(deps = {}) {
         if (typeof onReversed === 'function') onReversed(entry);
       } catch { /* a UI callback failure never turns a done reversal into a failure */ }
     } catch (err) {
-      if (err && err.code === QUICK_UNDO_GONE) {
-        if (typeof onGone === 'function') onGone(entry);
-      } else if (typeof onFailure === 'function') {
-        onFailure(entry, err);
-      }
+      try {
+        if (err && err.code === QUICK_UNDO_GONE) {
+          if (typeof onGone === 'function') onGone(entry);
+        } else if (typeof onFailure === 'function') {
+          onFailure(entry, err);
+        }
+      } catch { /* a UI callback failure never escapes the undo tap */ }
     } finally {
       reversing = false;
     }

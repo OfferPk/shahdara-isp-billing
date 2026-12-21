@@ -23,7 +23,12 @@
 export const RECENT_QUICK_PICK_MAX = 10;
 export const RECENT_QUICK_PICK_UNASSIGNED_TEXT = 'Unassigned';
 
-const STRICT_QUICK_PICK_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const STRICT_QUICK_PICK_DATE = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ][0-9:]+(?:\.[0-9]+)?(?:Z|[+-][0-9:]+)?)?$/;
+function normalizeRecentQuickPickDate(value) {
+  if (typeof value !== 'string') return '';
+  const match = STRICT_QUICK_PICK_DATE.exec(foldRecentQuickPickDigits(value.trim()));
+  return match ? `${match[1]}-${match[2]}-${match[3]}` : '';
+}
 
 function escapeRecentQuickPickHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -70,6 +75,7 @@ function foldRecentQuickPickDigits(value) {
 function cleanRecentQuickPickText(value) {
   if (typeof value !== 'string') return '';
   return value
+    .replace(/\u0640/g, '')
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\uFEFF]/g, '')
     .replace(/[\u200B\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -77,7 +83,7 @@ function cleanRecentQuickPickText(value) {
 }
 
 const RECENT_QUICK_PICK_PLACEHOLDERS = new Set([
-  'n/a', 'na', 'not set', 'not-set', 'unknown', 'none', 'null', '-', '--', '---', '...', 'tbd', 'unassigned',
+  'n/a', 'na', 'n.a.', 'n.a', 'not set', 'not-set', 'unknown', 'none', 'null', '-', '--', '---', '...', 'tbd', 'unassigned', 'نامعلوم',
 ]);
 
 function isRecentQuickPickPlaceholder(value) {
@@ -87,7 +93,7 @@ function isRecentQuickPickPlaceholder(value) {
 function recentQuickPickFlag(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') {
-    return ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided'].includes(cleanRecentQuickPickText(value).toLowerCase());
+    return ['true', 'yes', 'y', '1', 'archived', 'deleted', 'voided', 'ہاں', 'جی ہاں'].includes(cleanRecentQuickPickText(value).toLowerCase().replace(/[.!]+$/, ''));
   }
   return false;
 }
@@ -95,13 +101,13 @@ function recentQuickPickFlag(value) {
 function isRecentQuickPickArchived(customer) {
   return recentQuickPickFlag(recentQuickPickSafeRead(customer, 'archived'))
     || recentQuickPickFlag(recentQuickPickSafeRead(customer, 'deleted'))
-    || ['archived', 'deleted', 'inactive'].includes(cleanRecentQuickPickText(recentQuickPickSafeRead(customer, 'status')).toLowerCase());
+    || ['archived', 'deleted', 'inactive', 'منسوخ'].includes(cleanRecentQuickPickText(recentQuickPickSafeRead(customer, 'status')).toLowerCase().replace(/[.!]+$/, ''));
 }
 
 function isRecentQuickPickVoided(row) {
   const status = cleanRecentQuickPickText(recentQuickPickSafeRead(row, 'status')).toLowerCase();
   return recentQuickPickFlag(recentQuickPickSafeRead(row, 'voided')) || recentQuickPickFlag(recentQuickPickSafeRead(row, 'deleted'))
-    || ['voided', 'void', 'cancelled', 'canceled', 'reversed', 'deleted'].includes(status);
+    || ['voided', 'void', 'cancelled', 'canceled', 'reversed', 'deleted', 'منسوخ'].includes(status.replace(/[.!]+$/, ''));
 }
 
 function recentQuickPickSafeRead(entry, field) {
@@ -120,7 +126,7 @@ function recentQuickPickId(value) {
 function recentQuickPickCustomerNumber(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
-    const folded = foldRecentQuickPickDigits(value.trim());
+    const folded = foldRecentQuickPickDigits(value.trim()).replace(/^#/, '');
     if (/^\d+$/.test(folded)) { const n = Number(folded); return n <= 999999999 ? n : null; }
   }
   return null;
@@ -128,9 +134,10 @@ function recentQuickPickCustomerNumber(value) {
 
 export function recentQuickPickMohalla(customer) {
   if (!customer || typeof customer !== 'object') return RECENT_QUICK_PICK_UNASSIGNED_TEXT;
-  const mohalla = cleanRecentQuickPickText(recentQuickPickSafeRead(customer, 'mohalla'));
+  const stripPrefix = (v) => v.replace(/^(?:محلہ|محله)[\s:\-\/|،,]+/u, '').trim();
+  const mohalla = stripPrefix(cleanRecentQuickPickText(recentQuickPickSafeRead(customer, 'mohalla')));
   if (mohalla && !isRecentQuickPickPlaceholder(mohalla)) return mohalla;
-  const area = cleanRecentQuickPickText(recentQuickPickSafeRead(customer, 'area'));
+  const area = stripPrefix(cleanRecentQuickPickText(recentQuickPickSafeRead(customer, 'area')));
   if (area && !isRecentQuickPickPlaceholder(area)) return area;
   return RECENT_QUICK_PICK_UNASSIGNED_TEXT;
 }
@@ -139,8 +146,28 @@ export function recentQuickPickMohalla(customer) {
 // than two (PKR 3,000 · PKR 1,500.5). A null/undefined/empty/boolean
 // figure is "not a number", never zero — a missing dues figure must
 // never be printed as PKR 0.
+function recentQuickPickStrictFigure(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  let folded = foldRecentQuickPickDigits(value).replace(/[．٫]/g, '.').replace(/\u0640/g, '').trim()
+    .replace(/^(?:pkr|rs\.?|روپے|روپیہ)[\s]*/i, '').replace(/[\s]*(?:pkr|rs\.?|روپے|روپیہ)\s*$/i, '')
+    .replace(/\/-\s*$/, '').trim();
+  if (/[,\u066C\s]/.test(folded.replace(/^[-+]/, ''))) {
+    const parts = folded.replace(/^[-+]/, '').split('.')[0].split(/[,\u066C\s]+/);
+    const western = parts[0].length <= 3 && parts.slice(1).every((x) => x.length === 3);
+    const lakh = parts[0].length <= 2 && parts[parts.length - 1].length === 3
+      && parts.slice(1, -1).every((x) => x.length === 2);
+    if (!/^[-+]?\d[\d,\u066C\s]*\d(?:\.\d+)?$/.test(folded) || !(western || lakh)) return null;
+  }
+  folded = folded.replace(/[,\u066C\s]/g, '');
+  if (!/^[-+]?\d+(?:\.\d+)?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? n : null;
+}
 export function finiteRecentQuickPickCents(value) {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const parsed = recentQuickPickStrictFigure(value);
+  if (parsed === null) return null;
+  value = parsed;
   if (Math.abs(value) > 99999999900) return null;
   if (Math.abs(value - Math.round(value)) > 1e-6) return null;
   return Math.round(value);
@@ -158,7 +185,7 @@ export function formatRecentQuickPickAmount(cents) {
 // all plain strings, latest wins, so the order is deterministic
 // whatever order the rows arrive in.
 function recentQuickPickRecordedAt(value) {
-  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'string') return foldRecentQuickPickDigits(value.trim());
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return '';
 }
@@ -166,7 +193,7 @@ function recentQuickPickRecordedAt(value) {
 function recentQuickPickRankKey(row) {
   const date = recentQuickPickSafeRead(row, 'date');
   return [
-    typeof date === 'string' ? foldRecentQuickPickDigits(date.trim()) : '',
+    normalizeRecentQuickPickDate(date),
     recentQuickPickRecordedAt(recentQuickPickSafeRead(row, 'recordedAt')),
     recentQuickPickId(recentQuickPickSafeRead(row, 'paymentId') ?? recentQuickPickSafeRead(row, 'id')),
   ];
@@ -194,8 +221,9 @@ function recentQuickPickDuesCents(duesCentsById, customerId) {
 // non-finite amount is "no figure", never zero — a missing amount
 // shows no amount line on the row (the module's own missing-figure
 // rule). A genuine finite 0 is a real figure and may show PKR 0.
-function recentQuickPickAmountCents(rupees) {
-  if (typeof rupees !== 'number' || !Number.isFinite(rupees) || rupees < 0) return null;
+function recentQuickPickAmountCents(rawRupees) {
+  const rupees = recentQuickPickStrictFigure(rawRupees);
+  if (rupees === null || rupees < 0) return null;
   if (rupees > 999999999) return null;
   const cents = rupees * 100;
   if (Math.abs(cents - Math.round(cents)) > 1e-6) return null;
@@ -221,7 +249,7 @@ function recentQuickPickCollectedCents(transactions, latest) {
     if (isRecentQuickPickVoided(row)) continue;
     if (recentQuickPickId(recentQuickPickSafeRead(row, 'customerId')) !== latest.customerId) continue;
     const rowDate = recentQuickPickSafeRead(row, 'date');
-    if (typeof rowDate !== 'string' || foldRecentQuickPickDigits(rowDate.trim()) !== latest.date) continue;
+    if (normalizeRecentQuickPickDate(rowDate) !== latest.date) continue;
     if (recentQuickPickId(recentQuickPickSafeRead(row, 'splitGroupId')) !== latest.splitGroupId) continue;
     const legId = recentQuickPickId(recentQuickPickSafeRead(row, 'paymentId') ?? recentQuickPickSafeRead(row, 'id'));
     if (legId && seenLegIds.has(legId)) continue;
@@ -285,7 +313,7 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
     if (!current || compareRecentQuickPickRankKeys(current.key, key) < 0) {
       latestByCustomer.set(customerId, {
         customerId,
-        date: foldRecentQuickPickDigits(String(recentQuickPickSafeRead(row, 'date')).trim()),
+        date: normalizeRecentQuickPickDate(recentQuickPickSafeRead(row, 'date')),
         recordedAt: recentQuickPickRecordedAt(recentQuickPickSafeRead(row, 'recordedAt')),
         amountCents: recentQuickPickAmountCents(recentQuickPickSafeRead(row, 'amount')),
         splitGroupId: recentQuickPickId(recentQuickPickSafeRead(row, 'splitGroupId')),
@@ -329,7 +357,7 @@ export function recentQuickPickDuesText(entry) {
   // methods, so no single method belongs here. The status is the
   // LIVE dues signal: a collected customer can owe again next month.
   if (!entry || typeof entry !== 'object') return 'Dues not recorded';
-  const finite = finiteRecentQuickPickCents(entry.duesCents);
+  const finite = finiteRecentQuickPickCents(recentQuickPickSafeRead(entry, 'duesCents'));
   if (finite === null) return 'Dues not recorded';
   if (finite <= 0) return '✓ Settled';
   return 'Due';
@@ -394,7 +422,7 @@ export function recentQuickPickHtml(rawEntries) {
     // The inner spans are inline, so the outer meta span's nowrap
     // + overflow + ellipsis keeps working exactly as before.
     const statusText = recentQuickPickDuesText(entry);
-    const duesFinite = finiteRecentQuickPickCents(entry.duesCents);
+    const duesFinite = finiteRecentQuickPickCents(recentQuickPickSafeRead(entry, 'duesCents'));
   const isSettled = duesFinite !== null && duesFinite <= 0;
     const statusHtml = isSettled
       ? `<span class="rqp-settled">${escapeRecentQuickPickHtml(statusText)}</span>`
@@ -419,7 +447,7 @@ export function recentQuickPickHtml(rawEntries) {
           ${number ? `<span class="qc-cust-num">${number}</span>` : ''}
           <div class="qc-cust-info">
             <span class="qc-cust-name">${escapeRecentQuickPickHtml(cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'name')))}</span>
-            <span class="qc-cust-meta"><span class="qc-mohalla">${escapeRecentQuickPickHtml(cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'mohalla')) || RECENT_QUICK_PICK_UNASSIGNED_TEXT)}</span> · ${statusHtml}</span>
+            <span class="qc-cust-meta"><span class="qc-mohalla">${escapeRecentQuickPickHtml((() => { const m = cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'mohalla')); return m && !isRecentQuickPickPlaceholder(m) ? m : RECENT_QUICK_PICK_UNASSIGNED_TEXT; })())}</span> · ${statusHtml}</span>
           </div>
         </div>
         <div class="qc-card-right">

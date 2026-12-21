@@ -25,7 +25,7 @@ function cleanProfileFreshnessText(value) {
   // Bidi overrides, zero-width marks and control characters never
   // belong in a stamp label; the Urdu ZWNJ joiner is kept.
   return value
-    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF]/g, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .trim();
 }
@@ -42,15 +42,21 @@ function foldProfileFreshnessDigits(value) {
 const PROFILE_FRESHNESS_PLACEHOLDERS = new Set(['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'نامعلوم', 'کوئی نہیں']);
 
 function isProfileFreshnessPlaceholder(text) {
-  return PROFILE_FRESHNESS_PLACEHOLDERS.has(text.toLowerCase().replace(/[\s./_-]+/g, ''));
+  const base = (part) => PROFILE_FRESHNESS_PLACEHOLDERS.has(part.toLowerCase().replace(/[\s./_-]+/g, ''));
+  if (base(text)) return true;
+  // A compound placeholder ('n/a - unknown') is still no label/id.
+  const parts = text.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+  return parts.length > 1 && parts.every(base);
 }
 
 function cleanProfileFreshnessKey(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   const key = foldProfileFreshnessDigits(value.normalize('NFKC'))
-    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
-    .trim().toLowerCase();
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF]/g, '')
+    .trim().toLowerCase().replace(/^(?:id|no\.?)(?:\s*[:#-]\s*|\s+)/, '');
+  // Customer zero names nobody: a zero-keyed row never matches.
+  if (/^0+(\.0+)?$/.test(key)) return '';
   // A placeholder id names no customer: it must never match a
   // placeholder-keyed change/tick row.
   if (isProfileFreshnessPlaceholder(key)) return '';
@@ -66,14 +72,28 @@ function cleanProfileFreshnessKey(value) {
 function cleanProfileFreshnessDate(value) {
   if (typeof value !== 'string') return '';
   const folded = foldProfileFreshnessDigits(value.normalize('NFKC'))
-    .replace(/[\u200B\uFEFF\u0640\u00AD\u061C]/g, '').trim()
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF\u0640\u00AD\u061C]/g, '').trim()
     .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?=$|[T ])/, '$1-$2-$3');
   if (isStrictProfileFreshnessDate(folded)) return folded;
+  // A month-name day ('20 Dec 2026', 'Dec 20, 2026') is the same
+  // strict day; an impossible one (31 Feb) stays no date.
+  const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const named = /^(\d{1,2})[ .\/-]([a-z]{3,9})[ .\/-]?(\d{4})$/i.exec(folded)
+    || (() => { const m = /^([a-z]{3,9})[ .-]+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})$/i.exec(folded);
+      return m ? [m[0], m[2], m[1], m[3]] : null; })();
+  if (named) {
+    const month = months[named[2].slice(0, 3).toLowerCase()];
+    if (month) {
+      const iso = `${named[3]}-${String(month).padStart(2, '0')}-${String(Number(named[1])).padStart(2, '0')}`;
+      return isStrictProfileFreshnessDate(iso) ? iso : '';
+    }
+  }
   // A stored datetime contributes its strict date part; an
   // impossible date inside one still reads as no date.
   const day = folded.slice(0, 10);
-  const time = /^[T ](\d{2}):(\d{2})/.exec(folded.slice(10));
+  const time = /^[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(folded.slice(10));
   return time && Number(time[1]) <= 23 && Number(time[2]) <= 59
+    && (time[3] === undefined || Number(time[3]) <= 59)
     && isStrictProfileFreshnessDate(day) ? day : '';
 }
 
@@ -192,7 +212,10 @@ const PROFILE_FRESHNESS_DEFAULT_TEXTS = {
  * ISO date is shown.
  */
 function cleanProfileFreshnessLabels(texts) {
-  const supplied = texts && typeof texts === 'object' && !Array.isArray(texts) ? texts : {};
+  const raw = texts && typeof texts === 'object' && !Array.isArray(texts) ? texts : {};
+  // A throwing label getter falls back to the default label.
+  const get = (key) => { try { return raw[key]; } catch { return undefined; } };
+  const supplied = { heading: get('heading'), checkedOn: get('checkedOn'), neverChecked: get('neverChecked') };
   const headingText = cleanProfileFreshnessText(supplied.heading);
   const heading = supplied.heading === null || supplied.heading === ''
     || (typeof supplied.heading === 'string' && !headingText)
@@ -214,7 +237,8 @@ function cleanProfileFreshnessLabels(texts) {
 
 export function profileFreshnessStampText(freshness, texts, formatDate) {
   const labels = cleanProfileFreshnessLabels(texts);
-  const date = freshness && typeof freshness === 'object' ? cleanProfileFreshnessDate(freshness.date) : '';
+  let rawDate; try { rawDate = freshness && typeof freshness === 'object' ? freshness.date : ''; } catch { rawDate = ''; }
+  const date = cleanProfileFreshnessDate(rawDate);
   if (!date) return labels.neverChecked;
   const displayDate = formatProfileFreshnessDate(formatDate, date);
   return labels.checkedOn.replaceAll('{date}', () => displayDate);

@@ -34,7 +34,7 @@ export const PROFILE_COMPLETION_EXCLUDED_KEYS = Object.freeze(['prefersSms', 'pa
 const PROFILE_PLACEHOLDERS = new Set([
   '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
   'null', 'undefined', 'n/a', 'unknown', 'false', 'true', 'nan', 'tbd',
-  'نامعلوم', 'کوئی نہیں', 'nil', 'none', 'n.a', 'na',
+  'نامعلوم', 'کوئی نہیں', 'nil', 'none', 'n.a', 'na', 'not recorded',
 ]);
 
 export function isProfileFieldFilled(value) {
@@ -52,11 +52,25 @@ export function isProfileFieldFilled(value) {
       .toLowerCase()
       .replace(/[\u0640\u00AD\u061C]/g, '')
       .replace(/[.?!\u06D4\u061F]+$/, '');
-    return !PROFILE_PLACEHOLDERS.has(cleaned);
+    // A bracketed/dashed placeholder and a compound placeholder
+    // ('n/a - unknown', Urdu pair) are still unfilled; a real
+    // compound ('Dummy - Staff') stays filled.
+    const bare = cleaned.replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim();
+    if (PROFILE_PLACEHOLDERS.has(bare) || /^[-\u2013\u2014]+$/.test(bare)) return false;
+    const parts = bare.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+    if (parts.length > 1 && parts.every((part) => PROFILE_PLACEHOLDERS.has(part))) return false;
+    return true;
   }
   if (typeof value === 'number') return Number.isFinite(value);
   if (typeof value === 'boolean') return value === true;
-  if (Array.isArray(value)) return value.some((entry) => isProfileFieldFilled(entry));
+  if (Array.isArray(value)) {
+    // A throwing entry getter is an unfilled entry, never a crash.
+    for (let i = 0; i < value.length; i++) {
+      let entry; try { entry = value[i]; } catch { continue; }
+      if (isProfileFieldFilled(entry)) return true;
+    }
+    return false;
+  }
   return false;
 }
 
@@ -112,7 +126,10 @@ function profileCompletionCount(value) {
   // Plain/grouped decimal in ASCII, Urdu or Arabic-Indic digits only;
   // hex, exponent and other garbage read as 0, never a figure.
   let folded = foldProfileDigits(value).trim().replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
-    .replace(/[\u0640\u00AD\u061C]/g, '').replace(/\u066C/g, ',');
+    .replace(/[\u0640\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF]/g, '')
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+  // A leading-zero count (034 of 068) is the same figure.
+  folded = folded.replace(/^0+(?=\d)/, '');
   if (folded.startsWith('+')) folded = folded.slice(1);
   if (/^\d+\.$/.test(folded)) folded = folded.slice(0, -1);
   // Space-grouped counts (1 000) are the same figure; a malformed

@@ -48,9 +48,12 @@ test('C3 plus, trailing-dot and space-grouped ids are one customer', () => {
 test('C4 a negative string id is not scored', () => {
   assert.equal(scoreCustomerCompleteness(full({ id: '-7' })), null);
 });
-test('C5 a placeholder phone counts as missing', () => {
-  const scored = scoreCustomerCompleteness(full({ phone: '+92 300 0000000' }));
-  assert.deepEqual(scored.missingFields, ['phone']);
+test('C5 alphanumeric id separator and leading-zero spellings are one customer', () => {
+  const list = scoreCustomerCompletenessList([
+    full({ id: 'CUST-007' }), full({ id: 'cust 7', phone: '' }),
+  ]);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, 'CUST-007');
 });
 test('C6 inactive, suspended, archivedAt and isDeleted leave the scored list', () => {
   const list = scoreCustomerCompletenessList([

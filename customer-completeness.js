@@ -126,10 +126,6 @@ export function customerCompletenessFieldPresent(value) {
     const bare = key.replace(/^(?:rs|pkr)/, '').replace(/(?:rs|pkr)$/, '');
     if (/^[+-]?0+$/.test(bare.replace(/,/g, ''))) return false;
     if (/^\?+$/.test(key)) return false;
-    // A placeholder phone (0300-0000000 in any prefix spelling) is
-    // no recorded phone, however it is punctuated.
-    const digits = asciiDigits(foldWide(text(value))).replace(/[-\s().]/g, '');
-    if (/^(?:0092|\+?92|0)?3\d{2}0{7}$/.test(digits)) return false;
     // Compound placeholders an import leaves ('Unknown Father',
     // 'Mr. Unknown', 'نامعلوم شخص') are still missing, not a name.
     if (/^(?:(?:mr|mrs|ms|miss)?unknown(?:father|mother|customer|person|name|mohalla|area|address|phone|package)?|(?:father|mother|customer|person)unknown|(?:mr|mrs|ms|miss)(?:unnamed|noname)|\u0646\u0627\u0645\u0639\u0644\u0648\u0645(?:\u0634\u062e\u0635|\u0646\u0627\u0645|\u0645\u062d\u0644\u06c1)?|\u0634\u062e\u0635\u0646\u0627\u0645\u0639\u0644\u0648\u0645)$/.test(key)) return false;

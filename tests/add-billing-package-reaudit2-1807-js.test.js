@@ -99,11 +99,12 @@ test('12 trailing punctuation id and label still match', () => {
   assert.equal(findBillingCycleChoice([{ customerId: 'C-12', dueDay: 15 }], 'C-12.').dueDay, 15);
   assert.equal(billPackageByLabel('5Mbps / 200GB.').id, '5mbps-200gb');
 });
-test('13 due-day spellings: plus, ordinal dot, day prefix, decimal zero', () => {
+test('13 due-day spellings: plus, ordinal dot, day prefix, hash', () => {
   assert.equal(normalizeBillingDueDay('+15'), 15);
   assert.equal(normalizeBillingDueDay('15th.'), 15);
   assert.equal(normalizeBillingDueDay('day 15'), 15);
-  assert.equal(normalizeBillingDueDay('15.0'), 15);
+  assert.equal(normalizeBillingDueDay('#15'), 15);
+  assert.equal(normalizeBillingDueDay('15.0'), null);
   assert.equal(normalizeBillingDueDay('15.5'), null);
 });
 test('14 amount paste shapes identify the effective package', () => {

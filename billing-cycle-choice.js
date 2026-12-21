@@ -135,10 +135,10 @@ export function normalizeBillingDueDay(value) {
     // hex ("0xf") and fractions are not a day anyone chose.
     const cleaned = unwrapOuter(foldDigits(stripControls(value)).trim().toLowerCase())
       .replace(/^(?:day|date)\s*[:#-]?\s*/, '')
-      .replace(/^\+/, '')
+      .replace(/^[+#]/, '')
       .replace(/(?:st|nd|rd|th)\.?$/, '')
       .replace(/\.$/, '');
-    if (!/^\d+(?:\.0+)?$/.test(cleaned)) return null;
+    if (!/^\d+$/.test(cleaned)) return null;
     const num = Number(cleaned);
     if (num >= 1 && num <= 31) return num;
   }

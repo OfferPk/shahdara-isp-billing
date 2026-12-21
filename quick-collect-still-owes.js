@@ -218,10 +218,12 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
     // cents field falls back to the rupees field, never silence
     // for the whole line. A string cents figure stays unusable
     // exactly as pinned when no rupees field is present.
+    let centsThrew = false;
     try {
       balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
     } catch {
       balanceCents = null;
+      centsThrew = true;
     }
     if (balanceCents === null) {
       try {
@@ -233,6 +235,9 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
       } catch {
         balanceCents = null;
       }
+      // A throwing cents field with no usable rupees field stays
+      // silent for the whole line, exactly as pinned.
+      if (balanceCents === null && centsThrew) return null;
     }
     if (balanceCents === null || balanceCents <= 0) continue;
     totalCents += balanceCents;

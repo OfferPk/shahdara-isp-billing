@@ -54,11 +54,20 @@ function text(value) {
   // stored name cannot visually forge another name on screen or CSV;
   // collapse runs of whitespace so 'Cust   A' is the same referrer.
   return value.normalize('NFC')
-    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u001f\u007f\u00ad\u0640\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ').trim();
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(value.toLowerCase()) || /^[-._]+$/.test(value);
+  const bare = value.toLowerCase()
+    .replace(/^[\s()[\]{}<>"'.,;:!?]+|[\s()[\]{}<>"'.,;:!?]+$/g, '');
+  return PLACEHOLDERS.has(bare) || /^[-._]+$/.test(value);
+}
+// Matching key only (stored spelling untouched): 'E-01' is 'e 01',
+// 'REF-0101' is 'ref 101', 'Cust-A' is 'cust a'.
+function canonKey(value) {
+  return foldDigits(text(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+    .replace(/([a-z])0+(?=\d)/g, '$1');
 }
 
 function foldDigits(value) {
@@ -90,8 +99,9 @@ export function foldEligible(value) {
   if (value === true || value === 1) return true;
   if (value === false || value === 0) return false;
   const folded = foldDigits(text(value)).toLowerCase()
-    .replace(/[\s_-]+/g, ' ').replace(/[.\u06d4!\u2713\u2714]+$/g, '').trim();
-  if (['yes', 'y', 'eligible', 'true', '1', 'haan', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(folded)) return true;
+    .replace(/[\s_-]+/g, ' ')
+    .replace(/^[()[\]{}<>"'.,;:!?]+|[()[\]{}<>"'.,;:!?\u06d4\u2713\u2714]+$/g, '').trim();
+  if (['yes', 'y', 'eligible', 'true', '1', 'haan', 'yes please', 'haan ji', 'ji haan', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(folded)) return true;
   if (['no', 'n', 'not eligible', 'ineligible', 'in eligible', 'false', '0', 'nahi', 'nahin', '\u0646\u06c1\u06cc\u06ba'].includes(folded)) return false;
   return null;
 }
@@ -103,7 +113,11 @@ export function normalizeReferralEligibility(raw) {
     id = text(raw.id); referrer = text(raw.referrer);
     referralId = text(raw.referralId); rule = text(raw.rule);
     eligible = foldEligible(raw.eligible);
-    dateChecked = foldDigits(text(raw.dateChecked)); note = text(raw.note);
+    // Slash/dot spellings fold to ISO at read time; the exported
+    // strict validator itself stays ISO-only.
+    dateChecked = foldDigits(text(raw.dateChecked))
+      .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+    note = text(raw.note);
   } catch { return null; }
   if (!id || !referrer || !referralId || !rule || eligible === null) return null;
   if ([id, referrer, referralId, rule].some(isPlaceholder)) return null;
@@ -126,14 +140,14 @@ export function normalizeReferralEligibilityList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeReferralEligibility(raw);
-    if (!entry || seen.has(entry.id)) continue;
+    if (!entry || seen.has(canonKey(entry.id))) continue;
     // One check per referral per day: a same-day second note (the
     // re-check rule recordReferralEligibility already enforces) must
     // not double-count or make 'latest' ambiguous when a stored list
     // is read back.
-    const checkKey = `${entry.referralId.toLowerCase()}\n${entry.dateChecked}`;
+    const checkKey = `${canonKey(entry.referralId)}\n${entry.dateChecked}`;
     if (seenChecks.has(checkKey)) continue;
-    seen.add(entry.id);
+    seen.add(canonKey(entry.id));
     seenChecks.add(checkKey);
     out.push(entry);
   }
@@ -142,20 +156,20 @@ export function normalizeReferralEligibilityList(list) {
 
 export function findReferralEligibility(list, id) {
   const clean = normalizeReferralEligibilityList(list);
-  const wanted = text(id);
+  const wanted = canonKey(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => canonKey(entry.id) === wanted) ?? null;
 }
 
 export function recordReferralEligibility(list, raw) {
   const clean = normalizeReferralEligibilityList(list);
   const entry = normalizeReferralEligibility(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => canonKey(item.id) === canonKey(entry.id))) return clean;
   // 'ref-101' is the same referral as 'REF-101': the re-check date
   // rule must not be dodged by re-spelling the id's case.
   const previous = clean.filter(
-    (item) => item.referralId.toLowerCase() === entry.referralId.toLowerCase());
+    (item) => canonKey(item.referralId) === canonKey(entry.referralId));
   if (previous.length) {
     const latest = previous.map((item) => item.dateChecked).sort().at(-1);
     if (entry.dateChecked <= latest) return clean;
@@ -165,9 +179,9 @@ export function recordReferralEligibility(list, raw) {
 
 export function removeReferralEligibility(list, id) {
   const clean = normalizeReferralEligibilityList(list);
-  const wanted = text(id);
+  const wanted = canonKey(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => canonKey(entry.id) !== wanted);
 }
 
 export function referralEligibilitySorted(list) {
@@ -179,25 +193,25 @@ export function referralEligibilitySorted(list) {
 }
 
 export function referralEligibilityForReferrer(list, referrer) {
-  const wanted = text(referrer).toLowerCase();
+  const wanted = canonKey(referrer);
   if (!wanted) return [];
   return referralEligibilitySorted(list).filter(
-    (entry) => entry.referrer.toLowerCase() === wanted,
+    (entry) => canonKey(entry.referrer) === wanted,
   );
 }
 
 export function latestReferralEligibility(list, referralId) {
-  const wanted = text(referralId);
+  const wanted = canonKey(referralId);
   if (!wanted) return null;
   const rows = referralEligibilitySorted(list).filter(
-    (entry) => entry.referralId.toLowerCase() === wanted.toLowerCase());
+    (entry) => canonKey(entry.referralId) === wanted);
   return rows.length ? rows.at(-1) : null;
 }
 
 export function referralEligibilityReferrers(list) {
   const seen = new Map();
   for (const entry of normalizeReferralEligibilityList(list)) {
-    const key = entry.referrer.toLowerCase();
+    const key = canonKey(entry.referrer);
     if (!seen.has(key)) seen.set(key, entry.referrer);
   }
   return [...seen.values()];
@@ -249,7 +263,7 @@ function csvCell(value) {
   let textValue = text(String(value));
   // Spreadsheet formula guard: a leading =/+/-/@ must stay text,
   // even behind zero-width marks that text() has now stripped.
-  if (/^[=+\-@\t\r]/.test(textValue.trimStart())) textValue = `'${textValue}`;
+  if (/^[=+\-@|%\t\r]/.test(textValue.trimStart())) textValue = `'${textValue}`;
   return `"${textValue.replace(/"/g, '""')}"`;
 }
 

@@ -68,7 +68,9 @@ function foldDigits(value) {
 const PLACEHOLDERS = new Set(['not set', 'todo', 'tbd', 'n/a', 'na', 'unknown',
   'none', 'null', 'undefined', 'placeholder', '-', '--']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(value.toLowerCase()) || /^[-._]+$/.test(value);
+  const bare = value.toLowerCase()
+    .replace(/^[\s()[\]{}<>"'.,;:!?]+|[\s()[\]{}<>"'.,;:!?]+$/g, '');
+  return PLACEHOLDERS.has(bare) || /^[-._]+$/.test(value);
 }
 // First alias that actually carries text wins: a junk '' in the
 // primary field must not hide a valid value in the legacy alias.
@@ -98,23 +100,38 @@ function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFC')
     .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u00ad\u0640\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
     .trim();
 }
 
 function cleanKey(value) {
   return cleanText(value).toLowerCase();
 }
+// Matching key only (stored spelling untouched): 'T-01' is 't 01',
+// 'CUST-01' is 'cust 01'.
+function canonKey(value) {
+  return foldDigits(cleanText(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+    .replace(/([a-z])0+(?=\d)/g, '$1');
+}
+function flagKey(value) {
+  return cleanKey(value)
+    .replace(/^[\s()[\]{}<>"'.,;:!?]+|[\s()[\]{}<>"'.,;:!?]+$/g, '');
+}
+function foldDateSep(value) {
+  return foldDigits(cleanText(value))
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
 
 function normalizeLanguage(value) {
-  const key = cleanKey(value).replace(/[\s_]+/g, '-').replace(/[()]/g, '');
+  const key = flagKey(value).replace(/[\s_]+/g, '-').replace(/[()]/g, '');
   return ['urdu', 'ur', 'ur-pk', 'urdu-script', 'urdu-nastaliq', 'nastaliq', '\u0627\u0631\u062f\u0648'].includes(key)
     ? 'urdu' : 'roman';
 }
 
 function foldSent(value) {
   if (value === true || value === 1) return true;
-  const key = cleanKey(value).replace(/[\s_-]+/g, ' ');
+  const key = flagKey(value).replace(/[\s_-]+/g, ' ');
   return ['true', 'yes', 'sent', '1', 'done', 'bhej diya', 'bheja',
     '\u06c1\u0627\u06ba', '\u0628\u06be\u06cc\u062c \u062f\u06cc\u0627'].includes(key);
 }
@@ -143,13 +160,14 @@ export function normalizeReferralThanks(draft) {
     rawSentDate = draft.sentDate;
   } catch { return null; }
   if (!id || !referrerId || !newCustomerId) return null;
-  if (cleanKey(referrerId) === cleanKey(newCustomerId)) return null;
+  if (canonKey(referrerId) === canonKey(newCustomerId)) return null;
   if (!message) return null;
   let sentDate = '';
   if (rawSentDate !== undefined && rawSentDate !== null && rawSentDate !== '') {
-    if (!isStrictDate(rawSentDate)) return null;
+    const foldedDate = typeof rawSentDate === 'string' ? foldDateSep(rawSentDate) : rawSentDate;
+    if (!isStrictDate(foldedDate)) return null;
     // An unsent draft carries no sent date; the pair stays consistent.
-    sentDate = sent ? foldDigits(cleanText(rawSentDate)) : '';
+    sentDate = sent ? foldedDate : '';
   }
   return { id, referrerId, newCustomerId, message, language, sent, sentDate };
 }
@@ -162,10 +180,10 @@ export function normalizeReferralThanksList(list) {
   for (const item of list) {
     const record = normalizeReferralThanks(item);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
-    const pair = `${cleanKey(record.referrerId)}\n${cleanKey(record.newCustomerId)}`;
+    if (seenIds.has(canonKey(record.id))) continue;
+    const pair = `${canonKey(record.referrerId)}\n${canonKey(record.newCustomerId)}`;
     if (seenPairs.has(pair)) continue;
-    seenIds.add(record.id);
+    seenIds.add(canonKey(record.id));
     seenPairs.add(pair);
     out.push(record);
   }
@@ -173,10 +191,10 @@ export function normalizeReferralThanksList(list) {
 }
 
 export function findReferralThanks(list, id) {
-  const clean = cleanText(id);
+  const clean = canonKey(id);
   if (!clean) return null;
   for (const record of normalizeReferralThanksList(list)) {
-    if (record.id === clean) return record;
+    if (canonKey(record.id) === clean) return record;
   }
   return null;
 }
@@ -185,8 +203,8 @@ export function findReferralThanks(list, id) {
 // under the field names Plan 28 uses (with its accepted aliases).
 // The link is only matched here, never created or changed.
 export function hasStoredReferralLink(links, referrerId, newCustomerId) {
-  const referrer = cleanKey(referrerId);
-  const referred = cleanKey(newCustomerId);
+  const referrer = canonKey(referrerId);
+  const referred = canonKey(newCustomerId);
   if (!referrer || !referred) return false;
   if (!Array.isArray(links)) return false;
   if (referrer === referred) return false;
@@ -195,15 +213,15 @@ export function hasStoredReferralLink(links, referrerId, newCustomerId) {
     try {
       // A cancelled/archived/deleted referral link earns no draft,
       // however the dead flag is spelled ('yes'/'true'/1 included).
-      const status = cleanKey(link.status);
+      const status = flagKey(link.status);
       if (['cancelled', 'canceled', 'archived', 'void', 'voided', 'inactive', 'rejected', 'deleted'].includes(status)) return false;
       const deadFlag = (v) => v === true || v === 1
-        || ['true', 'yes', '1'].includes(cleanKey(v));
+        || ['true', 'yes', '1'].includes(flagKey(v));
       if (deadFlag(link.archived) || deadFlag(link.cancelled)
         || deadFlag(link.canceled) || deadFlag(link.deleted)) return false;
-      const linkReferrer = cleanKey(pickText(
+      const linkReferrer = canonKey(pickText(
         link.referrerCustomerId, link.referrerId, link.referredByCustomerId));
-      const linkReferred = cleanKey(pickText(
+      const linkReferred = canonKey(pickText(
         link.referredCustomerId, link.referredId, link.customerId));
       return linkReferrer === referrer && linkReferred === referred;
     } catch { return false; }
@@ -215,11 +233,11 @@ export function upsertReferralThanks(list, draft, referralLinks) {
   const record = normalizeReferralThanks(draft);
   if (!record) return clean;
   if (!hasStoredReferralLink(referralLinks, record.referrerId, record.newCustomerId)) return clean;
-  const existing = clean.find((item) => item.id === record.id);
+  const existing = clean.find((item) => canonKey(item.id) === canonKey(record.id));
   if (existing) return sameRecord(existing, record) ? clean : clean;
   const pairTaken = clean.some((item) =>
-    cleanKey(item.referrerId) === cleanKey(record.referrerId)
-    && cleanKey(item.newCustomerId) === cleanKey(record.newCustomerId));
+    canonKey(item.referrerId) === canonKey(record.referrerId)
+    && canonKey(item.newCustomerId) === canonKey(record.newCustomerId));
   if (pairTaken) return clean;
   return [...clean, record];
 }
@@ -227,30 +245,33 @@ export function upsertReferralThanks(list, draft, referralLinks) {
 // When nothing changes and the caller's list was already clean,
 // hand the same array back: identity is the not-found signal.
 function unchanged(list, normalized) {
-  return Array.isArray(list)
-    && JSON.stringify(list) === JSON.stringify(normalized) ? list : normalized;
+  try {
+    return Array.isArray(list)
+      && JSON.stringify(list) === JSON.stringify(normalized) ? list : normalized;
+  } catch { return normalized; }
 }
 
 export function removeReferralThanks(list, id) {
-  const clean = cleanText(id);
+  const clean = canonKey(id);
   const normalized = normalizeReferralThanksList(list);
   if (!clean) return unchanged(list, normalized);
-  if (!normalized.some((item) => item.id === clean)) return unchanged(list, normalized);
-  return normalized.filter((item) => item.id !== clean);
+  if (!normalized.some((item) => canonKey(item.id) === clean)) return unchanged(list, normalized);
+  return normalized.filter((item) => canonKey(item.id) !== clean);
 }
 
 export function markReferralThanksSent(list, id, sentDate) {
   const clean = normalizeReferralThanksList(list);
-  const target = cleanText(id);
+  const target = canonKey(id);
   if (!target) return clean;
   let date = '';
   if (sentDate !== undefined && sentDate !== null && sentDate !== '') {
-    if (!isStrictDate(sentDate)) return clean;
-    date = foldDigits(cleanText(sentDate));
+    const foldedDate = typeof sentDate === 'string' ? foldDateSep(sentDate) : sentDate;
+    if (!isStrictDate(foldedDate)) return clean;
+    date = foldedDate;
   }
-  if (!clean.some((item) => item.id === target)) return unchanged(list, clean);
+  if (!clean.some((item) => canonKey(item.id) === target)) return unchanged(list, clean);
   return clean.map((item) => {
-    if (item.id !== target) return item;
+    if (canonKey(item.id) !== target) return item;
     // Re-marking sent without a date keeps the recorded date, and a
     // supplied earlier date never rewrites a later recorded one.
     const nextDate = date && (!item.sentDate || date >= item.sentDate) ? date : item.sentDate;
@@ -260,9 +281,9 @@ export function markReferralThanksSent(list, id, sentDate) {
 
 export function markReferralThanksUnsent(list, id) {
   const clean = normalizeReferralThanksList(list);
-  const target = cleanText(id);
-  if (!target || !clean.some((item) => item.id === target)) return unchanged(list, clean);
-  return clean.map((item) => (item.id === target
+  const target = canonKey(id);
+  if (!target || !clean.some((item) => canonKey(item.id) === target)) return unchanged(list, clean);
+  return clean.map((item) => (canonKey(item.id) === target
     ? { ...item, sent: false, sentDate: '' }
     : item));
 }
@@ -272,25 +293,25 @@ function compareText(a, b) {
 }
 
 export function referralThanksForReferrer(list, referrerId) {
-  const key = cleanKey(referrerId);
+  const key = canonKey(referrerId);
   if (!key) return [];
   return normalizeReferralThanksList(list)
-    .filter((item) => cleanKey(item.referrerId) === key)
+    .filter((item) => canonKey(item.referrerId) === key)
     .sort((a, b) => compareText(a.newCustomerId, b.newCustomerId) || compareText(a.id, b.id));
 }
 
 export function referralThanksForNewCustomer(list, newCustomerId) {
-  const key = cleanKey(newCustomerId);
+  const key = canonKey(newCustomerId);
   if (!key) return [];
   return normalizeReferralThanksList(list)
-    .filter((item) => cleanKey(item.newCustomerId) === key)
+    .filter((item) => canonKey(item.newCustomerId) === key)
     .sort((a, b) => compareText(a.referrerId, b.referrerId) || compareText(a.id, b.id));
 }
 
 export function referralThanksReferrers(list) {
   const seen = new Map();
   for (const item of normalizeReferralThanksList(list)) {
-    const key = cleanKey(item.referrerId);
+    const key = canonKey(item.referrerId);
     if (!seen.has(key)) seen.set(key, item.referrerId);
   }
   return [...seen.values()].sort(compareText);
@@ -350,7 +371,7 @@ export function referralThanksAllHtml(list) {
 
 function csvCell(value) {
   let text = cleanText(String(value));
-  const guarded = /^[=+\-@\t\r]/.test(text.trimStart());
+  const guarded = /^[=+\-@|%\t\r]/.test(text.trimStart());
   if (guarded) text = `'${text}`;
   return guarded || /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }

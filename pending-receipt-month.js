@@ -24,23 +24,49 @@
 // Urdu (۰-۹) and Arabic-Indic (٠-٩) digits fold to ASCII so a
 // month/date typed or imported in Urdu digits still resolves, and
 // every value this module hands back is canonical ASCII.
+// Fullwidth digits name the same month as ASCII, and invisible
+// bidi/zero-width marks pasted around a month name nothing.
 const foldDigits = value => String(value ?? '')
+  .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
   .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
-  .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660));
-const cleanText = value => (typeof value === 'string' ? value.trim() : '');
+  .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+  .replace(/[０-９]/g, d => String(d.charCodeAt(0) - 0xff10));
+// Placeholder spellings name nothing recorded: a dash, N/A or null
+// is empty, never a customer id, name or number on a share. Tatweel
+// and bidi marks are display noise, never part of a method label;
+// the recorded method string itself is never rewritten anywhere.
+const PLACEHOLDERS = ['', '-', '--', '\u2013', '\u2014', 'n/a', 'na', 'null', 'undefined', 'none'];
+const cleanText = value => {
+  if (typeof value !== 'string') return '';
+  const text = value.replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim();
+  return PLACEHOLDERS.includes(text.toLowerCase()) ? '' : text;
+};
 const cleanId = value =>
-  (typeof value === 'string' ? value.trim()
+  (typeof value === 'string' ? cleanText(value)
     : typeof value === 'number' && Number.isFinite(value) ? value
     : '');
+// A damaged record whose getter throws reads as missing fields,
+// never as a crashed share.
+const safeField = (record, key) => {
+  try { return record == null ? undefined : record[key]; } catch { return undefined; }
+};
 function parseShareAmount(value) {
+  // One figure, one rule: a sub-paisa or absurd amount is damaged
+  // as a number exactly as it already was as text.
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0 ? value : null;
+    if (!Number.isFinite(value) || value < 0 || value > 1e12) return null;
+    return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value).trim().replace(/[,\s]/g, '');
+  // 'Rs. 1,500' and the Arabic separators (١٬٥٠٠٫٥٠) name the
+  // same figure as '1500.50'.
+  const folded = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\u066b/g, '.').replace(/\u066c/g, ',')
+    .replace(/[,\s]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
   const n = Number(folded);
-  return Number.isFinite(n) ? n : null;
+  return Number.isFinite(n) && n <= 1e12 ? n : null;
 }
 
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -82,9 +108,9 @@ function parseCalendarDate(value) {
  */
 export function deriveReceiptSendMonth(input) {
   const record = input == null ? {} : input;
-  const month = foldDigits(record.month).trim();
+  const month = foldDigits(safeField(record, 'month')).trim();
   if (isValidReceiptMonth(month)) return month;
-  const parsed = parseCalendarDate(record.date);
+  const parsed = parseCalendarDate(safeField(record, 'date'));
   if (parsed) return `${parsed.year}-${String(parsed.month).padStart(2, '0')}`;
   return '';
 }
@@ -137,21 +163,21 @@ export function pendingReceiptShortMonthLabel(input) {
 export function pendingReceiptForShare(queueReceipt, customer) {
   const receipt = queueReceipt == null ? {} : queueReceipt;
   const person = customer == null ? {} : customer;
-  const parsedDate = parseCalendarDate(receipt.date);
-  const amount = parseShareAmount(receipt.amount);
+  const parsedDate = parseCalendarDate(safeField(receipt, 'date'));
+  const amount = parseShareAmount(safeField(receipt, 'amount'));
   const out = {
-    id: cleanId(receipt.id ?? receipt.paymentId),
-    customerId: cleanId(person.id ?? receipt.customerId),
-    customerName: cleanText(person.name ?? receipt.customerName),
-    customerNumber: cleanId(person.customerNumber ?? receipt.customerNumber) || null,
+    id: cleanId(safeField(receipt, 'id') ?? safeField(receipt, 'paymentId')),
+    customerId: cleanId(safeField(person, 'id') ?? safeField(receipt, 'customerId')),
+    customerName: cleanText(safeField(person, 'name') ?? safeField(receipt, 'customerName')),
+    customerNumber: cleanId(safeField(person, 'customerNumber') ?? safeField(receipt, 'customerNumber')) || null,
     amount: amount === null ? 0 : amount,
-    method: cleanText(receipt.method),
+    method: cleanText(safeField(receipt, 'method')),
     date: parsedDate
       ? `${String(parsedDate.year).padStart(4, '0')}-${String(parsedDate.month).padStart(2, '0')}-${String(parsedDate.day).padStart(2, '0')}`
       : '',
     month: deriveReceiptSendMonth(receipt)
   };
-  const billAmount = parseShareAmount(receipt.billAmount);
+  const billAmount = parseShareAmount(safeField(receipt, 'billAmount'));
   if (billAmount !== null) out.billAmount = billAmount;
   return out;
 }

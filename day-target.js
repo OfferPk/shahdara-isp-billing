@@ -68,7 +68,11 @@ function foldDigits(text) {
 function measured(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value).replace(/[,٬\s]/g, '').trim();
+  // 'Rs. 50,000', the Arabic decimal separator and a tatweel-stretched
+  // figure name the same target as '50000'.
+  const text = foldDigits(value).replace(/\u0640/g, '')
+    .trim().replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\u066b/g, '.').replace(/[,٬\s]/g, '').trim();
   if (text === '' || !/^-?\d+(\.\d+)?$/.test(text)) return null;
   const n = Number(text);
   return Number.isFinite(n) ? n : null;
@@ -92,8 +96,10 @@ function str(value) {
 // day as 'YYYY-MM-DD'; an impossible date names no day.
 function canonicalDate(value) {
   const text = foldDigits(str(value)).trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
-  if (!match) return '';
+  // A datetime suffix must be a real time: '2026-11-03Tgarbage'
+  // names no day, and neither does year 0000.
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  if (!match || match[1] === '0000') return '';
   const [, y, m, d] = match;
   const leap = (Number(y) % 4 === 0 && Number(y) % 100 !== 0) || Number(y) % 400 === 0;
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][Number(m) - 1];
@@ -110,9 +116,26 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+// A damaged progress object never prints a negative or absurd
+// figure: display amounts clamp to the range the builder produces.
 function formatAmount(value) {
-  return `Rs. ${Math.round(num(value)).toLocaleString('en-US')}`;
+  const clamped = Math.min(1e12, Math.max(0, num(value)));
+  return `Rs. ${Math.round(clamped).toLocaleString('en-US')}`;
 }
+
+const PLACEHOLDERS = ['', '-', '--', '\u2013', '\u2014', 'n/a', 'na', 'null', 'undefined', 'none'];
+function statusText(value) {
+  const text = str(value).trim();
+  return PLACEHOLDERS.includes(text.toLowerCase()) ? 'Not started' : text;
+}
+
+// A damaged input whose getter throws reads as a missing field,
+// never as a crashed day view. Visit counts are whole stops.
+const safeField = (record, key) => {
+  try { return record == null ? undefined : record[key]; } catch { return undefined; }
+};
+const visitCount = (value) => Math.min(1e6, Math.floor(nonNegative(value)));
+const clampAmount = (value) => Math.min(1e12, nonNegative(value));
 
 // Normalises an operator-set target amount. A positive finite
 // number is kept (rounded to whole rupees, as the app formats
@@ -121,8 +144,11 @@ function formatAmount(value) {
 // reached" the moment a rupee is collected.
 export function normalizeDayTargetAmount(value) {
   const n = measured(value);
-  if (n === null || n <= 0) return null;
-  return Math.round(n);
+  // A sub-rupee target rounds to no target at all, never to a set
+  // target of 0; an absurd figure is damaged, not a target.
+  if (n === null || n <= 0 || n > 1e12) return null;
+  const rounded = Math.round(n);
+  return rounded >= 1 ? rounded : null;
 }
 
 function readStoredTarget(store, dateStr) {
@@ -160,7 +186,9 @@ export function setDayTarget(storage, dateStr, amount) {
   const date = canonicalDate(dateStr);
   const normalized = normalizeDayTargetAmount(amount);
   const payload = { date, amount: normalized };
-  if (storage && typeof storage.setItem === 'function') {
+  // An invalid date names no day: writing it would erase the real
+  // stored target, so the write is refused and the old target stands.
+  if (date !== '' && storage && typeof storage.setItem === 'function') {
     try {
       storage.setItem(DAY_TARGET_STORAGE_KEY, JSON.stringify(payload));
     } catch {}
@@ -185,11 +213,10 @@ export function clearDayTarget(storage, dateStr) {
  * @param {string} [input.date] the day this view is for.
  */
 export function buildDayTargetProgress(input = {}) {
-  const routeData = input && typeof input.routeData === 'object' && input.routeData !== null
-    ? input.routeData
-    : {};
-  const routeCollectedAmount = nonNegative(routeData.collectedAmount);
-  const cashMeasured = input ? measured(input.cashCollected) : null;
+  const rawRoute = safeField(input, 'routeData');
+  const routeData = rawRoute && typeof rawRoute === 'object' ? rawRoute : {};
+  const routeCollectedAmount = clampAmount(safeField(routeData, 'collectedAmount'));
+  const cashMeasured = measured(safeField(input, 'cashCollected'));
   const hasCash = cashMeasured !== null;
   const cashCollected = hasCash ? Math.max(0, cashMeasured) : null;
   // Progress is measured on cash when the caller supplies it, and
@@ -197,21 +224,25 @@ export function buildDayTargetProgress(input = {}) {
   // the two, which would double-count the same money.
   const collectedAmount = hasCash ? cashCollected : routeCollectedAmount;
 
-  const visitsPlanned = nonNegative(routeData.totalStops);
-  const visitsDone = nonNegative(routeData.collectedStops);
-  const visitsRemaining = nonNegative(routeData.pendingStops);
+  const visitsPlanned = visitCount(safeField(routeData, 'totalStops'));
+  const visitsDone = visitCount(safeField(routeData, 'collectedStops'));
+  const visitsRemaining = visitCount(safeField(routeData, 'pendingStops'));
   const visitCompletionRate = visitsPlanned > 0
     ? Math.min(100, Math.round((visitsDone / visitsPlanned) * 100))
     : 0;
 
-  const operatorTarget = normalizeDayTargetAmount(input?.targetAmount);
+  const operatorTarget = normalizeDayTargetAmount(safeField(input, 'targetAmount'));
   const targetSet = operatorTarget !== null;
-  const routeTotalDue = nonNegative(routeData.totalDue);
+  const routeTotalDue = clampAmount(safeField(routeData, 'totalDue'));
   const targetAmount = targetSet ? operatorTarget : routeTotalDue;
   const remainingToTarget = Math.max(targetAmount - collectedAmount, 0);
   const overTarget = Math.max(collectedAmount - targetAmount, 0);
+  // 99.5% of the target is not the target: the percentage never
+  // reads 100 before the target is actually reached.
   const amountProgressPct = targetAmount > 0
-    ? Math.min(100, Math.max(0, Math.round((collectedAmount / targetAmount) * 100)))
+    ? (collectedAmount >= targetAmount
+      ? 100
+      : Math.min(99, Math.max(0, Math.round((collectedAmount / targetAmount) * 100))))
     : 0;
   const targetReached = targetAmount > 0 && collectedAmount >= targetAmount;
 
@@ -225,7 +256,7 @@ export function buildDayTargetProgress(input = {}) {
   }
 
   return {
-    date: canonicalDate(input?.date) || canonicalDate(routeData.date) || str(input?.date) || str(routeData.date),
+    date: canonicalDate(safeField(input, 'date')) || canonicalDate(safeField(routeData, 'date')) || str(safeField(input, 'date')) || str(safeField(routeData, 'date')),
     visitsPlanned,
     visitsDone,
     visitsRemaining,
@@ -239,7 +270,7 @@ export function buildDayTargetProgress(input = {}) {
     routeCollectedAmount,
     cashCollected,
     routeTotalDue,
-    pendingAmount: nonNegative(routeData.pendingAmount),
+    pendingAmount: clampAmount(safeField(routeData, 'pendingAmount')),
     remainingToTarget,
     overTarget,
     amountProgressPct,
@@ -253,9 +284,9 @@ export function buildDayTargetProgress(input = {}) {
 // tests that should not depend on HTML markup.
 export function dayTargetSummary(progress = {}) {
   const p = progress && typeof progress === 'object' ? progress : {};
-  return `Day target ${formatAmount(p.targetAmount)} · collected ${formatAmount(p.collectedAmount)} · ` +
-    `remaining to target ${formatAmount(p.remainingToTarget)} · visits ${num(p.visitsDone)}/${num(p.visitsPlanned)} ` +
-    `(${num(p.visitsRemaining)} remaining) · ${str(p.statusLabel) || 'Not started'}`;
+  return `Day target ${formatAmount(safeField(p, 'targetAmount'))} · collected ${formatAmount(safeField(p, 'collectedAmount'))} · ` +
+    `remaining to target ${formatAmount(safeField(p, 'remainingToTarget'))} · visits ${visitCount(safeField(p, 'visitsDone'))}/${visitCount(safeField(p, 'visitsPlanned'))} ` +
+    `(${visitCount(safeField(p, 'visitsRemaining'))} remaining) · ${statusText(safeField(p, 'statusLabel'))}`;
 }
 
 // The day view strip, rendered from one progress object. Amounts
@@ -263,21 +294,21 @@ export function dayTargetSummary(progress = {}) {
 // from the progress object the tests pin.
 export function dayTargetHtml(progress = {}) {
   const p = progress && typeof progress === 'object' ? progress : {};
-  const targetNote = p.targetSet
+  const targetNote = safeField(p, 'targetSet')
     ? 'Operator-set day target.'
     : 'No operator target set — showing the route total dues as the target.';
-  const collectedNote = p.collectedSource === 'cash' && p.routeCollectedAmount !== undefined
-    && num(p.routeCollectedAmount) !== num(p.collectedAmount)
+  const collectedNote = safeField(p, 'collectedSource') === 'cash' && safeField(p, 'routeCollectedAmount') !== undefined
+    && num(safeField(p, 'routeCollectedAmount')) !== num(safeField(p, 'collectedAmount'))
     ? 'Cash receipts recorded for the day; route collected may differ (see day-flow note).'
     : 'Collected on this route view.';
   return `<div class="day-target-strip" role="region" aria-label="Field day target and progress">` +
-    `<div><strong>🎯 Day target:</strong> ${escapeHtml(formatAmount(p.targetAmount))}</div>` +
-    `<div><strong>Collected:</strong> ${escapeHtml(formatAmount(p.collectedAmount))}</div>` +
-    `<div><strong>Remaining to target:</strong> ${escapeHtml(formatAmount(p.remainingToTarget))}</div>` +
-    `<div><strong>Visits:</strong> ${num(p.visitsDone)}/${num(p.visitsPlanned)} done, ` +
-    `${num(p.visitsRemaining)} remaining (${num(p.visitCompletionRate)}%)</div>` +
-    `<div class="day-target-progress-track"><div class="day-target-progress-fill" style="width: ${Math.min(100, Math.max(0, num(p.amountProgressPct)))}%;"></div></div>` +
-    `<div><strong>Status:</strong> ${escapeHtml(str(p.statusLabel) || 'Not started')}</div>` +
+    `<div><strong>🎯 Day target:</strong> ${escapeHtml(formatAmount(safeField(p, 'targetAmount')))}</div>` +
+    `<div><strong>Collected:</strong> ${escapeHtml(formatAmount(safeField(p, 'collectedAmount')))}</div>` +
+    `<div><strong>Remaining to target:</strong> ${escapeHtml(formatAmount(safeField(p, 'remainingToTarget')))}</div>` +
+    `<div><strong>Visits:</strong> ${visitCount(safeField(p, 'visitsDone'))}/${visitCount(safeField(p, 'visitsPlanned'))} done, ` +
+    `${visitCount(safeField(p, 'visitsRemaining'))} remaining (${Math.min(100, Math.max(0, Math.round(num(safeField(p, 'visitCompletionRate')))))}%)</div>` +
+    `<div class="day-target-progress-track"><div class="day-target-progress-fill" style="width: ${Math.min(100, Math.max(0, num(safeField(p, 'amountProgressPct'))))}%;"></div></div>` +
+    `<div><strong>Status:</strong> ${escapeHtml(statusText(safeField(p, 'statusLabel')))}</div>` +
     `<div class="day-target-note">${escapeHtml(targetNote)} ${escapeHtml(collectedNote)}</div>` +
     `</div>`;
 }

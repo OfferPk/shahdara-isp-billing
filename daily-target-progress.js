@@ -35,7 +35,7 @@
 function foldTypedDigits(text) {
   return text
     .normalize('NFKC')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/\u066b/g, '.')
@@ -48,13 +48,25 @@ function foldTypedDigits(text) {
 // valueOf names one, hex or exponent text — is "not a number",
 // never a figure somebody recorded.
 function plainFigure(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  // An absurd figure is damaged, never a taking or a target; a
+  // plain negative figure still prints as itself.
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && Math.abs(value) <= 1e12 ? value : null;
+  }
   if (typeof value !== 'string') return null;
-  const text = foldTypedDigits(value).trim();
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(text) && !/^-?\.\d+$/.test(text)) return null;
+  // 'Rs. 1,500' and lakh grouping ('1,50,000') name the same
+  // figure as '1500' and '150000'.
+  const text = foldTypedDigits(value).trim().replace(/^(?:rs\.?|pkr)\s*/i, '');
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(text) && !/^-?\.\d+$/.test(text)) return null;
   const amount = Number(text.replace(/,/g, ''));
-  return Number.isFinite(amount) ? amount : null;
+  return Number.isFinite(amount) && Math.abs(amount) <= 1e12 ? amount : null;
 }
+
+// A damaged progress object whose getter throws reads as missing
+// fields, never as a crashed banner.
+const safeField = (record, key) => {
+  try { return record == null ? undefined : record[key]; } catch { return undefined; }
+};
 
 // Placeholder spellings name nothing recorded: a dash, N/A, null
 // and friends are empty, never a label, an id, or a reason.
@@ -76,11 +88,23 @@ function num(value) {
 // bar past full: collected and the percentage are clamped to the
 // range the progress builder itself can produce.
 function clampedCollected(progress) {
-  return Math.max(num(progress?.collected), 0);
+  return Math.max(num(safeField(progress, 'collected')), 0);
 }
 
 function clampedPct(progress) {
-  return Math.min(100, Math.max(Math.round(num(progress?.progressPct)), 0));
+  return Math.min(100, Math.max(Math.round(num(safeField(progress, 'progressPct'))), 0));
+}
+
+// A progress object claiming a set target of 0 or an absurd
+// remainder is damaged: it shows the collected line only, never
+// a bar against a target nobody set. A legacy object with no
+// target field at all still shows its percentage (qc pin).
+function usableTarget(progress) {
+  if (safeField(progress, 'targetSet') !== true) return 0;
+  const raw = safeField(progress, 'target');
+  if (raw === undefined) return -1;
+  const target = num(raw);
+  return target > 0 ? target : 0;
 }
 
 function str(value) {
@@ -141,8 +165,12 @@ export function dailyTargetProgress(collectedTotal, targetAmount) {
   const target = normalizeDailyTargetProgressTarget(targetAmount);
   const targetSet = target !== null;
   const targetValue = targetSet ? target : 0;
+  // 99.5% of the target is not the target: the percentage never
+  // reads 100 before the check mark is earned.
   const progressPct = targetSet
-    ? Math.min(100, Math.round((collected / targetValue) * 100))
+    ? (collected >= targetValue
+      ? 100
+      : Math.min(99, Math.round((collected / targetValue) * 100)))
     : 0;
   const remaining = targetSet ? Math.max(targetValue - collected, 0) : 0;
   const overTarget = targetSet ? Math.max(collected - targetValue, 0) : 0;
@@ -171,8 +199,8 @@ export function dailyTargetProgress(collectedTotal, targetAmount) {
 export function dailyTargetProgressText(progress) {
   const p = progress && typeof progress === 'object' ? progress : {};
   const collected = formatDailyTargetProgressAmount(clampedCollected(p));
-  if (p.targetSet !== true) return `Today: ${collected}`;
-  if (p.targetReached === true) return `Today: ${collected} · ✓`;
+  if (usableTarget(p) === 0) return `Today: ${collected}`;
+  if (safeField(p, 'targetReached') === true) return `Today: ${collected} · ✓`;
   return `Today: ${collected} · ${clampedPct(p)}%`;
 }
 
@@ -188,14 +216,16 @@ export function dailyTargetProgressText(progress) {
 // information — the operator still reads it on a long press.
 export function dailyTargetProgressHtml(progress) {
   const p = progress && typeof progress === 'object' ? progress : {};
-  const detail = p.targetSet !== true
+  const target = usableTarget(p);
+  const remaining = Math.min(Math.max(num(safeField(p, 'remaining')), 0), Math.max(target, 0));
+  const detail = target <= 0
     ? ''
-    : p.targetReached === true
-      ? `Day target ${formatDailyTargetProgressAmount(Math.max(num(p.target), 0))} · target reached`
-      : `Day target ${formatDailyTargetProgressAmount(Math.max(num(p.target), 0))} · ${formatDailyTargetProgressAmount(Math.max(num(p.remaining), 0))} to go`;
+    : safeField(p, 'targetReached') === true
+      ? `Day target ${formatDailyTargetProgressAmount(target)} · target reached`
+      : `Day target ${formatDailyTargetProgressAmount(target)} · ${formatDailyTargetProgressAmount(remaining)} to go`;
   const title = detail === '' ? '' : ` title="${escapeHtml(detail)}"`;
   const line = `<p class="dtp-line"${title}>${escapeHtml(dailyTargetProgressText(p))}</p>`;
-  if (p.targetSet !== true) {
+  if (target === 0) {
     return `<div class="dtp-daily-target-progress" role="region" aria-label="Daily target progress">${line}</div>`;
   }
   return `<div class="dtp-daily-target-progress" role="region" aria-label="Daily target progress">${line}` +

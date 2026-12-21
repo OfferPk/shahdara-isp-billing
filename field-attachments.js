@@ -56,24 +56,42 @@
 //     no attachments says so plainly, never pretends an item.
 
 
-const PLACEHOLDERS = new Set(['unknown','n/a','na','none','null','-','--','---','tbd','not recorded','not available']);
+const PLACEHOLDERS = new Set(['unknown','unknown customer','unknown ticket','unknown name','unknown person','n a','na','none','null','tbd','not recorded','not available','not set','no name','no customer','no ticket']);
+function placeholderKey(value) {
+  return cleanText(value).toLowerCase().replace(/[\u0640]/g, '').replace(/[-_/]+/g, ' ')
+    .replace(/^[\s([\].,;:!?'"-]+|[\s)\].,;:!?'"-]+$/g, '').replace(/\s+/g, ' ').trim();
+}
 function foldDigits(value) {
   return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
 }
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return value.replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 }
 function meaningfulText(value) {
   const text = cleanText(value);
-  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return PLACEHOLDERS.has(placeholderKey(text)) || /^[\s\-–—]+$/.test(text) ? '' : text;
 }
-function canonicalId(value) { return foldDigits(cleanText(value)).toUpperCase(); }
+function canonicalNumberSegments(text) {
+  return text.replace(/(^|[^0-9])0+(\d)/g, '$1$2').replace(/(^|[^0-9])0+(?=$|[^0-9])/g, '$10');
+}
+function canonicalId(value) {
+  const base = meaningfulText(value);
+  if (!base) return '';
+  return canonicalNumberSegments(foldDigits(base).toUpperCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, ''));
+}
 function truthyFlag(value) {
-  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted'].includes(cleanText(value).toLowerCase()));
+  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted','ہاں'].includes(placeholderKey(value)));
 }
-function customerKey(value) { return meaningfulText(value).toLowerCase().replace(/\.+$/, ''); }
-function ticketKey(value) { return foldDigits(meaningfulText(value)); }
+function customerKey(value) {
+  return meaningfulText(value).toLowerCase()
+    .replace(/^[\s([\].,;:!?'"-]+|[\s)\].,;:!?'"-]+$/g, '').trim();
+}
+function ticketKey(value) {
+  const base = meaningfulText(value);
+  if (!base) return '';
+  return canonicalNumberSegments(foldDigits(base).replace(/\s*-\s*/g, '-').replace(/\s+/g, ''));
+}
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -82,11 +100,11 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validFieldAttachmentDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value).trim();
+  const folded = foldDigits(value).trim().replace(/\//g, '-');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
-  if (year < 1900) return null;
+  if (year < 1900 || year > 2100) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
@@ -107,17 +125,21 @@ export const FIELD_ATTACHMENT_TYPES = ['photo', 'note'];
 
 /** Clean a type: 'photo' or 'note' (case-insensitive), else null. */
 export function cleanFieldAttachmentType(value) {
-  const type = foldDigits(cleanText(value)).toLowerCase();
+  const type = foldDigits(cleanText(value)).toLowerCase()
+    .replace(/^[\s([\].,;:!?'"-]+|[\s)\].,;:!?'"-]+$/g, '').trim();
   return FIELD_ATTACHMENT_TYPES.includes(type) ? type : null;
 }
 
 /** Normalise one attachment record, or null when it is half-formed. */
 export function normalizeFieldAttachment(record) {
+  try { return normalizeFieldAttachmentInner(record); } catch { return null; }
+}
+function normalizeFieldAttachmentInner(record) {
   if (!record || typeof record !== 'object') return null;
   if (truthyFlag(record.deleted) || truthyFlag(record.archived) || truthyFlag(record.voided)) return null;
   const id = canonicalId(record.id);
   const customer = meaningfulText(record.customer);
-  const ticket = ticketKey(record.ticket);
+  const ticket = foldDigits(meaningfulText(record.ticket));
   const date = validFieldAttachmentDate(record.date);
   const type = cleanFieldAttachmentType(record.type);
   const description = meaningfulText(record.description);
@@ -165,7 +187,7 @@ export function upsertFieldAttachment(list, record) {
   if (at === -1) return [...base, item];
   const existing = base[at];
   const same = existing.customer === item.customer
-    && existing.ticket === item.ticket
+    && ticketKey(existing.ticket) === ticketKey(item.ticket)
     && existing.date === item.date
     && existing.type === item.type
     && existing.description === item.description
@@ -198,7 +220,7 @@ export function fieldAttachmentsForTicket(list, ticket) {
   const base = normalizeFieldAttachmentList(list);
   const key = ticketKey(ticket);
   if (!key) return [];
-  return sortNewestFirst(base.filter((item) => item.ticket === key));
+  return sortNewestFirst(base.filter((item) => ticketKey(item.ticket) === key));
 }
 
 /**
@@ -212,14 +234,14 @@ export function fieldAttachmentsForLink(list, link) {
   if (!key) return [];
   const lower = customerKey(key);
   const ticket = ticketKey(key);
-  return sortNewestFirst(base.filter((item) => (lower && customerKey(item.customer) === lower) || item.ticket === ticket));
+  return sortNewestFirst(base.filter((item) => (lower && customerKey(item.customer) === lower) || (ticket && ticketKey(item.ticket) === ticket)));
 }
 
 /** Counts: attachments, distinct customers, distinct tickets. */
 export function fieldAttachmentCounts(list) {
   const base = normalizeFieldAttachmentList(list);
   const customers = new Set(base.filter((item) => item.customer).map((item) => customerKey(item.customer)));
-  const tickets = new Set(base.filter((item) => item.ticket).map((item) => item.ticket));
+  const tickets = new Set(base.filter((item) => item.ticket).map((item) => ticketKey(item.ticket)));
   return { attachments: base.length, customers: customers.size, tickets: tickets.size };
 }
 

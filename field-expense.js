@@ -34,35 +34,57 @@ export const FIELD_EXPENSE_FILENAME = 'field-expenses.csv';
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 
-const PLACEHOLDERS = new Set(['unknown','n/a','na','none','null','-','--','---','tbd','not recorded','not available']);
+const PLACEHOLDERS = new Set(['unknown','unknown visit','unknown expense','unknown name','unknown person','n a','na','none','null','tbd','not recorded','not available','not set','no name','no visit']);
+function placeholderKey(value) {
+  return text(value).toLowerCase().replace(/[\u0640]/g, '').replace(/[-_/]+/g, ' ')
+    .replace(/^[\s([\].,;:!?'"-]+|[\s)\].,;:!?'"-]+$/g, '').replace(/\s+/g, ' ').trim();
+}
 function foldDigits(value) {
   return String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
 }
 function text(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  return value.replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
 }
 function meaningfulText(value) {
   const cleaned = text(value);
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  return PLACEHOLDERS.has(placeholderKey(cleaned)) || /^[\s\-–—]+$/.test(cleaned) ? '' : cleaned;
 }
-function canonicalId(value) { return foldDigits(text(value)).toUpperCase(); }
+function canonicalNumberSegments(value) {
+  return value.replace(/(^|[^0-9])0+(\d)/g, '$1$2').replace(/(^|[^0-9])0+(?=$|[^0-9])/g, '$10');
+}
+function canonicalId(value) {
+  const base = meaningfulText(value);
+  if (!base) return '';
+  return canonicalNumberSegments(foldDigits(base).toUpperCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, ''));
+}
 function truthyFlag(value) {
-  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted'].includes(text(value).toLowerCase()));
+  return value === true || value === 1 || (typeof value === 'string' && ['true','yes','y','1','archived','deleted','ہاں'].includes(placeholderKey(value)));
 }
-function visitKey(value) { return foldDigits(meaningfulText(value)).toLowerCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-'); }
+function visitKey(value) {
+  const base = meaningfulText(value);
+  if (!base) return '';
+  return canonicalNumberSegments(foldDigits(base).toLowerCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-'));
+}
+function noteKey(value) {
+  return meaningfulText(value).toLowerCase()
+    .replace(/^[\s([\].,;:!?'"-]+|[\s)\].,;:!?'"-]+$/g, '').trim();
+}
 function roundMoney(value) { return Math.round((value + Number.EPSILON) * 100) / 100; }
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+function canonicalExpenseDate(value) {
+  return typeof value === 'string' ? foldDigits(value).trim().replace(/\//g, '-') : '';
+}
 export function validFieldExpenseDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalExpenseDate(value));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1900) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -73,9 +95,9 @@ export function validFieldExpenseDate(value) {
 
 function cleanMonth(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldDigits(value).trim();
+  const folded = foldDigits(value).trim().replace(/\//g, '-');
   const match = /^(\d{4})-(\d{2})$/.exec(folded);
-  if (!match || Number(match[1]) < 1900) return '';
+  if (!match || Number(match[1]) < 1900 || Number(match[1]) > 2100) return '';
   const month = Number(match[2]);
   return month >= 1 && month <= 12 ? folded : '';
 }
@@ -93,20 +115,26 @@ function amount(value) {
 }
 
 function cleanFollowup(raw) {
+  try { return cleanFollowupInner(raw); } catch { return null; }
+}
+function cleanFollowupInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = foldDigits(text(raw.date));
+  const date = canonicalExpenseDate(text(raw.date));
   const note = meaningfulText(raw.note);
   if (!validFieldExpenseDate(date) || !note) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
+}
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (truthyFlag(raw.deleted) || truthyFlag(raw.archived) || truthyFlag(raw.voided)) return null;
   const id = canonicalId(raw.id);
   const visitRef = meaningfulText(raw.visitRef);
   const expense = meaningfulText(raw.expense);
-  const date = foldDigits(text(raw.date));
+  const date = canonicalExpenseDate(text(raw.date));
   const paidBy = meaningfulText(raw.paidBy);
   const value = amount(raw.amount);
   if (!id || !visitRef || !expense || !paidBy) return null;
@@ -117,7 +145,7 @@ function normalizeEntry(raw) {
     ? raw.followups.map(cleanFollowup).filter(Boolean)
     : [])
     .filter((f) => {
-      const key = `${f.date}|${f.note.toLowerCase()}`;
+      const key = `${f.date}|${noteKey(f.note)}`;
       if (seenFollowups.has(key)) return false;
       seenFollowups.add(key);
       return true;
@@ -170,7 +198,7 @@ export function addFieldExpenseFollowup(list, id, date, note) {
   let changed = false;
   const out = clean.map((item) => {
     if (item.id !== wanted) return item;
-    if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
+    if (item.followups.some((f) => f.date === followup.date && noteKey(f.note) === noteKey(followup.note))) return item;
     changed = true;
     return { ...item, followups: [...item.followups, followup].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)) };
   });

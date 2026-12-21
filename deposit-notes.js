@@ -66,14 +66,51 @@ const PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
   'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isPlaceholder(value) {
+  // Punctuated spellings count too: "(unknown)", "N/A!" and "---"
+  // are not recorded either, never a real id, name or reason.
   return PLACEHOLDERS.has(
-    String(value ?? '').toLowerCase().replace(/[\s./_-]+/g, ''));
+    String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''));
 }
+// One identity however it was typed: case, spaces and punctuation
+// do not make the same id, deposit or customer a different one.
+// Matching uses this key only; the stored spelling never changes.
+function idKey(value) {
+  const clean = cleanText(value);
+  const key = foldDigits(clean).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return key || clean.toLowerCase();
+}
+
+// One entry date however it was typed on the phone: slash or dot
+// separators and a bounded ISO time part read as the same day.
+// The strict validators stay ISO-only; only entry converts, and
+// an absurd time or timezone offset is refused, never guessed.
+function entryDate(value) {
+  const clean = foldDigits(cleanText(value));
+  const dt = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/.exec(clean);
+  if (dt) {
+    if (Number(dt[4]) > 23 || Number(dt[5]) > 59 || Number(dt[6] || 0) > 59) return clean;
+    if (dt[7] && dt[7] !== 'Z') {
+      const off = /^[+-](\d{2}):?(\d{2})$/.exec(dt[7]);
+      if (!off || Number(off[1]) > 14 || Number(off[2]) > 59
+        || (Number(off[1]) === 14 && Number(off[2]) !== 0)) return clean;
+    }
+    return `${dt[1]}-${dt[2]}-${dt[3]}`;
+  }
+  const m = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(clean);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : clean;
+}
+
+function entryPeriod(value) {
+  const clean = foldDigits(cleanText(value));
+  const m = /^(\d{4})[/.](\d{1,2})$/.exec(clean);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}` : clean;
+}
+
 
 // One kind however it was typed: camel, hyphen, space and
 // zero-width spellings are the same kind, never a refused note.
 function canonicalNoteKind(value) {
-  const key = cleanText(value).toLowerCase().replace(/[\s_-]+/g, '');
+  const key = cleanText(value).toLowerCase().replace(/[^a-z]+/g, '');
   if (key === 'interest') return 'interest';
   if (key === 'adjustment') return 'adjustment';
   if (key === 'partialreturn') return 'partial_return';
@@ -112,7 +149,7 @@ function cleanText(value) {
   // as a different record than the one stored.
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
+  return value.normalize('NFKC').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u0640\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim();
 }
 
 /**
@@ -141,9 +178,18 @@ export function depositNoteAmountCents(record, centsKey, plainKey) {
     return Number.isSafeInteger(cents) ? cents : null;
   }
   if (typeof plain === 'string' && plain.trim() !== '') {
-    const plainText = foldDigits(plain.trim()).replace(/,/g, '');
-    if (!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(plainText)) return null;
-    const parsed = Number(plainText);
+    // Typed shapes a person writes: "Rs. 50", "50/-", "+50." and
+    // accounting "(200)" for a negative figure.
+    let plainText = foldDigits(plain.trim()).replace(/,/g, '');
+    let sign = 1;
+    if (/^\(.*\)$/.test(plainText)) {
+      sign = -1;
+      plainText = plainText.slice(1, -1).trim();
+      if (/^[+-]/.test(plainText)) return null;
+    }
+    plainText = plainText.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\/-$/, '');
+    if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(plainText)) return null;
+    const parsed = sign * Number(plainText);
     if (Number.isFinite(parsed)) {
       const cents = Math.round(parsed * 100);
       return Number.isSafeInteger(cents) ? cents : null;
@@ -176,9 +222,9 @@ function normalizeDepositNoteInner(record) {
   if (!id || !depositId || !customerId || !kind || !basis) return null;
   if (isPlaceholder(id) || isPlaceholder(depositId)
     || isPlaceholder(customerId) || isPlaceholder(basis)) return null;
-  const noteDate = foldDigits(cleanText(record.noteDate));
+  const noteDate = entryDate(record.noteDate);
   if (!validDepositNoteDate(noteDate)) return null;
-  const period = foldDigits(cleanText(record.period));
+  const period = entryPeriod(record.period);
   if (period !== '' && !validDepositNotePeriod(period)) return null;
   const amountCents = depositNoteAmountCents(record, 'amountCents', 'amount');
   if (amountCents === null || amountCents === 0) return null;
@@ -188,9 +234,9 @@ function normalizeDepositNoteInner(record) {
   // the note out of the balance.
   const supersededByRaw = cleanText(record.supersededBy);
   const supersededBy = isPlaceholder(supersededByRaw) ? '' : supersededByRaw;
-  const supersededDate = foldDigits(cleanText(record.supersededDate));
+  const supersededDate = entryDate(record.supersededDate);
   if ((supersededBy === '') !== (supersededDate === '')) return null;
-  if (supersededBy !== '' && (supersededBy === id
+  if (supersededBy !== '' && (idKey(supersededBy) === idKey(id)
     || !validDepositNoteDate(supersededDate) || supersededDate < noteDate)) return null;
   return {
     id,
@@ -212,12 +258,14 @@ export function normalizeDepositNoteList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
   const seen = new Set();
-  for (const item of list) {
+  for (let i = 0; i < list.length; i++) {
+    let item;
+    try { item = list[i]; } catch { continue; }
     const normalized = normalizeDepositNote(item);
     // One id is one note: a duplicated stored row must never count
     // twice toward the balance or the summary.
-    if (normalized && !seen.has(normalized.id)) {
-      seen.add(normalized.id);
+    if (normalized && !seen.has(idKey(normalized.id))) {
+      seen.add(idKey(normalized.id));
       out.push(normalized);
     }
   }
@@ -227,7 +275,7 @@ export function normalizeDepositNoteList(list) {
 export function findDepositNote(list, id) {
   const clean = cleanText(id);
   if (!clean) return null;
-  return normalizeDepositNoteList(list).find((n) => n.id === clean) ?? null;
+  return normalizeDepositNoteList(list).find((n) => idKey(n.id) === idKey(clean)) ?? null;
 }
 
 export function isDepositNoteActive(note) {
@@ -245,26 +293,26 @@ export function supersededDepositNotes(list) {
 export function notesForDeposit(list, depositId) {
   const clean = cleanText(depositId);
   if (!clean) return [];
-  return normalizeDepositNoteList(list).filter((n) => n.depositId === clean);
+  return normalizeDepositNoteList(list).filter((n) => idKey(n.depositId) === idKey(clean));
 }
 
 export function notesForCustomer(list, customerId) {
   const clean = cleanText(customerId);
   if (!clean) return [];
-  return normalizeDepositNoteList(list).filter((n) => n.customerId === clean);
+  return normalizeDepositNoteList(list).filter((n) => idKey(n.customerId) === idKey(clean));
 }
 
 function hasActivePeriodKindClash(notes, candidate) {
   if (candidate.period === '') return false;
-  return notes.some((n) => n.supersededBy === '' && n.depositId === candidate.depositId
-    && n.period === candidate.period && n.kind === candidate.kind && n.id !== candidate.id);
+  return notes.some((n) => n.supersededBy === '' && idKey(n.depositId) === idKey(candidate.depositId)
+    && n.period === candidate.period && n.kind === candidate.kind && idKey(n.id) !== idKey(candidate.id));
 }
 
 export function upsertDepositNote(list, record) {
   const current = normalizeDepositNoteList(list);
   const normalized = normalizeDepositNote(record);
   if (!normalized) return current;
-  const existing = current.find((n) => n.id === normalized.id);
+  const existing = current.find((n) => idKey(n.id) === idKey(normalized.id));
   if (existing) {
     // An id already recorded is never rewritten: an identical
     // re-save leaves the list unchanged, and a different figure
@@ -279,16 +327,16 @@ export function upsertDepositNote(list, record) {
 export function supersedeDepositNote(list, id, followUp) {
   const current = normalizeDepositNoteList(list);
   const clean = cleanText(id);
-  const original = current.find((n) => n.id === clean);
+  const original = current.find((n) => idKey(n.id) === idKey(clean));
   if (!original || original.supersededBy !== '') return current;
   const next = normalizeDepositNote(followUp);
   if (!next) return current;
   if (next.supersededBy !== '' || next.supersededDate !== '') return current;
-  if (current.some((n) => n.id === next.id)) return current;
-  if (next.depositId !== original.depositId) return current;
+  if (current.some((n) => idKey(n.id) === idKey(next.id))) return current;
+  if (idKey(next.depositId) !== idKey(original.depositId)) return current;
   // A follow-up is dated: it cannot predate the note it replaces.
   if (next.noteDate < original.noteDate) return current;
-  const marked = current.map((n) => (n.id === clean
+  const marked = current.map((n) => (idKey(n.id) === idKey(clean)
     ? { ...n, supersededBy: next.id, supersededDate: next.noteDate }
     : n));
   if (hasActivePeriodKindClash(marked, next)) return current;
@@ -308,6 +356,8 @@ export function depositBalance(list, depositId, openingCents) {
   const notes = notesForDeposit(list, clean);
   const active = notes.filter((n) => n.supersededBy === '');
   const notesCents = active.reduce((sum, n) => sum + n.amountCents, 0);
+  if (!Number.isSafeInteger(notesCents)
+    || !Number.isSafeInteger(openingCents + notesCents)) return null;
   return {
     depositId: clean,
     openingCents,
@@ -334,6 +384,14 @@ export function depositNoteSummaryText(list) {
 }
 
 export function depositBalanceText(balance) {
+  // A forged balance whose fields throw on read states nothing,
+  // never a crash in the panel.
+  try { return depositBalanceTextInner(balance); } catch {
+    return 'Balance not stated: the opening amount held is unusable.';
+  }
+}
+
+function depositBalanceTextInner(balance) {
   // A forged or half-built balance object states nothing: every
   // figure must be a real integer before it is printed as money.
   if (!balance || !Number.isSafeInteger(balance.openingCents)
@@ -369,7 +427,7 @@ function csvCell(value) {
   let text = String(value ?? '');
   // A cell starting = + - or @ can run as a spreadsheet formula on
   // open; a plain signed number (a negative amount) is not one.
-  if (/^[=+\-@]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`;
+  if (/^[ \t]*[=+\-@|%]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

@@ -61,8 +61,10 @@ const PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
   'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isPlaceholder(value) {
+  // Punctuated spellings count too: "(unknown)", "N/A!" and "---"
+  // are not recorded either, never a real id, name or reason.
   return PLACEHOLDERS.has(
-    String(value ?? '').toLowerCase().replace(/[\s./_-]+/g, ''));
+    String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''));
 }
 
 export function validDepositTopUpDate(value) {
@@ -87,7 +89,7 @@ function text(value) {
   // different record than the one stored.
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+  return value.replace(/[\u0000-\u001F\u007F\u00AD\u0640\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
     .trim();
 }
@@ -111,14 +113,54 @@ function toCents(raw) {
   }
   if (raw.amountAdded === undefined || raw.amountAdded === null || typeof raw.amountAdded === 'boolean') return null;
   if (typeof raw.amountAdded === 'string' && raw.amountAdded.trim() === '') return null;
-  if (typeof raw.amountAdded === 'string'
-    && !/^\+?(\d+(\.\d+)?|\.\d+)$/.test(foldDigits(raw.amountAdded.trim()).replace(/,/g, ''))) return null;
-  const num = Number(typeof raw.amountAdded === 'string'
-    ? foldDigits(raw.amountAdded.trim()).replace(/,/g, '') : raw.amountAdded);
+  // Typed shapes a person writes: "Rs. 1,000", "1000/-", "+1000.".
+  // Accounting "(1000)" is a negative figure and stays refused.
+  let plainText = typeof raw.amountAdded === 'string'
+    ? foldDigits(raw.amountAdded.trim()).replace(/,/g, '') : null;
+  let sign = 1;
+  if (plainText !== null && /^\(.*\)$/.test(plainText)) {
+    sign = -1;
+    plainText = plainText.slice(1, -1).trim();
+    if (/^[+-]/.test(plainText)) return null;
+  }
+  if (plainText !== null) {
+    plainText = plainText.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\/-$/, '');
+    if (!/^\+?(\d+(\.\d*)?|\.\d+)$/.test(plainText)) return null;
+  }
+  const num = plainText !== null ? sign * Number(plainText) : Number(raw.amountAdded);
   if (!Number.isFinite(num) || num <= 0) return null;
   const cents = Math.round(num * 100);
   if (!Number.isSafeInteger(cents) || cents <= 0) return null;
   return cents;
+}
+
+// One identity however it was typed: case, spaces and punctuation
+// do not make the same top-up id or deposit a different one.
+// Matching uses this key only; the stored spelling never changes.
+function idKey(value) {
+  const clean = text(value);
+  const key = foldDigits(clean).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return key || clean.toLowerCase();
+}
+
+// One entry date however it was typed on the phone: slash or dot
+// separators and a bounded ISO time part read as the same day.
+// The strict validators stay ISO-only; only entry converts, and
+// an absurd time or timezone offset is refused, never guessed.
+function entryDate(value) {
+  const clean = foldDigits(text(value));
+  const dt = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/.exec(clean);
+  if (dt) {
+    if (Number(dt[4]) > 23 || Number(dt[5]) > 59 || Number(dt[6] || 0) > 59) return clean;
+    if (dt[7] && dt[7] !== 'Z') {
+      const off = /^[+-](\d{2}):?(\d{2})$/.exec(dt[7]);
+      if (!off || Number(off[1]) > 14 || Number(off[2]) > 59
+        || (Number(off[1]) === 14 && Number(off[2]) !== 0)) return clean;
+    }
+    return `${dt[1]}-${dt[2]}-${dt[3]}`;
+  }
+  const m = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(clean);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : clean;
 }
 
 export function normalizeDepositTopUp(raw) {
@@ -132,7 +174,7 @@ function normalizeDepositTopUpInner(raw) {
   const id = text(raw.id);
   const depositRef = text(raw.depositRef);
   const amountAddedCents = toCents(raw);
-  const date = foldDigits(text(raw.date));
+  const date = entryDate(raw.date);
   const reason = text(raw.reason);
   const source = text(raw.source);
   if (!id || !depositRef) return null;
@@ -155,29 +197,31 @@ function normalizeDepositTopUpInner(raw) {
 export function normalizeDepositTopUpList(list) {
   if (!Array.isArray(list)) return [];
   const byId = new Map();
-  for (const row of list) {
+  for (let i = 0; i < list.length; i++) {
+    let row;
+    try { row = list[i]; } catch { continue; }
     const entry = normalizeDepositTopUp(row);
-    if (entry && !byId.has(entry.id)) byId.set(entry.id, entry);
+    if (entry && !byId.has(idKey(entry.id))) byId.set(idKey(entry.id), entry);
   }
   return [...byId.values()];
 }
 
 export function findDepositTopUp(list, id) {
   const entries = normalizeDepositTopUpList(list);
-  return entries.find((entry) => entry.id === text(id)) ?? null;
+  return entries.find((entry) => idKey(entry.id) === idKey(id)) ?? null;
 }
 
 export function recordDepositTopUp(list, record) {
   const entries = normalizeDepositTopUpList(list);
   const entry = normalizeDepositTopUp(record);
   if (!entry) return entries;
-  if (entries.some((row) => row.id === entry.id)) return entries;
+  if (entries.some((row) => idKey(row.id) === idKey(entry.id))) return entries;
   return [...entries, entry];
 }
 
 export function removeDepositTopUp(list, id) {
   const entries = normalizeDepositTopUpList(list);
-  return entries.filter((entry) => entry.id !== text(id));
+  return entries.filter((entry) => idKey(entry.id) !== idKey(id));
 }
 
 function byDateThenDepositThenId(a, b) {
@@ -193,13 +237,14 @@ export function depositTopUpsSorted(list) {
 export function depositTopUpsForDeposit(list, depositRef) {
   const ref = text(depositRef);
   if (!ref) return [];
-  return depositTopUpsSorted(list).filter((entry) => entry.depositRef === ref);
+  return depositTopUpsSorted(list).filter((entry) => idKey(entry.depositRef) === idKey(ref));
 }
 
 export function depositTopUpsForCustomer(list, customer) {
-  const query = text(customer).toLowerCase();
+  const query = text(customer).toLowerCase().replace(/\s+/g, ' ');
   if (!query) return depositTopUpsSorted(list);
-  return depositTopUpsSorted(list).filter((entry) => entry.customer.toLowerCase().includes(query));
+  return depositTopUpsSorted(list).filter((entry) =>
+    entry.customer.toLowerCase().replace(/\s+/g, ' ').includes(query));
 }
 
 // The total added to one deposit by its top-ups, in cents.
@@ -218,6 +263,7 @@ export function depositRegisterBalance(originalCents, topUpCents, notesCents) {
   // Held money and added money cannot be negative (notes may be:
   // a partial return reduces what is owed back).
   if (originalCents < 0 || topUpCents < 0) return null;
+  if (!Number.isSafeInteger(originalCents + topUpCents + notesCents)) return null;
   return {
     originalCents,
     topUpCents,
@@ -284,7 +330,7 @@ function csvCell(value) {
   let raw = text(value);
   // A cell starting = + - or @ can run as a spreadsheet formula
   // on open; a plain signed number is not one.
-  if (/^[=+\-@]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw)) raw = `'${raw}`;
+  if (/^[=+\-@|%]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw)) raw = `'${raw}`;
   if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }

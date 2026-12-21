@@ -35,7 +35,7 @@ function text(value) {
   // spellings fold, so a collector or slip number cannot display
   // as a different record than the one stored.
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001F\u007F\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    ? value.replace(/[\u0000-\u001F\u007F\u00AD\u0640\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
       .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
       .trim() : '';
 }
@@ -57,9 +57,46 @@ const PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
   'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isPlaceholder(value) {
+  // Punctuated spellings count too: "(unknown)", "N/A!" and "---"
+  // are not recorded either, never a real id, name or reason.
   return PLACEHOLDERS.has(
-    String(value ?? '').toLowerCase().replace(/[\s./_-]+/g, ''));
+    String(value ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''));
 }
+// One identity however it was typed: case, spaces and punctuation
+// do not make the same slip id a different one. Matching uses
+// this key only; the stored spelling never changes.
+function idKey(value) {
+  const clean = text(value);
+  const key = foldDigits(clean).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return key || clean.toLowerCase();
+}
+
+// One entry date however it was typed on the phone: slash or dot
+// separators and a bounded ISO time part read as the same day.
+// The strict validators stay ISO-only; only entry converts, and
+// an absurd time or timezone offset is refused, never guessed.
+function entryDate(value) {
+  const clean = foldDigits(text(value));
+  const dt = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:?\d{2})?$/.exec(clean);
+  if (dt) {
+    if (Number(dt[4]) > 23 || Number(dt[5]) > 59 || Number(dt[6] || 0) > 59) return clean;
+    if (dt[7] && dt[7] !== 'Z') {
+      const off = /^[+-](\d{2}):?(\d{2})$/.exec(dt[7]);
+      if (!off || Number(off[1]) > 14 || Number(off[2]) > 59
+        || (Number(off[1]) === 14 && Number(off[2]) !== 0)) return clean;
+    }
+    return `${dt[1]}-${dt[2]}-${dt[3]}`;
+  }
+  const m = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(clean);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : clean;
+}
+
+function entryMonth(value) {
+  const clean = foldDigits(text(value));
+  const m = /^(\d{4})[/.](\d{1,2})$/.exec(clean);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}` : clean;
+}
+
 
 // One slip number however it was typed: case, spaces, and dashes
 // do not make a reused number a new one.
@@ -110,6 +147,16 @@ function moneyCents(raw, key) {
   if (Number.isInteger(centsValue)) {
     return Number.isSafeInteger(centsValue) ? centsValue : null;
   }
+  // Cents typed as text (grouped or fullwidth) are still cents,
+  // but only as a plain integer; a plain rupees string stays
+  // refused, never guessed.
+  if (typeof centsValue === 'string') {
+    const centsText = foldDigits(centsValue.trim()).replace(/,/g, '');
+    if (/^[+-]?\d+$/.test(centsText)) {
+      const cents = Number(centsText);
+      return Number.isSafeInteger(cents) ? cents : null;
+    }
+  }
   const plain = raw[key];
   if (isFiniteNumber(plain)) {
     const cents = Math.round(plain * 100);
@@ -130,7 +177,7 @@ function csvCell(value) {
   let s = String(value ?? '');
   // A cell starting = + - or @ can run as a spreadsheet formula on
   // open; a plain signed number is not one.
-  if (/^[=+\-@]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
+  if (/^[ \t]*[=+\-@|%]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s.trim())) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -149,8 +196,10 @@ function coveredDays(raw) {
   if (!Array.isArray(input)) return null;
   const days = [];
   const seen = new Set();
-  for (const value of input) {
-    const date = validDepositSlipDate(value);
+  for (let i = 0; i < input.length; i++) {
+    let value;
+    try { value = input[i]; } catch { continue; }
+    const date = validDepositSlipDate(entryDate(value));
     if (date && !seen.has(date)) {
       seen.add(date);
       days.push(date);
@@ -172,7 +221,7 @@ export function normalizeDepositSlip(raw) {
 function normalizeDepositSlipInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = text(raw.id);
-  const date = validDepositSlipDate(raw.date);
+  const date = validDepositSlipDate(entryDate(raw.date));
   const slipNumber = text(raw.slipNumber);
   const collector = text(raw.collector);
   if (!id || !date || !slipNumber || !collector) return null;
@@ -207,14 +256,16 @@ export function normalizeDepositSlipList(list) {
   const out = [];
   const seen = new Set();
   const seenNumbers = new Set();
-  for (const raw of list) {
+  for (let i = 0; i < list.length; i++) {
+    let raw;
+    try { raw = list[i]; } catch { continue; }
     const slip = normalizeDepositSlip(raw);
-    if (!slip || seen.has(slip.id)) continue;
+    if (!slip || seen.has(idKey(slip.id))) continue;
     // A stored second slip reusing a number with no recorded
     // explanation never counts toward a deposited total.
     const numberKey = slipNumberKey(slip.slipNumber);
     if (seenNumbers.has(numberKey) && !slip.reuseExplanation) continue;
-    seen.add(slip.id);
+    seen.add(idKey(slip.id));
     seenNumbers.add(numberKey);
     out.push(slip);
   }
@@ -234,7 +285,7 @@ export function addDepositSlip(list, raw) {
   const base = normalizeDepositSlipList(list);
   const slip = normalizeDepositSlip(raw);
   if (!slip) return base;
-  const existing = base.find((item) => item.id === slip.id);
+  const existing = base.find((item) => idKey(item.id) === idKey(slip.id));
   if (existing) return sameSlip(existing, slip) ? base : base;
   const reused = base.find((item) => slipNumberKey(item.slipNumber) === slipNumberKey(slip.slipNumber));
   if (reused && !slip.reuseExplanation) return base;
@@ -242,11 +293,11 @@ export function addDepositSlip(list, raw) {
 }
 
 export function findDepositSlip(list, id) {
-  return normalizeDepositSlipList(list).find((item) => item.id === text(id)) ?? null;
+  return normalizeDepositSlipList(list).find((item) => idKey(item.id) === idKey(id)) ?? null;
 }
 
 export function depositSlipsForMonth(list, month) {
-  const valid = validDepositSlipMonth(month);
+  const valid = validDepositSlipMonth(entryMonth(month));
   if (!valid) return [];
   return normalizeDepositSlipList(list).filter((item) => item.month === valid);
 }
@@ -262,10 +313,11 @@ export function depositedTotalForMonth(list, month) {
 // corrected here, and an unusable figure gives no answer at all
 // rather than a guessed one.
 export function verifyAgainstDepositedTotal(list, month, depositedCents) {
-  const valid = validDepositSlipMonth(month);
+  const valid = validDepositSlipMonth(entryMonth(month));
   if (!valid) return null;
   if (!Number.isSafeInteger(depositedCents) || depositedCents < 0) return null;
   const slipsTotalCents = depositedTotalForMonth(list, month);
+  if (!Number.isSafeInteger(slipsTotalCents)) return null;
   const differenceCents = depositedCents - slipsTotalCents;
   return {
     month: valid,

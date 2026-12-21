@@ -79,10 +79,14 @@ const KNOWN_TYPES = new Set(Object.values(DEPENDENCY_TYPES));
 
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'unknown', 'none']);
 function stripForge(value) {
-  return String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '');
+  return String(value ?? '').replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '');
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(stripForge(value).trim().toLowerCase());
+  const core = stripForge(value).trim().toLowerCase().replace(/^[([\s]+/u, '').replace(/[)\].:;!?\s]+$/u, '');
+  return PLACEHOLDERS.has(core);
+}
+function canonicalKey(value) {
+  return stripForge(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 function idText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
@@ -90,22 +94,31 @@ function idText(value) {
   return isPlaceholder(id) ? '' : id;
 }
 function flagOn(value) {
-  return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1', 'archived', 'deleted'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const core = stripForge(value).trim().toLowerCase().replace(/^[([\s]+/u, '').replace(/[)\].:;!?\s]+$/u, '');
+  return ['true', 'yes', '1', 'archived', 'deleted'].includes(core);
 }
 function plainCount(value) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 function safeRadius(radius) {
   if (!radius || typeof radius !== 'object' || Array.isArray(radius)) return null;
-  return { ...radius, mapped: radius.mapped === true, customerCount: plainCount(radius.customerCount) };
+  try {
+    return {
+      dependency: radius.dependency, mapped: radius.mapped === true,
+      affected: radius.affected, archived: radius.archived,
+      customerCount: plainCount(radius.customerCount),
+      archivedCount: plainCount(radius.archivedCount),
+    };
+  } catch { return null; }
 }
 function radiusByDependencyId(radii) {
   const byId = new Map();
   for (const raw of Array.isArray(radii) ? radii : []) {
     const radius = safeRadius(raw);
     const id = radius && radius.dependency && typeof radius.dependency === 'object' ? idText(radius.dependency.id) : '';
-    if (radius && id) byId.set(id.toLowerCase(), radius);
+    if (radius && id) byId.set(canonicalKey(id), radius);
   }
   return byId;
 }
@@ -124,8 +137,9 @@ function comparisonKey(value) {
 }
 
 function stripMohallaPrefix(value) {
-  const stripped = normalizedText(value).replace(/^(?:mohalla|mohalaa)\s+/iu, '');
-  return stripped || normalizedText(value);
+  const cleaned = normalizedText(value).replace(/[\].:;!?]+$/u, '').trim();
+  const stripped = cleaned.replace(/^(?:mohalla|mohalaa)\s*[:\-]?\s+/iu, '');
+  return stripped || cleaned;
 }
 
 function readableLabel(value) {
@@ -177,24 +191,35 @@ function resolveList(values) {
       if (isPlaceholder(raw.key) || !comparisonKey(raw.key)) continue;
       const key = comparisonKey(raw.key);
       const label = isPlaceholder(text(raw.label)) ? text(raw.key) : text(raw.label);
-      if (!seen.has(key)) seen.set(key, { key, label });
+      if (!seen.has(canonicalKey(key))) seen.set(canonicalKey(key), { key, label });
       continue;
     }
     if (typeof raw !== 'string' && !(typeof raw === 'number' && Number.isFinite(raw))) continue;
     const label = normalizedText(raw);
     if (!label || isPlaceholder(label)) continue;
     const key = comparisonKey(label);
-    if (!seen.has(key)) seen.set(key, { key, label });
+    if (!seen.has(canonicalKey(key))) seen.set(canonicalKey(key), { key, label });
   }
   return [...seen.values()];
 }
 
+const TYPE_ALIASES = Object.freeze({
+  upstream: 'upstream', 'upstream-link': 'upstream', olt: 'olt',
+  power: 'power', 'power-feed': 'power', splitter: 'splitter',
+  'main-splitter': 'splitter', router: 'router', 'core-router': 'router',
+});
 export function normalizeDependencyType(value) {
-  const key = comparisonKey(value);
-  return KNOWN_TYPES.has(key) ? key : null;
+  const key = comparisonKey(value).replace(/[_\s]+/gu, '-').replace(/[\].:;!?]+$/u, '');
+  // A spaced label such as "power feed" stays refused (plan pin);
+  // only hyphen/underscore/punctuated typed forms fold to a type.
+  if (typeof value === 'string' && /\s/u.test(value.trim())) return KNOWN_TYPES.has(comparisonKey(value)) ? comparisonKey(value) : null;
+  return TYPE_ALIASES[key] ?? null;
 }
 
 export function normalizeDependency(raw) {
+  try { return normalizeDependencyInner(raw); } catch { return null; }
+}
+function normalizeDependencyInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id);
   const name = text(raw.name);
@@ -215,15 +240,15 @@ export function normalizeDependencyList(dependencies) {
   const byId = new Map();
   for (const raw of Array.isArray(dependencies) ? dependencies : []) {
     const normalised = normalizeDependency(raw);
-    if (normalised) byId.set(normalised.id.toLowerCase(), normalised);
+    if (normalised) byId.set(canonicalKey(normalised.id), normalised);
   }
   return [...byId.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 export function findDependency(dependencies, id) {
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   if (!wanted) return null;
-  return normalizeDependencyList(dependencies).find((d) => d.id.toLowerCase() === wanted) ?? null;
+  return normalizeDependencyList(dependencies).find((d) => canonicalKey(d.id) === wanted) ?? null;
 }
 
 // Save (or re-save) one dependency. The last row per id wins, so a
@@ -233,13 +258,13 @@ export function upsertDependency(dependencies, dependency) {
   const current = normalizeDependencyList(dependencies);
   const normalised = normalizeDependency(dependency);
   if (!normalised) return current;
-  return normalizeDependencyList([...current.filter((d) => d.id.toLowerCase() !== normalised.id.toLowerCase()), normalised]);
+  return normalizeDependencyList([...current.filter((d) => canonicalKey(d.id) !== canonicalKey(normalised.id)), normalised]);
 }
 
 export function removeDependency(dependencies, id) {
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   if (!wanted) return normalizeDependencyList(dependencies);
-  return normalizeDependencyList(dependencies).filter((d) => d.id.toLowerCase() !== wanted);
+  return normalizeDependencyList(dependencies).filter((d) => canonicalKey(d.id) !== wanted);
 }
 
 function compareCustomers(a, b) {
@@ -257,14 +282,17 @@ function lastConnectionRecordByCustomer(records) {
   const byCustomer = new Map();
   for (const raw of Array.isArray(records) ? records : []) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const customerId = idText(raw.customerId ?? raw.id);
+    let customerId; let splitter; let unit;
+    try {
+      customerId = idText(raw.customerId ?? raw.id);
+      splitter = normalizedText(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box ?? '');
+      unit = normalizedText(raw.oltId ?? raw.olt ?? raw.oltName ?? '');
+    } catch { continue; }
     if (!customerId) continue;
-    const splitter = normalizedText(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box ?? '');
-    const unit = normalizedText(raw.oltId ?? raw.olt ?? raw.oltName ?? '');
-    byCustomer.set(customerId.toLowerCase(), {
-      splitterKey: isPlaceholder(splitter) ? '' : comparisonKey(splitter),
+    byCustomer.set(canonicalKey(customerId), {
+      splitterKey: isPlaceholder(splitter) ? '' : canonicalKey(splitter),
       splitterLabel: isPlaceholder(splitter) ? '' : splitter,
-      unitKey: isPlaceholder(unit) ? '' : comparisonKey(unit),
+      unitKey: isPlaceholder(unit) ? '' : canonicalKey(unit),
       unitLabel: isPlaceholder(unit) ? '' : unit,
     });
   }
@@ -272,6 +300,9 @@ function lastConnectionRecordByCustomer(records) {
 }
 
 function customerRow(customer) {
+  try { return customerRowInner(customer); } catch { return null; }
+}
+function customerRowInner(customer) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
   const id = idText(customer.id ?? customer.customerId);
   if (!id) return null;
@@ -282,7 +313,7 @@ function customerRow(customer) {
     name: name && !isPlaceholder(name) ? name : id,
     mohallaKey: mohalla ? mohalla.key : null,
     mohallaLabel: mohalla ? mohalla.label : 'Unassigned',
-    archived: flagOn(customer.archived) || flagOn(customer.deleted),
+    archived: flagOn(customer.archived) || flagOn(customer.deleted) || flagOn(customer.status),
   };
 }
 
@@ -296,20 +327,23 @@ export function buildBlastRadius(dependency, context = {}) {
   const normalised = normalizeDependency(dependency);
   if (!normalised) return null;
   const safeContext = context && typeof context === 'object' && !Array.isArray(context) ? context : {};
-  const customers = Array.isArray(safeContext.customers) ? safeContext.customers : [];
-  const register = lastConnectionRecordByCustomer(safeContext.connectionRecords ?? safeContext.records ?? []);
+  let customers = []; let register;
+  try {
+    customers = Array.isArray(safeContext.customers) ? safeContext.customers : [];
+    register = lastConnectionRecordByCustomer(safeContext.connectionRecords ?? safeContext.records ?? []);
+  } catch { customers = []; register = new Map(); }
   const mohallaKeys = new Set(normalised.mohallas.map((m) => m.key));
-  const segmentKeys = new Set(normalised.segments.map((s) => s.key));
-  const unitKeys = new Set(normalised.units.map((u) => u.key));
+  const segmentKeys = new Set(normalised.segments.map((s) => canonicalKey(s.key)));
+  const unitKeys = new Set(normalised.units.map((u) => canonicalKey(u.key)));
   const affected = [];
   const archived = [];
   const uniqueCustomers = new Map();
   for (const raw of customers) {
     const customer = customerRow(raw);
-    if (customer) uniqueCustomers.set(customer.customerId.toLowerCase(), customer);
+    if (customer) uniqueCustomers.set(canonicalKey(customer.customerId), customer);
   }
   for (const customer of uniqueCustomers.values()) {
-    const record = register.get(customer.customerId.toLowerCase());
+    const record = register.get(canonicalKey(customer.customerId));
     const matchedBy = [];
     if (customer.mohallaKey && mohallaKeys.has(customer.mohallaKey)) matchedBy.push('mohalla');
     if (record && record.splitterKey && segmentKeys.has(record.splitterKey)) matchedBy.push('segment');
@@ -346,7 +380,13 @@ export function buildDependencyBlastRadii(dependencies, context = {}) {
 
 export function dependencySummaryText(dependencies, radii) {
   const list = normalizeDependencyList(dependencies);
-  const radiusList = (Array.isArray(radii) ? radii : []).map(safeRadius).filter(Boolean);
+  const seenRadii = new Map(); const anonymousRadii = [];
+  for (const radius of (Array.isArray(radii) ? radii : []).map(safeRadius).filter(Boolean)) {
+    let id = '';
+    try { id = radius.dependency && typeof radius.dependency === 'object' ? canonicalKey(idText(radius.dependency.id)) : ''; } catch { id = ''; }
+    if (id) seenRadii.set(id, radius); else anonymousRadii.push(radius);
+  }
+  const radiusList = [...seenRadii.values(), ...anonymousRadii];
   const mapped = radiusList.filter((r) => r.mapped).length;
   const unmapped = radiusList.filter((r) => !r.mapped).length;
   const totalCustomers = radiusList.reduce((sum, r) => sum + r.customerCount, 0);
@@ -368,7 +408,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let cell = stripForge(String(value ?? ''));
-  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^\s*[=+\-@|%\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
@@ -377,7 +417,7 @@ export function dependencyRegisterHtml(dependencies, radii) {
   const radiusById = radiusByDependencyId(radii);
   if (!list.length) return '<p>No dependencies recorded yet.</p>';
   const rows = list.map((d) => {
-    const radius = radiusById.get(d.id.toLowerCase());
+    const radius = radiusById.get(canonicalKey(d.id));
     const status = radius ? (radius.mapped ? 'Mapped' : 'Unmapped') : 'Unmapped';
     return `<tr><td>${escapeHtml(d.name)}</td><td>${escapeHtml(DEPENDENCY_TYPE_LABELS[d.type])}</td>`
       + `<td>${escapeHtml(d.mohallas.map((m) => m.label).join(', ') || '—')}</td>`
@@ -399,9 +439,27 @@ export function dependencyBlastRadiusHtml(radius) {
     ? `If ${d.name} fails, ${radius.customerCount} ${radius.customerCount === 1 ? 'customer goes' : 'customers go'} dark.`
     : `${d.name} is unmapped: no mohallas, segments, or units are linked yet, so its blast radius is unknown — not safe.`;
   if (!radius.affected.length && !radius.archived.length) return `<p>${escapeHtml(heading)}</p><p>No customers matched its links.</p>`;
+  const cleanRow = (c) => {
+    try {
+      const name = text(c.name);
+      const mohalla = text(c.mohallaLabel);
+      const splitter = text(c.splitterLabel);
+      const unit = text(c.unitLabel);
+      const matched = [...new Set((Array.isArray(c.matchedBy) ? c.matchedBy : [])
+        .filter((m) => ['mohalla', 'segment', 'unit'].includes(m)))];
+      return {
+        name: name && !isPlaceholder(name) ? name : (idText(c.customerId) || 'Customer'),
+        mohallaLabel: mohalla && !isPlaceholder(mohalla) ? mohalla : 'Unassigned',
+        splitterLabel: splitter && !isPlaceholder(splitter) ? splitter : '—',
+        unitLabel: unit && !isPlaceholder(unit) ? unit : '—',
+        matchedBy: matched,
+      };
+    } catch { return { name: 'Customer', mohallaLabel: 'Unassigned', splitterLabel: '—', unitLabel: '—', matchedBy: [] }; }
+  };
+  radius = { ...radius, affected: radius.affected.map(cleanRow), archived: radius.archived.map(cleanRow) };
   const row = (c) => `<tr><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.mohallaLabel)}</td>`
     + `<td>${escapeHtml(c.splitterLabel || '—')}</td><td>${escapeHtml(c.unitLabel || '—')}</td>`
-    + `<td>${escapeHtml((Array.isArray(c.matchedBy) ? c.matchedBy : []).join(', '))}</td></tr>`;
+    + `<td>${escapeHtml(c.matchedBy.join(', '))}</td></tr>`;
   return `<p>${escapeHtml(heading)}</p>`
     + '<table><thead><tr><th>Customer</th><th>Mohalla</th><th>Segment</th><th>Unit</th><th>Matched by</th></tr></thead>'
     + `<tbody>${radius.affected.map(row).join('')}</tbody></table>`
@@ -414,7 +472,7 @@ export function dependencyCsv(dependencies, radii) {
   const radiusById = radiusByDependencyId(radii);
   const lines = ['Dependency,Type,Mohallas,Segments,Units,Status,Customers in blast radius,Note'];
   for (const d of list) {
-    const radius = radiusById.get(d.id.toLowerCase());
+    const radius = radiusById.get(canonicalKey(d.id));
     lines.push([
       d.name, DEPENDENCY_TYPE_LABELS[d.type],
       d.mohallas.map((m) => m.label).join('; '),
@@ -435,11 +493,11 @@ export function dependencyFilename(dateStr) {
     if (code >= 0x6F0 && code <= 0x6F9) return String(code - 0x6F0);
     return String(code - 0xFF10);
   }).trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(folded);
   if (!match) return 'dependency-register.csv';
   const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (year < 1 || month < 1 || month > 12 || day < 1 || day > days[month - 1]) return 'dependency-register.csv';
-  return `dependency-register-${folded}.csv`;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > days[month - 1]) return 'dependency-register.csv';
+  return `dependency-register-${match[1]}-${match[2]}-${match[3]}.csv`;
 }

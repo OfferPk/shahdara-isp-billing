@@ -176,7 +176,7 @@ test('moves sort newest first, and filter by customer and date', () => {
 });
 
 test('customers list keeps first spelling, A-Z', () => {
-  const list = [move({ customerId: 'Cust B' }), move({ customerId: 'cust a' }), move({ customerId: 'Cust A', id: 'MOVE-2', date: '2026-11-02' })];
+  const list = [move({ id: 'MOVE-1', customerId: 'Cust B' }), move({ id: 'MOVE-2', customerId: 'cust a' }), move({ customerId: 'Cust A', id: 'MOVE-3', date: '2026-11-02' })];
   assert.deepEqual(portMoveCustomers(list), ['cust a', 'Cust B']);
   assert.equal(portMoveSummaryText(list), '3 port moves logged');
   assert.equal(portMoveSummaryText([move()]), '1 port move logged');

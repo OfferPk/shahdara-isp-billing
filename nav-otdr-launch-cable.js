@@ -13,17 +13,30 @@
  */
 
 
+const _otdrFw=(s)=>String(s).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
 const _otdrNum=(v)=>{ if(typeof v==='number') return Number.isFinite(v)?v:NaN;
   if(typeof v!=='string') return NaN;
-  const t=v.trim().replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  let t=_otdrFw(v).trim().replace(/\u0640/g,'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/−/g,'-').replace(/٫/g,'.').replace(/,/g,'');
-  if(!t||/^0x/i.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
-const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?String(v).replace(/\s+/g,' ').trim():'';
-  return ['','n/a','na','null','undefined','none','-','--','unknown'].includes(t.toLowerCase())?fb:t; };
-const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const _otdrBool=(v)=> v===true||v===1||(typeof v==='string'&&['true','yes','1'].includes(v.trim().toLowerCase()));
-const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':String(v).replace(/\s+/g,' ').trim();
+  t=t.replace(/\s*(?:nm|ns|dbm|db|m)$/i,'');
+  if(!t||/^0x/i.test(t)||/[eE]/.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
+const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?_otdrFw(String(v)).replace(/\u0640/g,'').replace(/\s+/g,' ').trim():'';
+  const core=t.toLowerCase().replace(/^[([{<]+/,'').replace(/[)\]}>.!]+$/,'').trim();
+  const parts=core.split(/[\s/_-]+/).filter(Boolean);
+  const ph=['n/a','na','null','undefined','none','unknown','missing','blank','tbd','not','set','n','-','--'];
+  return (!t||ph.includes(core)||(parts.length>1&&parts.every(p=>ph.includes(p)||p==='a')))?fb:t; };
+const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _otdrBool=(v)=>{ if(v===true||v===1) return true; if(typeof v!=='string') return false;
+  const t=_otdrFw(v).replace(/\u0640/g,'').trim().toLowerCase().replace(/^[([{<]+/,'').replace(/[)\]}>.!]+$/,'').trim();
+  return ['true','yes','1','on','ہاں','جی ہاں','جی'].includes(t); };
+const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':_otdrFw(String(v)).replace(/\u0640/g,'').replace(/\s+/g,' ').trim();
   if(/^[=+\-@]/.test(t)) t="'"+t; return '"'+t.replace(/"/g,'""')+'"'; };
+const _otdrSafe=(o)=>{ if(!o||typeof o!=='object'||Array.isArray(o)) return {}; const out={};
+  for(const k of Object.keys(o)){ try{ out[k]=o[k]; }catch(e){ /* throwing getter drops alone */ } } return out; };
+const _otdrCanon=(v)=>_otdrText(v).toLowerCase().replace(/([a-z])(\d)/g,'$1-$2').replace(/(\d)([a-z])/g,'$1-$2').split(/[^a-z0-9]+/).filter(Boolean)
+  .map(p=>/^\d+$/.test(p)?String(Number(p)):p).join('-');
+const _otdrEnum=(v,fb='')=>{ const t=_otdrText(v).toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,''); return t||fb; };
+const _otdrKey=(v)=>_otdrFw(String(v??'')).replace(/\u0640/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 
 export const OTDR_LAUNCH_STORAGE_KEY = 'shahdara_otdr_launch_cable_audits_v1';
 
@@ -223,12 +236,16 @@ export const OTDR_LAUNCH_PRESETS = [
  * @returns {Object} Comprehensive calculation results
  */
 export function calculateOtdrLaunchMetrics(inputs = {}) {
-  const inp = (inputs && typeof inputs === 'object') ? inputs : {};
-  const pulseKey = String(inp.pulseWidthKey || 'PULSE_30NS').trim().toUpperCase();
-  const pulse = OTDR_PULSE_WIDTHS[pulseKey] || OTDR_PULSE_WIDTHS.PULSE_30NS;
+  const inp = _otdrSafe(inputs);
+  const pulseKey = _otdrKey(inp.pulseWidthKey);
+  const pulse = Object.values(OTDR_PULSE_WIDTHS).find(s => {
+    const k = _otdrKey(s.id);
+    return pulseKey === k || pulseKey === k.replace(/^PULSE/, '') ||
+      pulseKey === `${s.durationNs}NS` || pulseKey === `PULSE${s.durationNs}NS`;
+  }) || OTDR_PULSE_WIDTHS.PULSE_30NS;
 
-  const fiberKey = String(inp.fiberTypeKey || 'G652D').trim().toUpperCase();
-  const fiber = FIBER_TYPES[fiberKey] || FIBER_TYPES.G652D;
+  const fiberKey = _otdrKey(inp.fiberTypeKey);
+  const fiber = Object.values(FIBER_TYPES).find(f => _otdrKey(f.id) === fiberKey) || FIBER_TYPES.G652D;
 
   const wlIn = _otdrNum(inp.wavelength);
   const wavelength = [1310, 1490, 1550, 1625, 1650].includes(wlIn) ? wlIn : 1310;
@@ -393,12 +410,13 @@ export function calculateOtdrLaunchMetrics(inputs = {}) {
  */
 export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
   const base = calculateOtdrLaunchMetrics({});
-  const src = (dyn && typeof dyn === 'object') ? dyn : {};
+  const src = _otdrSafe(dyn);
   const dNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
+  const srcPulse = _otdrSafe(src.pulse);
   const safePulse = (src.pulse && typeof src.pulse === 'object')
-    ? { ...base.pulse, durationNs: dNum(src.pulse.durationNs, base.pulse.durationNs),
-        eventDeadZoneM: dNum(src.pulse.eventDeadZoneM, base.pulse.eventDeadZoneM),
-        attenuationDeadZoneM: dNum(src.pulse.attenuationDeadZoneM, base.pulse.attenuationDeadZoneM) }
+    ? { ...base.pulse, durationNs: dNum(srcPulse.durationNs, base.pulse.durationNs),
+        eventDeadZoneM: dNum(srcPulse.eventDeadZoneM, base.pulse.eventDeadZoneM),
+        attenuationDeadZoneM: dNum(srcPulse.attenuationDeadZoneM, base.pulse.attenuationDeadZoneM) }
     : base.pulse;
   dyn = { ...base, ...src, pulse: safePulse,
     wavelength: dNum(src.wavelength, base.wavelength),
@@ -413,11 +431,19 @@ export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
     alphaDbPerKm: dNum(src.alphaDbPerKm, base.alphaDbPerKm),
     ghostDistanceM: Math.max(0, dNum(src.ghostDistanceM, 0)),
     qualityRating: _otdrEsc(_otdrText(src.qualityRating, base.qualityRating)),
+    hasLaunchCable: 'hasLaunchCable' in src ? _otdrBool(src.hasLaunchCable) : base.hasLaunchCable,
+    hasTailCable: 'hasTailCable' in src ? _otdrBool(src.hasTailCable) : base.hasTailCable,
+    isOverallPass: 'isOverallPass' in src ? _otdrBool(src.isOverallPass) : base.isOverallPass,
+    isHighReflectance: 'isHighReflectance' in src ? _otdrBool(src.isHighReflectance) : base.isHighReflectance,
+    isLaunchAdequate: 'isLaunchAdequate' in src ? _otdrBool(src.isLaunchAdequate) : base.isLaunchAdequate,
+    isNearEndMeasurable: 'isNearEndMeasurable' in src ? _otdrBool(src.isNearEndMeasurable) : base.isNearEndMeasurable,
+    isFarEndMeasurable: 'isFarEndMeasurable' in src ? _otdrBool(src.isFarEndMeasurable) : base.isFarEndMeasurable,
+    ghostEchoDetected: 'ghostEchoDetected' in src ? _otdrBool(src.ghostEchoDetected) : base.ghostEchoDetected,
     launchVerdict: _otdrText(src.launchVerdict, base.launchVerdict),
     ratingColor: /^#[0-9a-fA-F]{6}$/.test(String(src.ratingColor || '')) ? src.ratingColor : base.ratingColor };
   dyn.totalMeasuredLengthM = Math.max(0, dNum(src.totalMeasuredLengthM, dyn.launchLenM + dyn.futLenM + dyn.tailLenM));
 
-  const opts = (options && typeof options === 'object') ? options : {};
+  const opts = _otdrSafe(options);
   const wIn = _otdrNum(opts.width); const hIn = _otdrNum(opts.height);
   const width = Number.isFinite(wIn) ? Math.min(1200, Math.max(360, wIn)) : 720;
   const height = Number.isFinite(hIn) ? Math.min(600, Math.max(200, hIn)) : 300;
@@ -482,7 +508,7 @@ export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
     <g transform="translate(${width - 180}, 14)">
       <rect x="0" y="0" width="156" height="28" rx="6" fill="#020617" stroke="${color}" stroke-width="1.5" filter="url(#otdrGlow)"/>
       <circle cx="14" cy="14" r="5" fill="${color}"/>
-      <text x="26" y="18" fill="${color}" font-size="11" font-weight="800" font-family="system-ui">${dyn.qualityRating.split(' ')[0]}</text>
+      <text x="26" y="18" fill="${color}" font-size="11" font-weight="800" font-family="system-ui">${dyn.qualityRating.split(' ')[0].replace(/[^A-Za-z-]/g, '').toUpperCase()}</text>
     </g>
 
     <!-- Grid Lines for Waveform Graph -->
@@ -573,7 +599,7 @@ export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
       <!-- Box 1: Launch Spool Status -->
       <rect x="0" y="0" width="160" height="48" rx="6" fill="#1e293b" stroke="#334155" stroke-width="1"/>
       <text x="10" y="15" fill="#94a3b8" font-size="9" font-family="system-ui">LAUNCH CABLE (MIN ${Math.round(pulse.attenuationDeadZoneM * 2.5)}m)</text>
-      <text x="10" y="32" fill="${dyn.hasLaunchCable && dyn.isLaunchAdequate ? '#10b981' : '#ef4444'}" font-size="13" font-weight="800" font-family="system-ui">${dyn.hasLaunchCable ? `${dyn.launchLenM}m (${dyn.launchVerdict.split(' ')[0]})` : 'NONE (BLIND)'}</text>
+      <text x="10" y="32" fill="${dyn.hasLaunchCable && dyn.isLaunchAdequate ? '#10b981' : '#ef4444'}" font-size="13" font-weight="800" font-family="system-ui">${dyn.hasLaunchCable ? `${dyn.launchLenM}m (${dyn.launchVerdict.split(' ')[0].replace(/[^A-Za-z-]/g, '')})` : 'NONE (BLIND)'}</text>
       <text x="10" y="43" fill="#64748b" font-size="8" font-family="system-ui">ODF Bulkhead: ${dyn.isNearEndMeasurable ? 'Measurable' : 'Blinded'}</text>
 
       <!-- Box 2: Near-End Loss & Reflectance -->
@@ -605,10 +631,17 @@ export function renderOtdrLaunchDiagramSvg(dyn, options = {}) {
  */
 export function formatOtdrLaunchWhatsApp(dyn, context = {}) {
   const base = calculateOtdrLaunchMetrics({});
-  const src = (dyn && typeof dyn === 'object') ? dyn : {};
+  const src = _otdrSafe(dyn);
   const dNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
+  const srcPulse = _otdrSafe(src.pulse);
   dyn = { ...base, ...src,
-    pulse: (src.pulse && typeof src.pulse === 'object' && _otdrText(src.pulse.label)) ? src.pulse : base.pulse,
+    pulse: (src.pulse && typeof src.pulse === 'object' && _otdrText(srcPulse.label))
+      ? { ...base.pulse, ...srcPulse, label: _otdrText(srcPulse.label, base.pulse.label) } : base.pulse,
+    hasLaunchCable: 'hasLaunchCable' in src ? _otdrBool(src.hasLaunchCable) : base.hasLaunchCable,
+    hasTailCable: 'hasTailCable' in src ? _otdrBool(src.hasTailCable) : base.hasTailCable,
+    isOverallPass: 'isOverallPass' in src ? _otdrBool(src.isOverallPass) : base.isOverallPass,
+    isFarEndMeasurable: 'isFarEndMeasurable' in src ? _otdrBool(src.isFarEndMeasurable) : base.isFarEndMeasurable,
+    ghostEchoDetected: 'ghostEchoDetected' in src ? _otdrBool(src.ghostEchoDetected) : base.ghostEchoDetected,
     wavelength: dNum(src.wavelength, base.wavelength),
     futLenM: dNum(src.futLenM, base.futLenM),
     launchLenM: dNum(src.launchLenM, base.launchLenM),
@@ -623,7 +656,7 @@ export function formatOtdrLaunchWhatsApp(dyn, context = {}) {
     ghostDescription: _otdrText(src.ghostDescription, base.ghostDescription) };
   const pulse = dyn.pulse;
   const isPass = dyn.isOverallPass;
-  const ctx = (context && typeof context === 'object') ? context : {};
+  const ctx = _otdrSafe(context);
   const area = _otdrText(ctx.area, 'Shahdara Out Plant');
   const tech = _otdrText(ctx.technicianName, 'OTDR Specialist');
 
@@ -674,13 +707,13 @@ export function generateOtdrLaunchCsv(auditRecords = []) {
 
   const list = Array.isArray(auditRecords) ? auditRecords : [];
   const rows = list.map(raw => {
-    const r = (raw && typeof raw === 'object') ? raw : {};
+    const r = _otdrSafe(raw);
     return [
       _otdrCsv(r.timestamp || new Date().toISOString()),
-      _otdrCsv(r.area ?? ''),
-      _otdrCsv(r.technicianName ?? ''),
+      _otdrCsv(_otdrText(r.area)),
+      _otdrCsv(_otdrText(r.technicianName)),
       r.wavelength ?? 1310,
-      _otdrCsv(r.pulseWidth ?? ''),
+      _otdrCsv(_otdrText(r.pulseWidth)),
       r.launchLenM ?? '',
       r.futLenM ?? '',
       r.tailLenM ?? '',
@@ -688,9 +721,9 @@ export function generateOtdrLaunchCsv(auditRecords = []) {
       r.nearEndReflectanceDb ?? '',
       r.farEndLossDb ?? '',
       r.totalLinkLossDb ?? '',
-      r.ghostEchoDetected ? 'YES' : 'NO',
-      _otdrCsv(r.qualityRating ?? ''),
-      r.isOverallPass ? 'PASS' : 'FAIL'
+      _otdrCsv(_otdrBool(r.ghostEchoDetected) ? 'YES' : 'NO'),
+      _otdrCsv(_otdrText(r.qualityRating)),
+      _otdrCsv(_otdrBool(r.isOverallPass) ? 'PASS' : 'FAIL')
     ].join(',');
   });
 

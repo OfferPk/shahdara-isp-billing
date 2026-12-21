@@ -9,17 +9,30 @@ import { triggerHaptic } from './nav.js';
  */
 
 
+const _otdrFw=(s)=>String(s).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
 const _otdrNum=(v)=>{ if(typeof v==='number') return Number.isFinite(v)?v:NaN;
   if(typeof v!=='string') return NaN;
-  const t=v.trim().replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  let t=_otdrFw(v).trim().replace(/\u0640/g,'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/−/g,'-').replace(/٫/g,'.').replace(/,/g,'');
-  if(!t||/^0x/i.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
-const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?String(v).replace(/\s+/g,' ').trim():'';
-  return ['','n/a','na','null','undefined','none','-','--','unknown'].includes(t.toLowerCase())?fb:t; };
-const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const _otdrBool=(v)=> v===true||v===1||(typeof v==='string'&&['true','yes','1'].includes(v.trim().toLowerCase()));
-const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':String(v).replace(/\s+/g,' ').trim();
+  t=t.replace(/\s*(?:nm|ns|dbm|db|m)$/i,'');
+  if(!t||/^0x/i.test(t)||/[eE]/.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
+const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?_otdrFw(String(v)).replace(/\u0640/g,'').replace(/\s+/g,' ').trim():'';
+  const core=t.toLowerCase().replace(/^[([{<]+/,'').replace(/[)\]}>.!]+$/,'').trim();
+  const parts=core.split(/[\s/_-]+/).filter(Boolean);
+  const ph=['n/a','na','null','undefined','none','unknown','missing','blank','tbd','not','set','n','-','--'];
+  return (!t||ph.includes(core)||(parts.length>1&&parts.every(p=>ph.includes(p)||p==='a')))?fb:t; };
+const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _otdrBool=(v)=>{ if(v===true||v===1) return true; if(typeof v!=='string') return false;
+  const t=_otdrFw(v).replace(/\u0640/g,'').trim().toLowerCase().replace(/^[([{<]+/,'').replace(/[)\]}>.!]+$/,'').trim();
+  return ['true','yes','1','on','ہاں','جی ہاں','جی'].includes(t); };
+const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':_otdrFw(String(v)).replace(/\u0640/g,'').replace(/\s+/g,' ').trim();
   if(/^[=+\-@]/.test(t)) t="'"+t; return '"'+t.replace(/"/g,'""')+'"'; };
+const _otdrSafe=(o)=>{ if(!o||typeof o!=='object'||Array.isArray(o)) return {}; const out={};
+  for(const k of Object.keys(o)){ try{ out[k]=o[k]; }catch(e){ /* throwing getter drops alone */ } } return out; };
+const _otdrCanon=(v)=>_otdrText(v).toLowerCase().replace(/([a-z])(\d)/g,'$1-$2').replace(/(\d)([a-z])/g,'$1-$2').split(/[^a-z0-9]+/).filter(Boolean)
+  .map(p=>/^\d+$/.test(p)?String(Number(p)):p).join('-');
+const _otdrEnum=(v,fb='')=>{ const t=_otdrText(v).toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,''); return t||fb; };
+const _otdrKey=(v)=>_otdrFw(String(v??'')).replace(/\u0640/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 
 export const OTDR_TRACE_STORAGE_KEY = 'shahdara_otdr_mobile_traces_v1';
 
@@ -140,7 +153,8 @@ export function getOtdrSelectedCorridor() {
 }
 
 export function setOtdrSelectedCorridor(id) {
-  selectedCorridorId = SHAHDARA_OTDR_CORRIDORS.some(c => c.id === id) ? id : null;
+  const found = SHAHDARA_OTDR_CORRIDORS.find(c => _otdrCanon(c.id) === _otdrCanon(id) && _otdrCanon(id));
+  selectedCorridorId = found ? found.id : null;
 }
 
 export function getOtdrSelectedWavelength() {
@@ -184,7 +198,9 @@ export function saveOtdrMobileTracesStore(store, storage = null) {
   const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!s) return false;
   try {
-    s.setItem(OTDR_TRACE_STORAGE_KEY, JSON.stringify(store));
+    const clean = {};
+    for (const [k, v] of Object.entries(_otdrSafe(store))) clean[k] = (v && typeof v === 'object') ? _otdrSafe(v) : v;
+    s.setItem(OTDR_TRACE_STORAGE_KEY, JSON.stringify(clean));
     return true;
   } catch (err) {
     console.warn('Failed to save OTDR mobile traces store', err);
@@ -194,9 +210,9 @@ export function saveOtdrMobileTracesStore(store, storage = null) {
 
 export function recordOtdrEventResolution(corridorId, eventId, technicianName, resolvedLossDb = 0.05, notes = '', storage = null) {
   const cid = _otdrText(corridorId); const eid = _otdrText(eventId);
-  if (!cid || !eid) return null;
+  if (!cid || !eid || !_otdrCanon(cid) || !_otdrCanon(eid)) return null;
   const store = getOtdrMobileTracesStore(storage);
-  const key = `${cid}_${eid}`;
+  const key = `${_otdrCanon(cid)}_${_otdrCanon(eid)}`;
   const loss = _otdrNum(resolvedLossDb);
   store[key] = {
     corridorId: cid,
@@ -224,8 +240,8 @@ export function clearOtdrMobileTracesStore(storage = null) {
  * Calculates optical physics and event classification for a given corridor and wavelength.
  */
 export function calculateOtdrTracePhysics(corridor, options = {}) {
-  const opts = (options && typeof options === 'object') ? options : {};
-  const corr = (corridor && typeof corridor === 'object') ? corridor
+  const opts = _otdrSafe(options);
+  const corr = (corridor && typeof corridor === 'object') ? _otdrSafe(corridor)
     : { id: '', code: 'OTDR', name: 'No corridor', area: '', totalLengthKm: 1, baseWavelength: 1310, basePulseWidthNs: 30, events: [] };
   const wlIn = _otdrNum(opts.wavelength);
   const wavelength = [1310, 1550, 1625].includes(wlIn) ? wlIn
@@ -246,16 +262,28 @@ export function calculateOtdrTracePhysics(corridor, options = {}) {
   let criticalBreakDistance = null;
   let criticalBreakLandmark = null;
 
-  const rawEvents = Array.isArray(corr.events) ? corr.events.filter(e => e && typeof e === 'object') : [];
+  const seenEv = new Set();
+  const rawEvents = (Array.isArray(corr.events) ? corr.events.filter(e => e && typeof e === 'object' && !Array.isArray(e)) : [])
+    .filter(e => { const k = _otdrCanon(_otdrSafe(e).id); if (!k) return true;
+      if (seenEv.has(k)) return false; seenEv.add(k); return true; });
   const typeMap = { launch: 'Launch', splice: 'Splice', splitter: 'Splitter', 'macro-bend': 'Macro-Bend', macrobend: 'Macro-Bend', break: 'Break', connector: 'Connector' };
   let prevDistance = null;
-  const processedEvents = rawEvents.map((rawEv, index) => {
+  const processedEvents = rawEvents.map((rawEvIn, index) => {
+    const rawEv = _otdrSafe(rawEvIn);
     const distIn = _otdrNum(rawEv.distanceMeters);
     const distanceMeters = Number.isFinite(distIn) ? Math.max(0, distIn) : 0;
-    const ev = { ...rawEv, type: typeMap[String(rawEv.type || '').trim().toLowerCase()] || _otdrText(rawEv.type, 'Event'),
+    const typeKey = _otdrText(rawEv.type).toLowerCase().replace(/[\s_]+/g, '-').replace(/[^a-z-]/g, '');
+    const ev = { ...rawEv, type: typeMap[typeKey] || _otdrText(rawEv.type, 'Event'),
       distanceMeters, landmark: _otdrText(rawEv.landmark, 'Field point') };
-    const key = `${corr.id}_${ev.id}`;
-    const resolution = resolutionStore[key];
+    const canonKey = `${_otdrCanon(corr.id)}_${_otdrCanon(ev.id)}`;
+    let resolutionRaw = resolutionStore[canonKey] ?? resolutionStore[`${corr.id}_${ev.id}`];
+    if (resolutionRaw === undefined) {
+      for (const [k, v] of Object.entries(resolutionStore)) {
+        const cut = k.lastIndexOf('_');
+        if (cut > 0 && `${_otdrCanon(k.slice(0, cut))}_${_otdrCanon(k.slice(cut + 1))}` === canonKey) { resolutionRaw = v; break; }
+      }
+    }
+    const resolution = (resolutionRaw && typeof resolutionRaw === 'object' && !Array.isArray(resolutionRaw)) ? _otdrSafe(resolutionRaw) : null;
     const isResolved = !!resolution;
     const lossIn = _otdrNum(isResolved ? resolution.resolvedLossDb : rawEv.lossDb);
     const effectiveLoss = Number.isFinite(lossIn) ? Math.min(30, Math.max(0, lossIn)) : 0;
@@ -331,22 +359,27 @@ export function calculateOtdrTracePhysics(corridor, options = {}) {
  */
 export function calculateOtdrMobileSummary(state = {}, options = {}) {
   const selectedId = getOtdrSelectedCorridor();
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const bills = Array.isArray(state?.bills) ? state.bills : [];
+  const st = _otdrSafe(state);
+  const seenCust = new Set();
+  const customers = (Array.isArray(st.customers) ? st.customers : [])
+    .filter(c => c && typeof c === 'object' && !Array.isArray(c)).map(c => _otdrSafe(c))
+    .filter(c => { const k = _otdrCanon(c.id); if (!k) return true;
+      if (seenCust.has(k)) return false; seenCust.add(k); return true; });
+  const bills = (Array.isArray(st.bills) ? st.bills : [])
+    .filter(b => b && typeof b === 'object' && !Array.isArray(b)).map(b => _otdrSafe(b));
 
   const areaRevenueMap = {};
   const areaCustMap = {};
 
   customers.forEach(cust => {
-    if (!cust || typeof cust !== 'object' || cust.isArchived) return;
+    if (_otdrBool(cust.isArchived)) return;
     const area = _otdrText(cust.area, 'Unknown');
     areaCustMap[area] = (areaCustMap[area] || 0) + 1;
   });
 
   bills.forEach(bill => {
-    if (!bill || typeof bill !== 'object') return;
-    const cust = customers.find(c => c && typeof c === 'object' && c.id === bill.customerId);
-    if (!cust || cust.isArchived) return;
+    const cust = customers.find(c => _otdrCanon(c.id) && _otdrCanon(c.id) === _otdrCanon(bill.customerId));
+    if (!cust || _otdrBool(cust.isArchived)) return;
     const area = _otdrText(cust.area, 'Unknown');
     const balIn = _otdrNum(bill.balance);
     const balance = Number.isFinite(balIn) ? Math.max(0, balIn) : 0;
@@ -417,11 +450,11 @@ export function calculateOtdrMobileSummary(state = {}, options = {}) {
  * Renders touch-optimized mobile SVG trace for field inspection.
  */
 export function renderMobileOtdrTraceSvg(evalData, options = {}) {
-  const evd = (evalData && typeof evalData === 'object') ? evalData : {};
-  const corridor = (evd.corridor && typeof evd.corridor === 'object') ? evd.corridor
+  const evd = _otdrSafe(evalData);
+  const corridor = (evd.corridor && typeof evd.corridor === 'object') ? _otdrSafe(evd.corridor)
     : { code: 'OTDR', name: 'No corridor', totalLengthKm: 1 };
-  const events = Array.isArray(evd.events) ? evd.events.filter(e => e && typeof e === 'object') : [];
-  const opts = (options && typeof options === 'object') ? options : {};
+  const events = Array.isArray(evd.events) ? evd.events.filter(e => e && typeof e === 'object' && !Array.isArray(e)).map(e => _otdrSafe(e)) : [];
+  const opts = _otdrSafe(options);
   const wIn = _otdrNum(opts.width); const hIn = _otdrNum(opts.height);
   const width = Number.isFinite(wIn) ? Math.min(1200, Math.max(320, wIn)) : 560;
   const height = Number.isFinite(hIn) ? Math.min(600, Math.max(180, hIn)) : 240;
@@ -453,7 +486,7 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
     const x = scaleX(ev.distanceMeters);
     const y = scaleY(ev.cumulativeLossDb);
     pathD += ` L ${x},${y}`;
-    if (ev.status === 'Fiber Break') {
+    if (_otdrEnum(ev.status) === 'FIBER_BREAK') {
       // Abrupt drop cliff to bottom floor
       pathD += ` L ${x},${padTop + plotHeight}`;
     }
@@ -496,8 +529,8 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
       ${events.map((ev, i) => {
         const x = scaleX(ev.distanceMeters);
         const y = scaleY(ev.cumulativeLossDb);
-        const isBrk = ev.status === 'Fiber Break';
-        const isHigh = ev.status === 'High Loss';
+        const isBrk = _otdrEnum(ev.status) === 'FIBER_BREAK';
+        const isHigh = _otdrEnum(ev.status) === 'HIGH_LOSS';
         const markerColor = isBrk ? '#ef4444' : isHigh ? '#f59e0b' : '#10b981';
 
         return `
@@ -515,7 +548,7 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
       <text x="${width - padRight}" y="${height - 12}" text-anchor="end" class="otdr-t otdr-t-label">${totalLengthKm}km</text>
 
       <!-- Fault Callout Badge if Break Exists -->
-      ${evd.hasCriticalBreak ? `
+      ${_otdrBool(evd.hasCriticalBreak) ? `
         <g transform="translate(${padLeft + 10}, ${padTop + 10})">
           <rect x="0" y="0" width="220" height="26" rx="4" fill="#fee2e2" stroke="#ef4444" stroke-width="1" />
           <text x="8" y="17" class="otdr-t" font-size="10.5px" font-weight="700" fill="#991b1b">⚠️ BREAK AT ${Number.isFinite(_otdrNum(evd.criticalBreakDistance)) ? _otdrNum(evd.criticalBreakDistance) : 0}m (${_otdrEsc(_otdrText(evd.criticalBreakLandmark, 'Field point')).slice(0, 20)})</text>
@@ -530,10 +563,10 @@ export function renderMobileOtdrTraceSvg(evalData, options = {}) {
  */
 export function generateOtdrDispatchOrder(corridor, evalData) {
   const timestamp = new Date().toISOString();
-  const corr = (corridor && typeof corridor === 'object') ? corridor : {};
-  const evd = (evalData && typeof evalData === 'object') ? evalData : {};
-  const evList = Array.isArray(evd.events) ? evd.events.filter(e => e && typeof e === 'object') : [];
-  const breakEvent = evList.find(e => e.status === 'Fiber Break');
+  const corr = _otdrSafe(corridor);
+  const evd = _otdrSafe(evalData);
+  const evList = Array.isArray(evd.events) ? evd.events.filter(e => e && typeof e === 'object' && !Array.isArray(e)).map(e => _otdrSafe(e)) : [];
+  const breakEvent = evList.find(e => _otdrEnum(e.status) === 'FIBER_BREAK');
   const alias = (Array.isArray(corr.aliasAreas) ? corr.aliasAreas : []).map(a => _otdrText(a)).filter(Boolean).join(', ');
   const num = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
 

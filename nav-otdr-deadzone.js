@@ -12,17 +12,30 @@
  */
 
 
+const _otdrFw=(s)=>String(s).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
 const _otdrNum=(v)=>{ if(typeof v==='number') return Number.isFinite(v)?v:NaN;
   if(typeof v!=='string') return NaN;
-  const t=v.trim().replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+  let t=_otdrFw(v).trim().replace(/\u0640/g,'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/−/g,'-').replace(/٫/g,'.').replace(/,/g,'');
-  if(!t||/^0x/i.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
-const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?String(v).replace(/\s+/g,' ').trim():'';
-  return ['','n/a','na','null','undefined','none','-','--','unknown'].includes(t.toLowerCase())?fb:t; };
-const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const _otdrBool=(v)=> v===true||v===1||(typeof v==='string'&&['true','yes','1'].includes(v.trim().toLowerCase()));
-const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':String(v).replace(/\s+/g,' ').trim();
+  t=t.replace(/\s*(?:nm|ns|dbm|db|m)$/i,'');
+  if(!t||/^0x/i.test(t)||/[eE]/.test(t)) return NaN; const n=Number(t); return Number.isFinite(n)?n:NaN; };
+const _otdrText=(v,fb='')=>{ const t=(typeof v==='string'||typeof v==='number')?_otdrFw(String(v)).replace(/\u0640/g,'').replace(/\s+/g,' ').trim():'';
+  const core=t.toLowerCase().replace(/^[([{<]+/,'').replace(/[)\]}>.!]+$/,'').trim();
+  const parts=core.split(/[\s/_-]+/).filter(Boolean);
+  const ph=['n/a','na','null','undefined','none','unknown','missing','blank','tbd','not','set','n','-','--'];
+  return (!t||ph.includes(core)||(parts.length>1&&parts.every(p=>ph.includes(p)||p==='a')))?fb:t; };
+const _otdrEsc=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const _otdrBool=(v)=>{ if(v===true||v===1) return true; if(typeof v!=='string') return false;
+  const t=_otdrFw(v).replace(/\u0640/g,'').trim().toLowerCase().replace(/^[([{<]+/,'').replace(/[)\]}>.!]+$/,'').trim();
+  return ['true','yes','1','on','ہاں','جی ہاں','جی'].includes(t); };
+const _otdrCsv=(v)=>{ let t=(v===null||v===undefined)?'':_otdrFw(String(v)).replace(/\u0640/g,'').replace(/\s+/g,' ').trim();
   if(/^[=+\-@]/.test(t)) t="'"+t; return '"'+t.replace(/"/g,'""')+'"'; };
+const _otdrSafe=(o)=>{ if(!o||typeof o!=='object'||Array.isArray(o)) return {}; const out={};
+  for(const k of Object.keys(o)){ try{ out[k]=o[k]; }catch(e){ /* throwing getter drops alone */ } } return out; };
+const _otdrCanon=(v)=>_otdrText(v).toLowerCase().replace(/([a-z])(\d)/g,'$1-$2').replace(/(\d)([a-z])/g,'$1-$2').split(/[^a-z0-9]+/).filter(Boolean)
+  .map(p=>/^\d+$/.test(p)?String(Number(p)):p).join('-');
+const _otdrEnum=(v,fb='')=>{ const t=_otdrText(v).toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,''); return t||fb; };
+const _otdrKey=(v)=>_otdrFw(String(v??'')).replace(/\u0640/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 
 export const OTDR_DEADZONE_STORAGE_KEY = 'shahdara_otdr_deadzone_audits_v1';
 
@@ -184,9 +197,13 @@ let inMemoryAudits = [];
  * Calculates complete dead zone metrics, launch fiber adequacy, and trace parameters.
  */
 export function calculateDeadZoneMetrics(options = {}) {
-  const opts = (options && typeof options === 'object') ? options : {};
-  const pulseId = String(opts.pulseId || 'PULSE_3NS').trim().toUpperCase();
-  const spec = PULSE_WIDTH_SPECS[pulseId] || PULSE_WIDTH_SPECS.PULSE_3NS;
+  const opts = _otdrSafe(options);
+  const pulseKey = _otdrKey(opts.pulseId);
+  const spec = Object.values(PULSE_WIDTH_SPECS).find(s => {
+    const k = _otdrKey(s.id);
+    return pulseKey === k || pulseKey === k.replace(/^PULSE/, '') ||
+      pulseKey === `${s.pulseWidthNs}NS` || pulseKey === `PULSE${s.pulseWidthNs}NS`;
+  }) || PULSE_WIDTH_SPECS.PULSE_3NS;
   const fiberIn = _otdrNum(opts.fiberLengthMeters);
   const fiberLengthMeters = Math.min(100000, Math.max(10, Number.isFinite(fiberIn) ? fiberIn : 100));
   const launchIn = _otdrNum(opts.launchLengthMeters);
@@ -278,10 +295,13 @@ export function calculateDeadZoneMetrics(options = {}) {
  * Saves dead zone audit record into LocalStorage.
  */
 export function saveDeadZoneAudit(audit) {
-  const src = (audit && typeof audit === 'object' && !Array.isArray(audit)) ? { ...audit } : {};
+  const src = (audit && typeof audit === 'object' && !Array.isArray(audit)) ? _otdrSafe(audit) : {};
   delete src.id; delete src.timestamp;
   if ('location' in src) src.location = _otdrText(src.location, 'Shahdara ISP Field Network');
   if ('notes' in src) src.notes = _otdrText(src.notes);
+  if ('launchAdequacyVerdict' in src) src.launchAdequacyVerdict = _otdrEnum(src.launchAdequacyVerdict, 'NO_LAUNCH_CABLE');
+  if ('firstConnectorTestable' in src) src.firstConnectorTestable = _otdrBool(src.firstConnectorTestable);
+  if ('hasLaunchCable' in src) src.hasLaunchCable = _otdrBool(src.hasLaunchCable);
   const record = {
     ...src,
     id: `dz-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
@@ -312,7 +332,7 @@ export function getSavedDeadZoneAudits() {
       const raw = window.localStorage.getItem(OTDR_DEADZONE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed.filter(a => a && typeof a === 'object') : [];
+        return Array.isArray(parsed) ? parsed.filter(a => a && typeof a === 'object' && !Array.isArray(a)).map(a => _otdrSafe(a)) : [];
       }
     } catch (e) {
       // Ignore parse errors
@@ -343,8 +363,9 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No OTDR dead zone metrics available.</div>`;
   }
 
-  const opts = (options && typeof options === 'object') ? options : {};
+  const opts = _otdrSafe(options);
   const isDark = Boolean(opts.isDark !== undefined ? opts.isDark : true);
+  metrics = _otdrSafe(metrics);
   const wIn = _otdrNum(opts.width); const hIn = _otdrNum(opts.height);
   const width = Number.isFinite(wIn) ? Math.min(1200, Math.max(320, wIn)) : 720;
   const height = Number.isFinite(hIn) ? Math.min(600, Math.max(200, hIn)) : 300;
@@ -361,7 +382,7 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
   const hasLaunchCable = _otdrBool(metrics.hasLaunchCable);
   const launchLengthMeters = mNum(metrics.launchLengthMeters, 0);
   const fiberLengthMeters = Math.max(10, mNum(metrics.fiberLengthMeters, 100));
-  const launchAdequacyVerdict = _otdrEsc(_otdrText(metrics.launchAdequacyVerdict, 'NO_LAUNCH_CABLE'));
+  const launchAdequacyVerdict = _otdrEsc(_otdrEnum(metrics.launchAdequacyVerdict, 'NO_LAUNCH_CABLE'));
   const pulseWidthNs = mNum(metrics.pulseWidthNs, 3);
   const firstConnectorTestable = _otdrBool(metrics.firstConnectorTestable);
 
@@ -483,8 +504,8 @@ export function renderOtdrDeadzoneTraceSvg(metrics, options = {}) {
  * Generates bilingual WhatsApp audit report (English / Roman Urdu).
  */
 export function generateDeadzoneWhatsAppReport(metrics, options = {}) {
-  const src = (metrics && typeof metrics === 'object') ? metrics : calculateDeadZoneMetrics({});
-  const opts = (options && typeof options === 'object') ? options : {};
+  const src = (metrics && typeof metrics === 'object') ? _otdrSafe(metrics) : calculateDeadZoneMetrics({});
+  const opts = _otdrSafe(options);
   const mNum = (v, fb) => { const n = _otdrNum(v); return Number.isFinite(n) ? n : fb; };
   const pulseWidthNs = mNum(src.pulseWidthNs, 3);
   const edzMeters = mNum(src.edzMeters, 0.8);
@@ -493,7 +514,7 @@ export function generateDeadzoneWhatsAppReport(metrics, options = {}) {
   const fiberLengthMeters = mNum(src.fiberLengthMeters, 100);
   const launchLengthMeters = mNum(src.launchLengthMeters, 0);
   const hasLaunchCable = _otdrBool(src.hasLaunchCable);
-  const launchAdequacyVerdict = _otdrText(src.launchAdequacyVerdict, 'NO_LAUNCH_CABLE');
+  const launchAdequacyVerdict = _otdrEnum(src.launchAdequacyVerdict, 'NO_LAUNCH_CABLE');
   const firstConnectorTestable = _otdrBool(src.firstConnectorTestable);
   const recommendation = _otdrText(src.recommendation, 'Attach a launch cable and re-test.');
 
@@ -554,19 +575,19 @@ export function exportDeadZoneAuditsCsv(audits = []) {
 
   const list = Array.isArray(audits) ? audits : [];
   const rows = list.map(raw => {
-    const a = (raw && typeof raw === 'object') ? raw : {};
+    const a = _otdrSafe(raw);
     return [
       a.timestamp ?? '',
-      a.location ?? '',
+      _otdrText(a.location),
       a.pulseWidthNs ?? '',
       a.edzMeters ?? '',
       a.adzMeters ?? '',
       a.fiberLengthMeters ?? '',
       a.launchLengthMeters ?? '',
-      a.launchAdequacyVerdict ?? '',
-      a.firstConnectorTestable ? 'TRUE' : 'FALSE',
+      _otdrEnum(a.launchAdequacyVerdict),
+      _otdrBool(a.firstConnectorTestable) ? 'TRUE' : 'FALSE',
       a.dynamicRangeDb ?? '',
-      a.notes ?? ''
+      _otdrText(a.notes)
     ];
   });
 

@@ -96,12 +96,12 @@ export function phoneNationalKey(value) {
 }
 
 const HEADER_KEYS = {
-  connectionId: new Set(['connectionid', 'connid', 'customernumber', 'customerno', 'id', '#', 'sr', 'srno', 'customer#', 'کنکشن']),
+  connectionId: new Set(['customerid', 'connectionid', 'connid', 'customernumber', 'customerno', 'id', '#', 'sr', 'srno', 'customer#', 'کنکشن']),
   name: new Set(['name', 'customername', 'naam', 'customer', 'نام', 'کسٹمر']),
   phone: new Set(['phone', 'mobile', 'cell', 'contact', 'number', 'whatsapp', 'phoneno', 'mobileno', 'phonenumber', 'mobilenumber', 'cellnumber', 'contactnumber', 'whatsappnumber', 'whatsappno', 'customerphone', 'customermobile', 'فون', 'موبائل', 'واٹسایپ']),
-  package: new Set(['package', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'connectionspeed', 'packagembps', 'پیکیج', 'پیکج', 'اسپیڈ']),
+  package: new Set(['package', 'packagename', 'pkg', 'speed', 'plan', 'mbps', 'packagespeed', 'connectionspeed', 'packagembps', 'پیکیج', 'پیکج', 'اسپیڈ']),
   fee: new Set(['fee', 'monthlyfee', 'amount', 'price', 'rs', 'pkr', 'bill', 'rate', 'monthly', 'charges', 'monthlycharges', 'feepkr', 'feers', 'monthlyfeepkr', 'monthlyfeers', 'amountpkr', 'amountrs', 'chargesrs', 'فیس', 'رقم', 'بل']),
-  area: new Set(['area', 'mohalla', 'zone', 'location', 'areamohalla', 'mohallaarea', 'علاقہ', 'محلہ']),
+  area: new Set(['area', 'areaname', 'mohalla', 'zone', 'location', 'areamohalla', 'mohallaarea', 'علاقہ', 'محلہ']),
   address: new Set(['address', 'homeaddress', 'houseaddress', 'پتہ'])
 };
 const headerKeyOf = cell => {
@@ -146,12 +146,12 @@ function rowFromCells(cells, lineNo, mapping) {
   if (mapping) {
     connectionRaw = get('connectionId'); name = get('name'); phoneRaw = get('phone');
     packageCell = get('package'); feeRaw = get('fee'); area = get('area'); address = get('address');
-  } else if (cells.length === 3 && /^\d+$/.test(tidy(normalizeDigits(cells[0])))
+  } else if (cells.length === 3 && /^#?\+?\d+(?:\.0+)?$/.test(tidy(normalizeDigits(cells[0])))
     && !normalizePhonePlus92(cells[2])
     && (() => { const p = parsePackageCell(cells[2]); return p.speed || p.dataGb || p.unlimited; })()) {
     // Headerless short register row: ID, Name, Package (no phone yet).
     [connectionRaw, name, packageCell] = cells.map(tidy);
-  } else if (cells.length >= 3 && /^\d+$/.test(tidy(normalizeDigits(cells[0])))
+  } else if (cells.length >= 3 && /^#?\+?\d+(?:\.0+)?$/.test(tidy(normalizeDigits(cells[0])))
     && (cells.length >= 4 || normalizePhonePlus92(cells[2]))) {
     // Headerless register paste, Connection ID first: ID, Name, Phone, Package, Fee, Area, Address.
     [connectionRaw, name, phoneRaw, packageCell, feeRaw, area, address] = cells.map(tidy);
@@ -173,7 +173,7 @@ function rowFromCells(cells, lineNo, mapping) {
   const connectionDigits = tidy(normalizeDigits(connectionRaw));
   // Excel spellings of the same register id ('+101', '101.0') keep the
   // id instead of silently committing a different number.
-  const connectionMatch = /^\+?(\d+)(?:\.0+)?$/.exec(connectionDigits);
+  const connectionMatch = /^#?\+?(\d+)(?:\.0+)?$/.exec(connectionDigits);
   const connectionNum = connectionMatch ? Number(connectionMatch[1]) : null;
   const connectionId = Number.isSafeInteger(connectionNum) && connectionNum > 0 ? connectionNum : null;
   const feeParsed = parseFeeCell(feeRaw);
@@ -280,7 +280,7 @@ export function computeBulkStatuses(rows, customers = []) {
       status = 'error'; detail = nameCheck.message;
     } else if (looksLikeFormula(row.name)) {
       status = 'error'; detail = 'Name looks like a spreadsheet formula — remove the first character.';
-    } else if (row.feeInvalid) {
+    } else if (row.feeInvalid || Number(row.fee) > MAX_IMPORT_FEE || Number(row.fee) < 0) {
       status = 'error'; detail = 'Fee looks wrong — fix it or clear it.';
     } else if (row.phoneRaw && !row.phone) {
       status = 'error'; detail = t('bci_detail_bad_phone');
@@ -307,7 +307,7 @@ export function computeBulkStatuses(rows, customers = []) {
     }
     const included = (status === 'error' || status.startsWith('duplicate'))
       ? false
-      : (row.include ?? status === 'ok');
+      : (typeof row.include === 'boolean' ? row.include : status === 'ok');
     // Only a row that will actually be added seeds the twin guard: an
     // unticked duplicate/missing-fee row must not lock a later good row.
     if (included) {
@@ -485,13 +485,13 @@ export function computeBulkStatusesWithEnrich(rows, customers = [], { enrich = f
     const outcomes = enrichFieldOutcomes(row, match);
     // Claim only when this row will actually fill something: an
     // enrich-none row must not block a later row that can fill a gap.
-    if ((outcomes.phone === 'fill' || outcomes.package === 'fill') && row.include !== false) claimed.add(match.id);
+    if ((outcomes.phone === 'fill' || outcomes.package === 'fill') && row.include !== false && typeof row.include !== 'string') claimed.add(match.id);
     const detail = enrichDetail(row, match, outcomes);
     const enrichInfo = { customerId: match.id, customerNumber: match.customerNumber, phone: outcomes.phone, package: outcomes.package };
     if (outcomes.phone !== 'fill' && outcomes.package !== 'fill') {
       return { ...row, status: 'enrich-none', detail, included: false, enrich: enrichInfo };
     }
-    return { ...row, status: 'enrich', detail, included: row.include ?? true, enrich: enrichInfo };
+    return { ...row, status: 'enrich', detail, included: typeof row.include === 'boolean' ? row.include : true, enrich: enrichInfo };
   });
 }
 
@@ -531,7 +531,10 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
     const snapshotBilled = billed;
     try {
       if (looksLikeFormula(row.name)) throw new Error('Name looks like a spreadsheet formula.');
-      if (row.fee != null && !(Math.round(Number(row.fee)) >= 1 && Math.round(Number(row.fee)) <= MAX_IMPORT_FEE)) throw new Error('Fee looks wrong.');
+      const feeValue = row.fee == null ? null
+        : typeof row.fee === 'number' ? (Math.round(row.fee) >= 1 && Math.round(row.fee) <= MAX_IMPORT_FEE ? Math.round(row.fee) : null)
+        : typeof row.fee === 'string' ? parseFeeCell(row.fee).fee : null;
+      if (row.fee != null && feeValue == null) throw new Error('Fee looks wrong.');
       next = addCustomer(next, row.name, referenceDate, {
         phone: row.phone || '',
         mohalla: row.area || '',
@@ -542,7 +545,7 @@ export function importBulkCustomers(state, statusRows, { referenceDate = new Dat
       });
       const id = next.customers.at(-1).id;
       addedIds.push(id);
-      const fee = row.fee == null ? null : Math.round(Number(row.fee));
+      const fee = feeValue;
       // Missing-fee row keeps its package label and date.
       if (fee > 0 || tidy(row.packageLabel) || connectionDate) {
         const plan = { packageLabel: row.packageLabel || '', fee: fee > 0 ? fee : null, connectionDate };

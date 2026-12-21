@@ -58,36 +58,105 @@ function cleanLedgerCollectorName(value) {
   if (typeof value !== 'string') return '';
   return value
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
-    .replace(/[\s\u200b\u00a0]+/g, ' ')
+    .replace(/[\u200b-\u200f\u0640\u00ad]/g, '')
+    .replace(/[\s\u00a0]+/g, ' ')
     .trim();
 }
 
 /** One recorded amount, or null when damaged (bool/hex/blank/object). */
+function foldLedgerCollectorDigits(text) {
+  return text.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+
 function ledgerCollectorEntryAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16)).replace(/,/g, '');
+  const text = ledgerCollectorAmountText(value);
   if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
+/** Throwing-getter safe field read: damaged rows never crash a search. */
+const ledgerCollectorThrow = Symbol('throw');
+function ledgerCollectorSafe(entry, key) {
+  try { return entry?.[key]; } catch { return ledgerCollectorThrow; }
+}
 
-/** Voided in any stored spelling ('true'/1), never 'false'. */
+/** Gone in any stored spelling: voided/deleted/archived flags, status
+ * or state ('voided.'/'cancelled'), 'haan'/'1' — never 'false'/'nahi',
+ * and a live status ('paid'/'partial') is never gone. */
+function ledgerCollectorEntryGone(entry) {
+  const truthy = (v) => v === true || v === 1 ||
+    (typeof v === 'string' && /^(true|yes|haan|1|void|voided|cancelled|canceled|deleted|archived)[.!]?$/i.test(v.trim()));
+  for (const k of ['voided', 'isVoided', 'deleted', 'isDeleted', 'archived', 'isArchived']) {
+    const fv = ledgerCollectorSafe(entry, k);
+    if (fv === ledgerCollectorThrow || truthy(fv)) return true;
+  }
+  for (const k of ['deletedAt', 'archivedAt', 'voidedAt']) {
+    const v = ledgerCollectorSafe(entry, k);
+    if (v === ledgerCollectorThrow) return true;
+    if (typeof v === 'string' && v.trim() !== '') return true;
+  }
+  for (const k of ['status', 'state']) {
+    const v = ledgerCollectorSafe(entry, k);
+    if (v === ledgerCollectorThrow) return true;
+    if (typeof v === 'string' && /^(void|voided|cancel|cancelled|canceled|deleted|archived|gone|reversed)[.!]?$/i.test(v.trim())) return true;
+  }
+  return false;
+}
+
+/** Canonical payment id: case/trailing-dot/leading-zero variants are
+ * one row; a placeholder id is no id, so those rows are never merged. */
+function ledgerCollectorEntryKey2(entry) {
+  const id = ledgerCollectorSafe(entry, 'paymentId') ?? ledgerCollectorSafe(entry, 'id');
+  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
+  if (typeof id !== 'string') return '';
+  const text = id.replace(/[\u200b-\u200f\u0640\u00ad]/g, '').trim().toLowerCase().replace(/\.+$/, '');
+  if (['', '-', '--', '—', '–', 'n/a', 'na', 'n.a', 'none', 'null', 'unknown', 'not set', 'not-set'].includes(text)) return '';
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text.replace(/\s+/g, ' ');
+}
+
+/** Stored amount text cleaned: currency prefix/suffix, Arabic
+ * thousands separator, spaces and tatweel/zero-width stripped. */
+function ledgerCollectorAmountText(value) {
+  let text = foldLedgerCollectorDigits(value.trim()).replace(/[\u200b-\u200f\u0640\u00ad]/g, '');
+  text = text.replace(/\u066c/g, '').replace(/\u066b/g, '.');
+  text = text.replace(/^(rs|pkr)[.:]?\s*/i, '').replace(/\s*\/-$/, '');
+  return text.replace(/[,\s\u00a0]/g, '');
+}
+
+
+/** Voided/gone in any stored spelling or field, never 'false'. */
 function ledgerCollectorEntryVoided(entry) {
-  const v = entry?.voided;
-  return v === true || v === 1 || (typeof v === 'string' && /^(true|yes)$/i.test(v.trim()));
+  return ledgerCollectorEntryGone(entry);
 }
 
 /** Canonical payment id for duplicate rows, '' when none recorded. */
 function ledgerCollectorEntryKey(entry) {
-  const id = entry?.paymentId ?? entry?.id;
-  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
-  return typeof id === 'string' ? id.trim() : '';
+  return ledgerCollectorEntryKey2(entry);
+}
+
+/** Placeholder in any spelling: 'N.A.', 'not-set', '—', 'Unknown.'. */
+function isLedgerCollectorPlaceholder(name) {
+  const key = name.toLowerCase().replace(/[\s.\-_]+/g, '');
+  return LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase()) ||
+    ['', 'na', 'notset', 'none', 'null', 'unknown', '—', '–'].includes(key);
 }
 
 export function normalizeLedgerCollectorFilter(value) {
   const name = cleanLedgerCollectorName(value);
-  return LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase()) ? '' : name;
+  return isLedgerCollectorPlaceholder(name) ? '' : name;
+}
+
+/** The recorded collector: collectedBy, else the fallback fields
+ * when the first is a placeholder; '' when none is a real name. */
+function ledgerCollectorRecordedName(entry) {
+  for (const k of ['collectedBy', 'collectorName', 'recordedBy', 'collector']) {
+    const name = cleanLedgerCollectorName(ledgerCollectorSafe(entry, k));
+    if (name !== '' && !isLedgerCollectorPlaceholder(name)) return name;
+  }
+  return '';
 }
 
 /** True when a collector is chosen. */
@@ -98,7 +167,8 @@ export function ledgerCollectorActive(value) {
 /** One collector name, folded for a case-insensitive comparison. */
 function foldLedgerCollectorName(value) {
   const name = cleanLedgerCollectorName(value);
-  return LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase()) ? '' : name.toLocaleLowerCase();
+  if (isLedgerCollectorPlaceholder(name)) return '';
+  return name.normalize('NFD').replace(/[\u0300-\u036f\u200b-\u200f\u0640\u00ad]/g, '').toLocaleLowerCase();
 }
 
 /** Whole rupees, formatted the way the owner types them. */
@@ -120,7 +190,7 @@ export function formatLedgerCollectorPkrTotal(rupees) {
 export function ledgerCollectorMatches(entry, collector) {
   const chosen = normalizeLedgerCollectorFilter(collector);
   if (chosen === '') return true;
-  const recorded = foldLedgerCollectorName(entry?.collectedBy);
+  const recorded = foldLedgerCollectorName(ledgerCollectorRecordedName(entry));
   if (recorded === '') return false;
   return recorded === foldLedgerCollectorName(chosen);
 }
@@ -136,7 +206,7 @@ export function searchLedgerByCollector(transactions, collector) {
   const chosen = normalizeLedgerCollectorFilter(collector);
   if (chosen === '') return [...list];
   const key = foldLedgerCollectorName(chosen);
-  return list.filter((entry) => foldLedgerCollectorName(entry?.collectedBy) === key);
+  return list.filter((entry) => foldLedgerCollectorName(ledgerCollectorRecordedName(entry)) === key);
 }
 
 /**
@@ -151,9 +221,9 @@ export function ledgerCollectors(transactions) {
   const list = Array.isArray(transactions) ? transactions : [];
   const seen = new Map();
   for (const entry of list) {
-    const name = cleanLedgerCollectorName(entry?.collectedBy);
-    if (name === '' || LEDGER_COLLECTOR_PLACEHOLDERS.has(name.toLowerCase())) continue;
-    const key = name.toLocaleLowerCase();
+    const name = ledgerCollectorRecordedName(entry);
+    if (name === '') continue;
+    const key = foldLedgerCollectorName(name);
     if (!seen.has(key)) seen.set(key, name);
   }
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
@@ -178,7 +248,7 @@ export function ledgerCollectorSummary(entries) {
       seen.add(key);
     }
     count += 1;
-    total += ledgerCollectorEntryAmount(entry?.amount) ?? 0;
+    total += ledgerCollectorEntryAmount(ledgerCollectorSafe(entry, 'amount')) ?? 0;
   }
   return { count, total };
 }

@@ -15,7 +15,9 @@ export const DROP_RETENTION_STORAGE_KEY = 'shahdara_drop_retention_audits_v1';
 function _normDigits(v) {
   return String(v).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c))
     .replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c))
-    .replace(/−/g, '-').replace(/٫/g, '.');
+    .replace(/−/g, '-').replace(/٫/g, '.')
+    .replace(/[０-９]/g, c => '０１２３４５６７８９'.indexOf(c))
+    .replace(/－/g, '-').replace(/．/g, '.').replace(/：/g, ':').replace(/／/g, '/').replace(/＋/g, '+');
 }
 function _strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
@@ -32,9 +34,37 @@ function _esc(v) {
 function _cleanText(v, fallback = '') {
   if (typeof v !== 'string' && typeof v !== 'number') return fallback;
   const s = String(v).replace(/[\r\n*`]+/g, ' ').trim();
-  return s || fallback;
+  return (!s || _isPlaceholder(s)) ? fallback : s;
 }
 function _isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+function _get(o, k) { try { return o ? o[k] : undefined; } catch { return undefined; } }
+const _THROW = Symbol('throw');
+function _getS(o, k) { try { return o ? o[k] : undefined; } catch { return _THROW; } }
+function _has(o, k) { try { return !!o && k in o; } catch { return false; } }
+function _canon(v, allowed) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const raw = _normDigits(v).trim().toUpperCase().replace(/\u0640/g, '')
+    .replace(/\+/g, '_PLUS_').replace(/[\s\/\-+.]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
+  if (allowed.includes(raw)) return raw;
+  const flat = raw.replace(/_/g, '');
+  return allowed.find(a => a.replace(/_/g, '') === flat) || null;
+}
+function _isPlaceholder(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return true;
+  const s = String(v).trim().toLowerCase().replace(/^[\[(]+|[\])]+$/g, '').replace(/[.\s]+$/g, '').trim();
+  return !s || ['unknown','n/a','na','not-set','not set','none','null','undefined','--','-','tbd','missing'].includes(s);
+}
+function _writtenTrue(v) {
+  return v === true || (typeof v === 'string' && ['true','yes','pass','passed'].includes(v.trim().toLowerCase().replace(/[.\s]+$/g, '')));
+}
+function _clamp(v, lo, hi) { const n = _strictNum(v); return Number.isNaN(n) ? NaN : Math.min(hi, Math.max(lo, n)); }
+function _safeCopy(o) {
+  if (!_isObj(o)) return o;
+  const out = {};
+  for (const k of Object.keys(o)) { const v = _getS(o, k); if (v !== _THROW) out[k] = v; }
+  return out;
+}
+
 
 
 export const RETENTION_CLAMP_TYPES = {
@@ -163,23 +193,22 @@ export const RETENTION_PRESETS = [
  */
 export function calculateDropRetentionMetrics(input = {}) {
   if (!_isObj(input)) input = {};
-  const normKey = v => String(v).trim().toUpperCase().replace(/[\s-]+/g, '_');
-  const cableKey = input.cableType === undefined ? 'FLAT_DROP_2X5' : normKey(input.cableType);
-  const clampKey = input.clampType === undefined ? 'WEDGE_DROP_CLAMP' : normKey(input.clampType);
+  const cableKey = _getS(input, 'cableType') === undefined ? 'FLAT_DROP_2X5' : (_canon(_getS(input, 'cableType'), Object.keys(RETENTION_CABLE_TYPES)) || 'UNKNOWN');
+  const clampKey = _getS(input, 'clampType') === undefined ? 'WEDGE_DROP_CLAMP' : (_canon(_getS(input, 'clampType'), Object.keys(RETENTION_CLAMP_TYPES)) || 'UNKNOWN');
   let invalidInput = false;
   if (!RETENTION_CABLE_TYPES[cableKey] || !RETENTION_CLAMP_TYPES[clampKey]) invalidInput = true;
   const cable = RETENTION_CABLE_TYPES[cableKey] || RETENTION_CABLE_TYPES.FLAT_DROP_2X5;
   const clamp = RETENTION_CLAMP_TYPES[clampKey] || RETENTION_CLAMP_TYPES.WEDGE_DROP_CLAMP;
 
-  const numField = (v, dflt, ok) => {
+  const numField = (v, dflt, ok, hi) => {
     if (v === undefined) return dflt;
     const n = _strictNum(v);
-    if (Number.isNaN(n) || !ok(n)) { invalidInput = true; return dflt; }
+    if (v === _THROW || Number.isNaN(n) || !ok(n) || n > hi) { invalidInput = true; return Number.isNaN(n) ? dflt : Math.min(hi, Math.max(dflt > 0 ? 0.01 : 0, n)); }
     return n;
   };
-  const span = numField(input.spanLengthM, 45.0, n => n > 0);
-  const sag = numField(input.midspanSagM, 0.65, n => n > 0);
-  const windKmh = numField(input.windSpeedKmh, 40.0, n => n >= 0);
+  const span = numField(_getS(input, 'spanLengthM'), 45.0, n => n > 0, 1000);
+  const sag = numField(_getS(input, 'midspanSagM'), 0.65, n => n > 0, 10);
+  const windKmh = numField(_getS(input, 'windSpeedKmh'), 40.0, n => n >= 0, 300);
   const windMs = windKmh / 3.6;
 
   const weightNPerM = (cable.weightKgPerKm / 1000) * 9.80665;
@@ -190,14 +219,14 @@ export function calculateDropRetentionMetrics(input = {}) {
   const projectedAreaM2 = (cable.outerWidthMm / 1000) * span;
   const windForceN = 0.5 * airDensity * Math.pow(windMs, 2) * dragCoeff * projectedAreaM2;
 
-  const totalTensionN = Math.round(Math.sqrt(Math.pow(catenaryTensionN, 2) + Math.pow(windForceN, 2)) * 10) / 10;
+  const totalTensionN = Math.min(2000, Math.round(Math.sqrt(Math.pow(catenaryTensionN, 2) + Math.pow(windForceN, 2)) * 10) / 10);
 
   const equivAreaMm2 = Math.PI * Math.pow(cable.outerWidthMm / 2, 2) * 0.4;
-  const strainPercent = Math.round(((totalTensionN / (cable.youngsModulusGpa * 1000 * equivAreaMm2)) * 100) * 1000) / 1000;
+  const strainPercent = Math.min(5, Math.round(((totalTensionN / (cable.youngsModulusGpa * 1000 * equivAreaMm2)) * 100) * 1000) / 1000);
 
-  const cableSafetyFactor = Math.round((cable.breakingStrengthN / Math.max(1, totalTensionN)) * 100) / 100;
-  const clampHoldingFactor = Math.round((clamp.ratedHoldingForceN / Math.max(1, totalTensionN)) * 100) / 100;
-  const clampSlipFactor = Math.round((clamp.slipLimitN / Math.max(1, totalTensionN)) * 100) / 100;
+  const cableSafetyFactor = Math.min(100, Math.round((cable.breakingStrengthN / Math.max(1, totalTensionN)) * 100) / 100);
+  const clampHoldingFactor = Math.min(100, Math.round((clamp.ratedHoldingForceN / Math.max(1, totalTensionN)) * 100) / 100);
+  const clampSlipFactor = Math.min(100, Math.round((clamp.slipLimitN / Math.max(1, totalTensionN)) * 100) / 100);
 
   let status = 'PASS';
   let statusClass = 'status-pass';
@@ -225,8 +254,8 @@ export function calculateDropRetentionMetrics(input = {}) {
     spanLengthM: span,
     midspanSagM: sag,
     windSpeedKmh: windKmh,
-    catenaryTensionN: Math.round(catenaryTensionN * 10) / 10,
-    windForceN: Math.round(windForceN * 10) / 10,
+    catenaryTensionN: Math.min(2000, Math.round(catenaryTensionN * 10) / 10),
+    windForceN: Math.min(2000, Math.round(windForceN * 10) / 10),
     totalTensionN,
     strainPercent,
     maxRatedTensionN: cable.maxRatedTensionN,
@@ -246,9 +275,10 @@ export function calculateDropRetentionMetrics(input = {}) {
 /**
  * Generates pure-vector SVG schematic of pole anchor, wedge clamp, and cable catenary.
  */
-export function renderDropRetentionSvg(metrics, { width = 720, height = 280 } = {}) {
-  const wIn = _strictNum(width);
-  const hIn = _strictNum(height);
+export function renderDropRetentionSvg(metrics, options = {}) {
+  const wIn = _strictNum(_get(options, 'width'));
+  const hIn = _strictNum(_get(options, 'height'));
+  let width = 720; let height = 280;
   width = Number.isNaN(wIn) || wIn < 320 ? 720 : Math.min(wIn, 1200);
   height = Number.isNaN(hIn) || hIn < 200 ? 280 : Math.min(hIn, 800);
   if (!_isObj(metrics)) {
@@ -258,12 +288,12 @@ export function renderDropRetentionSvg(metrics, { width = 720, height = 280 } = 
     </svg>`;
   }
 
-  const statusKey = String(metrics.status || '').trim().toUpperCase();
+  const statusKey = _canon(_get(metrics, 'status'), ['PASS', 'WARNING', 'FAIL']) || 'INVALID';
   const isCritical = statusKey !== 'PASS' && statusKey !== 'WARNING';
   const isWarning = statusKey === 'WARNING';
   const statusColor = isCritical ? '#ef4444' : isWarning ? '#f59e0b' : '#10b981';
-  const fmt = v => { const n = _strictNum(v); return Number.isNaN(n) ? '—' : String(n); };
-  const sagDraw = Math.min(1.2, Math.max(0, Number.isNaN(_strictNum(metrics.midspanSagM)) ? 0 : _strictNum(metrics.midspanSagM)));
+  const fmt = v => { const n = _clamp(v, -2000, 2000); return Number.isNaN(n) ? '—' : String(n); };
+  const sagDraw = Math.min(1.2, Math.max(0, Number.isNaN(_strictNum(_get(metrics, 'midspanSagM'))) ? 0 : _strictNum(_get(metrics, 'midspanSagM'))));
 
   return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Drop Cable Tensile Clamping Schematic">
     <defs>
@@ -282,8 +312,8 @@ export function renderDropRetentionSvg(metrics, { width = 720, height = 280 } = 
     <rect width="${width}" height="${height}" fill="#0f172a" rx="8"/>
 
     <!-- Header title & metrics -->
-    <text x="25" y="24" fill="#38bdf8" font-size="13" font-weight="700" font-family="sans-serif">${_esc(metrics.cableName || 'Drop Cable')}</text>
-    <text x="${width - 25}" y="24" fill="${statusColor}" font-size="12" font-weight="700" text-anchor="end" font-family="sans-serif">Tension: ${fmt(metrics.totalTensionN)} N · SF: ${fmt(metrics.clampHoldingFactor)}x [${_esc(statusKey || 'INVALID')}]</text>
+    <text x="25" y="24" fill="#38bdf8" font-size="13" font-weight="700" font-family="sans-serif">${_esc(_cleanText(_get(metrics, 'cableName'), 'Drop Cable'))}</text>
+    <text x="${width - 25}" y="24" fill="${statusColor}" font-size="12" font-weight="700" text-anchor="end" font-family="sans-serif">Tension: ${fmt(_get(metrics, 'totalTensionN'))} N · SF: ${fmt(_get(metrics, 'clampHoldingFactor'))}x [${_esc(statusKey)}]</text>
 
     <!-- Utility Pole (Left) -->
     <rect x="25" y="50" width="35" height="200" fill="url(#poleGrad)" rx="3"/>
@@ -301,7 +331,7 @@ export function renderDropRetentionSvg(metrics, { width = 720, height = 280 } = 
       <line x1="25" y1="17" x2="25" y2="23" stroke="#f59e0b" stroke-width="2"/>
       <line x1="35" y1="16" x2="35" y2="22" stroke="#f59e0b" stroke-width="2"/>
       <line x1="45" y1="15" x2="45" y2="21" stroke="#f59e0b" stroke-width="2"/>
-      <text x="30" y="45" fill="#f8fafc" font-size="9" font-weight="700" text-anchor="middle" font-family="sans-serif">${_esc(metrics.clampName || 'Clamp')}</text>
+      <text x="30" y="45" fill="#f8fafc" font-size="9" font-weight="700" text-anchor="middle" font-family="sans-serif">${_esc(_cleanText(_get(metrics, 'clampName'), 'Clamp'))}</text>
     </g>
 
     <!-- Drop Cable Catenary Arc extending across span to right pole -->
@@ -315,17 +345,17 @@ export function renderDropRetentionSvg(metrics, { width = 720, height = 280 } = 
 
       <!-- Sag indicator bracket -->
       <line x1="${width / 2}" y1="135" x2="${width / 2}" y2="${135 + sagDraw * 50}" stroke="#f59e0b" stroke-dasharray="2,2" stroke-width="1.5"/>
-      <text x="${width / 2 + 8}" y="${135 + (sagDraw * 50) / 2}" fill="#f59e0b" font-size="9" font-weight="700" font-family="monospace">Sag: ${fmt(metrics.midspanSagM)} m</text>
-      <text x="${width / 2}" y="115" fill="#94a3b8" font-size="10" font-weight="600" text-anchor="middle" font-family="sans-serif">Span: ${fmt(metrics.spanLengthM)} m · Wind: ${fmt(metrics.windSpeedKmh)} km/h</text>
+      <text x="${width / 2 + 8}" y="${135 + (sagDraw * 50) / 2}" fill="#f59e0b" font-size="9" font-weight="700" font-family="monospace">Sag: ${fmt(_get(metrics, 'midspanSagM'))} m</text>
+      <text x="${width / 2}" y="115" fill="#94a3b8" font-size="10" font-weight="600" text-anchor="middle" font-family="sans-serif">Span: ${fmt(_get(metrics, 'spanLengthM'))} m · Wind: ${fmt(_get(metrics, 'windSpeedKmh'))} km/h</text>
     </g>
 
     <!-- Tension & Strain Telemetry Gauge Box -->
     <g class="retention-callout" transform="translate(140, 185)">
-      <rect x="0" y="0" width="${width - 240}" height="75" fill="#1e293b" rx="6" stroke="${_strictNum(metrics.totalTensionN) > _strictNum(metrics.maxRatedTensionN) ? '#ef4444' : '#475569'}" stroke-width="1.5"/>
-      <text x="15" y="20" fill="#38bdf8" font-size="10" font-weight="700" font-family="sans-serif">Tension Vectors: Gravity ${fmt(metrics.catenaryTensionN)} N | Wind Force: ${fmt(metrics.windForceN)} N</text>
-      <text x="15" y="38" fill="#f8fafc" font-size="10" font-family="monospace">Total Tension: ${fmt(metrics.totalTensionN)} N (Cable Safe Limit: ${fmt(metrics.maxRatedTensionN)} N)</text>
-      <text x="15" y="56" fill="${_strictNum(metrics.strainPercent) > 0.33 || Number.isNaN(_strictNum(metrics.strainPercent)) ? '#f59e0b' : '#4ade80'}" font-size="10" font-weight="700" font-family="monospace">
-        Fiber Elastic Strain: ${fmt(metrics.strainPercent)}% (Threshold: &lt;= 0.33%) · Clamp Slip SF: ${fmt(metrics.clampSlipFactor)}x
+      <rect x="0" y="0" width="${width - 240}" height="75" fill="#1e293b" rx="6" stroke="${_clamp(_get(metrics, 'totalTensionN'), -2000, 2000) > _clamp(_get(metrics, 'maxRatedTensionN'), -2000, 2000) ? '#ef4444' : '#475569'}" stroke-width="1.5"/>
+      <text x="15" y="20" fill="#38bdf8" font-size="10" font-weight="700" font-family="sans-serif">Tension Vectors: Gravity ${fmt(_get(metrics, 'catenaryTensionN'))} N | Wind Force: ${fmt(_get(metrics, 'windForceN'))} N</text>
+      <text x="15" y="38" fill="#f8fafc" font-size="10" font-family="monospace">Total Tension: ${fmt(_get(metrics, 'totalTensionN'))} N (Cable Safe Limit: ${fmt(_get(metrics, 'maxRatedTensionN'))} N)</text>
+      <text x="15" y="56" fill="${_clamp(_get(metrics, 'strainPercent'), -2000, 2000) > 0.33 || Number.isNaN(_clamp(_get(metrics, 'strainPercent'), -2000, 2000)) ? '#f59e0b' : '#4ade80'}" font-size="10" font-weight="700" font-family="monospace">
+        Fiber Elastic Strain: ${fmt(_get(metrics, 'strainPercent'))}% (Threshold: &lt;= 0.33%) · Clamp Slip SF: ${fmt(_get(metrics, 'clampSlipFactor'))}x
       </text>
     </g>
   </svg>`;
@@ -335,29 +365,29 @@ export function renderDropRetentionSvg(metrics, { width = 720, height = 280 } = 
  * Formats bilingual WhatsApp field dispatch message (English / Urdu).
  */
 export function formatDropRetentionWhatsApp(record) {
-  if (!_isObj(record) || !_isObj(record.metrics)) {
+  if (!_isObj(record) || !_isObj(_get(record, 'metrics'))) {
     return 'NOT VERIFIED: Drop cable retention record is incomplete. Do not certify this span.';
   }
-  const m = record.metrics;
-  const status = String(m.status || '').trim().toUpperCase();
-  if (!['PASS', 'WARNING', 'FAIL'].includes(status) || Number.isNaN(_strictNum(m.totalTensionN)) || Number.isNaN(_strictNum(m.strainPercent))) {
+  const m = _get(record, 'metrics');
+  const status = _canon(_get(m, 'status'), ['PASS', 'WARNING', 'FAIL']);
+  if (!status || Number.isNaN(_strictNum(_get(m, 'totalTensionN'))) || Number.isNaN(_strictNum(_get(m, 'strainPercent')))) {
     return 'NOT VERIFIED: Drop cable retention metrics are incomplete. Do not certify this span.';
   }
   const statusEmoji = status === 'PASS' ? '✅' : status === 'WARNING' ? '⚠️' : '🚨';
 
   return `🪢 *SHAHDARA ISP - DROP CABLE RETENTION & TENSION REPORT* 🪢
-${statusEmoji} *Status / کیفیت:* ${_cleanText(m.statusLabel, status)}
-📍 *Area / مقام:* ${_cleanText(record.area, 'Shahdara Aerial Drop')}
-📦 *Drop Cable / کیبل:* ${_cleanText(m.cableName, _cleanText(record.cableType, 'Unknown'))}
-🔧 *Clamp Grip / کلیمپ:* ${_cleanText(m.clampName, _cleanText(record.clampType, 'Unknown'))}
-📏 *Span Length / فاصلہ:* ${_strictNum(m.spanLengthM) || 0} m (Sag: ${_strictNum(m.midspanSagM) || 0} m)
-💨 *Wind Speed / آندھی:* ${_strictNum(m.windSpeedKmh) || 0} km/h
-⚡ *Total Dynamic Tension:* ${_strictNum(m.totalTensionN)} N (Max Safe: ${_strictNum(m.maxRatedTensionN) || 0} N)
-🧬 *Fiber Core Strain:* ${_strictNum(m.strainPercent)}% (${_strictNum(m.strainPercent) <= 0.33 ? 'Safe <= 0.33%' : 'High Stress Hazard'})
-🛡️ *Clamp Retention Safety Factor:* ${_strictNum(m.clampHoldingFactor) || 0}x (Slip Margin: ${_strictNum(m.clampSlipFactor) || 0}x)
-👤 *Lineman / لائن مین:* ${_cleanText(record.technician, 'Shahdara Aerial Linesman')}
-📝 *Notes / تفصیالت:* ${_cleanText(record.notes, 'Routine aerial span tension inspection.')}
-⏰ *Timestamp:* ${_cleanText(record.timestamp, new Date().toISOString())}`;
+${statusEmoji} *Status / کیفیت:* ${_cleanText(_get(m, 'statusLabel'), status)}
+📍 *Area / مقام:* ${_cleanText(_get(record, 'area'), 'Shahdara Aerial Drop')}
+📦 *Drop Cable / کیبل:* ${_cleanText(_get(m, 'cableName'), _cleanText(_get(record, 'cableType'), 'Unknown'))}
+🔧 *Clamp Grip / کلیمپ:* ${_cleanText(_get(m, 'clampName'), _cleanText(_get(record, 'clampType'), 'Unknown'))}
+📏 *Span Length / فاصلہ:* ${_clamp(_get(m, 'spanLengthM'), 0, 1000) || 0} m (Sag: ${_clamp(_get(m, 'midspanSagM'), 0, 10) || 0} m)
+💨 *Wind Speed / آندھی:* ${_clamp(_get(m, 'windSpeedKmh'), 0, 300) || 0} km/h
+⚡ *Total Dynamic Tension:* ${_clamp(_get(m, 'totalTensionN'), 0, 2000)} N (Max Safe: ${_clamp(_get(m, 'maxRatedTensionN'), 0, 2000) || 0} N)
+🧬 *Fiber Core Strain:* ${_clamp(_get(m, 'strainPercent'), 0, 5)}% (${_clamp(_get(m, 'strainPercent'), 0, 5) <= 0.33 ? 'Safe <= 0.33%' : 'High Stress Hazard'})
+🛡️ *Clamp Retention Safety Factor:* ${_clamp(_get(m, 'clampHoldingFactor'), 0, 100) || 0}x (Slip Margin: ${_clamp(_get(m, 'clampSlipFactor'), 0, 100) || 0}x)
+👤 *Lineman / لائن مین:* ${_cleanText(_get(record, 'technician'), 'Shahdara Aerial Linesman')}
+📝 *Notes / تفصیالت:* ${_cleanText(_get(record, 'notes'), 'Routine aerial span tension inspection.')}
+⏰ *Timestamp:* ${_cleanText(_get(record, 'timestamp'), new Date().toISOString())}`;
 }
 
 /**
@@ -383,8 +413,8 @@ export function generateDropRetentionCsv(records = []) {
   ];
 
   const escapeField = str => {
-    let val = str === null || str === undefined ? '' : String(str);
-    if (/^[=+\-@\t\r]/.test(val)) val = "'" + val;
+    let val = str === null || str === undefined || _isPlaceholder(str) ? '' : String(str);
+    if (/^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/.test(val)) val = "'" + val;
     if (val.includes(',') || val.includes('"') || val.includes('\n')) {
       return `"${val.replace(/"/g, '""')}"`;
     }
@@ -392,23 +422,24 @@ export function generateDropRetentionCsv(records = []) {
   };
 
   const rows = (Array.isArray(records) ? records : []).filter(_isObj).map(r => {
-    const m = _isObj(r.metrics) ? r.metrics : {};
+    const m = _isObj(_get(r, 'metrics')) ? _get(r, 'metrics') : {};
+    const num = (v, hi) => { const n = _clamp(v, 0, hi); return Number.isNaN(n) ? '' : n; };
     return [
-      r.id || '',
-      r.timestamp || '',
-      r.area || '',
-      m.cableName || r.cableType || '',
-      m.clampName || r.clampType || '',
-      r.technician || '',
-      m.spanLengthM || '',
-      m.midspanSagM || '',
-      m.windSpeedKmh || '',
-      m.totalTensionN || '',
-      m.maxRatedTensionN || '',
-      m.strainPercent || '',
-      m.clampHoldingFactor || '',
-      m.status || '',
-      r.notes || ''
+      _get(r, 'id') || '',
+      _get(r, 'timestamp') || '',
+      _get(r, 'area') || '',
+      _cleanText(_get(m, 'cableName'), _cleanText(_get(r, 'cableType'), '')),
+      _cleanText(_get(m, 'clampName'), _cleanText(_get(r, 'clampType'), '')),
+      _get(r, 'technician') || '',
+      num(_get(m, 'spanLengthM'), 1000),
+      num(_get(m, 'midspanSagM'), 10),
+      num(_get(m, 'windSpeedKmh'), 300),
+      num(_get(m, 'totalTensionN'), 2000),
+      num(_get(m, 'maxRatedTensionN'), 2000),
+      num(_get(m, 'strainPercent'), 5),
+      num(_get(m, 'clampHoldingFactor'), 100),
+      _canon(_get(m, 'status'), ['PASS', 'WARNING', 'FAIL']) || '',
+      _get(r, 'notes') || ''
     ].map(escapeField).join(',');
   });
 
@@ -421,7 +452,13 @@ export function loadDropRetentionAuditLog(storage = typeof localStorage !== 'und
     const raw = storage.getItem(DROP_RETENTION_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed.filter(_isObj);
+      if (Array.isArray(parsed)) return parsed.filter(_isObj).map(r => { const c = _safeCopy(r);
+        if (_isObj(c.metrics)) { const mc = _safeCopy(c.metrics);
+          const ck = _canon(mc.cableType, Object.keys(RETENTION_CABLE_TYPES)); if (ck) mc.cableType = ck;
+          const lk = _canon(mc.clampType, Object.keys(RETENTION_CLAMP_TYPES)); if (lk) mc.clampType = lk;
+          const st = _canon(mc.status, ['PASS', 'WARNING', 'FAIL']); if (st) mc.status = st;
+          c.metrics = mc; }
+        return c; });
     }
   } catch {}
   return [];
@@ -430,7 +467,14 @@ export function loadDropRetentionAuditLog(storage = typeof localStorage !== 'und
 export function saveDropRetentionAuditLog(records, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   if (!storage) return;
   try {
-    storage.setItem(DROP_RETENTION_STORAGE_KEY, JSON.stringify(Array.isArray(records) ? records.filter(_isObj) : []));
+    const safe = (Array.isArray(records) ? records.filter(_isObj) : []).map(r => { const c = _safeCopy(r);
+      if (_isObj(c.metrics)) { const mc = _safeCopy(c.metrics);
+        const ck = _canon(mc.cableType, Object.keys(RETENTION_CABLE_TYPES)); if (ck) mc.cableType = ck;
+        const lk = _canon(mc.clampType, Object.keys(RETENTION_CLAMP_TYPES)); if (lk) mc.clampType = lk;
+        const st = _canon(mc.status, ['PASS', 'WARNING', 'FAIL']); if (st) mc.status = st;
+        c.metrics = mc; }
+      return c; });
+    storage.setItem(DROP_RETENTION_STORAGE_KEY, JSON.stringify(safe));
   } catch {}
 }
 

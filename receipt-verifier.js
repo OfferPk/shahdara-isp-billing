@@ -61,16 +61,26 @@ const field = (row, key) => { try { return row?.[key]; } catch { return undefine
 const foldDigits = (value) => value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xf));
 // One display line, capped: a crafted name/reason cannot forge a
 // second line under the ledger facts.
-const cleanLine = (value, cap = 80) => foldDigits(text(value).normalize('NFKC'))
-  .replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff\u00ad]/g, ' ')
-  .replace(/\s+/g, ' ').trim().slice(0, cap);
+const cleanLine = (value, cap = 80) => [...foldDigits(text(value).normalize('NFKC'))
+  .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g, ' ')
+  .replace(/\s+/g, ' ').trim()].slice(0, cap).join('');
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a.', 'null', 'undefined', 'none', 'unknown', 'unknown customer', 'unknown person', 'not recorded', 'not available', 'no method', 'tbd', '\u2014', '\u2013', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(
+  text(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().toLowerCase().replace(/\s+/g, ' '),
+);
+// A placeholder stored ref is no ref: the permanent/derived ref
+// underneath stands, so stamp and lookup keep agreeing.
+const cleanRef = (value, cap = 256) => (isPlaceholder(value) ? '' : cleanLine(value, cap));
+const cleanFact = (value, cap = 80) => (isPlaceholder(value) ? '' : cleanLine(value, cap));
+
 
 /** Real YYYY-MM-DD date (Urdu digits / a stored time suffix read as the day). */
 function validDate(value) {
-  const match = foldDigits(text(value)).match(/^(\d{4}-\d{2}-\d{2})(?:[T ].*)?$/);
+  const match = foldDigits(text(value)).match(/^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/);
   if (!match) return '';
-  const parsed = new Date(`${match[1]}T00:00:00.000Z`);
-  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== match[1] ? '' : match[1];
+  const iso = `${match[1]}-${match[2]}-${match[3]}`;
+  const parsed = new Date(`${iso}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso ? '' : iso;
 }
 
 /** A plain non-negative figure only (grouped / Urdu digits read). */
@@ -78,7 +88,7 @@ function strictAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
   if (typeof value !== 'string') return null;
   const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
-  if (!/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
   const amount = Number(cleaned.replace(/,/g, ''));
   return Number.isFinite(amount) ? amount : null;
 }
@@ -87,25 +97,37 @@ function strictAmount(value) {
 function amountCentsString(value) {
   const amount = strictAmount(value);
   if (amount === null) return '';
-  const cents = Math.round(amount * 100);
+  // A sub-cent figure (10.001) is damaged storage: rounding it would
+  // let different amounts share one code, so it reads as no amount,
+  // exactly like a negative or non-figure amount already does.
+  if (typeof value === 'string') {
+    const fraction = foldDigits(value.normalize('NFKC')).trim().split('.')[1] ?? '';
+    if (/[1-9]/.test(fraction.slice(2))) return '';
+  }
+  const exact = amount * 100;
+  const cents = Math.round(exact);
+  if (Math.abs(exact - cents) > 1e-6) return '';
   return Number.isSafeInteger(cents) ? String(cents) : '';
 }
 
 /** The receipt.js customerId rule, shared so stamp and lookup agree. */
 function customerIdString(customerOrId) {
   const raw = customerOrId && typeof customerOrId === 'object' ? field(customerOrId, 'customerNumber') : customerOrId;
-  const digits = foldDigits(text(raw));
-  if (!/^\d{1,15}$/.test(digits)) return '';
+  const shape = foldDigits(text(raw)).match(/^\+?\(?(\d{1,15})\)?$/);
+  if (!shape) return '';
+  const digits = shape[1];
   const canonical = digits.replace(/^0+(?=\d)/, '');
   return canonical === '0' ? '' : canonical;
 }
 
 /** Receipt ref as one identity: case, spacing and digit script fold. */
 function canonicalRef(value) {
+  // No truncation: two long refs differing only past character 64
+  // are two receipts and must not share one identity/code. Every
+  // real ref is far shorter, so existing codes are unchanged.
   return foldDigits(text(value).normalize('NFKC'))
-    .replace(/[\u200b-\u200f\ufeff\u00ad\s]+/g, '')
-    .toUpperCase()
-    .slice(0, 64);
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad\s]+/g, '')
+    .toUpperCase();
 }
 
 /** FNV-1a 32-bit — tiny, stable across engines, no dependencies. */
@@ -130,7 +152,13 @@ export function receiptVerificationInputs(inputs = {}) {
     receiptId: canonicalRef(field(src, 'receiptId')),
     // A numeric customer id canonicalises ('042' / 42 / '۴۲' are one
     // customer); a non-numeric id keeps its plain text.
-    customerId: customerIdString(customerRaw) || text(customerRaw),
+    // A numeric zero / placeholder id is no id in every shape
+    // ('0', 0 and {customerNumber: 0} agree); a non-numeric id
+    // keeps its plain text, bidi/invisible marks dropped.
+    customerId: isPlaceholder(customerRaw) ? ''
+      : customerIdString(customerRaw)
+        || (/^\+?\(?\d+\)?$/.test(foldDigits(text(customerRaw))) ? ''
+          : text(customerRaw).replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g, '')),
     amountCents: amountCentsString(field(src, 'amountPaid')),
     date: validDate(field(src, 'date'))
   };
@@ -164,7 +192,10 @@ export function normalizeVerificationCode(value) {
   if (folded.length === VERIFICATION_CODE_LENGTH + 3 && folded.startsWith('VER')) folded = folded.slice(3);
   folded = folded
     .replace(/O/g, '0')
-    .replace(/[IL]/g, '1');
+    .replace(/[IL]/g, '1')
+    // Crockford decoding also folds U to V: a hand-copied V read
+    // back as U is the same code, never a dead end.
+    .replace(/U/g, 'V');
   if (folded.length !== VERIFICATION_CODE_LENGTH) return '';
   return [...folded].every((ch) => VERIFICATION_ALPHABET.includes(ch)) ? folded : '';
 }
@@ -191,7 +222,7 @@ export function verifyReceiptCode(code, inputs = {}) {
 /** Code for a buildPaymentReceipt() snapshot ('' for non-receipts). */
 export function receiptCodeForReceipt(receipt) {
   if (!receipt || typeof receipt !== 'object') return '';
-  const receiptId = text(field(receipt, 'receiptNumber')) || text(field(receipt, 'permanentReceiptNumber'));
+  const receiptId = cleanRef(field(receipt, 'receiptNumber')) || cleanRef(field(receipt, 'permanentReceiptNumber'));
   if (!receiptId) return '';
   return receiptVerificationCode({
     receiptId,
@@ -208,16 +239,16 @@ export function receiptCodeForReceipt(receipt) {
  * fallback buildPaymentReceipt uses, so stamp and lookup agree).
  */
 export function receiptRefForPayment(customer, bill, payment, deriveReceiptNumber) {
-  const stored = cleanLine(field(payment, 'receiptNumber'), 64) || cleanLine(field(payment, 'permanentReceiptNumber'), 64);
+  const stored = cleanRef(field(payment, 'receiptNumber')) || cleanRef(field(payment, 'permanentReceiptNumber'));
   if (stored) return stored;
   if (typeof deriveReceiptNumber === 'function') {
     try {
-      return cleanLine(deriveReceiptNumber({
+      return cleanRef(deriveReceiptNumber({
         customerNumber: field(customer, 'customerNumber'),
         paymentDate: validDate(field(payment, 'date')),
         paymentId: field(payment, 'id'),
         billMonth: field(bill, 'month')
-      }), 64);
+      }));
     } catch {
       return '';
     }
@@ -247,8 +278,9 @@ export function receiptCodeForPayment(customer, bill, payment, { deriveReceiptNu
  * A match carries the LEDGER's facts (customer, amount, date, method,
  * bill month, void reason) — never the paper's claims.
  */
-export function lookupReceiptVerification(customers, query, { deriveReceiptNumber } = {}) {
-  const raw = text(query).slice(0, 128);
+export function lookupReceiptVerification(customers, query, options = {}) {
+  const { deriveReceiptNumber } = options && typeof options === 'object' ? options : {};
+  const raw = [...text(query)].slice(0, 256).join('');
   if (!raw) return { status: 'invalid', code: '', receiptRef: '' };
   const queryCode = normalizeVerificationCode(raw);
   const queryRef = canonicalRef(raw);
@@ -280,14 +312,14 @@ export function lookupReceiptVerification(customers, query, { deriveReceiptNumbe
           receiptRef,
           customerId: typeof customerId === 'string' || (typeof customerId === 'number' && Number.isFinite(customerId)) ? customerId : null,
           customerNumber: customerIdString(customer),
-          customerName: cleanLine(field(customer, 'name')),
-          billMonth: cleanLine(field(bill, 'month'), 16),
+          customerName: cleanFact(field(customer, 'name')),
+          billMonth: /^\d{4}-(?:0[1-9]|1[0-2])$/.test(foldDigits(text(field(bill, 'month')))) ? foldDigits(text(field(bill, 'month'))) : '',
           paymentId: typeof paymentId === 'string' || (typeof paymentId === 'number' && Number.isFinite(paymentId)) ? paymentId : null,
           paymentDate: validDate(field(payment, 'date')),
           amountPaid: strictAmount(field(payment, 'amount')),
-          method: cleanLine(field(payment, 'method'), 40),
+          method: cleanFact(field(payment, 'method'), 40),
           voided,
-          voidReason: voided ? cleanLine(field(payment, 'voidReason')) : ''
+          voidReason: voided ? cleanFact(field(payment, 'voidReason')) : ''
         };
       }
     }

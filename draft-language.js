@@ -53,37 +53,54 @@ export const DRAFT_LANGUAGE_LABELS = {
 };
 
 const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'n/a', 'na', '-', '--', 'unknown', 'none', 'nil', 'customer', 'draft type', 'language']);
-const FORGE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+const FORGE_CHARS = /[\u0640\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 
 function cleanText(value) {
   return typeof value === 'string'
     ? value.replace(FORGE_CHARS, '').replace(/\s+/g, ' ').trim() : '';
 }
 
-function isPlaceholder(value) {
-  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
-}
-
 function foldFullwidth(value) {
   return cleanText(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
 
+function isPlaceholder(value) {
+  const core = foldFullwidth(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'`.,:;!?|/\\_-]+/, '')
+    .replace(/[\s()\[\]{}<>"'`.,:;!?|/\\_-]+$/, '');
+  if (!core) return cleanText(value) !== '';
+  const spaced = core.replace(/[\s_-]+/g, ' ');
+  const compact = core.replace(/[^\p{L}\p{N}]+/gu, '');
+  return PLACEHOLDER_TEXT.has(core) || PLACEHOLDER_TEXT.has(spaced)
+    || [...PLACEHOLDER_TEXT].some((item) => item.replace(/[^\p{L}\p{N}]+/gu, '') === compact);
+}
+
+function canonicalKey(value) {
+  return foldFullwidth(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 function normalizeLanguage(value) {
-  const text = foldFullwidth(value).toLowerCase();
-  if (text === 'urdu script' || text === 'urdu-script') return 'urdu';
-  if (text === 'roman urdu' || text === 'roman-urdu') return 'roman';
+  const text = foldFullwidth(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'`.,:;!?|/\\_-]+/, '')
+    .replace(/[\s()\[\]{}<>"'`.,:;!?|/\\_-]+$/, '')
+    .replace(/[\s_]+/g, '-');
+  if (text === 'urdu-script' || text === 'script-urdu') return 'urdu';
+  if (text === 'roman-urdu' || text === 'urdu-roman') return 'roman';
   return DRAFT_LANGUAGES.includes(text) ? text : '';
 }
 
 export function normalizeDraftLanguage(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const customer = cleanText(raw.customer);
-  const draftType = cleanText(raw.draftType).toLowerCase();
-  const language = normalizeLanguage(raw.language);
-  if (!id || !customer || !draftType || !language) return null;
-  if (isPlaceholder(id) || isPlaceholder(customer) || isPlaceholder(draftType)) return null;
-  return { id, customer, draftType, language };
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = cleanText(raw.id);
+    const customer = cleanText(raw.customer);
+    const draftType = cleanText(raw.draftType).toLowerCase()
+      .replace(/^[^\p{L}\p{N}]+/u, '').replace(/[^\p{L}\p{N}]+$/u, '');
+    const language = normalizeLanguage(raw.language);
+    if (!id || !customer || !draftType || !language) return null;
+    if (isPlaceholder(id) || isPlaceholder(customer) || isPlaceholder(draftType)) return null;
+    return { id, customer, draftType, language };
+  } catch { return null; }
 }
 
 export function normalizeDraftLanguageList(list) {
@@ -94,10 +111,10 @@ export function normalizeDraftLanguageList(list) {
   for (const entry of list) {
     const record = normalizeDraftLanguage(entry);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
-    const key = `${record.customer.toLowerCase()}|${record.draftType}`;
+    if (seenIds.has(canonicalKey(record.id))) continue;
+    const key = `${canonicalKey(record.customer)}|${canonicalKey(record.draftType)}`;
     if (seenPair.has(key)) continue;
-    seenIds.add(record.id);
+    seenIds.add(canonicalKey(record.id));
     seenPair.add(key);
     out.push(record);
   }
@@ -108,26 +125,26 @@ export function findDraftLanguage(list, id) {
   const records = normalizeDraftLanguageList(list);
   const wanted = cleanText(id);
   if (!wanted || isPlaceholder(wanted)) return null;
-  return records.find((record) => record.id === wanted) || null;
+  return records.find((record) => canonicalKey(record.id) === canonicalKey(wanted)) || null;
 }
 
 export function upsertDraftLanguage(list, raw) {
   const records = normalizeDraftLanguageList(list);
   const record = normalizeDraftLanguage(raw);
   if (!record) return records;
-  const existing = records.find((item) => item.id === record.id);
+  const existing = records.find((item) => canonicalKey(item.id) === canonicalKey(record.id));
   // A duplicate id is never rewritten: an identical re-save leaves
   // the list unchanged, and different figures are refused outright.
   if (existing) return records;
-  const clash = records.some((item) => item.customer.toLowerCase() === record.customer.toLowerCase()
-    && item.draftType === record.draftType);
+  const clash = records.some((item) => canonicalKey(item.customer) === canonicalKey(record.customer)
+    && canonicalKey(item.draftType) === canonicalKey(record.draftType));
   if (clash) return records;
   return [...records, record];
 }
 
 export function removeDraftLanguage(list, id) {
   const wanted = cleanText(id);
-  return normalizeDraftLanguageList(list).filter((record) => record.id !== wanted);
+  return normalizeDraftLanguageList(list).filter((record) => canonicalKey(record.id) !== canonicalKey(wanted));
 }
 
 // Change one customer's preference for one draft type, leaving every
@@ -140,12 +157,12 @@ export function changeDraftLanguage(list, raw) {
   const records = normalizeDraftLanguageList(list);
   // An id that belongs to a different customer/type pair is never
   // stolen by a change; the same id on the same pair is the change.
-  const owner = records.find((item) => item.id === record.id);
-  if (owner && !(owner.customer.toLowerCase() === record.customer.toLowerCase()
-    && owner.draftType === record.draftType)) return records;
+  const owner = records.find((item) => canonicalKey(item.id) === canonicalKey(record.id));
+  if (owner && !(canonicalKey(owner.customer) === canonicalKey(record.customer)
+    && canonicalKey(owner.draftType) === canonicalKey(record.draftType))) return records;
   const kept = records.filter((item) => !(
-    item.customer.toLowerCase() === record.customer.toLowerCase()
-    && item.draftType === record.draftType));
+    canonicalKey(item.customer) === canonicalKey(record.customer)
+    && canonicalKey(item.draftType) === canonicalKey(record.draftType)));
   return [...kept, record];
 }
 
@@ -153,11 +170,11 @@ export function changeDraftLanguage(list, raw) {
 // preference never blocks a draft: it falls back to Roman Urdu.
 export function preferenceFor(list, customer, draftType) {
   const records = normalizeDraftLanguageList(list);
-  const wantedCustomer = cleanText(customer).toLowerCase();
-  const wantedType = cleanText(draftType).toLowerCase();
+  const wantedCustomer = canonicalKey(customer);
+  const wantedType = canonicalKey(draftType);
   if (!wantedCustomer || !wantedType) return 'roman';
-  const found = records.find((record) => record.customer.toLowerCase() === wantedCustomer
-    && record.draftType === wantedType);
+  const found = records.find((record) => canonicalKey(record.customer) === wantedCustomer
+    && canonicalKey(record.draftType) === wantedType);
   return found ? found.language : 'roman';
 }
 
@@ -174,10 +191,10 @@ export function applyDraftLanguage(list, customer, draftType, romanText, urduTex
 
 export function draftLanguageForCustomer(list, customer) {
   const records = normalizeDraftLanguageList(list);
-  const wanted = cleanText(customer).toLowerCase();
+  const wanted = canonicalKey(customer);
   if (!wanted) return [];
   return records
-    .filter((record) => record.customer.toLowerCase() === wanted)
+    .filter((record) => canonicalKey(record.customer) === wanted)
     .sort((a, b) => (a.draftType < b.draftType ? -1 : a.draftType > b.draftType ? 1 : 0));
 }
 
@@ -185,7 +202,7 @@ export function draftLanguageCustomers(list) {
   const records = normalizeDraftLanguageList(list);
   const seen = new Map();
   for (const record of records) {
-    const key = record.customer.toLowerCase();
+    const key = canonicalKey(record.customer);
     if (!seen.has(key)) seen.set(key, record.customer);
   }
   return [...seen.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1
@@ -236,7 +253,7 @@ export function draftLanguageCustomerHtml(list, customer) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+@\t\r-]/.test(text)) text = `'${text}`;
+  if (/^[=+@\t\r\-|%]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

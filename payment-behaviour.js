@@ -68,7 +68,13 @@ function isLeapYear(year) {
 
 export function validBehaviourDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  // Urdu-digit and slash spellings name the same strict day; the
+  // stored form stays canonical YYYY-MM-DD.
+  const clean = value
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/\//g, '-')
+    .trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -81,29 +87,67 @@ export function validBehaviourDate(value) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
-    .normalize('NFC')
+    .normalize('NFKC')
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE0E\uFE0F\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// A placeholder copied from a chat or a sheet ('null', '(n/a)', '-')
+// is nobody and nothing: it must never open a form, name a row, or
+// stand as a receipt, a method, or a behaviour note.
+function isPlaceholder(clean) {
+  return /^[\[(]?\s*(null|undefined|n\/a|na|none|nil|-+|—)\s*[\])]?$/i.test(clean);
+}
+
+function cleanField(value) {
+  const clean = cleanText(value);
+  return isPlaceholder(clean) ? '' : clean;
+}
+
+// Fields are read separately: one damaged getter empties only its
+// own field, never the whole note or summary.
+function safeRead(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+
+// A legacy numeric or fullwidth id is the same note id.
+function idText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value !== 0) {
+    return String(value);
+  }
+  return cleanField(value);
+}
+
+function canonicalDate(value) {
+  const clean = cleanText(value).replace(/\//g, '-');
+  return validBehaviourDate(clean) ? clean : '';
 }
 
 // Grouping key: Arabic yeh/kaf fold to the Urdu forms so one customer
 // typed two ways is one summary, never two half summaries.
 function customerKey(value) {
   return cleanText(value).toLowerCase()
+    .replace(/[\u0640\u064B-\u0652\u0670\u200C\u200D]/g, '')
     .replace(/\u064A/g, '\u06CC')
-    .replace(/\u0643/g, '\u06A9');
+    .replace(/\u06D2/g, '\u06CC')
+    .replace(/\u0643/g, '\u06A9')
+    .replace(/[\u0647\u0629]/g, '\u06C1')
+    .replace(/[\u0622\u0623\u0625]/g, '\u0627');
 }
 
 export function normalizeBehaviourBill(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const customer = cleanText(raw.customer);
-  const dueDate = cleanText(raw.dueDate);
-  if (!id || !customer || !validBehaviourDate(dueDate)) return null;
-  const paidDate = cleanText(raw.paidDate);
-  if (paidDate && !validBehaviourDate(paidDate)) return null;
+  const id = idText(safeRead(raw, 'id'));
+  const customer = cleanField(safeRead(raw, 'customer'));
+  const dueDate = canonicalDate(safeRead(raw, 'dueDate'));
+  if (!id || !customer || !dueDate) return null;
+  // A placeholder paid date means unpaid, never a dropped note; a
+  // real but impossible paid date still refuses the note.
+  const rawPaid = cleanField(safeRead(raw, 'paidDate'));
+  const paidDate = rawPaid ? canonicalDate(rawPaid) : '';
+  if (rawPaid && !paidDate) return null;
   return { id, customer, dueDate, paidDate };
 }
 
@@ -122,7 +166,7 @@ export function normalizeBehaviourBillList(list) {
 
 export function findBehaviourBill(list, id) {
   const clean = normalizeBehaviourBillList(list);
-  const wanted = cleanText(id);
+  const wanted = idText(id);
   return clean.find((bill) => bill.id === wanted) ?? null;
 }
 
@@ -135,7 +179,7 @@ export function recordBehaviourBill(list, record) {
 }
 
 export function removeBehaviourBill(list, id) {
-  const wanted = cleanText(id);
+  const wanted = idText(id);
   return normalizeBehaviourBillList(list).filter((bill) => bill.id !== wanted);
 }
 
@@ -165,12 +209,16 @@ function bandForCounts(paidEarly, paidOnTime, paidLate, paidCount) {
 }
 
 export function behaviourBandLabel(band) {
-  switch (cleanText(band).toLowerCase()) {
-    case 'usually-early': return 'Usually early';
-    case 'usually-on-time': return 'Usually on time';
-    case 'usually-late': return 'Usually late';
-    case 'mixed': return 'Mixed pattern';
-    case 'no-payments': return 'No payments recorded yet';
+  const key = cleanText(band).toLowerCase()
+    .replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  switch (key) {
+    case 'usually early': return 'Usually early';
+    case 'usually on time': return 'Usually on time';
+    case 'usually late': return 'Usually late';
+    case 'mixed':
+    case 'mixed pattern': return 'Mixed pattern';
+    case 'no payments':
+    case 'no payments recorded yet': return 'No payments recorded yet';
     default: return 'Too few bills to judge';
   }
 }
@@ -215,23 +263,26 @@ export function behaviourSummaries(list) {
 }
 
 function safeCount(value) {
-  const n = typeof value === 'number' ? value : Number.NaN;
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : 0;
+  }
+  const clean = cleanText(value);
+  if (!/^\d+$/.test(clean)) return 0;
+  const n = Number(clean);
   return Number.isSafeInteger(n) && n > 0 ? n : 0;
 }
 
 function safeSummary(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return null;
-  try {
-    return {
-      customer: cleanText(summary.customer),
-      billsCounted: safeCount(summary.billsCounted),
-      paidEarly: safeCount(summary.paidEarly),
-      paidOnTime: safeCount(summary.paidOnTime),
-      paidLate: safeCount(summary.paidLate),
-      unpaid: safeCount(summary.unpaid),
-      band: summary.band,
-    };
-  } catch { return null; }
+  return {
+    customer: cleanField(safeRead(summary, 'customer')),
+    billsCounted: safeCount(safeRead(summary, 'billsCounted')),
+    paidEarly: safeCount(safeRead(summary, 'paidEarly')),
+    paidOnTime: safeCount(safeRead(summary, 'paidOnTime')),
+    paidLate: safeCount(safeRead(summary, 'paidLate')),
+    unpaid: safeCount(safeRead(summary, 'unpaid')),
+    band: safeRead(summary, 'band'),
+  };
 }
 
 export function behaviourSummaryText(summary) {
@@ -268,7 +319,7 @@ export function behaviourAllHtml(summaries) {
 function csvCell(value) {
   let text = String(value ?? '');
   // Spreadsheet formula guard: a customer name must never run as one.
-  if (/^[=+\-@\t]/.test(text)) text = `'${text}`;
+  if (/^\s*[=+\-@|]/.test(text) || /^\t/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

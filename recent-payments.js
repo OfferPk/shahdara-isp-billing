@@ -73,10 +73,38 @@ function foldDigits(value) {
 
 function text(value) {
   if (typeof value !== 'string') return '';
-  return foldDigits(value)
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+  return foldDigits(value.normalize('NFKC'))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFE0E\uFE0F\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+// A placeholder copied from a chat or a sheet ('null', '(n/a)', '-')
+// is nobody and nothing: it must never open a form, name a row, or
+// stand as a receipt, a method, or a behaviour note.
+function isPlaceholder(clean) {
+  return /^[\[(]?\s*(null|undefined|n\/a|na|none|nil|-+|—)\s*[\])]?$/i.test(clean);
+}
+
+function cleanField(value) {
+  const clean = text(value);
+  return isPlaceholder(clean) ? '' : clean;
+}
+
+// One damaged getter must never take the whole card down, and money
+// fields are read separately from the rest (lesson of the channel
+// batch): a throwing amount skips only its own row, a throwing name
+// leaves only that name empty.
+function safeRead(object, key) {
+  try { return object?.[key]; } catch { return undefined; }
+}
+
+// A payment date pasted as 2026/10/05 or as an ISO datetime still
+// names its day; a calendar-impossible day is still refused.
+function paymentDateOf(value) {
+  const clean = text(value).replace(/\//g, '-');
+  const match = /^(\d{4}-\d{2}-\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(clean);
+  return match && validDate(match[1]) ? match[1] : '';
 }
 
 // Shape alone is not a date: 2026-02-31 must not rank as newest.
@@ -98,7 +126,20 @@ function validDate(value) {
 function strictAmount(value) {
   let amount = Number.NaN;
   if (typeof value === 'number') amount = value;
-  else if (typeof value === 'string' && text(value)) amount = Number(text(value));
+  else if (typeof value === 'string' && text(value)) {
+    // A figure copied from a sheet or a chat: grouped thousands, a
+    // currency word, and the Arabic decimal separator all name the
+    // same rupees. Exponent, hex, and Infinity spellings name no
+    // received payment and stay refused.
+    const clean = text(value)
+      .replace(/\u066B/g, '.')
+      .replace(/\u066C/g, '')
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '')
+      .replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+      .replace(/^(\d[\d,]*)(\.\d+)?$/, (whole, wholePart, fraction) =>
+        wholePart.replace(/,/g, '') + (fraction ?? ''));
+    amount = /^\d+(\.\d+)?$/.test(clean) ? Number(clean) : Number.NaN;
+  }
   if (!Number.isFinite(amount) || amount <= 0) return null;
   return Math.round(amount * 100) / 100;
 }
@@ -108,11 +149,20 @@ const CANONICAL_METHODS = new Map([
   ['easypaisa', 'Easypaisa'], ['easy paisa', 'Easypaisa'],
   ['nayapay', 'NayaPay'], ['naya pay', 'NayaPay'],
   ['bank transfer', 'Bank Transfer'], ['raast', 'Raast'],
+  ['نقد', 'Cash'], ['کیش', 'Cash'],
+  ['ایزی پیسہ', 'Easypaisa'], ['ایزی پیسا', 'Easypaisa'],
+  ['جاز کیش', 'JazzCash'], ['جازکیش', 'JazzCash'],
+  ['بینک ٹرانسفر', 'Bank Transfer'], ['راست', 'Raast'],
+  ['نیا پے', 'NayaPay'],
 ]);
 
 function canonicalMethod(value) {
-  const clean = text(value);
-  return CANONICAL_METHODS.get(clean.toLowerCase()) ?? clean;
+  const clean = cleanField(value);
+  // Separator and trailing-punctuation spellings (EASY-PAISA.) are
+  // the same wallet; an unknown method keeps its recorded words
+  // untouched, so a shop method string still derives its shop.
+  const key = clean.toLowerCase().replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return CANONICAL_METHODS.get(key) ?? CANONICAL_METHODS.get(clean.toLowerCase()) ?? clean;
 }
 
 function idText(value) {
@@ -122,9 +172,18 @@ function idText(value) {
 }
 
 function customerNumberOf(value) {
-  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) return value;
   const clean = text(value);
-  return /^\d+$/.test(clean) ? Number(clean) : null;
+  if (!/^\d+$/.test(clean)) return null;
+  const number = Number(clean);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
+// A stored receipt reference may be a plain legacy number; a
+// placeholder reference is no reference and falls through.
+function receiptText(value) {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
+  return cleanField(value);
 }
 
 /**
@@ -133,13 +192,20 @@ function customerNumberOf(value) {
  * when the record carries no usable stamp — nothing is ever invented.
  */
 function recordedAtMsOf(payment) {
-  const raw = payment.recordedAt;
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw;
-  // Only the ISO stamp core writes; a loose date string is no stamp.
-  if (typeof raw === 'string'
-    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.test(raw.trim())) {
-    const ms = Date.parse(raw.trim());
-    return Number.isFinite(ms) && ms > 0 ? ms : null;
+  const raw = safeRead(payment, 'recordedAt');
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    // A legacy epoch-seconds stamp names the same entry moment as
+    // the millisecond stamp core writes today.
+    return raw < 1e11 ? raw * 1000 : raw;
+  }
+  // Only the ISO stamp core writes (a space for the T still names
+  // the same stamp); a loose date string is no stamp.
+  if (typeof raw === 'string') {
+    const clean = foldDigits(raw.trim());
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.test(clean)) {
+      const ms = Date.parse(clean.replace(' ', 'T'));
+      return Number.isFinite(ms) && ms > 0 ? ms : null;
+    }
   }
   return null;
 }
@@ -164,37 +230,43 @@ function filterKeyOf(shop, method) {
  *   shop, filterKey}>} newest first.
  */
 export function buildRecentPayments(state, limit = RECENT_PAYMENTS_LIMIT) {
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const rawCustomers = safeRead(state, 'customers');
+  const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
   const cap = Number.isSafeInteger(limit) && limit > 0 ? limit : RECENT_PAYMENTS_LIMIT;
   const ranked = [];
   let sequence = 0;
   for (const customer of customers) {
     if (!customer || typeof customer !== 'object') continue;
-    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+    const rawBills = safeRead(customer, 'bills');
+    for (const bill of (Array.isArray(rawBills) ? rawBills : [])) {
       if (!bill || typeof bill !== 'object') continue;
-      for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+      const rawPayments = safeRead(bill, 'payments');
+      for (const payment of (Array.isArray(rawPayments) ? rawPayments : [])) {
         sequence += 1;
         if (!payment || typeof payment !== 'object') continue;
-        if (isVoidedPayment(payment)) continue;
-        const date = text(payment.date);
-        if (!validDate(date)) continue;
-        const amount = strictAmount(payment.amount);
+        let voided = true;
+        try { voided = isVoidedPayment(payment); } catch { voided = true; }
+        if (voided) continue;
+        const date = paymentDateOf(safeRead(payment, 'date'));
+        if (!date) continue;
+        const amount = strictAmount(safeRead(payment, 'amount'));
         if (amount === null) continue;
-        const method = canonicalMethod(payment.method);
-        const paidBy = text(payment.paidBy);
+        const method = canonicalMethod(safeRead(payment, 'method'));
+        const paidBy = cleanField(safeRead(payment, 'paidBy'));
         const shop = resolveShopCollector(method, paidBy);
-        const month = text(bill.month);
+        const month = text(safeRead(bill, 'month'));
         ranked.push({
-          customerId: idText(customer.id),
-          customerNumber: customerNumberOf(customer.customerNumber),
-          customerName: text(customer.name),
-          paymentId: idText(payment.id),
+          customerId: idText(safeRead(customer, 'id')),
+          customerNumber: customerNumberOf(safeRead(customer, 'customerNumber')),
+          customerName: cleanField(safeRead(customer, 'name')),
+          paymentId: idText(safeRead(payment, 'id')),
           month: MONTH_RE.test(month) && Number(month.slice(0, 4)) >= 1 ? month : '',
           date,
           amount,
           method,
           paidBy,
-          receiptRef: text(payment.receiptNumber) || text(payment.permanentReceiptNumber),
+          receiptRef: receiptText(safeRead(payment, 'receiptNumber'))
+            || receiptText(safeRead(payment, 'permanentReceiptNumber')),
           recordedAtMs: recordedAtMsOf(payment),
           shop,
           filterKey: filterKeyOf(shop, method),
@@ -233,18 +305,28 @@ export function buildRecentPayments(state, limit = RECENT_PAYMENTS_LIMIT) {
  * @param {Array} rows - rows from buildRecentPayments (any limit).
  * @returns {Array<{key, label, count}>}
  */
+// One pill per shop or method however the key was capitalised; a
+// key with nothing after its colon grows no pill at all.
+function canonicalFilterKey(value) {
+  const match = /^(shop|method):\s*(.*)$/i.exec(text(value));
+  if (!match) return '';
+  const rest = match[1].toLowerCase() === 'method'
+    ? canonicalMethod(match[2]) : cleanField(match[2]);
+  return rest ? `${match[1].toLowerCase()}:${rest}` : '';
+}
+
 export function buildRecentPaymentPills(rows) {
   const pills = [];
   const byKey = new Map();
   for (const row of (Array.isArray(rows) ? rows : [])) {
     if (!row || typeof row !== 'object') continue;
-    const key = text(row.filterKey);
-    if (!key || key === 'method:') continue;
+    const key = canonicalFilterKey(safeRead(row, 'filterKey'));
+    if (!key) continue;
     let pill = byKey.get(key);
     if (!pill) {
       pill = {
         key,
-        label: text(row.shop) || canonicalMethod(row.method)
+        label: cleanField(safeRead(row, 'shop')) || canonicalMethod(safeRead(row, 'method'))
           || key.slice(key.indexOf(':') + 1),
         count: 0,
       };
@@ -270,9 +352,12 @@ export function buildRecentPaymentPills(rows) {
 export function filterRecentPayments(rows, filterKey, limit = RECENT_PAYMENTS_LIMIT) {
   const list = Array.isArray(rows) ? rows : [];
   const cap = Number.isSafeInteger(limit) && limit > 0 ? limit : RECENT_PAYMENTS_LIMIT;
-  const key = text(filterKey).replace(/^(shop|method):\s+/i, '$1:');
-  if (!key || key.toLowerCase() === RECENT_PAYMENTS_ALL_FILTER) {
+  const rawKey = text(filterKey);
+  if (!rawKey || rawKey.toLowerCase() === RECENT_PAYMENTS_ALL_FILTER) {
     return list.slice(0, cap);
   }
-  return list.filter(row => row && row.filterKey === key).slice(0, cap);
+  const key = canonicalFilterKey(rawKey);
+  if (!key) return list.slice(0, cap);
+  return list.filter(row => row
+    && canonicalFilterKey(safeRead(row, 'filterKey')) === key).slice(0, cap);
 }

@@ -26,6 +26,8 @@ export const AMOUNT_KEYPAD_BACKSPACE_KEY = 'backspace';
 function foldKeypadDigits(text) {
   return text
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
+    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.codePointAt(0) - 0x0966))
+    .replace(/[\u09E6-\u09EF]/g, (ch) => String(ch.codePointAt(0) - 0x09E6))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
 }
 function canonicalDigitKey(key) {
@@ -34,7 +36,7 @@ function canonicalDigitKey(key) {
   // name nothing; compatibility spellings (superscript, fullwidth)
   // fold to the plain digit before the check.
   const folded = foldKeypadDigits(key.normalize('NFKC')
-    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '')).trim();
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u20E3\uFE0F\uFEFF]/g, '')).trim();
   return /^[0-9]$/.test(folded) ? folded : '';
 }
 // Clear and backspace arrive under variant spellings from some
@@ -42,13 +44,16 @@ function canonicalDigitKey(key) {
 function canonicalControlKey(key) {
   if (typeof key !== 'string') return '';
   const cleaned = key.normalize('NFKC')
-    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '').trim()
-    .replace(/[!.,]+$/, '');
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u20E3\uFE0F\uFEFF]/g, '').trim()
+    .replace(/[!.,:،۔]+$/, '');
   // Urdu صاف / واپس and the DEL / arrow spellings are the same two
   // keys; a capitalised English word stays an unknown key (pinned).
-  if (cleaned === 'clear' || cleaned === 'C' || cleaned === 'صاف') return AMOUNT_KEYPAD_CLEAR_KEY;
+  // The spoken Urdu phrases صاف کریں (clear it), مٹائیں / حذف (erase)
+  // and پیچھے (back) are the same two keys.
+  if (cleaned === 'clear' || cleaned === 'C' || cleaned === 'صاف' || cleaned === 'صاف کریں') return AMOUNT_KEYPAD_CLEAR_KEY;
   if (cleaned === 'backspace' || cleaned === '\u232B' || cleaned === '\u2326'
-    || cleaned === 'DEL' || cleaned === 'delete' || cleaned === '\u2190' || cleaned === 'واپس') {
+    || cleaned === 'DEL' || cleaned === 'delete' || cleaned === '\u2190' || cleaned === 'واپس'
+    || cleaned === 'مٹائیں' || cleaned === 'حذف' || cleaned === 'پیچھے') {
     return AMOUNT_KEYPAD_BACKSPACE_KEY;
   }
   return '';
@@ -84,17 +89,33 @@ export function amountKeypadDigitsOf(value) {
   if (typeof value === 'number' && /[eE]/.test(String(value))) return '';
   const ascii = foldKeypadDigits(String(value).normalize('NFKC'))
     .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
-  const trimmed = ascii.trim()
-    .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
-    .replace(/\s*(?:pkr|rs\.?|روپے|\/-)$/i, '')
+  const trimmed = ascii.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    .replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|روپے|روپیہ|\/-)$/i, '')
     .replace(/\s*\/-$/, '');
+  // A lakh / hazar word figure is the same money in words:
+  // 1.5 lakh, ۲ لاکھ and 2 ہزار read whole, paisa tail dropped.
+  const wordFigure = /^([-+]?\d+(?:\.\d+)?)\s*(lakh|لاکھ|thousand|ہزار)$/i.exec(trimmed);
+  if (wordFigure) {
+    const multiplier = /lakh|لاکھ/i.test(wordFigure[2]) ? 100000 : 1000;
+    const wholeRupees = Math.trunc(Math.abs(Number(wordFigure[1])) * multiplier);
+    return Number.isFinite(wholeRupees)
+      ? String(wholeRupees).slice(0, AMOUNT_KEYPAD_MAX_DIGITS) : '';
+  }
   if (/^[-+]?0[xXbBoO]/.test(trimmed)) return '';
   // A typed exponent tail is dropped whole, never glued (pinned).
   const noExponent = trimmed.replace(/([0-9])[eE][-+]?[0-9]+$/, '$1');
   // Letters, an underscore code-literal grouping, or a second
   // signed/slashed figure glued to the first name no single
   // amount: their digits are never merged into one figure.
-  if (/[A-Za-z_]/.test(noExponent)) return '';
+  // Any remaining letter — Urdu نامعلوم riding on a figure as much
+  // as Latin — names no single amount; only the currency words
+  // stripped above may ride on a figure.
+  if (/[\p{L}_]/u.test(noExponent)) return '';
+  // A second decimal point is a damaged figure, never a paisa tail
+  // to drop twice.
+  if ((noExponent.match(/\./g) || []).length > 1) return '';
   if (/[-+/]/.test(noExponent.slice(1))) return '';
   // A clock or percent spelling is not an amount: its digits are
   // never merged into one figure.
@@ -102,10 +123,15 @@ export function amountKeypadDigitsOf(value) {
   const whole = noExponent.split(/[.eE]/)[0];
   // Grouping must be a real western or lakh grouping; a damaged
   // grouping names no figure instead of merging its digits.
-  const grouped = whole.replace(/^[-+]/, '');
+  const grouped = whole.trim().replace(/^[-+]/, '');
   if (grouped.includes(',')
     && !/^\d{1,3}(,\d{3})+$/.test(grouped)
     && !/^\d{1,2}(,\d{2})*,\d{3}$/.test(grouped)) return '';
+  // Space grouping is grouping too: 1 500 and 1 50 000 read, a
+  // damaged 1 50 0 never merges its digits.
+  if (grouped.includes(' ')
+    && !/^\d{1,3}( \d{3})+$/.test(grouped)
+    && !/^\d{1,2}( \d{2})* \d{3}$/.test(grouped)) return '';
   return whole.replace(/\D/g, '').slice(0, AMOUNT_KEYPAD_MAX_DIGITS);
 }
 

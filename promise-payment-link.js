@@ -25,14 +25,41 @@ export const PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH = 64;
 
 const PROMISE_LINK_DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const PROMISE_LINK_PLACEHOLDERS = new Set(['', '-', 'null', 'undefined', 'none', 'n/a', '__proto__', 'constructor', 'prototype']);
+const PROMISE_LINK_PLACEHOLDERS = new Set(['', '-', 'null', 'undefined', 'none', 'n/a', 'na', 'unknown', 'missing', 'placeholder', 'tbd', '?', 'نامعلوم', 'معلوم نہیں', 'معلومنہیں', '__proto__', 'constructor', 'prototype']);
 function safePromiseRead(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 function cleanPromiseLinkText(value) {
   // Control, bidi and zero-width marks fold away with line breaks, so
   // an id can never hide characters or break the one-line display.
-  return typeof value === 'string'
-    ? value.replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
+  return typeof text === 'string'
+    ? text.replace(/[\u200b\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
+}
+function isPromiseLinkPlaceholder(value) {
+  const cleaned = cleanPromiseLinkText(value).toLowerCase().replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
+  return PROMISE_LINK_PLACEHOLDERS.has(cleaned);
+}
+function firstPromiseLinkText(record, keys) {
+  for (const key of keys) {
+    const cleaned = cleanPromiseLinkText(safePromiseRead(record, key));
+    if (cleaned && !isPromiseLinkPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+function foldPromiseLinkDigits(value) {
+  return value
+    .replace(/([0-9])\uFE0F?\u20E3/g, '$1')
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[\u0966-\u096f]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+    .replace(/[\u09e6-\u09ef]/g, (ch) => String(ch.charCodeAt(0) - 0x09e6));
+}
+function canonicalPromiseLinkDate(value) {
+  const folded = foldPromiseLinkDigits(cleanPromiseLinkText(value))
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})/, '$1-$2-$3')
+    .replace(/^(\d{4}-\d{2}-\d{2})[T ].*$/, '$1');
+  return isStrictPromisePaymentLinkDate(folded) ? folded : '';
 }
 
 // Strict money read: a boolean, array, hex or exponent string is
@@ -41,8 +68,35 @@ function cleanPromiseLinkText(value) {
 function strictPromiseAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : NaN;
   if (typeof value !== 'string') return NaN;
-  const text = value.trim().replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) >= 0xff10 ? ch.charCodeAt(0) - 0xff10 : ch.charCodeAt(0) % 16));
-  return /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(\.\d+)?$/.test(text) ? Math.round(Number(text.replace(/,/g, '')) * 100) / 100 : NaN;
+  let text = foldPromiseLinkDigits(value.trim())
+    .replace(/^(?:rs:|rs\.?|pkr|روپے)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+    .replace(/\s*\/-$/, '');
+  let multiplier = 1;
+  const word = /^(\d+(?:\.\d+)?)\s+(lakh|lac|ہزار|hazar|لاکھ)$/i.exec(text);
+  if (word) {
+    multiplier = /lakh|lac|لاکھ/i.test(word[2]) ? 100000 : 1000;
+    text = word[1];
+  }
+  if (/^-?\d{1,3}(?: \d{2,3})+(\.\d+)?$/.test(text)) {
+    const parts = text.replace(/^-/, '').split('.')[0].split(' ');
+    const grouped = parts[parts.length - 1].length === 3
+      && parts.slice(1, -1).every((part) => part.length === 2 || part.length === 3);
+    if (!grouped) return NaN;
+    text = text.replace(/ /g, '');
+  }
+  return /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(\.\d+)?$/.test(text)
+    ? Math.round(Number(text.replace(/,/g, '')) * multiplier * 100) / 100 : NaN;
+}
+function strictPromiseCentsAmount(record, keys) {
+  for (const key of keys) {
+    const value = safePromiseRead(record, key);
+    if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value) / 100;
+    if (typeof value === 'string' && /^\d+$/.test(foldPromiseLinkDigits(value.trim()))) {
+      return Number(foldPromiseLinkDigits(value.trim())) / 100;
+    }
+  }
+  return NaN;
 }
 
 function isPromiseLinkLeapYear(year) {
@@ -75,14 +129,13 @@ export function isStrictPromisePaymentLinkDate(value) {
  * exactly as given, never stored raw beyond the cap.
  */
 export function normalizePromisePaymentLink(raw, fallbackDate) {
-  if (typeof raw === 'string') raw = { promiseId: raw };
+  if (typeof raw === 'string' || typeof raw === 'number') raw = { promiseId: raw };
   if (!raw || typeof raw !== 'object') return null;
-  const promiseId = cleanPromiseLinkText(safePromiseRead(raw, 'promiseId')).slice(0, PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH);
-  if (PROMISE_LINK_PLACEHOLDERS.has(promiseId.toLowerCase())) return null;
-  const rawDate = cleanPromiseLinkText(safePromiseRead(raw, 'date'));
-  const date = isStrictPromisePaymentLinkDate(rawDate)
-    ? rawDate
-    : (isStrictPromisePaymentLinkDate(fallbackDate) ? String(fallbackDate) : '');
+  const promiseId = firstPromiseLinkText(raw, ['promiseId', 'promise_id', 'promiseID', 'linkedPromiseId'])
+    .slice(0, PROMISE_PAYMENT_LINK_PROMISE_ID_MAX_LENGTH);
+  if (!promiseId || isPromiseLinkPlaceholder(promiseId)) return null;
+  const rawDate = firstPromiseLinkText(raw, ['date', 'linkedDate', 'paymentDate']);
+  const date = canonicalPromiseLinkDate(rawDate) || canonicalPromiseLinkDate(fallbackDate);
   if (!date) return null;
   return { promiseId, date };
 }
@@ -95,7 +148,8 @@ export function normalizePromisePaymentLink(raw, fallbackDate) {
  */
 export function promisePaymentLinkOf(payment) {
   if (!payment || typeof payment !== 'object') return null;
-  return normalizePromisePaymentLink(safePromiseRead(payment, 'promiseLink'), safePromiseRead(payment, 'date'));
+  const link = safePromiseRead(payment, 'promiseLink') ?? safePromiseRead(payment, 'promise_link');
+  return normalizePromisePaymentLink(link, safePromiseRead(payment, 'date'));
 }
 
 /**
@@ -109,17 +163,22 @@ export function promisePaymentLinkOf(payment) {
  */
 function cleanPromiseRecord(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanPromiseLinkText(safePromiseRead(record, 'id'));
-  const customer = cleanPromiseLinkText(safePromiseRead(record, 'customer'));
-  const promisedDate = cleanPromiseLinkText(safePromiseRead(record, 'promisedDate'));
-  if (PROMISE_LINK_PLACEHOLDERS.has(id.toLowerCase()) || PROMISE_LINK_PLACEHOLDERS.has(customer.toLowerCase()) || !isStrictPromisePaymentLinkDate(promisedDate)) return null;
-  const amountPromised = strictPromiseAmount(safePromiseRead(record, 'amountPromised'));
+  const id = firstPromiseLinkText(record, ['id', 'promiseId']);
+  const customer = firstPromiseLinkText(record, ['customer', 'customerId', 'customer_id', 'customerName']);
+  const promisedDate = canonicalPromiseLinkDate(firstPromiseLinkText(record, ['promisedDate', 'promised_date', 'dueDate']));
+  if (!id || !customer || !promisedDate) return null;
+  let amountPromised = strictPromiseAmount(safePromiseRead(record, 'amountPromised'));
+  if (!Number.isFinite(amountPromised)) amountPromised = strictPromiseAmount(safePromiseRead(record, 'promisedAmount'));
+  if (!Number.isFinite(amountPromised)) amountPromised = strictPromiseAmount(safePromiseRead(record, 'amount'));
+  if (!Number.isFinite(amountPromised)) {
+    amountPromised = strictPromiseCentsAmount(record, ['amountPromisedCents', 'promisedAmountCents']);
+  }
   if (!Number.isFinite(amountPromised) || amountPromised <= 0) return null;
-  const paidDateRaw = cleanPromiseLinkText(safePromiseRead(record, 'paidDate'));
+  const paidDateRaw = firstPromiseLinkText(record, ['paidDate', 'paid_date', 'paidOn']);
   // A paid date that is present but damaged means the promise may
   // already be paid: refuse the record instead of offering it again.
-  if (paidDateRaw && !isStrictPromisePaymentLinkDate(paidDateRaw)) return null;
-  const paidDate = paidDateRaw;
+  const paidDate = paidDateRaw ? canonicalPromiseLinkDate(paidDateRaw) : '';
+  if (paidDateRaw && !paidDate) return null;
   return { id, customer, amountPromised, promisedDate, paidDate };
 }
 
@@ -186,7 +245,7 @@ export function promisePaymentLinkSelectOptions(promises, selectedId) {
     open.push(clean);
   }
   open.sort(byPromisedThenId);
-  const selected = open.some((row) => row.id === wanted) ? wanted : '';
+  const selected = open.find((row) => row.id.toLowerCase() === wanted.toLowerCase())?.id || '';
   const blank = `<option value=""${selected ? '' : ' selected'}>No promise</option>`;
   const options = open.map((clean) => {
     const amountText = Number.isInteger(clean.amountPromised) ? String(clean.amountPromised) : clean.amountPromised.toFixed(2);
@@ -217,23 +276,27 @@ export function paymentFulfillingPromise(promiseId, rows) {
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
     // Voided in any stored spelling never counts as fulfilment.
-    const status = cleanPromiseLinkText(safePromiseRead(row, 'status')).toLowerCase();
+    const status = cleanPromiseLinkText(safePromiseRead(row, 'status')).toLowerCase()
+      .replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
     const voidedFlag = safePromiseRead(row, 'voided');
+    const voidedText = cleanPromiseLinkText(voidedFlag).toLowerCase().replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
+    const voidedAt = firstPromiseLinkText(row, ['voidedAt', 'voided_at']);
     if (voidedFlag === true || voidedFlag === 1
-      || (typeof voidedFlag === 'string' && ['true', 'yes', 'on', '1'].includes(voidedFlag.trim().toLowerCase()))
-      || cleanPromiseLinkText(safePromiseRead(row, 'voidedAt')) || ['void', 'voided', 'cancelled', 'canceled', 'reversed'].includes(status)) continue;
+      || ['true', 'yes', 'on', '1', 'ہاں', 'منسوخ'].includes(voidedText)
+      || voidedAt || ['void', 'voided', 'cancelled', 'canceled', 'reversed', 'منسوخ', 'رد'].includes(status)) continue;
     const link = promisePaymentLinkOf(row);
-    if (!link || link.promiseId !== wanted) continue;
+    if (!link || link.promiseId.toLowerCase() !== wanted.toLowerCase()) continue;
     if (!found) { found = row; continue; }
-    const rowDate = isStrictPromisePaymentLinkDate(cleanPromiseLinkText(row.date)) ? cleanPromiseLinkText(row.date) : '';
-    const foundDate = isStrictPromisePaymentLinkDate(cleanPromiseLinkText(found.date)) ? cleanPromiseLinkText(found.date) : '';
+    const rowDate = canonicalPromiseLinkDate(safePromiseRead(row, 'date'));
+    const foundDate = canonicalPromiseLinkDate(safePromiseRead(found, 'date'));
     // A strict-dated payment always beats a damaged-date row; among
     // strict dates the earliest wins, then the lowest payment id.
     if (rowDate && !foundDate) { found = row; continue; }
     if (rowDate && foundDate && rowDate !== foundDate) {
       if (rowDate < foundDate) found = row;
     } else if (Boolean(rowDate) === Boolean(foundDate)
-      && cleanPromiseLinkText(row.paymentId ?? row.id) < cleanPromiseLinkText(found.paymentId ?? found.id)) {
+      && cleanPromiseLinkText(safePromiseRead(row, 'paymentId') ?? safePromiseRead(row, 'id'))
+        < cleanPromiseLinkText(safePromiseRead(found, 'paymentId') ?? safePromiseRead(found, 'id'))) {
       found = row;
     }
   }
@@ -248,14 +311,14 @@ export function paymentFulfillingPromise(promiseId, rows) {
  * HTML must escape it, as the markup helper below does.
  */
 export function promisePaymentLinkLineText(link, payment) {
-  const normalized = normalizePromisePaymentLink(link, link?.date);
+  const normalized = normalizePromisePaymentLink(link, safePromiseRead(link, 'date'));
   if (!normalized) return '';
   let text = `Fulfils promise ${normalized.promiseId}`;
   if (payment && typeof payment === 'object') {
-    const amount = strictPromiseAmount(payment.amount);
-    const date = cleanPromiseLinkText(payment.date);
+    const amount = strictPromiseAmount(safePromiseRead(payment, 'amount'));
+    const date = canonicalPromiseLinkDate(safePromiseRead(payment, 'date'));
     if (Number.isFinite(amount) && amount > 0) text += ` — Rs ${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
-    if (isStrictPromisePaymentLinkDate(date)) text += ` on ${date}`;
+    if (date) text += ` on ${date}`;
   }
   return text;
 }
@@ -281,8 +344,9 @@ export function promisePaymentLinkMarkup(payment) {
 export function promiseLinkReceiptRef(payment) {
   // An empty stored number falls through to the permanent one; a
   // non-string value is never printed as [object Object].
-  return cleanPromiseLinkText(payment?.receiptNumber).slice(0, 64)
-    || cleanPromiseLinkText(payment?.permanentReceiptNumber).slice(0, 64);
+  if (!payment || typeof payment !== 'object') return '';
+  return firstPromiseLinkText(payment, ['receiptNumber', 'receiptNo', 'receipt_no']).slice(0, 64)
+    || firstPromiseLinkText(payment, ['permanentReceiptNumber', 'permanentReceiptNo']).slice(0, 64);
 }
 
 /**
@@ -302,12 +366,16 @@ export function promiseFulfilmentLineHtml(promise, rows, formatAmount) {
   const payment = paymentFulfillingPromise(clean.id, rows);
   if (!payment) return '';
   const fmt = typeof formatAmount === 'function' ? formatAmount : (amount) => `Rs ${amount}`;
-  const amount = strictPromiseAmount(payment.amount);
-  const date = cleanPromiseLinkText(payment.date);
+  const amount = strictPromiseAmount(safePromiseRead(payment, 'amount'));
+  const date = canonicalPromiseLinkDate(safePromiseRead(payment, 'date'));
   const ref = promiseLinkReceiptRef(payment);
   let text = 'Linked payment:';
-  if (Number.isFinite(amount) && amount > 0) text += ` ${escapePromiseLinkHtml(fmt(amount))}`;
-  if (isStrictPromisePaymentLinkDate(date)) text += ` on ${escapePromiseLinkHtml(date)}`;
+  if (Number.isFinite(amount) && amount > 0) {
+    let formatted;
+    try { formatted = fmt(amount); } catch { formatted = `Rs ${amount}`; }
+    text += ` ${escapePromiseLinkHtml(cleanPromiseLinkText(formatted) || `Rs ${amount}`)}`;
+  }
+  if (date) text += ` on ${escapePromiseLinkHtml(date)}`;
   if (ref) text += ` (receipt ${escapePromiseLinkHtml(ref)})`;
   return `<p>${text}.</p>`;
 }

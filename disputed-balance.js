@@ -51,7 +51,15 @@ function foldDigits(value) {
   });
 }
 
-const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.']);
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.', 'nil', '?', 'not recorded', 'not available', 'not set', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholderText(value) {
+  const raw = foldDigits(String(value ?? '')).toLowerCase().trim();
+  if (PLACEHOLDERS.has(raw)) return true;
+  const cleaned = raw.replace(/\u0640/g, '').replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+}
 
 // Fix 2: numeric ids from storage match their string form.
 function idText(value) {
@@ -61,24 +69,38 @@ function idText(value) {
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDERS.has(foldDigits(cleaned).toLowerCase()) ? '' : cleaned;
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
 
 function idKey(value) {
-  return foldDigits(idText(value)).toLowerCase();
+  return foldDigits(idText(value)).toLowerCase().replace(/\u0640/g, '').replace(/\.+$/, '').trim();
+}
+
+// A placeholder in the first field must not hide a real fallback.
+function pickId(raw, keys) {
+  for (const key of keys) { const v = idText(raw?.[key]); if (v) return v; }
+  return '';
+}
+function pickClean(raw, keys) {
+  for (const key of keys) { const v = cleanText(raw?.[key]); if (v) return v; }
+  return '';
 }
 
 function flagOn(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1', 'on'].includes(text(value).toLowerCase()));
+    || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'haan', 'ہاں', 'جی ہاں'].includes(text(value).toLowerCase().replace(/[.!,]+$/, '')));
 }
 
 function isGone(raw) {
   if (flagOn(raw.deleted) || flagOn(raw.archived) || flagOn(raw.cancelled)
     || flagOn(raw.canceled) || flagOn(raw.voided) || flagOn(raw.isDeleted)
-    || flagOn(raw.optOut) || flagOn(raw.optedOut)) return true;
-  const status = text(raw.status || raw.state).toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return ['deleted', 'archived', 'cancelled', 'canceled', 'voided', 'opt out', 'optout'].includes(status);
+    || flagOn(raw.trashed) || flagOn(raw.optOut) || flagOn(raw.optedOut)) return true;
+  for (const key of ['status', 'state']) {
+    if (text(raw[key]) === 'حذف') return true;
+    const status = text(raw[key]).toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (['deleted', 'archived', 'cancelled', 'canceled', 'voided', 'trashed', 'opt out', 'optout'].includes(status)) return true;
+  }
+  return false;
 }
 
 function naturalCompare(a, b) {
@@ -99,12 +121,14 @@ function cleanText(value) {
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDERS.has(foldDigits(cleaned).toLowerCase()) ? '' : cleaned;
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
 
 function billMonthText(value) {
-  const month = foldDigits(text(value));
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && Number(month.slice(0, 4)) >= 1 ? month : '';
+  // Dot/slash months and a full date are the same bill month.
+  const raw = foldDigits(text(value));
+  const match = /^(\d{4})[-/.](0[1-9]|1[0-2])(?:[-/.]\d{2})?$/.exec(raw);
+  return match && Number(match[1]) >= 1 ? `${match[1]}-${match[2]}` : '';
 }
 
 function escapeHtml(value) {
@@ -119,7 +143,7 @@ function escapeHtml(value) {
 function csvCell(value) {
   let cell = String(value ?? '');
   // Fix 7: spreadsheet formula injection from a stored name.
-  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell.trimStart()}`;
+  if (typeof value === 'string' && /^\s*[=+\-@|%\t\r]/.test(cell)) cell = `'${cell.trimStart()}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
@@ -132,8 +156,10 @@ function toCents(amount) {
   let num = null;
   if (typeof amount === 'number' && Number.isFinite(amount)) num = amount;
   else if (typeof amount === 'string') {
-    const folded = foldDigits(amount.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
-    if (/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(folded)) num = Number(folded);
+    const folded = foldDigits(amount.trim()).replace(/\u066b/g, '.').replace(/\u2212/g, '-')
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+      .replace(/[,\u066c\s]/g, '');
+    if (/^\+?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(folded)) num = Number(folded);
   }
   if (num === null || num <= 0) return null;
   const cents = Math.round(num * 100);
@@ -168,18 +194,32 @@ export const DISPUTED_REMINDER_VARIANTS = Object.freeze({
 function normalizeCase(raw) {
   try {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
-  const customerId = idText(raw.customerId);
-  const billId = idText(raw.billId);
-  const billMonth = billMonthText(raw.billMonth);
+  const customerId = pickId(raw, ['customerId', 'customer']);
+  const billId = pickId(raw, ['billId', 'bill']);
+  const billMonth = billMonthText(raw.billMonth) || billMonthText(raw.month);
   if (!customerId) return null;
   // Fix 3: 'escalated to owner' is the open status the header promises.
-  const rawStatus = text(raw.status).toLowerCase().replace(/[\s._-]+/g, '_').replace(/^_+|_+$/g, '');
-  const status = rawStatus === 'escalated_to_owner' ? 'escalated'
-    : ['under_investigation', 'under_review', 'in_review', 'investigating'].includes(rawStatus)
-      ? 'investigating' : rawStatus;
+  // Both fields are read: resolved in either closes the case, and an
+  // open state behind a blank status still counts as open.
+  const canonStatus = (v) => {
+    const r = text(v).toLowerCase().replace(/[\s._-]+/g, '_').replace(/^_+|_+$/g, '');
+    return r === 'escalated_to_owner' ? 'escalated'
+      : ['under_investigation', 'under_review', 'in_review', 'investigating'].includes(r) ? 'investigating' : r;
+  };
+  const statusA = canonStatus(raw.status);
+  const statusB = canonStatus(raw.state);
+  const status = ['resolved', 'closed'].includes(statusA) || ['resolved', 'closed'].includes(statusB)
+    ? 'resolved'
+    : DISPUTED_BALANCE_OPEN_STATUSES.includes(statusA) ? statusA
+      : DISPUTED_BALANCE_OPEN_STATUSES.includes(statusB) ? statusB : statusA || statusB;
   let centsRaw; let amountRaw;
   try { centsRaw = raw.disputedAmountCents; } catch { centsRaw = undefined; }
-  try { amountRaw = raw.disputedAmount ?? raw.amount; } catch { amountRaw = undefined; }
+  try {
+    amountRaw = raw.disputedAmount;
+    // A placeholder amount must not hide a real fallback amount.
+    if (toCents(amountRaw) === null && typeof amountRaw === 'string' && isPlaceholderText(amountRaw)) amountRaw = raw.amount;
+    else if (amountRaw === undefined || amountRaw === null) amountRaw = raw.amount;
+  } catch { amountRaw = undefined; }
   const amountCents = centsRaw !== undefined && centsRaw !== null
     ? ((typeof centsRaw === 'number' && Number.isSafeInteger(centsRaw) && centsRaw > 0)
       || (typeof centsRaw === 'string' && /^\d+$/.test(foldDigits(centsRaw.trim()).replace(/[,\u066c\s]/g, ''))
@@ -190,7 +230,7 @@ function normalizeCase(raw) {
   return {
     id: idText(raw.id),
     customerId,
-    customerName: cleanText(raw.customerName),
+    customerName: pickClean(raw, ['customerName', 'name']),
     billId,
     billMonth,
     status,
@@ -230,6 +270,9 @@ export function openCasesForBill(cases, options = {}) {
   let customerId; let billId; let billMonth;
   try {
     ({ customerId, billId, billMonth } = options || {});
+    if (!idText(customerId)) customerId = options?.customer;
+    if (!idText(billId)) billId = options?.bill;
+    if (!billMonthText(billMonth)) billMonth = options?.month;
   } catch {
     return [];
   }
@@ -256,6 +299,10 @@ export function splitBillBalance(input = {}) {
   let total; let cases; let customerId; let billId; let billMonth;
   try {
     ({ total, cases, customerId, billId, billMonth } = input || {});
+    if (toCents(total) === null) total = [input?.balanceDue, input?.amount].find((v) => toCents(v) !== null) ?? total;
+    if (!idText(customerId)) customerId = input?.customer;
+    if (!idText(billId)) billId = input?.bill;
+    if (!billMonthText(billMonth)) billMonth = input?.month;
   } catch {
     return null;
   }
@@ -305,11 +352,11 @@ export function splitBillList(bills, cases) {
   for (const bill of list) {
     if (!bill || typeof bill !== 'object') continue;
     const split = splitBillBalance({
-      total: bill.total ?? bill.balanceDue ?? bill.amount,
+      total: [bill.total, bill.balanceDue, bill.amount].find((v) => toCents(v) !== null) ?? bill.total,
       cases,
-      customerId: bill.customerId,
-      billId: bill.billId ?? bill.id,
-      billMonth: bill.billMonth ?? bill.month,
+      customerId: pickId(bill, ['customerId', 'customer']),
+      billId: pickId(bill, ['billId', 'bill', 'id']),
+      billMonth: billMonthText(bill.billMonth) || billMonthText(bill.month),
     });
     if (!split || !split.hasOpenDispute) continue;
     // Fix 4 (cont.): a duplicated bill row is listed/counted once.
@@ -318,7 +365,7 @@ export function splitBillList(bills, cases) {
     seenBills.add(billKey);
     rows.push({
       ...split,
-      customerName: cleanText(bill.customerName) || split.customerId,
+      customerName: pickClean(bill, ['customerName', 'name']) || split.customerId,
       mohalla: cleanText(bill.mohalla),
     });
   }
@@ -363,19 +410,26 @@ export function adjustLadderBills(bills, cases) {
   let adjustedCount = 0;
   let fullyDisputedCount = 0;
   let totalDisputedCents = 0;
+  const seenBills = new Set();
   const out = list.map((bill) => {
     if (!bill || typeof bill !== 'object') return bill;
     const split = splitBillBalance({
-      total: bill.balanceDue ?? bill.amount,
+      total: [bill.balanceDue, bill.total, bill.amount].find((v) => toCents(v) !== null) ?? bill.balanceDue,
       cases,
-      customerId: bill.customerId,
-      billId: bill.billId ?? bill.id,
-      billMonth: bill.billMonth ?? bill.month,
+      customerId: pickId(bill, ['customerId', 'customer']),
+      billId: pickId(bill, ['billId', 'bill', 'id']),
+      billMonth: billMonthText(bill.billMonth) || billMonthText(bill.month),
     });
     if (!split || !split.hasOpenDispute) return { ...bill };
-    adjustedCount += 1;
-    totalDisputedCents += split.disputedCents;
-    if (split.fullyDisputed) fullyDisputedCount += 1;
+    // A duplicated bill row is adjusted on every copy but counted
+    // once, so the disputed total never doubles.
+    const billKey = `${idKey(split.customerId)}|${idKey(split.billId) || split.billMonth}`;
+    if (!seenBills.has(billKey)) {
+      seenBills.add(billKey);
+      adjustedCount += 1;
+      totalDisputedCents += split.disputedCents;
+      if (split.fullyDisputed) fullyDisputedCount += 1;
+    }
     return {
       ...bill,
       balanceDue: split.undisputed,
@@ -399,13 +453,13 @@ export function disputeTotalsForCustomer(bills, cases, customerId) {
   let caseCount = 0;
   for (const bill of list) {
     if (!bill || typeof bill !== 'object') continue;
-    if (idKey(bill.customerId) !== idKey(customer)) continue;
+    if (idKey(pickId(bill, ['customerId', 'customer'])) !== idKey(customer)) continue;
     const split = splitBillBalance({
-      total: bill.balanceDue ?? bill.total ?? bill.amount,
+      total: [bill.balanceDue, bill.total, bill.amount].find((v) => toCents(v) !== null) ?? bill.balanceDue,
       cases,
       customerId: customer,
-      billId: bill.billId ?? bill.id,
-      billMonth: bill.billMonth ?? bill.month,
+      billId: pickId(bill, ['billId', 'bill', 'id']),
+      billMonth: billMonthText(bill.billMonth) || billMonthText(bill.month),
     });
     if (!split || !split.hasOpenDispute) continue;
     const billKey = `${idKey(split.billId) || split.billMonth}`;
@@ -431,9 +485,10 @@ export function disputeTotalsForCustomer(bills, cases, customerId) {
 }
 
 function formatDate(value) {
-  const raw = foldDigits(text(value));
+  const folded = foldDigits(text(value));
+  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
   // Fix 6 (cont.): an impossible date never renders '40 undefined'.
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.slice(0, 10));
   if (!match) return '—';
   const month = Number(match[2]);
   const day = Number(match[3]);
@@ -462,10 +517,12 @@ export function buildDisputedReminderDraft({ customerName, step, dueDate, daysOv
   const undisputed = formatDisputedAmount(split.undisputedCents / 100);
   const disputed = formatDisputedAmount(split.disputedCents / 100);
   const due = formatDate(dueDate);
-  const days = typeof daysOverdue === 'number' && Number.isSafeInteger(daysOverdue) && daysOverdue >= 0 ? daysOverdue : null;
+  const daysNum = typeof daysOverdue === 'string' && /^\d+$/.test(foldDigits(daysOverdue.trim())) ? Number(foldDigits(daysOverdue.trim())) : daysOverdue;
+  const days = typeof daysNum === 'number' && Number.isSafeInteger(daysNum) && daysNum >= 0 ? daysNum : null;
   const dayWord = days === null ? '' : `${days} din`;
-  const stepWord = step === 'final' ? 'final notice' : step === 'firm' ? 'firm reminder' : 'gentle reminder';
-  if (variant === DISPUTED_REMINDER_VARIANTS.URDU) {
+  const stepKey = text(step).toLowerCase().replace(/[^a-z]+/g, '');
+  const stepWord = stepKey === 'final' || stepKey === 'finalnotice' ? 'final notice' : stepKey === 'firm' ? 'firm reminder' : 'gentle reminder';
+  if (text(variant).toLowerCase() === DISPUTED_REMINDER_VARIANTS.URDU) {
     return {
       variant: DISPUTED_REMINDER_VARIANTS.URDU,
       step: stepWord,
@@ -483,7 +540,7 @@ export function disputedBalanceSummaryText(result) {
   let summary;
   try { summary = result?.summary; } catch { summary = null; }
   if (!summary || !Number.isSafeInteger(summary.billCount) || summary.billCount <= 0) return 'No bill currently has an open dispute — every bill shows its ordinary full balance.';
-  const safe = (v) => (Number.isFinite(v) && v >= 0 && Number.isSafeInteger(Math.round(v * 100)) ? v : 0);
+  const safe = (v) => (Number.isFinite(v) && v >= 0 && Number.isSafeInteger(Math.round(v * 100)) && Math.abs(v * 100 - Math.round(v * 100)) <= 1e-6 ? v : 0);
   return `${summary.billCount} bill${summary.billCount === 1 ? '' : 's'} with an open dispute: total Rs. ${safe(summary.total)}, disputed Rs. ${safe(summary.disputed)}, undisputed still due Rs. ${safe(summary.undisputed)}. The reminder ladder chases only the undisputed portion while a case is open; closing a case restores the ordinary full-balance view.`;
 }
 

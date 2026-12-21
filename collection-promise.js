@@ -66,7 +66,16 @@ function foldDigits(value) {
 }
 
 function cleanDateText(value) {
-  return foldDigits(cleanText(value));
+  // Dot/slash dates and a space/lower-t datetime are the same
+  // calendar date; canonical form is YYYY-MM-DD, bad time refused.
+  const folded = foldDigits(cleanText(value));
+  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
+  if (raw.length > 10) {
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
+    return raw.slice(0, 10);
+  }
+  return raw;
 }
 
 function isStrictDate(value) {
@@ -83,7 +92,15 @@ function isStrictDate(value) {
   return day >= 1 && day <= limit;
 }
 
-const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.']);
+const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', '.', 'nil', '?', 'not recorded', 'not available', 'not set', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholderText(value) {
+  const raw = foldDigits(String(value ?? '')).toLowerCase().trim();
+  if (PLACEHOLDERS.has(raw)) return true;
+  const cleaned = raw.replace(/\u0640/g, '').replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+}
 
 function cleanText(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value)) value = String(value);
@@ -96,24 +113,38 @@ function cleanText(value) {
 }
 
 function cleanKey(value) {
-  return foldDigits(cleanText(value)).toLowerCase();
+  // Tatweel and trailing dots cannot split one record into two.
+  return foldDigits(cleanText(value)).toLowerCase().replace(/\u0640/g, '').replace(/\.+$/, '').trim();
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanKey(value));
+  return isPlaceholderText(cleanText(value));
+}
+
+// A placeholder in the first field must not hide a real fallback
+// field behind it (customer 'unknown' with customerId 'C-101').
+function pickText(record, keys) {
+  const texts = keys.map((key) => cleanText(record[key]));
+  return texts.find((text) => text !== '' && !isPlaceholder(text)) ?? texts.find((text) => text !== '') ?? '';
 }
 
 function flagOn(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1', 'on'].includes(cleanKey(value)));
+    || (typeof value === 'string' && ['true', 'yes', '1', 'on', 'haan', 'ہاں', 'جی ہاں'].includes(cleanKey(value).replace(/[.!,]+$/, '')));
 }
 
 function isGone(record) {
   if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.cancelled)
     || flagOn(record.canceled) || flagOn(record.voided) || flagOn(record.isDeleted)
-    || flagOn(record.optOut) || flagOn(record.optedOut)) return true;
-  const status = cleanKey(record.status || record.state).replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return ['deleted', 'archived', 'cancelled', 'canceled', 'voided', 'opt out', 'optout'].includes(status);
+    || flagOn(record.trashed) || flagOn(record.optOut) || flagOn(record.optedOut)) return true;
+  // Both fields are read: a live-looking status must never hide a
+  // deleted state behind it (and the other way round).
+  for (const key of ['status', 'state']) {
+    if (cleanText(record[key]) === 'حذف') return true;
+    const status = cleanKey(record[key]).replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (['deleted', 'archived', 'cancelled', 'canceled', 'voided', 'trashed', 'opt out', 'optout'].includes(status)) return true;
+  }
+  return false;
 }
 
 function naturalCompare(a, b) {
@@ -138,7 +169,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text.trimStart()}`;
+  if (/^\s*[=+\-@|%\t\r]/.test(text)) text = `'${text.trimStart()}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -146,7 +177,11 @@ function parseAmount(value, allowSubCent = false) {
   let amount = null;
   if (typeof value === 'number' && Number.isFinite(value)) amount = value;
   else if (typeof value === 'string') {
-    const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
+    // Currency words (Rs. 1,500 / 1500 PKR / روپے 1,500) are the
+    // same money typed another way; strict shape still applies.
+    const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/\u2212/g, '-')
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+      .replace(/[,\u066c\s]/g, '');
     if ((allowSubCent ? /^\+?(?:\d+(?:\.\d+)?|\.\d+)$/ : /^\+?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/).test(folded)) amount = Number(folded);
   }
   if (amount === null) return null;
@@ -171,8 +206,8 @@ function cleanPaidAmount(value) {
 export function normalizeCollectionPromise(record) {
   try {
     if (!record || typeof record !== 'object' || isGone(record)) return null;
-    const id = cleanText(record.id);
-    const customer = cleanText(record.customer);
+    const id = pickText(record, ['id', 'promiseId']);
+    const customer = pickText(record, ['customer', 'customerId', 'customerName', 'name']);
     const promisedDate = cleanDateText(record.promisedDate);
     if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer)
       || !isStrictDate(promisedDate)) return null;
@@ -181,7 +216,7 @@ export function normalizeCollectionPromise(record) {
     const paidDateRaw = cleanDateText(record.paidDate);
     const paidDate = paidDateRaw && isStrictDate(paidDateRaw) ? paidDateRaw : '';
     const amountPaid = paidDate ? cleanPaidAmount(record.amountPaid) : null;
-    const collector = cleanText(record.collector);
+    const collector = pickText(record, ['collector', 'collectorName', 'recordedBy']);
     return {
       id,
       customer,

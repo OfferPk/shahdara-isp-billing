@@ -56,13 +56,19 @@ const WARNING_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'undefined', 'no
 function placeholderKey(value) {
   return foldWarningText(value).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
+const WARNING_PLACEHOLDER_TOKENS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not', 'set', 'missing', 'empty', 'blank']);
+function isCompoundWarningPlaceholder(value) {
+  const tokens = foldWarningText(value).toLowerCase().replace(/\bn\s*\/\s*a\b/g, ' na ').split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((token) => WARNING_PLACEHOLDER_TOKENS.has(token));
+}
 function safeGet(raw, key) {
   try { return raw[key]; } catch { return undefined; }
 }
 function warningIdKey(value) {
   if (value === null || value === undefined || typeof value === 'boolean' || typeof value === 'object') return '';
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
-  if (WARNING_PLACEHOLDERS.has(placeholderKey(value))) return '';
+  if (WARNING_PLACEHOLDERS.has(placeholderKey(value)) || isCompoundWarningPlaceholder(value)) return '';
+  if (/^[+-]?0+$/.test(foldWarningText(value).trim())) return '';
   return foldWarningText(value).trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
@@ -70,12 +76,18 @@ function warningFlagOn(value) {
   if (value === true) return true;
   if (typeof value === 'number') return value === 1;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'y', '1', 'on', 'deleted', 'archived'].includes(placeholderKey(value));
+  const key = placeholderKey(value);
+  return /^0*1$/.test(key) || ['true', 'yes', 'y', 'on', 'deleted', 'archived', 'removed', 'void', 'voided', 'cancelled', 'canceled', 'gone'].includes(key);
+}
+
+function warningRecordGone(record) {
+  return ['deleted', 'archived', 'isDeleted', 'voided', 'cancelled', 'canceled', 'removed', 'gone']
+    .some((field) => warningFlagOn(safeGet(record, field)));
 }
 
 function normalizeWarningDate(value) {
   if (typeof value !== 'string') return '';
-  const text = foldWarningText(value).trim().replace(/\//g, '-');
+  const text = foldWarningText(value).trim().replace(/[\/.]/g, '-');
   return isStrictSuspendedWarningDate(text) ? text : '';
 }
 
@@ -83,7 +95,7 @@ function labelOr(labels, key, fallback) {
   const value = labels && typeof labels === 'object' ? safeGet(labels, key) : undefined;
   if (typeof value !== 'string') return fallback;
   const clean = foldWarningText(value).replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return clean && !WARNING_PLACEHOLDERS.has(placeholderKey(clean)) ? clean : fallback;
+  return clean && !WARNING_PLACEHOLDERS.has(placeholderKey(clean)) && !isCompoundWarningPlaceholder(clean) ? clean : fallback;
 }
 
 /**
@@ -93,7 +105,7 @@ function labelOr(labels, key, fallback) {
  */
 export function isStrictSuspendedWarningDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldWarningText(value).trim());
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})$/.exec(foldWarningText(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -120,7 +132,7 @@ export function openSuspensionFor(records, customerId) {
   for (let i = 0; i < records.length; i += 1) {
     let record; try { record = records[i]; } catch { continue; }
     if (!record || typeof record !== 'object' || Array.isArray(record)) continue;
-    if (warningFlagOn(safeGet(record, 'deleted')) || warningFlagOn(safeGet(record, 'archived'))) continue;
+    if (warningRecordGone(record)) continue;
     const rawStatus = safeGet(record, 'status');
     const status = typeof rawStatus === 'string' ? placeholderKey(rawStatus) : '';
     if (status !== 'open') continue;
@@ -140,6 +152,9 @@ export function openSuspensionFor(records, customerId) {
  */
 export function suspendedWarningLineText(record, labels = {}) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return '';
+  if (warningRecordGone(record)) return '';
+  const rawStatus = safeGet(record, 'status');
+  if (typeof rawStatus === 'string' && rawStatus.trim() && placeholderKey(rawStatus) !== 'open') return '';
   const suspended = labelOr(labels, 'suspended', 'Service suspended');
   const reconnection = labelOr(labels, 'reconnection', 'payment recorded, reconnection needs its own step');
   const shown = normalizeWarningDate(safeGet(record, 'date'));

@@ -43,21 +43,27 @@ function foldDigits(value) {
 function foldFullwidth(value) {
   return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
+const PLACEHOLDER_TOKENS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not', 'set', 'missing', 'empty', 'blank']);
+function isCompoundPlaceholder(clean) {
+  const tokens = clean.toLowerCase().replace(/\bn\s*\/\s*a\b/g, ' na ').split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
 function cleanField(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = foldFullwidth(value)
+  const cleaned = foldDigits(foldFullwidth(value))
     .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF\u0640\u00ad]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDER_KEYS.has(cleaned.toLowerCase().replace(/[^a-z0-9]/g, '')) ? '' : cleaned;
+  return PLACEHOLDER_KEYS.has(cleaned.toLowerCase().replace(/[^a-z0-9]/g, '')) || isCompoundPlaceholder(cleaned) ? '' : cleaned;
 }
 function safeGet(raw, key) {
   try { return raw[key]; } catch { return undefined; }
 }
 function idText(value) {
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
-  return cleanField(value);
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value !== 0 ? String(value) : '';
+  const clean = cleanField(value);
+  return /^[+-]?0+$/.test(clean) ? '' : clean;
 }
 function canonicalKey(value) {
   return cleanField(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').replace(/(^|\D)0+(?=\d)/g, '$1');
@@ -68,7 +74,7 @@ function cleanName(value) {
 }
 function csvGuard(value) {
   const s = String(value ?? '');
-  return /^[=+\-@\t\r]/.test(s.trimStart()) ? `'${s}` : s;
+  return /^[=+\-@|%\t\r]/.test(s.trimStart()) ? `'${s}` : s;
 }
 
 
@@ -97,7 +103,7 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldDigits(foldFullwidth(value).trim()));
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})$/.exec(foldDigits(foldFullwidth(value).trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -114,7 +120,7 @@ function normalizeRetentionRule(raw) {
   const keepPeriod = text(safeGet(raw, 'keepPeriod'));
   const archiveAction = text(safeGet(raw, 'archiveAction'));
   const rawDate = safeGet(raw, 'reviewDate');
-  const reviewDate = typeof rawDate === 'string' ? foldDigits(foldFullwidth(rawDate).trim()).replace(/\//g, '-') : '';
+  const reviewDate = typeof rawDate === 'string' ? foldDigits(foldFullwidth(rawDate).trim()).replace(/[\/.]/g, '-') : '';
   if (!id || !kind || !keepPeriod || !archiveAction) return null;
   if (!isStrictDate(reviewDate)) return null;
   return { id, kind, keepPeriod, archiveAction, reviewDate, note: text(safeGet(raw, 'note')) };
@@ -180,9 +186,11 @@ function retentionKinds(list) {
 }
 
 function overdueRetentionRules(list, today) {
-  const folded = typeof today === 'string' ? foldDigits(foldFullwidth(today).trim()).replace(/\//g, '-') : '';
+  const folded = typeof today === 'string' ? foldDigits(foldFullwidth(today).trim()).replace(/[\/.]/g, '-') : '';
   if (!isStrictDate(folded)) return [];
-  return retentionRulesSorted(list).filter((rule) => rule.reviewDate < folded);
+  return retentionRulesSorted(list)
+    .filter((rule) => rule.reviewDate < folded)
+    .sort((a, b) => (a.reviewDate < b.reviewDate ? -1 : a.reviewDate > b.reviewDate ? 1 : lower(a.kind) < lower(b.kind) ? -1 : lower(a.kind) > lower(b.kind) ? 1 : 0));
 }
 
 function retentionRuleText(rule) {
@@ -194,8 +202,10 @@ function retentionRuleText(rule) {
 
 function retentionRuleSummaryText(list, today) {
   const rules = normalizeRetentionRuleList(list);
-  const overdue = overdueRetentionRules(rules, today);
   if (!rules.length) return 'No retention rules recorded';
+  const foldedToday = typeof today === 'string' ? foldDigits(foldFullwidth(today).trim()).replace(/[\/.]/g, '-') : '';
+  if (!isStrictDate(foldedToday)) return `${rules.length} retention rule${rules.length === 1 ? '' : 's'} recorded`;
+  const overdue = overdueRetentionRules(rules, today);
   if (!overdue.length) return `${rules.length} retention rule${rules.length === 1 ? '' : 's'} recorded, none overdue for review`;
   return `${rules.length} retention rule${rules.length === 1 ? '' : 's'} recorded, ${overdue.length} overdue for review`;
 }

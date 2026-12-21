@@ -81,6 +81,11 @@ function foldFullwidth(value) {
 function placeholderKey(value) {
   return value.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
+const PLACEHOLDER_TOKENS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not', 'set', 'missing', 'empty', 'blank']);
+function isCompoundPlaceholder(clean) {
+  const tokens = clean.toLowerCase().replace(/\bn\s*\/\s*a\b/g, ' na ').split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   const clean = foldFullwidth(foldDigits(String(value)))
@@ -88,7 +93,7 @@ function cleanText(value) {
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDER_KEYS.has(placeholderKey(clean)) ? '' : clean;
+  return PLACEHOLDER_KEYS.has(placeholderKey(clean)) || isCompoundPlaceholder(clean) ? '' : clean;
 }
 function safeGet(raw, key) {
   try { return raw[key]; } catch { return undefined; }
@@ -98,8 +103,9 @@ function canonicalKey(value) {
 }
 
 function idText(value) {
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
-  return cleanText(value);
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value !== 0 ? String(value) : '';
+  const clean = cleanText(value);
+  return /^[+-]?0+$/.test(clean) ? '' : clean;
 }
 
 // Identity key: case, Urdu digits, separators, and leading zeros in
@@ -129,7 +135,7 @@ export function validRetentionReviewDay(value) {
 // canonicalise, and year 0000 is not a review date.
 function canonicalRetentionReviewDay(value) {
   if (typeof value !== 'string') return '';
-  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})$/.exec(foldFullwidth(foldDigits(value.trim())));
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -147,11 +153,8 @@ function canonicalRetentionReviewDay(value) {
  * first spelling (case-insensitive).
  */
 export function normalizeRetentionReviewSections(value) {
-  const raw = Array.isArray(value)
-    ? value
-    : typeof value === 'string'
-      ? value.split(/[,;\u060c]/)
-      : [];
+  const listed = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+  const raw = listed.flatMap((item) => (typeof item === 'string' ? item.split(/[,;\u060c|\n\r\u2022\u00b7]/) : [item]));
   const out = [];
   const seen = new Set();
   for (const item of raw) {
@@ -277,7 +280,7 @@ export function retentionReviewsForSection(list, section) {
   if (!wanted) return [];
   return normalizeRetentionReviewList(list)
     .filter((entry) => entry.sectionsChecked.some((name) => canonicalKey(name) === wanted))
-    .sort((a, b) => (a.reviewDate < b.reviewDate ? 1 : a.reviewDate > b.reviewDate ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => (a.reviewDate < b.reviewDate ? 1 : a.reviewDate > b.reviewDate ? -1 : compareId(a.id, b.id)));
 }
 
 /** Policy sections checked anywhere in the log, A-Z, first spelling kept. */
@@ -286,7 +289,7 @@ export function retentionReviewSections(list) {
   const seen = new Set();
   for (const entry of normalizeRetentionReviewList(list)) {
     for (const name of entry.sectionsChecked) {
-      const key = name.toLowerCase();
+      const key = canonicalKey(name);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(name);
@@ -334,7 +337,7 @@ export function retentionReviewOpenFollowUps(list, asOf) {
       }
     }
   }
-  return out.sort((a, b) => (a.followUpDate < b.followUpDate ? -1 : a.followUpDate > b.followUpDate ? 1 : a.reviewId < b.reviewId ? -1 : a.reviewId > b.reviewId ? 1 : 0));
+  return out.sort((a, b) => (a.followUpDate < b.followUpDate ? -1 : a.followUpDate > b.followUpDate ? 1 : compareId(a.reviewId, b.reviewId)));
 }
 
 /** Plain-words summary of the whole log. */
@@ -382,7 +385,7 @@ export function retentionReviewEntryHtml(entry) {
 export function retentionReviewsHtml(list) {
   const clean = normalizeRetentionReviewList(list);
   if (!clean.length) return '<p>No retention reviews logged.</p>';
-  const sorted = [...clean].sort((a, b) => (a.reviewDate < b.reviewDate ? 1 : a.reviewDate > b.reviewDate ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const sorted = [...clean].sort((a, b) => (a.reviewDate < b.reviewDate ? 1 : a.reviewDate > b.reviewDate ? -1 : compareId(a.id, b.id)));
   const items = sorted.map((entry) => retentionReviewEntryHtml(entry)).join('');
   return `<p>${escapeHtml(retentionReviewSummaryText(clean))}</p><ul>${items}</ul>`;
 }
@@ -399,7 +402,7 @@ export function overdueRetentionReviewsHtml(list, asOf) {
 
 function csvCell(value) {
   let clean = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(clean.trimStart())) clean = `'${clean}`;
+  if (/^[=+\-@|%\t\r]/.test(clean.trimStart())) clean = `'${clean}`;
   return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 

@@ -1,12 +1,32 @@
 import { formatPKR } from './core.js';
 
 // Strict telemetry guards: invalid/forged evidence never certifies Optimal.
-function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;let s=v.trim().replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/\u066b/g,'.').replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+// Re-audit layer: fullwidth/tatweel canonical reading, compound-placeholder,
+// getter isolation, absurd-value clamps. Stored shapes are never rewritten;
+// canonical forms are only used for matching/reading.
+function _foldText(v){return String(v??'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/\u0640/g,'').replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/[\u2212\u2010-\u2015]/g,'-').replace(/[\u202A-\u202E\u2066-\u2069]/g,'');}
+function _foldDigits(s){return _foldText(s).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n>=0x06F0?n-0x06F0:n-0x0660);});}
+function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
 function __fin(v,f=0){const n=__strictNum(v);return n===null?f:n;}
-function __flag(v){if(v===true)return true;if(v===false)return false;if(typeof v==='string'){const s=v.trim().toLowerCase();if(['true','1','yes'].includes(s))return true;if(['false','0','no'].includes(s))return false;}return null;}
-function __esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-function __csv(v){let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _flagKind(v){if(v===true||v===1)return 'true';if(v===false||v===0)return 'false';if(typeof v!=='string')return 'unknown';const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['true','yes','1','void','voided','cancelled','canceled','archived'].includes(s))return 'true';if(['false','no','0','active','live'].includes(s))return 'false';const t=s.split(/[^a-z0-9]+/).filter(Boolean);const hasT=t.some(x=>['true','yes','void','voided','archived'].includes(x));const hasF=t.some(x=>['false','no'].includes(x));if(hasT&&hasF)return 'ambiguous';return 'unknown';}
+function __flag(v){const k=_flagKind(v);return k==='true'?true:k==='false'?false:null;}
+function __esc(v){let s;try{s=String(v??'');}catch(e){s='';}return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function __csv(v){let s;try{s=String(v??'');}catch(e){s='';}s=_foldText(s).replace(/[\r\n]+/g,' ');if(/^\s*[=+\-@\t]/.test(s))s="'"+s.trimStart();return '"'+s.replace(/"/g,'""')+'"';}
 function __own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _safe(fn,fb){try{return fn();}catch(e){return fb;}}
+function _getState(o,k){try{return {ok:true,value:o==null?undefined:o[k]};}catch(e){return {ok:false,value:undefined};}}
+function _get(o,k){return _getState(o,k).value;}
+function _clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function _clampFin(v,lo,hi,fb=0){const n=__strictNum(v);return n===null?fb:_clamp(n,lo,hi);}
+function _money(v){const n=__strictNum(v);return n===null||n<0||n>100000000?null:n;}
+function _canonKey(v){if(v===undefined||v===null)return '';return _foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').replace(/\s*-\s*/g,'-').replace(/\s*:\s*/g,':').replace(/\s+/g,' ').trim();}
+function _canonEnum(obj,v){if(__own(obj,v))return v;if(typeof v!=='string')return null;const want=_foldText(v).trim().toUpperCase().replace(/[.!。]+$/,'').replace(/[\s-]+/g,'_');const hits=Object.keys(obj||{}).filter(k=>_foldText(k).trim().toUpperCase().replace(/[\s-]+/g,'_')===want);return hits.length===1?hits[0]:null;}
+function _canonId(list,v){const rows=Array.isArray(list)?list:[];const exact=rows.find(r=>_get(r,'id')===v);if(exact)return exact.id;const want=_canonKey(v);if(!want)return null;const hits=rows.filter(r=>_canonKey(_get(r,'id'))===want);return hits.length===1?hits[0].id:null;}
+function _canonArea(v){return _foldText(v).trim().toLowerCase().replace(/[.,;:!?()\[\]{}'"]/g,' ').replace(/\s+/g,' ').trim();}
+function _isPlaceholder(v){if(typeof v!=='string')return true;if(/[\u0600-\u06FF]/.test(v.replace(/\u0640/g,'')))return false;const a=_canonArea(v);if(!a)return true;const words=new Set(['n','a','na','unknown','none','null','tbd','placeholder','missing','empty','nil','dash','no','not','available','area']);const toks=a.split(/[\s\/\-_]+/).filter(Boolean);if(toks.length===1)return words.has(toks[0])&&toks[0]!=='a'&&toks[0]!=='n';return toks.length>0&&toks.every(t=>words.has(t));}
+function _areaMatch(area,aliases){if(typeof area!=='string'||_isPlaceholder(area))return false;const a=_canonArea(area);if(!a)return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=_canonArea(al);if(!x)return false;if(a===x)return true;const esc=x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});}
+function _statusKind(c){let raw;for(const k of ['manualStatus','serviceStatus','status']){const st=_getState(c,k);if(!st.ok)return 'unknown';const v=st.value;if(v!==undefined&&v!==null&&String(v).trim()!==''){raw=v;break;}}if(raw===undefined)return 'unknown';const s=_foldText(raw).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['archived','deleted','removed','gone'].includes(s))return 'archived';const toks=s.split(/[^a-z0-9]+/).filter(Boolean);const act=toks.some(t=>['active','online','connected','live'].includes(t));const off=toks.some(t=>['offline','inactive','disconnected','suspended'].includes(t));if(act&&off)return 'ambiguous';if(['active','online','connected','live'].includes(s))return 'active';if(['offline','inactive','disconnected','suspended'].includes(s))return 'offline';return 'unknown';}
+function _safeClone(v,depth=0){if(typeof v==='number')return Number.isFinite(v)?_clamp(v,-100000000,100000000):0;if(v===null||typeof v==='string'||typeof v==='boolean')return v;if(depth>6)return null;if(Array.isArray(v))return v.slice(0,200).map(x=>_safe(()=>_safeClone(x,depth+1),null));if(v&&typeof v==='object'){const out={};for(const k of Object.keys(v).slice(0,200)){const st=_getState(v,k);out[k]=st.ok?_safe(()=>_safeClone(st.value,depth+1),null):null;}return out;}return null;}
 
 
 /**
@@ -170,9 +190,8 @@ export function getL3VpnSelectedVrfId() {
 }
 
 export function setL3VpnSelectedVrfId(id) {
-  if (SHAHDARA_L3VPN_VRFS.some(v => v.id === id)) {
-    currentSelectedVrfId = id;
-  }
+  const canon = _canonId(SHAHDARA_L3VPN_VRFS, id);
+  if (canon) currentSelectedVrfId = canon;
 }
 
 export function getL3VpnPrefixInjectionOffset() {
@@ -191,9 +210,9 @@ export function getL3VpnSimulatedProtocol() {
 }
 
 export function setL3VpnSimulatedProtocol(proto) {
-  if (proto === null || __own(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, proto)) {
-    currentSimulatedProtocol = proto;
-  }
+  if (proto === null) { currentSimulatedProtocol = null; return; }
+  const canon = _canonEnum(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, proto);
+  if (canon) currentSimulatedProtocol = canon;
 }
 
 export function getL3VpnSimulatedLeakTarget() {
@@ -203,8 +222,8 @@ export function getL3VpnSimulatedLeakTarget() {
 export function setL3VpnSimulatedLeakTarget(targetRt) {
   if (targetRt === null) { currentSimulatedLeakTarget = null; return; }
   if (typeof targetRt !== 'string') return;
-  const s = targetRt.trim();
-  currentSimulatedLeakTarget = s ? s : null;
+  const s = _canonKey(targetRt);
+  currentSimulatedLeakTarget = s && !_isPlaceholder(targetRt) ? s : null;
 }
 
 export function resetL3VpnSimState() {
@@ -220,11 +239,11 @@ export function resetL3VpnSimState() {
 export function calculateVrfPrefixCapacity(activePrefixes, maxPrefixes) {
   const activeRaw = __strictNum(activePrefixes);
   const maxRaw = __strictNum(maxPrefixes);
-  const invalid = activeRaw === null || maxRaw === null || activeRaw < 0 || maxRaw < 1;
-  const active = Math.max(0, Math.round(activeRaw ?? 0));
-  const max = Math.max(1, Math.round(maxRaw ?? 1));
-  const utilizationRatio = Math.round((active / max) * 1000) / 1000;
-  const utilizationPercent = Math.round(utilizationRatio * 1000) / 10;
+  const invalid = activeRaw === null || maxRaw === null || activeRaw < 0 || activeRaw > 1000000 || maxRaw < 1 || maxRaw > 1000000;
+  const active = _clamp(Math.round(activeRaw ?? 0), 0, 1000000);
+  const max = _clamp(Math.round(maxRaw ?? 1), 1, 1000000);
+  const utilizationRatio = _clamp(Math.round((active / max) * 1000) / 1000, 0, 10);
+  const utilizationPercent = _clamp(Math.round(utilizationRatio * 1000) / 10, 0, 1000);
   const headroom = Math.max(0, max - active);
 
   let statusLevel = 'nominal';
@@ -288,9 +307,9 @@ export function calculateMplsLabelStack(transportLabel, vpnLabel, payloadBytes =
 export function calculateShamLinkMetrics(shamLinkCost, backdoorCost) {
   const sRaw = __strictNum(shamLinkCost);
   const bRaw = __strictNum(backdoorCost);
-  const invalid = sRaw === null || bRaw === null || sRaw <= 0 || bRaw <= 0;
-  const sCost = Math.max(0, Math.round(sRaw ?? 0));
-  const bCost = Math.max(0, Math.round(bRaw ?? 0));
+  const invalid = sRaw === null || bRaw === null || sRaw <= 0 || sRaw > 65535 || bRaw <= 0 || bRaw > 65535;
+  const sCost = _clamp(Math.round(sRaw ?? 0), 0, 65535);
+  const bCost = _clamp(Math.round(bRaw ?? 0), 0, 65535);
   const isOptimal = !invalid && sCost < bCost;
   const costMargin = bCost - sCost;
 
@@ -310,21 +329,32 @@ export function calculateShamLinkMetrics(shamLinkCost, backdoorCost) {
  * Evaluates Route Target isolation and detects cross-VRF route leak risks.
  */
 export function evaluateRouteTargetIsolation(activeVrf, candidateVrf, simulatedLeakRt = null) {
-  const aOk = activeVrf && typeof activeVrf === 'object' && Array.isArray(activeVrf.rtImport);
-  const cOk = candidateVrf && typeof candidateVrf === 'object' && Array.isArray(candidateVrf.rtExport);
-  const leakOk = simulatedLeakRt === null || simulatedLeakRt === undefined || (typeof simulatedLeakRt === 'string' && simulatedLeakRt.trim());
-  const invalid = !aOk || !cOk || !leakOk;
-  const activeImports = new Set(aOk ? activeVrf.rtImport.filter(x => typeof x === 'string') : []);
-  if (typeof simulatedLeakRt === 'string' && simulatedLeakRt.trim()) {
-    activeImports.add(simulatedLeakRt.trim());
-  }
-  const candidateExports = cOk ? candidateVrf.rtExport.filter(x => typeof x === 'string') : [];
-  const intersectingCommunities = candidateExports.filter(rt => activeImports.has(rt));
+  const impSt = _getState(activeVrf, 'rtImport');
+  const expSt = _getState(candidateVrf, 'rtExport');
+  const aOk = activeVrf && typeof activeVrf === 'object' && impSt.ok && Array.isArray(impSt.value);
+  const cOk = candidateVrf && typeof candidateVrf === 'object' && expSt.ok && Array.isArray(expSt.value);
+  const leakCanon = typeof simulatedLeakRt === 'string' ? _canonKey(simulatedLeakRt) : '';
+  const leakOk = simulatedLeakRt === null || simulatedLeakRt === undefined || (typeof simulatedLeakRt === 'string' && leakCanon && !_isPlaceholder(simulatedLeakRt));
+  const canonRtList = list => {
+    const out = []; const seen = new Set(); let bad = false;
+    for (const x of (Array.isArray(list) ? list.slice(0, 200) : [])) {
+      if (typeof x !== 'string' || _isPlaceholder(x)) { bad = true; continue; }
+      const k = _canonKey(x);
+      if (!k) { bad = true; continue; }
+      if (!seen.has(k)) { seen.add(k); out.push(k); }
+    }
+    return { out, bad };
+  };
+  const imp = canonRtList(aOk ? impSt.value : []);
+  const exp = canonRtList(cOk ? expSt.value : []);
+  const invalid = !aOk || !cOk || !leakOk || imp.bad || exp.bad || imp.out.length === 0 || exp.out.length === 0;
+  const activeImports = new Set(imp.out);
+  if (leakOk && leakCanon) activeImports.add(leakCanon);
+  const intersectingCommunities = exp.out.filter(rt => activeImports.has(rt));
   const isIsolated = !invalid && intersectingCommunities.length === 0;
-
   return {
-    sourceVrfId: candidateVrf && typeof candidateVrf.id === 'string' ? candidateVrf.id : 'unknown',
-    targetVrfId: activeVrf && typeof activeVrf.id === 'string' ? activeVrf.id : 'unknown',
+    sourceVrfId: typeof _get(candidateVrf, 'id') === 'string' ? _get(candidateVrf, 'id') : 'unknown',
+    targetVrfId: typeof _get(activeVrf, 'id') === 'string' ? _get(activeVrf, 'id') : 'unknown',
     intersectingCommunities,
     isIsolated,
     isExtranetShared: !invalid && intersectingCommunities.includes('target:65001:999'),
@@ -337,30 +367,30 @@ export function evaluateRouteTargetIsolation(activeVrf, candidateVrf, simulatedL
  */
 export function calculateL3VpnDynamics(state = {}, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const selectedId = opts.vrfId !== undefined ? opts.vrfId : currentSelectedVrfId;
-  const prefixOffsetRaw = (opts.prefixOffset !== undefined) ? __strictNum(opts.prefixOffset) : currentPrefixInjectionOffset;
-  const protoOverride = opts.protocol !== undefined ? opts.protocol : currentSimulatedProtocol;
-  const leakTarget = opts.simulatedLeak !== undefined ? opts.simulatedLeak : currentSimulatedLeakTarget;
-  const foundVrf = SHAHDARA_L3VPN_VRFS.find(v => v.id === selectedId);
+  const vrfSt = _getState(opts, 'vrfId'), offSt = _getState(opts, 'prefixOffset'), protoSt = _getState(opts, 'protocol'), leakSt = _getState(opts, 'simulatedLeak');
+  const optsBad = ![vrfSt, offSt, protoSt, leakSt].every(x => x.ok);
+  const selectedRaw = vrfSt.value !== undefined ? vrfSt.value : currentSelectedVrfId;
+  const selectedId = _canonId(SHAHDARA_L3VPN_VRFS, selectedRaw);
+  const prefixOffsetRaw = offSt.value !== undefined ? __strictNum(offSt.value) : currentPrefixInjectionOffset;
+  const protoRaw = protoSt.value !== undefined ? protoSt.value : currentSimulatedProtocol;
+  const protoOverride = protoRaw === null || protoRaw === undefined ? null : (_canonEnum(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, protoRaw) || protoRaw);
+  const leakRaw = leakSt.value !== undefined ? leakSt.value : currentSimulatedLeakTarget;
+  const leakTarget = typeof leakRaw === 'string' ? _canonKey(leakRaw) : leakRaw;
+  const foundVrf = selectedId ? SHAHDARA_L3VPN_VRFS.find(v => v.id === selectedId) : null;
   const baseVrf = foundVrf || SHAHDARA_L3VPN_VRFS[0];
-  const invalid = !foundVrf || prefixOffsetRaw === null
+  const invalid = optsBad || !foundVrf || prefixOffsetRaw === null || Math.abs(prefixOffsetRaw) > 1000000
     || (protoOverride !== null && protoOverride !== undefined && !__own(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, protoOverride))
-    || (leakTarget !== null && leakTarget !== undefined && (typeof leakTarget !== 'string' || !leakTarget.trim()));
-  const prefixOffset = prefixOffsetRaw === null ? 0 : Math.round(prefixOffsetRaw);
-
-  const effectiveActivePrefixes = Math.max(0, baseVrf.activePrefixes + prefixOffset);
+    || (leakTarget !== null && leakTarget !== undefined && (typeof leakTarget !== 'string' || !leakTarget || _isPlaceholder(leakRaw)));
+  const prefixOffset = prefixOffsetRaw === null ? 0 : _clamp(Math.round(prefixOffsetRaw), -1000000, 1000000);
+  const effectiveActivePrefixes = _clamp(baseVrf.activePrefixes + prefixOffset, 0, 1000000);
   const prefixCap = calculateVrfPrefixCapacity(effectiveActivePrefixes, baseVrf.maxPrefixes);
-
   const effectiveProtoCode = protoOverride || baseVrf.peCeProtocol;
   const protoInfo = __own(L3VPN_CONSTANTS.PE_CE_PROTOCOLS, effectiveProtoCode) ? L3VPN_CONSTANTS.PE_CE_PROTOCOLS[effectiveProtoCode] : L3VPN_CONSTANTS.PE_CE_PROTOCOLS.EBGP;
-
   const labelStack = calculateMplsLabelStack(baseVrf.transportLabel, baseVrf.vpnLabel);
-
   let shamLink = null;
   if (baseVrf.shamLinkConfigured) {
     shamLink = calculateShamLinkMetrics(baseVrf.shamLinkCost, baseVrf.backdoorLinkCost);
   }
-
   // Cross-VRF isolation audit
   const isolationAudits = SHAHDARA_L3VPN_VRFS
     .filter(v => v.id !== baseVrf.id)
@@ -396,9 +426,9 @@ export function calculateL3VpnDynamics(state = {}, options = {}) {
   const totalMonthlyRevenue = SHAHDARA_L3VPN_VRFS.reduce((sum, v) => sum + v.monthlyRevenuePkr, 0);
   const totalBandwidthMbps = SHAHDARA_L3VPN_VRFS.reduce((sum, v) => sum + v.bandwidthMbps, 0);
   const totalMaxPrefixCapacity = SHAHDARA_L3VPN_VRFS.reduce((sum, v) => sum + v.maxPrefixes, 0);
-  const totalActivePrefixes = SHAHDARA_L3VPN_VRFS.reduce((sum, v) => {
+  const totalActivePrefixes = _clamp(SHAHDARA_L3VPN_VRFS.reduce((sum, v) => {
     return sum + (v.id === baseVrf.id ? effectiveActivePrefixes : v.activePrefixes);
-  }, 0);
+  }, 0), 0, 2000000);
 
   return {
     selectedVrf: {
@@ -424,7 +454,7 @@ export function calculateL3VpnDynamics(state = {}, options = {}) {
       totalBandwidthGbps: Math.round((totalBandwidthMbps / 1000) * 10) / 10,
       totalMaxPrefixCapacity,
       totalActivePrefixes,
-      overallPrefixUtilizationPercent: totalMaxPrefixCapacity > 0 ? Math.round((totalActivePrefixes / totalMaxPrefixCapacity) * 1000) / 10 : 0
+      overallPrefixUtilizationPercent: totalMaxPrefixCapacity > 0 ? _clamp(Math.round((totalActivePrefixes / totalMaxPrefixCapacity) * 1000) / 10, 0, 1000) : 0
     }
   };
 }
@@ -452,28 +482,32 @@ export function calculateL3VpnMetrics(state = {}) {
  * Pure client-side SVG renderer for L3VPN Architecture & Telemetry.
  */
 export function renderL3VpnDiagramSvg(dynamics, options = {}) {
-  const dRaw = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
-  const vRaw = dRaw.selectedVrf && typeof dRaw.selectedVrf === 'object' ? dRaw.selectedVrf : {};
-  const capRaw = dRaw.prefixCapacity && typeof dRaw.prefixCapacity === 'object' ? dRaw.prefixCapacity : {};
-  const labRaw = dRaw.labelStack && typeof dRaw.labelStack === 'object' ? dRaw.labelStack : {};
-  const protoRaw = dRaw.protocolInfo && typeof dRaw.protocolInfo === 'object' ? dRaw.protocolInfo : {};
-  const d = { ...dRaw,
-    selectedVrf: { ...vRaw, name: typeof vRaw.name === 'string' && vRaw.name ? vRaw.name : 'Unknown VRF',
-      rd: typeof vRaw.rd === 'string' ? vRaw.rd : 'unknown',
-      rtExport: Array.isArray(vRaw.rtExport) ? vRaw.rtExport.filter(x => typeof x === 'string') : [],
-      rtImport: Array.isArray(vRaw.rtImport) ? vRaw.rtImport.filter(x => typeof x === 'string') : [],
-      customerAsn: Math.max(0, __fin(vRaw.customerAsn, 65000)) || 65000,
-      qosClass: typeof vRaw.qosClass === 'string' ? vRaw.qosClass : 'Unknown',
-      bandwidthMbps: Math.max(0, __fin(vRaw.bandwidthMbps)) },
-    prefixCapacity: { activePrefixes: Math.max(0, __fin(capRaw.activePrefixes)), maxPrefixes: Math.max(0, __fin(capRaw.maxPrefixes)),
-      utilizationPercent: Math.max(0, __fin(capRaw.utilizationPercent)), headroom: Math.max(0, __fin(capRaw.headroom)),
-      statusLevel: typeof capRaw.statusLevel === 'string' ? capRaw.statusLevel : 'critical' },
-    labelStack: { transportLabel: Math.max(0, __fin(labRaw.transportLabel)), vpnLabel: Math.max(0, __fin(labRaw.vpnLabel)) },
-    protocolInfo: { code: typeof protoRaw.code === 'string' ? protoRaw.code : 'UNKNOWN',
-      name: typeof protoRaw.name === 'string' ? protoRaw.name : 'Unknown protocol',
-      convergenceMs: Math.max(0, __fin(protoRaw.convergenceMs)) },
-    severity: typeof dRaw.severity === 'string' ? dRaw.severity : 'critical',
-    hasUnauthorizedLeak: dRaw.hasUnauthorizedLeak === true };
+  const dRaw = dynamics && typeof dynamics === 'object' && (_getState(dynamics,'severity').value !== undefined || _safe(() => dynamics.selectedVrf, null)) ? dynamics : calculateL3VpnDynamics();
+  const vRaw0 = _safe(() => dRaw.selectedVrf, null);
+  const vRaw = vRaw0 && typeof vRaw0 === 'object' ? vRaw0 : {};
+  const capRaw0 = _safe(() => dRaw.prefixCapacity, null);
+  const capRaw = capRaw0 && typeof capRaw0 === 'object' ? capRaw0 : {};
+  const labRaw0 = _safe(() => dRaw.labelStack, null);
+  const labRaw = labRaw0 && typeof labRaw0 === 'object' ? labRaw0 : {};
+  const protoRaw0 = _safe(() => dRaw.protocolInfo, null);
+  const protoRaw = protoRaw0 && typeof protoRaw0 === 'object' ? protoRaw0 : {};
+  const rtList = k => { const v = _get(vRaw, k); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && !_isPlaceholder(x)).map(x => _canonKey(x)).slice(0, 20) : []; };
+  const d = {
+    selectedVrf: { name: typeof _get(vRaw,'name') === 'string' && _get(vRaw,'name') && !_isPlaceholder(_get(vRaw,'name')) ? _get(vRaw,'name') : 'Unknown VRF',
+      rd: typeof _get(vRaw,'rd') === 'string' && !_isPlaceholder(_get(vRaw,'rd')) ? _foldText(_get(vRaw,'rd')).trim() : 'unknown',
+      rtExport: rtList('rtExport'), rtImport: rtList('rtImport'),
+      customerAsn: _clampFin(_get(vRaw,'customerAsn'), 0, 4294967295, 65000) || 65000,
+      qosClass: typeof _get(vRaw,'qosClass') === 'string' ? _get(vRaw,'qosClass') : 'Unknown',
+      bandwidthMbps: _clampFin(_get(vRaw,'bandwidthMbps'), 0, 1000000) },
+    prefixCapacity: { activePrefixes: _clampFin(_get(capRaw,'activePrefixes'), 0, 1000000), maxPrefixes: _clampFin(_get(capRaw,'maxPrefixes'), 0, 1000000),
+      utilizationPercent: _clampFin(_get(capRaw,'utilizationPercent'), 0, 1000), headroom: _clampFin(_get(capRaw,'headroom'), 0, 1000000),
+      statusLevel: ['nominal','warning','critical'].includes(_foldText(_get(capRaw,'statusLevel') ?? '').trim().toLowerCase()) ? _foldText(_get(capRaw,'statusLevel')).trim().toLowerCase() : 'critical' },
+    labelStack: { transportLabel: _clampFin(_get(labRaw,'transportLabel'), 0, 1048575), vpnLabel: _clampFin(_get(labRaw,'vpnLabel'), 0, 1048575) },
+    protocolInfo: { code: typeof _get(protoRaw,'code') === 'string' ? _foldText(_get(protoRaw,'code')).trim() : 'UNKNOWN',
+      name: typeof _get(protoRaw,'name') === 'string' ? _get(protoRaw,'name') : 'Unknown protocol',
+      convergenceMs: _clampFin(_get(protoRaw,'convergenceMs'), 0, 100000) },
+    severity: ['nominal','warning','critical'].includes(_foldText(_get(dRaw,'severity') ?? '').trim().toLowerCase()) ? _foldText(_get(dRaw,'severity')).trim().toLowerCase() : 'critical',
+    hasUnauthorizedLeak: _get(dRaw,'hasUnauthorizedLeak') === true };
   const opts = options && typeof options === 'object' ? options : {};
   const isDark = !!opts.isDark;
   const compact = !!opts.compact;
@@ -652,31 +686,38 @@ export function renderL3VpnDiagramSvg(dynamics, options = {}) {
  * Generates an executive Outside Plant / Carrier Core Audit Report.
  */
 export function generateL3VpnReport(dynamics) {
-  const d = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
-  const vRaw = d.selectedVrf && typeof d.selectedVrf === 'object' ? d.selectedVrf : {};
-  const v = { ...vRaw, name: typeof vRaw.name === 'string' ? vRaw.name : 'Unknown VRF',
-    primaryArea: typeof vRaw.primaryArea === 'string' ? vRaw.primaryArea : 'Unknown',
-    rd: typeof vRaw.rd === 'string' ? vRaw.rd : 'unknown', rdType: typeof vRaw.rdType === 'string' ? vRaw.rdType : 'Unknown',
-    rtExport: Array.isArray(vRaw.rtExport) ? vRaw.rtExport : [], rtImport: Array.isArray(vRaw.rtImport) ? vRaw.rtImport : [],
-    qosClass: typeof vRaw.qosClass === 'string' ? vRaw.qosClass : 'Unknown',
-    bandwidthMbps: Math.max(0, __fin(vRaw.bandwidthMbps)), branchSitesCount: Math.max(0, __fin(vRaw.branchSitesCount)),
-    monthlyRevenuePkr: Math.max(0, __fin(vRaw.monthlyRevenuePkr)) };
-  const cRaw = d.prefixCapacity && typeof d.prefixCapacity === 'object' ? d.prefixCapacity : {};
-  const c = { activePrefixes: Math.max(0, __fin(cRaw.activePrefixes)), maxPrefixes: Math.max(0, __fin(cRaw.maxPrefixes)),
-    utilizationPercent: Math.max(0, __fin(cRaw.utilizationPercent)), headroom: Math.max(0, __fin(cRaw.headroom)),
-    statusLevel: typeof cRaw.statusLevel === 'string' ? cRaw.statusLevel : 'critical' };
-  const lRaw = d.labelStack && typeof d.labelStack === 'object' ? d.labelStack : {};
-  const l = { transportLabel: Math.max(0, __fin(lRaw.transportLabel)), vpnLabel: Math.max(0, __fin(lRaw.vpnLabel)),
-    totalMplsOverheadBytes: Math.max(0, __fin(lRaw.totalMplsOverheadBytes)), requiredMtu: Math.max(0, __fin(lRaw.requiredMtu)),
-    payloadEfficiencyPercent: Math.max(0, __fin(lRaw.payloadEfficiencyPercent)) };
-  const protoName = d.protocolInfo && typeof d.protocolInfo.name === 'string' ? d.protocolInfo.name : 'Unknown';
-  const aggRaw = d.aggregates && typeof d.aggregates === 'object' ? d.aggregates : {};
-  const agg = { totalVrfs: Math.max(0, __fin(aggRaw.totalVrfs)), totalSubscribedSites: Math.max(0, __fin(aggRaw.totalSubscribedSites)),
-    totalBandwidthGbps: Math.max(0, __fin(aggRaw.totalBandwidthGbps)), totalActivePrefixes: Math.max(0, __fin(aggRaw.totalActivePrefixes)),
-    totalMaxPrefixCapacity: Math.max(0, __fin(aggRaw.totalMaxPrefixCapacity)),
-    overallPrefixUtilizationPercent: Math.max(0, __fin(aggRaw.overallPrefixUtilizationPercent)),
-    totalMonthlyRevenue: Math.max(0, __fin(aggRaw.totalMonthlyRevenue)) };
-
+  const d = dynamics && typeof dynamics === 'object' && (_getState(dynamics,'severity').value !== undefined || _safe(() => dynamics.selectedVrf, null)) ? dynamics : calculateL3VpnDynamics();
+  const vRaw0 = _safe(() => d.selectedVrf, null);
+  const vRaw = vRaw0 && typeof vRaw0 === 'object' ? vRaw0 : {};
+  const textOr = (o, k, fb) => { const v = _get(o, k); return typeof v === 'string' && v && !_isPlaceholder(v) ? v : fb; };
+  const rtList = k => { const v = _get(vRaw, k); return Array.isArray(v) ? v.filter(x => typeof x === 'string' && !_isPlaceholder(x)).map(x => _canonKey(x)).slice(0, 20) : []; };
+  const v = { name: textOr(vRaw, 'name', 'Unknown VRF'), primaryArea: textOr(vRaw, 'primaryArea', 'Unknown'),
+    rd: textOr(vRaw, 'rd', 'unknown'), rdType: textOr(vRaw, 'rdType', 'Unknown'),
+    rtExport: rtList('rtExport'), rtImport: rtList('rtImport'), qosClass: textOr(vRaw, 'qosClass', 'Unknown'),
+    bandwidthMbps: _clampFin(_get(vRaw,'bandwidthMbps'), 0, 1000000), branchSitesCount: _clampFin(_get(vRaw,'branchSitesCount'), 0, 1000000),
+    monthlyRevenuePkr: _clampFin(_get(vRaw,'monthlyRevenuePkr'), 0, 100000000) };
+  const cRaw0 = _safe(() => d.prefixCapacity, null);
+  const cRaw = cRaw0 && typeof cRaw0 === 'object' ? cRaw0 : {};
+  const c = { activePrefixes: _clampFin(_get(cRaw,'activePrefixes'), 0, 1000000), maxPrefixes: _clampFin(_get(cRaw,'maxPrefixes'), 0, 1000000),
+    utilizationPercent: _clampFin(_get(cRaw,'utilizationPercent'), 0, 1000), headroom: _clampFin(_get(cRaw,'headroom'), 0, 1000000),
+    statusLevel: ['nominal','warning','critical'].includes(_foldText(_get(cRaw,'statusLevel') ?? '').trim().toLowerCase()) ? _foldText(_get(cRaw,'statusLevel')).trim().toLowerCase() : 'critical' };
+  const lRaw0 = _safe(() => d.labelStack, null);
+  const lRaw = lRaw0 && typeof lRaw0 === 'object' ? lRaw0 : {};
+  const l = { transportLabel: _clampFin(_get(lRaw,'transportLabel'), 0, 1048575), vpnLabel: _clampFin(_get(lRaw,'vpnLabel'), 0, 1048575),
+    totalMplsOverheadBytes: _clampFin(_get(lRaw,'totalMplsOverheadBytes'), 0, 1072), requiredMtu: _clampFin(_get(lRaw,'requiredMtu'), 0, 9600),
+    payloadEfficiencyPercent: _clampFin(_get(lRaw,'payloadEfficiencyPercent'), 0, 100) };
+  const proto0 = _safe(() => d.protocolInfo, null);
+  const protoName = proto0 && typeof _get(proto0,'name') === 'string' ? _get(proto0,'name') : 'Unknown';
+  const aggRaw0 = _safe(() => d.aggregates, null);
+  const aggRaw = aggRaw0 && typeof aggRaw0 === 'object' ? aggRaw0 : {};
+  const agg = { totalVrfs: _clampFin(_get(aggRaw,'totalVrfs'), 0, 1000000), totalSubscribedSites: _clampFin(_get(aggRaw,'totalSubscribedSites'), 0, 1000000),
+    totalBandwidthGbps: _clampFin(_get(aggRaw,'totalBandwidthGbps'), 0, 1000000), totalActivePrefixes: _clampFin(_get(aggRaw,'totalActivePrefixes'), 0, 2000000),
+    totalMaxPrefixCapacity: _clampFin(_get(aggRaw,'totalMaxPrefixCapacity'), 0, 2000000),
+    overallPrefixUtilizationPercent: _clampFin(_get(aggRaw,'overallPrefixUtilizationPercent'), 0, 1000),
+    totalMonthlyRevenue: _clampFin(_get(aggRaw,'totalMonthlyRevenue'), 0, 100000000) };
+  const overallStatus = textOr(d, 'overallStatus', 'Unknown');
+  const hasLeak = _get(d, 'hasUnauthorizedLeak') === true;
+  const isExtranet = _get(d, 'isExtranet') === true;
   return `========================================================================
 SHAHDARA ISP CARRIER BGP/MPLS IP VPN (L3VPN) AUDIT REPORT
 Standard: RFC 4364 / RFC 4659 / RFC 4360 / RFC 4577
@@ -715,9 +756,9 @@ Date/Time (PKT): ${new Date().toISOString()}
 
 4. SECURITY & CROSS-VRF ISOLATION STATUS:
 ------------------------------------------------------------------------
-• Overall Status:       ${typeof d.overallStatus === 'string' ? d.overallStatus : 'Unknown'}
-• Inter-VRF Leakage:    ${d.hasUnauthorizedLeak ? 'DETECTED - SECURITY VULNERABILITY' : 'None (Strict Isolation Enforced)'}
-• Extranet Sharing:     ${d.isExtranet ? 'Active (Controlled Extranet Leaking via target:65001:999)' : 'Disabled (Closed Enterprise Intranet)'}
+• Overall Status:       ${overallStatus}
+• Inter-VRF Leakage:    ${hasLeak ? 'DETECTED - SECURITY VULNERABILITY' : 'None (Strict Isolation Enforced)'}
+• Extranet Sharing:     ${isExtranet ? 'Active (Controlled Extranet Leaking via target:65001:999)' : 'Disabled (Closed Enterprise Intranet)'}
 
 5. CARRIER-WIDE ENTERPRISE L3VPN SUMMARY:
 ------------------------------------------------------------------------
@@ -733,15 +774,22 @@ Date/Time (PKT): ${new Date().toISOString()}
  * Exports L3VPN configuration and dynamics to JSON format.
  */
 export function exportL3VpnJson(dynamics) {
-  const d = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
-  const jsonStr = JSON.stringify(d, null, 2);
+  const d = dynamics && typeof dynamics === 'object' && (_getState(dynamics,'severity').value !== undefined || _safe(() => dynamics.selectedVrf, null)) ? dynamics : calculateL3VpnDynamics();
+  const snapshot = {};
+  for (const k of ['selectedVrf','protocolInfo','prefixCapacity','labelStack','shamLink','isolationAudits','hasUnauthorizedLeak','isExtranet','overallStatus','severity','invalid','aggregates']) {
+    const st = _getState(d, k);
+    snapshot[k] = st.ok ? _safeClone(st.value) : null;
+  }
+  if (!snapshot.severity) snapshot.severity = 'critical';
+  const jsonStr = JSON.stringify(snapshot, null, 2);
   try {
     if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `shahdara-l3vpn-${d.selectedVrf && d.selectedVrf.id ? d.selectedVrf.id : 'unknown'}-${new Date().toISOString().slice(0, 10)}.json`;
+      const sid = snapshot.selectedVrf && snapshot.selectedVrf.id ? snapshot.selectedVrf.id : 'unknown';
+      link.download = `shahdara-l3vpn-${sid}-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(url);
     }
@@ -753,24 +801,24 @@ export function exportL3VpnJson(dynamics) {
  * Exports L3VPN metrics to RFC-4180 CSV format.
  */
 export function exportL3VpnCsv(dynamics) {
-  const d = dynamics && typeof dynamics === 'object' && dynamics.selectedVrf ? dynamics : calculateL3VpnDynamics();
-  const rows = [
-    ['VRF ID', 'VRF Name', 'Primary Area', 'Route Distinguisher', 'PE-CE Protocol', 'Active Prefixes', 'Max Prefixes', 'Utilization %', 'VPN Label', 'Transport Label', 'Bandwidth Mbps', 'Sites', 'Monthly Revenue PKR', 'Status']
-  ];
-
+  const d = dynamics && typeof dynamics === 'object' && (_getState(dynamics,'severity').value !== undefined || _safe(() => dynamics.selectedVrf, null)) ? dynamics : calculateL3VpnDynamics();
+  const sel0 = _safe(() => d.selectedVrf, null);
+  const selId = sel0 && typeof _get(sel0, 'id') === 'string' ? _canonId(SHAHDARA_L3VPN_VRFS, _get(sel0, 'id')) : null;
+  const cap0 = _safe(() => d.prefixCapacity, null);
+  const proto0 = _safe(() => d.protocolInfo, null);
+  const rows = [['VRF ID', 'VRF Name', 'Primary Area', 'Route Distinguisher', 'PE-CE Protocol', 'Active Prefixes', 'Max Prefixes', 'Utilization %', 'VPN Label', 'Transport Label', 'Bandwidth Mbps', 'Sites', 'Monthly Revenue PKR', 'Status']];
   SHAHDARA_L3VPN_VRFS.forEach(v => {
-    const isSelected = d.selectedVrf && v.id === d.selectedVrf.id;
-    const active = isSelected && d.prefixCapacity ? Math.max(0, __fin(d.prefixCapacity.activePrefixes)) : v.activePrefixes;
-    const util = v.maxPrefixes > 0 ? Math.round((active / v.maxPrefixes) * 1000) / 10 : 0;
+    const isSelected = selId && v.id === selId;
+    const active = isSelected && cap0 ? _clampFin(_get(cap0,'activePrefixes'), 0, 1000000) : v.activePrefixes;
+    const util = v.maxPrefixes > 0 ? _clamp(Math.round((active / v.maxPrefixes) * 1000) / 10, 0, 1000) : 0;
     rows.push([
       __csv(v.id), __csv(v.name), __csv(v.primaryArea), __csv(v.rd),
-      __csv(isSelected && d.protocolInfo ? d.protocolInfo.code : v.peCeProtocol),
+      __csv(isSelected && proto0 && typeof _get(proto0,'code') === 'string' ? _get(proto0,'code') : v.peCeProtocol),
       active, v.maxPrefixes, util, v.vpnLabel, v.transportLabel,
-      v.bandwidthMbps, v.branchSitesCount, v.monthlyRevenuePkr,
-      __csv(isSelected ? d.overallStatus : 'Nominal')
+      v.bandwidthMbps, v.branchSitesCount, _clampFin(v.monthlyRevenuePkr, 0, 100000000),
+      __csv(isSelected ? (typeof _get(d,'overallStatus') === 'string' ? _get(d,'overallStatus') : 'Unknown') : 'Nominal')
     ]);
   });
-
   const csvContent = rows.map(r => r.join(',')).join('\r\n');
   try {
     if (typeof document !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined' && URL.createObjectURL) {
@@ -802,6 +850,7 @@ function escapeHtml(str) {
  * Wires up interactive controls inside the L3VPN modal dialog.
  */
 export function setupL3VpnModal(state = {}, options = {}) {
+  if (typeof document === 'undefined') return;
   const modal = document.getElementById('dashboardL3VpnModal');
   if (!modal) return;
 

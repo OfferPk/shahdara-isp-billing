@@ -1,12 +1,32 @@
 import { formatPKR } from './core.js';
 
 // Strict telemetry guards: invalid/forged evidence never certifies Optimal.
-function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;let s=v.trim().replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/\u066b/g,'.').replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
+// Re-audit layer: fullwidth/tatweel canonical reading, compound-placeholder,
+// getter isolation, absurd-value clamps. Stored shapes are never rewritten;
+// canonical forms are only used for matching/reading.
+function _foldText(v){return String(v??'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/\u0640/g,'').replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/[\u2212\u2010-\u2015]/g,'-').replace(/[\u202A-\u202E\u2066-\u2069]/g,'');}
+function _foldDigits(s){return _foldText(s).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n>=0x06F0?n-0x06F0:n-0x0660);});}
+function __strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');if(!/^-?\d+(\.\d+)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
 function __fin(v,f=0){const n=__strictNum(v);return n===null?f:n;}
-function __flag(v){if(v===true)return true;if(v===false)return false;if(typeof v==='string'){const s=v.trim().toLowerCase();if(['true','1','yes'].includes(s))return true;if(['false','0','no'].includes(s))return false;}return null;}
-function __esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-function __csv(v){let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function _flagKind(v){if(v===true||v===1)return 'true';if(v===false||v===0)return 'false';if(typeof v!=='string')return 'unknown';const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['true','yes','1','void','voided','cancelled','canceled','archived'].includes(s))return 'true';if(['false','no','0','active','live'].includes(s))return 'false';const t=s.split(/[^a-z0-9]+/).filter(Boolean);const hasT=t.some(x=>['true','yes','void','voided','archived'].includes(x));const hasF=t.some(x=>['false','no'].includes(x));if(hasT&&hasF)return 'ambiguous';return 'unknown';}
+function __flag(v){const k=_flagKind(v);return k==='true'?true:k==='false'?false:null;}
+function __esc(v){let s;try{s=String(v??'');}catch(e){s='';}return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function __csv(v){let s;try{s=String(v??'');}catch(e){s='';}s=_foldText(s).replace(/[\r\n]+/g,' ');if(/^\s*[=+\-@\t]/.test(s))s="'"+s.trimStart();return '"'+s.replace(/"/g,'""')+'"';}
 function __own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _safe(fn,fb){try{return fn();}catch(e){return fb;}}
+function _getState(o,k){try{return {ok:true,value:o==null?undefined:o[k]};}catch(e){return {ok:false,value:undefined};}}
+function _get(o,k){return _getState(o,k).value;}
+function _clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
+function _clampFin(v,lo,hi,fb=0){const n=__strictNum(v);return n===null?fb:_clamp(n,lo,hi);}
+function _money(v){const n=__strictNum(v);return n===null||n<0||n>100000000?null:n;}
+function _canonKey(v){if(v===undefined||v===null)return '';return _foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').replace(/\s*-\s*/g,'-').replace(/\s*:\s*/g,':').replace(/\s+/g,' ').trim();}
+function _canonEnum(obj,v){if(__own(obj,v))return v;if(typeof v!=='string')return null;const want=_foldText(v).trim().toUpperCase().replace(/[.!。]+$/,'').replace(/[\s-]+/g,'_');const hits=Object.keys(obj||{}).filter(k=>_foldText(k).trim().toUpperCase().replace(/[\s-]+/g,'_')===want);return hits.length===1?hits[0]:null;}
+function _canonId(list,v){const rows=Array.isArray(list)?list:[];const exact=rows.find(r=>_get(r,'id')===v);if(exact)return exact.id;const want=_canonKey(v);if(!want)return null;const hits=rows.filter(r=>_canonKey(_get(r,'id'))===want);return hits.length===1?hits[0].id:null;}
+function _canonArea(v){return _foldText(v).trim().toLowerCase().replace(/[.,;:!?()\[\]{}'"]/g,' ').replace(/\s+/g,' ').trim();}
+function _isPlaceholder(v){if(typeof v!=='string')return true;if(/[\u0600-\u06FF]/.test(v.replace(/\u0640/g,'')))return false;const a=_canonArea(v);if(!a)return true;const words=new Set(['n','a','na','unknown','none','null','tbd','placeholder','missing','empty','nil','dash','no','not','available','area']);const toks=a.split(/[\s\/\-_]+/).filter(Boolean);if(toks.length===1)return words.has(toks[0])&&toks[0]!=='a'&&toks[0]!=='n';return toks.length>0&&toks.every(t=>words.has(t));}
+function _areaMatch(area,aliases){if(typeof area!=='string'||_isPlaceholder(area))return false;const a=_canonArea(area);if(!a)return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=_canonArea(al);if(!x)return false;if(a===x)return true;const esc=x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});}
+function _statusKind(c){let raw;for(const k of ['manualStatus','serviceStatus','status']){const st=_getState(c,k);if(!st.ok)return 'unknown';const v=st.value;if(v!==undefined&&v!==null&&String(v).trim()!==''){raw=v;break;}}if(raw===undefined)return 'unknown';const s=_foldText(raw).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['archived','deleted','removed','gone'].includes(s))return 'archived';const toks=s.split(/[^a-z0-9]+/).filter(Boolean);const act=toks.some(t=>['active','online','connected','live'].includes(t));const off=toks.some(t=>['offline','inactive','disconnected','suspended'].includes(t));if(act&&off)return 'ambiguous';if(['active','online','connected','live'].includes(s))return 'active';if(['offline','inactive','disconnected','suspended'].includes(s))return 'offline';return 'unknown';}
+function _safeClone(v,depth=0){if(typeof v==='number')return Number.isFinite(v)?_clamp(v,-100000000,100000000):0;if(v===null||typeof v==='string'||typeof v==='boolean')return v;if(depth>6)return null;if(Array.isArray(v))return v.slice(0,200).map(x=>_safe(()=>_safeClone(x,depth+1),null));if(v&&typeof v==='object'){const out={};for(const k of Object.keys(v).slice(0,200)){const st=_getState(v,k);out[k]=st.ok?_safe(()=>_safeClone(st.value,depth+1),null):null;}return out;}return null;}
 
 
 /**
@@ -181,9 +201,8 @@ export function getSrMplsSelectedTunnel() {
 }
 
 export function setSrMplsSelectedTunnel(id) {
-  if (SHAHDARA_SR_LSP_TUNNELS.some(t => t.id === id)) {
-    currentSelectedTunnelId = id;
-  }
+  const canon = _canonId(SHAHDARA_SR_LSP_TUNNELS, id);
+  if (canon) currentSelectedTunnelId = canon;
 }
 
 export function getSrMplsOptimizationMetric() {
@@ -191,9 +210,8 @@ export function getSrMplsOptimizationMetric() {
 }
 
 export function setSrMplsOptimizationMetric(metric) {
-  if (__own(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metric)) {
-    currentOptimizationMetric = metric;
-  }
+  const canon = _canonEnum(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metric);
+  if (canon) currentOptimizationMetric = canon;
 }
 
 export function getSrMplsPlaneMode() {
@@ -201,9 +219,8 @@ export function getSrMplsPlaneMode() {
 }
 
 export function setSrMplsPlaneMode(mode) {
-  if (__own(SR_MPLS_CONSTANTS.PLANE_MODES, mode)) {
-    currentPlaneMode = mode;
-  }
+  const canon = _canonEnum(SR_MPLS_CONSTANTS.PLANE_MODES, mode);
+  if (canon) currentPlaneMode = canon;
 }
 
 export function getSrMplsInjectedCongestionPct() {
@@ -228,41 +245,56 @@ export function resetSrMplsSimState() {
  * Calculates Segment Routing dynamics, active label stack, latency, and TI-LFA fast reroute.
  */
 export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct) {
-  const known = tunnel && SHAHDARA_SR_LSP_TUNNELS.find(x => x.id === tunnel.id);
-  const t = known ? { ...known, ...tunnel } : SHAHDARA_SR_LSP_TUNNELS[0];
-  const m = metric === undefined ? SR_MPLS_CONSTANTS.DEFAULT_OPTIMIZATION_METRIC : metric;
-  const plane = planeMode === undefined ? SR_MPLS_CONSTANTS.DEFAULT_PLANE_MODE : planeMode;
+  const canonTunnelId = _canonId(SHAHDARA_SR_LSP_TUNNELS, _get(tunnel, 'id'));
+  const known = canonTunnelId ? SHAHDARA_SR_LSP_TUNNELS.find(x => x.id === canonTunnelId) : null;
+  let getterBad = false;
+  const t = { ...(known || SHAHDARA_SR_LSP_TUNNELS[0]) };
+  if (tunnel && typeof tunnel === 'object') {
+    for (const k of ['name','primaryArea','aliasAreas','ingressNode','egressNode','ingressSid','egressSid','primarySegmentStack','primarySrv6Segments','backupSegmentStack','backupSrv6Segments','baseLatencyMs','backupLatencyMs','allocatedBandwidthGbps','currentLoadGbps','bindingSid','pathHops','backupHops']) {
+      if (Object.prototype.hasOwnProperty.call(tunnel, k)) { const st = _getState(tunnel, k); if (!st.ok) getterBad = true; else t[k] = st.value; }
+    }
+  } else if (tunnel !== undefined && tunnel !== null) getterBad = true;
+  if (known) t.id = known.id;
+  const m = _canonEnum(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metric === undefined ? SR_MPLS_CONSTANTS.DEFAULT_OPTIMIZATION_METRIC : metric);
+  const plane = _canonEnum(SR_MPLS_CONSTANTS.PLANE_MODES, planeMode === undefined ? SR_MPLS_CONSTANTS.DEFAULT_PLANE_MODE : planeMode);
   const congRaw = congestionPct === undefined ? 0 : __strictNum(congestionPct);
   const cong = congRaw === null ? 0 : Math.max(0, Math.min(100, congRaw));
-  const stackOk = Array.isArray(t.primarySegmentStack) && t.primarySegmentStack.length > 0 && t.primarySegmentStack.every(s => __strictNum(s) !== null)
-    && Array.isArray(t.primarySrv6Segments) && t.primarySrv6Segments.length > 0 && t.primarySrv6Segments.every(s => typeof s === 'string' && s)
-    && Array.isArray(t.backupSegmentStack) && t.backupSegmentStack.length > 0
-    && Array.isArray(t.backupSrv6Segments) && t.backupSrv6Segments.length > 0;
-  const invalid = !known || !__own(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, m) || !__own(SR_MPLS_CONSTANTS.PLANE_MODES, plane)
+  const numStack = a => Array.isArray(a) && a.length > 0 && a.length <= 64 && a.every(x => { const n = __strictNum(x); return n !== null && Number.isInteger(n) && n >= 0 && n <= 1048575; }) ? a.map(x => __strictNum(x)) : null;
+  const strStack = a => Array.isArray(a) && a.length > 0 && a.length <= 64 && a.every(x => typeof x === 'string' && !_isPlaceholder(x)) ? a.map(x => _foldText(x).trim()) : null;
+  const primStack = numStack(t.primarySegmentStack), primSrv6 = strStack(t.primarySrv6Segments);
+  const backStack = numStack(t.backupSegmentStack), backSrv6 = strStack(t.backupSrv6Segments);
+  if (primStack) t.primarySegmentStack = primStack;
+  if (primSrv6) t.primarySrv6Segments = primSrv6;
+  if (backStack) t.backupSegmentStack = backStack;
+  if (backSrv6) t.backupSrv6Segments = backSrv6;
+  const stackOk = !!(primStack && primSrv6 && backStack && backSrv6);
+  const allocRaw = __strictNum(t.allocatedBandwidthGbps), loadRaw = __strictNum(t.currentLoadGbps);
+  const baseLatRaw = __strictNum(t.baseLatencyMs), backLatRaw = __strictNum(t.backupLatencyMs);
+  const invalid = !known || getterBad || !m || !plane
     || congRaw === null || congRaw < 0 || congRaw > 100 || !stackOk
-    || !(__strictNum(t.allocatedBandwidthGbps) > 0) || !(__strictNum(t.currentLoadGbps) >= 0)
-    || !(__strictNum(t.baseLatencyMs) > 0) || !(__strictNum(t.backupLatencyMs) > 0);
+    || !(allocRaw > 0 && allocRaw <= 1000) || !(loadRaw >= 0 && loadRaw <= 1000)
+    || !(baseLatRaw > 0 && baseLatRaw <= 10000) || !(backLatRaw > 0 && backLatRaw <= 10000);
 
   // Base parameters
-  let activeSegments = Array.isArray(t.primarySegmentStack) ? [...t.primarySegmentStack] : [];
-  let activeSrv6Segments = Array.isArray(t.primarySrv6Segments) ? [...t.primarySrv6Segments] : [];
-  let hops = Math.max(0, __fin(t.pathHops));
+  let activeSegments = Array.isArray(t.primarySegmentStack) ? [...t.primarySegmentStack].slice(0, 64) : [];
+  let activeSrv6Segments = Array.isArray(t.primarySrv6Segments) ? [...t.primarySrv6Segments].slice(0, 64) : [];
+  let hops = _clampFin(t.pathHops, 0, 100);
   let isTiLfaActive = false;
   let rerouteReason = 'None (Primary LSP Active)';
-  let baseLat = Math.max(0.01, __fin(t.baseLatencyMs, 0.01));
+  let baseLat = _clamp(__fin(t.baseLatencyMs, 0.01), 0.01, 10000);
 
   // Congestion impact on primary path
-  const allocGbps = Math.max(0.001, __fin(t.allocatedBandwidthGbps, 0.001));
-  const simulatedLoadGbps = Math.min(allocGbps * 1.3, Math.max(0, __fin(t.currentLoadGbps)) + (cong / 100) * (allocGbps * 0.7));
-  const linkUtilizationPct = Math.round((simulatedLoadGbps / allocGbps) * 1000) / 10;
+  const allocGbps = _clamp(__fin(t.allocatedBandwidthGbps, 0.001), 0.001, 1000);
+  const simulatedLoadGbps = Math.min(allocGbps * 1.3, _clampFin(t.currentLoadGbps, 0, 1000) + (cong / 100) * (allocGbps * 0.7));
+  const linkUtilizationPct = _clamp(Math.round((simulatedLoadGbps / allocGbps) * 1000) / 10, 0, 130);
 
   // If congestion exceeds 85% or high injected load (> 50%), TI-LFA sub-50ms local repair engages
   if (invalid || linkUtilizationPct > 90.0 || cong >= 60 || m === 'DISJOINT_TE') {
     isTiLfaActive = true;
-    activeSegments = Array.isArray(t.backupSegmentStack) ? [...t.backupSegmentStack] : [];
-    activeSrv6Segments = Array.isArray(t.backupSrv6Segments) ? [...t.backupSrv6Segments] : [];
-    hops = Math.max(0, __fin(t.backupHops));
-    baseLat = Math.max(0.01, __fin(t.backupLatencyMs, 0.01));
+    activeSegments = Array.isArray(t.backupSegmentStack) ? [...t.backupSegmentStack].slice(0, 64) : [];
+    activeSrv6Segments = Array.isArray(t.backupSrv6Segments) ? [...t.backupSrv6Segments].slice(0, 64) : [];
+    hops = _clampFin(t.backupHops, 0, 100);
+    baseLat = _clamp(__fin(t.backupLatencyMs, 0.01), 0.01, 10000);
     rerouteReason = invalid
       ? 'Invalid telemetry - TI-LFA fail-side protection engaged'
       : m === 'DISJOINT_TE'
@@ -285,8 +317,8 @@ export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct
     metricModifierMs = 0.2; // Extra hop allowed for max throughput
   }
 
-  const activeLatencyMs = Math.max(0.6, Math.round((baseLat + queueingDelayMs + metricModifierMs) * 100) / 100);
-  const jitterMs = Math.max(0.1, Math.round((0.15 + (cong / 100) * 1.4) * 100) / 100);
+  const activeLatencyMs = _clamp(Math.round((baseLat + queueingDelayMs + metricModifierMs) * 100) / 100, 0.6, 10000);
+  const jitterMs = _clamp(Math.round((0.15 + (cong / 100) * 1.4) * 100) / 100, 0.1, 1000);
 
   // Maximum SID Depth (MSD)
   const labelStackDepth = activeSegments.length;
@@ -296,11 +328,11 @@ export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct
   // Packet loss rate (%)
   let packetLossPct = 0.0;
   if (linkUtilizationPct > 98.0 && !isTiLfaActive) {
-    packetLossPct = Math.round((linkUtilizationPct - 98.0) * 2.5 * 10) / 10;
+    packetLossPct = _clamp(Math.round((linkUtilizationPct - 98.0) * 2.5 * 10) / 10, 0, 100);
   }
 
   // Bandwidth headroom
-  const availableHeadroomGbps = Math.max(0, Math.round((allocGbps - simulatedLoadGbps) * 10) / 10);
+  const availableHeadroomGbps = _clamp(Math.round((allocGbps - simulatedLoadGbps) * 10) / 10, 0, 1000);
 
   // Determine SLA and health status
   let status = SR_MPLS_CONSTANTS.STATUS.OPTIMAL;
@@ -336,81 +368,100 @@ export function calculateSrMplsDynamics(tunnel, metric, planeMode, congestionPct
  */
 export function calculateSrMplsMetrics(state, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const selectedTunnelId = opts.tunnelId !== undefined ? opts.tunnelId : currentSelectedTunnelId;
-  const metric = opts.optimizationMetric !== undefined ? opts.optimizationMetric : currentOptimizationMetric;
-  const planeMode = opts.planeMode !== undefined ? opts.planeMode : currentPlaneMode;
-  const congPct = opts.congestionPct !== undefined ? opts.congestionPct : currentInjectedCongestionPct;
-  const found = SHAHDARA_SR_LSP_TUNNELS.find(t => t.id === selectedTunnelId);
+  const optGet = k => _getState(opts, k);
+  const tunnelSt = optGet('tunnelId'), metricSt = optGet('optimizationMetric'), planeSt = optGet('planeMode'), congSt = optGet('congestionPct');
+  const optsBad = ![tunnelSt, metricSt, planeSt, congSt].every(x => x.ok);
+  const selectedRaw = tunnelSt.value !== undefined ? tunnelSt.value : currentSelectedTunnelId;
+  const selectedTunnelId = _canonId(SHAHDARA_SR_LSP_TUNNELS, selectedRaw);
+  const metricRaw = metricSt.value !== undefined ? metricSt.value : currentOptimizationMetric;
+  const planeRaw = planeSt.value !== undefined ? planeSt.value : currentPlaneMode;
+  const metric = _canonEnum(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metricRaw) || metricRaw;
+  const planeMode = _canonEnum(SR_MPLS_CONSTANTS.PLANE_MODES, planeRaw) || planeRaw;
+  const congPct = congSt.value !== undefined ? congSt.value : currentInjectedCongestionPct;
+  const found = selectedTunnelId ? SHAHDARA_SR_LSP_TUNNELS.find(t => t.id === selectedTunnelId) : null;
   const tunnel = found || SHAHDARA_SR_LSP_TUNNELS[0];
-  const dynamics = calculateSrMplsDynamics(found || null, metric, planeMode, congPct);
-
-  // Correlate with subscriber roster in this tunnel's served area
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const dynamics = calculateSrMplsDynamics(optsBad ? null : (found || null), metric, planeMode, congPct);
+  const customersRaw = _safe(() => state && state.customers, []);
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
   const aliasAreas = tunnel.aliasAreas || [tunnel.primaryArea];
-
-  const normArea = v => String(v ?? '').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
-  const placeholders = new Set(['', 'n/a', 'na', '-', 'unknown', 'none']);
   const seenCust = new Set();
   const linkedCustomers = customers.filter(c => {
     if (!c || typeof c !== 'object') return false;
-    if (__flag(c.archived) === true) return false;
-    if (c.id !== undefined && c.id !== null && c.id !== '') { const k = String(c.id); if (seenCust.has(k)) return false; seenCust.add(k); }
-    const custArea = normArea(c.area);
-    if (placeholders.has(custArea)) return false;
-    return aliasAreas.some(a => { const al = normArea(a); return custArea === al || custArea.startsWith(al + ' ') || custArea.startsWith(al + '-') || custArea.includes(' ' + al + ' ') || custArea.endsWith(' ' + al); });
+    const idSt = _getState(c, 'id');
+    if (!idSt.ok) return false;
+    if (idSt.value !== undefined && idSt.value !== null && String(idSt.value).trim() !== '') {
+      const k = _canonKey(idSt.value); if (seenCust.has(k)) return false; seenCust.add(k);
+    }
+    const archSt = _getState(c, 'archived');
+    if (!archSt.ok) return false;
+    if (_flagKind(archSt.value) === 'true' || _statusKind(c) === 'archived') return false;
+    for (const k of ['area','mohalla','locality','sector','town']) {
+      const st = _getState(c, k);
+      if (st.ok && _areaMatch(st.value, aliasAreas)) return true;
+    }
+    return false;
   });
-
   const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').trim().toLowerCase() === 'active').length;
-  const offlineSubscribers = totalSubscribers - activeSubscribers;
-
+  const activeSubscribers = linkedCustomers.filter(c => _statusKind(c) === 'active').length;
+  const ambiguousSubscribers = linkedCustomers.filter(c => _statusKind(c) === 'ambiguous').length;
+  const offlineSubscribers = Math.max(0, totalSubscribers - activeSubscribers - ambiguousSubscribers);
   let sectorMonthlyRevenue = 0;
   let sectorTotalDues = 0;
-
   linkedCustomers.forEach(cust => {
-    const bills = Array.isArray(cust.bills) ? cust.bills : [];
+    const billsRaw = _safe(() => cust.bills, []);
+    const bills = Array.isArray(billsRaw) ? billsRaw : [];
     const seenBill = new Set();
     bills.forEach(bill => {
-      if (!bill || typeof bill !== 'object') return;
-      if (__flag(bill.voided) === true || __flag(bill.void) === true) return;
-      if (bill.id !== undefined && bill.id !== null && bill.id !== '') { const k = String(bill.id); if (seenBill.has(k)) return; seenBill.add(k); }
-      const dueRaw = __strictNum(bill.dueAmount);
-      const due = dueRaw !== null && dueRaw > 0 ? dueRaw : 0;
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      let paid = payments.reduce((sum, pay) => { const a = pay && typeof pay === 'object' ? __strictNum(pay.amount) : null; return sum + (a !== null && a > 0 ? a : 0); }, 0);
-      if (!payments.length) { const pa = __strictNum(bill.paidAmount); paid = pa !== null && pa > 0 ? pa : 0; }
-      paid = Math.min(due, Math.max(0, paid));
-      sectorMonthlyRevenue += due;
-      sectorTotalDues += Math.max(0, due - paid);
+      try {
+        if (!bill || typeof bill !== 'object') return;
+        const idSt = _getState(bill, 'id');
+        if (!idSt.ok) return;
+        if (idSt.value !== undefined && idSt.value !== null && String(idSt.value).trim() !== '') {
+          const k = _canonKey(idSt.value); if (seenBill.has(k)) return; seenBill.add(k);
+        }
+        if (_flagKind(_get(bill, 'voided')) === 'true' || _flagKind(_get(bill, 'void')) === 'true' || _flagKind(_get(bill, 'cancelled')) === 'true') return;
+        const dueSt = _getState(bill, 'dueAmount');
+        if (!dueSt.ok) return;
+        const due = _money(dueSt.value) ?? 0;
+        const paymentsRaw = _safe(() => bill.payments, []);
+        const payments = Array.isArray(paymentsRaw) ? paymentsRaw : [];
+        let paid = 0;
+        if (payments.length) {
+          const seenPay = new Set();
+          payments.forEach(pay => {
+            try {
+              if (!pay || typeof pay !== 'object') return;
+              const pidSt = _getState(pay, 'id');
+              if (!pidSt.ok) return;
+              if (pidSt.value !== undefined && pidSt.value !== null && String(pidSt.value).trim() !== '') {
+                const k = _canonKey(pidSt.value); if (seenPay.has(k)) return; seenPay.add(k);
+              }
+              if (_flagKind(_get(pay, 'voided')) === 'true' || _flagKind(_get(pay, 'cancelled')) === 'true') return;
+              paid += _money(_get(pay, 'amount')) ?? 0;
+            } catch (e) { /* payment alone drops */ }
+          });
+        } else {
+          paid = _money(_get(bill, 'paidAmount')) ?? 0;
+        }
+        paid = Math.min(due, Math.max(0, paid));
+        sectorMonthlyRevenue += due;
+        sectorTotalDues += Math.max(0, due - paid);
+      } catch (e) { /* bill alone drops */ }
     });
   });
-
-  // Revenue exposure: if latency breaches SLA or packet loss drops carrier links
-  const riskFraction = dynamics.invalid
-    ? 1.0
-    : dynamics.status === SR_MPLS_CONSTANTS.STATUS.CRITICAL
-    ? 0.70
-    : dynamics.status === SR_MPLS_CONSTANTS.STATUS.WARNING
-    ? 0.20
-    : 0.0;
+  const riskFraction = dynamics.invalid ? 1.0
+    : dynamics.status === SR_MPLS_CONSTANTS.STATUS.CRITICAL ? 0.70
+    : dynamics.status === SR_MPLS_CONSTANTS.STATUS.WARNING ? 0.20 : 0.0;
   const revenueAtRisk = Math.round(sectorMonthlyRevenue * riskFraction);
-
   return {
     tunnel,
     optimizationMetric: metric,
     optimizationMetricLabel: __own(SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS, metric) ? SR_MPLS_CONSTANTS.OPTIMIZATION_METRICS[metric] : 'Invalid metric',
     planeMode,
     planeModeLabel: __own(SR_MPLS_CONSTANTS.PLANE_MODES, planeMode) ? SR_MPLS_CONSTANTS.PLANE_MODES[planeMode] : 'Invalid plane mode',
-    congestionPct: __fin(congPct),
+    congestionPct: _clampFin(congPct, 0, 100),
     dynamics,
-    subscriberCorrelation: {
-      totalSubscribers,
-      activeSubscribers,
-      offlineSubscribers,
-      sectorMonthlyRevenue,
-      sectorTotalDues,
-      revenueAtRisk
-    },
+    subscriberCorrelation: { totalSubscribers, activeSubscribers, offlineSubscribers, sectorMonthlyRevenue, sectorTotalDues, revenueAtRisk },
     tunnelsList: SHAHDARA_SR_LSP_TUNNELS
   };
 }
@@ -423,14 +474,19 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No Segment Routing LSP metrics available.</div>`;
   }
 
-  const tunnel = metrics.tunnel && typeof metrics.tunnel === 'object' ? metrics.tunnel : {};
-  const dynRaw = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
-  const dynamics = { ...dynRaw, status: typeof dynRaw.status === 'string' && dynRaw.status ? dynRaw.status : 'Critical',
-    isTiLfaActive: dynRaw.isTiLfaActive === true, activeSegments: Array.isArray(dynRaw.activeSegments) ? dynRaw.activeSegments : [],
-    activeSrv6Segments: Array.isArray(dynRaw.activeSrv6Segments) ? dynRaw.activeSrv6Segments : [],
-    labelStackDepth: Math.max(0, __fin(dynRaw.labelStackDepth)), activeLatencyMs: Math.max(0, __fin(dynRaw.activeLatencyMs)),
-    jitterMs: Math.max(0, __fin(dynRaw.jitterMs)), packetLossPct: Math.max(0, __fin(dynRaw.packetLossPct)), slaMet: dynRaw.slaMet === true };
-  const planeMode = typeof metrics.planeMode === 'string' ? metrics.planeMode : 'SR_MPLS';
+  const tunnelRaw = _safe(() => metrics.tunnel, null);
+  const tunnel = tunnelRaw && typeof tunnelRaw === 'object' ? tunnelRaw : {};
+  const dynRaw0 = _safe(() => metrics.dynamics, null);
+  const dynRaw = dynRaw0 && typeof dynRaw0 === 'object' ? dynRaw0 : {};
+  const statusCanon = (() => { const v = _get(dynRaw, 'status'); if (typeof v !== 'string') return 'Critical'; const f = _foldText(v).trim().toLowerCase().replace(/[.!。]+$/, ''); const hits = ['optimal','warning','critical'].filter(x => f === x || f.split(/[^a-z]+/).includes(x)); return hits.length === 1 ? hits[0][0].toUpperCase() + hits[0].slice(1) : 'Critical'; })();
+  const dynamics = { status: statusCanon,
+    isTiLfaActive: _get(dynRaw, 'isTiLfaActive') === true,
+    activeSegments: Array.isArray(_get(dynRaw, 'activeSegments')) ? _get(dynRaw, 'activeSegments').slice(0, 8) : [],
+    activeSrv6Segments: Array.isArray(_get(dynRaw, 'activeSrv6Segments')) ? _get(dynRaw, 'activeSrv6Segments').slice(0, 8) : [],
+    labelStackDepth: _clampFin(_get(dynRaw, 'labelStackDepth'), 0, 64), activeLatencyMs: _clampFin(_get(dynRaw, 'activeLatencyMs'), 0, 10000),
+    jitterMs: _clampFin(_get(dynRaw, 'jitterMs'), 0, 1000), packetLossPct: _clampFin(_get(dynRaw, 'packetLossPct'), 0, 100),
+    slaMet: _get(dynRaw, 'slaMet') === true && statusCanon !== 'Critical' && _clampFin(_get(dynRaw, 'activeLatencyMs'), 0, 10000) <= 4 };
+  const planeMode = _canonEnum(SR_MPLS_CONSTANTS.PLANE_MODES, _get(metrics, 'planeMode')) || 'SR_MPLS';
   const opts = options && typeof options === 'object' ? options : {};
   const isCompact = Boolean(opts.compact);
   const width = isCompact ? 540 : 860;
@@ -505,7 +561,7 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
   <g transform="translate(${ingressX}, ${ingressY})">
     <circle cx="0" cy="0" r="${isCompact ? 18 : 24}" fill="#0f172a" stroke="#38bdf8" stroke-width="2.2" />
     <text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 8.5 : 10}" font-weight="700">PE-01</text>
-    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${__esc(__fin(tunnel.ingressSid))}</text>
+    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${__esc(_clampFin(_get(tunnel,'ingressSid'),0,1048575))}</text>
     <text x="0" y="${isCompact ? 37 : 47}" text-anchor="middle" fill="#38bdf8" font-size="${isCompact ? 7 : 8.5}">INGRESS</text>
   </g>
 
@@ -527,7 +583,7 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
   <g transform="translate(${egressX}, ${egressY})">
     <circle cx="0" cy="0" r="${isCompact ? 18 : 24}" fill="#0f172a" stroke="#10b981" stroke-width="2.2" />
     <text x="0" y="3" text-anchor="middle" fill="#f8fafc" font-size="${isCompact ? 8.5 : 10}" font-weight="700">PE-02</text>
-    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${__esc(__fin(tunnel.egressSid))}</text>
+    <text x="0" y="${isCompact ? 28 : 36}" text-anchor="middle" fill="#94a3b8" font-size="${isCompact ? 7.5 : 9}">SID: ${__esc(_clampFin(_get(tunnel,'egressSid'),0,1048575))}</text>
     <text x="0" y="${isCompact ? 37 : 47}" text-anchor="middle" fill="#10b981" font-size="${isCompact ? 7 : 8.5}">EGRESS</text>
   </g>
 
@@ -549,7 +605,7 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
         </text>
       `).join('')}
       <text x="${stackItems.length * (isCompact ? 68 : 88) + 12}" y="${isCompact ? 13 : 16}" fill="#64748b" font-size="${isCompact ? 7.5 : 9}">
-        (BSID: ${__esc(__fin(tunnel.bindingSid))})
+        (BSID: ${__esc(_clampFin(_get(tunnel,'bindingSid'),0,1048575))})
       </text>
     </g>
 
@@ -577,27 +633,36 @@ export function renderSrMplsDiagramSvg(metrics, options = {}) {
  * Generates technical executive briefing text of Segment Routing LSP status.
  */
 export function generateSrMplsReport(metrics) {
-  if (!metrics || !metrics.tunnel) {
+  if (!metrics || !_safe(() => metrics.tunnel, null)) {
     return 'No Segment Routing LSP metrics available.';
   }
-
-  const tunnel = metrics.tunnel && typeof metrics.tunnel === 'object' ? metrics.tunnel : {};
-  const dynRaw = metrics.dynamics && typeof metrics.dynamics === 'object' ? metrics.dynamics : {};
-  const dynamics = { ...dynRaw, activeSegments: Array.isArray(dynRaw.activeSegments) ? dynRaw.activeSegments : [],
-    activeSrv6Segments: Array.isArray(dynRaw.activeSrv6Segments) ? dynRaw.activeSrv6Segments : [],
-    labelStackDepth: Math.max(0, __fin(dynRaw.labelStackDepth)), headerOverheadBytes: Math.max(0, __fin(dynRaw.headerOverheadBytes)),
-    activeLatencyMs: Math.max(0, __fin(dynRaw.activeLatencyMs)), slaTargetMs: __fin(dynRaw.slaTargetMs, 4), slaMet: dynRaw.slaMet === true,
-    jitterMs: Math.max(0, __fin(dynRaw.jitterMs)), packetLossPct: Math.max(0, __fin(dynRaw.packetLossPct)),
-    simulatedLoadGbps: Math.max(0, __fin(dynRaw.simulatedLoadGbps)), linkUtilizationPct: Math.max(0, __fin(dynRaw.linkUtilizationPct)),
-    availableHeadroomGbps: Math.max(0, __fin(dynRaw.availableHeadroomGbps)), isTiLfaActive: dynRaw.isTiLfaActive === true,
-    rerouteReason: typeof dynRaw.rerouteReason === 'string' ? dynRaw.rerouteReason : 'Unknown',
-    status: typeof dynRaw.status === 'string' && dynRaw.status ? dynRaw.status : 'Critical' };
-  const optimizationMetricLabel = typeof metrics.optimizationMetricLabel === 'string' ? metrics.optimizationMetricLabel : 'Unknown';
-  const planeModeLabel = typeof metrics.planeModeLabel === 'string' ? metrics.planeModeLabel : 'Unknown';
-  const scRaw = metrics.subscriberCorrelation && typeof metrics.subscriberCorrelation === 'object' ? metrics.subscriberCorrelation : {};
-  const subscriberCorrelation = { totalSubscribers: Math.max(0, __fin(scRaw.totalSubscribers)), activeSubscribers: Math.max(0, __fin(scRaw.activeSubscribers)),
-    offlineSubscribers: Math.max(0, __fin(scRaw.offlineSubscribers)), sectorMonthlyRevenue: Math.max(0, __fin(scRaw.sectorMonthlyRevenue)),
-    sectorTotalDues: Math.max(0, __fin(scRaw.sectorTotalDues)), revenueAtRisk: Math.max(0, __fin(scRaw.revenueAtRisk)) };
+  const tunnelRaw = _safe(() => metrics.tunnel, null);
+  const tunnel0 = tunnelRaw && typeof tunnelRaw === 'object' ? tunnelRaw : {};
+  const textOr = (o, k, fb) => { const v = _get(o, k); return typeof v === 'string' && v && !_isPlaceholder(v) ? v : fb; };
+  const tunnel = { name: textOr(tunnel0, 'name', 'Unknown'), primaryArea: textOr(tunnel0, 'primaryArea', 'Unknown'),
+    ingressNode: textOr(tunnel0, 'ingressNode', 'Unknown'), egressNode: textOr(tunnel0, 'egressNode', 'Unknown'),
+    ingressSid: _clampFin(_get(tunnel0, 'ingressSid'), 0, 1048575), egressSid: _clampFin(_get(tunnel0, 'egressSid'), 0, 1048575),
+    bindingSid: _clampFin(_get(tunnel0, 'bindingSid'), 0, 1048575), allocatedBandwidthGbps: _clampFin(_get(tunnel0, 'allocatedBandwidthGbps'), 0, 1000) };
+  const dynRaw0 = _safe(() => metrics.dynamics, null);
+  const dynRaw = dynRaw0 && typeof dynRaw0 === 'object' ? dynRaw0 : {};
+  const statusCanon = (() => { const v = _get(dynRaw, 'status'); if (typeof v !== 'string') return 'Critical'; const f = _foldText(v).trim().toLowerCase().replace(/[.!。]+$/, ''); const hits = ['optimal','warning','critical'].filter(x => f === x || f.split(/[^a-z]+/).includes(x)); return hits.length === 1 ? hits[0][0].toUpperCase() + hits[0].slice(1) : 'Critical'; })();
+  const latClamped = _clampFin(_get(dynRaw, 'activeLatencyMs'), 0, 10000);
+  const dynamics = { activeSegments: Array.isArray(_get(dynRaw, 'activeSegments')) ? _get(dynRaw, 'activeSegments').slice(0, 64) : [],
+    activeSrv6Segments: Array.isArray(_get(dynRaw, 'activeSrv6Segments')) ? _get(dynRaw, 'activeSrv6Segments').slice(0, 64) : [],
+    labelStackDepth: _clampFin(_get(dynRaw, 'labelStackDepth'), 0, 64), headerOverheadBytes: _clampFin(_get(dynRaw, 'headerOverheadBytes'), 0, 1072),
+    activeLatencyMs: latClamped, slaTargetMs: _clampFin(_get(dynRaw, 'slaTargetMs'), 0, 10000, 4),
+    slaMet: _get(dynRaw, 'slaMet') === true && statusCanon !== 'Critical' && latClamped <= _clampFin(_get(dynRaw, 'slaTargetMs'), 0, 10000, 4),
+    jitterMs: _clampFin(_get(dynRaw, 'jitterMs'), 0, 1000), packetLossPct: _clampFin(_get(dynRaw, 'packetLossPct'), 0, 100),
+    simulatedLoadGbps: _clampFin(_get(dynRaw, 'simulatedLoadGbps'), 0, 1000), linkUtilizationPct: _clampFin(_get(dynRaw, 'linkUtilizationPct'), 0, 130),
+    availableHeadroomGbps: _clampFin(_get(dynRaw, 'availableHeadroomGbps'), 0, 1000), isTiLfaActive: _get(dynRaw, 'isTiLfaActive') === true,
+    rerouteReason: textOr(dynRaw, 'rerouteReason', 'Unknown'), status: statusCanon };
+  const optimizationMetricLabel = textOr(metrics, 'optimizationMetricLabel', 'Unknown');
+  const planeModeLabel = textOr(metrics, 'planeModeLabel', 'Unknown');
+  const scRaw0 = _safe(() => metrics.subscriberCorrelation, null);
+  const scRaw = scRaw0 && typeof scRaw0 === 'object' ? scRaw0 : {};
+  const subscriberCorrelation = { totalSubscribers: _clampFin(_get(scRaw, 'totalSubscribers'), 0, 1000000), activeSubscribers: _clampFin(_get(scRaw, 'activeSubscribers'), 0, 1000000),
+    offlineSubscribers: _clampFin(_get(scRaw, 'offlineSubscribers'), 0, 1000000), sectorMonthlyRevenue: _clampFin(_get(scRaw, 'sectorMonthlyRevenue'), 0, 100000000),
+    sectorTotalDues: _clampFin(_get(scRaw, 'sectorTotalDues'), 0, 100000000), revenueAtRisk: _clampFin(_get(scRaw, 'revenueAtRisk'), 0, 100000000) };
   const now = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
 
   return [
@@ -607,22 +672,22 @@ export function generateSrMplsReport(metrics) {
     `Generated: ${now} (PKT)`,
     '================================================================================',
     '',
-    `MONITORED LSP TUNNEL: ${typeof tunnel.name === 'string' ? tunnel.name : 'Unknown'}`,
-    `Primary Coverage Sector: ${typeof tunnel.primaryArea === 'string' ? tunnel.primaryArea : 'Unknown'}`,
-    `Ingress Node:           ${typeof tunnel.ingressNode === 'string' ? tunnel.ingressNode : 'Unknown'} [SID: ${__fin(tunnel.ingressSid)}]`,
-    `Egress Node:            ${typeof tunnel.egressNode === 'string' ? tunnel.egressNode : 'Unknown'} [SID: ${__fin(tunnel.egressSid)}]`,
-    `Binding SID (BSID):     ${__fin(tunnel.bindingSid)}`,
+    `MONITORED LSP TUNNEL: ${tunnel.name}`,
+    `Primary Coverage Sector: ${tunnel.primaryArea}`,
+    `Ingress Node:           ${tunnel.ingressNode} [SID: ${tunnel.ingressSid}]`,
+    `Egress Node:            ${tunnel.egressNode} [SID: ${tunnel.egressSid}]`,
+    `Binding SID (BSID):     ${tunnel.bindingSid}`,
     `Data Plane Mode:        ${planeModeLabel}`,
     `Optimization Policy:    ${optimizationMetricLabel}`,
     '',
     'SEGMENT ROUTING PATH & FORWARDING DYNAMICS:',
     `--------------------------------------------------------------------------------`,
-    `Active Segment List:    [${(metrics.planeMode === 'SRV6' ? dynamics.activeSrv6Segments : dynamics.activeSegments).join(' -> ')}]`,
+    `Active Segment List:    [${(_canonEnum(SR_MPLS_CONSTANTS.PLANE_MODES, _get(metrics,'planeMode')) === 'SRV6' ? dynamics.activeSrv6Segments : dynamics.activeSegments).join(' -> ')}]`,
     `Label Stack Depth (MSD): ${dynamics.labelStackDepth} labels (${dynamics.headerOverheadBytes} bytes header overhead)`,
     `Active RTT Latency:     ${dynamics.activeLatencyMs} ms (SLA Target: < ${dynamics.slaTargetMs} ms -> ${dynamics.slaMet ? 'PASSED' : 'BREACHED'})`,
     `Path Jitter:            ${dynamics.jitterMs} ms`,
     `Path Packet Loss:       ${dynamics.packetLossPct} %`,
-    `Link Throughput Load:   ${dynamics.simulatedLoadGbps} Gbps / ${__fin(tunnel.allocatedBandwidthGbps)} Gbps (${dynamics.linkUtilizationPct}% Utilization)`,
+    `Link Throughput Load:   ${dynamics.simulatedLoadGbps} Gbps / ${tunnel.allocatedBandwidthGbps} Gbps (${dynamics.linkUtilizationPct}% Utilization)`,
     `Available Headroom:     ${dynamics.availableHeadroomGbps} Gbps`,
     `TI-LFA Protection:      ${dynamics.isTiLfaActive ? 'ACTIVE (Sub-50ms Local Repair Engaged)' : 'STANDBY READY'}`,
     `Reroute Trigger:        ${dynamics.rerouteReason}`,
@@ -650,6 +715,7 @@ export function generateSrMplsReport(metrics) {
  * Initializes and wires the Segment Routing (SR-MPLS) modal, controls, and SVG chart.
  */
 export function setupSrMplsModal(state, options = {}) {
+  if (typeof document === 'undefined') return;
   const modal = document.getElementById('dashboardSrMplsModal');
   const openBtn = document.getElementById('dashboardOpenSrMplsModalBtn');
   const closeBtn = document.getElementById('dashboardSrMplsModalCloseBtn');

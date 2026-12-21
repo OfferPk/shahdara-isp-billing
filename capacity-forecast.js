@@ -32,9 +32,10 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const out = foldDigits(value).normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F-\u009F\u00AD\u061C\u0640]/g, '')
     .replace(/\s+/gu, ' ').trim();
-  return PLACEHOLDERS.has(out.toLowerCase()) ? '' : out;
+  const bare = out.toLowerCase().replace(/^[\s()\[\]{}<>"'.,;:!?|\\_-]+|[\s()\[\]{}<>"'.,;:!?|\\_-]+$/g, '');
+  return PLACEHOLDERS.has(out.toLowerCase()) || PLACEHOLDERS.has(bare) ? '' : out;
 }
 function strictNumber(value, { integer = false, min = null, max = 1000000000 } = {}) {
   let n;
@@ -43,7 +44,7 @@ function strictNumber(value, { integer = false, min = null, max = 1000000000 } =
     let s = foldDigits(value).trim();
     if (!s || PLACEHOLDERS.has(s.toLowerCase())) return null;
     if (s.includes(',')) {
-      if (!/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return null;
+      if (!/^[+-]?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(s)) return null;
       s = s.replaceAll(',', '');
     }
     if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
@@ -54,6 +55,9 @@ function strictNumber(value, { integer = false, min = null, max = 1000000000 } =
   if (min !== null && n < min) return null;
   return n;
 }
+function safeGet(row, key) {
+  try { return row?.[key]; } catch { return undefined; }
+}
 function flagTrue(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanText(value).toLowerCase());
@@ -61,14 +65,14 @@ function flagTrue(value) {
 }
 function isDeadRow(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return true;
-  if (flagTrue(row.archived) || flagTrue(row.deleted) || flagTrue(row.isArchived) || flagTrue(row.isDeleted)) return true;
-  const status = cleanText(row.status ?? row.state ?? '').toLowerCase();
+  if (flagTrue(safeGet(row, 'archived')) || flagTrue(safeGet(row, 'deleted')) || flagTrue(safeGet(row, 'isArchived')) || flagTrue(safeGet(row, 'isDeleted'))) return true;
+  const status = cleanText(safeGet(row, 'status') ?? safeGet(row, 'state') ?? '').toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
   return ['archived', 'deleted', 'removed', 'dead'].includes(status);
 }
 function idKey(row) {
-  const raw = row?.customerId ?? row?.id;
+  const raw = safeGet(row, 'customerId') ?? safeGet(row, 'id');
   const id = cleanText(raw);
-  return id ? id.toLowerCase() : '';
+  return id ? id.toLowerCase().replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, '')) : '';
 }
 
 function text(value) { return cleanText(value); }
@@ -80,7 +84,7 @@ function safeUnits(forecast) {
       freeCount: u.freeCount === null || u.freeCount === undefined ? null : safeCount(u.freeCount),
       totalPorts: strictNumber(u.totalPorts, { integer: true, min: 1, max: 100000 }),
       usedPercent: strictNumber(u.usedPercent, { min: 0 }), customerCount: safeCount(u.customerCount),
-      signal: Boolean(u.signal), splitters: (Array.isArray(u.splitters) ? u.splitters : [])
+      signal: flagTrue(safeGet(u, 'signal')), splitters: (Array.isArray(u.splitters) ? u.splitters : [])
         .filter((x) => x && typeof x === 'object').map((x) => ({ ...x, label: cleanText(x.label) || 'No splitter recorded', customerCount: safeCount(x.customerCount) })) }));
 }
 
@@ -95,7 +99,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let cell = cleanText(value) || (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^[=+\-@|%\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 
@@ -136,19 +140,23 @@ export function normalizeCapacityThreshold(value) {
 
 export function normalizeCapacityRecord(raw) {
   if (isDeadRow(raw)) return null;
-  const customerId = text(raw.customerId ?? raw.id);
+  try {
+    for (const k of ['customerId', 'id', 'customerName', 'name', 'unitId', 'oltId', 'olt', 'oltName', 'ponPort', 'pon', 'port', 'splitter', 'splitterId', 'splitterBoxId', 'box']) void raw[k];
+  } catch { return null; }
+  const customerId = text(safeGet(raw, 'customerId') ?? safeGet(raw, 'id'));
   if (!customerId) return null;
-  let ponPort = upper(raw.ponPort ?? raw.pon ?? raw.port);
-  if (/^\d+$/.test(ponPort)) {
-    const n = strictNumber(ponPort, { integer: true, min: 1, max: 100000 });
+  let ponPort = upper(safeGet(raw, 'ponPort') ?? safeGet(raw, 'pon') ?? safeGet(raw, 'port'));
+  const portMatch = ponPort.match(/^\+?(\d+)(?:\.0+)?$/);
+  if (portMatch) {
+    const n = strictNumber(portMatch[1], { integer: true, min: 1, max: 100000 });
     ponPort = n === null ? '' : String(n);
   } else if (/^[+-]?\d/.test(ponPort)) ponPort = '';
   return {
     customerId,
-    customerName: text(raw.customerName ?? raw.name),
-    unitId: text(raw.unitId ?? raw.oltId ?? raw.olt ?? raw.oltName),
+    customerName: text(safeGet(raw, 'customerName') ?? safeGet(raw, 'name')),
+    unitId: text(safeGet(raw, 'unitId') ?? safeGet(raw, 'oltId') ?? safeGet(raw, 'olt') ?? safeGet(raw, 'oltName')),
     ponPort,
-    splitter: text(raw.splitter ?? raw.splitterId ?? raw.splitterBoxId ?? raw.box),
+    splitter: text(safeGet(raw, 'splitter') ?? safeGet(raw, 'splitterId') ?? safeGet(raw, 'splitterBoxId') ?? safeGet(raw, 'box')),
   };
 }
 
@@ -158,7 +166,7 @@ export function normalizeCapacityRecords(records) {
   const byCustomer = new Map();
   for (const raw of Array.isArray(records) ? records : []) {
     const normalised = normalizeCapacityRecord(raw);
-    if (normalised) byCustomer.set(normalised.customerId.toLowerCase(), normalised);
+    if (normalised) byCustomer.set(idKey(normalised), normalised);
   }
   return [...byCustomer.values()].sort(compareNames);
 }
@@ -166,7 +174,8 @@ export function normalizeCapacityRecords(records) {
 function normalizePortTotals(portTotals) {
   const totals = new Map();
   if (portTotals && typeof portTotals === 'object' && !Array.isArray(portTotals)) {
-    for (const [unitId, total] of Object.entries(portTotals)) {
+    for (const unitId of Object.keys(portTotals)) {
+      const total = safeGet(portTotals, unitId);
       const label = text(unitId);
       const n = strictNumber(total, { integer: true, min: 1, max: 100000 });
       if (label && n !== null) totals.set(label.toLowerCase(), { label, total: n });
@@ -181,7 +190,7 @@ function normalizePortTotals(portTotals) {
 export function buildCapacityForecast(records, portTotals, options = {}) {
   const normalised = normalizeCapacityRecords(records);
   const totals = normalizePortTotals(portTotals);
-  const threshold = normalizeCapacityThreshold(options.threshold ?? options.readinessThreshold);
+  const threshold = normalizeCapacityThreshold(safeGet(options, 'threshold') ?? safeGet(options, 'readinessThreshold'));
   const byUnit = new Map();
   const ensure = (unitId) => {
     const key = unitId.toLowerCase();

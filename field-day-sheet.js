@@ -65,20 +65,47 @@ function strictDateText(value) {
   return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? t : '';
 }
 
+// Placeholder text is not a phone, mohalla, or name: a request phone
+// of 'N/A' must fall back to the linked customer's real number, not
+// print on the sheet as if it were callable. Canonical keys fold
+// case, tatweel, and digit scripts for matching only.
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not set', 'not-set', '?', '.']);
+function canonKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return String(value)
+    .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16))
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function cleanField(value) { const v = text(value); return PLACEHOLDERS.has(canonKey(v).replace(/\.+$/, '')) ? '' : v; }
+// Customer join key: ' 01 ', '001', and 1 are the same customer;
+// alpha ids fold case/tatweel. Display ids are never rewritten.
+function joinKey(value) {
+  const key = canonKey(value);
+  return /^\d+$/.test(key) ? (key.replace(/^0+(?=\d)/, '')) : key;
+}
+function safeRow(row, fields) {
+  try { for (const f of fields) void row[f]; return true; } catch { return false; }
+}
+
 function customerIndex(customers) {
   const byId = new Map();
   for (const customer of Array.isArray(customers) ? customers : []) {
-    if (customer && customer.id != null && !byId.has(String(customer.id))) byId.set(String(customer.id), customer);
+    try {
+      if (customer && customer.id != null && joinKey(customer.id) && !byId.has(joinKey(customer.id))) byId.set(joinKey(customer.id), customer);
+    } catch { /* one damaged customer row never drops the sheet */ }
   }
   return byId;
 }
 
 function contactFields(customer) {
-  return {
-    nameUrdu: text(customer?.nameUrdu),
-    mohalla: text(customer?.mohalla),
-    phone: text(customer?.phone)
-  };
+  try {
+    return {
+      nameUrdu: cleanField(customer?.nameUrdu),
+      mohalla: cleanField(customer?.mohalla),
+      phone: cleanField(customer?.phone)
+    };
+  } catch { return { nameUrdu: '', mohalla: '', phone: '' }; }
 }
 
 function dedupeById(rows, key) {
@@ -86,7 +113,7 @@ function dedupeById(rows, key) {
   return rows.filter((row) => {
     const id = row[key];
     if (id == null || id === '') return true;
-    const k = String(id);
+    const k = canonKey(id);
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -102,58 +129,76 @@ function dedupeById(rows, key) {
  */
 export function buildFieldDaySheet(state = {}, today = new Date(), extras = {}) {
   const safeState = state && typeof state === 'object' ? state : {};
-  const customers = Array.isArray(safeState.customers) ? safeState.customers : [];
+  const rawCustomers = Array.isArray(safeState.customers) ? safeState.customers : [];
+  // A row whose fields throw on read is skipped locally; the stored
+  // state itself is never touched.
+  const customers = rawCustomers.filter((c) => c && typeof c === 'object' && safeRow(c, ['id', 'archived', 'bills', 'name', 'mohalla', 'phone']));
   const byId = customerIndex(customers);
   const dateStr = morningBriefingDateStr(today);
 
   // --- 1. Pending installations (install-tracker status rule) --------------
-  const installRequests = Array.isArray(extras?.installRequests) ? extras.installRequests : [];
+  const installRequests = (Array.isArray(extras?.installRequests) ? extras.installRequests : [])
+    .filter((r) => r && typeof r === 'object' && safeRow(r, ['id', 'customerId', 'phone', 'requestDate', 'installDate', 'status']));
   const installs = dedupeById(installRequests
-    .filter((request) => request && typeof request === 'object' && requestStatus(request) === 'Pending')
-    .map((request) => {
-      const linked = request.customerId != null ? byId.get(String(request.customerId)) : undefined;
-      return {
-        requestId: request.id ?? null,
-        customerId: request.customerId ?? null,
-        customerNumber: request.customerNumber ?? linked?.customerNumber ?? null,
-        name: text(requestNameLabel(request)),
-        nameUrdu: text(linked?.nameUrdu),
-        mohalla: text(linked?.mohalla),
-        phone: text(request.phone) || text(linked?.phone),
-        requestDate: strictDateText(request.requestDate)
-      };
+    .filter((request) => requestStatus(request) === 'Pending')
+    .flatMap((request) => {
+      try {
+        const linked = request.customerId != null ? byId.get(joinKey(request.customerId)) : undefined;
+        return [{
+          requestId: request.id ?? null,
+          customerId: request.customerId ?? null,
+          customerNumber: request.customerNumber ?? linked?.customerNumber ?? null,
+          name: cleanField(requestNameLabel(request)),
+          nameUrdu: cleanField(linked?.nameUrdu),
+          mohalla: cleanField(linked?.mohalla),
+          phone: cleanField(request.phone) || cleanField(linked?.phone),
+          requestDate: strictDateText(request.requestDate)
+        }];
+      } catch { return []; }
     }), 'requestId');
 
   // --- 2. Open complaints (buildComplaintSummary's open set) ---------------
-  const complaintRows = Array.isArray(extras?.complaints) ? extras.complaints : [];
+  const complaintRows = (Array.isArray(extras?.complaints) ? extras.complaints : [])
+    .filter((c) => c && typeof c === 'object' && safeRow(c, ['id', 'customerId', 'status', 'zone', 'issueCategory', 'reportedAt']));
+  // Status shapes the operator actually types ('in-progress',
+  // 'open.', Urdu open/in-progress) are the same open set the
+  // register counts; an area-outage id with space/case/tatweel
+  // variance is still an outage, never a customer to phone.
+  const complaintStatus = (value) => {
+    const key = canonKey(value).replace(/[-_]+/g, ' ').replace(/\.+$/, '').trim();
+    if (key === 'open' || key === '\u06a9\u06be\u0644\u06cc' || key === '\u06a9\u06be\u0644\u0627') return 'Open';
+    if (key === 'in progress' || key === '\u062c\u0627\u0631\u06cc') return 'In Progress';
+    return '';
+  };
   const complaints = dedupeById(complaintRows
-    .filter((complaint) => complaint && typeof complaint === 'object'
-      && ['open', 'in progress'].includes(text(complaint.status).toLowerCase()))
-    .map((complaint) => {
-      const isAreaOutage = complaint.customerId === AREA_OUTAGE_CUSTOMER_ID;
-      const customer = !isAreaOutage && complaint.customerId != null ? byId.get(String(complaint.customerId)) : undefined;
-      return {
-        complaintId: complaint.id ?? null,
-        customerId: complaint.customerId ?? null,
-        name: text(complaintCustomerLabel(complaint)),
-        nameUrdu: text(customer?.nameUrdu),
-        isAreaOutage,
-        mohalla: isAreaOutage ? text(complaint.zone) : text(customer?.mohalla),
-        phone: isAreaOutage ? '' : text(customer?.phone),
-        status: text(complaint.status).toLowerCase() === 'open' ? 'Open' : 'In Progress',
-        issueCategory: text(complaint.issueCategory),
-        reportedAt: text(complaint.reportedAt)
-      };
+    .filter((complaint) => complaintStatus(complaint.status))
+    .flatMap((complaint) => {
+      try {
+        const isAreaOutage = canonKey(complaint.customerId).replace(/[\s-]+/g, '_') === canonKey(AREA_OUTAGE_CUSTOMER_ID);
+        const customer = !isAreaOutage && complaint.customerId != null ? byId.get(joinKey(complaint.customerId)) : undefined;
+        return [{
+          complaintId: complaint.id ?? null,
+          customerId: complaint.customerId ?? null,
+          name: cleanField(complaintCustomerLabel(complaint)),
+          nameUrdu: cleanField(customer?.nameUrdu),
+          isAreaOutage,
+          mohalla: isAreaOutage ? cleanField(complaint.zone) : cleanField(customer?.mohalla),
+          phone: isAreaOutage ? '' : cleanField(customer?.phone),
+          status: complaintStatus(complaint.status),
+          issueCategory: cleanField(complaint.issueCategory),
+          reportedAt: text(complaint.reportedAt)
+        }];
+      } catch { return []; }
     }), 'complaintId');
 
   // --- 3. Waadas due today (the Morning Briefing's own entries) ------------
-  const briefing = buildMorningBriefing(safeState, today, extras);
+  const briefing = buildMorningBriefing({ ...safeState, customers }, today, { ...extras, complaints: complaintRows, installRequests });
   const waadas = briefing.waadas.entries.map((entry) => {
-    const customer = entry.customerId != null ? byId.get(String(entry.customerId)) : undefined;
+    const customer = entry.customerId != null ? byId.get(joinKey(entry.customerId)) : undefined;
     return {
       customerId: entry.customerId,
       customerNumber: entry.customerNumber ?? null,
-      name: text(entry.name),
+      name: cleanField(entry.name),
       ...contactFields(customer),
       promiseAmount: entry.promiseAmount ?? null
     };
@@ -163,7 +208,7 @@ export function buildFieldDaySheet(state = {}, today = new Date(), extras = {}) 
   const holds = buildExpiredVacationHoldQueue(customers, dateStr).map((row) => ({
     customerId: row.id,
     customerNumber: row.customerNumber ?? null,
-    name: text(row.name),
+    name: cleanField(row.name),
     ...contactFields(row.customer),
     pauseStartDate: row.pauseStartDate,
     autoResumeDate: row.autoResumeDate
@@ -190,7 +235,8 @@ function sectionRows(rows, detailOf) {
 }
 
 function safeRows(value) {
-  return (Array.isArray(value) ? value : []).filter((row) => row && typeof row === 'object');
+  return (Array.isArray(value) ? value : []).filter((row) => row && typeof row === 'object'
+    && safeRow(row, ['name', 'nameUrdu', 'mohalla', 'phone', 'requestDate', 'issueCategory', 'status', 'promiseAmount', 'autoResumeDate']));
 }
 
 /** Standalone single-page printable field sheet HTML. Pure. */

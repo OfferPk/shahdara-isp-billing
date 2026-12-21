@@ -52,13 +52,18 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validPremisesCheckDate(value) {
   if (typeof value !== 'string') return null;
-  const cleaned = value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  const folded = value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
+  // Slash YYYY/MM/DD is the same unambiguous order; dot DMY is not
+  // guessed. Absurd years are refused, matching site-access.
+  const cleaned = /^(\d{4})\/(\d{2})\/(\d{2})$/.test(folded) ? folded.replace(/\//g, '-') : folded;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleaned);
   if (!match) return null;
   const year = Number(match[1]);
+  if (year < 2000 || year > 2100) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return null;
@@ -68,10 +73,25 @@ export function validPremisesCheckDate(value) {
   return cleaned;
 }
 
-/** Condition: good, watch, or poor; anything else becomes watch. */
+/** Condition: good, watch, or poor; anything else becomes watch.
+ * Case/space and the operator's Urdu words for good/poor are read
+ * as stated, so a poor flag is never silently downgraded to watch. */
 export function cleanPremisesCondition(value) {
-  if (value === 'good' || value === 'poor') return value;
+  const key = typeof value === 'string' ? value.replace(/\u0640/g, '').trim().replace(/\.+$/, '') : '';
+  if (['good', '\u0627\u0686\u06be\u06cc', '\u0627\u0686\u06be\u0627', '\u0679\u06be\u06cc\u06a9'].includes(key)) return 'good';
+  if (['poor', 'bad', '\u062e\u0631\u0627\u0628'].includes(key)) return 'poor';
   return 'watch';
+}
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not set', 'not-set', '?', '.']);
+function canonKey(value) {
+  return (typeof value === 'string' || typeof value === 'number' ? String(value) : '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function isPlaceholder(value) { return PLACEHOLDERS.has(canonKey(value).replace(/\.+$/, '')); }
+function isGone(raw) {
+  const gone = (v) => v === true || v === 1 || ['true', 'yes', '\u06c1\u0627\u06ba', 'deleted', 'archived'].includes(canonKey(v).replace(/\.+$/, ''));
+  return gone(raw.deleted) || gone(raw.archived) || gone(raw.isDeleted);
 }
 
 function cleanText(value) {
@@ -86,11 +106,12 @@ function collapseName(value) {
 
 /** Normalize one raw check, or null when it is half-formed. */
 export function normalizePremisesCheckRecord(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try {
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = cleanText(raw.id);
   const customer = collapseName(raw.customer);
   const date = validPremisesCheckDate(raw.date);
-  if (!id || !customer || !date) return null;
+  if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer) || !date) return null;
   return {
     id,
     customer,
@@ -98,8 +119,9 @@ export function normalizePremisesCheckRecord(raw) {
     onu: cleanPremisesCondition(raw.onu),
     router: cleanPremisesCondition(raw.router),
     adapter: cleanPremisesCondition(raw.adapter),
-    note: cleanText(raw.note),
+    note: isPlaceholder(raw.note) ? '' : cleanText(raw.note),
   };
+  } catch { return null; }
 }
 
 /** Normalize a list: drop half-formed rows, keep first of each id. */
@@ -109,8 +131,8 @@ export function normalizePremisesCheckList(list) {
   const out = [];
   for (const raw of list) {
     const row = normalizePremisesCheckRecord(raw);
-    if (!row || seen.has(row.id)) continue;
-    seen.add(row.id);
+    if (!row || seen.has(canonKey(row.id))) continue;
+    seen.add(canonKey(row.id));
     out.push(row);
   }
   return out;
@@ -119,7 +141,7 @@ export function normalizePremisesCheckList(list) {
 /** Find one check by id, or null. */
 export function findPremisesCheckRecord(list, id) {
   const clean = normalizePremisesCheckList(list);
-  return clean.find((row) => row.id === cleanText(id)) ?? null;
+  return clean.find((row) => canonKey(row.id) === canonKey(id)) ?? null;
 }
 
 /**
@@ -131,14 +153,14 @@ export function upsertPremisesCheckRecord(list, raw) {
   const clean = normalizePremisesCheckList(list);
   const row = normalizePremisesCheckRecord(raw);
   if (!row) return clean;
-  const existing = clean.find((item) => item.id === row.id);
+  const existing = clean.find((item) => canonKey(item.id) === canonKey(row.id));
   if (existing) return clean; // identical re-save: unchanged; different figures: refused, also unchanged.
   return [...clean, row];
 }
 
 /** Remove one check by id. */
 export function removePremisesCheckRecord(list, id) {
-  return normalizePremisesCheckList(list).filter((row) => row.id !== cleanText(id));
+  return normalizePremisesCheckList(list).filter((row) => canonKey(row.id) !== canonKey(id));
 }
 
 /** Checks for one customer, newest first, then id A-Z. */
@@ -146,7 +168,7 @@ export function checksForPremisesCustomer(list, customer) {
   const name = collapseName(customer);
   if (!name) return [];
   return normalizePremisesCheckList(list)
-    .filter((row) => row.customer.toLowerCase() === name.toLowerCase())
+    .filter((row) => canonKey(row.customer) === canonKey(name))
     .sort((a, b) => (b.date < a.date ? -1 : b.date > a.date ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
 }
 
@@ -165,7 +187,7 @@ export function poorPremisesItems(check) {
 export function premisesCheckSummaryText(list) {
   const clean = normalizePremisesCheckList(list);
   if (clean.length === 0) return 'No premises check recorded yet.';
-  const customers = new Set(clean.map((row) => row.customer.toLowerCase())).size;
+  const customers = new Set(clean.map((row) => canonKey(row.customer))).size;
   const poor = clean.filter((row) => poorPremisesItems(row).length > 0).length;
   return `${clean.length} premises check${clean.length === 1 ? '' : 's'} across `
     + `${customers} customer${customers === 1 ? '' : 's'}; `

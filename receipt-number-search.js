@@ -36,12 +36,37 @@ function field(row, key) {
 // collapsed, capped — a crafted name or number cannot forge a second
 // line (a fake VOID / amount) under the real one.
 function cleanLine(value, cap = 80) {
-  return foldDigits(text(value).normalize('NFKC'))
-    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff\u00ad]/g, ' ')
+  const line = foldDigits(text(value).normalize('NFKC'))
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, cap);
+    .trim();
+  return [...line].slice(0, cap).join('');
 }
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a.', 'null', 'undefined', 'none', 'unknown', 'unknown customer', 'unknown person', 'not recorded', 'not available', 'no method', 'tbd', '\u2014', '\u2013', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const isPlaceholder = (value) => PLACEHOLDERS.has(
+  text(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().toLowerCase().replace(/\s+/g, ' '),
+);
+// A placeholder stored number is no number: the permanent/derived
+// number underneath stands instead of being blocked by 'null'/'N/A'.
+const cleanRef = (value, cap = RECEIPT_NUMBER_MAX_LENGTH) => (isPlaceholder(value) ? '' : cleanLine(value, cap));
+const FALSE_WORDS = new Set(['', 'false', '0', 'no', 'null', 'undefined', 'none', 'n/a', '-']);
+const isVoidedShape = (row) => {
+  const flag = field(row, 'voided');
+  if (flag === true || (typeof flag === 'string' && ['true', 'yes', '1'].includes(flag.trim().toLowerCase()))) return true;
+  const at = field(row, 'voidedAt');
+  if (at === true) return true;
+  if (typeof at === 'number') return Number.isFinite(at) && at > 0;
+  if (typeof at === 'string') return !FALSE_WORDS.has(at.trim().toLowerCase());
+  return false;
+};
+function validDate(value) {
+  const match = foldDigits(text(value).trim()).match(/^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/);
+  if (!match) return '';
+  const iso = `${match[1]}-${match[2]}-${match[3]}`;
+  const parsed = new Date(`${iso}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso ? '' : iso;
+}
+
 
 // A plain typed/stored figure only: grouped thousands and Urdu digits
 // read; hex, exponent, trailing junk and wrapped shapes do not.
@@ -49,7 +74,7 @@ function strictAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
   const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
   const amount = Number(cleaned.replace(/,/g, ''));
   return Number.isFinite(amount) ? amount : null;
 }
@@ -60,9 +85,13 @@ function strictAmount(value) {
 // search asks for a number instead of reporting a missing '#'.
 export function normalizeReceiptNumber(value) {
   const cleaned = foldDigits(text(value).normalize('NFKC'))
-    .replace(/[\u200b-\u200f\ufeff\u00ad]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u00ad]/g, '')
     .replace(/\s+/g, '')
     .toUpperCase()
+    // '##276' is the printed '#276' typed with a doubled hash, and
+    // 'REC--1' is 'REC-1'; a bare run of hashes carries no number.
+    .replace(/^#+/, '#')
+    .replace(/-{2,}/g, '-')
     .slice(0, RECEIPT_NUMBER_MAX_LENGTH);
   return cleaned === '#' ? '' : cleaned;
 }
@@ -77,12 +106,12 @@ export function receiptNumberOfRow(row, deriveReceiptNumber) {
   if (!row || typeof row !== 'object') return '';
   // A damaged stored shape (array/object/boolean) falls through to the
   // permanent number, then to the deriver — it never becomes the ref.
-  const stored = cleanLine(field(row, 'receiptNumber'), RECEIPT_NUMBER_MAX_LENGTH)
-    || cleanLine(field(row, 'permanentReceiptNumber'), RECEIPT_NUMBER_MAX_LENGTH);
+  const stored = cleanRef(field(row, 'receiptNumber'))
+    || cleanRef(field(row, 'permanentReceiptNumber'));
   if (stored) return stored;
   if (typeof deriveReceiptNumber === 'function') {
     try {
-      const derived = cleanLine(deriveReceiptNumber({
+      const derived = cleanRef(deriveReceiptNumber({
         customerNumber: field(row, 'customerNumber'),
         paymentDate: field(row, 'date'),
         paymentId: field(row, 'paymentId') ?? field(row, 'id'),
@@ -107,21 +136,29 @@ export function receiptNumberOfRow(row, deriveReceiptNumber) {
 // comparison. Voided rows are searched like any other — a voided
 // payment is still found.
 // The input list is never changed.
-export function findTransactionByReceiptNumber(transactions, query, { deriveReceiptNumber } = {}) {
+export function findTransactionByReceiptNumber(transactions, query, options = {}) {
+  const { deriveReceiptNumber } = options && typeof options === 'object' ? options : {};
   const wanted = normalizeReceiptNumber(query);
   if (!wanted) return null;
   if (!Array.isArray(transactions)) return null;
-  const digits = wanted.replace(/^#/, '').replace(/^0+(?=\d)/, '');
-  if (/^\d+$/.test(digits)) {
+  const typedSeq = wanted.replace(/^#/, '').match(/^\+?(\d+)(?:\.0+)?$/);
+  const digits = typedSeq ? typedSeq[1].replace(/^0+(?=\d)/, '') : '';
+  if (digits) {
     for (const row of transactions) {
       // A sequence stored as a digit string (damaged/imported ledger)
       // is the same sequence; a float, negative or throwing row is not.
       const raw = field(row, 'receiptSequence');
       let seq = '';
       if (Number.isSafeInteger(raw) && raw > 0) seq = String(raw);
-      else if (typeof raw === 'string' && /^\d{1,15}$/.test(foldDigits(raw.trim()))) {
-        seq = foldDigits(raw.trim()).replace(/^0+(?=\d)/, '');
-        if (seq === '0') seq = '';
+      else if (typeof raw === 'bigint' && raw > 0n && raw <= 999999999999999n) seq = String(raw);
+      else if (typeof raw === 'string') {
+        // '+276' and '276.0' are the same sequence 276 in damaged
+        // or imported storage; a real fraction is not a sequence.
+        const shape = foldDigits(raw.trim()).match(/^\+?(\d{1,15})(?:\.0+)?$/);
+        if (shape) {
+          seq = shape[1].replace(/^0+(?=\d)/, '');
+          if (seq === '0') seq = '';
+        }
       }
       if (seq && seq === digits) return row;
     }
@@ -141,9 +178,10 @@ export function formatReceiptSearchAmount(value) {
   // PKR 0 (the Plan 386 finiteCents lesson). Only a plain figure
   // (grouped / Urdu digits included) prints.
   const amount = strictAmount(value);
-  if (amount === null) return 'Not set';
+  // A negative figure is damaged storage, never a printed amount.
+  if (amount === null || amount < 0) return 'Not set';
   const formatter = new Intl.NumberFormat('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return `PKR ${formatter.format(amount)}`;
+  return `PKR ${formatter.format(amount === 0 ? 0 : amount)}`;
 }
 
 function escapeHtml(str) {
@@ -163,13 +201,14 @@ export function receiptNumberSearchLineText(query, row) {
   const wanted = normalizeReceiptNumber(query);
   if (!wanted) return 'Type a receipt number.';
   if (!row || typeof row !== 'object') return `No receipt ${wanted} exists.`;
-  const ref = cleanLine(formatReceiptDisplayNumber(row), RECEIPT_NUMBER_MAX_LENGTH) || receiptNumberOfRow(row) || wanted;
-  const number = foldDigits(text(field(row, 'customerNumber')).trim());
-  const who = `#${/^\d+$/.test(number) ? number.replace(/^0+(?=\d)/, '') : '?'} ${cleanLine(field(row, 'customerName')) || 'Customer'}`;
-  const found = `Receipt ${ref} — ${who}, ${formatReceiptSearchAmount(field(row, 'amount'))}, ${cleanLine(field(row, 'date'), 32) || 'no date'}, ${cleanLine(field(row, 'method'), 40) || 'no method'}`;
-  const voidedAt = field(row, 'voidedAt');
-  const voided = field(row, 'voided') === true || (typeof voidedAt === 'string' && voidedAt.trim() !== '') || (typeof voidedAt === 'number' && Number.isFinite(voidedAt));
-  return voided ? `${found} · VOID` : found;
+  const ref = cleanRef(formatReceiptDisplayNumber(row)) || receiptNumberOfRow(row) || wanted;
+  const numberShape = foldDigits(text(field(row, 'customerNumber')).trim()).match(/^\+?\(?(\d{1,15})\)?$/);
+  const number = numberShape ? numberShape[1].replace(/^0+(?=\d)/, '') : '';
+  const name = isPlaceholder(field(row, 'customerName')) ? '' : cleanLine(field(row, 'customerName'));
+  const method = isPlaceholder(field(row, 'method')) ? '' : cleanLine(field(row, 'method'), 40);
+  const who = `#${number || '?'} ${name || 'Customer'}`;
+  const found = `Receipt ${ref} — ${who}, ${formatReceiptSearchAmount(field(row, 'amount'))}, ${validDate(field(row, 'date')) || 'no date'}, ${method || 'no method'}`;
+  return isVoidedShape(row) ? `${found} · VOID` : found;
 }
 
 // The receipt line on a transaction row's details: '' when the row
@@ -183,7 +222,7 @@ export function receiptNumberSearchLineText(query, row) {
 // the search and void flows still read (receiptNumberOfRow is
 // untouched) — display priority changes, identity does not.
 export function receiptNumberSearchRowMarkup(row, deriveReceiptNumber) {
-  const ref = cleanLine(formatReceiptDisplayNumber(row), RECEIPT_NUMBER_MAX_LENGTH) || receiptNumberOfRow(row, deriveReceiptNumber);
+  const ref = cleanRef(formatReceiptDisplayNumber(row)) || receiptNumberOfRow(row, deriveReceiptNumber);
   if (!ref) return '';
   return ` · Receipt ${escapeHtml(ref)}`;
 }

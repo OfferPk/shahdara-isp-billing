@@ -59,7 +59,7 @@ function cleanText(value) {
   else if (typeof value === 'bigint') text = String(value);
   else return '';
   return foldDigits(text.normalize('NFKC'))
-    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\ufeff\u00ad]/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u0640\u200b-\u200f\ufe00-\ufe0f\ufeff\u00ad]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -67,12 +67,23 @@ function cleanText(value) {
 // A reference reads the same with or without its separators:
 // 'TRF-2026 1101', 'TRF/2026/1101' and 'TRF20261101' are one
 // reference, so only letters and digits compare.
-const referenceKey = (value) => cleanText(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const referenceKey = (value) => cleanText(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  // Leading zeros in a number run never make a second reference:
+  // 'TRF-0101' and 'trf101' are the same reference.
+  .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
 
 // A placeholder is empty, not a reference: 'N/A', '---', 'unknown'
 // and kin never match, however they were typed or stored.
-const PLACEHOLDERS = new Set(['', '-', '--', '---', '.', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'not available']);
-const isPlaceholder = (value) => PLACEHOLDERS.has(cleanText(value).toLocaleLowerCase());
+const PLACEHOLDERS = new Set(['', '-', '--', '---', '.', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'not available', 'not set', 'tbd']);
+// Compound placeholders ('N/A.', '(unknown)', 'not-set!', '- -') are
+// still placeholders: edge punctuation and dash/underscore
+// separators never turn one into a real name or reference.
+function placeholderKey(value) {
+  return cleanText(value).toLocaleLowerCase()
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+const isPlaceholder = (value) => PLACEHOLDERS.has(placeholderKey(value)) || placeholderKey(value) === '';
 
 // A damaged row must not break the summary: a throwing getter reads
 // as a missing field.
@@ -86,9 +97,13 @@ function field(entry, key) {
 function strictAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
-  const amount = Number(cleaned.replace(/,/g, ''));
+  // Currency words, space-grouped thousands and the '1500/-'
+  // writing read the same as the plain figure.
+  const cleaned = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+    .replace(/\/-$/, '').trim();
+  if (!/^-?(?:\d{1,3}(?:[, ]\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+  const amount = Number(cleaned.replace(/[, ]/g, ''));
   return Number.isFinite(amount) ? amount : null;
 }
 
@@ -97,7 +112,18 @@ function strictAmount(value) {
 function isVoided(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'y', 'void', 'voided'].includes(cleanText(value).toLocaleLowerCase());
+  return ['true', 'yes', 'haan', 'y', 'void', 'voided'].includes(placeholderKey(value));
+}
+// Gone in every field damaged/imported storage uses: the voided
+// flag, a status/state naming a void/cancel/delete, or a
+// voidedAt/deletedAt stamp. 'false' / 'nahi' / 'no' / 0 stay live.
+const GONE_WORDS = new Set(['void', 'voided', 'cancelled', 'canceled', 'deleted', 'removed', 'reversed', 'annulled']);
+function isGone(entry) {
+  if (isVoided(field(entry, 'voided')) || isVoided(field(entry, 'deleted'))) return true;
+  if (GONE_WORDS.has(placeholderKey(field(entry, 'status')))) return true;
+  if (GONE_WORDS.has(placeholderKey(field(entry, 'state')))) return true;
+  const stamp = (v) => typeof v === 'string' && v.trim() !== '' && !isPlaceholder(v);
+  return stamp(field(entry, 'voidedAt')) || stamp(field(entry, 'deletedAt'));
 }
 
 /** The total, formatted the way the ledger's summary bar shows it. */
@@ -168,7 +194,7 @@ export function ledgerReferenceSearchSummary(entries) {
   let total = 0;
   for (const entry of list) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    if (isVoided(field(entry, 'voided'))) continue;
+    if (isGone(entry)) continue;
     count += 1;
     total += strictAmount(field(entry, 'amount')) ?? 0;
   }
@@ -202,11 +228,22 @@ export function ledgerReferenceSearchEmptyText(query) {
  * guessed state.
  */
 export function ledgerReferenceClearanceLabel(clearanceList, paymentId) {
-  const record = clearanceForPayment(clearanceList, paymentId);
+  let record = clearanceForPayment(clearanceList, paymentId);
+  if (!record && Array.isArray(clearanceList)) {
+    // Damaged/imported clearance rows the strict normaliser drops
+    // (punctuated status, state instead of status, canonical
+    // payment id) still name their state plainly here.
+    const wanted = referenceKey(paymentId);
+    if (wanted) {
+      record = clearanceList.find((item) => item && typeof item === 'object'
+        && referenceKey(field(item, 'paymentId')) === wanted) || null;
+    }
+  }
   if (!record) return '';
-  if (record.status === 'pending') return 'Pending clearance';
-  if (record.status === 'cleared') return 'Cleared';
-  if (record.status === 'bounced') return 'Bounced';
+  const status = placeholderKey(field(record, 'status') ?? field(record, 'state'));
+  if (status === 'pending') return 'Pending clearance';
+  if (status === 'cleared') return 'Cleared';
+  if (status === 'bounced') return 'Bounced';
   return '';
 }
 

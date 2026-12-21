@@ -30,12 +30,37 @@ export const TRANSACTION_CATEGORY_TAG_LABELS = Object.freeze({
   other: 'Other',
 });
 
+const CATEGORY_TAG_URDU = {
+  '\u0648\u0635\u0648\u0644\u06cc': 'collection',
+  '\u067e\u06cc\u0634\u06af\u06cc': 'advance',
+  '\u0648\u0627\u067e\u0633\u06cc': 'refund',
+  '\u062a\u0635\u0641\u06cc\u06c1': 'adjustment',
+  '\u062f\u06cc\u06af\u0631': 'other',
+};
+
 function foldCategoryTag(value) {
   // Bidi and zero-width marks pasted around a tag carry no meaning;
-  // the stored word underneath is still the tag.
-  return typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim().toLowerCase().replace(/[.\u06d4,;:!]+$/, '')
-    : '';
+  // the stored word underneath is still the tag. Punctuation stuck
+  // to the word and the Urdu word for the same tag read the same;
+  // the stored spelling is never rewritten.
+  if (typeof value !== 'string') return '';
+  const folded = value.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .trim().toLowerCase().replace(/^[.\u06d4,;:!\s]+|[.\u06d4,;:!\s]+$/g, '');
+  return folded;
+}
+
+// One damaged field must never hide the tag recorded beside it.
+function safeTagField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+
+function foldedTagOf(payment) {
+  if (!payment || typeof payment !== 'object') return '';
+  for (const key of ['categoryTag']) {
+    const folded = foldCategoryTag(safeTagField(payment, key));
+    if (TRANSACTION_CATEGORY_TAGS.includes(folded)) return folded;
+  }
+  return '';
 }
 
 // A transaction row is an object; a damaged non-object entry is
@@ -70,9 +95,7 @@ export function normalizeTransactionCategoryTag(value) {
  * never dropped from the list.
  */
 export function transactionCategoryTagOf(payment) {
-  const folded = foldCategoryTag(payment?.categoryTag);
-  if (TRANSACTION_CATEGORY_TAGS.includes(folded)) return folded;
-  return 'other';
+  return foldedTagOf(payment) || 'other';
 }
 
 /** The tag in plain words: 'Collection', 'Advance', 'Refund', 'Adjustment', or 'Other'. */
@@ -128,7 +151,7 @@ export function transactionCategoryTagSelectOptions(selected) {
  * filter and the counts.
  */
 export function categoryTagLineText(payment) {
-  const stored = normalizeTransactionCategoryTag(payment?.categoryTag);
+  const stored = normalizeTransactionCategoryTag(foldedTagOf(payment));
   return stored ? TRANSACTION_CATEGORY_TAG_LABELS[stored] : '';
 }
 

@@ -106,6 +106,7 @@ const ID_INVISIBLE_RE = /[\u200C\u200D\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const PLACEHOLDERS = new Set([
   'n/a', 'na', 'null', 'undefined', 'none', 'nil', 'unknown',
   'not available', 'not known', 'no name', 'نامعلوم',
+  'not set', 'not recorded', 'unknown customer', 'unknown id', 'tbd',
 ]);
 
 function placeholderKey(text) {
@@ -134,6 +135,7 @@ function cleanText(value) {
   }
   if (typeof value !== 'string') return '';
   const cleaned = value.normalize('NFKC')
+    .replace(/\u0640/g, '')
     .replace(FORGE_RE, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -175,7 +177,7 @@ function canonicalDate(value) {
     .replace(/[‐-―−]/g, '-')
     .replace(/\s*[-/.]\s*/g, '-');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(folded)) return null;
-  if (folded.startsWith('0000-')) return null;
+  if (folded.startsWith('0000-') || Number(folded.slice(0, 4)) > 2100) return null;
   const d = new Date(`${folded}T00:00:00Z`);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== folded) return null;
   return folded;
@@ -199,6 +201,7 @@ function canonicalCustomerId(value) {
   }
   if (typeof value !== 'string') return null;
   const cleaned = foldDigits(value.normalize('NFKC'))
+    .replace(/\u0640/g, '')
     .replace(FORGE_RE, '')
     .replace(ID_INVISIBLE_RE, '')
     .replace(/\s+/g, ' ')
@@ -230,6 +233,7 @@ function canonicalPaymentId(value) {
   }
   if (typeof value !== 'string') return null;
   const cleaned = foldDigits(value.normalize('NFKC'))
+    .replace(/\u0640/g, '')
     .replace(FORGE_RE, '')
     .replace(ID_INVISIBLE_RE, '')
     .replace(/\s+/g, ' ')
@@ -252,7 +256,8 @@ function outcomeKey(value) {
     .replace(ID_INVISIBLE_RE, '')
     .toLowerCase()
     .replace(/[\s_-]+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g, '');
 }
 
 // Canonicalises a raw outcome string to one of VISIT_OUTCOMES, or
@@ -302,6 +307,7 @@ export function deriveNextActionDate(outcome, details = {}) {
 // result means "this record cannot appear in the queue", never
 // "invent an outcome for it".
 export function normalizeVisitRecord(record) {
+  try {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
   const outcome = normalizeVisitOutcome(record.outcome);
   if (outcome === null) return null;
@@ -332,6 +338,7 @@ export function normalizeVisitRecord(record) {
   // A dispute visit note is not a dispute case (see header).
   if (outcome === 'dispute') entry.disputeCaseCreated = false;
   return entry;
+  } catch { return null; }
 }
 
 // A payment outcome still requires a real payment record, never an
@@ -370,7 +377,8 @@ export function validatePaidVisit(record) {
 function flagTrue(value) {
   if (value === true || value === 1) return true;
   return typeof value === 'string'
-    && ['true', 'yes'].includes(value.trim().toLowerCase());
+    && ['true', 'yes', '1', 'ہاں'].includes(
+      value.trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g, ''));
 }
 
 function isRemovedRecord(record) {
@@ -383,7 +391,8 @@ function isRemovedRecord(record) {
   for (const status of [record.status, record.state, record.recordStatus]) {
     if (typeof status !== 'string') continue;
     const key = status.normalize('NFKC').replace(FORGE_RE, '')
-      .toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+      .toLowerCase().replace(/[\s_-]+/g, ' ').trim()
+      .replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g, '');
     if (['deleted', 'archived', 'archive', 'removed', 'trashed'].includes(key)) return true;
   }
   return false;
@@ -401,11 +410,12 @@ export function buildNextActionQueue(visits, options = {}) {
   const byKey = new Map();
   for (const raw of Array.isArray(visits) ? visits : []) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    if (isRemovedRecord(raw)) continue;
+    try { if (isRemovedRecord(raw)) continue; } catch { continue; }
     const entry = normalizeVisitRecord(raw);
     if (entry === null || !QUEUEABLE_VISIT_OUTCOMES.includes(entry.outcome)) continue;
     const key = JSON.stringify([
-      entry.customerId,
+      entry.customerId.toLowerCase().replace(/\s+/g, '-')
+        .replace(/(^|-)0+(?=\d)/g, '$1'),
       entry.outcome,
       entry.nextActionDate ?? entry.visitDate ?? '',
     ]);

@@ -97,24 +97,19 @@ function trimJoiners(value) {
 // real id or customer. Compared with spaces/hyphens/underscores
 // removed, so "not recorded", "not-recorded" and "N / A" all count.
 const PLACEHOLDER_KEYS = new Set([
-  'null',
-  'undefined',
-  'na',
-  'n/a',
-  'none',
-  'unknown',
-  'tbd',
-  'notrecorded',
-  'notavailable',
-  'notset',
-  'noname',
-  'نامعلوم',
-  '?',
+  'null', 'undefined', 'na', 'n/a', 'none', 'unknown', 'tbd',
+  'not recorded', 'not available', 'not set', 'no name',
+  'unknown customer', 'unknown visit', 'unknown id',
+  'نامعلوم', '?',
 ]);
 
 function isPlaceholder(value) {
   if (/^[-—–]+$/.test(value)) return true;
-  return PLACEHOLDER_KEYS.has(value.toLowerCase().replace(/[\s_-]+/g, ''));
+  const key = value.replace(/\u0640/g, '').toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g, '')
+    .replace(/\s+/g, ' ').trim();
+  return PLACEHOLDER_KEYS.has(key);
 }
 
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
@@ -123,12 +118,12 @@ function strictDate(value) {
   // NFKC folds the fullwidth hyphen and digits; foldDigits folds
   // Urdu/Arabic-Indic digits; forge characters never split a date.
   const folded = foldDigits(stripForge(value.normalize('NFKC')).replace(/[\u200c\u200d]/g, ''));
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded.trim());
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(folded.trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day > limit) return null;
   return `${match[1]}-${match[2]}-${match[3]}`;
@@ -164,7 +159,7 @@ function cleanId(value) {
     return '';
   }
   const cleaned = collapseSpace(
-    foldDigits(stripForge(raw.normalize('NFKC'))).replace(
+    foldDigits(stripForge(raw.normalize('NFKC'))).replace(/\u0640/g, '').replace(
       /[\u034f\u115f\u1160\u17b4\u17b5\u200c\u200d\u3164\ufe00-\ufe0f\uffa0]/g,
       '',
     ),
@@ -176,7 +171,8 @@ function cleanId(value) {
 // Duplicate/match key for an id: case and spacing around a hyphen
 // never make a second record for the same id or visit.
 function idKey(cleaned) {
-  return cleaned.toLowerCase().replace(/\s*-\s*/g, '-');
+  return cleaned.toLowerCase().replace(/\s*-\s*/g, '-')
+    .replace(/\s+/g, '-').replace(/(^|-)0+(?=\d)/g, '$1');
 }
 
 /**
@@ -187,7 +183,7 @@ function idKey(cleaned) {
  */
 function cleanCustomer(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = trimJoiners(collapseSpace(foldDigits(stripForge(value.normalize('NFKC')))));
+  const cleaned = trimJoiners(collapseSpace(foldDigits(stripForge(value.normalize('NFKC'))).replace(/\u0640/g, '')));
   if (!cleaned || isPlaceholder(cleaned)) return '';
   return cleaned;
 }
@@ -199,7 +195,16 @@ function cleanCustomer(value) {
  */
 function cleanComment(value) {
   if (typeof value !== 'string') return '';
-  return trimJoiners(collapseSpace(stripForge(value)));
+  const cleaned = trimJoiners(collapseSpace(stripForge(value)));
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+
+/** Written reviewed flag: true/1/"1"/Urdu haan/"true." count; "false" never. */
+function flagTrue(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', '1', 'ہاں'].includes(
+      value.trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g, ''));
 }
 
 /**
@@ -222,6 +227,7 @@ function normalizeRating(value) {
 
 /** One feedback record, or null when half-formed. Never mutates its input. */
 export function normalizeVisitFeedback(entry) {
+  try {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const id = cleanId(entry.id);
   const visitId = cleanId(entry.visitId);
@@ -236,8 +242,9 @@ export function normalizeVisitFeedback(entry) {
     date,
     rating,
     comment: cleanComment(entry.comment),
-    reviewed: entry.reviewed === true,
+    reviewed: flagTrue(entry.reviewed),
   };
+  } catch { return null; }
 }
 
 export function normalizeVisitFeedbackList(list) {

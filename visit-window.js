@@ -51,25 +51,38 @@ function foldDigits(value){return value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff
 function cleanId(value){
   if(typeof value==='number') return Number.isSafeInteger(value)&&value>0?String(value):'';
   if(typeof value!=='string') return '';
-  const text=foldDigits(value.normalize('NFKC')).replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
-  if(!text||PLACEHOLDERS.has(text.toLowerCase())) return '';
+  const text=foldDigits(value.normalize('NFKC')).replace(/\u0640/g,'').replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
+  if(!text||isCompoundPlaceholder(text)) return '';
   if(/^\d+$/.test(text)) return text.replace(/^0+/,'');
   return text;
 }
 function cleanName(value){
   if(typeof value==='number') return Number.isFinite(value)?String(value):'';
   if(typeof value!=='string') return '';
-  const text=value.normalize('NFKC').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
-  return PLACEHOLDERS.has(text.toLowerCase())?'':text;
+  const text=value.normalize('NFKC').replace(/\u0640/g,'').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
+  return isCompoundPlaceholder(text)?'':text;
 }
-function idKey(value){return cleanId(value).toLowerCase();}
+function idKey(value){return canonKey(value);}
+
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown visit','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const k=placeholderKey(text);return PLACEHOLDERS.has(text.trim().toLowerCase())||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function writtenYes(value){
+  if(value===true||value===1) return true;
+  if(typeof value!=='string') return false;
+  const k=value.replace(/\u0640/g,'').trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'');
+  return ['1','true','yes','ہاں','جی ہاں'].includes(k);
+}
+function goneFlag(record){return writtenYes(record.deleted)||writtenYes(record.archived);}
+function canonKey(value){return cleanId(value).toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+
 
 function cleanText(value) {
   return cleanName(value);
 }
 
 function cleanKey(value) {
-  return cleanText(value).toLowerCase();
+  return canonKey(value);
 }
 
 function escapeHtml(value) {
@@ -101,13 +114,15 @@ export const VISIT_WINDOW_LABELS = {
 
 function cleanWindow(value) {
   if (typeof value !== 'string') return 'any-time';
-  let key = value.normalize('NFKC').replace(CONTROLS, '').replace(INVISIBLE, '').trim().toLowerCase().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  let key = value.normalize('NFKC').replace(/\u0640/g, '').replace(CONTROLS, '').replace(INVISIBLE, '').trim().toLowerCase().replace(/^[()[\]{}'".,!?]+|[()[\]{}'".,!?]+$/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   if (key === 'anytime') key = 'any-time';
   return VISIT_WINDOWS.includes(key) ? key : 'any-time';
 }
 
 export function normalizeVisitWindow(value) {
+  try {
   if (!value || typeof value !== 'object') return null;
+  if (goneFlag(value)) return null;
   const id = cleanId(value.id);
   const customerId = cleanId(value.customerId);
   if (!id || !customerId) return null;
@@ -117,6 +132,7 @@ export function normalizeVisitWindow(value) {
     window: cleanWindow(value.window),
     note: cleanName(value.note),
   };
+  } catch { return null; }
 }
 
 export function normalizeVisitWindowList(list) {
@@ -126,7 +142,7 @@ export function normalizeVisitWindowList(list) {
   for (const item of list) {
     const record = normalizeVisitWindow(item);
     if (!record) continue;
-    const custK = record.customerId.toLowerCase();
+    const custK = cleanKey(record.customerId);
     if (seenCustomers.has(custK)) continue;
     seenCustomers.add(custK);
     out.push(record);
@@ -137,14 +153,14 @@ export function normalizeVisitWindowList(list) {
 export function findVisitWindow(list, id) {
   const records = normalizeVisitWindowList(list);
   const key = idKey(id);
-  return records.find((record) => record.id.toLowerCase() === key) ?? null;
+  return records.find((record) => idKey(record.id) === key) ?? null;
 }
 
 export function recordVisitWindow(list, record) {
   const records = normalizeVisitWindowList(list);
   const next = normalizeVisitWindow(record);
   if (!next) return records;
-  if (records.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return records;
+  if (records.some((item) => idKey(item.id) === idKey(next.id))) return records;
   if (records.some((item) => cleanKey(item.customerId) === cleanKey(next.customerId))) return records;
   return [...records, next];
 }
@@ -157,10 +173,12 @@ export function updateVisitWindow(list, id, patch) {
   const key = idKey(id);
   if (!patch || typeof patch !== 'object') return records;
   return records.map((record) => {
-    if (record.id.toLowerCase() !== key) return record;
+    if (idKey(record.id) !== key) return record;
     const updated = { ...record };
-    if (patch.window !== undefined) updated.window = cleanWindow(patch.window);
-    if (patch.note !== undefined) updated.note = cleanName(patch.note);
+    try {
+      if (patch.window !== undefined) updated.window = cleanWindow(patch.window);
+      if (patch.note !== undefined) updated.note = cleanName(patch.note);
+    } catch { return record; }
     return updated;
   });
 }
@@ -168,7 +186,7 @@ export function updateVisitWindow(list, id, patch) {
 export function removeVisitWindow(list, id) {
   const records = normalizeVisitWindowList(list);
   const key = idKey(id);
-  return records.filter((record) => record.id.toLowerCase() !== key);
+  return records.filter((record) => idKey(record.id) !== key);
 }
 
 // A customer's preferred window, or 'any-time' when no record
@@ -176,7 +194,7 @@ export function removeVisitWindow(list, id) {
 export function visitWindowForCustomer(list, customerId) {
   const records = normalizeVisitWindowList(list);
   const key = idKey(customerId);
-  const found = records.find((record) => record.customerId.toLowerCase() === key);
+  const found = records.find((record) => cleanKey(record.customerId) === key);
   return found ? found.window : 'any-time';
 }
 

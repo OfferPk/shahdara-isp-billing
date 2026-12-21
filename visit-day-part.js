@@ -64,18 +64,31 @@ function foldDigits(value){return value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff
 function cleanId(value){
   if(typeof value==='number') return Number.isSafeInteger(value)&&value>0?String(value):'';
   if(typeof value!=='string') return '';
-  const text=foldDigits(value.normalize('NFKC')).replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
-  if(!text||PLACEHOLDERS.has(text.toLowerCase())) return '';
+  const text=foldDigits(value.normalize('NFKC')).replace(/\u0640/g,'').replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
+  if(!text||isCompoundPlaceholder(text)) return '';
   if(/^\d+$/.test(text)) return text.replace(/^0+/,'');
   return text;
 }
 function cleanName(value){
   if(typeof value==='number') return Number.isFinite(value)?String(value):'';
   if(typeof value!=='string') return '';
-  const text=value.normalize('NFKC').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
-  return PLACEHOLDERS.has(text.toLowerCase())?'':text;
+  const text=value.normalize('NFKC').replace(/\u0640/g,'').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
+  return isCompoundPlaceholder(text)?'':text;
 }
-function idKey(value){return cleanId(value).toLowerCase();}
+function idKey(value){return canonKey(value);}
+
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown visit','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const k=placeholderKey(text);return PLACEHOLDERS.has(text.trim().toLowerCase())||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function writtenYes(value){
+  if(value===true||value===1) return true;
+  if(typeof value!=='string') return false;
+  const k=value.replace(/\u0640/g,'').trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'');
+  return ['1','true','yes','ہاں','جی ہاں'].includes(k);
+}
+function goneFlag(record){return writtenYes(record.deleted)||writtenYes(record.archived);}
+function canonKey(value){return cleanId(value).toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -84,13 +97,13 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validVisitDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.normalize('NFKC')).replace(/\uff0d/g, '-');
+  const folded = foldDigits(value.normalize('NFKC')).replace(/\uff0d/g, '-').replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? folded : null;
 }
@@ -112,6 +125,7 @@ function cleanText(value) {
   return value.normalize('NFKC').replace(CONTROLS, '').replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
 }
 
+function punctEnum(value){return cleanText(value).replace(/^[()[\]{}'".,!?]+|[()[\]{}'".,!?]+$/g,'');}
 function dayPartOrder(part) {
   return VISIT_DAY_PARTS.indexOf(part);
 }
@@ -132,17 +146,19 @@ function compareText(a, b) {
  * Unknown fields are dropped.
  */
 export function normalizeVisitSchedule(record) {
+  try {
   if (!record || typeof record !== 'object') return null;
+  if (goneFlag(record)) return null;
   const id = cleanId(record.id);
   const customer = cleanName(record.customer);
   const date = validVisitDate(record.date);
-  const dayPart = cleanText(record.dayPart);
+  const dayPart = punctEnum(record.dayPart);
   const jobType = cleanName(record.jobType);
   if (!id || !customer || !date || !VISIT_DAY_PARTS.includes(dayPart) || !jobType) return null;
   let status = 'booked';
   if (record.status !== null && record.status !== undefined && typeof record.status !== 'string') return null;
   if (record.status !== null && record.status !== undefined && cleanText(record.status) !== '') {
-    status = cleanText(record.status);
+    status = punctEnum(record.status);
     if (!VISIT_SCHEDULE_STATUSES.includes(status)) return null;
   }
   return {
@@ -155,6 +171,7 @@ export function normalizeVisitSchedule(record) {
     status,
     note: cleanName(record.note),
   };
+  } catch { return null; }
 }
 
 /** Normalize a list, dropping half-formed rows, keeping order. */
@@ -164,8 +181,8 @@ export function normalizeVisitScheduleList(list) {
   const out = [];
   for (const record of list) {
     const normalized = normalizeVisitSchedule(record);
-    if (!normalized || seen.has(normalized.id.toLowerCase())) continue;
-    seen.add(normalized.id.toLowerCase());
+    if (!normalized || seen.has(idKey(normalized.id))) continue;
+    seen.add(idKey(normalized.id));
     out.push(normalized);
   }
   return out;
@@ -181,7 +198,7 @@ export function upsertVisitSchedule(list, record) {
   const normalized = normalizeVisitSchedule(record);
   if (!normalized) return Array.isArray(list) ? [...list] : [];
   const base = normalizeVisitScheduleList(list);
-  const existing = base.find((item) => item.id.toLowerCase() === normalized.id.toLowerCase());
+  const existing = base.find((item) => idKey(item.id) === idKey(normalized.id));
   if (existing) return base;
   return [...base, normalized];
 }
@@ -190,13 +207,13 @@ export function upsertVisitSchedule(list, record) {
 export function removeVisitSchedule(list, id) {
   const base = normalizeVisitScheduleList(list);
   const wanted = idKey(id);
-  return base.filter((item) => item.id.toLowerCase() !== wanted);
+  return base.filter((item) => idKey(item.id) !== wanted);
 }
 
 /** Find one booking by id, or null. */
 export function findVisitSchedule(list, id) {
   const base = normalizeVisitScheduleList(list);
-  return base.find((item) => item.id.toLowerCase() === idKey(id)) ?? null;
+  return base.find((item) => idKey(item.id) === idKey(id)) ?? null;
 }
 
 function compareDayPartRows(a, b) {
@@ -241,9 +258,9 @@ export function doubleBookingFlags(list) {
 export function dayPartSchedule(list, date, dayPart) {
   const wantedDate = validVisitDate(date);
   if (!wantedDate) return [];
-  const filter = dayPart === null || dayPart === undefined || cleanText(dayPart) === '' || cleanText(dayPart).toLowerCase() === 'all'
+  const filter = dayPart === null || dayPart === undefined || cleanText(dayPart) === '' || punctEnum(dayPart).toLowerCase() === 'all'
     ? null
-    : cleanText(dayPart);
+    : punctEnum(dayPart);
   if (filter !== null && !VISIT_DAY_PARTS.includes(filter)) return [];
   const flagged = new Set();
   for (const group of doubleBookingFlags(list)) {
@@ -271,18 +288,18 @@ export function missedVisits(list) {
 export function markVisitDone(list, id) {
   const base = normalizeVisitScheduleList(list);
   const wanted = idKey(id);
-  const target = base.find((item) => item.id.toLowerCase() === wanted);
+  const target = base.find((item) => idKey(item.id) === wanted);
   if (!target || target.status !== 'booked') return base;
-  return base.map((item) => (item.id.toLowerCase() === wanted ? { ...item, status: 'done' } : item));
+  return base.map((item) => (idKey(item.id) === wanted ? { ...item, status: 'done' } : item));
 }
 
 /** Mark a booked visit missed. Any other status leaves the list unchanged. */
 export function markVisitMissed(list, id) {
   const base = normalizeVisitScheduleList(list);
   const wanted = idKey(id);
-  const target = base.find((item) => item.id.toLowerCase() === wanted);
+  const target = base.find((item) => idKey(item.id) === wanted);
   if (!target || target.status !== 'booked') return base;
-  return base.map((item) => (item.id.toLowerCase() === wanted ? { ...item, status: 'missed' } : item));
+  return base.map((item) => (idKey(item.id) === wanted ? { ...item, status: 'missed' } : item));
 }
 
 /**
@@ -297,14 +314,14 @@ export function markVisitMissed(list, id) {
 export function rescheduleVisit(list, id, change) {
   const base = normalizeVisitScheduleList(list);
   const wanted = idKey(id);
-  const target = base.find((item) => item.id.toLowerCase() === wanted);
+  const target = base.find((item) => idKey(item.id) === wanted);
   if (!target || target.status === 'done' || target.status === 'rescheduled') return base;
   if (!change || typeof change !== 'object') return base;
   const newId = cleanId(change.newId);
   const newDate = validVisitDate(change.newDate);
-  const newDayPart = cleanText(change.newDayPart);
+  const newDayPart = punctEnum(change.newDayPart);
   if (!newId || !newDate || !VISIT_DAY_PARTS.includes(newDayPart)) return base;
-  if (base.some((item) => item.id.toLowerCase() === newId.toLowerCase())) return base;
+  if (base.some((item) => idKey(item.id) === idKey(newId))) return base;
   const carried = {
     id: newId,
     customer: target.customer,
@@ -315,7 +332,7 @@ export function rescheduleVisit(list, id, change) {
     status: 'booked',
     note: cleanName(change.note),
   };
-  return [...base.map((item) => (item.id.toLowerCase() === wanted ? { ...item, status: 'rescheduled' } : item)), carried];
+  return [...base.map((item) => (idKey(item.id) === wanted ? { ...item, status: 'rescheduled' } : item)), carried];
 }
 
 export function visitScheduleSummaryText(list) {

@@ -36,10 +36,16 @@ function plainNumber(value) {
   if (typeof value !== 'string') return null;
   // Invisible marks inside a copied number, a leading plus and the
   // Arabic decimal separator name the same plain number.
-  let text = foldDigits(value)
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640\u00AD\u061C]/g, '')
+  // NFKC folds fullwidth hash/plus/slash spellings to the plain ones;
+  // variation selectors and bidi isolates are invisible copy marks.
+  let text = foldDigits(value.normalize('NFKC'))
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF\u0640\u00AD\u061C]/g, '')
+    .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
     .replace(/\u066B/g, '.').trim();
-  if (text.startsWith('+') || text.startsWith('#')) text = text.slice(1).trim();
+  // An "ID: 102" / "No. 102" label pasted from a card names customer 102.
+  text = text.replace(/^(?:id|no\.?)(?:\s*[:#-]\s*|\s+)/i, '');
+  if (/^[#+][#+]/.test(text)) text = text.slice(2).trim();
+  else if (text.startsWith('+') || text.startsWith('#')) text = text.slice(1).trim();
   // Arabic thousands separator and space grouping name the same figure.
   text = text.replace(/\u066C/g, ',');
   if (/^-?\d{1,3}( \d{3})+(\.\d+)?$/.test(text)) text = text.replace(/ /g, '');
@@ -72,8 +78,10 @@ export function healthScoreBandClass(score) {
   // low band (the money formatter's finiteCents lesson).
   // A score written with its percent sign is still that score.
   const value = plainNumber(typeof score === 'string'
-    ? score.trim().replace(/^[%\u066A\uFF05]\s*/, '').replace(/\s*[%\u066A\uFF05]$/, '')
-      .replace(/\s*\/\s*100$/, '') : score);
+    ? score.normalize('NFKC')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF]/g, '')
+      .trim().replace(/^[%\u066A]\s*/, '').replace(/\s*[%\u066A]$/, '')
+      .replace(/\s*\/\s*100$/, '').replace(/\s+out\s+of\s+100$/i, '') : score);
   if (value === null || value < 0 || value > 100) return '';
   if (value >= 70) return 'health-score-high';
   if (value >= 40) return 'health-score-mid';

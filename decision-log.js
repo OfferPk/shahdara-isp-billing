@@ -46,9 +46,44 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+function foldQuery(value) {
+  return foldFullwidth(text(value)).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/\s+/g, ' ');
+}
+function normalizeDateSeparators(value) {
+  return foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
+
 function idText(value) {
   return foldDigits(cleanText(value));
 }
@@ -77,7 +112,7 @@ function parseStrictDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return null;
   if (day < 1 || day > daysInMonth(year, month)) return null;
   return { year, month, day };
 }
@@ -97,7 +132,7 @@ function escapeHtml(value) {
 
 function escapeCsv(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  if (/^[=+\-@|%\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 
@@ -115,14 +150,17 @@ function normalizeOptions(value) {
 }
 
 export function normalizeDecision(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  try { return normalizeDecisionInner(value); } catch { return null; }
+}
+function normalizeDecisionInner(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || isDeadRow(value)) return null;
   const id = idText(value.id);
   const topic = text(value.topic);
   const decision = text(value.decision);
-  const date = foldDigits(text(value.date));
+  const date = normalizeDateSeparators(value.date);
   if (!id || !topic || !decision) return null;
   if (!parseStrictDate(date)) return null;
-  const reviewDate = foldDigits(text(value.reviewDate));
+  const reviewDate = normalizeDateSeparators(value.reviewDate);
   if (reviewDate && !parseStrictDate(reviewDate)) return null;
   return {
     id,
@@ -142,8 +180,9 @@ export function normalizeDecisionList(value) {
   const out = [];
   for (const item of value) {
     const entry = normalizeDecision(item);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    const key = entry ? canonicalIdKey(entry.id) : '';
+    if (!entry || seen.has(key)) continue;
+    seen.add(key);
     out.push(entry);
   }
   return out;
@@ -152,14 +191,14 @@ export function normalizeDecisionList(value) {
 export function findDecision(list, id) {
   const entries = normalizeDecisionList(list);
   const wanted = idText(id);
-  return entries.find((entry) => entry.id === wanted) || null;
+  return entries.find((entry) => canonicalIdKey(entry.id) === canonicalIdKey(wanted)) || null;
 }
 
 export function recordDecision(list, value) {
   const entries = normalizeDecisionList(list);
   const entry = normalizeDecision(value);
   if (!entry) return entries;
-  const existing = entries.find((item) => item.id === entry.id);
+  const existing = entries.find((item) => canonicalIdKey(item.id) === canonicalIdKey(entry.id));
   if (existing) {
     if (JSON.stringify(existing) === JSON.stringify(entry)) return entries;
     return entries;
@@ -170,7 +209,7 @@ export function recordDecision(list, value) {
 export function removeDecision(list, id) {
   const entries = normalizeDecisionList(list);
   const wanted = idText(id);
-  return entries.filter((entry) => entry.id !== wanted);
+  return entries.filter((entry) => canonicalIdKey(entry.id) !== canonicalIdKey(wanted));
 }
 
 function compareDateDesc(a, b) {
@@ -189,9 +228,9 @@ export function decisionsForTopic(list, topic) {
 }
 
 export function decisionsForDecider(list, decider) {
-  const wanted = lower(decider);
+  const wanted = foldQuery(decider);
   if (!wanted) return [];
-  return decisionsSorted(list).filter((entry) => lower(entry.decidedBy) === wanted);
+  return decisionsSorted(list).filter((entry) => foldQuery(entry.decidedBy) === wanted);
 }
 
 export function decisionDeciders(list) {

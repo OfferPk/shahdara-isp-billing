@@ -48,9 +48,44 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+function foldQuery(value) {
+  return foldFullwidth(text(value)).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/\s+/g, ' ');
+}
+function normalizeDateSeparators(value) {
+  return foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
+
 function idText(value) {
   return foldDigits(cleanText(value));
 }
@@ -65,12 +100,12 @@ function isLeapYear(year) {
 
 export function validCommunityMeetingDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return false;
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= limit;
 }
@@ -89,10 +124,13 @@ function splitLines(value) {
 }
 
 export function normalizeCommunityMeeting(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try { return normalizeCommunityMeetingInner(raw); } catch { return null; }
+}
+function normalizeCommunityMeetingInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isDeadRow(raw)) return null;
   const id = idText(raw.id);
   const mohalla = text(raw.mohalla);
-  const date = foldDigits(text(raw.date));
+  const date = normalizeDateSeparators(raw.date);
   if (!id || !mohalla) return null;
   if (!validCommunityMeetingDate(date)) return null;
   return {
@@ -111,8 +149,9 @@ export function normalizeCommunityMeetingList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeCommunityMeeting(raw);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    const key = entry ? canonicalIdKey(entry.id) : '';
+    if (!entry || seen.has(key)) continue;
+    seen.add(key);
     out.push(entry);
   }
   return out;
@@ -122,14 +161,14 @@ export function findCommunityMeeting(list, id) {
   const clean = normalizeCommunityMeetingList(list);
   const wanted = idText(id);
   if (!wanted) return null;
-  return clean.find((entry) => entry.id === wanted) ?? null;
+  return clean.find((entry) => canonicalIdKey(entry.id) === canonicalIdKey(wanted)) ?? null;
 }
 
 export function recordCommunityMeeting(list, raw) {
   const clean = normalizeCommunityMeetingList(list);
   const entry = normalizeCommunityMeeting(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => canonicalIdKey(item.id) === canonicalIdKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
@@ -137,7 +176,7 @@ export function removeCommunityMeeting(list, id) {
   const clean = normalizeCommunityMeetingList(list);
   const wanted = idText(id);
   if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  return clean.filter((entry) => canonicalIdKey(entry.id) !== canonicalIdKey(wanted));
 }
 
 export function communityMeetingSorted(list) {
@@ -221,7 +260,7 @@ export function communityMeetingsForMohallaHtml(list, mohalla) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  if (/^[=+\-@|%\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 

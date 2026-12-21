@@ -56,10 +56,28 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function foldWidth(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' ');
+}
+function canon(value) {
+  return foldWidth(cleanText(value)).replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').toLowerCase();
+}
+const PLACEHOLDERS = new Set(['n/a', 'na', '-', '--', 'unknown', 'tbd', 'none', 'null', 'nil', 'not known', 'unknown segment', 'unknown mohalla', 'نامعلوم']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(canon(value)); }
+function truthyGone(value) {
+  if (typeof value === 'string') return !['', 'false', 'no', '0', 'off'].includes(canon(value).replace(/\.$/, ''));
+  return Boolean(value);
 }
 function isRemoved(raw) {
-  return Boolean(raw && (raw.deleted || raw.archived || raw.isDeleted || raw.deletedAt || raw.archivedAt));
+  try {
+    if (!raw || typeof raw !== 'object') return false;
+    const status = canon(raw.status || '').replace(/\.$/, '');
+    return truthyGone(raw.deleted) || truthyGone(raw.archived) || truthyGone(raw.isDeleted)
+      || truthyGone(raw.deletedAt) || truthyGone(raw.archivedAt)
+      || ['deleted', 'voided', 'archived', 'cancelled', 'canceled'].includes(status);
+  } catch { return true; }
 }
 export function validSegmentDiaryDate(value) {
   if (typeof value !== 'string') return null;
@@ -77,12 +95,15 @@ const CONDITIONS = ['good', 'watch', 'poor'];
 
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string' ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().replace(/\s+/g, ' ') : '';
 }
 
 function cleanCondition(value) {
-  const condition = cleanText(value).toLowerCase();
-  return CONDITIONS.includes(condition) ? condition : 'watch';
+  const condition = canon(value).replace(/\.$/, '');
+  if (CONDITIONS.includes(condition)) return condition;
+  if (['bad', 'critical', 'damaged', 'خراب', 'بری'].includes(condition)) return 'poor';
+  if (['theek', 'ٹھیک', 'اچھی', 'اچھا'].includes(condition)) return 'good';
+  return 'watch';
 }
 
 function compareText(a, b) {
@@ -91,11 +112,14 @@ function compareText(a, b) {
 
 /** Normalize one diary entry, or null when half-formed. */
 export function normalizeSegmentDiaryEntry(raw) {
+  try { return normalizeSegmentDiaryEntryInner(raw); } catch { return null; }
+}
+function normalizeSegmentDiaryEntryInner(raw) {
   if (!raw || typeof raw !== 'object' || isRemoved(raw)) return null;
   const id = cleanText(raw.id);
   const segment = cleanText(raw.segment);
   const date = validSegmentDiaryDate(raw.date);
-  if (!id || !segment || !date) return null;
+  if (!id || !segment || !date || isPlaceholder(id) || isPlaceholder(segment)) return null;
   return {
     id,
     segment,
@@ -113,9 +137,9 @@ export function normalizeSegmentDiaryList(list) {
   const out = [];
   for (const raw of list) {
     const entry = normalizeSegmentDiaryEntry(raw);
-    const dayKey = entry ? `${entry.segment.toLowerCase()}|${entry.date}` : '';
-    if (!entry || seen.has(entry.id.toLowerCase()) || seenDay.has(dayKey)) continue;
-    seen.add(entry.id.toLowerCase());
+    const dayKey = entry ? `${canon(entry.segment)}|${entry.date}` : '';
+    if (!entry || seen.has(canon(entry.id)) || seenDay.has(dayKey)) continue;
+    seen.add(canon(entry.id));
     seenDay.add(dayKey);
     out.push(entry);
   }
@@ -126,7 +150,7 @@ export function normalizeSegmentDiaryList(list) {
 export function findSegmentDiaryEntry(list, id) {
   const clean = cleanText(id);
   if (!clean) return null;
-  return normalizeSegmentDiaryList(list).find((item) => item.id.toLowerCase() === clean.toLowerCase()) || null;
+  return normalizeSegmentDiaryList(list).find((item) => canon(item.id) === canon(clean)) || null;
 }
 
 /**
@@ -138,10 +162,10 @@ export function upsertSegmentDiaryEntry(list, raw) {
   const clean = normalizeSegmentDiaryList(list);
   const entry = normalizeSegmentDiaryEntry(raw);
   if (!entry) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === entry.id.toLowerCase());
+  const existing = clean.find((item) => canon(item.id) === canon(entry.id));
   if (existing) return clean;
   const sameSegmentDay = clean.some(
-    (item) => item.segment.toLowerCase() === entry.segment.toLowerCase()
+    (item) => canon(item.segment) === canon(entry.segment)
       && item.date === entry.date,
   );
   if (sameSegmentDay) return clean;
@@ -152,13 +176,13 @@ export function upsertSegmentDiaryEntry(list, raw) {
 export function removeSegmentDiaryEntry(list, id) {
   const clean = cleanText(id);
   if (!clean) return normalizeSegmentDiaryList(list);
-  return normalizeSegmentDiaryList(list).filter((item) => item.id.toLowerCase() !== clean.toLowerCase());
+  return normalizeSegmentDiaryList(list).filter((item) => canon(item.id) !== canon(clean));
 }
 
 function matchesSegment(item, segment) {
-  const key = cleanText(segment).toLowerCase();
+  const key = canon(segment);
   if (!key) return false;
-  return item.segment.toLowerCase() === key;
+  return canon(item.segment) === key;
 }
 
 /** A segment's diary, newest first (then id A-Z for a stable order). */
@@ -166,7 +190,7 @@ export function diaryForSegment(list, segment) {
   const clean = normalizeSegmentDiaryList(list);
   return clean
     .filter((item) => matchesSegment(item, segment))
-    .sort((a, b) => compareText(b.date, a.date) || compareText(a.id, b.id));
+    .sort((a, b) => compareText(b.date, a.date) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
 /** Latest condition for a segment, or null when it has no diary entry. */
@@ -180,12 +204,12 @@ export function segmentLatestConditions(list) {
   const clean = normalizeSegmentDiaryList(list);
   const byKey = new Map();
   for (const item of clean) {
-    const key = item.segment.toLowerCase();
+    const key = canon(item.segment);
     if (!byKey.has(key) || item.date > byKey.get(key).date) {
       byKey.set(key, { segment: item.segment, date: item.date, condition: item.condition });
     }
   }
-  return [...byKey.values()].sort((a, b) => compareText(a.segment.toLowerCase(), b.segment.toLowerCase()));
+  return [...byKey.values()].sort((a, b) => compareText(canon(a.segment), canon(b.segment)));
 }
 
 /** One-line summary of the whole diary. */
@@ -228,7 +252,8 @@ export function segmentDiaryHtml(list, segment) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  const probe = text.replace(/^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/, '');
+  if (/^[=+\-@\t\r]/.test(probe)) text = `'${probe}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

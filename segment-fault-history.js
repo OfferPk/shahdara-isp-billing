@@ -52,10 +52,28 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 
 function asciiDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function foldWidth(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' ');
+}
+function canon(value) {
+  return foldWidth(cleanText(value)).replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').toLowerCase();
+}
+const PLACEHOLDERS = new Set(['n/a', 'na', '-', '--', 'unknown', 'tbd', 'none', 'null', 'nil', 'not known', 'unknown segment', 'unknown mohalla', 'نامعلوم']);
+function isPlaceholder(value) { return PLACEHOLDERS.has(canon(value)); }
+function truthyGone(value) {
+  if (typeof value === 'string') return !['', 'false', 'no', '0', 'off'].includes(canon(value).replace(/\.$/, ''));
+  return Boolean(value);
 }
 function isRemoved(raw) {
-  return Boolean(raw && (raw.deleted || raw.archived || raw.isDeleted || raw.deletedAt || raw.archivedAt));
+  try {
+    if (!raw || typeof raw !== 'object') return false;
+    const status = canon(raw.status || '').replace(/\.$/, '');
+    return truthyGone(raw.deleted) || truthyGone(raw.archived) || truthyGone(raw.isDeleted)
+      || truthyGone(raw.deletedAt) || truthyGone(raw.archivedAt)
+      || ['deleted', 'voided', 'archived', 'cancelled', 'canceled'].includes(status);
+  } catch { return true; }
 }
 export function validSegmentFaultDate(value) {
   if (typeof value !== 'string') return null;
@@ -71,7 +89,7 @@ export function validSegmentFaultDate(value) {
 
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  return typeof value === 'string' ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().replace(/\s+/g, ' ') : '';
 }
 
 function compareText(a, b) {
@@ -84,6 +102,9 @@ function escapeHtml(value) {
 
 /** Normalise one entry, or null when it is half-formed. */
 export function normalizeSegmentFault(record) {
+  try { return normalizeSegmentFaultInner(record); } catch { return null; }
+}
+function normalizeSegmentFaultInner(record) {
   if (!record || typeof record !== 'object' || isRemoved(record)) return null;
   const id = cleanText(record.id);
   const segment = cleanText(record.segment);
@@ -91,12 +112,13 @@ export function normalizeSegmentFault(record) {
   const date = validSegmentFaultDate(record.date);
   const affectedCustomers = record.affectedCustomers;
   if (!id || !segment || !segmentId || !date) return null;
+  if ([id, segment, segmentId].some(isPlaceholder)) return null;
   if (typeof affectedCustomers !== 'number' || !Number.isSafeInteger(affectedCustomers) || affectedCustomers < 0 || affectedCustomers > 1000000) return null;
   return {
     id,
     segment,
     segmentId,
-    affectedCustomers,
+    affectedCustomers: affectedCustomers === 0 ? 0 : affectedCustomers,
     date,
     note: cleanText(record.note),
   };
@@ -108,7 +130,7 @@ export function normalizeSegmentFaultList(list) {
   const out = [];
   for (const record of list) {
     const item = normalizeSegmentFault(record);
-    if (item && !out.some((row) => row.id.toLowerCase() === item.id.toLowerCase())) out.push(item);
+    if (item && !out.some((row) => canon(row.id) === canon(item.id))) out.push(item);
   }
   return out;
 }
@@ -116,7 +138,7 @@ export function normalizeSegmentFaultList(list) {
 /** Find one entry by id, or null. */
 export function findSegmentFault(list, id) {
   const base = normalizeSegmentFaultList(list);
-  return base.find((item) => item.id.toLowerCase() === cleanText(id).toLowerCase()) ?? null;
+  return base.find((item) => canon(item.id) === canon(id)) ?? null;
 }
 
 /**
@@ -128,7 +150,7 @@ export function upsertSegmentFault(list, record) {
   const base = normalizeSegmentFaultList(list);
   const item = normalizeSegmentFault(record);
   if (!item) return base;
-  const at = base.findIndex((row) => row.id.toLowerCase() === item.id.toLowerCase());
+  const at = base.findIndex((row) => canon(row.id) === canon(item.id));
   if (at === -1) return [...base, item];
   const existing = base[at];
   const same = existing.segment === item.segment
@@ -144,13 +166,13 @@ export function upsertSegmentFault(list, record) {
 export function removeSegmentFault(list, id) {
   const base = normalizeSegmentFaultList(list);
   const key = cleanText(id);
-  return base.filter((item) => item.id.toLowerCase() !== key.toLowerCase());
+  return base.filter((item) => canon(item.id) !== canon(key));
 }
 
 function matchesSegment(item, segmentId) {
-  const key = cleanText(segmentId).toLowerCase();
+  const key = canon(segmentId);
   if (!key) return false;
-  return item.segmentId.toLowerCase() === key || item.segment.toLowerCase() === key;
+  return canon(item.segmentId) === key || canon(item.segment) === key;
 }
 
 /** A segment's faults, newest first (then id A-Z for a stable order). */
@@ -158,7 +180,7 @@ export function faultsForSegment(list, segmentId) {
   const base = normalizeSegmentFaultList(list);
   return base
     .filter((item) => matchesSegment(item, segmentId))
-    .sort((a, b) => compareText(b.date, a.date) || compareText(a.id, b.id));
+    .sort((a, b) => compareText(b.date, a.date) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 }
 
 /** Repeat count: how many incidents one segment has. */
@@ -171,11 +193,11 @@ export function segmentFaultCounts(list) {
   const base = normalizeSegmentFaultList(list);
   const byKey = new Map();
   for (const item of base) {
-    const key = item.segmentId.toLowerCase();
+    const key = canon(item.segmentId);
     if (!byKey.has(key)) byKey.set(key, { segment: item.segment, segmentId: item.segmentId, count: 0 });
     byKey.get(key).count += 1;
   }
-  return [...byKey.values()].sort((a, b) => (b.count - a.count) || compareText(a.segment.toLowerCase(), b.segment.toLowerCase()));
+  return [...byKey.values()].sort((a, b) => (b.count - a.count) || compareText(canon(a.segment), canon(b.segment)));
 }
 
 /** One-line summary of the whole history. */
@@ -200,7 +222,8 @@ export function segmentFaultHtml(list, segmentId) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  const probe = text.replace(/^[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/, '');
+  if (/^[=+\-@\t\r]/.test(probe)) text = `'${probe}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

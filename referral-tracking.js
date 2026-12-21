@@ -76,7 +76,20 @@ function stripDisguise(value) {
 const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isPlaceholderText(value) {
   const key = stripDisguise(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
-  return PLACEHOLDER_KEYS.has(key);
+  if (PLACEHOLDER_KEYS.has(key)) return true;
+  // Re-audit 2: a compound placeholder ("Unknown / N/A") is still a
+  // placeholder when every part is one; a real compound name is kept.
+  // "N/A" is folded first so its slash is not read as a separator.
+  const folded = stripDisguise(value).toLowerCase().replace(/\bn\s*[/.]\s*a\b/g, 'na');
+  const parts = folded.split(/\s*[/|,;&+]\s*|\s+-\s+/).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDER_KEYS.has(
+    part.replace(/[^a-z0-9\u0600-\u06ff]+/g, '')))) return true;
+  const words = folded.split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);
+  const placeholderWords = new Set(['unknown', 'none', 'null', 'nil', 'missing', 'not', 'set', 'recorded', 'available', 'no', 'name', 'na']);
+  return words.length > 1 && words.every((word) => placeholderWords.has(word));
+}
+function isZeroIdentity(value) {
+  return identityKey(value) === '0';
 }
 function identityKey(value) {
   return foldDigits(stripDisguise(cleanText(value)))
@@ -116,20 +129,22 @@ function parseDate(value) {
   const str = foldDigits(cleanText(value));
   if (!str) return null;
   let year; let month; let day;
-  let match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(str);
+  let match = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(str);
   if (match) {
     if (match[4] !== undefined
       && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
+    const tz = /([+-])(\d{2}):?(\d{2})$/.exec(str);
+    if (tz && (Number(tz[2]) > 14 || Number(tz[3]) > 59)) return null;
     [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  } else if ((match = /^(\d{1,4})\/(\d{1,2})\/(\d{1,4})$/.exec(str))) {
+  } else if ((match = /^(\d{1,4})[/.](\d{1,2})[/.](\d{1,4})$/.exec(str))) {
     if (match[1].length === 4) [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
     else if (match[3].length === 4) [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
     else return null;
-  } else if ((match = /^(\d{1,2})[\s-]+([A-Za-z\u0600-\u06FF]+)[\s,-]+(\d{4})$/.exec(str))) {
+  } else if ((match = /^(\d{1,2})[\s-]+([A-Za-z\u0600-\u06FF]+)\.?[\s,-]+(\d{4})$/.exec(str))) {
     month = MONTH_NAMES[match[2].toLowerCase()];
     if (!month) return null;
     [day, year] = [Number(match[1]), Number(match[3])];
-  } else if ((match = /^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/.exec(str))) {
+  } else if ((match = /^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(str))) {
     month = MONTH_NAMES[match[1].toLowerCase()];
     if (!month) return null;
     [day, year] = [Number(match[2]), Number(match[3])];
@@ -222,7 +237,8 @@ export function normalizeReferral(record) {
     record?.referrerCustomerId ?? record?.referrerId ?? record?.referredByCustomerId,
   );
   if (!referredCustomerId || !referrerCustomerId
-    || isPlaceholderText(referredCustomerId) || isPlaceholderText(referrerCustomerId)) return null;
+    || isPlaceholderText(referredCustomerId) || isPlaceholderText(referrerCustomerId)
+    || isZeroIdentity(referredCustomerId) || isZeroIdentity(referrerCustomerId)) return null;
   if (identityKey(referredCustomerId) === identityKey(referrerCustomerId)) return null;
   const status = cleanStatus(record?.status);
   return {
@@ -246,7 +262,7 @@ export function normalizeReferrals(records) {
 
 export function findReferral(referrals, referredCustomerId) {
   const id = text(referredCustomerId);
-  if (!id) return null;
+  if (!id || isPlaceholderText(id) || isZeroIdentity(id)) return null;
   const wanted = identityKey(id);
   return (Array.isArray(referrals) ? referrals : [])
     .map((record) => normalizeReferral(record))
@@ -266,7 +282,7 @@ export function upsertReferral(referrals, record) {
 }
 
 export function removeReferral(referrals, referredCustomerId) {
-  if (isPlaceholderText(text(referredCustomerId))) return normalizeReferrals(referrals);
+  if (isPlaceholderText(text(referredCustomerId)) || isZeroIdentity(text(referredCustomerId))) return normalizeReferrals(referrals);
   const wanted = identityKey(referredCustomerId ?? '');
   return normalizeReferrals(referrals)
     .filter((row) => identityKey(row.referredCustomerId) !== wanted);
@@ -282,7 +298,7 @@ export function deriveReferralStatuses(referrals, activatedCustomerIds) {
     ? [...activatedCustomerIds]
     : (activatedCustomerIds === null || activatedCustomerIds === undefined ? [] : [activatedCustomerIds]);
   const activated = new Set(supplied
-    .filter((id) => !isPlaceholderText(text(id)))
+    .filter((id) => !isPlaceholderText(text(id)) && !isZeroIdentity(text(id)))
     .map((id) => identityKey(id ?? '')).filter(Boolean));
   return normalizeReferrals(referrals).map((row) => {
     if (row.status === 'not_eligible') return { ...row };
@@ -353,7 +369,10 @@ export function referralSummaryText(referrals) {
 }
 
 function cleanReportGroup(group) {
-  const referrals = (Array.isArray(group?.referrals) ? group.referrals : [])
+  // Re-audit 2: a throwing-getter group is read as empty, never a crash.
+  let rawReferrals = [];
+  try { rawReferrals = Array.isArray(group?.referrals) ? group.referrals : []; } catch { rawReferrals = []; }
+  const referrals = rawReferrals
     .filter((r) => r && typeof r === 'object' && !isDroppedRecord(r))
     .map((r) => {
       try {
@@ -367,7 +386,8 @@ function cleanReportGroup(group) {
         };
       } catch { return { referredCustomerId: '', referredName: '', date: null, status: 'pending' }; }
     })
-    .filter((r) => r.referredCustomerId && !isPlaceholderText(r.referredCustomerId));
+    .filter((r) => r.referredCustomerId && !isPlaceholderText(r.referredCustomerId)
+      && !isZeroIdentity(r.referredCustomerId));
   let referrerId = '';
   let referrerName = '';
   try {

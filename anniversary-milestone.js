@@ -81,7 +81,20 @@ function stripDisguise(value) {
 }
 function isPlaceholderText(value) {
   const key = stripDisguise(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
-  return PLACEHOLDER_KEYS.has(key);
+  if (PLACEHOLDER_KEYS.has(key)) return true;
+  // Re-audit 2: a compound placeholder ("Unknown / N/A") is still a
+  // placeholder when every part is one; a real compound name is kept.
+  // "N/A" is folded first so its slash is not read as a separator.
+  const folded = stripDisguise(value).toLowerCase().replace(/\bn\s*[/.]\s*a\b/g, 'na');
+  const parts = folded.split(/\s*[/|,;&+]\s*|\s+-\s+/).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDER_KEYS.has(
+    part.replace(/[^a-z0-9\u0600-\u06ff]+/g, '')))) return true;
+  const words = folded.split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);
+  const placeholderWords = new Set(['unknown', 'none', 'null', 'nil', 'missing', 'not', 'set', 'recorded', 'available', 'no', 'name', 'na']);
+  return words.length > 1 && words.every((word) => placeholderWords.has(word));
+}
+function isZeroIdentity(value) {
+  return identityKey(value) === '0';
 }
 function identityKey(value) {
   return foldDigits(stripDisguise(value)).toLowerCase()
@@ -109,16 +122,30 @@ export function validAnniversaryMilestoneDate(value) {
 function cleanAcknowledged(raw) {
   if (raw === true) return true;
   if (raw === false) return false;
-  const value = stripDisguise(text(raw)).toLowerCase();
-  if (value === 'yes' || value === '\u06c1\u0627\u06ba') return true;
-  if (value === 'no' || value === '\u0646\u06c1\u06cc\u06ba') return false;
+  // Re-audit 2: punctuated and label spellings read the same way;
+  // an unclear answer is still refused, never guessed.
+  const value = stripDisguise(text(raw)).toLowerCase().replace(/[.!\u06d4]+$/g, '').trim();
+  if (value === 'yes' || value === 'acknowledged' || value === '\u06c1\u0627\u06ba') return true;
+  if (value === 'no' || value === 'not acknowledged' || value === 'not yet acknowledged'
+    || value === '\u0646\u06c1\u06cc\u06ba') return false;
   return null;
+}
+
+// Re-audit 2: slash/dot and datetime record dates canonicalise to
+// YYYY-MM-DD in normalize only; the strict validator above is
+// unchanged and impossible dates are still refused.
+function canonicalMilestoneDate(value) {
+  const folded = foldDigits(text(value));
+  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(folded);
+  if (!match) return '';
+  const canonical = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  return validAnniversaryMilestoneDate(canonical) ? canonical : '';
 }
 
 function cleanFollowup(raw) {
   try {
     if (!raw || typeof raw !== 'object') return null;
-    const date = foldDigits(text(raw.date));
+    const date = canonicalMilestoneDate(raw.date);
     const note = text(raw.note);
     if (!validAnniversaryMilestoneDate(date) || !note || isPlaceholderText(note)) return null;
     return { date, note };
@@ -130,8 +157,9 @@ function normalizeEntry(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
   const customer = text(raw.customer);
-  const dateReached = foldDigits(text(raw.dateReached));
-  if (!id || !customer || isPlaceholderText(id) || isPlaceholderText(customer)) return null;
+  const dateReached = canonicalMilestoneDate(raw.dateReached);
+  if (!id || !customer || isPlaceholderText(id) || isPlaceholderText(customer)
+    || isZeroIdentity(id) || isZeroIdentity(customer)) return null;
   if (!validAnniversaryMilestoneDate(dateReached)) return null;
   const yearsReached = raw.yearsReached;
   if (typeof yearsReached !== 'number' || !Number.isSafeInteger(yearsReached) || yearsReached < 1 || yearsReached > 100) return null;
@@ -142,7 +170,7 @@ function normalizeEntry(raw) {
   const followups = (Array.isArray(raw.followups)
     ? raw.followups.map(cleanFollowup).filter(Boolean)
     : []).filter((item) => {
-      const key = `${item.date}|${item.note.toLowerCase()}`;
+      const key = `${item.date}|${item.note.toLowerCase().replace(/[.!]+$/g, '')}`;
       if (seenFollowups.has(key)) return false;
       seenFollowups.add(key);
       return true;
@@ -183,14 +211,14 @@ export function recordAnniversaryMilestone(list, raw) {
 export function removeAnniversaryMilestone(list, id) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const wanted = text(id);
-  if (!wanted || isPlaceholderText(wanted)) return clean;
+  if (!wanted || isPlaceholderText(wanted) || isZeroIdentity(wanted)) return clean;
   return clean.filter((item) => identityKey(item.id) !== identityKey(wanted));
 }
 
 export function findAnniversaryMilestone(list, id) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const wanted = text(id);
-  if (!wanted || isPlaceholderText(wanted)) return null;
+  if (!wanted || isPlaceholderText(wanted) || isZeroIdentity(wanted)) return null;
   return clean.find((item) => identityKey(item.id) === identityKey(wanted)) || null;
 }
 
@@ -198,10 +226,10 @@ export function addAnniversaryMilestoneNote(list, id, date, note) {
   const clean = normalizeAnniversaryMilestoneList(list);
   const wanted = text(id);
   const followup = cleanFollowup({ date, note });
-  if (!wanted || isPlaceholderText(wanted) || !followup) return clean;
+  if (!wanted || isPlaceholderText(wanted) || isZeroIdentity(wanted) || !followup) return clean;
   const target = clean.find((item) => identityKey(item.id) === identityKey(wanted));
   if (target && target.followups.some((item) => item.date === followup.date
-    && item.note.toLowerCase() === followup.note.toLowerCase())) return clean;
+    && item.note.toLowerCase().replace(/[.!]+$/g, '') === followup.note.toLowerCase().replace(/[.!]+$/g, ''))) return clean;
   let changed = false;
   const out = clean.map((item) => {
     if (identityKey(item.id) !== identityKey(wanted)) return item;
@@ -225,7 +253,7 @@ export function anniversaryMilestoneSorted(list) {
 
 export function milestonesForCustomer(list, customer) {
   const wanted = text(customer);
-  if (!wanted || isPlaceholderText(wanted)) return [];
+  if (!wanted || isPlaceholderText(wanted) || isZeroIdentity(wanted)) return [];
   return anniversaryMilestoneSorted(list).filter((item) => identityKey(item.customer) === identityKey(wanted));
 }
 
@@ -289,7 +317,7 @@ function csvCell(value) {
   let cell = String(value ?? '');
   // A cell a spreadsheet would run as a formula is defused, even
   // when spaces hide the leading sign.
-  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^\s*[=+\-@|%\t\r]/.test(cell)) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 

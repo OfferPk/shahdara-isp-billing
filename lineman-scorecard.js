@@ -92,6 +92,7 @@ function isPlaceholderName(cleaned) {
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   const cleaned = stripInvisible(stripInvisible(value).normalize('NFKC').normalize('NFC'))
+    .replace(/\u0640/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return isPlaceholderName(cleaned) ? '' : cleaned;
@@ -206,8 +207,12 @@ function isDeletedOrArchived(record) {
  */
 function activeCustomers(customers) {
   const list = (Array.isArray(customers) ? customers : [])
-    .filter((customer) => customer && typeof customer === 'object' && !isDeletedOrArchived(customer));
-  return dedupeByCanonicalId(list);
+    .filter((customer) => {
+      try {
+        return customer && typeof customer === 'object' && !isDeletedOrArchived(customer);
+      } catch { return false; }
+    });
+  try { return dedupeByCanonicalId(list); } catch { return list; }
 }
 
 function escapeHtml(str) {
@@ -333,12 +338,15 @@ function normalizeDateText(value) {
  */
 export function normalizeScorecardMonth(month, referenceDate = new Date()) {
   if (typeof month !== 'string') return scorecardMonthNow(referenceDate);
-  const text = normalizeDateText(month.trim());
+  const text = normalizeDateText(month.trim())
+    .replace(/^(\d{4})\/(\d{2})$/, '$1-$2');
   const match = /^(\d{4})-(\d{2})$/.exec(text);
   if (!match) return scorecardMonthNow(referenceDate);
   const year = Number(match[1]);
   const monthNumber = Number(match[2]);
-  if (year < 1 || monthNumber < 1 || monthNumber > 12) return scorecardMonthNow(referenceDate);
+  if (year < 2000 || year > 2100 || monthNumber < 1 || monthNumber > 12) {
+    return scorecardMonthNow(referenceDate);
+  }
   return text;
 }
 
@@ -353,7 +361,7 @@ export function linemanNameKey(name) {
 }
 
 function isRealCalendarDate(year, month, day) {
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth;
@@ -368,7 +376,8 @@ function isRealCalendarDate(year, month, day) {
  */
 function monthOfDate(value) {
   if (typeof value !== 'string') return '';
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalizeDateText(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/
+    .exec(normalizeDateText(value).replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3'));
   if (!match) return '';
   if (!isRealCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return '';
   return `${match[1]}-${match[2]}`;
@@ -383,7 +392,7 @@ function monthOfDate(value) {
 function monthOfDateTime(value) {
   if (typeof value !== 'string') return '';
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?([Zz]|[+-]\d{2}(?::?\d{2})?)?)?$/
-    .exec(normalizeDateText(value));
+    .exec(normalizeDateText(value).replace(/^(\d{4})\/(\d{2})\/(\d{2})/, '$1-$2-$3'));
   if (!match) return '';
   if (!isRealCalendarDate(Number(match[1]), Number(match[2]), Number(match[3]))) return '';
   if (match[4] !== undefined) {
@@ -398,6 +407,84 @@ function monthOfDateTime(value) {
     }
   }
   return `${match[1]}-${match[2]}`;
+}
+
+/** Read one field without letting a throwing getter kill the build. */
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
+}
+
+/** Status identity: case, spacing, hyphen and trailing-dot spellings
+ *  of Resolved/Open/In Progress are that status. */
+function canonicalStatus(value) {
+  if (typeof value !== 'string') return value;
+  const key = stripInvisible(value.normalize('NFKC')).replace(/\u0640/g, '')
+    .trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')
+    .replace(/\.+$/, '').trim();
+  if (key === 'resolved') return 'Resolved';
+  if (key === 'open') return 'Open';
+  if (key === 'in progress') return 'In Progress';
+  return value;
+}
+
+function isResolvedStatus(value) {
+  return canonicalStatus(value) === 'Resolved';
+}
+
+/** Slash YYYY/MM/DD date/datetime spellings canonicalise to hyphens
+ *  before the sibling sanitizers (which accept hyphens only) see them. */
+function canonicalDateText(value) {
+  if (typeof value !== 'string') return value;
+  return normalizeDateText(value).replace(/^(\d{4})\/(\d{2})\/(\d{2})/, '$1-$2-$3');
+}
+
+/** Copy ticket/complaint rows with canonical status/dates; a damaged
+ *  (throwing-getter) row drops alone. Stored records are never mutated. */
+function prepareWorkRows(list) {
+  const out = [];
+  for (const row of Array.isArray(list) ? list : []) {
+    try {
+      if (!row || typeof row !== 'object') { out.push(row); continue; }
+      const copy = { ...row };
+      copy.status = canonicalStatus(copy.status);
+      for (const key of ['resolvedAt', 'createdAt', 'reportedAt']) {
+        if (key in copy) copy[key] = canonicalDateText(copy[key]);
+      }
+      out.push(copy);
+    } catch { /* damaged row only */ }
+  }
+  return out;
+}
+
+/** Copy roznamcha days with canonical slash dates; damaged day/outflow
+ *  rows drop alone. */
+function prepareDays(list) {
+  const out = [];
+  for (const day of Array.isArray(list) ? list : []) {
+    try {
+      if (!day || typeof day !== 'object') { out.push(day); continue; }
+      const copy = { ...day, date: canonicalDateText(day.date) };
+      if (Array.isArray(day.outflows)) {
+        copy.outflows = [];
+        for (const outflow of day.outflows) {
+          try { copy.outflows.push(outflow && typeof outflow === 'object' ? { ...outflow } : outflow); }
+          catch { /* damaged outflow only */ }
+        }
+      }
+      out.push(copy);
+    } catch { /* damaged day only */ }
+  }
+  return out;
+}
+
+/** Sanitize with per-row fallback so one damaged row cannot empty a list. */
+function sanitizeSafely(list, sanitize) {
+  try { return sanitize(list); } catch { /* fall through per-row */ }
+  const out = [];
+  for (const row of Array.isArray(list) ? list : []) {
+    try { out.push(...sanitize([row])); } catch { /* damaged row only */ }
+  }
+  return out;
 }
 
 /**
@@ -420,9 +507,9 @@ function monthOfDateTime(value) {
  */
 export function buildLinemanScorecards(sources = {}, month, referenceDate = new Date()) {
   const targetMonth = normalizeScorecardMonth(month, referenceDate);
-  const sanitizedTickets = sanitizeTickets(Array.isArray(sources?.tickets) ? sources.tickets : []);
-  const sanitizedComplaints = sanitizeComplaints(Array.isArray(sources?.complaints) ? sources.complaints : []);
-  const sanitizedDays = sanitizeRoznamchaDays(Array.isArray(sources?.roznamchaDays) ? sources.roznamchaDays : []);
+  const sanitizedTickets = sanitizeSafely(prepareWorkRows(safeGet(sources, 'tickets')), sanitizeTickets);
+  const sanitizedComplaints = sanitizeSafely(prepareWorkRows(safeGet(sources, 'complaints')), sanitizeComplaints);
+  const sanitizedDays = sanitizeSafely(prepareDays(safeGet(sources, 'roznamchaDays')), sanitizeRoznamchaDays);
   // Tickets dedupe by canonical id (first attributable occurrence wins, so
   // a duplicated ticket row never inflates resolved/open counts and a
   // conflicting duplicate never discovers a second person); id-less
@@ -436,7 +523,7 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     .filter((complaint) => complaint && typeof complaint === 'object');
   const days = (Array.isArray(sanitizedDays) ? sanitizedDays : [])
     .filter((day) => day && typeof day === 'object');
-  const customers = activeCustomers(sources?.customers);
+  const customers = activeCustomers(safeGet(sources, 'customers'));
 
   // Every complaint any ticket links to (SISP-44 pairs). Membership here
   // decides a complaint's attribution channel: the ticket's technician
@@ -505,7 +592,7 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
       if (linemanNameKey(ticket.technician) !== person.key) return;
       const complaintId = canonicalId(ticket.complaintId);
       if (complaintId) linkedComplaintIds.add(complaintId);
-      if (ticket.status !== 'Resolved') {
+      if (!isResolvedStatus(ticket.status)) {
         person.ticketsOpen += 1;
         return;
       }
@@ -516,7 +603,7 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     });
     person.ticketsResolved = resolvedCount;
     for (const complaint of complaints) {
-      if (complaint.status !== 'Resolved') continue;
+      if (!isResolvedStatus(complaint.status)) continue;
       if (monthOfDateTime(complaint.resolvedAt) !== targetMonth) continue;
       const complaintId = canonicalId(complaint.id);
       if (complaintId && linkedComplaintIds.has(complaintId)) itemKeys.add(complaintItemKeys.get(complaint));
@@ -527,7 +614,7 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
     // already entered via the ticket above, so the pair stays one job.
     let directCount = 0;
     for (const complaint of complaints) {
-      if (complaint.status !== 'Resolved') continue;
+      if (!isResolvedStatus(complaint.status)) continue;
       if (monthOfDateTime(complaint.resolvedAt) !== targetMonth) continue;
       const complaintId = canonicalId(complaint.id);
       if (complaintId && linkedComplaintIdsAll.has(complaintId)) continue;
@@ -552,13 +639,23 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
 
   // Petty cash: roznamcha outflows on days inside the target month.
   const categoryTotals = new Map(); // person key -> Map(category -> amount)
+  const seenOutflowIds = new Set();
   for (const day of days) {
-    if (monthOfDate(day.date) !== targetMonth) continue;
+    const inMonth = monthOfDate(day.date) === targetMonth;
     for (const outflow of (Array.isArray(day.outflows) ? day.outflows : [])) {
       if (!outflow || typeof outflow !== 'object') continue;
+      // One outflow id is one spend, even copied onto another day
+      // (case/leading-zero spellings included); first occurrence wins.
+      const outflowId = canonicalId(safeGet(outflow, 'id'));
+      if (outflowId) {
+        if (seenOutflowIds.has(outflowId)) continue;
+        seenOutflowIds.add(outflowId);
+      }
+      if (!inMonth) continue;
       const person = ensure(outflow.lineman);
       if (!person) continue;
       const amount = moneyValue(outflow.amount);
+      if (!(amount > 0)) continue;
       const category = typeof outflow.category === 'string' ? outflow.category : '';
       person.pettyCashSpent = round2(person.pettyCashSpent + amount);
       if (!categoryTotals.has(person.key)) categoryTotals.set(person.key, new Map());
@@ -593,7 +690,8 @@ export function buildLinemanScorecards(sources = {}, month, referenceDate = new 
  */
 export function buildCollectorScorecards(state, month, referenceDate = new Date()) {
   const targetMonth = normalizeScorecardMonth(month, referenceDate);
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const rawCustomers = safeGet(state, 'customers');
+  const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
   // Collect countable payments first, then dedupe by canonical payment id
   // (first countable occurrence wins; id-less payments each count), then
   // aggregate the target month. A payment is countable only when its
@@ -605,6 +703,7 @@ export function buildCollectorScorecards(state, month, referenceDate = new Date(
   // and a real collector resolves.
   const candidates = [];
   for (const customer of customers) {
+    try {
     if (!customer || typeof customer !== 'object' || isDeletedOrArchived(customer)) continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       if (!bill || typeof bill !== 'object' || isDeletedOrArchived(bill)) continue;
@@ -623,6 +722,7 @@ export function buildCollectorScorecards(state, month, referenceDate = new Date(
         candidates.push({ id: payment.id, month: paymentMonth, name, key: name.toLowerCase(), amount });
       }
     }
+    } catch { /* damaged customer row only */ }
   }
   // Collector cards group case/space-insensitively; the display name is
   // the first-seen cleaned spelling in the target month.
@@ -690,10 +790,10 @@ export function buildMonthlyScorecard({ state, tickets, complaints, roznamchaDay
   const targetMonth = normalizeScorecardMonth(month, referenceDate);
   return {
     month: targetMonth,
-    linemen: buildLinemanScorecards({ tickets, complaints, roznamchaDays, customers: state?.customers }, targetMonth),
+    linemen: buildLinemanScorecards({ tickets, complaints, roznamchaDays, customers: safeGet(state, 'customers') }, targetMonth),
     collectors: buildCollectorScorecards(state, targetMonth),
-    newConnections: countNewConnections(state?.customers, targetMonth),
-    newConnectionsSplit: splitNewConnectionsByInstaller(state?.customers, targetMonth)
+    newConnections: countNewConnections(safeGet(state, 'customers'), targetMonth),
+    newConnectionsSplit: splitNewConnectionsByInstaller(safeGet(state, 'customers'), targetMonth)
   };
 }
 

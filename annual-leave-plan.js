@@ -78,6 +78,10 @@ const STATUS_ALIASES = {
   archived: 'cancelled',
   'called off': 'cancelled',
   withdrawn: 'cancelled',
+  deleted: 'cancelled',
+  voided: 'cancelled',
+  void: 'cancelled',
+  removed: 'cancelled',
 };
 
 function text(value) {
@@ -86,10 +90,12 @@ function text(value) {
 
 /** Urdu/Arabic-Indic digits read as ASCII, so a year or date typed either way is the same day. */
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  return String(value)
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    })
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 /** One-line plain text: bidi controls dropped, newlines/spacing collapsed, so text cannot forge lines. */
@@ -107,9 +113,33 @@ function idText(value) {
   return cleanText(value);
 }
 
+// Matching key only: fullwidth, tatweel and invisible marks fold, so
+// the same staff member typed in another shape keeps one plan a year.
 function personKey(value) {
-  return cleanText(value).toLowerCase();
+  return foldDigits(cleanText(value).normalize('NFKC'))
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .toLowerCase();
 }
+
+function idKey(value) {
+  return personKey(idText(value));
+}
+
+const PLACEHOLDER_WORDS = new Set(['unknown', 'unnamed', 'none', 'nil', 'null', 'tbd', 'tbc',
+  'na', 'n', 'a', 'no', 'name', 'person', 'staff', 'member', 'cover', 'covering', 'goal',
+  'task', 'step', 'x', 'xx', 'xxx', 'missing', 'vacant', 'unassigned', 'not', 'assigned',
+  'to', 'be', 'decided', 'yet']);
+// A placeholder ("Unknown", "N/A", "-", "Unknown Person") is not a real
+// name/goal/label: every word must be a placeholder word, so a real name
+// like "Noor Ahmed" or a real goal like "No balance due" never falls.
+function isPlaceholder(value) {
+  const clean = cleanText(value);
+  if (!clean) return false;
+  if (/^[-\u2013\u2014_?.\s]+$/.test(clean)) return true;
+  const words = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+  return words.length > 0 && words.every((word) => PLACEHOLDER_WORDS.has(word));
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -153,6 +183,8 @@ export function annualLeavePlanDaysInBlock(block) {
   if (!validAnnualLeavePlanDay(start)) return 0;
   if (!validAnnualLeavePlanDay(end)) return 0;
   if (start > end) return 0;
+  // An absurd year span is refused, never counted as planned days.
+  if (splitDay(start).year < 1900 || splitDay(end).year > 2199) return 0;
   const daysBeforeYear = (year) => {
     const y = year - 1;
     return y * 365 + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400);
@@ -167,16 +199,19 @@ export function annualLeavePlanDaysInBlock(block) {
  * A missing status reads as planned.
  */
 export function foldAnnualLeavePlanStatus(value) {
-  const key = cleanText(value).toLowerCase().replace(/[-_]+/g, ' ');
+  const key = cleanText(value).toLowerCase().replace(/[-_]+/g, ' ').replace(/\.+$/, '');
   if (!key) return 'planned';
   return STATUS_ALIASES[key] ?? null;
 }
 
 /** A plan year as an integer, accepting a digit string too, or null when unusable. */
 export function foldAnnualLeavePlanYear(value) {
-  if (typeof value === 'number' && Number.isInteger(value)) return value;
-  if (typeof value === 'string' && /^\d{4}$/.test(foldDigits(value.trim()))) return Number(foldDigits(value.trim()));
-  return null;
+  // A plan year is 2000-2100; an absurd year is unusable everywhere,
+  // not only when a plan is recorded.
+  let year = null;
+  if (typeof value === 'number' && Number.isInteger(value)) year = value;
+  else if (typeof value === 'string' && /^\d{4}$/.test(foldDigits(value.trim()))) year = Number(foldDigits(value.trim()));
+  return year !== null && year >= 2000 && year <= 2100 ? year : null;
 }
 
 /**
@@ -224,6 +259,12 @@ export function parseAnnualLeavePlanBlocks(value) {
       blocks.push({ start, end, note: '' });
     }
   }
+  // Overlapping blocks are refused here too, exactly as a recorded
+  // plan refuses them; a day is never silently counted twice.
+  const sorted = [...blocks].sort((a, b) => (a.start < b.start ? -1 : 1));
+  for (let i = 1; i < sorted.length; i += 1) {
+    if (sorted[i].start <= sorted[i - 1].end) return null;
+  }
   return blocks;
 }
 
@@ -240,13 +281,14 @@ function blocksOverlap(a, b) {
  * the input is never mutated.
  */
 export function normalizeAnnualLeavePlan(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id);
   const staffMember = cleanText(raw.staffMember);
   const year = foldAnnualLeavePlanYear(raw.year);
   const status = foldAnnualLeavePlanStatus(raw.status);
   if (!id) return null;
-  if (!staffMember) return null;
+  if (!staffMember || isPlaceholder(staffMember)) return null;
   if (year === null || year < 2000 || year > 2100) return null;
   if (status === null) return null;
   if (!Array.isArray(raw.blocks) || !raw.blocks.length) return null;
@@ -261,6 +303,7 @@ export function normalizeAnnualLeavePlan(raw) {
     if (blocksOverlap(blocks[i - 1], blocks[i])) return null;
   }
   return { id, staffMember, year, blocks, status, note: cleanText(raw.note) };
+  } catch { return null; }
 }
 
 /** Normalised leave plans only; a duplicate id is never rewritten, the first stays. */
@@ -270,12 +313,12 @@ export function normalizeAnnualLeavePlanList(list) {
   const out = [];
   for (const raw of list) {
     const plan = normalizeAnnualLeavePlan(raw);
-    if (!plan || seen.has(plan.id.toLowerCase())) continue;
+    if (!plan || seen.has(idKey(plan.id))) continue;
     // One live plan per staff member per year (spacing/case folded);
     // a cancelled plan is history and never blocks or duplicates a live one.
     if (plan.status !== 'cancelled' && out.some((item) => item.status !== 'cancelled'
       && item.year === plan.year && personKey(item.staffMember) === personKey(plan.staffMember))) continue;
-    seen.add(plan.id.toLowerCase());
+    seen.add(idKey(plan.id));
     out.push(plan);
   }
   return out;
@@ -285,7 +328,7 @@ export function findAnnualLeavePlan(list, id) {
   const clean = normalizeAnnualLeavePlanList(list);
   const wanted = idText(id);
   if (!wanted) return null;
-  return clean.find((plan) => plan.id.toLowerCase() === wanted.toLowerCase()) ?? null;
+  return clean.find((plan) => idKey(plan.id) === idKey(wanted)) ?? null;
 }
 
 /**
@@ -299,7 +342,7 @@ export function recordAnnualLeavePlan(list, raw) {
   const clean = normalizeAnnualLeavePlanList(list);
   const plan = normalizeAnnualLeavePlan(raw);
   if (!plan) return clean;
-  if (clean.some((item) => item.id.toLowerCase() === plan.id.toLowerCase())) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(plan.id))) return clean;
   if (plan.status !== 'cancelled' && clean.some((item) => item.status !== 'cancelled'
     && item.year === plan.year && personKey(item.staffMember) === personKey(plan.staffMember))) return clean;
   return [...clean, plan];
@@ -309,7 +352,7 @@ export function removeAnnualLeavePlan(list, id) {
   const clean = normalizeAnnualLeavePlanList(list);
   const wanted = idText(id);
   if (!wanted) return clean;
-  return clean.filter((plan) => plan.id.toLowerCase() !== wanted.toLowerCase());
+  return clean.filter((plan) => idKey(plan.id) !== idKey(wanted));
 }
 
 /**
@@ -327,7 +370,7 @@ export function setAnnualLeavePlanStatus(list, id, status) {
   const folded = foldAnnualLeavePlanStatus(status);
   if (!wanted || folded === null) return clean;
   return clean.map((plan) => (
-    plan.id.toLowerCase() === wanted.toLowerCase() ? { ...plan, status: folded } : plan
+    idKey(plan.id) === idKey(wanted) ? { ...plan, status: folded } : plan
   ));
 }
 
@@ -529,7 +572,7 @@ export function annualLeavePlanAllHtml(list) {
 function csvCell(value) {
   let cell = String(value ?? '').replace(/\r/g, ' ');
   // A leading formula marker is neutralised so a spreadsheet never runs it.
-  if (/^[=+\-@|%]/.test(cell.trimStart())) cell = `'${cell}`;
+  if (/^[\s\u200b-\u200f\u2060\ufeff]*[=+\-@|%]/.test(cell)) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

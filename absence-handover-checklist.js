@@ -58,7 +58,8 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function asciiDigits(value) {
   return value
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function text(value) {
@@ -71,17 +72,53 @@ function text(value) {
 
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return text(value);
+  if (typeof value !== 'string') return '';
+  // Displayed id keeps its entered shape; folding is key-only.
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// Matching key only: fullwidth, tatweel and invisible marks fold.
+function matchKey(value) {
+  return asciiDigits(text(value).normalize('NFKC'))
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .toLowerCase();
 }
 
 function idKey(value) {
-  return cleanId(value).toLowerCase();
+  return matchKey(cleanId(value));
+}
+
+const PLACEHOLDER_WORDS = new Set(['unknown', 'unnamed', 'none', 'nil', 'null', 'tbd', 'tbc',
+  'na', 'n', 'a', 'no', 'name', 'person', 'staff', 'member', 'cover', 'covering', 'goal',
+  'task', 'step', 'x', 'xx', 'xxx', 'missing', 'vacant', 'unassigned', 'not', 'assigned',
+  'to', 'be', 'decided', 'yet']);
+// A placeholder ("Unknown", "N/A", "-", "Unknown Person") is not a real
+// name/goal/label: every word must be a placeholder word, so a real name
+// like "Noor Ahmed" or a real goal like "No balance due" never falls.
+function isPlaceholder(value) {
+  const clean = text(value);
+  if (!clean) return false;
+  if (/^[-\u2013\u2014_?.\s]+$/.test(clean)) return true;
+  const words = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+  return words.length > 0 && words.every((word) => PLACEHOLDER_WORDS.has(word));
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', '1', '\u06c1\u0627\u06ba'].includes(text(value).toLowerCase());
+}
+
+function goneStamp(value) {
+  const stamp = text(value).toLowerCase();
+  return Boolean(stamp) && !['no', 'false', 'none', 'not deleted', 'not archived', '-', 'n/a'].includes(stamp);
 }
 
 function isArchivedChecklist(raw) {
-  if (raw.archived === true || text(raw.archived).toLowerCase() === 'true') return true;
-  const status = text(raw.status ?? raw.state).toLowerCase();
-  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+  if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
+    || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
+  if (goneStamp(raw.deletedAt) || goneStamp(raw.archivedAt)) return true;
+  const status = text(raw.status ?? raw.state).toLowerCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
+  return ['archived', 'cancelled', 'canceled', 'deleted', 'voided', 'void', 'removed'].includes(status);
 }
 
 function isLeapYear(year) {
@@ -108,13 +145,17 @@ export function validAbsenceHandoverChecklistDay(value) {
  * the input is never mutated.
  */
 export function normalizeAbsenceHandoverChecklistStep(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const label = text(raw.label);
-  if (!label) return null;
-  const step = { label, done: raw.done === true || raw.done === 1 || text(raw.done).toLowerCase() === 'done' };
+  if (!label || isPlaceholder(label)) return null;
+  const doneWord = text(raw.done).toLowerCase().replace(/\.+$/, '');
+  const step = { label, done: raw.done === true || raw.done === 1
+    || ['done', 'true', 'completed', 'complete', 'finished', '1'].includes(doneWord) };
   const note = text(raw.note);
   if (note) step.note = note;
   return step;
+  } catch { return null; }
 }
 
 /**
@@ -125,6 +166,7 @@ export function normalizeAbsenceHandoverChecklistStep(raw) {
  * fields are dropped; the input is never mutated.
  */
 export function normalizeAbsenceHandoverChecklist(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (isArchivedChecklist(raw)) return null;
   const id = cleanId(raw.id);
@@ -135,13 +177,13 @@ export function normalizeAbsenceHandoverChecklist(raw) {
   if (!validAbsenceHandoverChecklistDay(coverFrom)) return null;
   if (!validAbsenceHandoverChecklistDay(coverTo)) return null;
   if (coverTo < coverFrom) return null;
-  if (!coveringPerson) return null;
+  if (!coveringPerson || isPlaceholder(coveringPerson)) return null;
   if (!Array.isArray(raw.steps) || raw.steps.length === 0) return null;
   const mapped = raw.steps.map((step) => normalizeAbsenceHandoverChecklistStep(step));
   if (mapped.some((step) => step === null)) return null;
   const seenLabels = new Set();
   const steps = mapped.filter((step) => {
-    const key = step.label.toLowerCase();
+    const key = matchKey(step.label);
     if (seenLabels.has(key)) return false;
     seenLabels.add(key);
     return true;
@@ -150,6 +192,7 @@ export function normalizeAbsenceHandoverChecklist(raw) {
   const notes = /^[.\s]+$/.test(text(raw.notes)) ? '' : text(raw.notes);
   if (notes) checklist.notes = notes;
   return checklist;
+  } catch { return null; }
 }
 
 /** Normalised handover checklists only; a duplicate id is never rewritten, the first stays. */
@@ -233,10 +276,10 @@ export function absenceHandoverChecklistSorted(list) {
 
 /** Handover checklists for one covering person, in cover-date order; the person match is case-insensitive. */
 export function absenceHandoverChecklistsForPerson(list, person) {
-  const wanted = text(person).toLowerCase();
+  const wanted = matchKey(person);
   if (!wanted) return [];
   return absenceHandoverChecklistSorted(list).filter(
-    (checklist) => text(checklist.coveringPerson).toLowerCase() === wanted,
+    (checklist) => matchKey(checklist.coveringPerson) === wanted,
   );
 }
 
@@ -248,7 +291,7 @@ export function absenceHandoverChecklistCoveringPeople(list) {
   const clean = normalizeAbsenceHandoverChecklistList(list);
   const byLower = new Map();
   for (const checklist of clean) {
-    const key = text(checklist.coveringPerson).toLowerCase();
+    const key = matchKey(checklist.coveringPerson);
     if (!byLower.has(key)) byLower.set(key, checklist.coveringPerson);
   }
   return [...byLower.values()].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1));
@@ -313,7 +356,7 @@ export function absenceHandoverChecklistsForPersonHtml(list, person) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^[\s\u200b-\u200f\u2060\ufeff]*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 

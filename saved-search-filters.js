@@ -35,7 +35,8 @@ const SAVED_FILTER_MOHALLA_MAX = 80;
 function stripSavedFilterInvisible(value) {
   return value
     .replace(/[\u200B\uFEFF]/g, ' ')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '');
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u0640\u115F\u1160\u17B4\u17B5\u180E\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFFA0]/g, '')
+    .replace(/\uDB40[\uDC00-\uDDEF]/g, '');
 }
 
 // Urdu and Arabic-Indic digits fold to ASCII, so a phone number
@@ -59,6 +60,7 @@ function cleanSavedFilterText(value, max = SAVED_FILTER_TEXT_MAX) {
   // A customer number stored as a plain integer is still that search;
   // a flag or a list is not text.
   if (typeof value === 'number') value = Number.isSafeInteger(value) ? String(value) : '';
+  if (typeof value === 'bigint') value = value.toString();
   if (typeof value !== 'string') return '';
   const cleaned = foldSavedFilterDigits(stripSavedFilterInvisible(value.normalize('NFKC')))
     .replace(/\s+/g, ' ')
@@ -96,18 +98,22 @@ const SAVED_FILTER_ALIASES = {
 };
 // A placeholder word is no name, text or mohalla: left in, it makes
 // a button that searches for the word itself.
-const SAVED_FILTER_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', 'unknown', 'tbd', '{name}', '{text}', '__proto__']);
+const SAVED_FILTER_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', 'unknown', 'tbd', '{name}', '{text}', '__proto__', 'untitled', 'untitled filter', 'untitled search',
+  'no name', 'not available', 'not known', 'unknown name', 'unknown mohalla',
+  'unknown filter', 'unknown text', 'unknown search', 'unknown customer',
+  'name unknown', 'mr unknown', 'mrs unknown', 'miss unknown', 'no mohalla', 'no filter']);
 function cleanSavedFilterField(value, max) {
   const cleaned = cleanSavedFilterText(value, max);
-  const bare = cleaned.toLowerCase().replace(/^[.!?]+|[.!?]+$/g, '');
-  return SAVED_FILTER_PLACEHOLDERS.has(bare) || /^[-\u2013\u2014_]+$/.test(cleaned) ? '' : cleaned;
+  const bare = cleaned.toLowerCase().replace(/^[-.!?()\[\]{}'"`]+|[-.!?()\[\]{}'"`]+$/g, '')
+    .replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return SAVED_FILTER_PLACEHOLDERS.has(bare) || (bare.includes(' ') && bare.split(' ').every(word => SAVED_FILTER_PLACEHOLDERS.has(word))) || /^[-\u2013\u2014_]+$/.test(cleaned) ? '' : cleaned;
 }
 
 function foldSavedFilterValue(value, allowed) {
   if (typeof value !== 'string') return 'all';
   let text = stripSavedFilterInvisible(value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, ''))
-    .trim().toLowerCase().replace(/[_\s]+/g, '-').replace(/-+/g, '-')
-    .replace(/^[.!?()\[\]{}]+|[.!?()\[\]{}]+$/g, '').replace(/^-|-$/g, '');
+    .trim().toLowerCase().replace(/[_\s/\\]+/g, '-').replace(/-+/g, '-')
+    .replace(/^[.!?()\[\]{}'\"`«»*#:;,]+|[.!?()\[\]{}'\"`«»*#:;,]+$/g, '').replace(/^-|-$/g, '');
   if (SAVED_FILTER_ALIASES[text]) text = SAVED_FILTER_ALIASES[text];
   // A known filter stored in the other field still names its list,
   // never the full list.
@@ -146,9 +152,11 @@ export function normalizeSavedSearchFilter(raw) {
 
 export function normalizeSavedSearchFilterList(list) {
   if (!Array.isArray(list)) return [];
+  let listLength;
+  try { listLength = list.length; } catch { return []; }
   const seen = new Set();
   const out = [];
-  for (let index = 0; index < list.length; index += 1) {
+  for (let index = 0; index < listLength; index += 1) {
     let raw;
     try { raw = list[index]; } catch { continue; }
     const entry = normalizeSavedSearchFilter(raw);
@@ -163,7 +171,9 @@ export function normalizeSavedSearchFilterList(list) {
 }
 
 function canonicalSavedFilterName(value) {
-  return value.toLowerCase().replace(/^[.!?,;:()\[\]{}]+|[.!?,;:()\[\]{}]+$/g, '');
+  return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036F]/g, '')
+    .replace(/^[.!?,;:()\[\]{}'"`]+|[.!?,;:()\[\]{}'"`]+$/g, '')
+    .replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function savedSearchFilterKey(entry) {
@@ -191,7 +201,8 @@ export function removeSavedSearchFilter(list, nameOrIndex) {
   }
   // An index typed as digits (either script) removes that row.
   if (typeof nameOrIndex === 'string') {
-    const digits = foldSavedFilterDigits(nameOrIndex.trim());
+    const digits = foldSavedFilterDigits(nameOrIndex.trim())
+      .replace(/^[([{'"]+|[)\]}'"]+$/g, '').replace(/^\+/, '').replace(/\.$/, '');
     if (/^\d+$/.test(digits)) {
       const at = Number(digits);
       if (at < normalized.length) return normalized.filter((_, index) => index !== at);
@@ -228,7 +239,7 @@ export function savedSearchFilterLabel(entry) {
   if (normalized.mohalla) parts.push(normalized.mohalla);
   const byKey = new Map();
   for (const part of parts) {
-    const key = part.toLowerCase().replace(/[.!?]+$/, '');
+    const key = canonicalSavedFilterName(part);
     if (!byKey.has(key)) byKey.set(key, part);
   }
   return [...byKey.values()].join(' · ');

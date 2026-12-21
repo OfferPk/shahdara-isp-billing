@@ -34,41 +34,69 @@ function cleanReversalLinkText(value) {
   // Bidi override/isolate controls are stripped too: stored words must
   // not reorder the printed line around the receipt reference.
   return typeof value === 'string'
-    ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/[\u202A-\u202E\u2066-\u2069]/g, '').trim()
+    ? value.replace(/[\r\n\u2028\u2029]+/g, ' ').replace(/[\u0640\uFE00-\uFE0F\u202A-\u202E\u2066-\u2069]/g, '').trim()
     : '';
 }
 
-// Urdu/Arabic-Indic digits fold to ASCII on both sides, and grouped
-// figures ('1,500', '-۱,۵۰۰') parse as the same amount.
+// Urdu/Arabic-Indic and fullwidth digits fold to ASCII on both sides, and
+// grouped figures ('1,500', '1 500', '-۱,۵۰۰', '-１５００ Rs') parse as the
+// same amount. Hex and scientific spellings are never money.
 function foldReversalDigits(value) {
-  return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
-    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+  return String(value ?? '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code - (code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660));
+    })
+    .replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\uFF0D/g, '-');
 }
 function parseReversalAmount(value) {
   if (typeof value === 'boolean' || value === null || value === undefined) return null;
-  const cleaned = typeof value === 'string'
-    ? foldReversalDigits(value).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '').trim()
-    : value;
-  if (cleaned === '') return null;
-  const num = Number(cleaned);
-  return Number.isFinite(num) ? num : null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const cleaned = foldReversalDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr)$/i, '')
+    .replace(/[\s,\u066C]/g, '').replace(/\u066B/g, '.').trim();
+  if (!/^[+-]?\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
+  return Number(cleaned);
 }
-const REVERSAL_PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '.']);
-// Canonical id: numeric 123 and stored '123' are the same payment;
-// a placeholder id names no payment at all.
+// Compound placeholders ('(unknown)', 'not-set!', 'N/A.') name nothing;
+// Urdu-script words are never placeholders.
+const REVERSAL_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'undefined', 'unknown', 'none', 'notset', 'notavailable', 'dash', 'blank', 'empty']);
+function isReversalPlaceholder(value) {
+  const text = cleanReversalLinkText(value);
+  if (/[\u0627-\u064A\u066E-\u06D3]/.test(text)) return false;
+  if (['-', '--', '\u2014', '\u2013', '.', '...'].includes(text)) return true;
+  return REVERSAL_PLACEHOLDER_KEYS.has(text.toLowerCase().replace(/[^a-z0-9]/g, ''));
+}
+// Canonical id, kept apart from the stored spelling: numeric 001, 1 and
+// ００１ are the same payment; a placeholder id names no payment at all.
 function canonicalReversalId(value) {
-  const id = String(value ?? '').trim();
-  return REVERSAL_PLACEHOLDERS.has(id.toLowerCase()) ? '' : id;
+  const id = foldReversalDigits(String(value ?? '')).trim();
+  if (isReversalPlaceholder(id)) return '';
+  return /^\d+$/.test(id) ? String(Number(id)) : id;
 }
 function cleanReversalWords(value) {
   const words = cleanReversalLinkText(value);
-  return REVERSAL_PLACEHOLDERS.has(words.toLowerCase()) ? '' : words;
+  return isReversalPlaceholder(words) ? '' : words;
 }
-// A voided reversing entry reverses nothing; the written 'false'
-// stays live.
+const canonicalReversalWord = (value) => cleanReversalLinkText(value).toLowerCase().replace(/[^a-z]/g, '');
+// A voided reversing entry reverses nothing, however the void is spelled
+// (voided flag, status/state, deleted stamp); 'false'/'nahi' stay live.
 function reversalEntryVoided(payment) {
   if (payment.voided === true || payment.voided === 1) return true;
-  return ['true', 'yes', 'y', '1'].includes(String(payment.voided ?? '').trim().toLowerCase());
+  if (['true', 'yes', 'y', '1', 'haan'].includes(canonicalReversalWord(payment.voided) || String(payment.voided ?? '').trim())) return true;
+  if (['voided', 'deleted', 'archived', 'cancelled', 'canceled'].includes(canonicalReversalWord(payment.status ?? payment.state))) return true;
+  const deletedAt = cleanReversalWords(payment.deletedAt ?? payment.voidedAt);
+  return Boolean(deletedAt) && !['false', 'nahi', 'no'].includes(canonicalReversalWord(deletedAt));
+}
+// Stored date spellings (2026.12.19, a datetime stamp) read as the
+// canonical day; isStrictReversalLinkDate stays strict.
+function storedReversalDate(value) {
+  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(foldReversalDigits(cleanReversalLinkText(value)));
+  if (!match) return '';
+  const date = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  return isStrictReversalLinkDate(date) ? date : '';
 }
 
 function isReversalLinkLeapYear(year) {
@@ -101,15 +129,15 @@ export function isStrictReversalLinkDate(value) {
  * words and recorder); over-long text is cut, never stored raw.
  */
 export function normalizeReversalLink(raw, fallbackDate) {
+  try { return normalizeReversalLinkInner(raw, fallbackDate); } catch { return null; }
+}
+function normalizeReversalLinkInner(raw, fallbackDate) {
   if (!raw || typeof raw !== 'object') return null;
   const reversesPaymentId = canonicalReversalId(raw.reversesPaymentId);
   if (!reversesPaymentId) return null;
   const reason = cleanReversalWords(raw.reason).slice(0, REVERSAL_LINK_REASON_MAX_LENGTH);
   const operator = cleanReversalWords(raw.operator).slice(0, REVERSAL_LINK_OPERATOR_MAX_LENGTH);
-  const rawDate = foldReversalDigits(cleanReversalLinkText(raw.date));
-  const date = isStrictReversalLinkDate(rawDate)
-    ? rawDate
-    : (isStrictReversalLinkDate(fallbackDate) ? foldReversalDigits(String(fallbackDate)).trim() : '');
+  const date = storedReversalDate(raw.date) || storedReversalDate(fallbackDate);
   if (!date) return null;
   return {
     reversesPaymentId,
@@ -129,6 +157,9 @@ export function normalizeReversalLink(raw, fallbackDate) {
  * same way — a payment never reverses itself.
  */
 export function reversalLinkOf(payment) {
+  try { return reversalLinkOfInner(payment); } catch { return null; }
+}
+function reversalLinkOfInner(payment) {
   if (!payment || typeof payment !== 'object') return null;
   const amount = parseReversalAmount(payment.amount);
   if (amount === null || amount >= 0) return null;
@@ -153,10 +184,13 @@ export function isReversalEntry(payment) {
 export function reversalEntryOf(originalPayment, payments) {
   if (!originalPayment || typeof originalPayment !== 'object' || !canonicalReversalId(originalPayment.id)) return null;
   const list = Array.isArray(payments) ? payments : [];
-  return list.find((entry) => entry
-    && typeof entry === 'object'
-    && canonicalReversalId(entry.id) !== canonicalReversalId(originalPayment.id)
-    && reversalLinkOf(entry)?.reversesPaymentId === canonicalReversalId(originalPayment.id)) ?? null;
+  return list.find((entry) => {
+    try {
+      return entry && typeof entry === 'object'
+        && canonicalReversalId(entry.id) !== canonicalReversalId(originalPayment.id)
+        && reversalLinkOf(entry)?.reversesPaymentId === canonicalReversalId(originalPayment.id);
+    } catch { return false; }
+  }) ?? null;
 }
 
 /**
@@ -169,9 +203,10 @@ export function originalEntryOf(reversalPayment, payments) {
   const link = reversalLinkOf(reversalPayment);
   if (!link) return null;
   const list = Array.isArray(payments) ? payments : [];
-  return list.find((entry) => entry
-    && typeof entry === 'object'
-    && canonicalReversalId(entry.id) === link.reversesPaymentId) ?? null;
+  return list.find((entry) => {
+    try { return entry && typeof entry === 'object' && canonicalReversalId(entry.id) === link.reversesPaymentId; }
+    catch { return false; }
+  }) ?? null;
 }
 
 /**
@@ -183,8 +218,10 @@ export function originalEntryOf(reversalPayment, payments) {
 export function reversalReceiptRef(payment) {
   // A blank or placeholder stored number falls back to the permanent
   // number; neither is ever fabricated.
-  return canonicalReversalId(payment?.receiptNumber)
-    || canonicalReversalId(payment?.permanentReceiptNumber);
+  try {
+    return canonicalReversalId(payment?.receiptNumber)
+      || canonicalReversalId(payment?.permanentReceiptNumber);
+  } catch { return ''; }
 }
 
 const REVERSAL_LINK_DEFAULT_LABELS = {
@@ -199,7 +236,7 @@ function reversalLinkLabels(labels = {}) {
   const merged = { ...REVERSAL_LINK_DEFAULT_LABELS };
   if (!labels || typeof labels !== 'object') return merged;
   for (const key of Object.keys(REVERSAL_LINK_DEFAULT_LABELS)) {
-    if (typeof labels[key] === 'string' && labels[key]) merged[key] = labels[key];
+    if (typeof labels[key] === 'string' && cleanReversalWords(labels[key])) merged[key] = cleanReversalLinkText(labels[key]);
   }
   return merged;
 }
@@ -221,9 +258,9 @@ export function reversalLinkLineText(link, counterpartRef = '', direction = 'rev
   const normalized = normalizeReversalLink(link, link?.date);
   if (!normalized) return '';
   const merged = reversalLinkLabels(labels);
-  const ref = String(counterpartRef ?? '').trim();
+  const ref = isReversalPlaceholder(counterpartRef) ? '' : foldReversalDigits(String(counterpartRef ?? '')).trim();
   let head;
-  if (direction === 'reverses') {
+  if (canonicalReversalWord(direction) === 'reverses') {
     head = ref ? merged.reverses.replace('{ref}', ref) : merged.reversesUnknown;
   } else {
     head = ref ? merged.reversedBy.replace('{ref}', ref) : merged.reversedByUnknown;

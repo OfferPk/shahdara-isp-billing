@@ -60,22 +60,69 @@ export function validCloseMonth(value) {
   return typeof value === 'string' && MONTH_RE.test(canonicalMonth(value));
 }
 
-const cleanText = (value) => (typeof value === 'string' ? value.trim() : '');
+const cleanText = (value) => (typeof value === 'string'
+  ? value.replace(/[\u0640\uFE00-\uFE0F\u202A-\u202E\u2066-\u2069]/g, '').trim() : '');
 
-// Urdu/Arabic-Indic digits fold to ASCII on both sides, so a month or
-// date typed on an Urdu keyboard (۲۰۲۶-۱۲) is the same month/date.
-const foldDigits = (value) => cleanText(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
-  (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06F0 ? 0x06F0 : 0x0660)));
+// Urdu/Arabic-Indic and fullwidth digits fold to ASCII on both sides, so a
+// month or date typed on an Urdu keyboard (۲۰۲۶-۱۲) or fullwidth keyboard
+// (２０２６-１２) is the same month/date. Validators stay strict YYYY-MM /
+// YYYY-MM-DD after this fold; stored variants canonicalise separately below.
+const foldDigits = (value) => cleanText(value)
+  .replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String(code - (code >= 0xFF10 ? 0xFF10 : code >= 0x06F0 ? 0x06F0 : 0x0660));
+  })
+  .replace(/\uFF0D/g, '-');
 const canonicalMonth = (value) => foldDigits(value);
 const canonicalDate = (value) => foldDigits(value);
-// A placeholder is not a name and not a reason: '-', 'N/A', 'unknown'
-// and friends read as empty, never as who ticked or why it was waived.
-const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', '.']);
-const cleanName = (value) => {
+const MONTH_NAMES = { jan: '01', january: '01', feb: '02', february: '02', mar: '03', march: '03', apr: '04', april: '04', may: '05', jun: '06', june: '06', jul: '07', july: '07', aug: '08', august: '08', sep: '09', sept: '09', september: '09', oct: '10', october: '10', nov: '11', november: '11', dec: '12', december: '12' };
+// Stored/imported month spellings (2026.12, 12/2026, Dec-2026) read as the
+// one canonical YYYY-MM key; the stored spelling itself is never rewritten
+// anywhere else, and validCloseMonth above stays strict.
+function storedMonth(value) {
+  const text = foldDigits(value);
+  let match = /^(\d{4})[-/.](\d{1,2})$/.exec(text);
+  if (match && Number(match[2]) >= 1 && Number(match[2]) <= 12) return `${match[1]}-${match[2].padStart(2, '0')}`;
+  match = /^(\d{1,2})[-/](\d{4})$/.exec(text);
+  if (match && Number(match[1]) >= 1 && Number(match[1]) <= 12) return `${match[2]}-${match[1].padStart(2, '0')}`;
+  match = /^([A-Za-z]+)[- ](\d{4})$/.exec(text) || /^(\d{4})[- ]([A-Za-z]+)$/.exec(text);
+  if (match) {
+    const name = MONTH_NAMES[(match[1].length === 4 ? match[2] : match[1]).toLowerCase()];
+    const year = match[1].length === 4 ? match[1] : match[2];
+    if (name) return `${year}-${name}`;
+  }
+  return '';
+}
+// Stored/imported date spellings (2026.12.31, 2026/12/31, a datetime stamp)
+// read as the canonical YYYY-MM-DD day; validCloseDate stays strict.
+function storedDate(value) {
+  const text = foldDigits(value);
+  const match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(text);
+  if (!match) return '';
+  const date = `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  return validCloseDate(date) ? date : '';
+}
+// A placeholder is not a name and not a reason: '-', 'N/A', '(unknown)',
+// 'not-set!' and friends read as empty, never as who ticked or why it was
+// waived. Urdu-script words are never placeholders.
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'undefined', 'unknown', 'none', 'notset', 'notavailable', 'dash', 'blank', 'empty']);
+function isPlaceholder(value) {
   const text = cleanText(value);
-  return PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  if (/[\u0627-\u064A\u066E-\u06D3]/.test(text)) return false;
+  if (['-', '--', '\u2014', '\u2013', '.', '...'].includes(text)) return true;
+  return PLACEHOLDER_KEYS.has(text.toLowerCase().replace(/[^a-z0-9]/g, ''));
+}
+const cleanName = (value) => (isPlaceholder(value) ? '' : cleanText(value));
+const canonicalStepId = (value) => cleanText(value).toLowerCase().replace(/[\s\-./]+/g, '_').replace(/[^a-z0-9_]/g, '');
+const canonicalWord = (value) => cleanText(value).toLowerCase().replace(/[^a-z]/g, '');
+const canonicalState = (value) => {
+  const word = canonicalWord(value);
+  return word === 'done' || word === 'complete' || word === 'completed' ? 'ticked' : word;
 };
-const canonicalStepId = (value) => cleanText(value).toLowerCase();
+const canonicalStatus = (value) => {
+  const word = canonicalWord(value);
+  return word === 'close' ? 'closed' : word;
+};
 
 /** The six ordered close steps, identical for every month. */
 export const CLOSE_STEPS = Object.freeze([
@@ -94,22 +141,24 @@ function stepLabel(stepId) {
 }
 
 function normalizeStepState(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const stepId = canonicalStepId(raw.stepId);
   if (!STEP_IDS.has(stepId)) return null;
-  const state = cleanText(raw.state).toLowerCase();
+  const state = canonicalState(raw.state ?? raw.status);
   if (state === 'pending') {
     return { stepId, state, date: '', by: '', reason: '' };
   }
   if (state === 'ticked') {
-    if (!validCloseDate(raw.date) || !cleanName(raw.by)) return null;
-    return { stepId, state, date: canonicalDate(raw.date), by: cleanName(raw.by), reason: '' };
+    if (!storedDate(raw.date) || !cleanName(raw.by)) return null;
+    return { stepId, state, date: storedDate(raw.date), by: cleanName(raw.by), reason: '' };
   }
   if (state === 'waived') {
-    if (!validCloseDate(raw.date) || !cleanName(raw.by) || !cleanName(raw.reason)) return null;
-    return { stepId, state, date: canonicalDate(raw.date), by: cleanName(raw.by), reason: cleanName(raw.reason) };
+    if (!storedDate(raw.date) || !cleanName(raw.by) || !cleanName(raw.reason)) return null;
+    return { stepId, state, date: storedDate(raw.date), by: cleanName(raw.by), reason: cleanName(raw.reason) };
   }
   return null;
+  } catch { return null; }
 }
 
 /**
@@ -121,9 +170,12 @@ function normalizeStepState(raw) {
  * keeps its reopen reason, by, and date.
  */
 export function normalizeMonthClose(raw) {
+  try { return normalizeMonthCloseInner(raw); } catch { return null; }
+}
+function normalizeMonthCloseInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const month = canonicalMonth(raw.month);
-  if (!validCloseMonth(month)) return null;
+  const month = storedMonth(raw.month);
+  if (!month) return null;
   const steps = {};
   for (const step of CLOSE_STEPS) steps[step.id] = { stepId: step.id, state: 'pending', date: '', by: '', reason: '' };
   if (raw.steps && typeof raw.steps === 'object' && !Array.isArray(raw.steps)) {
@@ -143,9 +195,9 @@ export function normalizeMonthClose(raw) {
   } else if (raw.steps !== undefined && raw.steps !== null) {
     return null;
   }
-  let status = cleanText(raw.status).toLowerCase();
+  let status = canonicalStatus(raw.status ?? raw.state);
   if (status !== '' && status !== 'open' && status !== 'closed') return null;
-  const closedDate = canonicalDate(raw.closedDate);
+  const closedDate = storedDate(raw.closedDate);
   const closedBy = cleanName(raw.closedBy);
   if (status === 'closed' && (!validCloseDate(closedDate) || !closedBy)) return null;
   // A stored 'closed' month with a step still pending is inconsistent
@@ -154,8 +206,8 @@ export function normalizeMonthClose(raw) {
   if (status === 'closed' && CLOSE_STEPS.some((step) => steps[step.id].state === 'pending')) status = 'open';
   const reopenReason = cleanName(raw.reopenReason);
   const reopenedBy = cleanName(raw.reopenedBy);
-  const reopenedDate = canonicalDate(raw.reopenedDate);
-  if ((reopenReason || reopenedBy || reopenedDate) && (!reopenReason || !reopenedBy || !validCloseDate(reopenedDate))) return null;
+  const reopenedDate = storedDate(raw.reopenedDate);
+  if ((reopenReason || reopenedBy || cleanText(raw.reopenedDate)) && (!reopenReason || !reopenedBy || !reopenedDate)) return null;
   return {
     month,
     status: status === 'closed' ? 'closed' : 'open',
@@ -183,8 +235,9 @@ export function normalizeMonthCloseList(list) {
 
 /** Find one month's record, or null. */
 export function findMonthClose(list, month) {
-  if (!validCloseMonth(month)) return null;
-  return normalizeMonthCloseList(list).find((row) => row.month === canonicalMonth(month)) ?? null;
+  const key = storedMonth(month);
+  if (!key) return null;
+  return normalizeMonthCloseList(list).find((row) => row.month === key) ?? null;
 }
 
 /** A fresh, all-pending record for a month. */
@@ -207,8 +260,8 @@ function replaceMonth(list, record) {
 export function tickCloseStep(list, { month, stepId, date, by } = {}) {
   const record = findMonthClose(list, month);
   if (!record || record.status === 'closed' || !STEP_IDS.has(canonicalStepId(stepId))) return Array.isArray(list) ? list : [];
-  if (!validCloseDate(date) || !cleanName(by)) return Array.isArray(list) ? list : [];
-  const next = { ...record, steps: { ...record.steps, [canonicalStepId(stepId)]: { stepId: canonicalStepId(stepId), state: 'ticked', date: canonicalDate(date), by: cleanName(by), reason: '' } } };
+  if (!storedDate(date) || !cleanName(by)) return Array.isArray(list) ? list : [];
+  const next = { ...record, steps: { ...record.steps, [canonicalStepId(stepId)]: { stepId: canonicalStepId(stepId), state: 'ticked', date: storedDate(date), by: cleanName(by), reason: '' } } };
   return replaceMonth(list, next);
 }
 
@@ -220,8 +273,8 @@ export function tickCloseStep(list, { month, stepId, date, by } = {}) {
 export function waiveCloseStep(list, { month, stepId, date, by, reason } = {}) {
   const record = findMonthClose(list, month);
   if (!record || record.status === 'closed' || !STEP_IDS.has(canonicalStepId(stepId))) return Array.isArray(list) ? list : [];
-  if (!validCloseDate(date) || !cleanName(by) || !cleanName(reason)) return Array.isArray(list) ? list : [];
-  const next = { ...record, steps: { ...record.steps, [canonicalStepId(stepId)]: { stepId: canonicalStepId(stepId), state: 'waived', date: canonicalDate(date), by: cleanName(by), reason: cleanName(reason) } } };
+  if (!storedDate(date) || !cleanName(by) || !cleanName(reason)) return Array.isArray(list) ? list : [];
+  const next = { ...record, steps: { ...record.steps, [canonicalStepId(stepId)]: { stepId: canonicalStepId(stepId), state: 'waived', date: storedDate(date), by: cleanName(by), reason: cleanName(reason) } } };
   return replaceMonth(list, next);
 }
 
@@ -255,8 +308,8 @@ export function closeMonth(list, { month, date, by } = {}) {
   const record = findMonthClose(list, month);
   if (!record || record.status === 'closed') return Array.isArray(list) ? list : [];
   if (!closeReadiness(record).canClose) return Array.isArray(list) ? list : [];
-  if (!validCloseDate(date) || !cleanName(by)) return Array.isArray(list) ? list : [];
-  const next = { ...record, status: 'closed', closedDate: canonicalDate(date), closedBy: cleanName(by) };
+  if (!storedDate(date) || !cleanName(by)) return Array.isArray(list) ? list : [];
+  const next = { ...record, status: 'closed', closedDate: storedDate(date), closedBy: cleanName(by) };
   return replaceMonth(list, next);
 }
 
@@ -269,7 +322,7 @@ export function closeMonth(list, { month, date, by } = {}) {
 export function reopenMonth(list, { month, reason, by, date } = {}) {
   const record = findMonthClose(list, month);
   if (!record || record.status !== 'closed') return Array.isArray(list) ? list : [];
-  if (!cleanName(reason) || !cleanName(by) || !validCloseDate(date)) return Array.isArray(list) ? list : [];
+  if (!cleanName(reason) || !cleanName(by) || !storedDate(date)) return Array.isArray(list) ? list : [];
   const next = {
     ...record,
     status: 'open',
@@ -277,15 +330,16 @@ export function reopenMonth(list, { month, reason, by, date } = {}) {
     closedBy: '',
     reopenReason: cleanName(reason),
     reopenedBy: cleanName(by),
-    reopenedDate: canonicalDate(date),
+    reopenedDate: storedDate(date),
   };
   return replaceMonth(list, next);
 }
 
 /** Remove one month's record entirely. */
 export function removeMonthClose(list, month) {
-  if (!validCloseMonth(month)) return Array.isArray(list) ? list : [];
-  return normalizeMonthCloseList(list).filter((row) => row.month !== canonicalMonth(month));
+  const key = storedMonth(month);
+  if (!key) return Array.isArray(list) ? list : [];
+  return normalizeMonthCloseList(list).filter((row) => row.month !== key);
 }
 
 /** Summary counts and completion text for one month record. */
@@ -326,7 +380,7 @@ const csvCell = (value) => {
   let text = String(value ?? '');
   // Formula guard: a name/reason starting = + - @ (or tab/CR) must not
   // run as a spreadsheet formula when the CSV is opened.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[ \t]*[=+\-@|%\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
@@ -363,5 +417,6 @@ export function monthCloseCsv(list) {
 
 /** Export filename for one month, or for the whole checklist. */
 export function monthCloseFilename(month) {
-  return validCloseMonth(month) ? `month-close-${canonicalMonth(month)}.csv` : 'month-close.csv';
+  const key = storedMonth(month);
+  return key ? `month-close-${key}.csv` : 'month-close.csv';
 }

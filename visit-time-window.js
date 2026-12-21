@@ -42,18 +42,31 @@ function foldDigits(value){return value.replace(/[\u0660-\u0669\u06f0-\u06f9\uff
 function cleanId(value){
   if(typeof value==='number') return Number.isSafeInteger(value)&&value>0?String(value):'';
   if(typeof value!=='string') return '';
-  const text=foldDigits(value.normalize('NFKC')).replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
-  if(!text||PLACEHOLDERS.has(text.toLowerCase())) return '';
+  const text=foldDigits(value.normalize('NFKC')).replace(/\u0640/g,'').replace(CONTROLS,'').replace(INVISIBLE,'').replace(/\s+/g,' ').trim();
+  if(!text||isCompoundPlaceholder(text)) return '';
   if(/^\d+$/.test(text)) return text.replace(/^0+/,'');
   return text;
 }
 function cleanName(value){
   if(typeof value==='number') return Number.isFinite(value)?String(value):'';
   if(typeof value!=='string') return '';
-  const text=value.normalize('NFKC').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
-  return PLACEHOLDERS.has(text.toLowerCase())?'':text;
+  const text=value.normalize('NFKC').replace(/\u0640/g,'').replace(CONTROLS,'').replace(INVISIBLE_NOTE,'').replace(/\s+/g,' ').trim();
+  return isCompoundPlaceholder(text)?'':text;
 }
 function idKey(value){return cleanId(value).toLowerCase();}
+
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown visit','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const k=placeholderKey(text);return PLACEHOLDERS.has(text.trim().toLowerCase())||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function writtenYes(value){
+  if(value===true||value===1) return true;
+  if(typeof value!=='string') return false;
+  const k=value.replace(/\u0640/g,'').trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'');
+  return ['1','true','yes','ہاں','جی ہاں'].includes(k);
+}
+function goneFlag(record){return writtenYes(record.deleted)||writtenYes(record.archived);}
+function canonKey(value){return cleanId(value).toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+
 
 export const VISIT_WINDOW_ANYTIME = 'anytime';
 
@@ -95,7 +108,7 @@ export const VISIT_WINDOW_LABEL_KEYS = Object.freeze({
  */
 function canonicalVisitWindow(value) {
   if (typeof value !== 'string') return null;
-  const key = foldDigits(value.normalize('NFKC')).replace(CONTROLS, '').replace(INVISIBLE, '').trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  const key = foldDigits(value.normalize('NFKC')).replace(/\u0640/g, '').replace(CONTROLS, '').replace(INVISIBLE, '').trim().toLowerCase().replace(/^[()[\]{}'".,!?]+|[()[\]{}'".,!?]+$/g, '').replace(/[\s\-./]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').replace(/(^|_)0+(?=\d)/g, '$1');
   return VISIT_WINDOWS.includes(key) ? key : null;
 }
 
@@ -106,14 +119,18 @@ export function sanitizePreferredVisitWindow(value) {
 
 /** A customer's effective window: the stored preference, else 'anytime'. */
 export function customerVisitWindow(customer) {
-  return sanitizePreferredVisitWindow(customer?.preferredVisitWindow) ?? VISIT_WINDOW_ANYTIME;
+  try {
+    return sanitizePreferredVisitWindow(customer?.preferredVisitWindow) ?? VISIT_WINDOW_ANYTIME;
+  } catch { return VISIT_WINDOW_ANYTIME; }
 }
 
 /** Saturday (6) and Sunday (0) — the Pakistan weekend. */
 export function isWeekendDate(date) {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
-  const day = date.getDay();
-  return day === 0 || day === 6;
+  try {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
+    const day = date.getDay();
+    return day === 0 || day === 6;
+  } catch { return false; }
 }
 
 /**
@@ -126,6 +143,7 @@ export function isWeekendDate(date) {
  * matches BOTH weekend_only and morning_9_1.
  */
 export function visitWindowMatchesAt(window, date) {
+  try {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
   const effective = canonicalVisitWindow(window) ?? VISIT_WINDOW_ANYTIME;
   if (effective === VISIT_WINDOW_ANYTIME) return true;
@@ -135,6 +153,7 @@ export function visitWindowMatchesAt(window, date) {
   if (effective === 'afternoon_1_5') return hour >= 13 && hour < 17;
   if (effective === 'evening_after_5') return hour >= 17;
   return true;
+  } catch { return false; }
 }
 
 /** Does this customer's preferred window include the moment `date`? */
@@ -149,12 +168,14 @@ export function visitWindowMatchesNow(customer, date) {
  * use isWeekendDate() alongside.
  */
 export function currentVisitShift(date) {
+  try {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
   const hour = date.getHours();
   if (hour >= 9 && hour < 13) return 'morning_9_1';
   if (hour >= 13 && hour < 17) return 'afternoon_1_5';
   if (hour >= 17) return 'evening_after_5';
   return null;
+  } catch { return null; }
 }
 
 /**

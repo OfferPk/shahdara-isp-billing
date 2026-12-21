@@ -82,10 +82,24 @@ function text(value) {
 }
 
 function urduDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xff10) return String(code - 0xff10);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
+}
+
+// Placeholder text is not an identity: 'N/A' / '-' / 'unknown' typed
+// where a job, customer, or mohalla belongs is missing data, never a
+// real sheet, customer, or mohalla bucket. Canonical keys (case and
+// tatweel folded) are for matching only; display shapes are kept.
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not set', 'not-set', '?', '.']);
+function canonKey(value) { return text(value).replace(/\u0640/g, '').replace(/\s+/g, ' ').toLowerCase(); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(canonKey(value).replace(/\.+$/, '')); }
+function cleanField(value) { const v = text(value); return isPlaceholder(v) ? '' : v; }
+function isGone(raw) {
+  const gone = (v) => v === true || v === 1 || ['true', 'yes', '\u06c1\u0627\u06ba', 'deleted', 'archived'].includes(canonKey(v).replace(/\.+$/, ''));
+  return gone(raw.deleted) || gone(raw.archived) || gone(raw.isDeleted);
 }
 
 // Only a plain decimal figure counts: blank space is not zero,
@@ -179,8 +193,9 @@ function qtyOrNull(value) {
 }
 
 function normalizeMaterial(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
-  const item = text(raw.item).toLowerCase();
+  const item = text(raw.item).toLowerCase().replace(/[\s-]+/g, '_').replace(/\.+$/, '');
   if (!JOB_MATERIAL_ITEMS.includes(item)) return null;
   const qty = qtyOrNull(raw.qty);
   if (qty === null) return null;
@@ -192,20 +207,22 @@ function normalizeMaterial(raw) {
   if (!Number.isSafeInteger(lineCents)) return null;
   return {
     item,
-    label: item === 'other' ? (text(raw.label) || JOB_MATERIAL_LABELS.other) : JOB_MATERIAL_LABELS[item],
+    label: item === 'other' ? (cleanField(raw.label) || JOB_MATERIAL_LABELS.other) : JOB_MATERIAL_LABELS[item],
     qty,
     unitCostCents,
     lineCents,
   };
+  } catch { return null; }
 }
 
 export function normalizeJob(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try {
+  if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
   const id = text(raw.id);
   const customerId = text(raw.customerId);
   const date = validJobDate(raw.date);
   const status = text(raw.status).toLowerCase();
-  if (!id || !customerId || !date) return null;
+  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId) || !date) return null;
   if (!JOB_STATUSES.includes(status)) return null;
   const materials = Array.isArray(raw.materials) ? raw.materials.map(normalizeMaterial) : [];
   if (materials.includes(null)) return null;
@@ -223,21 +240,22 @@ export function normalizeJob(raw) {
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
-    onboardingId: text(raw.onboardingId),
+    customerName: cleanField(raw.customerName),
+    onboardingId: cleanField(raw.onboardingId),
     date,
-    mohalla: jobMohallaLabel(raw.mohalla),
-    mohallaKey: jobMohallaKey(raw.mohalla),
+    mohalla: isPlaceholder(raw.mohalla) ? '' : jobMohallaLabel(raw.mohalla),
+    mohallaKey: isPlaceholder(raw.mohalla) ? null : jobMohallaKey(raw.mohalla),
     materials,
     labourMinutes,
-    labourNote: text(raw.labourNote),
+    labourNote: cleanField(raw.labourNote),
     labourCostCents,
     transportCostCents,
-    transportNote: text(raw.transportNote),
+    transportNote: cleanField(raw.transportNote),
     feeCents,
     status,
-    note: text(raw.note),
+    note: cleanField(raw.note),
   };
+  } catch { return null; }
 }
 
 export function normalizeJobList(list) {
@@ -245,21 +263,21 @@ export function normalizeJobList(list) {
   const byId = new Map();
   for (const row of list) {
     const entry = normalizeJob(row);
-    if (entry) byId.set(entry.id, entry);
+    if (entry) byId.set(canonKey(entry.id), entry);
   }
   return [...byId.values()];
 }
 
 export function findJob(list, id) {
   const entries = normalizeJobList(list);
-  return entries.find((entry) => entry.id === text(id)) ?? null;
+  return entries.find((entry) => canonKey(entry.id) === canonKey(id)) ?? null;
 }
 
 export function upsertJob(list, record) {
   const entry = normalizeJob(record);
   if (!entry) return Array.isArray(list) ? normalizeJobList(list) : [];
   const entries = normalizeJobList(list);
-  const at = entries.findIndex((row) => row.id === entry.id);
+  const at = entries.findIndex((row) => canonKey(row.id) === canonKey(entry.id));
   if (at >= 0) entries[at] = entry;
   else entries.push(entry);
   return entries;
@@ -267,12 +285,12 @@ export function upsertJob(list, record) {
 
 export function removeJob(list, id) {
   const entries = normalizeJobList(list);
-  return entries.filter((entry) => entry.id !== text(id));
+  return entries.filter((entry) => canonKey(entry.id) !== canonKey(id));
 }
 
 export function addJobMaterial(list, id, material) {
   const entries = normalizeJobList(list);
-  const at = entries.findIndex((row) => row.id === text(id));
+  const at = entries.findIndex((row) => canonKey(row.id) === canonKey(id));
   if (at < 0) return entries;
   const line = normalizeMaterial(material);
   if (!line) return entries;
@@ -288,7 +306,7 @@ export function addJobMaterial(list, id, material) {
 // that this module holds none of those fields at all.
 export function completeJob(list, id) {
   const entries = normalizeJobList(list);
-  const at = entries.findIndex((row) => row.id === text(id));
+  const at = entries.findIndex((row) => canonKey(row.id) === canonKey(id));
   if (at < 0 || entries[at].status !== 'draft') return entries;
   const moved = normalizeJob({ ...entries[at], status: 'complete' });
   if (!moved) return entries;
@@ -298,7 +316,7 @@ export function completeJob(list, id) {
 
 export function reopenJob(list, id) {
   const entries = normalizeJobList(list);
-  const at = entries.findIndex((row) => row.id === text(id));
+  const at = entries.findIndex((row) => canonKey(row.id) === canonKey(id));
   if (at < 0 || entries[at].status !== 'complete') return entries;
   const moved = normalizeJob({ ...entries[at], status: 'draft' });
   if (!moved) return entries;

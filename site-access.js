@@ -59,9 +59,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const ascii = value.trim()
+  const folded = value.trim()
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+  // Slash YYYY/MM/DD keeps the same order; dot DMY is never guessed.
+  const ascii = /^(\d{4})\/(\d{2})\/(\d{2})$/.test(folded) ? folded.replace(/\//g, '-') : folded;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ascii);
   if (!match) return null;
   const year = Number(match[1]);
@@ -76,11 +79,33 @@ function strictDate(value) {
 
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const cleaned = String(value)
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Cap at 200 without leaving half a surrogate pair behind.
+  let capped = cleaned.slice(0, 200);
+  const last = capped.charCodeAt(capped.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) capped = capped.slice(0, -1);
+  return capped;
+}
+
+// Ids are identities, not display text: never truncated, or two
+// long ids differing past the cap would collide into one record.
+function cleanId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
   return String(value)
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 200);
+    .trim();
+}
+
+const PLACEHOLDERS = new Set(['', '-', '--', '\u2014', 'n/a', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'not set', 'not-set', '?', '.']);
+function canonKey(value) { return cleanId(value).replace(/\u0640/g, '').toLowerCase(); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(canonKey(value).replace(/\.+$/, '')); }
+function isGone(raw) {
+  const gone = (v) => v === true || v === 1 || ['true', 'yes', '\u06c1\u0627\u06ba', 'deleted', 'archived'].includes(canonKey(v).replace(/\.+$/, ''));
+  return gone(raw.deleted) || gone(raw.archived) || gone(raw.isDeleted);
 }
 
 function compareText(a, b) {
@@ -89,14 +114,17 @@ function compareText(a, b) {
 
 /** Normalize one access record, or null when half-formed. */
 export function normalizeSiteAccess(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
+  try {
+  if (!record || typeof record !== 'object' || isGone(record)) return null;
+  const id = cleanId(record.id);
   const site = cleanText(record.site);
   const holder = cleanText(record.holder);
   const scope = cleanText(record.scope);
   const expiryDate = strictDate(record.expiryDate);
   if (!id || !site || !holder || !scope || !expiryDate) return null;
+  if (isPlaceholder(id) || isPlaceholder(site) || isPlaceholder(holder) || isPlaceholder(scope)) return null;
   return { id, site, holder, scope, expiryDate };
+  } catch { return null; }
 }
 
 /** Normalize a list: half-formed records dropped, order kept. */
@@ -106,8 +134,8 @@ export function normalizeSiteAccessList(list) {
   const seen = new Set();
   for (const record of list) {
     const clean = normalizeSiteAccess(record);
-    if (clean && !seen.has(clean.id.toLowerCase())) {
-      seen.add(clean.id.toLowerCase());
+    if (clean && !seen.has(canonKey(clean.id))) {
+      seen.add(canonKey(clean.id));
       out.push(clean);
     }
   }
@@ -117,8 +145,7 @@ export function normalizeSiteAccessList(list) {
 /** Find one access record by id, or null. */
 export function findSiteAccess(list, id) {
   const clean = normalizeSiteAccessList(list);
-  const want = cleanText(id);
-  return clean.find((item) => item.id.toLowerCase() === want.toLowerCase()) || null;
+  return clean.find((item) => canonKey(item.id) === canonKey(id)) || null;
 }
 
 /**
@@ -130,7 +157,7 @@ export function upsertSiteAccess(list, record) {
   const clean = normalizeSiteAccessList(list);
   const next = normalizeSiteAccess(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
+  const existing = clean.find((item) => canonKey(item.id) === canonKey(next.id));
   if (existing) {
     const same = existing.site === next.site
       && existing.holder === next.holder
@@ -144,8 +171,7 @@ export function upsertSiteAccess(list, record) {
 /** Remove an access record by id; unknown ids leave the list unchanged. */
 export function removeSiteAccess(list, id) {
   const clean = normalizeSiteAccessList(list);
-  const want = cleanText(id);
-  return clean.filter((item) => item.id.toLowerCase() !== want.toLowerCase());
+  return clean.filter((item) => canonKey(item.id) !== canonKey(id));
 }
 
 /**
@@ -165,9 +191,9 @@ export function permissionStatus(record, referenceDate) {
 
 /** Records for one site (case-insensitive), latest expiry first, then id A-Z. */
 export function sitePermissions(list, site) {
-  const want = cleanText(site).toLowerCase();
+  const want = canonKey(site);
   if (!want) return [];
-  const clean = normalizeSiteAccessList(list).filter((item) => item.site.toLowerCase() === want);
+  const clean = normalizeSiteAccessList(list).filter((item) => canonKey(item.site) === want);
   clean.sort((a, b) => compareText(b.expiryDate, a.expiryDate) || compareText(a.id, b.id));
   return clean;
 }
@@ -183,7 +209,7 @@ export function siteAccessSites(list) {
   const clean = normalizeSiteAccessList(list);
   const seen = new Map();
   for (const item of clean) {
-    const key = item.site.toLowerCase();
+    const key = canonKey(item.site);
     if (!seen.has(key)) seen.set(key, item.site);
   }
   return [...seen.values()].sort((a, b) => compareText(a.toLowerCase(), b.toLowerCase()));

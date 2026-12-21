@@ -43,13 +43,15 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set',
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return foldWide(value)
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
     .replace(/[\u200B-\u200D]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 function isPlaceholder(value) {
-  const key = cleanText(value).toLowerCase();
+  const key = foldWide(cleanText(value)).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
   return PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key);
 }
 function foldDigits(value) {
@@ -58,15 +60,22 @@ function foldDigits(value) {
     : value;
 }
 function idText(value) {
+  if (typeof value === 'number' && (!Number.isInteger(value) || value <= 0)) return '';
   const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
   if (typeof raw !== 'string') return '';
   const cleaned = raw
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u200B-\u200D]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (/^-?\d+(\.\d+)?$/.test(cleaned) && (!Number.isInteger(Number(cleaned)) || Number(cleaned) <= 0)) return '';
   return isPlaceholder(cleaned) ? '' : cleaned;
 }
 function idKey(value) { return canonIdKey(value); }
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  const key = cleanText(value).toLowerCase();
+  return key === 'true' || key === 'yes' || key === '1';
+}
 // Re-audit fold (Slot 7, 2026-12-20): fullwidth forms, tatweel and
 // soft-hyphen disguises read as their plain form for matching only;
 // stored ids and names are never rewritten.
@@ -114,7 +123,8 @@ export function foldReturnInvited(value) {
   if (value === true) return true;
   if (value === false) return false;
   if (typeof value === 'number' && Number.isFinite(value)) return value > 0;
-  const folded = text(value).toLowerCase();
+  const folded = foldWide(text(value)).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
   if (RETURN_YES.has(folded)) return true;
   if (RETURN_NO.has(folded)) return false;
   return true;
@@ -127,7 +137,11 @@ function normalizeFarewellNoteInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id);
   const customer = text(raw.customer);
-  const date = foldDigits(text(raw.date));
+  const date = foldDigits(text(raw.date)).replace(/[/.]/g, '-');
+  if (flagOn(raw.deleted) || flagOn(raw.archived) || flagOn(raw.cancelled)) return null;
+  const statusKey = foldWide(text(raw.status)).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
+  if (['archived', 'deleted', 'cancelled', 'canceled', 'void', 'voided'].includes(statusKey)) return null;
   const message = text(raw.message);
   if (!id || !customer || isPlaceholder(customer)) return null;
   if (!validFarewellNoteDate(date)) return null;

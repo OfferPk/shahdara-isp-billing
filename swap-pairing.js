@@ -70,7 +70,7 @@ function strictDate(value) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return null;
   const year = Number(match[1]);
-  if (year < 1) return null;
+  if (year < 2000 || year > 2100) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return null;
@@ -81,15 +81,38 @@ function strictDate(value) {
 }
 
 const PLACEHOLDER_TEXT = new Set(['undefined', 'null', 'n/a', 'na', '-', '--', 'unknown', 'none', 'nil', 'customer']);
-const FORGE_CHARS = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+const FORGE_CHARS = /[\u0640\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
 
 function cleanText(value) {
   return typeof value === 'string'
     ? value.replace(FORGE_CHARS, '').replace(/\s+/g, ' ').trim() : '';
 }
 
+function foldFullwidth(value) {
+  return cleanText(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+
 function isPlaceholder(value) {
-  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
+  const core = foldFullwidth(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'`.,:;!?|/\\_-]+/, '')
+    .replace(/[\s()\[\]{}<>"'`.,:;!?|/\\_-]+$/, '');
+  if (!core) return cleanText(value) !== '';
+  const spaced = core.replace(/[\s_-]+/g, ' ');
+  const compact = core.replace(/[^\p{L}\p{N}]+/gu, '');
+  return PLACEHOLDER_TEXT.has(core) || PLACEHOLDER_TEXT.has(spaced)
+    || [...PLACEHOLDER_TEXT].some((item) => item.replace(/[^\p{L}\p{N}]+/gu, '') === compact);
+}
+
+function canonicalKey(value) {
+  return foldFullwidth(value).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+// Normalize-time date: ISO, slash, or dot form, stored as ISO.
+function parseSwapDate(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value.trim()));
+  if (!match) return null;
+  return strictDate(`${match[1]}-${match[2]}-${match[3]}`);
 }
 
 function compareText(a, b) {
@@ -98,27 +121,32 @@ function compareText(a, b) {
 
 /** Normalize one swap record, or null when half-formed. */
 export function normalizeSwapPairing(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const oldUnit = cleanText(record.oldUnit);
-  const newUnit = cleanText(record.newUnit);
-  const date = strictDate(record.date);
-  if (!id || !customer || !oldUnit || !newUnit || !date) return null;
-  if (isPlaceholder(id) || isPlaceholder(customer)
-    || isPlaceholder(oldUnit) || isPlaceholder(newUnit)) return null;
-  if (oldUnit.toLowerCase() === newUnit.toLowerCase()) return null;
-  const reason = cleanText(record.reason);
-  return { id, customer, oldUnit, newUnit, date, reason: isPlaceholder(reason) ? '' : reason };
+  try {
+    if (!record || typeof record !== 'object') return null;
+    const id = cleanText(record.id);
+    const customer = cleanText(record.customer);
+    const oldUnit = cleanText(record.oldUnit);
+    const newUnit = cleanText(record.newUnit);
+    const date = parseSwapDate(record.date);
+    if (!id || !customer || !oldUnit || !newUnit || !date) return null;
+    if (isPlaceholder(id) || isPlaceholder(customer)
+      || isPlaceholder(oldUnit) || isPlaceholder(newUnit)) return null;
+    if (canonicalKey(oldUnit) === canonicalKey(newUnit)) return null;
+    const reason = cleanText(record.reason);
+    return { id, customer, oldUnit, newUnit, date, reason: isPlaceholder(reason) ? '' : reason };
+  } catch { return null; }
 }
 
 /** Normalize a list: half-formed records dropped, order kept. */
 export function normalizeSwapPairingList(list) {
   if (!Array.isArray(list)) return [];
   const out = [];
+  const seenIds = new Set();
   for (const record of list) {
     const clean = normalizeSwapPairing(record);
-    if (clean) out.push(clean);
+    if (!clean || seenIds.has(canonicalKey(clean.id))) continue;
+    seenIds.add(canonicalKey(clean.id));
+    out.push(clean);
   }
   return out;
 }
@@ -128,7 +156,7 @@ export function findSwapPairing(list, id) {
   const clean = normalizeSwapPairingList(list);
   const want = cleanText(id);
   if (!want || isPlaceholder(want)) return null;
-  return clean.find((item) => item.id === want) || null;
+  return clean.find((item) => canonicalKey(item.id) === canonicalKey(want)) || null;
 }
 
 /**
@@ -140,7 +168,7 @@ export function upsertSwapPairing(list, record) {
   const clean = normalizeSwapPairingList(list);
   const next = normalizeSwapPairing(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => canonicalKey(item.id) === canonicalKey(next.id));
   if (existing) {
     const same = existing.customer === next.customer
       && existing.oldUnit === next.oldUnit
@@ -156,14 +184,14 @@ export function upsertSwapPairing(list, record) {
 export function removeSwapPairing(list, id) {
   const clean = normalizeSwapPairingList(list);
   const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  return clean.filter((item) => canonicalKey(item.id) !== canonicalKey(want));
 }
 
 /** Swaps for one customer (case-insensitive), in date order, then id A-Z. */
 export function customerSwaps(list, customer) {
-  const want = cleanText(customer).toLowerCase();
-  if (!want || isPlaceholder(want)) return [];
-  const clean = normalizeSwapPairingList(list).filter((item) => item.customer.toLowerCase() === want);
+  const want = canonicalKey(customer);
+  if (!want || isPlaceholder(customer)) return [];
+  const clean = normalizeSwapPairingList(list).filter((item) => canonicalKey(item.customer) === want);
   clean.sort((a, b) => compareText(a.date, b.date) || compareText(a.id, b.id));
   return clean;
 }
@@ -173,7 +201,7 @@ export function swapPairingCustomers(list) {
   const clean = normalizeSwapPairingList(list);
   const seen = new Map();
   for (const item of clean) {
-    const key = item.customer.toLowerCase();
+    const key = canonicalKey(item.customer);
     if (!seen.has(key)) seen.set(key, item.customer);
   }
   return [...seen.values()].sort((a, b) => compareText(a.toLowerCase(), b.toLowerCase()));
@@ -233,7 +261,7 @@ export function swapPairingCustomerHtml(list, customer) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+@\t\r-]/.test(text)) text = `'${text}`;
+  if (/^[=+@\t\r\-|%]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

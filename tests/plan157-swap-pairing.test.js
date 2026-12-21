@@ -90,8 +90,8 @@ test('customer swaps in date order, case-insensitive match', () => {
 test('customers list A-Z, first spelling kept', () => {
   const list = [
     record({ customer: 'bilal ahmed' }),
-    record({ customer: 'Ahmed Khan' }),
-    record({ customer: 'Bilal Ahmed' }),
+    record({ id: 'S-2', customer: 'Ahmed Khan' }),
+    record({ id: 'S-3', customer: 'Bilal Ahmed' }),
   ];
   assert.deepEqual(swapPairingCustomers(list), ['Ahmed Khan', 'bilal ahmed']);
 });

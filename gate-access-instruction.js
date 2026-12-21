@@ -247,18 +247,18 @@ export function gateAccessInstructionSectionHtml(customer, list, labels = {}) {
   let customerKeyValue;
   try { customerKeyValue = gateAccessInstructionPick(customer, 'id', 'customerId', 'customer_id', 'customerID'); } catch { return ''; }
   const note = gateAccessInstructionForCustomer(list, customerKeyValue);
-  const labelText = (key) => { try { return cleanGateAccessInstructionText(labels[key]); } catch { return ''; } };
-  const heading = labelText('heading') || 'Gate and access';
-  const placeholder = labelText('placeholder') || 'e.g. Call first, ask at the neighbour’s shop';
-  const notedByLabel = labelText('notedBy') || 'Noted by';
-  const dateLabel = labelText('date') || 'Date';
-  const saveLabel = labelText('save') || 'Save';
-  const removeLabel = labelText('remove') || 'Remove';
-  const noneText = labelText('none') || 'No gate access instruction noted for this customer.';
-  const addLabel = labelText('add') || `Add ${heading}`;
+  const labelText = (read) => { try { return cleanGateAccessInstructionText(read()); } catch { return ''; } };
+  const heading = labelText(() => labels.heading) || 'Gate and access';
+  const placeholder = labelText(() => labels.placeholder) || 'e.g. Call first, ask at the neighbour’s shop';
+  const notedByLabel = labelText(() => labels.notedBy) || 'Noted by';
+  const dateLabel = labelText(() => labels.date) || 'Date';
+  const saveLabel = labelText(() => labels.save) || 'Save';
+  const removeLabel = labelText(() => labels.remove) || 'Remove';
+  const noneText = labelText(() => labels.none) || 'No gate access instruction noted for this customer.';
+  const addLabel = labelText(() => labels.add) || `Add ${heading}`;
   // Plan 601 — the explainer rides labels.explainer (t('prv_note_gate_explainer'));
   // the English paragraph below is the default when no labels are passed.
-  const explainer = labelText('explainer') || 'First visits succeed instead of ending at a locked gate, which saves a wasted trip across the mohallas. This note changes nothing by itself.';
+  const explainer = labelText(() => labels.explainer) || 'First visits succeed instead of ending at a locked gate, which saves a wasted trip across the mohallas. This note changes nothing by itself.';
   const explainerHtml = `<p>${escapeGateAccessInstructionHtml(explainer)}</p>`;
   const currentHtml = note
     ? `<p class="gai-current"><strong>${escapeGateAccessInstructionHtml(note.instruction)}</strong>${note.notedBy || note.notedDate ? `<span class="gai-meta"> — ${escapeGateAccessInstructionHtml([note.notedBy, note.notedDate].filter(Boolean).join(', '))}</span>` : ''}</p>`

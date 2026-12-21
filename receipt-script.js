@@ -27,15 +27,24 @@ export const RECEIPT_SCRIPTS = Object.freeze(['roman', 'urdu']);
  */
 export function sanitizeReceiptScript(value) {
   const cleaned = typeof value === 'string'
-    ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim().toLowerCase()
+    ? value.replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
     : '';
-  if (cleaned === 'urdu' || cleaned === 'ur' || cleaned === 'nastaliq' || cleaned === 'urdu-script') return 'urdu';
-  return cleaned === 'roman' ? 'roman' : null;
+  if (['urdu', 'ur', 'nastaliq', 'urdu-script', 'urdu_script', 'urdu script'].includes(cleaned)) return 'urdu';
+  return ['roman', 'roman-urdu', 'roman_urdu', 'roman urdu'].includes(cleaned) ? 'roman' : null;
 }
 
-/** Human label for a script choice, for panel text. */
+/**
+ * Human label for a script choice, for panel text. Unset (null/empty)
+ * keeps the pinned default 'Roman Urdu'; a corrupt non-empty value is
+ * NOT a Roman choice, so it reads 'Not chosen' instead of posing as one.
+ */
 export function receiptScriptLabel(script) {
-  return sanitizeReceiptScript(script) === 'urdu' ? 'Urdu script' : 'Roman Urdu';
+  const clean = sanitizeReceiptScript(script);
+  if (clean === 'urdu') return 'Urdu script';
+  if (clean === 'roman') return 'Roman Urdu';
+  const unset = script === null || script === undefined
+    || (typeof script === 'string' && script.trim() === '');
+  return unset ? 'Roman Urdu' : 'Not chosen';
 }
 
 /**
@@ -223,7 +232,15 @@ Object.freeze(RECEIPT_URDU_PREFIXES);
 /** Urdu-script form of one generated label, or null when unmapped. */
 export function urduReceiptLabel(label) {
   if (typeof label !== 'string') return null;
-  const clean = label.trim();
+  // Decoration is not part of the label: tatweel/ALM/bidi marks drop,
+  // runs of whitespace (NBSP included) collapse, slash spacing settles.
+  const clean = label
+    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*\/\s*/g, ' / ')
+    .trim()
+    .replace(/[:\uFF1A]$/, '')
+    .trim();
   // Own keys only: 'constructor'/'toString' are not labels.
   return Object.prototype.hasOwnProperty.call(RECEIPT_URDU_LABELS, clean)
     ? RECEIPT_URDU_LABELS[clean]
@@ -246,32 +263,53 @@ export function urduReceiptLabel(label) {
 export function applyReceiptScript(html, script) {
   if (sanitizeReceiptScript(script) !== 'urdu') return html;
   if (typeof html !== 'string' || html === '') return html;
-  // One pass over whole <dt> units: attributes and stray whitespace on
-  // the dt/strong are preserved, the exact map wins before any prefix
-  // (Plan 568 T2), a trailing colon (ASCII or fullwidth) is kept, and
-  // an unmapped label returns byte-identical. Values (<dd>) never match.
-  let out = html.replace(
-    /<dt(\s[^>]*)?>(\s*)(<strong(\s[^>]*)?>)?([\s\S]*?)(<\/strong>)?(\s*)<\/dt>/g,
-    (whole, dtAttrs, lead, strongOpen, _strongAttrs, content, strongClose, trail) => {
-      if (Boolean(strongOpen) !== Boolean(strongClose)) return whole;
+  // One pass over whole <dt> units: tag case, attributes (quote-aware,
+  // so a '>' inside an attribute value cannot cut the tag) and stray
+  // whitespace are preserved, a single <strong>/<b>/<span> wrapper is
+  // kept around the translated label, the exact map wins before any
+  // prefix (Plan 568 T2), a trailing colon (ASCII or fullwidth) is
+  // kept, and an unmapped label returns byte-identical. Values (<dd>)
+  // never match.
+  const ATTRS = String.raw`(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?`;
+  const dtRe = new RegExp(
+    `<(dt)(${ATTRS})>(\\s*)(<(strong|b|span)(${ATTRS})>)?([\\s\\S]*?)(</\\5>)?(\\s*)</dt>`,
+    'gi',
+  );
+  let out = html.replace(dtRe,
+    (whole, dtTag, dtAttrs, lead, wrapOpen, _wrapTag, _wrapAttrs, content, wrapClose, trail) => {
+      if (Boolean(wrapOpen) !== Boolean(wrapClose)) return whole;
       if (content.includes('<')) return whole;
-      const parsed = /^(\s*)([\s\S]*?)([:：])?(\s*)$/.exec(content);
+      const parsed = /^(\s*)([\s\S]*?)([:\uFF1A])?(\s*)$/.exec(content);
       const [, innerLead, core, colon, innerTrail] = parsed;
       const label = core.trim();
       let replaced = urduReceiptLabel(label);
       if (replaced === null) {
         for (const [from, to] of RECEIPT_URDU_PREFIXES) {
           if (label.startsWith(from)) { replaced = to + label.slice(from.length); break; }
+          // Dash variants of an em-dash prefix ('Hamsaya - Name') and
+          // the glued kist count ('Kist1/3') name the same label; the
+          // variable part re-attaches verbatim.
+          if (from.endsWith(' \u2014 ')) {
+            const stem = from.slice(0, -3);
+            const m = new RegExp(`^${stem.replace(/[.*+?^${'{}'}()|[\]\\]/g, '\\$&')} [-\u2013] `).exec(label);
+            if (m) { replaced = to + label.slice(m[0].length); break; }
+          }
+          if (from === 'Kist ' && /^Kist\d/.test(label)) {
+            replaced = `${to}${label.slice(4)}`; break;
+          }
         }
       }
       if (replaced === null) return whole;
       const inner = `${innerLead}${replaced}${colon || ''}${innerTrail}`;
-      return `<dt${dtAttrs || ''}>${lead}${strongOpen || ''}${inner}${strongClose || ''}${trail}</dt>`;
+      return `<${dtTag}${dtAttrs || ''}>${lead}${wrapOpen || ''}${inner}${wrapClose || ''}${trail}</${dtTag}>`;
     },
   );
-  // Mark the receipt article RTL Urdu, whatever attribute order or
-  // quote style the generator used; re-applying never duplicates.
-  out = out.replace(/<article\b[^>]*>/, (tag) => {
+  // Mark every receipt article RTL Urdu, whatever attribute order or
+  // quote style the generator used; a stale dir="ltr"/lang="en" is
+  // corrected in place, re-applying never duplicates, and a
+  // non-receipt article is left byte-identical.
+  const articleRe = new RegExp(`<article\\b${ATTRS}>`, 'gi');
+  out = out.replace(articleRe, (tag) => {
     const classMatch = /\sclass\s*=\s*("([^"]*)"|'([^']*)')/.exec(tag);
     if (!classMatch) return tag;
     const classes = (classMatch[2] ?? classMatch[3] ?? '').split(/\s+/).filter(Boolean);
@@ -282,7 +320,19 @@ export function applyReceiptScript(html, script) {
       const value = classMatch[2] ?? classMatch[3] ?? '';
       next = next.replace(classMatch[0], ` class=${quote}${value.replace(/\breceipt-sheet\b/, 'receipt-sheet receipt-urdu-script')}${quote}`);
     }
-    if (!/\sdir\s*=/.test(next)) next = next.replace(/^<article/, '<article dir="rtl" lang="ur"');
+    const setAttr = (name, val) => {
+      const re = new RegExp(`(\\s${name}\\s*=\\s*)("[^"]*"|'[^']*')`, 'i');
+      if (re.test(next)) {
+        next = next.replace(re, (m, pre, quoted) => `${pre}${quoted[0]}${val}${quoted[0]}`);
+        return true;
+      }
+      return false;
+    };
+    const hadDir = setAttr('dir', 'rtl');
+    const hadLang = setAttr('lang', 'ur');
+    if (!hadDir && !hadLang) next = next.replace(/^<article/i, '<article dir="rtl" lang="ur"');
+    else if (!hadDir) next = next.replace(/^<article/i, '<article dir="rtl"');
+    else if (!hadLang) next = next.replace(/^<article/i, '<article lang="ur"');
     return next;
   });
   return out;

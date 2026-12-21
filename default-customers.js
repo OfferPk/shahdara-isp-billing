@@ -69,32 +69,48 @@ const foldDigits = (value) => String(value ?? '')
 /** Invisible/bidi/tatweel characters never change identity: a name
  *  pasted with a zero-width space is the same name. */
 const stripInvisible = (value) => String(value ?? '')
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD\u0640]/gu, '');
+  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u0640\u061C]/gu, '');
 
 /** Display-clean a roster field: invisible/control characters out,
  *  whitespace collapsed, real spelling and case preserved. */
 const cleanField = (value) => (typeof value === 'string' ? stripInvisible(value) : '')
   .replace(/[\u0000-\u001F\u007F]/gu, ' ').replace(/\s+/gu, ' ').trim();
 
-const PLACEHOLDER_NAMES = new Set(['unknown', 'n/a', 'na', 'none', '-', 'customer', 'name',
+const PLACEHOLDER_NAMES = new Set(['unknown', 'unnamed', 'no name', 'not known',
+  'n/a', 'na', 'none', '-', 'customer', 'name',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 
 /** Placeholder check with trailing punctuation folded: 'Unknown.'
  *  and the Urdu full-stop variant are still placeholders. */
-const isPlaceholderName = (value) => PLACEHOLDER_NAMES.has(
-  normalizeRosterName(value).replace(/[.!\u06D4]+$/u, '').trim());
+const isPlaceholderName = (value) => {
+  const key = normalizeRosterName(value).replace(/[.!\u06D4?()\[\]]+/gu, ' ')
+    .replace(/\s+/gu, ' ').trim();
+  if (PLACEHOLDER_NAMES.has(key)) return true;
+  const tokens = key.split(' ').filter(Boolean);
+  const filler = new Set(['unknown', 'unnamed', 'mr', 'mrs', 'ms', 'father',
+    'customer', 'name', 'no', 'not', 'known', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u0648\u0627\u0644\u062F']);
+  return tokens.length > 1 && tokens.every((t) => filler.has(t))
+    && tokens.some((t) => ['unknown', 'unnamed', 'no', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'].includes(t));
+};
+
+/** A throwing getter on an imported row never breaks the planner. */
+const safeGet = (object, key) => { try { return object?.[key]; } catch { return undefined; } };
 
 /** A roster entry is usable only with a real name: blank,
  *  invisible-only and placeholder-name rows are never planned. */
 const usableEntry = (item) => {
-  if (!item || typeof item !== 'object') return null;
-  const name = cleanField(item.name);
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const name = cleanField(safeGet(item, 'name'));
   // Blank mohalla is legitimate (private-roster imports may omit it);
   // only a blank/placeholder NAME makes an entry unusable.
-  const mohalla = cleanField(item.mohalla);
+  const rawMohalla = cleanField(safeGet(item, 'mohalla'));
+  const mohalla = isPlaceholderName(rawMohalla) ? '' : rawMohalla;
   if (!name) return null;
   if (isPlaceholderName(name)) return null;
-  return { ...item, name, mohalla };
+  // An email address pasted into the name column names nobody.
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(name)) return null;
+  return { ...item, name, mohalla, free: safeGet(item, 'free'),
+    nameUrdu: safeGet(item, 'nameUrdu') };
 };
 
 const truthyFlag = (value) => value === true || value === 1
@@ -105,16 +121,23 @@ const truthyFlag = (value) => value === true || value === 1
 /** Deleted/merged/cancelled/opted-out records are not ACTIVE and must
  *  not satisfy a roster group; archived:'false' is still active. */
 const isInactiveCustomer = (customer) => {
-  if (truthyFlag(customer.archived) || truthyFlag(customer.deleted)
-    || truthyFlag(customer.merged) || truthyFlag(customer.optedOut)) return true;
+  if (truthyFlag(safeGet(customer, 'archived')) || truthyFlag(safeGet(customer, 'deleted'))
+    || truthyFlag(safeGet(customer, 'merged')) || truthyFlag(safeGet(customer, 'optedOut'))
+    || truthyFlag(safeGet(customer, 'isDeleted')) || truthyFlag(safeGet(customer, 'optOut'))) return true;
+  // An archive/delete timestamp means the record already left.
+  for (const stampKey of ['archivedAt', 'deletedAt']) {
+    const stamp = cleanField(safeGet(customer, stampKey));
+    if (stamp && !isPlaceholderName(stamp)) return true;
+  }
   // A placeholder mergedInto ('unknown', '-', '#0') names no target
   // record: the customer is still live and satisfies the roster.
-  const mergedInto = foldDigits(stripInvisible(customer.mergedInto)).normalize('NFKC')
+  const mergedInto = foldDigits(stripInvisible(safeGet(customer, 'mergedInto'))).normalize('NFKC')
     .trim().replace(/^#+/u, '').trim();
   if (mergedInto && !/^0+$/u.test(mergedInto) && !isPlaceholderName(mergedInto)) return true;
-  const status = foldDigits(stripInvisible(customer.status)).normalize('NFKC').trim()
+  const status = foldDigits(stripInvisible(safeGet(customer, 'status'))).normalize('NFKC').trim()
     .toLowerCase().replace(/[.!]+$/u, '').replace(/[\s_]+/gu, '-').trim();
-  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'opted-out', 'optedout'].includes(status);
+  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'opted-out', 'optedout',
+    'inactive', 'disabled', 'suspended', 'left', 'moved', 'closed'].includes(status);
 };
 
 /** Name comparison for roster matching: Unicode-normalized, whitespace
@@ -122,7 +145,10 @@ const isInactiveCustomer = (customer) => {
  *  satisfies the same name on a roster regardless of case/spacing. */
 export function normalizeRosterName(value) {
   return foldDigits(stripInvisible(value)).normalize('NFKC')
+    .replace(/[\u064B-\u0652\u0670]/gu, '')
     .replace(/\u064A/gu, '\u06CC').replace(/\u0643/gu, '\u06A9')
+    .replace(/\u0649/gu, '\u06CC').replace(/\u0629/gu, '\u0647')
+    .replace(/[-_\/.]+/gu, ' ').replace(/['\u2019]/gu, '')
     .replace(/\s+/gu, ' ').trim().toLowerCase();
 }
 
@@ -130,7 +156,8 @@ export function normalizeRosterName(value) {
  *  name. The same name in a different mohalla is a different group and
  *  never satisfies this mohalla's count. */
 export function rosterGroupKey(name, mohalla) {
-  return `${canonicalMohalla(mohalla)?.key ?? ''}|${normalizeRosterName(name)}`;
+  const cleanMohalla = isPlaceholderName(cleanField(mohalla)) ? '' : mohalla;
+  return `${canonicalMohalla(cleanMohalla)?.key ?? ''}|${normalizeRosterName(name)}`;
 }
 
 /**
@@ -152,17 +179,20 @@ export function planDefaultCustomerAdditions(customers, roster = DEFAULT_CUSTOME
   const existingCounts = new Map();
   const seenIds = new Set();
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || isInactiveCustomer(customer)) continue;
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+      || isInactiveCustomer(customer)) continue;
     // A duplicated record row (same id, numeric or string form) is one
     // customer: it must not satisfy a two-entry roster group alone.
-    const rawIdKey = foldDigits(stripInvisible(customer.id)).normalize('NFKC').trim()
-      .replace(/^#+/u, '').trim().toLowerCase();
-    const idKey = /^\d+$/u.test(rawIdKey) ? rawIdKey.replace(/^0+(?=\d)/u, '') : rawIdKey;
+    const rawIdKey = foldDigits(stripInvisible(safeGet(customer, 'id'))).normalize('NFKC').trim()
+      .replace(/^[#+]+/u, '').trim().replace(/\.+$/u, '').replace(/\s+/gu, '')
+      .toLowerCase();
+    const alnumId = rawIdKey.match(/^([a-z]*)[-_]?(\d+)$/u);
+    const idKey = alnumId ? alnumId[1] + alnumId[2].replace(/^0+(?=\d)/u, '') : rawIdKey;
     if (idKey && !isPlaceholderName(idKey)) {
       if (seenIds.has(idKey)) continue;
       seenIds.add(idKey);
     }
-    const key = rosterGroupKey(customer.name, customer.mohalla);
+    const key = rosterGroupKey(safeGet(customer, 'name'), safeGet(customer, 'mohalla'));
     if (!rosterTotals.has(key)) continue;
     existingCounts.set(key, (existingCounts.get(key) ?? 0) + 1);
   }
@@ -174,7 +204,9 @@ export function planDefaultCustomerAdditions(customers, roster = DEFAULT_CUSTOME
     const alreadyPlanned = planned.get(key) ?? 0;
     if (alreadyPlanned < shortfall) {
       planned.set(key, alreadyPlanned + 1);
-      additions.push({ name: item.name, mohalla: item.mohalla, free: truthyFlag(item.free) });
+      additions.push({ name: item.name, mohalla: item.mohalla,
+        free: truthyFlag(item.free) || ['free', 'muft', 'gratis'].includes(
+          foldDigits(stripInvisible(item.free)).normalize('NFKC').trim().toLowerCase()) });
     }
   }
   return additions;
@@ -191,7 +223,8 @@ export function planDefaultCustomerAdditions(customers, roster = DEFAULT_CUSTOME
 export function applyDefaultCustomerRoster(state, referenceDate = new Date(), roster = DEFAULT_CUSTOMER_ROSTER) {
   if (!state || typeof state !== 'object' || !Array.isArray(state.customers)) return state;
   const marker = state.settings?.defaultCustomersImport;
-  const markerVersion = Number(foldDigits(marker?.rosterVersion).trim());
+  const markerVersion = Number(foldDigits(safeGet(marker, 'rosterVersion')).trim()
+    .replace(/^v/iu, ''));
   if (marker && Number.isFinite(markerVersion) && markerVersion >= DEFAULT_ROSTER_VERSION) return state;
   const safeRoster = Array.isArray(roster) ? roster : [];
   const parsedDate = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);

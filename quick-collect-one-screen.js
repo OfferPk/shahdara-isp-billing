@@ -47,18 +47,25 @@ function escapeHtml(text) {
 // archived spellings from imported data must never be read as real.
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '')
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u0640]/g, '')
     .replace(/\s+/g, ' ').trim();
 }
 function foldKey(value) {
   return cleanText(value).toLowerCase()
     .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
     .replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
-    .replace(/[.!؟]+$/g, '').trim();
+    .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
+    .replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u06cc')
+    .replace(/[.!؟۔:]+$/g, '').trim();
 }
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a', 'null', 'undefined', 'unknown', 'not recorded', 'not set', 'none', 'نامعلوم', 'معلوم نہیں']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(foldKey(value));
+  const key = foldKey(value);
+  if (PLACEHOLDERS.has(key)) return true;
+  // A compound placeholder ("N/A / نامعلوم") is still no identity:
+  // every part must itself be a placeholder word.
+  const parts = key.split(/\s+\/\s+|\s*\|\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDERS.has(part));
 }
 function safeGet(record, key) {
   try { return record?.[key]; } catch { return undefined; }
@@ -71,13 +78,16 @@ function isArchivedVariant(record) {
 }
 function foldDigits(value) {
   return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
+    .replace(/(\d)\ufe0f?\u20e3/g, '$1')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
     .replace(/\u066c/g, ',').replace(/\u066b/g, '.');
 }
 function stripCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs\.?|pkr|روپے|روپیہ)\s*/i, '');
+  out = out.replace(/^(?:rs\.?\s*:?|pkr\s*:?|روپے|روپیہ)\s*/i, '');
   out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
   out = out.replace(/\s*(?:\/-)$/i, '');
   return out.trim();
@@ -86,14 +96,27 @@ function stripCurrency(text) {
 // bad grouping, hex, or exponent text is never a typed figure.
 function strictMoneyText(value) {
   if (typeof value !== 'string') return null;
-  const text = stripCurrency(foldDigits(value).trim());
+  const text = stripCurrency(foldDigits(value).trim()).replace(/\s+/g, ' ');
+  // A lakh/hazar word figure reads whole; a glued suffix refuses.
+  const word = /^(\d+(?:\.\d{1,2})?)\s*(lakh|lac|لاکھ|hazar|ہزار)$/i.exec(text);
+  if (word) return Number(word[1]) * (/lakh|lac|لاکھ/i.test(word[2]) ? 100000 : 1000);
+  // Space grouping is validated western/lakh, like comma grouping;
+  // a damaged space grouping never merges its digits. A second
+  // decimal point is a damaged figure, never a paisa tail dropped.
+  if (/^(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) {
+    return Number(text.replace(/ /g, ''));
+  }
   if (!/^(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
   return Number(text.replace(/,/g, ''));
 }
 function strictCents(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim();
+  const text = foldDigits(value).trim().replace(/\s+/g, ' ');
+  if (/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})$/.test(text)) {
+    const spaced = Number(text.replace(/ /g, ''));
+    return Number.isSafeInteger(spaced) ? spaced : null;
+  }
   if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})$/.test(text)) return null;
   const cents = Number(text.replace(/,/g, ''));
   return Number.isSafeInteger(cents) ? cents : null;
@@ -112,7 +135,7 @@ function methodKey(value) {
   return METHOD_URDU_KEYS.get(key) ?? key;
 }
 function canonicalMethodName(value) {
-  const text = cleanText(value ?? '').replace(/[.!؟]+$/g, '').trim();
+  const text = cleanText(value ?? '').replace(/[.!؟۔:]+$/g, '').trim();
   return METHOD_CANONICAL.get(methodKey(text)) ?? text;
 }
 
@@ -167,7 +190,7 @@ export function quickCollectOneScreenMethodOptions(methods) {
   const options = [];
   const seenMethods = new Set();
   for (const method of list) {
-    const rawValue = cleanText(method ?? '').replace(/[.!؟]+$/g, '').trim();
+    const rawValue = cleanText(method ?? '').replace(/[.!؟۔:]+$/g, '').trim();
     if (isPlaceholder(rawValue)) continue;
     const key = methodKey(rawValue);
     if (seenMethods.has(key)) continue;
@@ -281,19 +304,25 @@ export function quickCollectOneScreenDraft(input = {}) {
   if (amountCents === null) {
     return { ok: false, field: 'amount', reason: QUICK_COLLECT_ONE_SCREEN_NO_AMOUNT_TEXT };
   }
-  let pickedMethod = cleanText(method ?? '').replace(/[.!؟]+$/g, '').trim();
+  let pickedMethod = cleanText(method ?? '').replace(/[.!؟۔:]+$/g, '').trim();
   if (isPlaceholder(pickedMethod)) {
     return { ok: false, field: 'method', reason: QUICK_COLLECT_ONE_SCREEN_NO_METHOD_TEXT };
   }
   if (Array.isArray(methods) && methods.length > 0) {
-    const offered = methods.map((entry) => cleanText(entry ?? '').replace(/[.!؟]+$/g, '').trim()).filter((entry) => !isPlaceholder(entry));
+    const offered = methods.map((entry) => cleanText(entry ?? '').replace(/[.!؟۔:]+$/g, '').trim()).filter((entry) => !isPlaceholder(entry));
     const canonical = offered.find((entry) => methodKey(entry) === methodKey(pickedMethod));
     if (!canonical) {
       return { ok: false, field: 'method', reason: QUICK_COLLECT_ONE_SCREEN_NO_METHOD_TEXT };
     }
     pickedMethod = canonicalMethodName(canonical);
   }
-  const date = foldDigits(dateText ?? '').trim().replace(/[/.]/g, '-');
+  let date = foldDigits(dateText ?? '').trim().replace(/[/.]/g, '-');
+  // A date-time stamp canonicalises to its day; an impossible
+  // clock time is a damaged date, never a guessed day.
+  const dateTime = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::\d{2})?$/.exec(date);
+  if (dateTime) {
+    date = Number(dateTime[2]) < 24 && Number(dateTime[3]) < 60 ? dateTime[1] : date;
+  }
   if (date !== '' && !quickCollectOneScreenIsStrictDate(date)) {
     return { ok: false, field: 'date', reason: QUICK_COLLECT_ONE_SCREEN_BAD_DATE_TEXT };
   }
@@ -417,7 +446,11 @@ function comboboxBadgeHtml(choice) {
   const rawDues = safeGet(choice, 'totalDues');
   const dues = typeof rawDues === 'number' ? rawDues : strictMoneyText(rawDues);
   if (typeof dues !== 'number' || !Number.isFinite(dues)) return '';
-  if (dues <= 0) return '<span class="qos-due-badge qos-due-badge--paid">Paid</span>';
+  // A negative, absurd, or sub-paisa figure is damaged: no badge,
+  // never a green Paid or a fantasy Due figure.
+  if (dues < 0 || dues > 999999999
+    || Math.abs(dues * 100 - Math.round(dues * 100)) >= 1e-9) return '';
+  if (dues === 0) return '<span class="qos-due-badge qos-due-badge--paid">Paid</span>';
   const amount = `PKR ${Number(dues).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
   const tone = safeGet(choice, 'dueTone') === 'high' ? 'qos-due-badge--high' : 'qos-due-badge--medium';
   return `<span class="qos-due-badge ${tone}">${escapeHtml(amount)} Due</span>`;
@@ -491,7 +524,7 @@ export function quickCollectOneScreenMethodKind(method) {
 // shop instead of falling back to Cash. The stored values are never
 // renamed — a new pick simply submits the canonical method.
 function canonicalShopMethod(value) {
-  const text = cleanText(value ?? '').replace(/[.!؟]+$/g, '').trim();
+  const text = cleanText(value ?? '').replace(/[.!؟۔:]+$/g, '').trim();
   const lower = text.toLowerCase();
   if (lower === 'cash at hassan shop' || lower === 'cash at balla shop'
     || lower === 'cash at hassan balla shop') return 'Cash at Hassan Balla shop';

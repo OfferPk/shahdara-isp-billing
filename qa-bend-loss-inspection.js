@@ -5,35 +5,84 @@
  */
 
 
-// QA guard helpers: invalid/unknown never certifies; Urdu digits parse, booleans are not numbers.
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel join ignored); stored keys keep canonical shape.
+function qaNorm(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v)
+    .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/　/g, ' ')
+    .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16))
+    .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16))
+    .replace(/٫/g, '.').replace(/−/g, '-').replace(/\u0640/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+}
 function qaNum(v) {
   if (typeof v === 'boolean' || v == null) return NaN;
   if (typeof v === 'number') return v;
   if (typeof v === 'string') {
-    const s = v.trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16)).replace(/,/g, '');
+    const s = qaNorm(v).trim().replace(/,/g, '');
     return s ? Number(s) : NaN;
   }
   return NaN;
 }
-function qaBool(v) { return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase())); }
-function qaKey(v) { return String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaBool(v) {
+  if (v === true || v === 1) return true;
+  if (typeof v !== 'string' && typeof v !== 'number') return false;
+  const t = qaNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return ['true', 'yes', '1'].includes(t);
+}
+function qaKey(v) { return qaNorm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaCanon(v, allowed) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const flat = qaKey(v);
+  if (!flat) return null;
+  return allowed.find(a => qaKey(a) === flat) || null;
+}
+function qaIsPlaceholder(v) {
+  if (v == null) return true;
+  if (typeof v !== 'string' && typeof v !== 'number') return false;
+  const s = qaNorm(v).trim().toLowerCase();
+  if (!s) return true;
+  if (/[\u0600-\u06FF]/.test(s)) return false;
+  const t = s.split(/[^a-z0-9]+/).filter(Boolean);
+  if (!t.length) return true;
+  if (t.length === 1 && (t[0] === 'a' || t[0] === 'n')) return false;
+  return t.every(x => ['unknown', 'na', 'n', 'a', 'not', 'set', 'none', 'null', 'undefined', 'tbd', 'missing', 'available', 'recorded'].includes(x));
+}
 function qaText(v, fallback) {
-  const s = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
-  return (!s || /^(n\/?a|not set|none|null|undefined|-+|—+)$/i.test(s)) ? fallback : s;
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = qaNorm(v).replace(/[\r\n*`]+/g, ' ').trim();
+  return (!s || qaIsPlaceholder(s)) ? fallback : s;
 }
 function qaCsv(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '""';
-  let s = String(v ?? '');
+  if (typeof v === 'boolean') return v ? 'YES' : 'NO';
+  let s = (typeof v === 'string' || typeof v === 'number') ? qaNorm(v) : '';
+  if (qaIsPlaceholder(s)) s = '';
   if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-function qaEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function qaEsc(v) { return qaNorm(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+const QA_THROW = Symbol('qa-throw');
+function qaGet(o, k) { try { return o ? o[k] : undefined; } catch { return QA_THROW; } }
+function qaField(o, k, dflt) { const v = qaGet(o, k); return v === QA_THROW ? QA_THROW : (v === undefined ? dflt : v); }
+function qaSafeCopy(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 4) return o;
+  if (Array.isArray(o)) return o.map(x => qaSafeCopy(x, depth + 1));
+  const out = {}; let keys = [];
+  try { keys = Object.keys(o); } catch { return out; }
+  for (const k of keys) { const v = qaGet(o, k); if (v !== QA_THROW) out[k] = qaSafeCopy(v, depth + 1); }
+  return out;
+}
+function qaClamp(v, lo, hi, fb) { const n = qaNum(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb; }
 function qaRows(records) {
   if (!Array.isArray(records)) return [];
   const seen = new Set(); const out = [];
-  for (const r of records) {
-    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
-    const id = String(r.id ?? '').trim();
+  for (const r0 of records) {
+    if (!r0 || typeof r0 !== 'object' || Array.isArray(r0)) continue;
+    const r = qaSafeCopy(r0);
+    const id = qaNorm(r.id).trim();
     if (id) { if (seen.has(id)) continue; seen.add(id); }
     out.push(r);
   }
@@ -143,22 +192,28 @@ export const BEND_VERDICTS = {
 /**
  * Calculates theoretical macro-bending attenuation based on ITU-T G.657 physics models.
  */
-export function calculateMacroBendLoss({
-  fiberType = 'G657A2',
-  radiusMm = 15.0,
-  turnsCount = 2,
-  microBendStressIndex = 0, // 0 to 100
-  checklist = {}
-} = {}) {
-  const fiberKey = qaKey(fiberType);
+export function calculateMacroBendLoss(opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  let fiberType = qaField(o, 'fiberType', 'G657A2');
+  let radiusMm = qaField(o, 'radiusMm', 15.0);
+  let turnsCount = qaField(o, 'turnsCount', 2);
+  let microBendStressIndex = qaField(o, 'microBendStressIndex', 0);
+  let checklist = qaField(o, 'checklist', {});
+  const getterBad = [fiberType, radiusMm, turnsCount, microBendStressIndex, checklist].includes(QA_THROW);
+  if (fiberType === QA_THROW) fiberType = null;
+  if (radiusMm === QA_THROW) radiusMm = null;
+  if (turnsCount === QA_THROW) turnsCount = null;
+  if (microBendStressIndex === QA_THROW) microBendStressIndex = null;
+  if (checklist === QA_THROW) checklist = {};
+  const fiberKey = qaCanon(fiberType, Object.keys(FIBER_BEND_STANDARDS));
   const profile = FIBER_BEND_STANDARDS[fiberKey] || FIBER_BEND_STANDARDS.G652D;
   const radiusRaw = qaNum(radiusMm);
   const turnsRaw = qaNum(turnsCount);
   const stressRaw = qaNum(microBendStressIndex);
-  const invalidInput = !FIBER_BEND_STANDARDS[fiberKey]
-    || !Number.isFinite(radiusRaw) || radiusRaw <= 0
-    || !Number.isFinite(turnsRaw) || !Number.isInteger(turnsRaw) || turnsRaw < 1
-    || !Number.isFinite(stressRaw) || stressRaw < 0;
+  const invalidInput = getterBad || !fiberKey
+    || !Number.isFinite(radiusRaw) || radiusRaw <= 0 || radiusRaw > 60
+    || !Number.isFinite(turnsRaw) || !Number.isInteger(turnsRaw) || turnsRaw < 1 || turnsRaw > 20
+    || !Number.isFinite(stressRaw) || stressRaw < 0 || stressRaw > 100;
   const radius = Number.isFinite(radiusRaw) && radiusRaw > 0 ? Math.max(2.5, Math.min(60.0, radiusRaw)) : 2.5;
   const turns = Number.isFinite(turnsRaw) && turnsRaw >= 1 ? Math.min(20, Math.floor(turnsRaw)) : 1;
   const microStress = Number.isFinite(stressRaw) && stressRaw >= 0 ? Math.min(100, Math.floor(stressRaw)) : 100;
@@ -198,8 +253,13 @@ export function calculateMacroBendLoss({
   // Physical checklist verification
   let failedChecklistCount = 0;
   let criticalChecklistFailed = false;
+  const checklistMap = {};
+  if (checklist && typeof checklist === 'object') {
+    const safeChecklist = qaSafeCopy(checklist);
+    for (const k of Object.keys(safeChecklist)) checklistMap[qaKey(k)] = safeChecklist[k];
+  }
   const checklistResults = ROUTING_CHECKLIST_ITEMS.map(item => {
-    const passed = qaBool(checklist && typeof checklist === 'object' ? checklist[item.id] : undefined);
+    const passed = qaBool(checklistMap[qaKey(item.id)]);
     if (!passed) {
       failedChecklistCount++;
       if (item.critical) criticalChecklistFailed = true;
@@ -244,7 +304,8 @@ export function calculateMacroBendLoss({
 /**
  * Builds sequential certificate record for local storage auditing.
  */
-export function buildBendLossCertRecord(data = {}, existingRecords = []) {
+export function buildBendLossCertRecord(data0 = {}, existingRecords = []) {
+  const data = qaSafeCopy((data0 && typeof data0 === 'object') ? data0 : {});
   const existing = qaRows(existingRecords);
   const maxSeq = existing.reduce((m, r) => { const mm = String(r.id || '').match(/-(\d+)$/); return mm ? Math.max(m, parseInt(mm[1], 10)) : m; }, 0);
   const count = Math.max(existing.length, maxSeq) + 1;
@@ -256,49 +317,49 @@ export function buildBendLossCertRecord(data = {}, existingRecords = []) {
   return {
     id: certId,
     timestamp: d.toISOString(),
-    customerNumber: data.customerNumber || '—',
+    customerNumber: qaText(data.customerNumber, '—'),
     customerName: qaText(data.customerName, 'Walk-in Subscriber'),
-    customerPhone: String(data.customerPhone || '—').trim(),
+    customerPhone: qaText(data.customerPhone, '—'),
     area: qaText(data.area, 'Shahdara Central'),
-    premisesType: String(data.premisesType || 'Residential Home').trim(),
-    fiberType: data.fiberType || 'G657A2',
-    radiusMm: Number(data.radiusMm) || 15.0,
-    turnsCount: parseInt(data.turnsCount, 10) || 2,
-    microBendStressIndex: parseInt(data.microBendStressIndex, 10) || 0,
-    loss1310Db: data.loss1310Db || 0.05,
-    loss1490Db: data.loss1490Db || 0.12,
-    loss1550Db: data.loss1550Db || 0.20,
-    loss1625Db: data.loss1625Db || 0.55,
-    differential1550_1310Db: data.differential1550_1310Db || 0.15,
-    verdict: (data.verdict && BEND_VERDICTS[data.verdict.id] && !(qaNum(data.loss1550Db) >= 1.50 && data.verdict.id !== 'CRITICAL_MACROBEND_FAIL'))
-      ? BEND_VERDICTS[data.verdict.id] : BEND_VERDICTS.CRITICAL_MACROBEND_FAIL,
+    premisesType: qaText(data.premisesType, 'Residential Home'),
+    fiberType: qaCanon(data.fiberType, Object.keys(FIBER_BEND_STANDARDS)) || 'G657A2',
+    radiusMm: qaClamp(data.radiusMm, 2.5, 60, 15.0),
+    turnsCount: Math.round(qaClamp(data.turnsCount, 1, 20, 2)),
+    microBendStressIndex: Math.round(qaClamp(data.microBendStressIndex, 0, 100, 0)),
+    loss1310Db: qaClamp(data.loss1310Db, 0, 60, 0.05),
+    loss1490Db: qaClamp(data.loss1490Db, 0, 60, 0.12),
+    loss1550Db: qaClamp(data.loss1550Db, 0, 60, 0.20),
+    loss1625Db: qaClamp(data.loss1625Db, 0, 60, 0.55),
+    differential1550_1310Db: qaClamp(data.differential1550_1310Db, -60, 60, 0.15),
+    verdict: bendCertVerdict(data),
     technicianName: qaText(data.technicianName, 'Shahdara Field Lineman'),
-    notes: String(data.notes || '').trim()
+    notes: qaText(data.notes, '')
   };
 }
 
 /**
  * Validates certification form inputs before persistence.
  */
-export function validateBendLossCertInput(data = {}) {
+export function validateBendLossCertInput(data0 = {}) {
+  const data = qaSafeCopy((data0 && typeof data0 === 'object') ? data0 : {});
   const errors = {};
 
-  if (!data.customerName || !String(data.customerName).trim()) {
+  if (!qaText(data.customerName, '')) {
     errors.customerName = 'Subscriber name is required.';
   }
 
-  const radius = Number(data.radiusMm);
-  if (isNaN(radius) || radius < 2.5 || radius > 60.0) {
+  const radius = qaNum(data.radiusMm);
+  if (!Number.isFinite(radius) || radius < 2.5 || radius > 60.0) {
     errors.radiusMm = 'Bending radius must be between 2.5 mm and 60.0 mm.';
   }
 
-  const turns = parseInt(data.turnsCount, 10);
-  if (isNaN(turns) || turns < 1 || turns > 20) {
+  const turns = qaNum(data.turnsCount);
+  if (!Number.isFinite(turns) || !Number.isInteger(turns) || turns < 1 || turns > 20) {
     errors.turnsCount = 'Turns count must be between 1 and 20 loops.';
   }
 
-  const stress = parseInt(data.microBendStressIndex, 10);
-  if (isNaN(stress) || stress < 0 || stress > 100) {
+  const stress = qaNum(data.microBendStressIndex);
+  if (!Number.isFinite(stress) || stress < 0 || stress > 100) {
     errors.microBendStressIndex = 'Micro-bend stress index must be 0 to 100.';
   }
 
@@ -327,10 +388,11 @@ export function getSavedBendLossCerts(storage = (typeof window !== 'undefined' ?
  * Persists an inspection certificate into LocalStorage.
  */
 export function saveBendLossCert(cert, storage = (typeof window !== 'undefined' ? window.localStorage : null)) {
-  if (!storage || !cert) return false;
+  if (!storage || !cert || typeof cert !== 'object') return false;
   try {
+    const safeCert = qaSafeCopy(cert);
     const existing = getSavedBendLossCerts(storage);
-    const updated = [cert, ...existing.filter(x => x.id !== cert.id)].slice(0, 100);
+    const updated = [safeCert, ...existing.filter(x => x.id !== safeCert.id)].slice(0, 100);
     storage.setItem(BEND_LOSS_STORAGE_KEY, JSON.stringify(updated));
     return true;
   } catch {
@@ -354,12 +416,19 @@ export function clearBendLossCerts(storage = (typeof window !== 'undefined' ? wi
 /**
  * Generates an interactive, responsive vector SVG fiber bend trajectory diagram.
  */
-export function renderBendLossAnalysisSvg(result = {}) {
-  const r = result.radiusMm || 15.0;
-  const turns = result.turnsCount || 2;
-  const profile = result.profile || FIBER_BEND_STANDARDS.G657A2;
+export function renderBendLossAnalysisSvg(result0 = {}) {
+  const result = qaSafeCopy((result0 && typeof result0 === 'object') ? result0 : {});
+  const r = qaClamp(result.radiusMm, 2.5, 60, 15.0);
+  const turns = Math.round(qaClamp(result.turnsCount, 1, 20, 2));
+  const profileId = qaCanon(result.profile && result.profile.id, Object.keys(FIBER_BEND_STANDARDS)) || qaCanon(result.fiberType, Object.keys(FIBER_BEND_STANDARDS)) || 'G657A2';
+  const profile = FIBER_BEND_STANDARDS[profileId];
   const minR = profile.minRadiusMm || 7.5;
-  const verdict = result.verdict || BEND_VERDICTS.OPTIMAL_PASS;
+  const rawLosses = (result.wavelengthLosses && typeof result.wavelengthLosses === 'object') ? result.wavelengthLosses : {};
+  const absurdLoss = ['1310', '1490', '1550', '1625'].some(k => Number.isFinite(qaNum(rawLosses[k])) && (qaNum(rawLosses[k]) > 60 || qaNum(rawLosses[k]) < 0))
+    || (Number.isFinite(qaNum(result.loss1550Db)) && qaNum(result.loss1550Db) > 60)
+    || (Number.isFinite(qaNum(result.radiusMm)) && qaNum(result.radiusMm) > 60);
+  const verdict = absurdLoss ? BEND_VERDICTS.CRITICAL_MACROBEND_FAIL
+    : bendCertVerdict({ loss1550Db: Number.isFinite(qaNum(result.loss1550Db)) ? result.loss1550Db : (Number.isFinite(qaNum(rawLosses['1550'])) ? rawLosses['1550'] : 0.1), verdict: result.verdict || { id: 'OPTIMAL_PASS' } });
   const color = verdict.colorHex || '#10b981';
 
   // SVG dimensions
@@ -390,12 +459,12 @@ export function renderBendLossAnalysisSvg(result = {}) {
   // Wavelength bar charts
   const wlKeys = ['1310', '1490', '1550', '1625'];
   let wlBars = '';
-  const maxLossForScale = Math.max(0.5, (result.loss1625Db || 0.5) * 1.2);
+  const maxLossForScale = Math.max(0.5, qaClamp(result.loss1625Db, 0, 60, 0.5) * 1.2);
   const barStartY = 190;
   const barAreaW = 200;
 
   wlKeys.forEach((k, idx) => {
-    const val = (result.wavelengthLosses && result.wavelengthLosses[k]) ? result.wavelengthLosses[k] : 0.05;
+    const val = qaClamp(result.wavelengthLosses && result.wavelengthLosses[k], 0, 60, 0.05);
     const barH = Math.min(95, Math.max(4, (val / maxLossForScale) * 80));
     const bx = 520 + idx * 52;
     const by = barStartY + 80 - barH;
@@ -468,14 +537,40 @@ export function renderBendLossAnalysisSvg(result = {}) {
 /**
  * Generates formatted WhatsApp lineman dispatch report text.
  */
-function bendCertVerdict(c) {
-  const loss = qaNum(c && c.loss1550Db);
-  if (!Number.isFinite(loss) || loss >= 1.50 || !c || !c.verdict || !BEND_VERDICTS[c.verdict.id]) return BEND_VERDICTS.CRITICAL_MACROBEND_FAIL;
-  return BEND_VERDICTS[c.verdict.id];
+function bendCertVerdict(c0) {
+  const c = qaSafeCopy((c0 && typeof c0 === 'object') ? c0 : {});
+  const loss = qaNum(c.loss1550Db);
+  const rawVerdict = (c.verdict && typeof c.verdict === 'object') ? c.verdict.id : c.verdict;
+  const verdictId = qaCanon(rawVerdict, Object.keys(BEND_VERDICTS));
+  const writtenFalse = c.verdict && typeof c.verdict === 'object' && 'isCompliant' in c.verdict && !qaBool(c.verdict.isCompliant);
+  if (!Number.isFinite(loss) || loss < 0 || loss > 60 || loss >= 1.50 || !verdictId || writtenFalse) return BEND_VERDICTS.CRITICAL_MACROBEND_FAIL;
+  return BEND_VERDICTS[verdictId];
+}
+function bendCleanCert(cert) {
+  const c = qaSafeCopy((cert && typeof cert === 'object') ? cert : {});
+  return {
+    ...c,
+    id: qaText(c.id, 'BND-NEW'),
+    customerNumber: qaText(c.customerNumber, '—'),
+    customerName: qaText(c.customerName, 'Resident'),
+    customerPhone: qaText(c.customerPhone, '—'),
+    area: qaText(c.area, 'Shahdara Central'),
+    fiberType: qaCanon(c.fiberType, Object.keys(FIBER_BEND_STANDARDS)) || qaText(c.fiberType, 'G657A2'),
+    radiusMm: qaClamp(c.radiusMm, 2.5, 60, 15),
+    turnsCount: Math.round(qaClamp(c.turnsCount, 1, 20, 1)),
+    microBendStressIndex: Math.round(qaClamp(c.microBendStressIndex, 0, 100, 0)),
+    loss1310Db: qaClamp(c.loss1310Db, 0, 60, 0.05),
+    loss1490Db: qaClamp(c.loss1490Db, 0, 60, 0.12),
+    loss1550Db: qaClamp(c.loss1550Db, 0, 60, 0.20),
+    loss1625Db: qaClamp(c.loss1625Db, 0, 60, 0.55),
+    differential1550_1310Db: qaClamp(c.differential1550_1310Db, -60, 60, 0.15),
+    technicianName: qaText(c.technicianName, 'Field Lineman'),
+    notes: qaText(c.notes, '')
+  };
 }
 export function formatBendLossCertWhatsApp(cert = {}) {
-  const c = cert || {};
-  const v = bendCertVerdict(c);
+  const c = bendCleanCert(cert);
+  const v = bendCertVerdict(cert);
   const dateStr = new Date(c.timestamp || Date.now()).toLocaleDateString('en-PK', { day: '2-digit', month: 'short', year: 'numeric' });
   const timeStr = new Date(c.timestamp || Date.now()).toLocaleTimeString('en-PK', { hour: '2-digit', minute: '2-digit' });
 
@@ -512,10 +607,10 @@ export function formatBendLossCertWhatsApp(cert = {}) {
 /**
  * Generates dual printable HTML (Formal A4 accreditation cert or 80mm POS field slip).
  */
-export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
-  const c = cert || {};
-  const v = bendCertVerdict(c);
-  const isSlip = format === 'slip';
+export function generateBendLossCertHtml(cert = {}, opts = {}) {
+  const c = bendCleanCert(cert);
+  const v = bendCertVerdict(cert);
+  const isSlip = qaNorm(qaGet(opts, 'format')).trim().toLowerCase() === 'slip';
 
   if (isSlip) {
     return `
@@ -523,7 +618,7 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
         <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px;">
           <h3 style="margin: 0; font-size: 14px;">SHAHDARA FIBER NET</h3>
           <p style="margin: 2px 0;">BEND RADIUS &amp; MACRO-BEND QA</p>
-          <p style="margin: 0; font-size: 10px;">ID: ${c.id || 'BND-SLIP'}</p>
+          <p style="margin: 0; font-size: 10px;">ID: ${qaEsc(c.id)}</p>
         </div>
         <div style="padding: 6px 0; border-bottom: 1px dashed #000;">
           <div>Cust: <strong>${qaEsc(c.customerName || 'Subscriber')}</strong></div>
@@ -554,7 +649,7 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
           <p style="margin: 4px 0 0; font-size: 12px; font-weight: 600; color: #475569;">OUTSIDE PLANT &amp; SUBSCRIBER PREMISES BEND LOSS QA CERTIFICATE</p>
         </div>
         <div style="text-align: right;">
-          <div style="font-size: 13px; font-weight: 800;">${c.id || 'BND-CERT'}</div>
+          <div style="font-size: 13px; font-weight: 800;">${qaEsc(c.id)}</div>
           <div style="font-size: 11px; color: #64748b;">${new Date().toLocaleDateString('en-PK')}</div>
         </div>
       </div>
@@ -634,20 +729,21 @@ export function generateBendLossCertHtml(cert = {}, { format = 'sheet' } = {}) {
  * Calculates recommended slack loop coil dimensions and enclosure compatibility
  * based on ITU-T G.657 bend tolerance and physical cassette tray clearance.
  */
-export function calculateRecommendedSlackLoopDimensions({
-  fiberType = 'G657A2',
-  enclosureWidthMm = 86,  // standard Pakistani 86-type wall faceplate rosette
-  enclosureHeightMm = 86,
-  targetSlackLengthMeters = 1.0
-} = {}) {
-  const fiberKey = qaKey(fiberType);
+export function calculateRecommendedSlackLoopDimensions(opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  let fiberType = qaField(o, 'fiberType', 'G657A2');
+  let enclosureWidthMm = qaField(o, 'enclosureWidthMm', 86);
+  let enclosureHeightMm = qaField(o, 'enclosureHeightMm', 86);
+  let targetSlackLengthMeters = qaField(o, 'targetSlackLengthMeters', 1.0);
+  const slackGetterBad = [fiberType, enclosureWidthMm, enclosureHeightMm, targetSlackLengthMeters].includes(QA_THROW);
+  const fiberKey = qaCanon(fiberType, Object.keys(FIBER_BEND_STANDARDS));
   const profile = FIBER_BEND_STANDARDS[fiberKey] || FIBER_BEND_STANDARDS.G652D;
-  const slackInvalid = !FIBER_BEND_STANDARDS[fiberKey]
-    || !Number.isFinite(qaNum(enclosureWidthMm)) || qaNum(enclosureWidthMm) <= 0
-    || !Number.isFinite(qaNum(enclosureHeightMm)) || qaNum(enclosureHeightMm) <= 0
-    || !Number.isFinite(qaNum(targetSlackLengthMeters)) || qaNum(targetSlackLengthMeters) <= 0;
-  enclosureWidthMm = Number.isFinite(qaNum(enclosureWidthMm)) && qaNum(enclosureWidthMm) > 0 ? qaNum(enclosureWidthMm) : 0;
-  enclosureHeightMm = Number.isFinite(qaNum(enclosureHeightMm)) && qaNum(enclosureHeightMm) > 0 ? qaNum(enclosureHeightMm) : 0;
+  const slackInvalid = slackGetterBad || !fiberKey
+    || !Number.isFinite(qaNum(enclosureWidthMm)) || qaNum(enclosureWidthMm) <= 0 || qaNum(enclosureWidthMm) > 1000
+    || !Number.isFinite(qaNum(enclosureHeightMm)) || qaNum(enclosureHeightMm) <= 0 || qaNum(enclosureHeightMm) > 1000
+    || !Number.isFinite(qaNum(targetSlackLengthMeters)) || qaNum(targetSlackLengthMeters) <= 0 || qaNum(targetSlackLengthMeters) > 100;
+  enclosureWidthMm = qaClamp(enclosureWidthMm, 0, 1000, 0);
+  enclosureHeightMm = qaClamp(enclosureHeightMm, 0, 1000, 0);
   targetSlackLengthMeters = Number.isFinite(qaNum(targetSlackLengthMeters)) && qaNum(targetSlackLengthMeters) > 0 ? Math.min(100, qaNum(targetSlackLengthMeters)) : 0;
   const minRadiusMm = profile.minRadiusMm;
   const safeRadiusMm = profile.recommendedSlackTrayRadiusMm || (minRadiusMm * 1.5);
@@ -701,7 +797,7 @@ export function generateBendLossCertsCsv(records = []) {
 
   const header = ['Inspection_ID', 'Date', 'Customer_No', 'Customer_Name', 'Phone', 'Area', 'Fiber_Type', 'Radius_mm', 'Turns', 'Stress_Index', 'Loss_1310_dB', 'Loss_1550_dB', 'Diff_1550_1310_dB', 'Verdict', 'Technician', 'Notes'];
 
-  const rows = qaRows(records).map(r => [
+  const rows = qaRows(records).map(r0 => { const r = bendCleanCert(r0); return [
     r.id,
     r.timestamp,
     r.customerNumber,
@@ -715,10 +811,10 @@ export function generateBendLossCertsCsv(records = []) {
     r.loss1310Db,
     r.loss1550Db,
     r.differential1550_1310Db,
-    (r.verdict && r.verdict.label) ? r.verdict.label : r.verdict,
+    bendCertVerdict(r0).label,
     r.technicianName,
     r.notes
-  ].map(escapeCsv).join(','));
+  ].map(escapeCsv).join(','); });
 
   return '\uFEFF' + [header.join(','), ...rows].join('\r\n') + '\r\n';
 }

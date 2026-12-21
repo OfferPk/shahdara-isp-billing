@@ -6,35 +6,84 @@
  */
 
 
-// QA guard helpers: invalid/unknown never certifies; Urdu digits parse, booleans are not numbers.
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel join ignored); stored keys keep canonical shape.
+function qaNorm(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v)
+    .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/　/g, ' ')
+    .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16))
+    .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16))
+    .replace(/٫/g, '.').replace(/−/g, '-').replace(/\u0640/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+}
 function qaNum(v) {
   if (typeof v === 'boolean' || v == null) return NaN;
   if (typeof v === 'number') return v;
   if (typeof v === 'string') {
-    const s = v.trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16)).replace(/,/g, '');
+    const s = qaNorm(v).trim().replace(/,/g, '');
     return s ? Number(s) : NaN;
   }
   return NaN;
 }
-function qaBool(v) { return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase())); }
-function qaKey(v) { return String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaBool(v) {
+  if (v === true || v === 1) return true;
+  if (typeof v !== 'string' && typeof v !== 'number') return false;
+  const t = qaNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return ['true', 'yes', '1'].includes(t);
+}
+function qaKey(v) { return qaNorm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaCanon(v, allowed) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const flat = qaKey(v);
+  if (!flat) return null;
+  return allowed.find(a => qaKey(a) === flat) || null;
+}
+function qaIsPlaceholder(v) {
+  if (v == null) return true;
+  if (typeof v !== 'string' && typeof v !== 'number') return false;
+  const s = qaNorm(v).trim().toLowerCase();
+  if (!s) return true;
+  if (/[\u0600-\u06FF]/.test(s)) return false;
+  const t = s.split(/[^a-z0-9]+/).filter(Boolean);
+  if (!t.length) return true;
+  if (t.length === 1 && (t[0] === 'a' || t[0] === 'n')) return false;
+  return t.every(x => ['unknown', 'na', 'n', 'a', 'not', 'set', 'none', 'null', 'undefined', 'tbd', 'missing', 'available', 'recorded'].includes(x));
+}
 function qaText(v, fallback) {
-  const s = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
-  return (!s || /^(n\/?a|not set|none|null|undefined|-+|—+)$/i.test(s)) ? fallback : s;
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = qaNorm(v).replace(/[\r\n*`]+/g, ' ').trim();
+  return (!s || qaIsPlaceholder(s)) ? fallback : s;
 }
 function qaCsv(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '""';
-  let s = String(v ?? '');
+  if (typeof v === 'boolean') return v ? 'YES' : 'NO';
+  let s = (typeof v === 'string' || typeof v === 'number') ? qaNorm(v) : '';
+  if (qaIsPlaceholder(s)) s = '';
   if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-function qaEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function qaEsc(v) { return qaNorm(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+const QA_THROW = Symbol('qa-throw');
+function qaGet(o, k) { try { return o ? o[k] : undefined; } catch { return QA_THROW; } }
+function qaField(o, k, dflt) { const v = qaGet(o, k); return v === QA_THROW ? QA_THROW : (v === undefined ? dflt : v); }
+function qaSafeCopy(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 4) return o;
+  if (Array.isArray(o)) return o.map(x => qaSafeCopy(x, depth + 1));
+  const out = {}; let keys = [];
+  try { keys = Object.keys(o); } catch { return out; }
+  for (const k of keys) { const v = qaGet(o, k); if (v !== QA_THROW) out[k] = qaSafeCopy(v, depth + 1); }
+  return out;
+}
+function qaClamp(v, lo, hi, fb) { const n = qaNum(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb; }
 function qaRows(records) {
   if (!Array.isArray(records)) return [];
   const seen = new Set(); const out = [];
-  for (const r of records) {
-    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
-    const id = String(r.id ?? '').trim();
+  for (const r0 of records) {
+    if (!r0 || typeof r0 !== 'object' || Array.isArray(r0)) continue;
+    const r = qaSafeCopy(r0);
+    const id = qaNorm(r.id).trim();
     if (id) { if (seen.has(id)) continue; seen.add(id); }
     out.push(r);
   }
@@ -329,7 +378,7 @@ export const SHAH_CLEAVE_PRESETS = {
 export function calculateCleaveAngleLoss(angleDeg, wavelengthNm = 1310) {
   const thetaRaw = qaNum(angleDeg);
   const wlRaw = qaNum(wavelengthNm);
-  if (!Number.isFinite(thetaRaw) || thetaRaw < 0 || !Number.isFinite(wlRaw) || wlRaw <= 0) return null;
+  if (!Number.isFinite(thetaRaw) || thetaRaw < 0 || thetaRaw > 20 || !Number.isFinite(wlRaw) || wlRaw < 100 || wlRaw > 10000) return null;
   const theta = thetaRaw;
   const lambda = wlRaw * 1e-9;
   const nClad = 1.467;
@@ -352,10 +401,10 @@ export function calculateBladeWearMetrics(cleaverModelId, channelNumber, cleaves
   const model = CLEAVER_MODELS[modelKey] || CLEAVER_MODELS['SUMITOMO_FC6S'];
   const channelRaw = qaNum(channelNumber);
   const countRaw = qaNum(cleavesOnChannel);
-  const invalidInput = !modelKey || !Number.isFinite(channelRaw) || !Number.isInteger(channelRaw) || channelRaw < 1
-    || !Number.isFinite(countRaw) || countRaw < 0;
+  const invalidInput = !modelKey || !Number.isFinite(channelRaw) || !Number.isInteger(channelRaw) || channelRaw < 1 || channelRaw > 24
+    || !Number.isFinite(countRaw) || countRaw < 0 || countRaw > 100000;
   const channel = Number.isFinite(channelRaw) && channelRaw >= 1 ? Math.max(1, Math.min(model.bladeChannels, Math.floor(channelRaw))) : 1;
-  const count = Number.isFinite(countRaw) && countRaw >= 0 ? Math.floor(countRaw) : model.cleavesPerChannel;
+  const count = Number.isFinite(countRaw) && countRaw >= 0 ? Math.min(100000, Math.floor(countRaw)) : model.cleavesPerChannel;
 
   const channelRatedLife = model.cleavesPerChannel;
   const channelWearPct = Math.min(150, Math.round((count / channelRatedLife) * 100));
@@ -400,15 +449,23 @@ export function calculateBladeWearMetrics(cleaverModelId, channelNumber, cleaves
 /**
  * Evaluates comprehensive Cleave QA metrics and assigns quality verdict
  */
-export function evaluateCleaveQuality({
-  cleaverModelId = 'SUMITOMO_FC6S',
-  cleaveAngleDeg = 0.5,
-  defectTypeId = 'NONE_PRISTINE',
-  bladeHeightId = 'OPTIMAL',
-  bladeChannel = 1,
-  cleavesOnChannel = 500,
-  wavelengthNm = 1310
-}) {
+export function evaluateCleaveQuality(opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  let cleaverModelId = qaField(o, 'cleaverModelId', 'SUMITOMO_FC6S');
+  let cleaveAngleDeg = qaField(o, 'cleaveAngleDeg', 0.5);
+  let defectTypeId = qaField(o, 'defectTypeId', 'NONE_PRISTINE');
+  let bladeHeightId = qaField(o, 'bladeHeightId', 'OPTIMAL');
+  let bladeChannel = qaField(o, 'bladeChannel', 1);
+  let cleavesOnChannel = qaField(o, 'cleavesOnChannel', 500);
+  let wavelengthNm = qaField(o, 'wavelengthNm', 1310);
+  const getterBad = [cleaverModelId, cleaveAngleDeg, defectTypeId, bladeHeightId, bladeChannel, cleavesOnChannel, wavelengthNm].includes(QA_THROW);
+  if (cleaverModelId === QA_THROW) cleaverModelId = null;
+  if (cleaveAngleDeg === QA_THROW) cleaveAngleDeg = null;
+  if (defectTypeId === QA_THROW) defectTypeId = null;
+  if (bladeHeightId === QA_THROW) bladeHeightId = null;
+  if (bladeChannel === QA_THROW) bladeChannel = null;
+  if (cleavesOnChannel === QA_THROW) cleavesOnChannel = null;
+  if (wavelengthNm === QA_THROW) wavelengthNm = null;
   const modelKey = Object.keys(CLEAVER_MODELS).find(k => qaKey(k) === qaKey(cleaverModelId));
   const defectKey = Object.keys(SURFACE_DEFECT_TYPES).find(k => qaKey(k) === qaKey(defectTypeId));
   const heightKey = Object.keys(BLADE_HEIGHT_SETTINGS).find(k => qaKey(k) === qaKey(bladeHeightId));
@@ -416,12 +473,13 @@ export function evaluateCleaveQuality({
   const defect = SURFACE_DEFECT_TYPES[defectKey] || SURFACE_DEFECT_TYPES['HACKLE_RADIAL'];
   const height = BLADE_HEIGHT_SETTINGS[heightKey] || BLADE_HEIGHT_SETTINGS['TOO_HIGH'];
   const angleRaw = qaNum(cleaveAngleDeg);
-  const angle = Number.isFinite(angleRaw) && angleRaw >= 0 ? angleRaw : 99;
-  const invalidInput = !modelKey || !defectKey || !heightKey || !Number.isFinite(angleRaw) || angleRaw < 0;
+  const angle = Number.isFinite(angleRaw) && angleRaw >= 0 ? Math.min(20, angleRaw) : 20;
+  const invalidInput = getterBad || !modelKey || !defectKey || !heightKey || !Number.isFinite(angleRaw) || angleRaw < 0 || angleRaw > 20
+    || calculateCleaveAngleLoss(angleRaw, wavelengthNm) === null;
 
-  const angleLossDb = calculateCleaveAngleLoss(angle, wavelengthNm) ?? 9.999;
+  const angleLossDb = calculateCleaveAngleLoss(angle, wavelengthNm) ?? 9.99;
   const defectLossDb = defect.lossPenaltyDb;
-  const totalEstimatedLossDb = Math.round((angleLossDb + defectLossDb) * 1000) / 1000;
+  const totalEstimatedLossDb = Math.min(9.99, Math.round((angleLossDb + defectLossDb) * 1000) / 1000);
 
   const bladeMetrics = calculateBladeWearMetrics(cleaverModelId, bladeChannel, cleavesOnChannel);
 
@@ -463,14 +521,26 @@ export function evaluateCleaveQuality({
 /**
  * Pure vector SVG renderer for Fiber Cleave Angle, End-Face Topography, Defect & Blade Index
  */
-export function renderFiberCleaveQualitySvg(analysis) {
-  const {
-    cleaveAngleDeg,
-    defect,
-    totalEstimatedLossDb,
-    bladeMetrics,
-    verdict
-  } = analysis;
+export function renderFiberCleaveQualitySvg(analysis0) {
+  const analysis = qaSafeCopy((analysis0 && typeof analysis0 === 'object') ? analysis0 : {});
+  const cleaveAngleDeg = qaClamp(analysis.cleaveAngleDeg, 0, 20, 20);
+  const defectId = qaCanon(analysis.defect && analysis.defect.id, Object.keys(SURFACE_DEFECT_TYPES)) || 'HACKLE_RADIAL';
+  const defect = SURFACE_DEFECT_TYPES[defectId];
+  const totalEstimatedLossDb = qaClamp(analysis.totalEstimatedLossDb, 0, 9.99, 9.99);
+  const bm = (analysis.bladeMetrics && typeof analysis.bladeMetrics === 'object') ? analysis.bladeMetrics : {};
+  const bladeMetrics = {
+    channel: Math.round(qaClamp(bm.channel, 1, 24, 1)),
+    channelWearPct: Math.round(qaClamp(bm.channelWearPct, 0, 150, 150)),
+    channelHealthColor: /^#[0-9a-fA-F]{6}$/.test(String(bm.channelHealthColor || '')) ? bm.channelHealthColor : '#ef4444',
+    cleavesOnChannel: Math.round(qaClamp(bm.cleavesOnChannel, 0, 100000, 0)),
+    channelRatedLife: Math.round(qaClamp(bm.channelRatedLife, 1, 100000, 2250))
+  };
+  const verdictKey = qaCanon(analysis.verdict && analysis.verdict.id, Object.keys(CLEAVE_QA_VERDICTS))
+    || Object.keys(CLEAVE_QA_VERDICTS).find(k => CLEAVE_QA_VERDICTS[k].code === qaCanon(analysis.verdict && analysis.verdict.code, ['GRADE_A', 'GRADE_B', 'GRADE_C', 'GRADE_D']))
+    || 'GRADE_D_REJECT';
+  const verdictBase = CLEAVE_QA_VERDICTS[verdictKey];
+  const verdictOk = verdictBase.isPassing && qaBool(analysis.verdict && ('isPassing' in analysis.verdict) ? analysis.verdict.isPassing : verdictBase.isPassing) && cleaveAngleDeg <= 1.50;
+  const verdict = verdictOk || !verdictBase.isPassing ? verdictBase : CLEAVE_QA_VERDICTS.GRADE_D_REJECT;
 
   const width = 800;
   const height = 440;
@@ -633,11 +703,11 @@ export function renderFiberCleaveQualitySvg(analysis) {
 /**
  * Validates input parameters for Fiber Cleave QA inspection
  */
-export function validateFiberCleaveInput({
-  cleaveAngleDeg,
-  cleavesOnChannel,
-  bladeChannel
-}) {
+export function validateFiberCleaveInput(opts = {}) {
+  const o = qaSafeCopy((opts && typeof opts === 'object') ? opts : {});
+  const cleaveAngleDeg = o.cleaveAngleDeg;
+  const cleavesOnChannel = o.cleavesOnChannel;
+  const bladeChannel = o.bladeChannel;
   const errors = [];
 
   const angle = qaNum(cleaveAngleDeg);
@@ -664,19 +734,30 @@ export function validateFiberCleaveInput({
 /**
  * Builds an immutable, sequentially identified Cleave QA Certificate record
  */
-export function buildFiberCleaveRecord({
-  customer,
-  cleaverModelId = 'SUMITOMO_FC6S',
-  cleaveAngleDeg = 0.50,
-  defectTypeId = 'NONE_PRISTINE',
-  bladeHeightId = 'OPTIMAL',
-  bladeChannel = 1,
-  cleavesOnChannel = 500,
-  technicianName = 'Certified Specialist',
-  location = 'Outside Plant Enclosure',
-  notes = '',
-  timestamp = null
-}) {
+export function buildFiberCleaveRecord(opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const customerRaw = qaField(o, 'customer', null);
+  const customer = qaSafeCopy((customerRaw && typeof customerRaw === 'object') ? customerRaw : {});
+  let cleaverModelId = qaField(o, 'cleaverModelId', 'SUMITOMO_FC6S');
+  let cleaveAngleDeg = qaField(o, 'cleaveAngleDeg', 0.50);
+  let defectTypeId = qaField(o, 'defectTypeId', 'NONE_PRISTINE');
+  let bladeHeightId = qaField(o, 'bladeHeightId', 'OPTIMAL');
+  let bladeChannel = qaField(o, 'bladeChannel', 1);
+  let cleavesOnChannel = qaField(o, 'cleavesOnChannel', 500);
+  let technicianName = qaField(o, 'technicianName', 'Certified Specialist');
+  let location = qaField(o, 'location', 'Outside Plant Enclosure');
+  let notes = qaField(o, 'notes', '');
+  let timestamp = qaField(o, 'timestamp', null);
+  if (cleaverModelId === QA_THROW) cleaverModelId = null;
+  if (cleaveAngleDeg === QA_THROW) cleaveAngleDeg = null;
+  if (defectTypeId === QA_THROW) defectTypeId = null;
+  if (bladeHeightId === QA_THROW) bladeHeightId = null;
+  if (bladeChannel === QA_THROW) bladeChannel = null;
+  if (cleavesOnChannel === QA_THROW) cleavesOnChannel = null;
+  if (technicianName === QA_THROW) technicianName = null;
+  if (location === QA_THROW) location = null;
+  if (notes === QA_THROW) notes = '';
+  if (timestamp === QA_THROW) timestamp = null;
   const parsedTs = timestamp ? new Date(timestamp) : new Date();
   const now = Number.isFinite(parsedTs.getTime()) ? parsedTs : new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -696,19 +777,19 @@ export function buildFiberCleaveRecord({
     id: certId,
     timestamp: now.toISOString(),
     dateStr: now.toISOString().slice(0, 10),
-    customerId: customer?.id || null,
-    customerName: qaText(customer?.name, 'Shahdara Network Feeder'),
-    customerMohalla: customer?.mohalla || customer?.zone || 'Shahdara OSP',
-    customerPhone: customer?.phone || '—',
-    cleaverModelId,
+    customerId: qaText(customer.id, '') || null,
+    customerName: qaText(customer.name, 'Shahdara Network Feeder'),
+    customerMohalla: qaText(customer.mohalla, '') || qaText(customer.zone, 'Shahdara OSP'),
+    customerPhone: qaText(customer.phone, '—'),
+    cleaverModelId: analysis.cleaverModel.id,
     cleaverModelName: analysis.cleaverModel.name,
-    cleaveAngleDeg: Number.isFinite(qaNum(cleaveAngleDeg)) ? qaNum(cleaveAngleDeg) : 99,
-    defectTypeId,
+    cleaveAngleDeg: Number.isFinite(qaNum(cleaveAngleDeg)) ? qaClamp(cleaveAngleDeg, 0, 20, 99) : 99,
+    defectTypeId: analysis.defect.id,
     defectName: analysis.defect.name,
-    bladeHeightId,
+    bladeHeightId: analysis.bladeHeight.id,
     bladeHeightName: analysis.bladeHeight.name,
-    bladeChannel: Number.isFinite(qaNum(bladeChannel)) ? qaNum(bladeChannel) : 0,
-    cleavesOnChannel: Number.isFinite(qaNum(cleavesOnChannel)) ? qaNum(cleavesOnChannel) : 0,
+    bladeChannel: Math.round(qaClamp(bladeChannel, 0, 24, 0)),
+    cleavesOnChannel: Math.round(qaClamp(cleavesOnChannel, 0, 100000, 0)),
     angleLossDb: analysis.angleLossDb,
     defectLossDb: analysis.defectLossDb,
     totalEstimatedLossDb: analysis.totalEstimatedLossDb,
@@ -720,7 +801,7 @@ export function buildFiberCleaveRecord({
     fusionSpliceReady: analysis.fusionSpliceReady,
     technicianName: qaText(technicianName, 'Certified Technician'),
     location: qaText(location, 'Field Enclosure'),
-    notes: notes || ''
+    notes: qaText(notes, '')
   };
 }
 
@@ -744,9 +825,11 @@ export function getSavedFiberCleaveCerts(storage = null) {
 export function saveFiberCleaveCert(record, storage = null) {
   try {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!store || !record || !record.id) return false;
+    if (!store || !record || typeof record !== 'object') return false;
+    const safeRecord = qaSafeCopy(record);
+    if (!safeRecord.id) return false;
     const existing = getSavedFiberCleaveCerts(store);
-    const updated = [record, ...existing.filter(r => r.id !== record.id)].slice(0, 100);
+    const updated = [safeRecord, ...existing.filter(r => r.id !== safeRecord.id)].slice(0, 100);
     store.setItem(FIBER_CLEAVE_QUALITY_STORAGE_KEY, JSON.stringify(updated));
     return true;
   } catch (err) {
@@ -795,14 +878,15 @@ export function calculateFiberCleaveMetrics(records = []) {
   let sumLoss = 0;
 
   records.forEach(r => {
-    if (r.verdictCode === 'GRADE_A') gradeA++;
-    else if (r.verdictCode === 'GRADE_B') gradeB++;
-    else if (r.verdictCode === 'GRADE_C') gradeC++;
-    else if (r.verdictCode === 'GRADE_D') gradeD++;
+    const code = qaCanon(r.verdictCode, ['GRADE_A', 'GRADE_B', 'GRADE_C', 'GRADE_D']);
+    if (code === 'GRADE_A') gradeA++;
+    else if (code === 'GRADE_B') gradeB++;
+    else if (code === 'GRADE_C') gradeC++;
+    else if (code === 'GRADE_D') gradeD++;
 
-    if (qaBool(r.isPassing) && r.verdictCode !== 'GRADE_D') passing++;
-    sumAngle += (Number.isFinite(qaNum(r.cleaveAngleDeg)) ? qaNum(r.cleaveAngleDeg) : 0);
-    sumLoss += (Number.isFinite(qaNum(r.totalEstimatedLossDb)) ? qaNum(r.totalEstimatedLossDb) : 0);
+    if (qaBool(r.isPassing) && code !== 'GRADE_D' && (r.verdictCode == null || r.verdictCode === '' || code)) passing++;
+    sumAngle += qaClamp(r.cleaveAngleDeg, 0, 20, 0);
+    sumLoss += qaClamp(r.totalEstimatedLossDb, 0, 9.99, 0);
   });
 
   return {
@@ -821,8 +905,37 @@ export function calculateFiberCleaveMetrics(records = []) {
 /**
  * Generates dual printable documents: Formal A4 Certificate & 80mm POS Slip
  */
-export function generateFiberCleaveQualityCertHtml(record, { format = 'A4' } = {}) {
-  const isPos = format.toUpperCase() === 'POS';
+export function generateFiberCleaveQualityCertHtml(record0, opts = {}) {
+  const raw = qaSafeCopy((record0 && typeof record0 === 'object') ? record0 : {});
+  const code = qaCanon(raw.verdictCode, ['GRADE_A', 'GRADE_B', 'GRADE_C', 'GRADE_D']);
+  const angleClean = qaClamp(raw.cleaveAngleDeg, 0, 20, 20);
+  const codeOk = (raw.verdictCode == null || raw.verdictCode === '') ? true : (!!code && code !== 'GRADE_D');
+  const passingClean = qaBool(raw.isPassing) && codeOk && angleClean <= 1.50;
+  const record = {
+    ...raw,
+    id: qaText(raw.id, 'CLV-CERT'),
+    dateStr: qaText(raw.dateStr, ''),
+    customerName: qaText(raw.customerName, 'Shahdara Network Feeder'),
+    customerMohalla: qaText(raw.customerMohalla, 'Shahdara OSP'),
+    technicianName: qaText(raw.technicianName, 'Certified Technician'),
+    location: qaText(raw.location, 'Field Enclosure'),
+    cleaverModelName: qaText(raw.cleaverModelName, 'Cleaver'),
+    bladeChannel: Math.round(qaClamp(raw.bladeChannel, 0, 24, 0)),
+    cleavesOnChannel: Math.round(qaClamp(raw.cleavesOnChannel, 0, 100000, 0)),
+    channelWearPct: Math.round(qaClamp(raw.channelWearPct, 0, 150, 0)),
+    cleaveAngleDeg: angleClean,
+    defectName: qaText(raw.defectName, 'Defect'),
+    bladeHeightName: qaText(raw.bladeHeightName, 'Optimal'),
+    angleLossDb: qaClamp(raw.angleLossDb, 0, 9.99, 0),
+    defectLossDb: qaClamp(raw.defectLossDb, 0, 9.99, 0),
+    totalEstimatedLossDb: qaClamp(raw.totalEstimatedLossDb, 0, 9.99, 0),
+    verdictCode: code || 'GRADE_D',
+    verdictLabel: qaText(raw.verdictLabel, 'NOT VERIFIED'),
+    isPassing: passingClean,
+    fusionSpliceReady: passingClean && qaBool(raw.fusionSpliceReady),
+    notes: qaText(raw.notes, '')
+  };
+  const isPos = qaNorm(qaGet(opts, 'format')).trim().toUpperCase() === 'POS';
 
   if (isPos) {
     return `
@@ -1063,12 +1176,29 @@ export function generateFiberCleaveQualityCertHtml(record, { format = 'A4' } = {
 /**
  * Formats bilingual Urdu & English WhatsApp technician dispatch notice
  */
-export function formatFiberCleaveQualityCertWhatsApp(record) {
-  record = (record && typeof record === 'object') ? record : {};
-  const angleN = qaNum(record.cleaveAngleDeg);
-  const lossN = qaNum(record.totalEstimatedLossDb);
-  record = { ...record, cleaveAngleDeg: Number.isFinite(angleN) ? angleN : 99, totalEstimatedLossDb: Number.isFinite(lossN) ? lossN : 9.999 };
-  const isPass = qaBool(record.isPassing) && record.cleaveAngleDeg <= 1.50 && record.verdictCode !== 'GRADE_D';
+export function formatFiberCleaveQualityCertWhatsApp(record0) {
+  const raw = qaSafeCopy((record0 && typeof record0 === 'object') ? record0 : {});
+  const code = qaCanon(raw.verdictCode, ['GRADE_A', 'GRADE_B', 'GRADE_C', 'GRADE_D']);
+  const record = {
+    ...raw,
+    id: qaText(raw.id, 'CLV-CERT'),
+    dateStr: qaText(raw.dateStr, ''),
+    customerName: qaText(raw.customerName, 'Shahdara Network Feeder'),
+    customerMohalla: qaText(raw.customerMohalla, 'Shahdara OSP'),
+    technicianName: qaText(raw.technicianName, 'Certified Technician'),
+    location: qaText(raw.location, 'Field Enclosure'),
+    cleaverModelName: qaText(raw.cleaverModelName, 'Cleaver'),
+    bladeChannel: Math.round(qaClamp(raw.bladeChannel, 0, 24, 0)),
+    cleavesOnChannel: Math.round(qaClamp(raw.cleavesOnChannel, 0, 100000, 0)),
+    channelWearPct: Math.round(qaClamp(raw.channelWearPct, 0, 150, 0)),
+    cleaveAngleDeg: qaClamp(raw.cleaveAngleDeg, 0, 20, 20),
+    defectName: qaText(raw.defectName, 'Defect'),
+    totalEstimatedLossDb: qaClamp(raw.totalEstimatedLossDb, 0, 9.99, 9.99),
+    verdictCode: code || 'GRADE_D',
+    verdictLabel: qaText(raw.verdictLabel, 'NOT VERIFIED')
+  };
+  const codeOk = (raw.verdictCode == null || raw.verdictCode === '') ? true : (!!code && code !== 'GRADE_D');
+  const isPass = qaBool(raw.isPassing) && record.cleaveAngleDeg <= 1.50 && codeOk;
   const statusEmoji = isPass ? '✅' : '❌';
 
   return `*SHAHDARA FIBER NETWORK — CLEAVE QA CERTIFICATE* 🪓
@@ -1130,25 +1260,25 @@ export function generateFiberCleaveQualityCertsCsv(records = []) {
     escapeCsv(r.id),
     escapeCsv(r.dateStr),
     escapeCsv(r.customerId),
-    escapeCsv(r.customerName),
-    escapeCsv(r.customerMohalla),
-    escapeCsv(r.technicianName),
-    escapeCsv(r.location),
+    escapeCsv(qaIsPlaceholder(r.customerName) ? '' : r.customerName),
+    escapeCsv(qaIsPlaceholder(r.customerMohalla) ? '' : r.customerMohalla),
+    escapeCsv(qaIsPlaceholder(r.technicianName) ? '' : r.technicianName),
+    escapeCsv(qaIsPlaceholder(r.location) ? '' : r.location),
     escapeCsv(r.cleaverModelName),
-    escapeCsv(r.bladeChannel),
-    escapeCsv(r.cleavesOnChannel),
-    escapeCsv(r.channelWearPct),
-    escapeCsv(r.cleaveAngleDeg),
+    escapeCsv(Math.round(qaClamp(r.bladeChannel, 0, 24, 0))),
+    escapeCsv(Math.round(qaClamp(r.cleavesOnChannel, 0, 100000, 0))),
+    escapeCsv(Math.round(qaClamp(r.channelWearPct, 0, 150, 0))),
+    escapeCsv(qaClamp(r.cleaveAngleDeg, 0, 20, 20)),
     escapeCsv(r.defectName),
     escapeCsv(r.bladeHeightName),
-    escapeCsv(r.angleLossDb),
-    escapeCsv(r.defectLossDb),
-    escapeCsv(r.totalEstimatedLossDb),
-    escapeCsv(r.verdictCode),
+    escapeCsv(qaClamp(r.angleLossDb, 0, 9.99, 0)),
+    escapeCsv(qaClamp(r.defectLossDb, 0, 9.99, 0)),
+    escapeCsv(qaClamp(r.totalEstimatedLossDb, 0, 9.99, 0)),
+    escapeCsv(qaCanon(r.verdictCode, ['GRADE_A', 'GRADE_B', 'GRADE_C', 'GRADE_D']) || ''),
     escapeCsv(r.verdictLabel),
-    escapeCsv(r.isPassing ? 'YES' : 'NO'),
-    escapeCsv(r.fusionSpliceReady ? 'YES' : 'NO'),
-    escapeCsv(r.notes)
+    escapeCsv(qaBool(r.isPassing) ? 'YES' : 'NO'),
+    escapeCsv(qaBool(r.fusionSpliceReady) ? 'YES' : 'NO'),
+    escapeCsv(qaIsPlaceholder(r.notes) ? '' : r.notes)
   ].join(','));
 
   return '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');

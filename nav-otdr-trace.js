@@ -212,7 +212,9 @@ export function recordOtdrEventResolution(corridorId, eventId, technicianName, r
   const cid = _otdrText(corridorId); const eid = _otdrText(eventId);
   if (!cid || !eid || !_otdrCanon(cid) || !_otdrCanon(eid)) return null;
   const store = getOtdrMobileTracesStore(storage);
-  const key = `${_otdrCanon(cid)}_${_otdrCanon(eid)}`;
+  const key = `${cid}_${eid}`;
+  for (const k of Object.keys(store)) { const cut = k.lastIndexOf('_');
+    if (k !== key && cut > 0 && `${_otdrCanon(k.slice(0, cut))}_${_otdrCanon(k.slice(cut + 1))}` === `${_otdrCanon(cid)}_${_otdrCanon(eid)}`) delete store[k]; }
   const loss = _otdrNum(resolvedLossDb);
   store[key] = {
     corridorId: cid,

@@ -6,40 +6,30 @@
  */
 
 export const FERRULE_GEOMETRY_CERT_STORAGE_KEY = 'shahdara_ferrule_geometry_certs_v1';
-// Guard helpers: explicit invalid/unknown never certifies; Urdu digits parse;
-// placeholder text is not a name; damaged rows never crash or double-count.
-const _num = (v) => {
-  if (typeof v === 'boolean' || v === null || v === undefined || typeof v === 'object') return NaN;
-  if (typeof v === 'string') {
-    v = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) % 16)).replace(/\u066B/g, '.');
-    if (!v) return NaN;
-  }
-  const n = Number(v);
-  return Number.isFinite(n) ? n : NaN;
-};
-const _ph = (v) => {
-  if (typeof v !== 'string') return true;
-  const s = v.replace(/[\u200B-\u200F\u202A-\u202E]/g, '').trim().toLowerCase();
-  return !s || ['n/a', 'na', 'not set', 'notset', 'unknown', 'none', 'null', 'undefined', '-', '--', 'tbd'].includes(s);
-};
-const _txt = (v, fb) => (_ph(v) ? fb : v.trim());
-const _csv = (v) => {
-  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
-  const s = String(v === null || v === undefined ? '' : v);
-  const g = /^\s*[=+\-@\t\r]/.test(s) ? "'" + s : s;
-  return '"' + g.replace(/"/g, '""') + '"';
-};
-const _clean = (list, idKey) => {
-  const seen = new Set(); const out = [];
-  for (const r of Array.isArray(list) ? list : []) {
-    if (!r || typeof r !== 'object') continue;
-    const id = r[idKey];
-    if (typeof id === 'string' && id) { if (seen.has(id)) continue; seen.add(id); }
-    out.push(r);
-  }
-  return out;
-};
-
+// Guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _canonShape(v){const s=_norm(v).trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');return s||null;}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+const _ph=_isPlaceholder;
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+function _txt(v,fb){return _str(v,fb);}
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';if(typeof v==='boolean')return v?'YES':'NO';let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return /[",\n\r]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _field(o,k){const v=_get(o,k);return v;}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clean(list,idKey){if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r[idKey]).trim();if(id){if(seen.has(id))continue;seen.add(id);}out.push(r);}return out;}
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _dateStr=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?new Date().toISOString():d.toISOString();};
 
 export const FERRULE_CONNECTOR_TYPES = {
   'SC_APC': {
@@ -259,24 +249,74 @@ export const FERRULE_GEOMETRY_PRESETS = {
  * Implements physics equations of spherical dome drop, Hertzian contact deformation,
  * net optical core separation air gap, core compressive stress, and Telcordia GR-326 PASS/FAIL grading.
  */
+const _FERRULE_VERDICTS=['PASS_GRADE_A','PASS_GRADE_B','CONDITIONAL_PASS','FAIL'];
+function _normFerruleCalc(c0){
+  const c=_isObj(c0)?_safe(c0):{};
+  const typeKey=_id(c.connectorType,FERRULE_CONNECTOR_TYPES)||_id(c.typeSpec&&c.typeSpec.id,FERRULE_CONNECTOR_TYPES)||'SC_APC';
+  const typeSpec=FERRULE_CONNECTOR_TYPES[typeKey];
+  const roc=_num(c.rocMm),apex=_num(c.apexOffsetUm),fiber=_num(c.fiberHeightNm),gap=_num(c.airGapNm);
+  const stress=_num(c.hertzianStressMpa),orl=_num(c.estimatedOrlDb),il=_num(c.estimatedIlDb);
+  const absurd=roc>100||apex>200||fiber>500||fiber<-500||gap>500||stress>2000||orl>70||il>9.99;
+  const contactWritten=_boolWritten(c.isPhysicalContact);
+  const passWritten=_boolWritten(c.pass!==undefined?c.pass:c.isPass);
+  const gapC=_clamp(gap,0,500,500);
+  const contact=contactWritten===true&&gapC===0&&!absurd;
+  let overall=_canon(c.overallVerdict,_FERRULE_VERDICTS);
+  let verdictStatus=_canon(c.verdictStatus,['PASS','WARNING','FAIL']);
+  if(contactWritten===false||passWritten===false||gapC>0||absurd||overall==='FAIL'||verdictStatus==='FAIL'){overall='FAIL';verdictStatus='FAIL';}
+  else if(overall==='CONDITIONAL_PASS'||verdictStatus==='WARNING'){overall='CONDITIONAL_PASS';verdictStatus='WARNING';}
+  else if(overall&&overall.startsWith('PASS')){verdictStatus='PASS';}
+  else if(verdictStatus==='PASS'){overall='PASS_GRADE_B';}
+  else {overall='FAIL';verdictStatus='FAIL';}
+  const rocC=_clamp(roc,0,100,typeSpec.optimalRocMm),apexC=_clamp(apex,0,200,200),fiberC=_clamp(fiber,-500,500,0);
+  const stressC=_clamp(stress,0,2000,2000);
+  return {...c,connectorType:typeKey,typeSpec,rocMm:rocC,apexOffsetUm:apexC,fiberHeightNm:fiberC,
+    angleDeg:_clamp(c.angleDeg,0,15,typeSpec.nominalAngleDeg),springForceN:_clamp(c.springForceN,0,50,typeSpec.nominalSpringForceN),
+    matingCycles:Math.round(_clamp(c.matingCycles,1,10000,1)),domeDropNm:_clamp(c.domeDropNm,0,500,0),
+    elasticCompNm:_clamp(c.elasticCompNm,0,1000,0),airGapNm:gapC,isPhysicalContact:contact,
+    contactRadiusUm:_clamp(c.contactRadiusUm,0,500,0),hertzianStressMpa:stressC,
+    estimatedIlDb:_clamp(il,0,9.99,9.99),estimatedOrlDb:_clamp(orl,0,70,0),
+    isRocValid:_boolWritten(c.isRocValid)??(rocC>=typeSpec.minRocMm&&rocC<=typeSpec.maxRocMm),
+    isApexValid:_boolWritten(c.isApexValid)??(apexC<=typeSpec.maxApexOffsetUm),
+    isFiberHeightValid:_boolWritten(c.isFiberHeightValid)??(fiberC>=typeSpec.minFiberHeightNm&&fiberC<=typeSpec.maxFiberHeightNm),
+    isAngleValid:_boolWritten(c.isAngleValid)??true,isStressSafe:stressC<=1200,
+    overallVerdict:overall,verdictStatus,
+    badgeColor:verdictStatus==='PASS'?'#10b981':(verdictStatus==='WARNING'?'#f59e0b':'#ef4444'),
+    diagnosticSummary:_str(c.diagnosticSummary,overall==='FAIL'?'Geometry Rejection: invalid or forged measurement.':'Geometry compliant.'),
+    recommendation:_str(c.recommendation,overall==='FAIL'?'Reject connector ferrule and re-measure.':'Approved for service.')};
+}
+function _normFerruleRecord(r0){
+  const c=_isObj(r0)?_safe(r0):{};
+  const calc=_normFerruleCalc(c);
+  let status=_canonShape(c.status)||(calc.verdictStatus==='PASS'?'APPROVED':(calc.verdictStatus==='WARNING'?'CONDITIONAL':'REJECTED'));
+  if(calc.verdictStatus==='FAIL'&&status==='APPROVED')status='REJECTED';
+  return {...c,...calc,certId:_str(c.certId,''),timestamp:_dateStr(c.timestamp),
+    connectorLabel:calc.typeSpec.label,formFactor:calc.typeSpec.formFactor,polish:calc.typeSpec.polish,
+    serialNumber:_txt(c.serialNumber,'SN-UNRECORDED'),location:_txt(c.location,'Shahdara Network Zone'),
+    inspectorName:_txt(c.inspectorName,'Field Technician'),notes:_str(c.notes,''),status};
+}
+
 export function evaluateFerruleGeometry(params = {}) {
-  if (!params || typeof params !== 'object') params = {};
+  if (!_isObj(params)) params = {};
   let invalidInput = false;
-  let connTypeKey = params.connectorType || 'SC_APC';
-  if (!Object.hasOwn(FERRULE_CONNECTOR_TYPES, connTypeKey)) { invalidInput = true; connTypeKey = 'SC_APC'; }
+  const connRaw = _field(params, 'connectorType');
+  let connTypeKey = _id(connRaw, FERRULE_CONNECTOR_TYPES);
+  if (connRaw === _THROW || (connRaw && !connTypeKey)) invalidInput = true;
+  if (!connTypeKey) connTypeKey = 'SC_APC';
   const typeSpec = FERRULE_CONNECTOR_TYPES[connTypeKey];
-  const meas = (v, dflt, ok) => {
-    if (v === undefined || v === null || v === '') return dflt;
-    const n = _num(v);
-    if (!ok(n)) { invalidInput = true; return dflt; }
+  const meas = (raw, dflt, ok, lo, hi) => {
+    if (raw === _THROW) { invalidInput = true; return dflt; }
+    if (raw === undefined || raw === null || raw === '') return dflt;
+    const n = _num(raw);
+    if (!ok(n)) { invalidInput = true; return Number.isFinite(n) && n > hi ? hi : (Number.isFinite(n) && n < lo && lo < 0 ? lo : dflt); }
     return n;
   };
-  const rocMm = meas(params.rocMm, typeSpec.optimalRocMm, (n) => n > 0);
-  const apexOffsetUm = meas(params.apexOffsetUm, 0, (n) => n >= 0);
-  const fiberHeightNm = meas(params.fiberHeightNm, 0, (n) => Number.isFinite(n));
-  const angleDeg = meas(params.angleDeg, typeSpec.nominalAngleDeg, (n) => n >= 0 && n <= 15);
-  const springForceN = meas(params.springForceN, typeSpec.nominalSpringForceN, (n) => n > 0);
-  const matingCycles = meas(params.matingCycles, 1, (n) => Number.isInteger(n) && n >= 1);
+  const rocMm = meas(_field(params, 'rocMm'), typeSpec.optimalRocMm, (n) => n > 0 && n <= 100, 0, 100);
+  const apexOffsetUm = meas(_field(params, 'apexOffsetUm'), 0, (n) => n >= 0 && n <= 200, 0, 200);
+  const fiberHeightNm = meas(_field(params, 'fiberHeightNm'), 0, (n) => Number.isFinite(n) && n >= -500 && n <= 500, -500, 500);
+  const angleDeg = meas(_field(params, 'angleDeg'), typeSpec.nominalAngleDeg, (n) => n >= 0 && n <= 15, 0, 15);
+  const springForceN = meas(_field(params, 'springForceN'), typeSpec.nominalSpringForceN, (n) => n > 0 && n <= 50, 0, 50);
+  const matingCycles = meas(_field(params, 'matingCycles'), 1, (n) => Number.isInteger(n) && n >= 1 && n <= 10000, 1, 10000);
 
   // 1. Geometric spherical dome drop between ferrule apex and fiber core center:
   // delta_z = R - sqrt(R^2 - delta^2) approx delta^2 / (2 * R)
@@ -462,8 +502,10 @@ export function evaluateFerruleGeometry(params = {}) {
  * apex offset shift, protrusion/undercut magnification callout, and interferometric contour ring preview.
  */
 export function renderFerruleGeometryAnalysisSvg(calc, options = {}) {
-  const width = options.width || 820;
-  const height = options.height || 360;
+  calc = _normFerruleCalc(calc);
+  const opts = _isObj(options) ? _safe(options) : {};
+  const width = _clamp(opts.width, 300, 1400, 820);
+  const height = _clamp(opts.height, 200, 900, 360);
 
   const isPass = calc.verdictStatus === 'PASS';
   const statusColor = calc.badgeColor;
@@ -677,43 +719,27 @@ export function renderFerruleGeometryAnalysisSvg(calc, options = {}) {
  * Builds a normalized ferrule geometry QA record object for logging, printing, and persistence.
  */
 export function buildFerruleGeometryRecord(input = {}, existingCerts = []) {
-  if (!input || typeof input !== 'object') input = {};
+  if (!_isObj(input)) input = {};
   if (!Array.isArray(existingCerts)) existingCerts = [];
   const calc = evaluateFerruleGeometry(input);
-  const ts = typeof input.timestamp === 'string' && !Number.isNaN(Date.parse(input.timestamp)) ? input.timestamp : new Date().toISOString();
-  const timestamp = ts;
-  const certId = input.certId || `FG-QA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${(existingCerts.length + 1).toString().padStart(4, '0')}`;
-
+  const safe = _safe(input);
+  const timestamp = typeof safe.timestamp === 'string' && !Number.isNaN(Date.parse(_norm(safe.timestamp))) ? _dateStr(safe.timestamp) : new Date().toISOString();
+  const certId = _str(safe.certId, '') || `FG-QA-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${(existingCerts.length + 1).toString().padStart(4, '0')}`;
   return {
-    certId,
-    timestamp,
-    connectorType: calc.connectorType,
-    connectorLabel: calc.typeSpec.label,
-    formFactor: calc.typeSpec.formFactor,
-    polish: calc.typeSpec.polish,
-    serialNumber: _txt(input.serialNumber, 'SN-UNRECORDED'),
-    location: _txt(input.location, 'Shahdara Network Zone'),
-    inspectorName: _txt(input.inspectorName, 'Field Technician'),
-    notes: typeof input.notes === 'string' ? input.notes.trim() : '',
-    rocMm: calc.rocMm,
-    apexOffsetUm: calc.apexOffsetUm,
-    fiberHeightNm: calc.fiberHeightNm,
-    angleDeg: calc.angleDeg,
-    springForceN: calc.springForceN,
-    matingCycles: calc.matingCycles,
-    domeDropNm: calc.domeDropNm,
-    elasticCompNm: calc.elasticCompNm,
-    airGapNm: calc.airGapNm,
-    isPhysicalContact: calc.isPhysicalContact,
-    contactRadiusUm: calc.contactRadiusUm,
-    hertzianStressMpa: calc.hertzianStressMpa,
-    estimatedIlDb: calc.estimatedIlDb,
-    estimatedOrlDb: calc.estimatedOrlDb,
-    overallVerdict: calc.overallVerdict,
-    verdictStatus: calc.verdictStatus,
-    badgeColor: calc.badgeColor,
-    diagnosticSummary: calc.diagnosticSummary,
-    recommendation: calc.recommendation,
+    certId, timestamp,
+    connectorType: calc.connectorType, connectorLabel: calc.typeSpec.label,
+    formFactor: calc.typeSpec.formFactor, polish: calc.typeSpec.polish,
+    serialNumber: _txt(safe.serialNumber, 'SN-UNRECORDED'),
+    location: _txt(safe.location, 'Shahdara Network Zone'),
+    inspectorName: _txt(safe.inspectorName, 'Field Technician'),
+    notes: _str(safe.notes, ''),
+    rocMm: calc.rocMm, apexOffsetUm: calc.apexOffsetUm, fiberHeightNm: calc.fiberHeightNm,
+    angleDeg: calc.angleDeg, springForceN: calc.springForceN, matingCycles: calc.matingCycles,
+    domeDropNm: calc.domeDropNm, elasticCompNm: calc.elasticCompNm, airGapNm: calc.airGapNm,
+    isPhysicalContact: calc.isPhysicalContact, contactRadiusUm: calc.contactRadiusUm,
+    hertzianStressMpa: calc.hertzianStressMpa, estimatedIlDb: calc.estimatedIlDb, estimatedOrlDb: calc.estimatedOrlDb,
+    overallVerdict: calc.overallVerdict, verdictStatus: calc.verdictStatus, badgeColor: calc.badgeColor,
+    diagnosticSummary: calc.diagnosticSummary, recommendation: calc.recommendation,
     status: calc.verdictStatus === 'PASS' ? 'APPROVED' : (calc.verdictStatus === 'WARNING' ? 'CONDITIONAL' : 'REJECTED')
   };
 }
@@ -722,7 +748,9 @@ export function buildFerruleGeometryRecord(input = {}, existingCerts = []) {
  * Generates printable HTML certificate for formal A4 compliance or 80mm mobile thermal slip.
  */
 export function generateFerruleGeometryCertHtml(record, options = {}) {
-  const format = options.format || 'a4';
+  const norm = _normFerruleRecord(record);
+  record = { ...norm, certId: _esc(norm.certId, 'FG-UNRECORDED'), serialNumber: _esc(norm.serialNumber, ''), location: _esc(norm.location, ''), inspectorName: _esc(norm.inspectorName, ''), connectorLabel: _esc(norm.connectorLabel, ''), diagnosticSummary: _esc(norm.diagnosticSummary, ''), recommendation: _esc(norm.recommendation, ''), notes: _esc(norm.notes, '') };
+  const format = _norm(_isObj(options) ? _get(options, 'format') : '').trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'a4';
   const isA4 = format === 'a4';
 
   if (isA4) {
@@ -1020,37 +1048,34 @@ export function generateFerruleGeometryCertHtml(record, options = {}) {
  * Formats WhatsApp dispatch notification for field supervisors and splicing crews.
  */
 export function formatFerruleGeometryCertWhatsApp(record) {
-  if (!record || typeof record !== 'object') return '';
-  const gap = _num(record.airGapNm);
-  const forged = !(gap >= 0) || gap > 0 || record.isPhysicalContact !== true;
-  const effVerdict = forged && record.verdictStatus === 'PASS' ? 'FAIL' : String(record.overallVerdict || 'FAIL');
-  const icon = !forged && record.verdictStatus === 'PASS' ? '✅' : (record.verdictStatus === 'WARNING' && !forged ? '⚠️' : '❌');
-
+  if (!_isObj(record)) return '';
+  const r = _normFerruleRecord(record);
+  const icon = r.verdictStatus === 'PASS' ? '✅' : (r.verdictStatus === 'WARNING' ? '⚠️' : '❌');
   return `
 🔬 *SHAHDARA ISP - FERRULE GEOMETRY QA REPORT* 🔬
 ━━━━━━━━━━━━━━━━━━━━━━━
-${icon} *VERDICT:* *${effVerdict.replace(/_/g, ' ')}*
-🆔 *Cert ID:* \`${record.certId}\`
-📅 *Date:* ${new Date(record.timestamp).toLocaleString()}
-📍 *Location:* ${record.location}
-👷 *Inspector:* ${record.inspectorName}
-🔌 *Connector:* ${record.connectorLabel}
-🏷️ *Serial / Lot:* ${record.serialNumber}
+${icon} *VERDICT:* *${r.overallVerdict.replace(/_/g, ' ')}*
+🆔 *Cert ID:* \`${_str(r.certId, 'FG-UNRECORDED')}\`
+📅 *Date:* ${new Date(r.timestamp).toLocaleString()}
+📍 *Location:* ${r.location}
+👷 *Inspector:* ${r.inspectorName}
+🔌 *Connector:* ${r.connectorLabel}
+🏷️ *Serial / Lot:* ${r.serialNumber}
 ━━━━━━━━━━━━━━━━━━━━━━━
 📐 *METROLOGY PARAMETERS:*
-• Curvature Radius (R): *${record.rocMm} mm* (Spec: 5-25 mm)
-• Apex Offset (δ): *${record.apexOffsetUm} µm* (Max: 50 µm)
-• Fiber Height (h): *${record.fiberHeightNm > 0 ? '+' : ''}${record.fiberHeightNm} nm* (±50 nm)
-• Core Air Gap: *${record.airGapNm} nm* (${record.isPhysicalContact ? 'Contact OK' : 'Air Gap Present!'})
-• Core Compressive Stress: *${record.hertzianStressMpa} MPa*
-• Est. Return Loss: *${record.estimatedOrlDb} dB*
-• Est. Insertion Loss: *${record.estimatedIlDb} dB*
+• Curvature Radius (R): *${r.rocMm} mm* (Spec: 5-25 mm)
+• Apex Offset (δ): *${r.apexOffsetUm} µm* (Max: 50 µm)
+• Fiber Height (h): *${r.fiberHeightNm > 0 ? '+' : ''}${r.fiberHeightNm} nm* (±50 nm)
+• Core Air Gap: *${r.airGapNm} nm* (${r.isPhysicalContact ? 'Contact OK' : 'Air Gap Present!'})
+• Core Compressive Stress: *${r.hertzianStressMpa} MPa*
+• Est. Return Loss: *${r.estimatedOrlDb} dB*
+• Est. Insertion Loss: *${r.estimatedIlDb} dB*
 ━━━━━━━━━━━━━━━━━━━━━━━
 📝 *DIAGNOSIS:*
-${record.diagnosticSummary}
+${r.diagnosticSummary}
 
 💡 *RECOMMENDATION:*
-${record.recommendation}
+${r.recommendation}
 ━━━━━━━━━━━━━━━━━━━━━━━
 _Certified under Telcordia GR-326-CORE Issue 4 & IEC 61300-3-15._
 `.trim();
@@ -1060,51 +1085,17 @@ _Certified under Telcordia GR-326-CORE Issue 4 & IEC 61300-3-15._
  * Generates RFC-4180 compliant CSV export for certified records.
  */
 export function generateFerruleGeometryCertsCsv(certs = []) {
-  const headers = [
-    'Cert ID',
-    'Timestamp',
-    'Connector Type',
-    'Connector Label',
-    'Serial Number',
-    'Location',
-    'Inspector Name',
-    'Radius Curvature mm',
-    'Apex Offset um',
-    'Fiber Height nm',
-    'Air Gap nm',
-    'Physical Contact',
-    'Hertzian Stress MPa',
-    'Est ORL dB',
-    'Est IL dB',
-    'Verdict',
-    'Status',
-    'Diagnosis',
-    'Recommendation'
-  ];
-
-  const escapeCsv = _csv;
-  const rows = _clean(certs, 'certId').map(c => [
-    escapeCsv(c.certId),
-    escapeCsv(c.timestamp),
-    escapeCsv(c.connectorType),
-    escapeCsv(c.connectorLabel),
-    escapeCsv(c.serialNumber),
-    escapeCsv(c.location),
-    escapeCsv(c.inspectorName),
-    c.rocMm,
-    c.apexOffsetUm,
-    c.fiberHeightNm,
-    c.airGapNm,
-    c.isPhysicalContact ? 'YES' : 'NO',
-    c.hertzianStressMpa,
-    c.estimatedOrlDb,
-    c.estimatedIlDb,
-    escapeCsv(c.overallVerdict),
-    escapeCsv(c.status),
-    escapeCsv(c.diagnosticSummary),
-    escapeCsv(c.recommendation)
-  ].join(','));
-
+  const headers = ['Cert ID','Timestamp','Connector Type','Connector Label','Serial Number','Location','Inspector Name','Radius Curvature mm','Apex Offset um','Fiber Height nm','Air Gap nm','Physical Contact','Hertzian Stress MPa','Est ORL dB','Est IL dB','Verdict','Status','Diagnosis','Recommendation'];
+  const rows = _clean(certs, 'certId').map(c0 => {
+    const c = _normFerruleRecord(c0);
+    return [
+      _csv(c.certId), _csv(c.timestamp), _csv(c.connectorType), _csv(c.connectorLabel),
+      _csv(c.serialNumber), _csv(c.location), _csv(c.inspectorName),
+      c.rocMm, c.apexOffsetUm, c.fiberHeightNm, c.airGapNm,
+      c.isPhysicalContact ? 'YES' : 'NO', c.hertzianStressMpa, c.estimatedOrlDb, c.estimatedIlDb,
+      _csv(c.overallVerdict), _csv(c.status), _csv(c.diagnosticSummary), _csv(c.recommendation)
+    ].join(',');
+  });
   return [headers.join(','), ...rows].join('\r\n');
 }
 
@@ -1118,28 +1109,22 @@ export function getSavedFerruleGeometryCerts(storage = null) {
     const raw = s.getItem(FERRULE_GEOMETRY_CERT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (err) {
-    return [];
-  }
+    return Array.isArray(parsed) ? _clean(parsed, 'certId') : [];
+  } catch { return []; }
 }
 
 export function saveFerruleGeometryCert(cert, storage = null) {
   const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-  if (!s || !cert) return false;
+  if (!s || !_isObj(cert)) return false;
   try {
+    const norm = _normFerruleRecord(cert);
+    if (!norm.certId) return false;
     const existing = getSavedFerruleGeometryCerts(s);
-    const index = existing.findIndex(c => c.certId === cert.certId);
-    if (index >= 0) {
-      existing[index] = cert;
-    } else {
-      existing.unshift(cert);
-    }
+    const index = existing.findIndex(c => _norm(c.certId).trim() === norm.certId);
+    if (index >= 0) existing[index] = norm; else existing.unshift(norm);
     s.setItem(FERRULE_GEOMETRY_CERT_STORAGE_KEY, JSON.stringify(existing));
     return true;
-  } catch (err) {
-    return false;
-  }
+  } catch { return false; }
 }
 
 export function updateFerruleGeometryCertStatus(certId, status, storage = null) {
@@ -1147,62 +1132,43 @@ export function updateFerruleGeometryCertStatus(certId, status, storage = null) 
   if (!s || !certId) return false;
   try {
     const certs = getSavedFerruleGeometryCerts(s);
-    const cert = certs.find(c => c.certId === certId);
+    const cert = certs.find(c => _norm(c.certId).trim() === _norm(certId).trim());
     if (!cert) return false;
-    cert.status = status;
+    cert.status = _canonShape(status) || _str(status, '');
     s.setItem(FERRULE_GEOMETRY_CERT_STORAGE_KEY, JSON.stringify(certs));
     return true;
-  } catch (err) {
-    return false;
-  }
+  } catch { return false; }
 }
 
 export function clearFerruleGeometryCerts(storage = null) {
   const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!s) return false;
-  try {
-    s.removeItem(FERRULE_GEOMETRY_CERT_STORAGE_KEY);
-    return true;
-  } catch (err) {
-    return false;
-  }
+  try { s.removeItem(FERRULE_GEOMETRY_CERT_STORAGE_KEY); return true; } catch { return false; }
 }
 
 export function calculateFerruleGeometryMetrics(certs = []) {
   certs = _clean(certs, 'certId');
-  if (certs.length === 0) {
-    return {
-      total: 0,
-      passCount: 0,
-      failCount: 0,
-      passRatePercent: 0,
-      avgApexOffsetUm: 0,
-      avgAirGapNm: 0,
-      physicalContactPercent: 0
-    };
-  }
-
+  if (certs.length === 0) return { total: 0, passCount: 0, failCount: 0, passRatePercent: 0, avgApexOffsetUm: 0, avgAirGapNm: 0, physicalContactPercent: 0 };
   const total = certs.length;
-  const passCount = certs.filter(c => c.verdictStatus === 'PASS' && c.isPhysicalContact === true && _num(c.airGapNm) === 0).length;
+  const passCount = certs.filter(c => {
+    const overall = _canon(c.overallVerdict, _FERRULE_VERDICTS);
+    const vs = _canon(c.verdictStatus, ['PASS', 'WARNING', 'FAIL']);
+    const contact = _boolWritten(c.isPhysicalContact) === true;
+    const gap = _num(c.airGapNm), apex = _num(c.apexOffsetUm);
+    const passWritten = _boolWritten(c.pass !== undefined ? c.pass : c.isPass);
+    return contact && gap === 0 && apex >= 0 && apex <= 200 && passWritten !== false
+      && overall !== 'FAIL' && vs !== 'FAIL'
+      && (vs === 'PASS' || (overall && overall.startsWith('PASS')));
+  }).length;
   const failCount = total - passCount;
   const passRatePercent = Number(((passCount / total) * 100).toFixed(1));
-
-  const apexVals = certs.map(c => _num(c.apexOffsetUm)).filter(n => n >= 0);
+  const apexVals = certs.map(c => _num(c.apexOffsetUm)).filter(n => n >= 0).map(n => Math.min(n, 200));
   const avgApexOffsetUm = apexVals.length ? Number((apexVals.reduce((a, b) => a + b, 0) / apexVals.length).toFixed(1)) : 0;
-  const gapVals = certs.map(c => _num(c.airGapNm)).filter(n => n >= 0);
+  const gapVals = certs.map(c => _num(c.airGapNm)).filter(n => n >= 0).map(n => Math.min(n, 500));
   const avgAirGapNm = gapVals.length ? Number((gapVals.reduce((a, b) => a + b, 0) / gapVals.length).toFixed(1)) : 0;
-  const contactCount = certs.filter(c => c.isPhysicalContact === true).length;
+  const contactCount = certs.filter(c => _boolWritten(c.isPhysicalContact) === true && _num(c.airGapNm) === 0).length;
   const physicalContactPercent = Number(((contactCount / total) * 100).toFixed(1));
-
-  return {
-    total,
-    passCount,
-    failCount,
-    passRatePercent,
-    avgApexOffsetUm,
-    avgAirGapNm,
-    physicalContactPercent
-  };
+  return { total, passCount, failCount, passRatePercent, avgApexOffsetUm, avgAirGapNm, physicalContactPercent };
 }
 
 /**

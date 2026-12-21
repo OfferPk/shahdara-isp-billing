@@ -6,40 +6,30 @@
  */
 
 export const FAST_CONNECTOR_QA_STORAGE_KEY = 'shahdara_fast_connector_qa_v1';
-// Guard helpers: explicit invalid/unknown never certifies; Urdu digits parse;
-// placeholder text is not a name; damaged rows never crash or double-count.
-const _num = (v) => {
-  if (typeof v === 'boolean' || v === null || v === undefined || typeof v === 'object') return NaN;
-  if (typeof v === 'string') {
-    v = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) % 16)).replace(/\u066B/g, '.');
-    if (!v) return NaN;
-  }
-  const n = Number(v);
-  return Number.isFinite(n) ? n : NaN;
-};
-const _ph = (v) => {
-  if (typeof v !== 'string') return true;
-  const s = v.replace(/[\u200B-\u200F\u202A-\u202E]/g, '').trim().toLowerCase();
-  return !s || ['n/a', 'na', 'not set', 'notset', 'unknown', 'none', 'null', 'undefined', '-', '--', 'tbd'].includes(s);
-};
-const _txt = (v, fb) => (_ph(v) ? fb : v.trim());
-const _csv = (v) => {
-  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
-  const s = String(v === null || v === undefined ? '' : v);
-  const g = /^\s*[=+\-@\t\r]/.test(s) ? "'" + s : s;
-  return '"' + g.replace(/"/g, '""') + '"';
-};
-const _clean = (list, idKey) => {
-  const seen = new Set(); const out = [];
-  for (const r of Array.isArray(list) ? list : []) {
-    if (!r || typeof r !== 'object') continue;
-    const id = r[idKey];
-    if (typeof id === 'string' && id) { if (seen.has(id)) continue; seen.add(id); }
-    out.push(r);
-  }
-  return out;
-};
-
+// Guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _canonShape(v){const s=_norm(v).trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');return s||null;}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+const _ph=_isPlaceholder;
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+function _txt(v,fb){return _str(v,fb);}
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';if(typeof v==='boolean')return v?'YES':'NO';let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return /[",\n\r]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _field(o,k){const v=_get(o,k);return v;}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clean(list,idKey){if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r[idKey]).trim();if(id){if(seen.has(id))continue;seen.add(id);}out.push(r);}return out;}
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _dateStr=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?new Date().toISOString():d.toISOString();};
 
 export const POLISH_TYPES = {
   'SC_APC': {
@@ -305,9 +295,52 @@ export const SHAH_FAST_CONNECTOR_PRESETS = {
  * Formula: R = ((n1 - n2) / (n1 + n2))^2
  * Return Loss = -10 * log10(R) + APC_tilt_bonus + gelPenalty
  */
+function _fastVerdictKey(il,rl,tn,sl,passWritten,slipWritten){
+  if(passWritten===false||slipWritten===true) return 'RE_TERMINATE_MANDATED';
+  if(!(il>=0)||!(rl>=0)||!(tn>=0)||!(sl>=0)||il>9.99||rl>70||tn>150||sl>10) return 'RE_TERMINATE_MANDATED';
+  if(il<=0.35&&rl>=58.0&&tn>=40.0&&sl<=0.05) return 'CERTIFIED_PASS';
+  if(il<=0.50&&rl>=48.0&&tn>=30.0&&sl<=0.15) return 'STANDARD_PASS';
+  if(il<=0.75&&rl>=38.0&&tn>=20.0&&sl<=0.30) return 'CONDITIONAL_PASS';
+  return 'RE_TERMINATE_MANDATED';
+}
+function _normFastAnalysis(a0){
+  const a=_isObj(a0)?_safe(a0):{};
+  const model=FAST_CONNECTOR_MODELS[_id(a.model&&a.model.id,FAST_CONNECTOR_MODELS)||_id(a.connectorModelId,FAST_CONNECTOR_MODELS)||'HUAWEI_FAST_SC'];
+  const polish=POLISH_TYPES[_id(a.polish&&a.polish.id,POLISH_TYPES)||_id(a.polishTypeId,POLISH_TYPES)||'SC_APC'];
+  const gel=INDEX_GEL_CONDITIONS[_id(a.gel&&a.gel.id,INDEX_GEL_CONDITIONS)||_id(a.gelConditionId,INDEX_GEL_CONDITIONS)||'PRISTINE_FRESH'];
+  const il=_num(a.insertionLossDb),rl=_num(a.returnLossDb),tn=_num(a.tensileLoadN),sl=_num(a.slippageMm);
+  const passWritten=_boolWritten(a.pass!==undefined?a.pass:a.isPass);
+  const slipWritten=_boolWritten(a.isSlippageDetected);
+  const vk=_fastVerdictKey(il,rl,tn,sl,passWritten,slipWritten);
+  const tnC=_clamp(tn,0,150,0);
+  return {...a,model,polish,gel,connectorModelId:model.id,polishTypeId:polish.id,gelConditionId:gel.id,
+    gapUm:_clamp(a.gapUm,0,25,25),angularMismatchDeg:_clamp(a.angularMismatchDeg,0,10,10),
+    tensileLoadN:tnC,slippageMm:_clamp(sl,0,10,10),
+    isSlippageDetected:slipWritten===true||sl>0.10,
+    tensileRatio:_clamp(a.tensileRatio,0,200,model.ratedTensileProofN?Math.round((tnC/model.ratedTensileProofN)*1000)/10:0),
+    insertionLossDb:_clamp(il,0,9.99,9.99),returnLossDb:_clamp(rl,0,70,25),
+    verdict:FAST_CONNECTOR_VERDICTS[vk]};
+}
+function _normFastCert(c0){
+  const c=_isObj(c0)?_safe(c0):{};
+  const hasA=_isObj(c.analysis);
+  const a=hasA?_normFastAnalysis(c.analysis):c.analysis;
+  const modelId=_id(c.connectorModelId,FAST_CONNECTOR_MODELS)||(hasA?a.connectorModelId:null)||_canonShape(c.connectorModelId)||'HUAWEI_FAST_SC';
+  const polishId=_id(c.polishTypeId,POLISH_TYPES)||(hasA?a.polishTypeId:null)||_canonShape(c.polishTypeId)||'SC_APC';
+  const gelId=_id(c.gelConditionId,INDEX_GEL_CONDITIONS)||(hasA?a.gelConditionId:null)||_canonShape(c.gelConditionId)||'PRISTINE_FRESH';
+  return {...c,id:_str(c.id,''),createdAt:c.createdAt?_dateStr(c.createdAt):new Date().toISOString(),
+    customerName:_str(c.customerName,''),route:_str(c.route,''),technicianName:_str(c.technicianName,''),
+    connectorModelId:modelId,connectorModelName:FAST_CONNECTOR_MODELS[modelId]?FAST_CONNECTOR_MODELS[modelId].name:_str(c.connectorModelName,''),
+    polishTypeId:polishId,polishTypeName:POLISH_TYPES[polishId]?POLISH_TYPES[polishId].name:_str(c.polishTypeName,''),
+    gelConditionId:gelId,gelConditionName:INDEX_GEL_CONDITIONS[gelId]?INDEX_GEL_CONDITIONS[gelId].name:_str(c.gelConditionName,''),
+    notes:_str(c.notes,''),analysis:a,
+    status:_canon(c.status,Object.keys(FAST_CONNECTOR_VERDICTS))||_canonShape(c.status)||(hasA?a.verdict.id:'RE_TERMINATE_MANDATED')};
+}
+
 export function calculateFresnelReturnLoss(nFiber = 1.467, nGel = 1.467, isApc = true, gelConditionPenaltyDb = 0.0) {
   const n1 = _num(nFiber); const n2 = _num(nGel); const penalty = _num(gelConditionPenaltyDb);
-  if (!(n1 >= 1.0) || !(n2 >= 1.0) || Number.isNaN(penalty)) return 25.0;
+  isApc = _boolWritten(isApc) !== false;
+  if (!(n1 >= 1.0) || !(n2 >= 1.0) || n1 > 10 || n2 > 10 || Number.isNaN(penalty)) return 25.0;
 
   let baseRl = 0.0;
   if (Math.abs(n1 - n2) < 0.001) {
@@ -341,46 +374,42 @@ export function calculateMechanicalSpliceLoss(gapUm = 1.0, angularMismatchDeg = 
   const angularLoss = ang * 0.14;
 
   const totalLoss = base * 0.5 + gapLoss + angularLoss + gelPen;
-  return Math.round(totalLoss * 1000) / 1000;
+  return Math.min(9.99, Math.round(totalLoss * 1000) / 1000);
 }
 
 /**
  * Evaluates comprehensive Fast Connector mechanical splice & tensile retention QA analysis
  */
 export function evaluateFastConnectorQa(params = {}) {
-  if (!params || typeof params !== 'object') params = {};
+  if (!_isObj(params)) params = {};
   let invalidInput = false;
-  const pick = (id, table, dflt) => {
-    if (id === undefined || id === null || id === '') return table[dflt];
-    if (!Object.hasOwn(table, id)) { invalidInput = true; return table[dflt]; }
-    return table[id];
+  const pick = (raw, table, dflt) => {
+    if (raw === _THROW) { invalidInput = true; return table[dflt]; }
+    if (raw === undefined || raw === null || raw === '') return table[dflt];
+    const k = _id(raw, table);
+    if (!k) { invalidInput = true; return table[dflt]; }
+    return table[k];
   };
-  const model = pick(params.connectorModelId, FAST_CONNECTOR_MODELS, 'HUAWEI_FAST_SC');
-  const polish = pick(params.polishTypeId, POLISH_TYPES, 'SC_APC');
+  const model = pick(_field(params, 'connectorModelId'), FAST_CONNECTOR_MODELS, 'HUAWEI_FAST_SC');
+  const polish = pick(_field(params, 'polishTypeId'), POLISH_TYPES, 'SC_APC');
   const isApc = polish.angleDeg > 0;
-  const gel = pick(params.gelConditionId, INDEX_GEL_CONDITIONS, 'PRISTINE_FRESH');
-  const meas = (v, dflt, max) => {
-    if (v === undefined || v === null || v === '') return dflt;
-    const n = _num(v);
-    if (!(n >= 0) || n > max) { invalidInput = true; return dflt; }
+  const gel = pick(_field(params, 'gelConditionId'), INDEX_GEL_CONDITIONS, 'PRISTINE_FRESH');
+  const meas = (raw, dflt, max) => {
+    if (raw === _THROW) { invalidInput = true; return dflt; }
+    if (raw === undefined || raw === null || raw === '') return dflt;
+    const n = _num(raw);
+    if (!(n >= 0)) { invalidInput = true; return dflt; }
+    if (n > max) { invalidInput = true; return max; }
     return n;
   };
-  const gapUm = meas(params.fiberGapUm, 1.0, 25.0);
-  const angularMismatchDeg = meas(params.angularMismatchDeg, 0.4, 10.0);
-  const tensileLoadN = meas(params.tensileLoadN, model.ratedTensileProofN, 150.0);
-  const slippageMm = meas(params.slippageMm, 0.0, 10.0);
-
-  // Compute Optical Insertion Loss
+  const gapUm = meas(_field(params, 'fiberGapUm'), 1.0, 25.0);
+  const angularMismatchDeg = meas(_field(params, 'angularMismatchDeg'), 0.4, 10.0);
+  const tensileLoadN = meas(_field(params, 'tensileLoadN'), model.ratedTensileProofN, 150.0);
+  const slippageMm = meas(_field(params, 'slippageMm'), 0.0, 10.0);
   const insertionLossDb = calculateMechanicalSpliceLoss(gapUm, angularMismatchDeg, gel.insertionLossPenaltyDb, model.typicalInsertionLossDb);
-
-  // Compute Optical Return Loss
   const returnLossDb = calculateFresnelReturnLoss(1.467, gel.refractiveIndex, isApc, gel.returnLossPenaltyDb);
-
-  // Mechanical Tensile Retention Safety Margin
   const tensileRatio = Math.round((tensileLoadN / model.ratedTensileProofN) * 1000) / 10;
   const isSlippageDetected = slippageMm > 0.10;
-
-  // Verdict Evaluation
   let verdictKey = 'STANDARD_PASS';
   if (invalidInput) {
     verdictKey = 'RE_TERMINATE_MANDATED';
@@ -393,23 +422,15 @@ export function evaluateFastConnectorQa(params = {}) {
   } else {
     verdictKey = 'RE_TERMINATE_MANDATED';
   }
-
   const verdict = FAST_CONNECTOR_VERDICTS[verdictKey];
-
   return {
-    model,
-    polish,
-    gel,
+    model, polish, gel,
+    connectorModelId: model.id, polishTypeId: polish.id, gelConditionId: gel.id,
     gapUm: Math.round(gapUm * 100) / 100,
     angularMismatchDeg: Math.round(angularMismatchDeg * 100) / 100,
     tensileLoadN: Math.round(tensileLoadN * 10) / 10,
     slippageMm: Math.round(slippageMm * 100) / 100,
-    isSlippageDetected,
-    invalidInput,
-    tensileRatio,
-    insertionLossDb,
-    returnLossDb,
-    verdict
+    isSlippageDetected, invalidInput, tensileRatio, insertionLossDb, returnLossDb, verdict
   };
 }
 
@@ -417,33 +438,24 @@ export function evaluateFastConnectorQa(params = {}) {
  * Validates fast connector certification input parameters
  */
 export function validateFastConnectorInput(data = {}) {
-  if (!data || typeof data !== 'object') data = {};
+  const d = _isObj(data) ? data : {};
   const errors = [];
-  if (_ph(data.customerName) || data.customerName.trim().length < 2) {
-    errors.push('Subscriber name is required (min 2 chars).');
-  }
-  if (_ph(data.route) || data.route.trim().length < 3) {
-    errors.push('Route or FAT port location is required (min 3 chars).');
-  }
-  if (_ph(data.technicianName) || data.technicianName.trim().length < 2) {
-    errors.push('Technician name is required (min 2 chars).');
-  }
-  if (data.connectorModelId && !Object.hasOwn(FAST_CONNECTOR_MODELS, data.connectorModelId)) errors.push('Unknown connector model.');
-  if (data.polishTypeId && !Object.hasOwn(POLISH_TYPES, data.polishTypeId)) errors.push('Unknown polish type.');
-  if (data.gelConditionId && !Object.hasOwn(INDEX_GEL_CONDITIONS, data.gelConditionId)) errors.push('Unknown gel condition.');
-  const gap = _num(data.fiberGapUm);
+  if (_ph(_get(d, 'customerName')) || _norm(_get(d, 'customerName')).trim().length < 2) errors.push('Subscriber name is required (min 2 chars).');
+  if (_ph(_get(d, 'route')) || _norm(_get(d, 'route')).trim().length < 3) errors.push('Route or FAT port location is required (min 3 chars).');
+  if (_ph(_get(d, 'technicianName')) || _norm(_get(d, 'technicianName')).trim().length < 2) errors.push('Technician name is required (min 2 chars).');
+  const idCheck = (k, table, msg) => { const raw = _get(d, k); if (raw === _THROW || (raw && !_id(raw, table))) errors.push(msg); };
+  idCheck('connectorModelId', FAST_CONNECTOR_MODELS, 'Unknown connector model.');
+  idCheck('polishTypeId', POLISH_TYPES, 'Unknown polish type.');
+  idCheck('gelConditionId', INDEX_GEL_CONDITIONS, 'Unknown gel condition.');
+  const gap = _num(_get(d, 'fiberGapUm'));
   if (!(gap >= 0) || gap > 25.0) errors.push('Fiber gap spacing must be between 0.0 and 25.0 µm.');
-  const ang = _num(data.angularMismatchDeg);
+  const ang = _num(_get(d, 'angularMismatchDeg'));
   if (!(ang >= 0) || ang > 10.0) errors.push('Cleave angular mismatch must be between 0.0° and 10.0°.');
-  const tensile = _num(data.tensileLoadN);
+  const tensile = _num(_get(d, 'tensileLoadN'));
   if (!(tensile >= 0) || tensile > 150.0) errors.push('Tensile proof load must be between 0.0 and 150.0 N.');
-  const slip = _num(data.slippageMm);
+  const slip = _num(_get(d, 'slippageMm'));
   if (!(slip >= 0) || slip > 10.0) errors.push('Slippage displacement must be between 0.0 and 10.0 mm.');
-
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
+  return { isValid: errors.length === 0, errors };
 }
 
 /**
@@ -451,44 +463,30 @@ export function validateFastConnectorInput(data = {}) {
  */
 export function buildFastConnectorRecord(data = {}, state = {}) {
   const validation = validateFastConnectorInput(data);
-  if (!validation.isValid) {
-    throw new Error('Validation failed: ' + validation.errors.join('; '));
-  }
-
+  if (!validation.isValid) throw new Error('Validation failed: ' + validation.errors.join('; '));
+  const safe = _safe(data);
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
-
-  // Sequence ID: FST-YYYYMM-XXXX
-  const existingCerts = getSavedFastConnectorCerts(state);
-  const sequenceNum = existingCerts.reduce((m, c) => { const s = /-(\d{4})$/.exec(String(c && c.id || '')); return s ? Math.max(m, Number(s[1])) : m; }, 0) + 1;
+  const existingCerts = _clean(getSavedFastConnectorCerts(state), 'id');
+  const sequenceNum = existingCerts.reduce((m, c) => { const m2 = /-(\d{4})$/.exec(_norm(c.id)); return m2 ? Math.max(m, Number(m2[1])) : m; }, 0) + 1;
   const certId = `FST-${year}${month}-${String(sequenceNum).padStart(4, '0')}`;
-
   const analysis = evaluateFastConnectorQa({
-    connectorModelId: data.connectorModelId || 'HUAWEI_FAST_SC',
-    polishTypeId: data.polishTypeId || 'SC_APC',
-    gelConditionId: data.gelConditionId || 'PRISTINE_FRESH',
-    fiberGapUm: data.fiberGapUm,
-    angularMismatchDeg: data.angularMismatchDeg,
-    tensileLoadN: data.tensileLoadN,
-    slippageMm: data.slippageMm
+    connectorModelId: _get(data, 'connectorModelId') || 'HUAWEI_FAST_SC',
+    polishTypeId: _get(data, 'polishTypeId') || 'SC_APC',
+    gelConditionId: _get(data, 'gelConditionId') || 'PRISTINE_FRESH',
+    fiberGapUm: _get(data, 'fiberGapUm'),
+    angularMismatchDeg: _get(data, 'angularMismatchDeg'),
+    tensileLoadN: _get(data, 'tensileLoadN'),
+    slippageMm: _get(data, 'slippageMm')
   });
-
   return {
-    id: certId,
-    createdAt: now.toISOString(),
-    customerName: data.customerName.trim(),
-    route: data.route.trim(),
-    technicianName: data.technicianName.trim(),
-    connectorModelId: analysis.model.id,
-    connectorModelName: analysis.model.name,
-    polishTypeId: analysis.polish.id,
-    polishTypeName: analysis.polish.name,
-    gelConditionId: analysis.gel.id,
-    gelConditionName: analysis.gel.name,
-    notes: typeof data.notes === 'string' ? data.notes.trim() : '',
-    analysis,
-    status: analysis.verdict.id
+    id: certId, createdAt: now.toISOString(),
+    customerName: _txt(safe.customerName, ''), route: _txt(safe.route, ''), technicianName: _txt(safe.technicianName, ''),
+    connectorModelId: analysis.model.id, connectorModelName: analysis.model.name,
+    polishTypeId: analysis.polish.id, polishTypeName: analysis.polish.name,
+    gelConditionId: analysis.gel.id, gelConditionName: analysis.gel.name,
+    notes: _str(safe.notes, ''), analysis, status: analysis.verdict.id
   };
 }
 
@@ -496,72 +494,45 @@ export function buildFastConnectorRecord(data = {}, state = {}) {
  * LocalStorage persistence handlers with safe fallbacks
  */
 export function getSavedFastConnectorCerts(state = {}) {
-  if (state && Array.isArray(state.fastConnectorCerts)) {
-    return state.fastConnectorCerts;
-  }
+  const rows = _isObj(state) ? _get(state, 'fastConnectorCerts') : undefined;
+  if (Array.isArray(rows)) return rows;
   if (typeof localStorage !== 'undefined') {
     try {
       const raw = localStorage.getItem(FAST_CONNECTOR_QA_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // Fallback
-    }
+      if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) return parsed; }
+    } catch { /* fallback */ }
   }
   return [];
 }
 
 export function saveFastConnectorCert(cert, state = {}) {
-  if (!cert || !cert.id) throw new Error('Invalid fast connector certificate record.');
-  const existing = getSavedFastConnectorCerts(state);
-  const updated = [cert, ...existing.filter(c => c && c.id !== cert.id)];
-
-  if (state && typeof state === 'object') {
-    state.fastConnectorCerts = updated;
-  }
+  const norm = _normFastCert(cert);
+  if (!norm.id) throw new Error('Invalid fast connector certificate record.');
+  const existing = _clean(getSavedFastConnectorCerts(state), 'id');
+  const updated = [norm, ...existing.filter(c => _norm(c.id).trim() !== norm.id)];
+  if (_isObj(state)) { try { state.fastConnectorCerts = updated; } catch { /* fallback */ } }
   if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(FAST_CONNECTOR_QA_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Storage fallback
-    }
+    try { localStorage.setItem(FAST_CONNECTOR_QA_STORAGE_KEY, JSON.stringify(updated)); } catch { /* fallback */ }
   }
   return updated;
 }
 
 export function updateFastConnectorCertStatus(certId, newStatus, state = {}) {
-  const existing = getSavedFastConnectorCerts(state);
-  const updated = existing.map(c => {
-    if (c && c.id === certId) {
-      return { ...c, status: newStatus, updatedAt: new Date().toISOString() };
-    }
-    return c;
-  });
-  if (state && typeof state === 'object') {
-    state.fastConnectorCerts = updated;
-  }
+  const existing = _clean(getSavedFastConnectorCerts(state), 'id');
+  const target = _norm(certId).trim();
+  const status = _canon(newStatus, Object.keys(FAST_CONNECTOR_VERDICTS)) || _canonShape(newStatus) || _str(newStatus, '');
+  const updated = existing.map(c => _norm(c.id).trim() === target ? { ...c, status, updatedAt: new Date().toISOString() } : c);
+  if (_isObj(state)) { try { state.fastConnectorCerts = updated; } catch { /* fallback */ } }
   if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(FAST_CONNECTOR_QA_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // Storage fallback
-    }
+    try { localStorage.setItem(FAST_CONNECTOR_QA_STORAGE_KEY, JSON.stringify(updated)); } catch { /* fallback */ }
   }
   return updated;
 }
 
 export function clearFastConnectorCerts(state = {}) {
-  if (state && typeof state === 'object') {
-    state.fastConnectorCerts = [];
-  }
+  if (_isObj(state)) { try { state.fastConnectorCerts = []; } catch { /* fallback */ } }
   if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.removeItem(FAST_CONNECTOR_QA_STORAGE_KEY);
-    } catch {
-      // Storage fallback
-    }
+    try { localStorage.removeItem(FAST_CONNECTOR_QA_STORAGE_KEY); } catch { /* fallback */ }
   }
   return [];
 }
@@ -571,53 +542,38 @@ export function clearFastConnectorCerts(state = {}) {
  */
 export function calculateFastConnectorMetrics(certs = [], filterOptions = {}) {
   let filtered = _clean(certs, 'id');
-  if (!filterOptions || typeof filterOptions !== 'object') filterOptions = {};
-  if (filterOptions.status) {
-    filtered = filtered.filter(c => c.status === filterOptions.status);
+  const fo = _isObj(filterOptions) ? _safe(filterOptions) : {};
+  if (fo.status) {
+    const want = _canon(fo.status, Object.keys(FAST_CONNECTOR_VERDICTS)) || _canonShape(fo.status);
+    filtered = filtered.filter(c => (_canon(c.status, Object.keys(FAST_CONNECTOR_VERDICTS)) || _canonShape(c.status)) === want);
   }
-  if (filterOptions.searchQuery) {
-    const q = String(filterOptions.searchQuery).toLowerCase().trim();
-    filtered = filtered.filter(c =>
-      [c.id, c.customerName, c.route, c.technicianName].some(v => String(v || '').toLowerCase().includes(q))
-    );
+  if (fo.searchQuery) {
+    const q = _norm(fo.searchQuery).toLowerCase().trim();
+    filtered = filtered.filter(c => [c.id, c.customerName, c.route, c.technicianName].some(v => _norm(v).toLowerCase().includes(q)));
   }
-
   const total = filtered.length;
-  let certifiedPass = 0;
-  let standardPass = 0;
-  let conditionalPass = 0;
-  let reTerminateMandated = 0;
-  let sumInsertionLoss = 0.0;
-  let sumReturnLoss = 0.0;
-
-  let lossCount = 0;
+  let certifiedPass = 0, standardPass = 0, conditionalPass = 0, reTerminateMandated = 0;
+  let sumInsertionLoss = 0.0, sumReturnLoss = 0.0, lossCount = 0;
   filtered.forEach(c => {
-    const a = c.analysis && typeof c.analysis === 'object' ? c.analysis : null;
+    const a = _isObj(c.analysis) ? c.analysis : null;
     const il = a ? _num(a.insertionLossDb) : NaN;
     const rl = a ? _num(a.returnLossDb) : NaN;
-    let st = c.status;
-    if (a && (!(il >= 0) || !(rl >= 0) || il > 0.75)) st = 'RE_TERMINATE_MANDATED';
+    const passWritten = a ? _boolWritten(a.pass !== undefined ? a.pass : a.isPass) : null;
+    const slipWritten = a ? _boolWritten(a.isSlippageDetected) : null;
+    let st = _canon(c.status, Object.keys(FAST_CONNECTOR_VERDICTS))
+      || (a && _isObj(a.verdict) ? _canon(a.verdict.id !== undefined ? a.verdict.id : a.verdict.code, Object.keys(FAST_CONNECTOR_VERDICTS)) : null);
+    if (!st && passWritten === true && il >= 0 && il <= 0.35 && rl >= 58 && rl <= 70) st = 'CERTIFIED_PASS';
+    if (!a || passWritten === false || slipWritten === true || !(il >= 0) || !(rl >= 0) || il > 0.75 || rl > 70) st = 'RE_TERMINATE_MANDATED';
     if (st === 'CERTIFIED_PASS') certifiedPass++;
     else if (st === 'STANDARD_PASS') standardPass++;
     else if (st === 'CONDITIONAL_PASS') conditionalPass++;
     else if (st === 'RE_TERMINATE_MANDATED') reTerminateMandated++;
-    if (il >= 0 && rl >= 0) { sumInsertionLoss += il; sumReturnLoss += rl; lossCount++; }
+    if (il >= 0 && il <= 0.75 && rl >= 0 && rl <= 70) { sumInsertionLoss += il; sumReturnLoss += rl; lossCount++; }
   });
-
   const avgInsertionLossDb = lossCount > 0 ? Math.round((sumInsertionLoss / lossCount) * 1000) / 1000 : 0.00;
   const avgReturnLossDb = lossCount > 0 ? Math.round((sumReturnLoss / lossCount) * 10) / 10 : 0.0;
   const passRatePercent = total > 0 ? Math.round(((certifiedPass + standardPass) / total) * 1000) / 10 : 0.0;
-
-  return {
-    total,
-    certifiedPass,
-    standardPass,
-    conditionalPass,
-    reTerminateMandated,
-    passRatePercent,
-    avgInsertionLossDb,
-    avgReturnLossDb
-  };
+  return { total, certifiedPass, standardPass, conditionalPass, reTerminateMandated, passRatePercent, avgInsertionLossDb, avgReturnLossDb };
 }
 
 /**
@@ -625,10 +581,11 @@ export function calculateFastConnectorMetrics(certs = [], filterOptions = {}) {
  * index-matching gel cavity, cam-lock wedge, drop fiber, and tensile pull indicator.
  */
 export function renderFastConnectorQaSvg(analysis, options = {}) {
-  if (!analysis) return '<svg viewBox="0 0 740 320"></svg>';
-
-  const width = options.width || 740;
-  const height = options.height || 320;
+  if (!_isObj(analysis)) return '<svg viewBox="0 0 740 320"></svg>';
+  analysis = _normFastAnalysis(analysis);
+  const opts = _isObj(options) ? _safe(options) : {};
+  const width = _clamp(opts.width, 300, 1200, 740);
+  const height = _clamp(opts.height, 200, 800, 320);
   const model = analysis.model;
   const polish = analysis.polish;
   const gel = analysis.gel;
@@ -749,9 +706,10 @@ export function renderFastConnectorQaSvg(analysis, options = {}) {
  * 2. 80mm Thermal POS field slip
  */
 export function generateFastConnectorCertHtml(cert, options = {}) {
-  if (!cert || !cert.analysis) return '<div class="alert alert-danger">Certificate data missing</div>';
-
-  const format = options.format || 'a4';
+  if (!_isObj(cert) || !_isObj(_get(cert, 'analysis'))) return '<div class="alert alert-danger">Certificate data missing</div>';
+  const normCert = _normFastCert(cert);
+  cert = { ...normCert, id: _esc(normCert.id, 'FST-UNRECORDED'), customerName: _esc(normCert.customerName, 'Subscriber'), route: _esc(normCert.route, 'Route'), technicianName: _esc(normCert.technicianName, 'Technician'), connectorModelName: _esc(normCert.connectorModelName, ''), polishTypeName: _esc(normCert.polishTypeName, '') };
+  const format = _norm(_isObj(options) ? _get(options, 'format') : '').trim().toLowerCase().replace(/[^a-z]/g, '') || 'a4';
   const a = cert.analysis;
   const m = a.model;
   const p = a.polish;
@@ -871,32 +829,21 @@ export function generateFastConnectorCertHtml(cert, options = {}) {
  * Formats bilingual WhatsApp notification
  */
 export function formatFastConnectorCertWhatsApp(cert) {
-  if (!cert || typeof cert !== 'object' || !cert.analysis || typeof cert.analysis !== 'object') return '';
-  const a = cert.analysis;
-  const il = _num(a.insertionLossDb); const rl = _num(a.returnLossDb);
-  const tn = _num(a.tensileLoadN); const sl = _num(a.slippageMm);
-  let vk = 'RE_TERMINATE_MANDATED';
-  if (il >= 0 && rl >= 0 && tn >= 0 && sl >= 0) {
-    if (il <= 0.35 && rl >= 58.0 && tn >= 40.0 && sl <= 0.05) vk = 'CERTIFIED_PASS';
-    else if (il <= 0.50 && rl >= 48.0 && tn >= 30.0 && sl <= 0.15) vk = 'STANDARD_PASS';
-    else if (il <= 0.75 && rl >= 38.0 && tn >= 20.0 && sl <= 0.30) vk = 'CONDITIONAL_PASS';
-  }
-  const v = FAST_CONNECTOR_VERDICTS[vk];
-  const f3 = (n) => (n >= 0 ? n.toFixed(3) : 'invalid');
-  const f1 = (n) => (n >= 0 ? n.toFixed(1) : 'invalid');
-  const f2 = (n) => (n >= 0 ? n.toFixed(2) : 'invalid');
-
+  if (!_isObj(cert) || !_isObj(_get(cert, 'analysis'))) return '';
+  const c = _normFastCert(cert);
+  const a = c.analysis;
+  const v = a.verdict;
   return `🔌 *SHAHDARA FIBER NETWORKS — FIELD FAST CONNECTOR QA CERTIFICATE*\n` +
-    `📋 *Certificate ID:* ${cert.id}\n` +
-    `👤 *Subscriber:* ${cert.customerName}\n` +
-    `📍 *Route / FAT:* ${cert.route}\n` +
-    `🔧 *Model:* ${cert.connectorModelName} (${cert.polishTypeName})\n` +
-    `👷 *Technician:* ${cert.technicianName}\n` +
+    `📋 *Certificate ID:* ${_str(c.id, 'FST-UNRECORDED')}\n` +
+    `👤 *Subscriber:* ${_str(c.customerName, 'Subscriber')}\n` +
+    `📍 *Route / FAT:* ${_str(c.route, 'Route')}\n` +
+    `🔧 *Model:* ${c.connectorModelName} (${c.polishTypeName})\n` +
+    `👷 *Technician:* ${_str(c.technicianName, 'Technician')}\n` +
     `--------------------------------------\n` +
-    `📉 *Insertion Loss:* ${f3(il)} dB (Max 0.50 dB)\n` +
-    `📈 *Return Loss:* ${f1(rl)} dB (Target ≥ ${a.polish && a.polish.minReturnLossDb} dB)\n` +
-    `🧪 *Index Gel:* ${a.gel && a.gel.name}\n` +
-    `💪 *Tensile Retention:* ${f1(tn)} N (Slip: ${f2(sl)} mm)\n` +
+    `📉 *Insertion Loss:* ${a.insertionLossDb.toFixed(3)} dB (Max 0.50 dB)\n` +
+    `📈 *Return Loss:* ${a.returnLossDb.toFixed(1)} dB (Target ≥ ${a.polish.minReturnLossDb} dB)\n` +
+    `🧪 *Index Gel:* ${a.gel.name}\n` +
+    `💪 *Tensile Retention:* ${a.tensileLoadN.toFixed(1)} N (Slip: ${a.slippageMm.toFixed(2)} mm)\n` +
     `--------------------------------------\n` +
     `🏁 *Verdict:* ${v.code}\n` +
     `📢 *Directive:* ${v.actionRequired}\n` +
@@ -909,47 +856,20 @@ export function formatFastConnectorCertWhatsApp(cert) {
  */
 export function generateFastConnectorCertsCsv(certs = []) {
   const records = _clean(certs, 'id');
-  const header = [
-    'CertificateID',
-    'CreatedAt',
-    'Subscriber',
-    'Route',
-    'ConnectorModel',
-    'PolishType',
-    'GelCondition',
-    'InsertionLossDb',
-    'ReturnLossDb',
-    'TensileLoadN',
-    'SlippageMm',
-    'Technician',
-    'VerdictCode',
-    'ActionRequired'
-  ];
-
-  const escapeCsv = _csv;
-
-  const rows = records.map(c => {
-    const a = c.analysis || {};
-    const v = a.verdict || {};
-
+  const header = ['CertificateID','CreatedAt','Subscriber','Route','ConnectorModel','PolishType','GelCondition','InsertionLossDb','ReturnLossDb','TensileLoadN','SlippageMm','Technician','VerdictCode','ActionRequired'];
+  const rows = records.map(c0 => {
+    const c = _normFastCert(c0);
+    const a = _isObj(c.analysis) ? c.analysis : null;
+    const code = a ? a.verdict.code : c.status;
     return [
-      escapeCsv(c.id),
-      escapeCsv(c.createdAt),
-      escapeCsv(c.customerName),
-      escapeCsv(c.route),
-      escapeCsv(c.connectorModelName),
-      escapeCsv(c.polishTypeName),
-      escapeCsv(c.gelConditionName),
-      _num(a.insertionLossDb) >= 0 ? _num(a.insertionLossDb).toFixed(3) : '',
-      _num(a.returnLossDb) >= 0 ? _num(a.returnLossDb).toFixed(1) : '',
-      _num(a.tensileLoadN) >= 0 ? _num(a.tensileLoadN).toFixed(1) : '',
-      _num(a.slippageMm) >= 0 ? _num(a.slippageMm).toFixed(2) : '',
-      escapeCsv(c.technicianName),
-      escapeCsv(v.code || c.status),
-      escapeCsv(v.actionRequired || '')
+      _csv(c.id), _csv(c.createdAt), _csv(c.customerName), _csv(c.route),
+      _csv(c.connectorModelName), _csv(c.polishTypeName), _csv(c.gelConditionName),
+      a ? a.insertionLossDb.toFixed(3) : '', a ? a.returnLossDb.toFixed(1) : '',
+      a ? a.tensileLoadN.toFixed(1) : '', a ? a.slippageMm.toFixed(2) : '',
+      _csv(c.technicianName), _csv(code),
+      _csv(FAST_CONNECTOR_VERDICTS[code] ? FAST_CONNECTOR_VERDICTS[code].actionRequired : '')
     ].join(',');
   });
-
   return '\uFEFF' + [header.join(','), ...rows].join('\r\n');
 }
 

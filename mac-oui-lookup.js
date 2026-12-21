@@ -84,7 +84,7 @@ export function normalizeMacHex(value) {
   const separators = [...new Set(raw.replace(/[0-9A-Fa-f]/g, ''))];
   if (separators.length !== 1) return null;
   const separator = separators[0];
-  if (![':', '-', '.', ' ', ',', '/', '_', ';'].includes(separator)) return null;
+  if (![':', '-', '.', ' ', ',', '_', ';'].includes(separator)) return null;
   const groupSize = separator === '.' ? 4 : 2;
   const groups = raw.split(separator);
   const hexLength = groups.join('').length;

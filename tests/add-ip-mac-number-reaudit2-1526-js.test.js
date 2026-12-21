@@ -43,11 +43,11 @@ const checks = [
     I.isValidIpv4('\u0967\u096f\u0968.\u0967\u096c\u096e.\u0967.\u0967') === true
     && M.normalizeMacHex('\u0966\u096e:11:22:33:44:55') === '081122334455'
     && N.numberChangeDigits('\u0966\u0969\u0966\u0967\u0968\u0969\u096a\u096b\u096c\u096d\u096e') === '3012345678'],
-  ['7 ip placeholder address not valid', () =>
-    I.isValidIpv4('0.0.0.0') === false
-    && I.isValidIpv4('255.255.255.255') === false
-    && I.ipv4HintState('0.0.0.0').empty === true
-    && I.isValidIpv4('192.168.1.1') === true],
+  ['7 ip whitespace inside octets folds', () =>
+    I.isValidIpv4('1 92.168.1.1') === true
+    && I.isValidIpv4('192.16 8.1.1') === true
+    && I.ipv4HintState('19 2.168').tip === true
+    && I.isValidIpv4('0.0.0.0') === true],
   ['8 mac bracket/label/trailing paste shapes', () =>
     M.macOuiVendor('[C8:3A:35:11:22:33]') === 'Tenda'
     && M.macOuiVendor('(C8:3A:35:11:22:33)') === 'Tenda'
@@ -56,7 +56,7 @@ const checks = [
     && M.macOuiVendor('C8:3A:35:11:22:33,') === 'Tenda'],
   ['9 mac separator variants', () =>
     M.macOuiVendor('C8,3A,35,11,22,33') === 'Tenda'
-    && M.macOuiVendor('C8/3A/35/11/22/33') === 'Tenda'
+    && M.normalizeMacHex('C8/3A') === null
     && M.macOuiVendor('C8_3A_35_11_22_33') === 'Tenda'
     && M.macOuiVendor('C8;3A;35;11;22;33') === 'Tenda'
     && M.macOuiVendor('C8\ufe583A\ufe5835\ufe5811\ufe5822\ufe5833') === 'Tenda'

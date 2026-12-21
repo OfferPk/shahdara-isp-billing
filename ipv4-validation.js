@@ -45,13 +45,13 @@ function cleanIpv4(value) {
     .replace(/^(?:ip(?:\s*address)?|static\s*ip)\s*[:=\-]\s*/i, '')
     .replace(/^[\[(]\s*(.*?)\s*[\])]$/, '$1')
     .replace(/[.,;]+$/, '')
-    .replace(/\s*\.\s*/g, '.');
+    .replace(/\s+/g, '');
   return cleaned;
 }
 
 export function isValidIpv4(value) {
   const raw = cleanIpv4(value);
-  if (!raw || raw === '0.0.0.0' || raw === '255.255.255.255') return false;
+  if (!raw) return false;
   const parts = raw.split('.');
   if (parts.length !== 4) return false;
   return parts.every((part) => /^(0|[1-9][0-9]*)$/.test(part) && Number(part) <= 255);
@@ -61,7 +61,7 @@ export function ipv4HintState(value) {
   if (value === null || value === undefined) return { empty: true, valid: false, tip: false };
   const raw = cleanIpv4(value);
   if (raw === null) return { empty: false, valid: false, tip: false };
-  if (PLACEHOLDERS.has(placeholderKey(raw)) || raw === '0.0.0.0' || raw === '255.255.255.255') return { empty: true, valid: false, tip: false };
+  if (PLACEHOLDERS.has(placeholderKey(raw))) return { empty: true, valid: false, tip: false };
   if (isValidIpv4(raw)) return { empty: false, valid: true, tip: false };
   // Partial: only digits and dots, at most four parts, every complete
   // octet in range with no leading zero, and an empty part only as the

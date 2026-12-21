@@ -148,8 +148,8 @@ export function isStrictNumberChangeDate(value) {
  * cannot be compared this way.
  */
 export function numberChangeDigits(value) {
-  if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const withoutExtension = cleanNumberChangeField(value)
+  if (typeof value !== 'string') return '';
+  const withoutExtension = cleanNumberChangeText(value)
     .replace(/(?:;\s*ext\s*=|\bext\.?|\bextension|\bx|#)\s*\d+\s*$/i, '')
     .replace(/\(0\)/g, '');
   const digits = foldNumberChangeDigits(stripNumberChangeInvisible(withoutExtension)).replace(/\D/g, '');

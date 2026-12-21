@@ -43,6 +43,8 @@
 const MISSING_PLACEHOLDERS = new Set([
   '', 'not set', 'not-set', 'not_set', 'notset', '-', '--', '\u2013', '\u2014',
   'null', 'undefined', 'n/a', 'unknown', 'false', 'true', 'nan', 'tbd',
+  'not set yet', 'no data', 'none', 'nil', 'no name', 'not recorded',
+  'not provided', 'not available',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '\u06a9\u0648\u0626\u06cc \u0646\u06c1\u06cc\u06ba',
 ]);
 
@@ -62,13 +64,18 @@ function isMissingPlaceholderText(value) {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
-    .replace(/\.+$/, '');
+    // Punctuated placeholder spellings ("(Not set)", "[N/A]",
+    // "unknown!") are the same placeholder wearing brackets.
+    .replace(/^[\s\[\](){}<>!?:;*\u2022\u00b7'"\u201c\u201d\u2018\u2019]+/, '')
+    .replace(/[\s\[\](){}<>!?:;*\u2022\u00b7'"\u201c\u201d\u2018\u2019.]+$/, '');
   return MISSING_PLACEHOLDERS.has(cleaned);
 }
 
 // Invisible / bidi forge marks never make a value (or a label) real.
 function stripMissingForge(text) {
-  return text.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+  // Tatweel, soft hyphen and the Arabic letter mark are forge
+  // marks too: a tatweel-only value is no value at all.
+  return text.replace(/[\u00ad\u061c\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
 }
 
 // A value counts as filled under the counter's rule.
@@ -80,8 +87,16 @@ function isProfileFieldFilledValue(value, seen = new Set()) {
     // A cyclic damaged array must not overflow the stack.
     if (seen.has(value)) return false;
     seen.add(value);
-    try { return value.some((entry) => isProfileFieldFilledValue(entry, seen)); }
-    finally { seen.delete(value); }
+    try {
+      // A throwing getter on one element reads as an empty entry,
+      // never a crash of the whole profile bar.
+      for (let i = 0; i < value.length; i += 1) {
+        let entry;
+        try { entry = value[i]; } catch { continue; }
+        if (isProfileFieldFilledValue(entry, seen)) return true;
+      }
+      return false;
+    } finally { seen.delete(value); }
   }
   return false;
 }
@@ -113,6 +128,9 @@ export function missingProfileFields(record, fields) {
     const controlId = typeof rawControl === 'string' ? stripMissingForge(rawControl.normalize('NFKC')).trim() : '';
     const fieldKey = typeof rawKey === 'string' ? stripMissingForge(rawKey).trim() : '';
     if (controlId === '' || fieldKey === '') continue;
+    // A selector-shaped id ("#phoneInput") can never match the
+    // control getElementById looks up: dead jump row, dropped.
+    if (/^[#.]/.test(controlId)) continue;
     if (/\s/.test(controlId) || /\s/.test(fieldKey)) continue;
     if (isMissingPlaceholderText(controlId)) continue;
     if (seenControls.has(controlId)) continue;
@@ -160,13 +178,16 @@ function missingPercent(value) {
   let raw = NaN;
   if (typeof value === 'number') raw = value;
   else if (typeof value === 'string') {
-    const folded = value.normalize('NFKC').trim().replace(/[%\u066a]$/, '').trim()
+    const folded = value.normalize('NFKC').trim()
+      .replace(/^\((.*)\)$/, '$1').trim()
+      .replace(/\s*[%\u066a]$/, '').trim()
+      .replace(/\u066b/g, '.').replace(/\u066c/g, '')
       .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
         const code = ch.charCodeAt(0);
         const base = code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660;
         return String(code - base);
       });
-    if (/^\d+(\.\d+)?$/.test(folded)) raw = Number(folded);
+    if (/^\+?\d+(\.\d+)?$/.test(folded)) raw = Number(folded);
   }
   return Number.isFinite(raw) ? Math.min(100, Math.max(0, Math.round(raw))) : 0;
 }
@@ -181,7 +202,7 @@ export function missingFieldsChecklistHtml(missing, labels, texts) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const rawControl = safeMissingGet(item, 'controlId');
     const controlId = typeof rawControl === 'string' ? stripMissingForge(rawControl.normalize('NFKC')).trim() : '';
-    if (controlId === '' || /\s/.test(controlId) || isMissingPlaceholderText(controlId)) continue;
+    if (controlId === '' || /\s/.test(controlId) || /^[#.]/.test(controlId) || isMissingPlaceholderText(controlId)) continue;
     if (seenControls.has(controlId)) continue;
     seenControls.add(controlId);
     const rawKey = safeMissingGet(item, 'fieldKey');

@@ -48,15 +48,17 @@ import { isShielded } from './suspension-shield.js';
 const foldDigits = (v) => String(v).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
 const cleanText = (v) => (typeof v === 'string' ? foldDigits(v).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
 const canonicalId = (v) => cleanText(typeof v === 'number' && Number.isFinite(v) ? String(v) : v).toLowerCase().replace(/[\s_]+/g, '-');
-const isPlaceholderId = (v) => ['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'undefined', '0'].includes(canonicalId(v));
+const isPlaceholderId = (v) => ['', '-', '--', 'n/a', 'na', 'null', 'none', 'unknown', 'undefined', '0'].includes(canonicalId(v).replace(/[.!]+$/, ''));
 const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'y', 'on', '1'].includes(cleanText(v).toLowerCase()));
 const flagOff = (v) => v === false || v === 0 || (typeof v === 'string' && ['false', 'no', 'n', 'off', '0'].includes(cleanText(v).toLowerCase()));
 const isGoneRecord = (o) => {
   if (!o || typeof o !== 'object') return false;
   try {
-    if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.voided) || flagOn(o.isDeleted)) return true;
-    const status = cleanText(o.status || o.state).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
-    return ['deleted', 'cancelled', 'canceled', 'archived', 'voided', 'void', 'disconnected', 'removed', 'inactive'].includes(status);
+    if (flagOn(o.deleted) || flagOn(o.cancelled) || flagOn(o.canceled) || flagOn(o.archived) || flagOn(o.voided) || flagOn(o.isDeleted) || flagOn(o.optOut) || flagOn(o.optedOut)) return true;
+    // Both fields are read: a placeholder/active status must never hide
+    // a deleted state behind it (and the reverse).
+    const gone = ['deleted', 'cancelled', 'canceled', 'archived', 'voided', 'void', 'disconnected', 'removed', 'inactive', 'opt-out', 'optout'];
+    return [o.status, o.state].some((v) => gone.includes(cleanText(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '')));
   } catch { return false; }
 };
 // Plain/lakh/Arabic-separator amount in rupees, or null. Booleans,
@@ -65,14 +67,21 @@ const parseAmount = (v) => {
   let n = null;
   if (typeof v === 'number' && Number.isFinite(v)) n = v;
   else if (typeof v === 'string') {
-    const s = foldDigits(cleanText(v)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/,/g, '');
-    if (/^-?\d+(\.\d{1,2})?$/.test(s)) n = Number(s);
+    const s = foldDigits(cleanText(v)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/,/g, '').replace(/^(?:rs\.?|pkr)\s*/i, '');
+    if (/^[+-]?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(s)) n = Number(s);
   }
   if (n === null) return null;
   const cents = Math.round(n * 100);
   return Math.abs(n * 100 - cents) > 1e-6 ? null : cents / 100;
 };
 const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } };
+// Re-audit 2: slash/dot dates, placeholder labels and canonical ids in
+// the escalation / prelock / history / promise surfaces below.
+const canonicalDate = (v) => { const p = parseDateParts(typeof v === 'string' ? v : ''); return p ? `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}` : ''; };
+const canonicalMonth = (v) => { const s = cleanText(v).replace(/[/.]/g, '-'); const m = /^(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?$/.exec(s); return m && Number(m[1]) >= 1 ? `${m[1]}-${m[2]}` : ''; };
+const cleanLabel = (v, fallback) => { const s = cleanText(v); return s && !isPlaceholderId(s) && !isPlaceholderId(s.split(' ')[0]) ? s : fallback; };
+const naturalIdCompare = (a, b) => canonicalId(a).localeCompare(canonicalId(b), undefined, { numeric: true });
+const wholeNumberOrNull = (v) => { const s = cleanText(typeof v === 'number' && Number.isFinite(v) ? String(v) : v); return /^-?\d+$/.test(s) ? Number(s) : null; };
 
 export const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 export const REMINDER_STAGES_SETTINGS_KEY = 'shahdara_reminder_stages_v1';
@@ -157,7 +166,7 @@ export function getTodayDateString(date = new Date()) {
  */
 export function parseDateParts(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cleanText(dateStr));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(cleanText(dateStr));
   if (!match) return null;
   const year = parseInt(match[1], 10);
   const month = parseInt(match[2], 10);
@@ -199,7 +208,7 @@ export function formatDisplayDate(dateStr) {
   const parts = parseDateParts(dateStr);
   // A date-shaped but impossible value (2026-13-40) prints nothing;
   // a non-date label echoes as before.
-  if (!parts) return typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(cleanText(dateStr)) ? '' : (typeof dateStr === 'string' ? dateStr : '');
+  if (!parts) return typeof dateStr === 'string' && /^\d{4}[-/.]\d{2}[-/.]\d{2}/.test(cleanText(dateStr)) ? '' : (typeof dateStr === 'string' ? dateStr : '');
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${parts.day} ${monthNames[parts.month - 1]} ${parts.year}`;
 }
@@ -591,19 +600,21 @@ export const ESCALATION_LOCK_DUE_START_DAY = 15;
  *   unpaid defaulter in the escalation window (paid up, or before the 5th).
  */
 export function getEscalationStage(customer, outstanding, todayStr = getTodayDateString()) {
-  if (!customer || typeof customer !== 'object') return null;
+  if (!customer || typeof customer !== 'object' || isGoneRecord(customer)) return null;
   // Owner rule (2026-10-29): free connections owe nothing, ever — they
-  // never enter the grace / final-notice / lock-due escalation.
-  if (customer.isFreeConnection) return null;
-  if (!(Number(outstanding) > 0)) return null;
+  // never enter the grace / final-notice / lock-due escalation. Only a
+  // real flag counts: the string 'false' is not a free connection.
+  if (flagOn(safeGet(customer, 'isFreeConnection'))) return null;
+  const amount = parseAmount(outstanding);
+  if (amount === null || !(amount > 0)) return null;
+  outstanding = amount;
   const parts = parseDateParts(todayStr);
   if (!parts) return null;
+  todayStr = canonicalDate(todayStr);
   const dayOfMonth = parts.day;
   if (dayOfMonth < ESCALATION_GRACE_START_DAY) return null;
 
-  const promiseDate = typeof customer.promiseDate === 'string' && customer.promiseDate.trim()
-    ? customer.promiseDate.trim()
-    : null;
+  const promiseDate = canonicalDate(safeGet(customer, 'promiseDate')) || null;
   // SISP-3 is the source of truth: tier 'promised' == valid promiseDate
   // on or after today (the customer is snoozed until the promise lapses).
   const hasActiveWaada = getWaadaTier(customer, outstanding, todayStr) === WAADA_TIERS.PROMISED;
@@ -620,7 +631,9 @@ export function getEscalationStage(customer, outstanding, todayStr = getTodayDat
 }
 
 /** Badge label for an escalation stage, or null for an unknown stage. */
+const normalizeEscalationStage = (stage) => cleanText(stage && typeof stage === 'object' ? safeGet(stage, 'stage') : stage).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
 export function escalationBadgeLabel(stage) {
+  stage = normalizeEscalationStage(stage);
   if (stage === ESCALATION_STAGES.GRACE) return '🟢 Grace';
   if (stage === ESCALATION_STAGES.FINAL_NOTICE) return '🟠 Final Notice';
   if (stage === ESCALATION_STAGES.LOCK_DUE) return '🔴 Lock Due';
@@ -629,6 +642,7 @@ export function escalationBadgeLabel(stage) {
 
 /** CSS modifier class for an escalation stage badge. */
 export function escalationBadgeClass(stage) {
+  stage = normalizeEscalationStage(stage);
   if (stage === ESCALATION_STAGES.GRACE) return 'escalation-grace';
   if (stage === ESCALATION_STAGES.FINAL_NOTICE) return 'escalation-final';
   if (stage === ESCALATION_STAGES.LOCK_DUE) return 'escalation-lock';
@@ -641,6 +655,8 @@ export function escalationBadgeClass(stage) {
  * and no active Waada promise.
  */
 export function isLockDueCustomer(customer, outstanding, todayStr = getTodayDateString()) {
+  // A placeholder id never identifies a customer to lock.
+  if (!customer || typeof customer !== 'object' || isPlaceholderId(safeGet(customer, 'id'))) return false;
   const escalation = getEscalationStage(customer, outstanding, todayStr);
   return Boolean(escalation) && escalation.stage === ESCALATION_STAGES.LOCK_DUE;
 }
@@ -652,7 +668,7 @@ export function isLockDueCustomer(customer, outstanding, todayStr = getTodayDate
 export function filterLockDueEntries(entries, todayStr = getTodayDateString()) {
   if (!Array.isArray(entries)) return [];
   return entries.filter(entry =>
-    entry && isLockDueCustomer(entry.customer, entry.outstanding, todayStr));
+    entry && isLockDueCustomer(safeGet(entry, 'customer'), safeGet(entry, 'outstanding'), todayStr));
 }
 
 // ============================================================================
@@ -751,13 +767,18 @@ export function isPrelockNoticeEligible(customer, outstanding, todayStr = getTod
 export function getOldestOverdueDays(customer, allocations, todayStr = getTodayDateString()) {
   if (!customer || !allocations) return 0;
   let maxOverdueDays = 0;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
+  const seenMonths = new Set();
   for (const bill of bills) {
-    if (!bill || !bill.month) continue;
-    const summary = allocations.forMonth?.(customer.id, bill.month);
-    const balanceDueCents = summary?.balanceDueCents;
-    if (!(Number(balanceDueCents) > 0)) continue;
-    const dueYmd = bill.dueDate || `${bill.month}-05`;
+    if (!bill || typeof bill !== 'object' || isGoneRecord(bill)) continue;
+    const month = canonicalMonth(safeGet(bill, 'month'));
+    if (!month || seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    let summary = null;
+    try { summary = allocations.forMonth?.(safeGet(customer, 'id'), month); } catch { summary = null; }
+    const balanceDueCents = wholeNumberOrNull(safeGet(summary, 'balanceDueCents'));
+    if (!(balanceDueCents > 0)) continue;
+    const dueYmd = canonicalDate(safeGet(bill, 'dueDate')) || `${month}-05`;
     const daysOverdue = Math.max(0, calendarDaysDifference(todayStr, dueYmd));
     if (daysOverdue > maxOverdueDays) maxOverdueDays = daysOverdue;
   }
@@ -776,11 +797,18 @@ export function getOldestOverdueDays(customer, allocations, todayStr = getTodayD
 export function getTotalOutstandingFromAllocations(customer, allocations) {
   if (!customer || !allocations) return 0;
   let totalCents = 0;
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
+  const seenMonths = new Set();
   for (const bill of bills) {
-    if (!bill || !bill.month) continue;
-    const balanceDueCents = allocations.forMonth?.(customer.id, bill.month)?.balanceDueCents;
-    if (Number(balanceDueCents) > 0) totalCents += Number(balanceDueCents);
+    if (!bill || typeof bill !== 'object' || isGoneRecord(bill)) continue;
+    const month = canonicalMonth(safeGet(bill, 'month'));
+    // A duplicated month row counts once, never double.
+    if (!month || seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    let summary = null;
+    try { summary = allocations.forMonth?.(safeGet(customer, 'id'), month); } catch { summary = null; }
+    const balanceDueCents = wholeNumberOrNull(safeGet(summary, 'balanceDueCents'));
+    if (balanceDueCents > 0) totalCents += balanceDueCents;
   }
   return Math.round(totalCents / 100);
 }
@@ -802,7 +830,7 @@ export function buildPrelockNoticeMessage(customer, outstanding, options = {}) {
   const templates = Array.isArray(options.templates) ? options.templates : getWaTemplates(options.storage ?? null);
   const variant = options.variant === 'urdu' ? 'urdu' : 'roman';
   return renderWaTemplateFor(templates, PRELOCK_NOTICE_TEMPLATE_ID, customer, {
-    totalDue: Math.max(0, Number(outstanding || 0)),
+    totalDue: Math.max(0, parseAmount(outstanding) ?? 0),
     package: customer?.package ?? ''
   }, variant);
 }
@@ -838,9 +866,13 @@ export function buildPrelockNoticeQueue(state, options = {}) {
 
   const queue = [];
   let totalDuesPkr = 0;
+  const seenCustomers = new Set();
 
   for (const c of customers) {
-    if (!c || c.archived) continue;
+    if (!c || typeof c !== 'object' || isGoneRecord(c) || isPlaceholderId(safeGet(c, 'id'))) continue;
+    const customerKey = canonicalId(safeGet(c, 'id'));
+    if (seenCustomers.has(customerKey)) continue;
+    seenCustomers.add(customerKey);
 
     const outstanding = allocations
       ? getTotalOutstandingFromAllocations(c, allocations)
@@ -855,12 +887,12 @@ export function buildPrelockNoticeQueue(state, options = {}) {
     queue.push({
       customer: c,
       customerId: c.id,
-      customerNumber: c.customerNumber != null ? Number(c.customerNumber) : null,
-      customerName: c.name || 'Subscriber',
-      phone: c.phone || '',
-      normalizedPhone: wa.formattedPhone || c.phone || '',
+      customerNumber: wholeNumberOrNull(safeGet(c, 'customerNumber')),
+      customerName: cleanLabel(safeGet(c, 'name'), 'Subscriber'),
+      phone: cleanText(safeGet(c, 'phone')),
+      normalizedPhone: wa.formattedPhone || cleanText(safeGet(c, 'phone')),
       validPhone: wa.validPhone,
-      area: c.area || c.mohalla || '',
+      area: cleanLabel(safeGet(c, 'area'), '') || cleanLabel(safeGet(c, 'mohalla'), ''),
       balance: outstanding,
       daysOverdue: allocations ? getOldestOverdueDays(c, allocations, todayStr) : 0,
       templateId: PRELOCK_NOTICE_TEMPLATE_ID,
@@ -872,7 +904,8 @@ export function buildPrelockNoticeQueue(state, options = {}) {
 
   queue.sort((a, b) =>
     (b.balance - a.balance) ||
-    ((a.customerNumber ?? Number.MAX_SAFE_INTEGER) - (b.customerNumber ?? Number.MAX_SAFE_INTEGER)));
+    ((a.customerNumber ?? Number.MAX_SAFE_INTEGER) - (b.customerNumber ?? Number.MAX_SAFE_INTEGER)) ||
+    naturalIdCompare(a.customerId, b.customerId));
 
   return {
     date: todayStr,
@@ -894,7 +927,7 @@ export function getReminderHistory(storage = null) {
     const raw = targetStorage.getItem(REMINDER_HISTORY_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object') : [];
   } catch {
     return [];
   }
@@ -910,13 +943,14 @@ export function getReminderHistory(storage = null) {
  * @returns {boolean}
  */
 export function isCustomerRemindedToday(customerId, stageId, dateStr = getTodayDateString(), storage = null) {
-  if (!customerId) return false;
+  if (!customerId || isPlaceholderId(customerId)) return false;
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   const history = getReminderHistory(targetStorage);
+  const wantedDate = canonicalDate(dateStr) || cleanText(dateStr);
   return history.some(r =>
-    String(r.customerId) === String(customerId) &&
-    r.date === dateStr &&
-    (!stageId || r.stageId === stageId)
+    canonicalId(safeGet(r, 'customerId')) === canonicalId(customerId) &&
+    (canonicalDate(safeGet(r, 'date')) || cleanText(safeGet(r, 'date'))) === wantedDate &&
+    (!stageId || cleanText(safeGet(r, 'stageId')) === cleanText(stageId))
   );
 }
 
@@ -945,31 +979,31 @@ export function recordReminderDispatched({
   dateStr = '',
   customNote = ''
 } = {}, storage = null) {
-  if (!customer || !customer.id) {
+  if (!customer || typeof customer !== 'object' || isPlaceholderId(safeGet(customer, 'id'))) {
     throw new Error('Customer required for recording reminder dispatch');
   }
 
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
-  const today = dateStr || getTodayDateString();
+  const today = canonicalDate(dateStr) || getTodayDateString();
   const nowIso = new Date().toISOString();
   const stageId = stage?.id || (templateType === 'disconnection' ? 'overdue_15' : templateType === 'overdue' ? 'overdue_3' : 'on_due');
   const stageLabel = stage?.label || (templateType === 'disconnection' ? 'Disconnection Notice' : templateType === 'overdue' ? 'Overdue Notice' : 'Due Reminder');
 
   const record = {
     id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    customerId: String(customer.id),
-    customerNumber: customer.customerNumber != null ? Number(customer.customerNumber) : null,
-    customerName: String(customer.name || 'Subscriber').trim(),
-    phone: String(customer.phone || '').trim(),
-    area: String(customer.area || customer.mohalla || '').trim(),
+    customerId: String(safeGet(customer, 'id')),
+    customerNumber: wholeNumberOrNull(safeGet(customer, 'customerNumber')),
+    customerName: cleanLabel(safeGet(customer, 'name'), 'Subscriber'),
+    phone: cleanText(safeGet(customer, 'phone')),
+    area: cleanLabel(safeGet(customer, 'area'), '') || cleanLabel(safeGet(customer, 'mohalla'), ''),
     date: today,
-    month: month || today.slice(0, 7),
+    month: canonicalMonth(month) || today.slice(0, 7),
     stageId,
     stageLabel,
     templateType: templateType || stage?.template || 'due',
     method: String(method || 'whatsapp'),
-    dueAmount: Math.max(0, Number(dueAmount || 0)),
-    customNote: String(customNote || '').trim(),
+    dueAmount: Math.max(0, parseAmount(dueAmount) ?? 0),
+    customNote: cleanText(customNote),
     dispatchedAt: nowIso
   };
 
@@ -1007,12 +1041,12 @@ export function recordReminderDispatched({
  * @returns {Array<Object>}
  */
 export function getCustomerReminderHistory(customerId, storage = null) {
-  if (!customerId) return [];
+  if (!customerId || isPlaceholderId(customerId)) return [];
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   const history = getReminderHistory(targetStorage);
   return history
-    .filter(r => String(r.customerId) === String(customerId))
-    .sort((a, b) => String(b.dispatchedAt || b.date).localeCompare(String(a.dispatchedAt || a.date)));
+    .filter(r => canonicalId(safeGet(r, 'customerId')) === canonicalId(customerId))
+    .sort((a, b) => String(canonicalDate(safeGet(b, 'date')) || safeGet(b, 'dispatchedAt') || '').localeCompare(String(canonicalDate(safeGet(a, 'date')) || safeGet(a, 'dispatchedAt') || '')));
 }
 
 /**
@@ -1026,18 +1060,22 @@ export function getCustomerOutstandingDues(customer, state, monthStr) {
   if (!customer) return 0;
   try {
     const allocations = calculatePaymentAllocations(state);
-    const summary = allocations?.forMonth?.(customer.id, monthStr);
-    if (summary && summary.balanceDueCents !== null && summary.balanceDueCents !== undefined) {
-      return Math.max(0, summary.balanceDueCents / 100);
+    const summary = allocations?.forMonth?.(safeGet(customer, 'id'), canonicalMonth(monthStr) || monthStr);
+    const cents = wholeNumberOrNull(safeGet(summary, 'balanceDueCents'));
+    if (cents !== null) {
+      return Math.max(0, cents / 100);
     }
   } catch {}
 
   // Fallback to active bills inspection
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
   let totalDue = 0;
   for (const b of bills) {
-    const due = Number(b.dueAmount || 0);
-    const paid = (b.payments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    if (!b || typeof b !== 'object' || isGoneRecord(b)) continue;
+    const due = parseAmount(safeGet(b, 'dueAmount')) ?? 0;
+    const paid = (Array.isArray(safeGet(b, 'payments')) ? b.payments : [])
+      .filter(p => p && typeof p === 'object' && !isGoneRecord(p))
+      .reduce((sum, p) => sum + (parseAmount(safeGet(p, 'amount')) ?? 0), 0);
     if (due > paid) totalDue += (due - paid);
   }
   return totalDue;
@@ -1083,9 +1121,14 @@ export function getRemindersTodayQueue(state, options = {}) {
   const faultSuppressedIds = buildFaultSuppressedCustomerIds(options.complaints, options.tickets);
   let suppressedCount = 0;
 
+  const seenCustomers = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
-
+    if (!c || typeof c !== 'object' || isGoneRecord(c)) continue;
+    if (!isPlaceholderId(safeGet(c, 'id'))) {
+      const key = canonicalId(safeGet(c, 'id'));
+      if (seenCustomers.has(key)) continue;
+      seenCustomers.add(key);
+    }
     const balance = getCustomerOutstandingDues(c, state, monthStr);
     if (balance <= 0) continue;
 
@@ -1110,7 +1153,7 @@ export function getRemindersTodayQueue(state, options = {}) {
     // SISP-163: the stage matched, but an open fault pauses the
     // automated reminder. Counted separately so the UI can say so
     // honestly instead of the customer silently vanishing.
-    if (faultSuppressedIds.has(String(c.id))) {
+    if (faultSuppressedIds.has(String(c.id)) || faultSuppressedIds.has(canonicalId(c.id))) {
       suppressedCount++;
       continue;
     }
@@ -1156,12 +1199,12 @@ export function getRemindersTodayQueue(state, options = {}) {
     queue.push({
       customer: c,
       customerId: c.id,
-      customerNumber: c.customerNumber != null ? Number(c.customerNumber) : null,
-      customerName: c.name || 'Subscriber',
-      phone: c.phone || '',
-      normalizedPhone: wa.formattedPhone || c.phone || '',
+      customerNumber: wholeNumberOrNull(safeGet(c, 'customerNumber')),
+      customerName: cleanLabel(safeGet(c, 'name'), 'Subscriber'),
+      phone: cleanText(safeGet(c, 'phone')),
+      normalizedPhone: wa.formattedPhone || cleanText(safeGet(c, 'phone')),
       validPhone: wa.validPhone,
-      area: c.area || c.mohalla || '',
+      area: cleanLabel(safeGet(c, 'area'), '') || cleanLabel(safeGet(c, 'mohalla'), ''),
       balance,
       dueDateString: match.dueDateString,
       dueDay,
@@ -1195,7 +1238,7 @@ export function getRemindersTodayQueue(state, options = {}) {
     if (a.alreadyReminded !== b.alreadyReminded) {
       return a.alreadyReminded ? 1 : -1;
     }
-    return b.balance - a.balance;
+    return (b.balance - a.balance) || naturalIdCompare(a.customerId, b.customerId);
   });
 
   const pendingCount = queue.length - completedCount;
@@ -1229,17 +1272,23 @@ export function getRemindersTodayQueue(state, options = {}) {
 export function buildCampaignQueue(state, options = {}) {
   const todayStr = options.todayString || getTodayDateString();
   const monthStr = todayStr.slice(0, 7);
-  const zoneFilter = String(options.zone ?? 'all').trim().toLowerCase();
-  const tierFilter = String(options.waadaTier ?? 'all').trim().toLowerCase();
+  const zoneFilter = cleanText(options.zone ?? 'all').toLowerCase() || 'all';
+  const tierFilter = cleanText(options.waadaTier ?? 'all').toLowerCase().replace(/[.!]+$/, '') || 'all';
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const items = [];
   let totalDuesPkr = 0;
 
+  const seenCustomers = new Set();
   for (const c of customers) {
-    if (c.archived) continue;
+    if (!c || typeof c !== 'object' || isGoneRecord(c)) continue;
+    if (!isPlaceholderId(safeGet(c, 'id'))) {
+      const key = canonicalId(safeGet(c, 'id'));
+      if (seenCustomers.has(key)) continue;
+      seenCustomers.add(key);
+    }
     const balance = getCustomerOutstandingDues(c, state, monthStr);
     if (!(balance > 0)) continue;
-    const zone = String(c.zone ?? '').trim();
+    const zone = cleanText(safeGet(c, 'zone'));
     if (zoneFilter !== 'all' && zone.toLowerCase() !== zoneFilter) continue;
     const waadaTier = getWaadaTier(c, balance, todayStr);
     if (tierFilter !== 'all' && waadaTier !== tierFilter) continue;
@@ -1247,8 +1296,8 @@ export function buildCampaignQueue(state, options = {}) {
     items.push({
       customer: c,
       customerId: c.id,
-      customerName: c.name || 'Subscriber',
-      phone: c.phone || '',
+      customerName: cleanLabel(safeGet(c, 'name'), 'Subscriber'),
+      phone: cleanText(safeGet(c, 'phone')),
       zone,
       balance,
       waadaTier,
@@ -1261,7 +1310,7 @@ export function buildCampaignQueue(state, options = {}) {
   }
 
   const tierOrder = { broken: 0, active: 1, promised: 2 };
-  items.sort((a, b) => ((tierOrder[a.waadaTier] ?? 1) - (tierOrder[b.waadaTier] ?? 1)) || (b.balance - a.balance));
+  items.sort((a, b) => ((tierOrder[a.waadaTier] ?? 1) - (tierOrder[b.waadaTier] ?? 1)) || (b.balance - a.balance) || naturalIdCompare(a.customerId, b.customerId));
 
   return { date: todayStr, zone: options.zone ?? 'all', waadaTier: options.waadaTier ?? 'all', items, totalCount: items.length, totalDuesPkr };
 }
@@ -1272,12 +1321,13 @@ export function buildCampaignQueue(state, options = {}) {
  * and an unknown customer id returns the input state unchanged.
  */
 export function markCustomerLastReminded(state, customerId, dateStr = getTodayDateString()) {
-  if (!state || !customerId) return state;
-  const customers = Array.isArray(state.customers) ? state.customers : [];
-  if (!customers.some(c => String(c.id) === String(customerId))) return state;
+  if (!state || !customerId || isPlaceholderId(customerId)) return state;
+  const customers = Array.isArray(safeGet(state, 'customers')) ? state.customers : [];
+  if (!customers.some(c => c && typeof c === 'object' && canonicalId(safeGet(c, 'id')) === canonicalId(customerId))) return state;
+  const stamp = canonicalDate(dateStr) || dateStr;
   return {
     ...state,
-    customers: customers.map(c => String(c.id) === String(customerId) ? { ...c, lastRemindedAt: dateStr } : c)
+    customers: customers.map(c => c && typeof c === 'object' && canonicalId(safeGet(c, 'id')) === canonicalId(customerId) ? { ...c, lastRemindedAt: stamp } : c)
   };
 }
 
@@ -1327,7 +1377,8 @@ export function getCollectionPromises(storage = null) {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.sort((a, b) => String(a.promisedDate || '').localeCompare(String(b.promisedDate || '')));
+    return parsed.filter(p => p && typeof p === 'object')
+      .sort((a, b) => String(canonicalDate(safeGet(a, 'promisedDate')) || '9999-12-31').localeCompare(String(canonicalDate(safeGet(b, 'promisedDate')) || '9999-12-31')));
   } catch {
     return [];
   }
@@ -1341,7 +1392,7 @@ export function getCollectionPromises(storage = null) {
  * @returns {Object|null}
  */
 export function recordCustomerPromise(promiseData, storage = null) {
-  if (!promiseData || !promiseData.customerId || !promiseData.promisedDate) {
+  if (!promiseData || typeof promiseData !== 'object' || isPlaceholderId(safeGet(promiseData, 'customerId')) || !canonicalDate(safeGet(promiseData, 'promisedDate'))) {
     return null;
   }
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -1354,22 +1405,22 @@ export function recordCustomerPromise(promiseData, storage = null) {
 
     const record = {
       id,
-      customerId: String(promiseData.customerId),
-      customerNumber: promiseData.customerNumber != null ? Number(promiseData.customerNumber) : null,
-      customerName: String(promiseData.customerName || promiseData.name || 'Customer').trim(),
-      phone: String(promiseData.phone || '').trim(),
-      area: String(promiseData.area || promiseData.mohalla || '').trim(),
-      promisedDate: String(promiseData.promisedDate),
-      promisedAmount: Math.max(0, Number(promiseData.promisedAmount || promiseData.amount || 0)),
-      note: String(promiseData.note || 'Promise-to-pay commitment').trim(),
-      status: promiseData.status || 'pending', // 'pending' | 'fulfilled' | 'cancelled'
+      customerId: String(safeGet(promiseData, 'customerId')),
+      customerNumber: wholeNumberOrNull(safeGet(promiseData, 'customerNumber')),
+      customerName: cleanLabel(safeGet(promiseData, 'customerName'), '') || cleanLabel(safeGet(promiseData, 'name'), 'Customer'),
+      phone: cleanText(safeGet(promiseData, 'phone')),
+      area: cleanLabel(safeGet(promiseData, 'area'), '') || cleanLabel(safeGet(promiseData, 'mohalla'), ''),
+      promisedDate: canonicalDate(safeGet(promiseData, 'promisedDate')),
+      promisedAmount: Math.max(0, parseAmount(safeGet(promiseData, 'promisedAmount') ?? safeGet(promiseData, 'amount')) ?? 0),
+      note: cleanLabel(safeGet(promiseData, 'note'), 'Promise-to-pay commitment'),
+      status: cleanText(safeGet(promiseData, 'status')).toLowerCase().replace(/[.!]+$/, '') || 'pending', // 'pending' | 'fulfilled' | 'cancelled'
       createdAt: promiseData.createdAt || nowIso,
       updatedAt: nowIso,
       fulfilledAt: promiseData.fulfilledAt || null,
       fulfilledPaymentId: promiseData.fulfilledPaymentId || null
     };
 
-    const existingIndex = promises.findIndex(p => p.id === id);
+    const existingIndex = isPlaceholderId(id) ? -1 : promises.findIndex(p => canonicalId(safeGet(p, 'id')) === canonicalId(id));
     if (existingIndex >= 0) {
       promises[existingIndex] = record;
     } else {
@@ -1392,18 +1443,18 @@ export function recordCustomerPromise(promiseData, storage = null) {
  * @returns {Object|null}
  */
 export function markPromiseFulfilled(promiseId, paymentId = null, storage = null) {
-  if (!promiseId) return null;
+  if (!promiseId || isPlaceholderId(promiseId)) return null;
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!targetStorage || typeof targetStorage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(targetStorage);
-    const target = promises.find(p => p.id === promiseId);
+    const target = promises.find(p => canonicalId(safeGet(p, 'id')) === canonicalId(promiseId));
     if (!target) return null;
 
     target.status = 'fulfilled';
     target.fulfilledAt = new Date().toISOString();
     target.updatedAt = target.fulfilledAt;
-    target.fulfilledPaymentId = paymentId || null;
+    target.fulfilledPaymentId = paymentId && !isPlaceholderId(paymentId) ? paymentId : null;
 
     targetStorage.setItem(COLLECTION_PROMISES_STORAGE_KEY, JSON.stringify(promises));
     return target;
@@ -1421,16 +1472,16 @@ export function markPromiseFulfilled(promiseId, paymentId = null, storage = null
  * @returns {Object|null}
  */
 export function cancelPromise(promiseId, reason = '', storage = null) {
-  if (!promiseId) return null;
+  if (!promiseId || isPlaceholderId(promiseId)) return null;
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!targetStorage || typeof targetStorage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(targetStorage);
-    const target = promises.find(p => p.id === promiseId);
+    const target = promises.find(p => canonicalId(safeGet(p, 'id')) === canonicalId(promiseId));
     if (!target) return null;
 
     target.status = 'cancelled';
-    target.cancelledReason = String(reason || '');
+    target.cancelledReason = cleanText(reason);
     target.updatedAt = new Date().toISOString();
 
     targetStorage.setItem(COLLECTION_PROMISES_STORAGE_KEY, JSON.stringify(promises));
@@ -1449,16 +1500,16 @@ export function cancelPromise(promiseId, reason = '', storage = null) {
  * @returns {Object|null}
  */
 export function reschedulePromise(promiseId, newDateStr, storage = null) {
-  if (!promiseId || !newDateStr) return null;
+  if (!promiseId || isPlaceholderId(promiseId) || !canonicalDate(newDateStr)) return null;
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!targetStorage || typeof targetStorage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(targetStorage);
-    const target = promises.find(p => p.id === promiseId);
+    const target = promises.find(p => canonicalId(safeGet(p, 'id')) === canonicalId(promiseId));
     if (!target) return null;
 
     target.previousPromisedDate = target.promisedDate;
-    target.promisedDate = newDateStr;
+    target.promisedDate = canonicalDate(newDateStr);
     target.status = 'pending';
     target.updatedAt = new Date().toISOString();
 
@@ -1481,11 +1532,11 @@ export function reschedulePromise(promiseId, newDateStr, storage = null) {
  */
 export function getPromiseToPayFollowupList(state, options = {}) {
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
-  const todayStr = options.todayString || getTodayDateString();
+  const todayStr = canonicalDate(options.todayString) || getTodayDateString();
   const rawPromises = getCollectionPromises(storage);
 
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const customerMap = new Map(customers.map(c => [c.id, c]));
+  const customers = Array.isArray(safeGet(state, 'customers')) ? state.customers : [];
+  const customerMap = new Map(customers.filter(c => c && typeof c === 'object' && !isPlaceholderId(safeGet(c, 'id'))).map(c => [canonicalId(safeGet(c, 'id')), c]));
 
   const todayList = [];
   const brokenList = [];
@@ -1493,39 +1544,53 @@ export function getPromiseToPayFollowupList(state, options = {}) {
   const fulfilledList = [];
   const cancelledList = [];
 
+  const seenPromises = new Set();
   for (const p of rawPromises) {
-    const cust = customerMap.get(p.customerId);
+    if (!isPlaceholderId(safeGet(p, 'id'))) {
+      const key = canonicalId(safeGet(p, 'id'));
+      if (seenPromises.has(key)) continue;
+      seenPromises.add(key);
+    }
+    const promisedDate = canonicalDate(safeGet(p, 'promisedDate'));
+    if (!promisedDate) continue;
+    const status = [safeGet(p, 'status'), safeGet(p, 'state')]
+      .map(v => cleanText(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, ''))
+      .find(v => ['pending', 'fulfilled', 'cancelled', 'canceled'].includes(v)) || 'pending';
+    const cust = isPlaceholderId(safeGet(p, 'customerId')) ? undefined : customerMap.get(canonicalId(safeGet(p, 'customerId')));
     const currentBalance = cust ? getCustomerOutstandingDues(cust, state, todayStr.slice(0, 7)) : 0;
 
     // Check if customer paid in full -> auto-fulfill
-    let isFulfilled = p.status === 'fulfilled';
-    if (!isFulfilled && p.status === 'pending' && cust && currentBalance === 0) {
+    let isFulfilled = status === 'fulfilled';
+    if (!isFulfilled && status === 'pending' && cust && currentBalance === 0) {
       isFulfilled = true;
-      markPromiseFulfilled(p.id, null, storage);
+      markPromiseFulfilled(safeGet(p, 'id'), null, storage);
       p.status = 'fulfilled';
     }
 
-    const diffDays = calendarDaysDifference(todayStr, p.promisedDate);
-    const isToday = p.promisedDate === todayStr;
-    const isBroken = p.status === 'pending' && diffDays > 0; // promised date was before today and not fulfilled
-    const isUpcoming = p.status === 'pending' && diffDays < 0;
+    const diffDays = calendarDaysDifference(todayStr, promisedDate);
+    const isToday = status === 'pending' && promisedDate === todayStr;
+    const isBroken = status === 'pending' && diffDays > 0; // promised date was before today and not fulfilled
+    const isUpcoming = status === 'pending' && diffDays < 0;
 
     const item = {
       ...p,
-      customerName: cust?.name || p.customerName || 'Subscriber',
-      customerNumber: cust?.customerNumber ?? p.customerNumber,
+      status: isFulfilled ? 'fulfilled' : status,
+      promisedDate,
+      promisedAmount: Math.max(0, parseAmount(safeGet(p, 'promisedAmount')) ?? 0),
+      customerName: cleanLabel(safeGet(cust, 'name'), '') || cleanLabel(safeGet(p, 'customerName'), 'Subscriber'),
+      customerNumber: wholeNumberOrNull(safeGet(cust, 'customerNumber') ?? safeGet(p, 'customerNumber')),
       // SISP-118: the follow-up list's send target prefers the live
       // customer's WhatsApp number; the promise's own recorded phone
       // stays as the fallback when the customer has none usable.
-      phone: (cust ? whatsappPhoneFor(cust) : '') || p.phone || '',
-      area: cust?.area || cust?.mohalla || p.area || '',
+      phone: (cust ? whatsappPhoneFor(cust) : '') || cleanText(safeGet(p, 'phone')),
+      area: cleanLabel(safeGet(cust, 'area'), '') || cleanLabel(safeGet(cust, 'mohalla'), '') || cleanLabel(safeGet(p, 'area'), ''),
       currentBalance,
       diffDays,
       isToday,
       isBroken,
       isUpcoming,
       isFulfilled,
-      formattedPromisedDate: formatDisplayDate(p.promisedDate),
+      formattedPromisedDate: formatDisplayDate(promisedDate),
       relativeText: isToday
         ? 'Due Today'
         : isBroken
@@ -1533,7 +1598,7 @@ export function getPromiseToPayFollowupList(state, options = {}) {
           : `Due in ${Math.abs(diffDays)} ${Math.abs(diffDays) === 1 ? 'day' : 'days'}`
     };
 
-    if (p.status === 'cancelled') {
+    if (status === 'cancelled' || status === 'canceled') {
       cancelledList.push(item);
     } else if (isFulfilled) {
       fulfilledList.push(item);
@@ -1547,8 +1612,8 @@ export function getPromiseToPayFollowupList(state, options = {}) {
   }
 
   // Sort lists
-  todayList.sort((a, b) => b.promisedAmount - a.promisedAmount);
-  brokenList.sort((a, b) => b.diffDays - a.diffDays);
+  todayList.sort((a, b) => (b.promisedAmount - a.promisedAmount) || naturalIdCompare(a.id, b.id));
+  brokenList.sort((a, b) => (b.diffDays - a.diffDays) || naturalIdCompare(a.id, b.id));
   upcomingList.sort((a, b) => a.promisedDate.localeCompare(b.promisedDate));
   fulfilledList.sort((a, b) => String(b.fulfilledAt || '').localeCompare(String(a.fulfilledAt || '')));
 
@@ -1588,14 +1653,17 @@ export function getPromiseToPayFollowupList(state, options = {}) {
  * @returns {string}
  */
 export function formatPromiseFollowupWhatsApp(promise, customer = null, templates = null) {
-  const name = customer?.name || promise?.customerName || 'Valued Subscriber';
-  const custNum = customer?.customerNumber ?? promise?.customerNumber ? `#${customer?.customerNumber ?? promise?.customerNumber}` : 'Account';
-  const area = customer?.area || customer?.mohalla || promise?.area || 'Shahdara';
-  const amount = Number(promise?.promisedAmount || 0).toLocaleString();
-  const dateStr = formatDisplayDate(promise?.promisedDate);
-  const isBroken = (typeof promise?.isBroken === 'boolean')
+  const name = cleanLabel(safeGet(customer, 'name'), '') || cleanLabel(safeGet(promise, 'customerName'), 'Valued Subscriber');
+  const number = wholeNumberOrNull(safeGet(customer, 'customerNumber') ?? safeGet(promise, 'customerNumber'));
+  const custNum = number !== null && number > 0 ? `#${number}` : 'Account';
+  const area = cleanLabel(safeGet(customer, 'area'), '') || cleanLabel(safeGet(customer, 'mohalla'), '') || cleanLabel(safeGet(promise, 'area'), 'Shahdara');
+  const promisedAmount = Math.max(0, parseAmount(safeGet(promise, 'promisedAmount')) ?? 0);
+  const amount = promisedAmount.toLocaleString('en-PK');
+  const promisedDate = canonicalDate(safeGet(promise, 'promisedDate'));
+  const dateStr = formatDisplayDate(promisedDate);
+  const isBroken = (typeof safeGet(promise, 'isBroken') === 'boolean')
     ? promise.isBroken
-    : (promise?.promisedDate && calendarDaysDifference(getTodayDateString(), promise.promisedDate) > 0);
+    : (promisedDate && calendarDaysDifference(getTodayDateString(), promisedDate) > 0);
 
   if (isBroken) {
     // SISP-71 bridge: customized Broken Waada Alert wins; {totalDue} is
@@ -1603,10 +1671,10 @@ export function formatPromiseFollowupWhatsApp(promise, customer = null, template
     const bridged = renderCustomWaTemplate(
       Array.isArray(templates) ? templates : getWaTemplates(),
       'brokenWaada',
-      customer ?? { name: promise?.customerName, customerNumber: promise?.customerNumber, area: promise?.area },
+      customer ?? { name, customerNumber: number, area },
       {
-        totalDue: Number(promise?.promisedAmount) > 0 ? Number(promise.promisedAmount) : null,
-        waadaDate: promise?.promisedDate || ''
+        totalDue: promisedAmount > 0 ? promisedAmount : null,
+        waadaDate: promisedDate || ''
       },
       'roman'
     );

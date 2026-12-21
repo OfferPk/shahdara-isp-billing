@@ -102,7 +102,7 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // marks, or a full date ('2026-12-01'); all fold to 'YYYY-MM'. Year
 // 0000 and impossible days are refused, never guessed.
 const monthKey = (v) => {
-  const s = foldDigits(cleanText(v));
+  const s = foldDigits(cleanText(v)).replace(/[/.]/g, '-');
   const m = /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?$/.exec(s);
   if (!m || Number(m[1]) < 1) return '';
   if (m[3] !== undefined && (Number(m[3]) < 1 || Number(m[3]) > DAYS_IN_MONTH[Number(m[2]) - 1])) return '';
@@ -117,13 +117,15 @@ const safeGet = (o, k) => { try { return o?.[k]; } catch { return undefined; } }
 const isGone = (o) => {
   if (!o || typeof o !== 'object') return false;
   if (flagOn(safeGet(o, 'deleted')) || flagOn(safeGet(o, 'cancelled')) || flagOn(safeGet(o, 'canceled')) || flagOn(safeGet(o, 'archived')) || flagOn(safeGet(o, 'optOut')) || flagOn(safeGet(o, 'optedOut')) || flagOn(safeGet(o, 'isDeleted'))) return true;
-  const status = cleanText(safeGet(o, 'status') || safeGet(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'disconnected', 'removed', 'inactive', 'voided', 'void'].includes(status);
+  // Both fields are read: a placeholder/active status must never hide
+  // a deleted state behind it (and the reverse).
+  const gone = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'disconnected', 'removed', 'inactive', 'voided', 'void'];
+  return [safeGet(o, 'status'), safeGet(o, 'state')].some((v) => gone.includes(cleanText(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, '')));
 };
 const amountRupees = (v) => {
   let n = null;
   if (typeof v === 'number' && Number.isFinite(v)) n = v;
-  else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/,/g, ''); if (/^\d+(\.\d{1,2})?$/.test(s)) n = Number(s); }
+  else if (typeof v === 'string') { const s = foldDigits(cleanText(v)).replace(/٬/g, ',').replace(/٫/g, '.').replace(/,/g, '').replace(/^(?:rs\.?|pkr)\s*/i, ''); if (/^[+]?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(s)) n = Number(s); }
   return n;
 };
 // A fractional cent (10.999) is refused, never rounded up into a due;
@@ -145,8 +147,8 @@ const normalizeToday = (v) => {
   return m && monthKey(m[1]) ? m[1] : (typeof v === 'string' ? v.trim() : v);
 };
 export function waadaReliabilityScore(outcomes) {
-  const total = safeCount(outcomes?.total);
-  const kept = Math.min(total, safeCount(outcomes?.kept));
+  const total = safeCount(safeGet(outcomes, 'total'));
+  const kept = Math.min(total, safeCount(safeGet(outcomes, 'kept')));
   if (!(total > 0)) return 100;
   return Math.round((kept / total) * 100);
 }
@@ -245,11 +247,12 @@ export function deriveDefaulterInputs(customer, state, todayStr = getWaadaTodayS
  * maps to i18n labels.
  */
 export function classifyDefaulter(customer, derived) {
-  const monthsWithArrears = safeCount(derived?.monthsWithArrears);
-  const brokenWaada = safeCount(derived?.brokenWaada);
-  const reliability = derived?.reliability === undefined ? 100
-    : (typeof derived.reliability === 'number' && Number.isFinite(derived.reliability) ? Math.min(100, Math.max(0, derived.reliability)) : 0);
-  const firstLate = flagOn(derived?.firstLate);
+  const monthsWithArrears = safeCount(safeGet(derived, 'monthsWithArrears'));
+  const brokenWaada = safeCount(safeGet(derived, 'brokenWaada'));
+  const rawReliability = safeGet(derived, 'reliability');
+  const reliability = rawReliability === undefined ? 100
+    : (typeof rawReliability === 'number' && Number.isFinite(rawReliability) ? Math.min(100, Math.max(0, rawReliability)) : 0);
+  const firstLate = flagOn(safeGet(derived, 'firstLate'));
   const reasons = [];
   if (monthsWithArrears >= 2) reasons.push('two_plus_months_arrears');
   if (brokenWaada >= 1) reasons.push('broken_waada');
@@ -276,7 +279,7 @@ export function classifyDefaulter(customer, derived) {
 export function classifyCustomerDefaulter(customer, state, todayStr = getWaadaTodayString(), allocations = null) {
   if (!customer || typeof customer !== 'object') return null;
   if (isGone(customer)) return null;
-  if (flagOn(customer.isFreeConnection)) return null;
+  if (flagOn(safeGet(customer, 'isFreeConnection'))) return null;
   const derived = deriveDefaulterInputs(customer, state, todayStr, allocations);
   if (!(derived.outstanding > 0)) return null;
   const { segment, reasons } = classifyDefaulter(customer, derived);
@@ -290,8 +293,11 @@ export function classifyCustomerDefaulter(customer, state, todayStr = getWaadaTo
  * without re-running the allocation engine.
  */
 export function classifyDefaulterFromMonths(customer, { outstanding = 0, unpaidMonths = [], todayStr = getWaadaTodayString() } = {}) {
-  const parsedOutstanding = amountRupees(outstanding);
-  const safeOutstanding = parsedOutstanding === null ? 0 : Math.max(0, parsedOutstanding);
+  // Same population gate as classifyCustomerDefaulter: gone/free
+  // records are history, never a defaulter segment.
+  if (!customer || typeof customer !== 'object' || isGone(customer) || flagOn(safeGet(customer, 'isFreeConnection'))) return null;
+  const outstandingCents = amountCents(outstanding);
+  const safeOutstanding = outstandingCents === null ? 0 : outstandingCents / 100;
   const today = normalizeToday(todayStr);
   let outcomes = { kept: 0, broken: 0, total: 0 };
   try { outcomes = computeWaadaScore(customer, safeOutstanding, today) || outcomes; } catch { /* keep zeros */ }
@@ -329,7 +335,7 @@ export function segmentTemplateType(segment) {
 export function segmentStudioTemplateId(segment, derived) {
   const s = normalizeSegment(segment);
   if (s === DEFAULTER_SEGMENTS.POLITE) return 'politeReminder';
-  if (s === DEFAULTER_SEGMENTS.CHRONIC && safeCount(derived?.brokenWaada) >= 1) {
+  if (s === DEFAULTER_SEGMENTS.CHRONIC && safeCount(safeGet(derived, 'brokenWaada')) >= 1) {
     return 'brokenWaada';
   }
   return 'billGenerated';
@@ -348,16 +354,17 @@ export function segmentLabelKey(segment) {
  * rgba pairs with dark-mode variants in styles.css) — no new colours, no
  * new CSS. `result` is a classifyCustomerDefaulter result.
  */
+const normalizeSegmentLang = (lang) => { const s = cleanText(lang).toLowerCase(); return s.startsWith('ur') ? 'ur' : s.startsWith('en') ? 'en' : lang; };
 export function defaulterSegmentChipHtml(result, lang = null) {
-  const segment = normalizeSegment(result?.segment);
+  const segment = normalizeSegment(result && typeof result === 'object' ? safeGet(result, 'segment') : result);
   if (!segment) return '';
-  const label = t(segmentLabelKey(segment), lang);
+  const label = t(segmentLabelKey(segment), normalizeSegmentLang(lang));
   return `<span class="safety-badge ${SEGMENT_BADGE_CLASS[segment]}">${SEGMENT_EMOJI[segment]} ${label}</span>`;
 }
 
 /** Plain-text segment label (emoji + i18n label), for text surfaces. */
 export function defaulterSegmentLabel(result, lang = null) {
-  const segment = normalizeSegment(result?.segment);
+  const segment = normalizeSegment(result && typeof result === 'object' ? safeGet(result, 'segment') : result);
   if (!segment) return '';
-  return `${SEGMENT_EMOJI[segment]} ${t(segmentLabelKey(segment), lang)}`;
+  return `${SEGMENT_EMOJI[segment]} ${t(segmentLabelKey(segment), normalizeSegmentLang(lang))}`;
 }

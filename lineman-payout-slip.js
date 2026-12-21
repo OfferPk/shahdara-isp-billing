@@ -121,8 +121,32 @@ const MAX_LINEMAN_PAYOUT_COUNT = 1_000_000_000_000;
 const MAX_LINEMAN_PAYOUT_FORMAT_AMOUNT = MAX_LINEMAN_PAYOUT_AMOUNT * 4;
 
 const PLACEHOLDER_LINEMAN_NAMES = new Set([
-  'undefined', 'null', 'nan', '[object object]', 'n/a', '-', 'unknown', 'not set'
+  'undefined', 'null', 'nan', '[object object]', 'n/a', 'na', '-', 'unknown',
+  'unknown worker', 'unknown lineman', 'not set', 'none', 'unnamed',
+  'unassigned', 'not assigned', 'no name', 'not recorded'
 ]);
+
+/** Placeholder identity: brackets, trailing dots and hyphen/underscore
+ *  spellings of a placeholder are still that placeholder. */
+function placeholderKey(value) {
+  return String(value).normalize('NFKC').toLowerCase().replace(/\u0640/g, '')
+    .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^\((.*)\)$/, '$1').replace(/^\[(.*)\]$/, '$1')
+    .replace(/\.+$/, '').trim();
+}
+
+function isPlaceholderText(value) {
+  return PLACEHOLDER_LINEMAN_NAMES.has(placeholderKey(value));
+}
+
+/** Explicit true only: boolean true, 1, or a written yes — a written
+ *  'false'/'no'/'0' never becomes a drawer payment. */
+function explicitTrue(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1', 'ہاں'].includes(
+    value.normalize('NFKC').replace(/\u0640/g, '').trim().toLowerCase());
+}
 
 /**
  * Fold Urdu (U+06F0–06F9), Arabic-Indic (U+0660–0669) and fullwidth
@@ -175,8 +199,7 @@ function truncateCodePoints(value, max) {
 function cleanLinemanName(value, max = 100) {
   const name = cleanText(value, max);
   if (!name) return '';
-  const key = name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (PLACEHOLDER_LINEMAN_NAMES.has(key)) return '';
+  if (isPlaceholderText(name)) return '';
   return /[\p{L}\p{N}]/u.test(name) ? name : '';
 }
 
@@ -289,16 +312,20 @@ export function formatLinemanPayoutPKR(value) {
 /** Normalized YYYY-MM month (string only, localized digits, year >= 1), or ''. */
 function parseMonthValue(value) {
   if (typeof value !== 'string') return '';
-  const month = normalizeLocalizedDigits(value.trim()).trim();
-  if (!MONTH_RE.test(month) || Number(month.slice(0, 4)) < 1) return '';
+  const month = normalizeLocalizedDigits(value.trim()).trim()
+    .replace(/^(\d{4})\/(\d{2})$/, '$1-$2');
+  const year = Number(month.slice(0, 4));
+  if (!MONTH_RE.test(month) || year < 2000 || year > 2100) return '';
   return month;
 }
 
 /** Normalized YYYY-MM-DD date (string only, localized digits, year >= 1), or ''. */
 function parseDateValue(value) {
   if (typeof value !== 'string') return '';
-  const date = normalizeLocalizedDigits(value.trim()).trim();
-  if (!DATE_RE.test(date) || Number(date.slice(0, 4)) < 1) return '';
+  const date = normalizeLocalizedDigits(value.trim()).trim()
+    .replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3');
+  const year = Number(date.slice(0, 4));
+  if (!DATE_RE.test(date) || year < 2000 || year > 2100) return '';
   const parsed = new Date(`${date}T00:00:00Z`);
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : '';
 }
@@ -328,6 +355,7 @@ export function linemanNameSlug(name) {
   const raw = typeof name === 'string' ? cleanText(name, 1000) : String(name || '');
   const slug = raw
     .normalize('NFKC')
+    .replace(/\u0640/g, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, '-')
     .replace(/^-+|-+$/g, '');
@@ -433,6 +461,15 @@ function isRemovedPayout(entry) {
   return status === 'deleted' || status === 'archived' || status === 'voided';
 }
 
+/** A stored createdAt survives only as a real date/datetime; junk text
+ *  is cleared instead of being carried (and reprinted) forever. */
+function cleanCreatedAt(value) {
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  const match = /^(\d{4}[-/]\d{2}[-/]\d{2})(?:[Tt ].*)?$/.exec(text);
+  return match && parseDateValue(match[1]) ? text : '';
+}
+
 function sanitizeOnePayout(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   if (isRemovedPayout(entry)) return null;
@@ -449,9 +486,9 @@ function sanitizeOnePayout(entry) {
     ...lines,
     recordedPaymentsTotal: wholeRupees(entry.recordedPaymentsTotal),
     recordedPaymentsCount: wholeCount(entry.recordedPaymentsCount),
-    paidFromDrawer: entry.paidFromDrawer === true,
+    paidFromDrawer: explicitTrue(entry.paidFromDrawer),
     note: cleanText(entry.note, 200),
-    createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : ''
+    createdAt: cleanCreatedAt(entry.createdAt)
   };
 }
 
@@ -465,7 +502,8 @@ export function sanitizeLinemanPayouts(value) {
   const out = [];
   const seen = new Set();
   for (const entry of value) {
-    const clean = sanitizeOnePayout(entry);
+    let clean = null;
+    try { clean = sanitizeOnePayout(entry); } catch { clean = null; }
     if (!clean || seen.has(clean.id)) continue;
     seen.add(clean.id);
     out.push(clean);
@@ -565,7 +603,7 @@ export function buildLinemanPayout(inputs = {}, referenceDate = new Date()) {
     ...lines,
     recordedPaymentsTotal: requireMoneyInput(inputs.recordedPaymentsTotal, 'Recorded payments total'),
     recordedPaymentsCount: requireCountInput(inputs.recordedPaymentsCount, 'Recorded payments count'),
-    paidFromDrawer: inputs.paidFromDrawer === true,
+    paidFromDrawer: explicitTrue(inputs.paidFromDrawer),
     note: cleanText(inputs.note, 200),
     createdAt: (referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime()) ? referenceDate : new Date()).toISOString()
   };
@@ -590,8 +628,32 @@ export function settleLinemanPayout(payouts, inputs, referenceDate = new Date())
 /** Remove one settlement by id (its mirrors reverse on the next sync). */
 export function deleteLinemanPayout(payouts, settlementId) {
   const clean = sanitizeLinemanPayouts(payouts);
-  if (!clean.some((row) => row.id === settlementId)) throw new Error('Lineman payout settlement not found.');
-  return clean.filter((row) => row.id !== settlementId);
+  const key = canonicalPayoutId(settlementId);
+  if (!key || !clean.some((row) => canonicalPayoutId(row.id) === key)) {
+    throw new Error('Lineman payout settlement not found.');
+  }
+  return clean.filter((row) => canonicalPayoutId(row.id) !== key);
+}
+
+/** Settlement id identity for lookup/removal: case, fullwidth, tatweel
+ *  and surrounding space spellings are the same settlement. The stored
+ *  id itself is never rewritten. */
+function canonicalPayoutId(value) {
+  if (typeof value !== 'string') return '';
+  return cleanText(value, 300).normalize('NFKC').replace(/\u0640/g, '')
+    .replace(/\s+/g, '').toLowerCase();
+}
+
+/** Sanitize a trail list; one damaged (throwing-getter) row drops
+ *  alone instead of taking the whole trail with it. */
+function sanitizeSafely(list, sanitize) {
+  const rows = Array.isArray(list) ? list : [];
+  try { return sanitize(rows); } catch { /* fall through per-row */ }
+  const out = [];
+  for (const row of rows) {
+    try { out.push(...sanitize([row])); } catch { /* damaged row only */ }
+  }
+  return out;
 }
 
 /**
@@ -611,8 +673,8 @@ export function buildLinemanPayoutPrefill({
   baseSalary = SAAD_BASE_MONTHLY_SALARY
 } = {}) {
   const cleanMonth = parseMonthValue(month);
-  const cleanVisits = sanitizeSaadVisits(visits);
-  const cleanPayments = sanitizeSaadPayments(payments);
+  const cleanVisits = sanitizeSafely(visits, sanitizeSaadVisits);
+  const cleanPayments = sanitizeSafely(payments, sanitizeSaadPayments);
   let installCount = 0;
   let visitCount = 0;
   for (const visit of cleanVisits) {
@@ -627,17 +689,32 @@ export function buildLinemanPayoutPrefill({
     recordedPaymentsTotal += payment.amount;
     recordedPaymentsCount += 1;
   }
-  const nameCounts = new Map();
+  // Case/tatweel spellings of one name are one person; the display
+  // spelling is that person's most frequent recorded spelling.
+  const nameGroups = new Map();
   for (const day of Array.isArray(roznamchaDays) ? roznamchaDays : []) {
-    for (const outflow of Array.isArray(day?.outflows) ? day.outflows : []) {
-      const name = cleanLinemanName(outflow?.lineman, 100);
-      if (name) nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+    let outflows = [];
+    try { outflows = Array.isArray(day?.outflows) ? day.outflows : []; } catch { outflows = []; }
+    for (const outflow of outflows) {
+      let name = '';
+      try { name = cleanLinemanName(outflow?.lineman, 100); } catch { name = ''; }
+      if (!name) continue;
+      const key = linemanNameSlug(name);
+      if (!nameGroups.has(key)) nameGroups.set(key, { total: 0, spellings: new Map() });
+      const group = nameGroups.get(key);
+      group.total += 1;
+      group.spellings.set(name, (group.spellings.get(name) || 0) + 1);
     }
   }
   let linemanName = '';
   let best = 0;
-  for (const [name, count] of nameCounts) {
-    if (count > best) { best = count; linemanName = name; }
+  for (const group of nameGroups.values()) {
+    if (group.total <= best) continue;
+    best = group.total;
+    let bestSpelling = 0;
+    for (const [name, count] of group.spellings) {
+      if (count > bestSpelling) { bestSpelling = count; linemanName = name; }
+    }
   }
   return {
     linemanName,
@@ -884,6 +961,13 @@ export function buildLinemanPayoutSlipHtml(settlement, {
 } = {}) {
   const model = buildLinemanPayoutSlipModel(settlement);
   if (!model) return '';
+  const brandName = typeof businessName === 'string' && cleanText(businessName, 200)
+    && !isPlaceholderText(businessName) ? cleanText(businessName, 200) : 'Shahdara ISP';
+  const brandPhone = typeof businessPhone === 'string' && !isPlaceholderText(businessPhone)
+    ? businessPhone : undefined;
+  const brandArea = typeof areaName === 'string' && !isPlaceholderText(areaName)
+    ? areaName : undefined;
+  const generated = parseDateValue(typeof generatedDate === 'string' ? generatedDate : '');
   const formatAmount = (value) => formatLinemanPayoutPKR(value);
   const rows = slipLines(model, formatAmount)
     .map(([en, ur, value]) => `<tr><td>${escapeHtml(en)}<br><span dir="rtl" lang="ur">${escapeHtml(ur)}</span></td><td class="amount">${escapeHtml(formatAmount(value))}</td></tr>`)
@@ -918,8 +1002,8 @@ export function buildLinemanPayoutSlipHtml(settlement, {
 <body>
 <article class="slip">
   <header>
-    <div class="brand">${escapeHtml(businessName)}</div>
-    <div>${escapeHtml(brandMetaLine({ businessName, businessPhone, areaName }))}</div>
+    <div class="brand">${escapeHtml(brandName)}</div>
+    <div>${escapeHtml(brandMetaLine({ businessName: brandName, businessPhone: brandPhone, areaName: brandArea }))}</div>
     <h1>Lineman Monthly Settlement Slip / لائن مین ماہانہ حساب پرچی</h1>
   </header>
   <div class="meta">
@@ -935,7 +1019,7 @@ export function buildLinemanPayoutSlipHtml(settlement, {
   </table>
   ${recordedLine}
   ${model.note ? `<p class="note">Note / نوٹ: ${escapeHtml(model.note)}</p>` : ''}
-  ${generatedDate ? `<p class="note">Generated / تیار کردہ: ${escapeHtml(generatedDate)}</p>` : ''}
+  ${generated ? `<p class="note">Generated / تیار کردہ: ${escapeHtml(generated)}</p>` : ''}
   <div class="signatures">
     <div class="sig">Signature — Lineman / دستخط — لائن مین<br>(${escapeHtml(model.linemanName)})</div>
     <div class="sig">Signature — Owner / Partner / دستخط — مالک / پارٹنر</div>

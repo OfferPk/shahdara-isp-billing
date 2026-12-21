@@ -86,7 +86,26 @@ export const ZONE_SHEET_UNASSIGNED_LABEL = 'Unassigned';
 // two visually identical strings compare unequal (or to smuggle a
 // filter past a placeholder check).
 const INVISIBLE_RE = /[\u0000-\u0008\u000E-\u001F\u007F\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
-const ZONE_PLACEHOLDERS = new Set(['', 'all', 'null', '-', '—', '–', 'unknown']);
+const ZONE_PLACEHOLDERS = new Set([
+  '', 'all', 'all zones', 'null', '-', '—', '–', 'unknown', 'unknown zone',
+  'unknown mohalla', 'unknown area', 'n/a', 'na', 'not set', 'none',
+  'unnamed', 'unassigned', 'no zone', 'not recorded', 'undefined'
+]);
+
+/** Placeholder identity for zone/phone/package text: brackets, trailing
+ *  dots and hyphen/underscore spellings are still that placeholder. */
+function placeholderKey(value) {
+  return String(value).normalize('NFKC').toLowerCase().replace(/\u0640/g, '')
+    .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^\((.*)\)$/, '$1').replace(/^\[(.*)\]$/, '$1')
+    .replace(/\.+$/, '').trim();
+}
+
+/** Real display text, or '' for blank/placeholder values. */
+function realText(value) {
+  const text = safeText(value).replace(/\s+/g, ' ').trim();
+  return text && !ZONE_PLACEHOLDERS.has(placeholderKey(text)) ? text : '';
+}
 
 function stripInvisible(value) {
   return value.replace(INVISIBLE_RE, '');
@@ -131,9 +150,15 @@ function round2(value) {
  * Booleans, hex, exponents, 'NaN'/'Infinity', currency words, signed
  * negatives and any other string junk are refused, never coerced.
  */
+const MAX_SHEET_AMOUNT = 1_000_000_000_000;
+
 function parseMoneyValue(value) {
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0 ? round2(value) : null;
+    if (!Number.isFinite(value) || value < 0 || value > MAX_SHEET_AMOUNT) return null;
+    const cents = value * 100;
+    const tolerance = Math.max(1e-6, Math.abs(cents) * Number.EPSILON * 4);
+    if (Math.abs(cents - Math.round(cents)) > tolerance) return null;
+    return round2(value);
   }
   if (typeof value !== 'string') return null;
   const cleaned = normalizeDigits(stripInvisible(value).trim())
@@ -141,10 +166,14 @@ function parseMoneyValue(value) {
     .replace(/\u066B/g, '.')
     .replace(/\uFF0C/g, ',')
     .replace(/\uFF0E/g, '.');
-  const grouped = /^\+?(?:(?:\d{1,3}(?:,\d{3})+)|(?:\d{1,2}(?:,\d{2})*,\d{3})|\d+)(?:\.\d+)?$/;
-  if (!grouped.test(cleaned) && !/^\+?\.\d+$/.test(cleaned)) return null;
+  const grouped = /^\+?(?:(?:\d{1,3}(?:,\d{3})+)|(?:\d{1,2}(?:,\d{2})*,\d{3})|\d+)(?:\.(\d+))?$/;
+  const match = grouped.exec(cleaned);
+  if (!match && !/^\+?\.(\d+)$/.test(cleaned)) return null;
+  const fraction = match?.[1] ?? /^\+?\.(\d+)$/.exec(cleaned)?.[1] ?? '';
+  if (fraction.length > 2 && /[1-9]/.test(fraction.slice(2))) return null;
   const parsed = Number(cleaned.replace(/,/g, ''));
-  return Number.isFinite(parsed) && parsed >= 0 ? round2(parsed) : null;
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= MAX_SHEET_AMOUNT
+    ? round2(parsed) : null;
 }
 
 function moneyOrZero(value) {
@@ -158,11 +187,12 @@ function moneyOrZero(value) {
  */
 function normalizeMonthValue(value) {
   if (typeof value !== 'string') return null;
-  const cleaned = normalizeDigits(stripInvisible(value).trim());
+  const cleaned = normalizeDigits(stripInvisible(value).trim())
+    .replace(/^(\d{4})\/(\d{2})$/, '$1-$2');
   if (!MONTH_RE.test(cleaned)) return null;
   const year = Number(cleaned.slice(0, 4));
   const month = Number(cleaned.slice(5, 7));
-  if (year < 1 || month < 1 || month > 12) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return null;
   return cleaned;
 }
 
@@ -178,13 +208,14 @@ function normalizeMonthValue(value) {
  */
 function parseStrictDateYmd(value) {
   if (typeof value !== 'string') return null;
-  const cleaned = normalizeDigits(stripInvisible(value).trim());
+  const cleaned = normalizeDigits(stripInvisible(value).trim())
+    .replace(/^(\d{4})\/(\d{2})\/(\d{2})/, '$1-$2-$3');
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:(?:[Tt]|\s+)(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\s*(?:[Zz]|([+-])(\d{2}):?(\d{2})))?)?$/.exec(cleaned);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   if (day > daysInMonth) return null;
@@ -199,24 +230,33 @@ function parseStrictDateYmd(value) {
 /** Canonical identity for customer/engine ids: numeric 1 and ' 1 '
  *  are the same customer; bool/object/array/blank ids have none. */
 function canonicalId(id) {
-  if (typeof id === 'string') {
-    const trimmed = id.trim();
-    return trimmed ? trimmed : null;
+  let text = '';
+  if (typeof id === 'string') text = id;
+  else if (typeof id === 'number' && Number.isSafeInteger(id)) text = String(id);
+  else if (typeof id === 'bigint') text = String(id);
+  else return null;
+  text = normalizeDigits(stripInvisible(text.normalize('NFKC'))).replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!text || ZONE_PLACEHOLDERS.has(placeholderKey(text))) return null;
+  const numeric = /^([+-]?)(\d+)(?:\.0+)?$/.exec(text);
+  if (numeric) {
+    const digits = numeric[2].replace(/^0+(?=\d)/, '');
+    if (digits === '0') return '0';
+    return `${numeric[1] === '-' ? '-' : ''}${digits}`;
   }
-  if (typeof id === 'number' && Number.isFinite(id)) return String(id);
-  if (typeof id === 'bigint') return String(id);
-  return null;
+  return text;
 }
 
 /** Zone text cleanup: string-only, fullwidth folded (NFKC), invisible
  *  / bidi characters stripped, whitespace collapsed. Null otherwise. */
 function cleanZoneText(value) {
   if (typeof value !== 'string') return null;
-  return stripInvisible(value.normalize('NFKC')).replace(/\s+/g, ' ').trim();
+  return stripInvisible(value.normalize('NFKC')).replace(/\u0640/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
 
 function isZonePlaceholder(cleaned) {
-  return cleaned === null || ZONE_PLACEHOLDERS.has(cleaned.toLowerCase());
+  return cleaned === null || ZONE_PLACEHOLDERS.has(placeholderKey(cleaned));
 }
 
 function canonicalZone(cleaned) {
@@ -289,6 +329,25 @@ function addToTotals(totals, row) {
   totals.totalDue = round2(totals.totalDue + moneyOrZero(row.totalDue));
 }
 
+/** A record whose fields can actually be read: one throwing-getter
+ *  customer drops alone instead of emptying the whole sheet. */
+function recordReadable(record) {
+  try {
+    for (const key of Object.keys(record)) void record[key];
+    const bills = Array.isArray(record.bills) ? record.bills : [];
+    for (const bill of bills) {
+      if (!isRecord(bill)) continue;
+      for (const key of Object.keys(bill)) void bill[key];
+      const payments = Array.isArray(bill.payments) ? bill.payments : [];
+      for (const payment of payments) {
+        if (!isRecord(payment)) continue;
+        for (const key of Object.keys(payment)) void payment[key];
+      }
+    }
+    return true;
+  } catch { return false; }
+}
+
 /**
  * Builds the Zone Collection Sheet model.
  *
@@ -337,9 +396,10 @@ export function buildZoneDefaulterSheet(state, options = {}) {
   // Never-throw convention (collection-forecaster.js): a malformed
   // customers field is normalized before the engine sees the state,
   // and null / non-object entries never reach it either.
-  const safeCustomers = Array.isArray(state?.customers)
-    ? state.customers.filter(isRecord)
-    : [];
+  let rawCustomers = [];
+  try { rawCustomers = Array.isArray(state?.customers) ? state.customers : []; }
+  catch { rawCustomers = []; }
+  const safeCustomers = rawCustomers.filter((customer) => isRecord(customer) && recordReadable(customer));
   const safeState = {
     ...(isRecord(state) ? state : {}),
     customers: safeCustomers
@@ -452,10 +512,11 @@ export function buildZoneDefaulterSheet(state, options = {}) {
       customerNumber,
       name,
       bilingualName,
-      phone: safeText(row.phone) || safeText(customer.phone),
+      phone: realText(row.phone) || realText(customer.phone) || realText(customer.alternatePhone),
       poleNumber,
       poleLandmark,
-      packageName: safeText(row.package) || safeText(customer.packageName) || safeText(customer.package),
+      packageName: realText(row.package) || realText(customer.packageName)
+        || realText(customer.package) || realText(customer.packageSpeed),
       arrears,
       currentMonthDue,
       totalDue,
@@ -541,7 +602,8 @@ function safeCount(value) {
 }
 
 function safePrintAmount(value) {
-  return typeof value === 'number' && Number.isFinite(value) ? round2(value) : 0;
+  return typeof value === 'number' && Number.isFinite(value)
+    && Math.abs(value) <= MAX_SHEET_AMOUNT ? round2(value) : 0;
 }
 
 function formatPrintAmount(value) {
@@ -571,12 +633,21 @@ function printTotals(totals) {
 }
 
 function printZones(sheet) {
-  if (!Array.isArray(sheet?.zones)) return [];
-  return sheet.zones.filter(isRecord).map(group => ({
-    label: safeText(group.label),
-    rows: Array.isArray(group.rows) ? group.rows.filter(isRecord) : [],
-    totals: printTotals(group.totals)
-  }));
+  let zones = [];
+  try { zones = Array.isArray(sheet?.zones) ? sheet.zones : []; } catch { zones = []; }
+  const out = [];
+  for (const group of zones) {
+    try {
+      if (!isRecord(group)) continue;
+      out.push({
+        label: safeText(group.label),
+        rows: Array.isArray(group.rows)
+          ? group.rows.filter((row) => isRecord(row) && recordReadable(row)) : [],
+        totals: printTotals(group.totals)
+      });
+    } catch { /* damaged zone only */ }
+  }
+  return out;
 }
 
 function statusCellText(row, lang) {
@@ -610,7 +681,12 @@ function statusCellText(row, lang) {
  * @returns {string} HTML document string
  */
 export function generateZoneSheetPrintHtml(params = {}) {
-  const { sheet, format = 'a4', lang = null } = isRecord(params) ? params : {};
+  const { sheet, format: rawFormat = 'a4', lang: rawLang = null } = isRecord(params) ? params : {};
+  const format = typeof rawFormat === 'string'
+    && rawFormat.normalize('NFKC').trim().toLowerCase() === 'thermal' ? 'thermal' : 'a4';
+  const langKey = typeof rawLang === 'string'
+    ? rawLang.normalize('NFKC').trim().toLowerCase().split(/[-_]/)[0] : '';
+  const lang = langKey === 'ur' || langKey === 'en' ? langKey : null;
   const safeSheet = isRecord(sheet) ? sheet : {};
   const zones = printZones(safeSheet);
   const totals = printTotals(safeSheet.totals);

@@ -53,7 +53,7 @@ function escapeHtml(value) {
   }[ch]));
 }
 
-const STRIP_RE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+const STRIP_RE = /[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff\u034f\ufe0f\u061d\u180e\u2065]/g;
 // Re-audit (slot3-qc-1346): tatweel, soft hyphen and the Arabic letter
 // mark sit INSIDE a word, so they drop outright — a space would split
 // a disguised placeholder into two innocent-looking halves.
@@ -73,14 +73,51 @@ function cappedText(value, cap) {
 
 // A placeholder is no customer, no method and no mohalla, however it
 // is disguised — fullwidth, tatweel, soft hyphen, isolate or Urdu.
-const SCS_PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'tbd', 'null', 'undefined', 'none', 'false', 'نامعلوم']);
+const SCS_PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'unknown', 'not set', 'not-set', 'tbd', 'null', 'undefined', 'none', 'false', 'نامعلوم', 'not recorded', 'not recorded yet', 'not yet recorded', 'to be confirmed', 'yet to be confirmed', 'pending verification', 'awaiting confirmation', 'not available', 'not applicable', 'not provided', 'not entered', 'not known', 'not given', 'no data', 'no record', 'tbc', 'pending']);
+function scsUnwrap(value) {
+  let out = value;
+  for (let i = 0; i < 2; i++) {
+    const match = /^\[(.+)\]$|^\((.+)\)$/.exec(out);
+    if (!match) break;
+    out = (match[1] ?? match[2]).trim();
+  }
+  return out;
+}
+function scsPlaceholderKey(value) {
+  return scsUnwrap(cappedText(value, 400)).normalize('NFD').replace(/[\u0300-\u036F]/g, '')
+    .replace(/[\u0640\u00AD\u200C\u200D]/g, '').toLowerCase()
+    .replace(/^[\s\[\](){}<>*_\-.!?:;'\u2018\u2019\u201C\u201D]+/, '')
+    .replace(/[\s\[\](){}<>*_\-.!?:;'\u2018\u2019\u201C\u201D]+$/, '').trim();
+}
+function scsPick(obj, ...keys) {
+  for (const key of keys) {
+    const value = readField(obj, key);
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return undefined;
+}
+function scsFoldDigits(value) {
+  const blocks = [0x660, 0x6F0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xE50, 0xED0, 0x1040, 0x17E0, 0x1810, 0xFF10];
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F\u0E50-\u0E59\u0ED0-\u0ED9\u1040-\u1049\u17E0-\u17E9\u1810-\u1819\uFF10-\uFF19]/g,
+    ch => String(ch.charCodeAt(0) - blocks.find(start => ch.charCodeAt(0) >= start && ch.charCodeAt(0) <= start + 9)));
+}
+function scsIdKey(value) {
+  const key = scsFoldDigits(cappedText(value, 100)).replace(/\s+/g, '').toLowerCase()
+    .replace(/^#+/, '').replace(/,/g, '').replace(/\.0+$/, '');
+  return key.replace(/(^|\D)0+(?=\d)/g, '$1');
+}
+function scsCustomerId(value) {
+  const clean = placeholderFree(value, 100);
+  const key = scsIdKey(clean);
+  if (!key || key === '0' || /^-\d+$/.test(key)) return '';
+  return clean;
+}
 function nameText(value, cap) {
   return typeof value === 'string' ? placeholderFree(value, cap) : '';
 }
 function placeholderFree(value, cap) {
-  const clean = cappedText(value, cap);
-  const key = clean.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').toLowerCase();
-  return SCS_PLACEHOLDERS.has(key) ? '' : clean;
+  const clean = scsUnwrap(cappedText(value, cap)).replace(/[.!?;:,]+$/, '').trim();
+  return SCS_PLACEHOLDERS.has(scsPlaceholderKey(clean)) ? '' : clean;
 }
 
 // A gone record confirms nothing: a voided, deleted, archived,
@@ -88,14 +125,18 @@ function placeholderFree(value, cap) {
 // however the status is spelled.
 const SCS_GONE = new Set(['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'gone', 'inactive', 'removed', 'closed']);
 function goneRecord(obj) {
-  for (const field of ['status', 'customerStatus', 'paymentStatus', 'state']) {
+  for (const field of ['status', 'customerStatus', 'paymentStatus', 'state', 'lifecycle']) {
     const key = cappedText(readField(obj, field), 60).toLowerCase().replace(/[^a-z]/g, '');
     if (SCS_GONE.has(key)) return true;
   }
-  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive']) {
+  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive', 'isDeleted', 'isArchived', 'is_deleted', 'is_archived']) {
     const value = readField(obj, field);
     if (value === true || value === 1) return true;
-    if (typeof value === 'string' && ['true', 'yes', 'y'].includes(cappedText(value, 20).toLowerCase())) return true;
+    if (typeof value === 'string' && ['true', 'yes', 'y'].includes(scsPlaceholderKey(value))) return true;
+  }
+  for (const field of ['deletedAt', 'archivedAt', 'deleted_at', 'archived_at']) {
+    const when = readField(obj, field);
+    if (when && !SCS_PLACEHOLDERS.has(scsPlaceholderKey(when))) return true;
   }
   return false;
 }
@@ -115,10 +156,10 @@ function strictAmount(value) {
     return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 1e-9 ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = value.normalize('NFKC').replace(DROP_RE, '').replace(STRIP_RE, '')
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+  let text = scsFoldDigits(value.normalize('NFKC').replace(DROP_RE, '').replace(STRIP_RE, ''))
+    .replace(/\u066c/g, ',').replace(/\u066b/g, '.')
+    .replace(/[\u2212\u2010-\u2015]/g, '-').trim();
+  text = scsUnwrap(text).replace(/^(?:pkr|rs\.?|rupees)\s*/i, '').trim();
   // Western grouping (1,000,000) and lakh grouping (10,00,000) are
   // both read; a malformed grouping is refused, never guessed, and
   // never more than two decimal places (paisa-exact).
@@ -135,10 +176,8 @@ function amountDigits(amount) {
 
 function canonicalMonth(month) {
   if (typeof month !== 'string') return '';
-  const text = month.normalize('NFKC').replace(DROP_RE, '').replace(STRIP_RE, '')
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .trim();
+  const text = scsUnwrap(scsFoldDigits(month.normalize('NFKC').replace(DROP_RE, '').replace(STRIP_RE, ''))
+    .replace(/[\u2212\u2010-\u2015]/g, '-').replace(/\s*-\s*/g, '-').trim());
   if (!STRICT_MONTH.test(text)) return '';
   const year = Number(text.slice(0, 4));
   return year >= 2000 && year <= 2100 ? text : '';
@@ -158,13 +197,14 @@ export function saveConfirmationMonthLabel(month) {
 
 function normalizeLeg(leg) {
   if (!leg || typeof leg !== 'object' || Array.isArray(leg)) return null;
-  const amount = strictAmount(readField(leg, 'amount'));
+  const amount = strictAmount(scsPick(leg, 'amount', 'value', 'legAmount', 'leg_amount'));
   if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
-  const method = typeof readField(leg, 'method') === 'string' ? placeholderFree(readField(leg, 'method'), 60) : '';
+  const rawMethod = scsPick(leg, 'method', 'paymentMethod', 'payment_method');
+  const method = typeof rawMethod === 'string' ? placeholderFree(rawMethod, 60) : '';
   if (method === '') return null;
   return {
     amount,
-    amountWords: placeholderFree(readField(leg, 'amountWords'), 400),
+    amountWords: placeholderFree(scsPick(leg, 'amountWords', 'amount_words', 'words'), 400),
     method,
   };
 }
@@ -174,9 +214,7 @@ function normalizeLeg(leg) {
 // not one of the two words). Kept local so this module stays pure
 // and import-free, like the rest of its normalization.
 function foldOverpaymentChoice(value) {
-  const choice = typeof value === 'string'
-    ? value.normalize('NFKC').replace(DROP_RE, '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '').trim().toLowerCase()
-    : '';
+  const choice = typeof value === 'string' ? scsPlaceholderKey(value) : '';
   return choice === 'advance' || choice === 'credit' ? choice : '';
 }
 
@@ -191,29 +229,31 @@ function foldOverpaymentChoice(value) {
 export function normalizeSaveConfirmationSummary(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   if (goneRecord(input)) return null;
-  const customerName = nameText(readField(input, 'customerName'), 100);
+  const customerName = nameText(scsPick(input, 'customerName', 'customer_name', 'customer'), 100);
   if (customerName === '') return null;
   const amount = strictAmount(readField(input, 'amount'));
   if (amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT) return null;
-  const method = nameText(readField(input, 'method'), 60);
+  const method = nameText(scsPick(input, 'method', 'paymentMethod', 'payment_method'), 60);
   if (method === '') return null;
-  const rawAdvance = readField(input, 'advance');
-  const advance = rawAdvance === true
-    || (typeof rawAdvance === 'string' && cappedText(rawAdvance, 20).toLowerCase() === 'true');
+  const rawAdvance = scsPick(input, 'advance', 'isAdvance', 'is_advance');
+  const advance = rawAdvance === true || rawAdvance === 1
+    || (typeof rawAdvance === 'string' && ['true', 'yes', 'y', '1'].includes(scsPlaceholderKey(rawAdvance)));
   let billLabel = '';
   let advanceTargetMonth = '';
   if (advance) {
-    advanceTargetMonth = canonicalMonth(readField(input, 'advanceTargetMonth'));
+    advanceTargetMonth = canonicalMonth(scsPick(input, 'advanceTargetMonth', 'advance_target_month', 'advanceMonth', 'advance_month'));
     const label = saveConfirmationMonthLabel(advanceTargetMonth);
     if (label === '') return null;
     billLabel = `Advance credit for ${label}`;
   } else {
-    const label = saveConfirmationMonthLabel(readField(input, 'billMonth'));
+    const label = saveConfirmationMonthLabel(scsPick(input, 'billMonth', 'bill_month', 'month'));
     if (label === '') return null;
     billLabel = `${label} bill`;
   }
   const legs = [];
-  const rawLegs = readField(input, 'legs');
+  const rawLegsValue = scsPick(input, 'legs', 'splitLegs', 'split_legs');
+  const rawLegs = (rawLegsValue && typeof rawLegsValue === 'object' && !Array.isArray(rawLegsValue))
+    ? [rawLegsValue] : rawLegsValue;
   if (rawLegs !== undefined && !Array.isArray(rawLegs)) return null;
   if (Array.isArray(rawLegs)) {
     // A damaged leg row (a throwing element) is no summary at all,
@@ -225,7 +265,8 @@ export function normalizeSaveConfirmationSummary(input) {
       try { leg = rawLegs[i]; } catch { return null; }
       const normalized = normalizeLeg(leg);
       if (!normalized) return null;
-      legs.push(normalized);
+      const legKey = JSON.stringify([normalized.amount, scsPlaceholderKey(normalized.method), scsPlaceholderKey(normalized.amountWords)]);
+      if (!legs.some((item) => JSON.stringify([item.amount, scsPlaceholderKey(item.method), scsPlaceholderKey(item.amountWords)]) === legKey)) legs.push(normalized);
     }
     if (amount + legs.reduce((sum, leg) => sum + leg.amount, 0) > SCS_MAX_AMOUNT) return null;
   }
@@ -234,22 +275,22 @@ export function normalizeSaveConfirmationSummary(input) {
   // exceed the dues stores nothing — the choice is offered, never
   // invented — so a zero extra forces the choice to ''. A non-number
   // extra counts as no extra.
-  const rawExtra = strictAmount(readField(input, 'overpaymentExtraCents'));
+  const rawExtra = strictAmount(scsPick(input, 'overpaymentExtraCents', 'overpayment_extra_cents'));
   // Whole cents only, and never more than the payment itself: a
   // fractional or larger-than-the-payment extra is a forged figure.
   const overpaymentExtraCents = rawExtra !== null && Number.isInteger(rawExtra)
     && rawExtra > 0 && rawExtra <= amount * 100 ? rawExtra : 0;
   const overpaymentChoice = overpaymentExtraCents > 0
-    ? foldOverpaymentChoice(readField(input, 'overpaymentChoice'))
+    ? foldOverpaymentChoice(scsPick(input, 'overpaymentChoice', 'overpayment_choice'))
     : '';
   return {
-    customerId: placeholderFree(readField(input, 'customerId'), 100),
+    customerId: scsCustomerId(scsPick(input, 'customerId', 'customer_id')),
     customerName,
-    mohalla: placeholderFree(readField(input, 'mohalla'), 60) || 'Unassigned',
+    mohalla: placeholderFree(scsPick(input, 'mohalla', 'area'), 60) || 'Unassigned',
     amount,
-    amountWords: placeholderFree(readField(input, 'amountWords'), 400),
+    amountWords: placeholderFree(scsPick(input, 'amountWords', 'amount_words'), 400),
     method,
-    billMonth: advance ? '' : canonicalMonth(readField(input, 'billMonth')),
+    billMonth: advance ? '' : canonicalMonth(scsPick(input, 'billMonth', 'bill_month', 'month')),
     billLabel,
     advance,
     advanceTargetMonth,
@@ -272,15 +313,15 @@ export function normalizeSaveConfirmationSummary(input) {
 export function saveConfirmationSummaryLines(summary) {
   if (!summary || typeof summary !== 'object' || Array.isArray(summary)) return [];
   if (goneRecord(summary)) return [];
-  const customerName = nameText(readField(summary, 'customerName'), 100);
+  const customerName = nameText(scsPick(summary, 'customerName', 'customer_name', 'customer'), 100);
   const amount = strictAmount(readField(summary, 'amount'));
-  const method = nameText(readField(summary, 'method'), 60);
+  const method = nameText(scsPick(summary, 'method', 'paymentMethod', 'payment_method'), 60);
   const billLabel = placeholderFree(readField(summary, 'billLabel'), 120);
   if (customerName === '' || amount === null || amount <= 0 || amount > SCS_MAX_AMOUNT || method === '' || billLabel === '') return [];
-  const amountWords = placeholderFree(readField(summary, 'amountWords'), 400);
+  const amountWords = placeholderFree(scsPick(summary, 'amountWords', 'amount_words'), 400);
   const lines = [
     { label: 'Customer', value: customerName },
-    { label: 'Mohalla', value: placeholderFree(readField(summary, 'mohalla'), 60) || 'Unassigned' },
+    { label: 'Mohalla', value: placeholderFree(scsPick(summary, 'mohalla', 'area'), 60) || 'Unassigned' },
     { label: 'Amount', value: amountDigits(amount) },
   ];
   if (amountWords) {
@@ -292,9 +333,9 @@ export function saveConfirmationSummaryLines(summary) {
   // before it becomes credit. The choice reads as the history line
   // does ("as advance" / "held as credit"); no radio picked yet
   // reads "(not chosen)" — the choice is optional, never invented.
-  const rawExtra = strictAmount(readField(summary, 'overpaymentExtraCents'));
+  const rawExtra = strictAmount(scsPick(summary, 'overpaymentExtraCents', 'overpayment_extra_cents'));
   if (rawExtra !== null && Number.isInteger(rawExtra) && rawExtra > 0 && rawExtra <= amount * 100) {
-    const picked = foldOverpaymentChoice(readField(summary, 'overpaymentChoice'));
+    const picked = foldOverpaymentChoice(scsPick(summary, 'overpaymentChoice', 'overpayment_choice'));
     const choice = picked === 'advance'
       ? ' as advance'
       : picked === 'credit'
@@ -306,7 +347,9 @@ export function saveConfirmationSummaryLines(summary) {
     });
   }
   lines.push({ label: 'Method', value: method });
-  const rawLegs = readField(summary, 'legs');
+  const rawLegsValue = scsPick(summary, 'legs', 'splitLegs', 'split_legs');
+  const rawLegs = (rawLegsValue && typeof rawLegsValue === 'object' && !Array.isArray(rawLegsValue))
+    ? [rawLegsValue] : rawLegsValue;
   const legs = [];
   if (Array.isArray(rawLegs)) {
     let legCount = 0;
@@ -315,7 +358,10 @@ export function saveConfirmationSummaryLines(summary) {
       let leg;
       try { leg = rawLegs[i]; } catch { continue; }
       const normalized = normalizeLeg(leg);
-      if (normalized) legs.push(normalized);
+      if (normalized) {
+        const legKey = JSON.stringify([normalized.amount, scsPlaceholderKey(normalized.method), scsPlaceholderKey(normalized.amountWords)]);
+        if (!legs.some((item) => JSON.stringify([item.amount, scsPlaceholderKey(item.method), scsPlaceholderKey(item.amountWords)]) === legKey)) legs.push(normalized);
+      }
     }
     if (legs.length && amount + legs.reduce((sum, leg) => sum + leg.amount, 0) > SCS_MAX_AMOUNT) return [];
   }
@@ -366,13 +412,15 @@ export function saveConfirmationSummaryHtml(summary) {
  * — produces a different key, so the summary is shown again with
  * the new figures instead of posting the old ones.
  */
-function canonicalKeyValue(value) {
-  if (Array.isArray(value)) return value.map(canonicalKeyValue);
+function canonicalKeyValue(value, keyName) {
+  if ((keyName === 'customerId' || keyName === 'customer_id')
+    && (typeof value === 'string' || typeof value === 'number')) return scsIdKey(value);
+  if (Array.isArray(value)) return value.map((item) => canonicalKeyValue(item));
   if (value && typeof value === 'object') {
     const out = {};
     for (const key of Object.keys(value).sort()) {
       const item = readField(value, key);
-      if (item !== undefined) out[key] = canonicalKeyValue(item);
+      if (item !== undefined) out[key] = canonicalKeyValue(item, key);
     }
     return out;
   }

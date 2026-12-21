@@ -64,7 +64,13 @@ function wholePaisaRupees(amount) {
 function finitePositiveRupees(value) {
   if (typeof value === 'number') return wholePaisaRupees(value);
   if (typeof value !== 'string') return null;
-  const text = foldTypedDigits(value).trim();
+  // A currency word around an ungrouped figure names the same
+  // rupees (Rs. 1500/-, 1500 روپے); a grouped or exponent spelling
+  // stays refused exactly as before.
+  const text = foldTypedDigits(value).trim()
+    .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|روپے|\/-)$/i, '')
+    .replace(/\s*\/-$/, '');
   if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
   return wholePaisaRupees(Number(text));
 }
@@ -76,7 +82,14 @@ function safeField(record, field) {
 const QUICK_AMOUNT_PLACEHOLDERS = new Set([
   '', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', '---', '...',
   '?', 'none', 'null', 'undefined', 'not set', 'not-set', 'unassigned',
+  'نامعلوم', 'n.a',
 ]);
+function isQuickAmountPlaceholder(value) {
+  const text = foldTypedDigits(value).trim().toLowerCase();
+  if (QUICK_AMOUNT_PLACEHOLDERS.has(text)) return true;
+  const parts = text.split(/[/|,;]/).map((part) => part.trim()).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => QUICK_AMOUNT_PLACEHOLDERS.has(part));
+}
 
 // A package name matches its catalogue entry by its letters and
 // digits alone: case, spacing and the separator the operator
@@ -92,6 +105,8 @@ function normalizeKey(value) {
   // marks are decoration and name nothing.
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   return foldTypedDigits(String(value))
+    .replace(/\u064a/g, '\u06cc').replace(/\u0649/g, '\u06cc')
+    .replace(/\u0643/g, '\u06a9').replace(/\u0629/g, '\u06c1')
     .toLowerCase()
     .replace(/[\u064b-\u065f\u0670]/g, '')
     .replace(/[^\p{L}\p{N}]/gu, '');
@@ -112,8 +127,7 @@ export function packagePriceForCustomer(customer, catalogue) {
   const rawSpeed = safeField(customer, 'packageSpeed');
   // A placeholder package names no package at all, even when a
   // catalogue row carries the same placeholder word as its label.
-  if (typeof rawSpeed === 'string'
-    && QUICK_AMOUNT_PLACEHOLDERS.has(foldTypedDigits(rawSpeed).trim().toLowerCase())) return null;
+  if (typeof rawSpeed === 'string' && isQuickAmountPlaceholder(rawSpeed)) return null;
   const wanted = normalizeKey(rawSpeed);
   if (!wanted || !Array.isArray(catalogue)) return null;
   // A duplicated catalogue row whose price is damaged must not
@@ -143,9 +157,9 @@ export function resolveQuickAmount(type, figures = {}) {
   const safeFigures = figures && typeof figures === 'object' ? figures : {};
   if (typeof type === 'number') return finitePositiveRupees(type);
   if (typeof type !== 'string' || type.trim() === '') return null;
-  const named = foldTypedDigits(type).trim().toLowerCase();
-  if (named === 'full') return finitePositiveRupees(safeField(safeFigures, 'fullDues'));
-  if (named === 'package') return finitePositiveRupees(safeField(safeFigures, 'packagePrice'));
+  const named = foldTypedDigits(type).trim().toLowerCase().replace(/[\s_-]+/g, '');
+  if (named === 'full' || named === 'fulldues') return finitePositiveRupees(safeField(safeFigures, 'fullDues'));
+  if (named === 'package' || named === 'packageprice') return finitePositiveRupees(safeField(safeFigures, 'packagePrice'));
   return finitePositiveRupees(type);
 }
 

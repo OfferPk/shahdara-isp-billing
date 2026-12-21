@@ -105,10 +105,45 @@ function foldDigits(value) {
 }
 function cleanField(value) {
   const raw = text(value);
-  return PLACEHOLDER_RE.test(raw) ? '' : raw;
+  return isPlaceholder(raw) ? '' : raw;
 }
+// Re-audit 0533: placeholder words still count as empty when they
+// arrive punctuated ('(none)', 'N/A.') or fullwidth; the stored
+// text itself is never rewritten (old ids stay byte-identical).
+function isPlaceholder(raw) {
+  const folded = raw.normalize('NFKC').trim()
+    .replace(/^[\s(\[{<"'`]+/, '')
+    .replace(/[\s)\]}>"'`.,;:!?]+$/, '');
+  return PLACEHOLDER_RE.test(folded);
+}
+function goneFlag(value) {
+  if (value === true) return true;
+  const folded = cleanField(value).normalize('NFKC').toLowerCase().replace(/[.\s]+$/, '');
+  return folded === 'true' || folded === 'yes' || folded === '1';
+}
+function isGone(raw) {
+  const status = cleanField(raw.status).normalize('NFKC').toLowerCase().replace(/[.\s]+$/, '');
+  return goneFlag(raw.deleted) || goneFlag(raw.archived) || status === 'archived' || status === 'deleted';
+}
+function badNumericId(value) {
+  if (typeof value === 'number') return !Number.isInteger(value) || value <= 0;
+  if (typeof value !== 'string') return false;
+  const raw = foldDigits(value).trim();
+  if (!/^-?\d+(\.\d+)?$/.test(raw)) return false;
+  const number = Number(raw);
+  return !Number.isInteger(number) || number <= 0;
+}
+// Slash/dot dates typed by hand ('2026/03/01', '2026.03.01')
+// canonicalise in the normaliser only; the exported strict
+// validator keeps refusing them.
+function looseDate(value) {
+  const raw = foldDigits(text(value));
+  return /^\d{4}[/.]\d{2}[/.]\d{2}$/.test(raw) ? raw.replace(/[/.]/g, '-') : value;
+}
+
 function enumField(value, allowed) {
-  const folded = text(value).toLowerCase().replace(/[\s-]+/g, '_');
+  const folded = text(value).normalize('NFKC').toLowerCase()
+    .replace(/[\s-]+/g, '_').replace(/^[._]+|[._]+$/, '');
   return allowed.includes(folded) ? folded : '';
 }
 function sameList(a, b) {
@@ -128,7 +163,7 @@ function csvCell(value) {
   let raw = text(value);
   // Spreadsheet formula guard: a name/address starting with = + - @
   // must open as text, never as a formula.
-  if (/^[=+\-@\t\r]/.test(raw)) raw = `'${raw}`;
+  if (/^[=+\-@|%\t\r]/.test(raw)) raw = `'${raw}`;
   if (/[",\n]/.test(raw)) return `"${raw.replace(/"/g, '""')}"`;
   return raw;
 }
@@ -166,7 +201,7 @@ export function holdMohallaKey(value) {
   const raw = text(value);
   if (!raw) return null;
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  if (!stripped || PLACEHOLDER_RE.test(stripped)) return null;
+  if (!stripped || isPlaceholder(stripped)) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
   const squashed = folded.replace(/\s+/g, '');
   const aliased = (Object.hasOwn(MOHALLA_ALIASES, squashed) ? MOHALLA_ALIASES[squashed] : undefined)
@@ -179,7 +214,7 @@ function holdMohallaLabel(value) {
   const raw = cleanField(value);
   if (!raw) return '';
   const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  return PLACEHOLDER_RE.test(stripped) ? '' : stripped;
+  return isPlaceholder(stripped) ? '' : stripped;
 }
 
 function centsField(value) {
@@ -206,11 +241,16 @@ function toCents(raw) {
 }
 
 export function normalizeHold(raw) {
+  try { return normalizeHoldInner(raw); } catch { return null; }
+}
+function normalizeHoldInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (isGone(raw)) return null;
+  if (badNumericId(raw.id) || badNumericId(raw.customerId)) return null;
   const id = cleanField(raw.id);
   const customerId = cleanField(raw.customerId);
-  const startDate = validHoldDate(raw.startDate);
-  const expectedReturnDate = validHoldDate(raw.expectedReturnDate);
+  const startDate = validHoldDate(looseDate(raw.startDate));
+  const expectedReturnDate = validHoldDate(looseDate(raw.expectedReturnDate));
   const reason = enumField(raw.reason, HOLD_REASONS);
   const treatment = enumField(raw.treatment, HOLD_TREATMENTS);
   const status = enumField(raw.status, HOLD_STATUSES);
@@ -235,7 +275,7 @@ export function normalizeHold(raw) {
   // an active hold carries no return date at all.
   let actualReturnDate = '';
   if (status === 'ended') {
-    actualReturnDate = validHoldDate(raw.actualReturnDate);
+    actualReturnDate = validHoldDate(looseDate(raw.actualReturnDate));
     if (!actualReturnDate || actualReturnDate < startDate) return null;
   }
   return {

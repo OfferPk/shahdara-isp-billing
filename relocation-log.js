@@ -49,14 +49,42 @@ function cleanText(value) {
   const raw = typeof value === 'number' && Number.isFinite(value)
     ? String(value)
     : typeof value === 'string'
-      ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim()
+      ? value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+          .replace(/[\u0000-\u001f\u007f]/g, '').trim()
       : '';
-  return PLACEHOLDER_RE.test(raw) ? '' : raw;
+  return isPlaceholder(raw) ? '' : raw;
 }
+// Re-audit 0533: placeholder words still count as empty when they
+// arrive punctuated ('(none)', 'N/A.') or fullwidth; the stored
+// text itself is never rewritten (old ids stay byte-identical).
+function isPlaceholder(raw) {
+  const folded = raw.normalize('NFKC').trim()
+    .replace(/^[\s(\[{<"'`]+/, '')
+    .replace(/[\s)\]}>"'`.,;:!?]+$/, '');
+  return PLACEHOLDER_RE.test(folded);
+}
+function goneFlag(value) {
+  if (value === true) return true;
+  const folded = cleanText(value).normalize('NFKC').toLowerCase().replace(/[.\s]+$/, '');
+  return folded === 'true' || folded === 'yes' || folded === '1';
+}
+function isGone(entry) {
+  const status = cleanText(entry.status).normalize('NFKC').toLowerCase().replace(/[.\s]+$/, '');
+  return goneFlag(entry.deleted) || goneFlag(entry.archived) || status === 'archived' || status === 'deleted';
+}
+// Canonical duplicate key only: 'rel-01' is the same entry as
+// 'REL-1', but the first stored id is kept exactly as written.
+function canonicalRelId(id) {
+  const folded = String(id).normalize('NFKC').trim().toUpperCase();
+  const match = /^([A-Z]+)-0*(\d+)$/.exec(folded);
+  return match ? `${match[1]}-${match[2]}` : folded;
+}
+
 // A real calendar date (2026-02-30 is not one), Urdu/Arabic digits
 // folded; '' for anything else.
 function cleanDate(value) {
-  const raw = foldDigits(cleanText(value));
+  const folded = foldDigits(cleanText(value));
+  const raw = /^\d{4}[/.]\d{2}[/.]\d{2}$/.test(folded) ? folded.replace(/[/.]/g, '-') : folded;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
   if (!match) return '';
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -65,7 +93,8 @@ function cleanDate(value) {
   return raw;
 }
 function cleanMonth(value) {
-  const raw = foldDigits(cleanText(value));
+  const folded = foldDigits(cleanText(value));
+  const raw = /^\d{4}[/.]\d{2}$/.test(folded) ? folded.replace(/[/.]/g, '-') : folded;
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(raw) ? raw : null;
 }
 // Measured number or null when missing/forged: blank text is missing
@@ -89,11 +118,15 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
-const ID_RE = /^REL-(\d{1,9})$/;
+const ID_RE = /^REL-(\d{1,9})$/i;
 
 /** Drops malformed rows; keeps clean entries in stored order. */
 export function sanitizeRelocationEntry(entry) {
+  try { return sanitizeRelocationEntryInner(entry); } catch { return null; }
+}
+function sanitizeRelocationEntryInner(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  if (isGone(entry)) return null;
   const toAddress = cleanText(entry.toAddress);
   const toZone = cleanText(entry.toZone);
   if (!toAddress || !toZone) return null;
@@ -131,8 +164,9 @@ export function sanitizeRelocationLog(value) {
     if (!clean) continue;
     // Duplicate entry id: first stored record wins.
     if (clean.id) {
-      if (seen.has(clean.id)) continue;
-      seen.add(clean.id);
+      const key = canonicalRelId(clean.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
     }
     out.push(clean);
   }
@@ -143,7 +177,7 @@ export function sanitizeRelocationLog(value) {
 export function nextRelocationId(entries) {
   let max = 0;
   for (const entry of sanitizeRelocationLog(entries)) {
-    const match = ID_RE.exec(String(entry.id || ''));
+    const match = ID_RE.exec(String(entry.id || '').normalize('NFKC'));
     if (match) max = Math.max(max, Number(match[1]));
   }
   return `REL-${max + 1}`;
@@ -174,6 +208,7 @@ export function buildRelocationTimeline(customer) {
     });
   }
   for (const change of Array.isArray(customer.packageHistory) ? customer.packageHistory : []) {
+   try {
     if (!change || typeof change !== 'object') continue;
     const date = cleanDate(change.date);
     if (!date) continue;
@@ -189,6 +224,7 @@ export function buildRelocationTimeline(customer) {
       title: `📦 ${t('prof_reloc_pkg', null, { old: cleanText(change.oldPackage) || t('prof_reloc_not_set'), new: cleanText(change.newPackage) || t('prof_reloc_not_set') })}`,
       detail: `${t('prof_reloc_changed', null, { date })}${ratePart}`
     });
+   } catch { continue; }
   }
   return rows.sort((a, b) => {
     if (a.sortKey !== b.sortKey) return a.sortKey < b.sortKey ? 1 : -1;

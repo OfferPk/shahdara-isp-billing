@@ -58,13 +58,30 @@ function escapeHtml(value) {
   }[ch]));
 }
 
-const PLACEHOLDER_IDS = new Set(['-', '--', '—', 'n/a', 'na', 'unknown', 'none', 'null', 'test', '?']);
+const PLACEHOLDERS = new Set(['-', '--', '—', 'n/a', 'na', 'unknown', 'none', 'null', 'test', '?']);
+
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown visit','unknown technician','unknown skill','unknown observedby','unknown observer','unknown note','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const t=text.trim().toLowerCase();if(/^[\-\u2013\u2014_?.\s]+$/.test(t))return true;const k=placeholderKey(text);return PLACEHOLDERS.has(t)||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function writtenYes(value){
+  if(value===true||value===1) return true;
+  if(typeof value!=='string') return false;
+  const k=value.replace(/\u0640/g,'').trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'');
+  return ['1','true','yes','ہاں','جی ہاں'].includes(k);
+}
+function goneFlag(record){return writtenYes(record.deleted)||writtenYes(record.archived);}
+function canonIdKey(value){return String(value??'').replace(/\u0640/g,'').trim().toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+
 function cleanCustomerId(value) {
-  const id = typeof value === 'string' ? value.trim() : '';
-  return id && !PLACEHOLDER_IDS.has(id.toLowerCase()) ? id : '';
+  const id = typeof value === 'string' ? value.replace(/\u0640/g, '').trim() : '';
+  return id && !isCompoundPlaceholder(id) ? id : '';
 }
 function cleanOutcome(value) {
-  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return typeof value === 'string'
+    ? value.replace(/\u0640/g, '').trim().toLowerCase()
+      .replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g, '')
+      .replace(/[\s-]+/g, '_')
+    : '';
 }
 
 function fieldViewButtonMarkup(button, { customerId, active }) {
@@ -74,13 +91,16 @@ function fieldViewButtonMarkup(button, { customerId, active }) {
 
 // One icon-led outcome button, or '' for an unknown outcome (never a
 // button for something the catalogue does not name).
-export function fieldViewOutcomeButton({ outcome, customerId, activeOutcome } = {}) {
-  const button = FIELD_VIEW_OUTCOMES.find((entry) => entry.outcome === cleanOutcome(outcome));
-  const id = cleanCustomerId(customerId);
-  // No button without a real customer to mark: a tap on it could
-  // only record an outcome against nobody.
-  if (!button || !id) return '';
-  return fieldViewButtonMarkup(button, { customerId: id, active: activeOutcome });
+export function fieldViewOutcomeButton(options = {}) {
+  try {
+    const { outcome, customerId, activeOutcome } = options ?? {};
+    const button = FIELD_VIEW_OUTCOMES.find((entry) => entry.outcome === cleanOutcome(outcome));
+    const id = cleanCustomerId(customerId);
+    // No button without a real customer to mark: a tap on it could
+    // only record an outcome against nobody.
+    if (!button || !id) return '';
+    return fieldViewButtonMarkup(button, { customerId: id, active: activeOutcome });
+  } catch { return ''; }
 }
 
 // The route sheet's outcome row: the six Plan 2 outcomes plus the
@@ -90,8 +110,13 @@ export function fieldViewOutcomeButton({ outcome, customerId, activeOutcome } = 
 // data-set-outcome / data-customer-id contract the sheet's click
 // handler reads is unchanged, so marking works exactly as before —
 // only the buttons are bigger and carry icon + Urdu label.
-export function fieldViewRouteOutcomeButtons({ activeOutcome, customerId } = {}) {
-  const id = cleanCustomerId(customerId);
+export function fieldViewRouteOutcomeButtons(options = {}) {
+  let activeOutcome;
+  let id;
+  try {
+    ({ activeOutcome } = options ?? {});
+    id = cleanCustomerId(options?.customerId);
+  } catch { return ''; }
   if (!id) return '';
   const row = [
     FIELD_VIEW_OUTCOMES[0],

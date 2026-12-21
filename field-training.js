@@ -34,7 +34,7 @@ export const FIELD_TRAINING_STORE = 'shahdara_field_training_v1';
 export const FIELD_TRAINING_FILENAME = 'field-training-notes.csv';
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/\u0640/g, '').trim() : '';
 }
 
 // Urdu (۰-۹) and Arabic-Indic (٠-٩) digits mean the same date.
@@ -48,18 +48,35 @@ function isPlaceholder(value) {
   return PLACEHOLDERS.has(value.toLowerCase());
 }
 
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown visit','unknown technician','unknown skill','unknown observedby','unknown observer','unknown note','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const t=text.trim().toLowerCase();if(/^[\-\u2013\u2014_?.\s]+$/.test(t))return true;const k=placeholderKey(text);return PLACEHOLDERS.has(t)||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function writtenYes(value){
+  if(value===true||value===1) return true;
+  if(typeof value!=='string') return false;
+  const k=value.replace(/\u0640/g,'').trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'');
+  return ['1','true','yes','ہاں','جی ہاں'].includes(k);
+}
+function goneFlag(record){return writtenYes(record.deleted)||writtenYes(record.archived);}
+function canonIdKey(value){return String(value??'').replace(/\u0640/g,'').trim().toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+
+function cleanName(value){return text(value).replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'').trim();}
+function nameKey(value){return cleanName(value).toLowerCase().replace(/\s+/g,' ');}
+function canonDate(value){const d=latinDigits(text(value)).replace(/^(\d{4})\/(\d{2})\/(\d{2})$/,'$1-$2-$3');return validFieldTrainingDate(d)?d:'';}
+
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
 export function validFieldTrainingDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(latinDigits(value.trim()));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(latinDigits(value.trim()).replace(/^(\d{4})\/(\d{2})\/(\d{2})$/,'$1-$2-$3'));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1) return false;
+  if (year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -70,10 +87,11 @@ function cleanFollowUps(value, entryDate) {
   const out = [];
   const seen = new Set();
   for (const item of value) {
+    try {
     if (!item || typeof item !== 'object') continue;
-    const date = latinDigits(text(item.date));
+    const date = canonDate(item.date);
     const note = text(item.note);
-    if (!validFieldTrainingDate(date) || !note || isPlaceholder(note)) continue;
+    if (!date || !note || isCompoundPlaceholder(note)) continue;
     // A follow-up cannot predate the training it follows, and the
     // same dated note twice is one note, not two.
     if (entryDate && date < entryDate) continue;
@@ -81,21 +99,23 @@ function cleanFollowUps(value, entryDate) {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ date, note });
+    } catch { continue; }
   }
   return out;
 }
 
 function normalizeEntry(entry) {
+  try {
   if (!entry || typeof entry !== 'object') return null;
+  if (goneFlag(entry)) return null;
   const id = text(entry.id);
-  const technician = text(entry.technician);
-  const skill = text(entry.skill);
-  const date = latinDigits(text(entry.date));
+  const technician = cleanName(entry.technician);
+  const skill = cleanName(entry.skill);
+  const date = canonDate(entry.date);
   const observedBy = text(entry.observedBy);
   const note = text(entry.note);
   if (!id || !technician || !skill || !date || !observedBy || !note) return null;
-  if ([id, technician, skill, observedBy, note].some(isPlaceholder)) return null;
-  if (!validFieldTrainingDate(date)) return null;
+  if ([id, technician, skill, observedBy, note].some(isCompoundPlaceholder)) return null;
   return {
     id,
     technician,
@@ -105,6 +125,7 @@ function normalizeEntry(entry) {
     note,
     followUps: cleanFollowUps(entry.followUps, date),
   };
+  } catch { return null; }
 }
 
 export function normalizeFieldTrainingList(list) {
@@ -115,12 +136,12 @@ export function normalizeFieldTrainingList(list) {
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
-    if (seenIds.has(clean.id)) continue;
+    if (seenIds.has(canonIdKey(clean.id))) continue;
     // One note per technician per skill holds in a stored list too,
     // not only at record time: the first note for a pair stays.
-    const pair = `${clean.technician.toLowerCase()}\n${clean.skill.toLowerCase()}`;
+    const pair = `${nameKey(clean.technician)}\n${nameKey(clean.skill)}`;
     if (seenPairs.has(pair)) continue;
-    seenIds.add(clean.id);
+    seenIds.add(canonIdKey(clean.id));
     seenPairs.add(pair);
     out.push(clean);
   }
@@ -135,12 +156,12 @@ export function recordFieldTraining(list, entry) {
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizeFieldTrainingList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => canonIdKey(item.id) === canonIdKey(clean.id))) return base;
   if (
     base.some(
       (item) =>
-        item.technician.toLowerCase() === clean.technician.toLowerCase() &&
-        item.skill.toLowerCase() === clean.skill.toLowerCase(),
+        nameKey(item.technician) === nameKey(clean.technician) &&
+        nameKey(item.skill) === nameKey(clean.skill),
     )
   ) {
     return base;
@@ -150,12 +171,12 @@ export function recordFieldTraining(list, entry) {
 
 export function removeFieldTraining(list, id) {
   const base = normalizeFieldTrainingList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => canonIdKey(item.id) !== canonIdKey(text(id)));
 }
 
 export function findFieldTraining(list, id) {
   const base = normalizeFieldTrainingList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => canonIdKey(item.id) === canonIdKey(text(id))) || null;
 }
 
 // A follow-up is a dated note added after the training, never a
@@ -168,20 +189,27 @@ export function annotateFieldTraining(list, id, followUp) {
   // A refused follow-up hands back the clean list, never a dirty
   // input with half-formed rows still in it. An already-clean list
   // is handed back as itself.
-  const unchanged = Array.isArray(list)
-    && JSON.stringify(list) === JSON.stringify(base) ? list : base;
-  if (!followUp || typeof followUp !== 'object') return unchanged;
-  const date = latinDigits(text(followUp.date));
-  const note = text(followUp.note);
-  if (!validFieldTrainingDate(date) || !note || isPlaceholder(note)) return unchanged;
-  const existing = base.find((item) => item.id === target);
+  let unchanged = base;
+  try {
+    unchanged = Array.isArray(list)
+      && JSON.stringify(list) === JSON.stringify(base) ? list : base;
+  } catch { unchanged = base; }
+  let date = '';
+  let note = '';
+  try {
+    if (!followUp || typeof followUp !== 'object') return unchanged;
+    date = canonDate(followUp.date);
+    note = text(followUp.note);
+  } catch { return unchanged; }
+  if (!date || !note || isCompoundPlaceholder(note)) return unchanged;
+  const existing = base.find((item) => canonIdKey(item.id) === canonIdKey(target));
   if (!existing) return unchanged;
   if (date < existing.date) return unchanged;
   if (existing.followUps.some(
     (item) => item.date === date && item.note.toLowerCase() === note.toLowerCase(),
   )) return unchanged;
   return base.map((item) =>
-    item.id === target
+    canonIdKey(item.id) === canonIdKey(target)
       ? { ...item, followUps: [...item.followUps, { date, note }] }
       : item,
   );
@@ -202,9 +230,9 @@ export function fieldTrainingSorted(list) {
 }
 
 export function fieldTrainingForTechnician(list, technician) {
-  const wanted = text(technician).toLowerCase();
+  const wanted = nameKey(technician);
   return fieldTrainingSorted(list).filter(
-    (item) => item.technician.toLowerCase() === wanted,
+    (item) => nameKey(item.technician) === wanted,
   );
 }
 
@@ -213,7 +241,7 @@ export function fieldTrainingTechnicians(list) {
   const seen = new Set();
   const out = [];
   for (const item of base) {
-    const key = item.technician.toLowerCase();
+    const key = nameKey(item.technician);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item.technician);
@@ -228,7 +256,7 @@ export function fieldTrainingSkillsForTechnician(list, technician) {
   const seen = new Set();
   const out = [];
   for (const item of rows) {
-    const key = item.skill.toLowerCase();
+    const key = nameKey(item.skill);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({
@@ -246,9 +274,9 @@ export function fieldTrainingSkillsForTechnician(list, technician) {
 // A technician with no note for a skill is plainly shown as
 // unrecorded for that skill, never as trained.
 export function technicianSkillStatus(list, technician, skill) {
-  const wantedSkill = text(skill).toLowerCase();
+  const wantedSkill = nameKey(skill);
   const rows = fieldTrainingForTechnician(list, technician);
-  const found = rows.find((item) => item.skill.toLowerCase() === wantedSkill);
+  const found = rows.find((item) => nameKey(item.skill) === wantedSkill);
   if (!found) {
     return { status: 'unrecorded', date: null, observedBy: null, noteId: null };
   }
@@ -265,9 +293,9 @@ export function unrecordedFieldSkills(list, technician, skills) {
   const out = [];
   const seen = new Set();
   for (const skill of skills) {
-    const name = text(skill);
-    if (!name || isPlaceholder(name)) continue;
-    const key = name.toLowerCase();
+    const name = cleanName(skill);
+    if (!name || isCompoundPlaceholder(name)) continue;
+    const key = nameKey(name);
     if (seen.has(key)) continue;
     seen.add(key);
     if (technicianSkillStatus(list, technician, name).status === 'unrecorded') {

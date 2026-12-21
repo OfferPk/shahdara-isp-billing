@@ -64,12 +64,12 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(latinDigits(value).trim());
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(latinDigits(value).trim().replace(/^(\d{4})\/(\d{2})\/(\d{2})$/,'$1-$2-$3'));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return null;
+  if (year > 2100 || month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day < 1 || day > limit) return null;
@@ -88,7 +88,7 @@ function strictTime(value) {
 }
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? value.replace(/\u0640/g, '').trim() : '';
 }
 
 // Urdu (۰-۹) and Arabic-Indic (٠-٩) digits typed on a phone keypad
@@ -104,6 +104,19 @@ const PLACEHOLDERS = new Set(['-', '--', '—', 'n/a', 'na', 'unknown', 'none', 
 function isPlaceholder(value) {
   return PLACEHOLDERS.has(value.toLowerCase());
 }
+
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown visit','unknown technician','unknown skill','unknown observedby','unknown observer','unknown note','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const t=text.trim().toLowerCase();if(/^[\-\u2013\u2014_?.\s]+$/.test(t))return true;const k=placeholderKey(text);return PLACEHOLDERS.has(t)||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function writtenYes(value){
+  if(value===true||value===1) return true;
+  if(typeof value!=='string') return false;
+  const k=value.replace(/\u0640/g,'').trim().toLowerCase().replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g,'');
+  return ['1','true','yes','ہاں','جی ہاں'].includes(k);
+}
+function goneFlag(record){return writtenYes(record.deleted)||writtenYes(record.archived);}
+function canonIdKey(value){return String(value??'').replace(/\u0640/g,'').trim().toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+
 
 function compareText(a, b) {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -131,20 +144,23 @@ export function visitMinutes(record) {
 
 /** Normalize one time record, or null when half-formed or impossible. */
 export function normalizeVisitTime(record) {
+  try {
   if (!record || typeof record !== 'object') return null;
+  if (goneFlag(record)) return null;
   const id = cleanText(record.id);
   const visitId = cleanText(record.visitId);
   const date = strictDate(record.date);
   const departureTime = strictTime(record.departureTime);
   const arrivalTime = strictTime(record.arrivalTime);
   const finishTime = strictTime(record.finishTime);
-  if (!id || !visitId || isPlaceholder(id) || isPlaceholder(visitId)) return null;
+  if (!id || !visitId || isCompoundPlaceholder(id) || isCompoundPlaceholder(visitId)) return null;
   if (!date || !departureTime || !arrivalTime || !finishTime) return null;
   if (arrivalTime < departureTime) return null;
   if (finishTime < arrivalTime) return null;
   const rawNote = cleanText(record.travelNote);
-  const travelNote = isPlaceholder(rawNote) ? '' : rawNote;
+  const travelNote = isCompoundPlaceholder(rawNote) ? '' : rawNote;
   return { id, visitId, date, departureTime, arrivalTime, finishTime, travelNote };
+  } catch { return null; }
 }
 
 /** Normalize a list: half-formed records dropped, order kept. */
@@ -156,8 +172,8 @@ export function normalizeVisitTimeList(list) {
     const clean = normalizeVisitTime(record);
     // A duplicate id is never rewritten and never double-counted in
     // route-day totals: the first record for an id stays.
-    if (clean && !seen.has(clean.id)) {
-      seen.add(clean.id);
+    if (clean && !seen.has(canonIdKey(clean.id))) {
+      seen.add(canonIdKey(clean.id));
       out.push(clean);
     }
   }
@@ -168,7 +184,7 @@ export function normalizeVisitTimeList(list) {
 export function findVisitTime(list, id) {
   const clean = normalizeVisitTimeList(list);
   const want = cleanText(id);
-  return clean.find((item) => item.id === want) || null;
+  return clean.find((item) => canonIdKey(item.id) === canonIdKey(want)) || null;
 }
 
 /**
@@ -181,7 +197,7 @@ export function upsertVisitTime(list, record) {
   const clean = normalizeVisitTimeList(list);
   const next = normalizeVisitTime(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id === next.id);
+  const existing = clean.find((item) => canonIdKey(item.id) === canonIdKey(next.id));
   if (existing) {
     const same = existing.visitId === next.visitId
       && existing.date === next.date
@@ -198,7 +214,7 @@ export function upsertVisitTime(list, record) {
 export function removeVisitTime(list, id) {
   const clean = normalizeVisitTimeList(list);
   const want = cleanText(id);
-  return clean.filter((item) => item.id !== want);
+  return clean.filter((item) => canonIdKey(item.id) !== canonIdKey(want));
 }
 
 /** Records for one route-day date, departure time then id A-Z. */
@@ -299,7 +315,7 @@ export function visitTimeAllHtml(list) {
 export function routeDayHtml(list, date) {
   const totals = routeDayTotals(list, date);
   if (!totals) return '<p>Pick a real route-day date to see its totals.</p>';
-  if (totals.records.length === 0) return `<p>No time records for ${esc(cleanText(date))}. Nothing to total yet.</p>`;
+  if (totals.records.length === 0) return `<p>No time records for ${esc(totals.date)}. Nothing to total yet.</p>`;
   return visitTimeTableHtml(totals.records, `Route day ${esc(totals.date)}: ${formatMinutes(totals.travelMinutes)} travel, ${formatMinutes(totals.visitMinutes)} on visits, ${formatMinutes(totals.totalMinutes)} in total.`);
 }
 

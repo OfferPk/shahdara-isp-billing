@@ -44,8 +44,16 @@ export const MAC_OUI_VENDORS = Object.freeze(Object.fromEntries(
 // (U/L) bit is set on a unicast address: 2, 6, A or E.
 const RANDOMIZED_SECOND_DIGITS = new Set(['2', '6', 'A', 'E']);
 
+const DIGIT_BLOCKS_MAC = [0x0966,0x09E6,0x0A66,0x0AE6,0x0B66,0x0BE6,0x0C66,0x0CE6,0x0D66,0x0E50,0x17E0,0x1810,0x1946,0x19D0,0x1A80,0x1A90,0x1B50,0x1BB0,0x1C40,0x1C50,0xA620,0xA8D0,0xA900,0xA9D0,0xA9F0,0xAA50,0xABF0];
+function foldScriptDigits_MAC(value) {
+  return String(value).replace(/[\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F\u0E50-\u0E59\u17E0-\u17E9\u1810-\u1819\u1946-\u194F\u19D0-\u19D9\u1A80-\u1A89\u1A90-\u1A99\u1B50-\u1B59\u1BB0-\u1BB9\u1C40-\u1C49\u1C50-\u1C59\uA620-\uA629\uA8D0-\uA8D9\uA900-\uA909\uA9D0-\uA9D9\uA9F0-\uA9F9\uAA50-\uAA59\uABF0-\uABF9]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    for (const base of DIGIT_BLOCKS_MAC) if (code >= base && code <= base + 9) return String(code - base);
+    return ch;
+  });
+}
 function foldDigits(value) {
-  return String(value)
+  return foldScriptDigits_MAC(String(value))
     .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
     .replace(/\u3000/g, ' ')
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
@@ -63,16 +71,20 @@ function foldDigits(value) {
  */
 export function normalizeMacHex(value) {
   if (typeof value !== 'string') return null;
-  const raw = foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u0640\u061C]/g, ''))
-    .replace(/\uFF1A/g, ':').replace(/[\uFF0D\u2010-\u2015\u2212]/g, '-').replace(/[\uFF0E\u2024]/g, '.')
+  const raw = foldDigits(value.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD\u0640\u061C\u061D\u034F\u180E\uFE00-\uFE0F]/g, ''))
+    .replace(/\uFF1A/g, ':').replace(/[\uFF0D\u2010-\u2015\u2212\uFE58\uFE63]/g, '-')
+    .replace(/[\uFF0E\u2024\u00B7\u30FB\uFF65]/g, '.').replace(/\u061B/g, ';')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .replace(/^(?:mac(?:\s*address)?)\s*[:=\-]\s*/i, '')
+    .replace(/^[\[(]\s*(.*?)\s*[\])]$/, '$1')
+    .replace(/[.,;]+$/, '');
   if (!raw) return null;
   if (/^[0-9A-Fa-f]+$/.test(raw)) return raw.length <= 12 ? raw.toUpperCase() : null;
   const separators = [...new Set(raw.replace(/[0-9A-Fa-f]/g, ''))];
   if (separators.length !== 1) return null;
   const separator = separators[0];
-  if (![':', '-', '.', ' '].includes(separator)) return null;
+  if (![':', '-', '.', ' ', ',', '/', '_', ';'].includes(separator)) return null;
   const groupSize = separator === '.' ? 4 : 2;
   const groups = raw.split(separator);
   const hexLength = groups.join('').length;
@@ -100,16 +112,22 @@ function isPlaceholderMacHex(hex) {
   return hex === '000000000000' || hex === 'FFFFFFFFFFFF';
 }
 
+// A multicast address (odd first octet) is a group address, never one
+// router's device MAC, so it never reads as a complete address.
+function isMulticastMacHex(hex) {
+  return hex.length >= 2 && parseInt(hex.slice(0, 2), 16) % 2 === 1;
+}
+
 /** True only for a complete 48-bit MAC (exactly 12 hex digits). */
 export function isFullMacAddress(value) {
   const hex = normalizeMacHex(value);
-  return hex !== null && hex.length === 12 && !isPlaceholderMacHex(hex);
+  return hex !== null && hex.length === 12 && !isPlaceholderMacHex(hex) && !isMulticastMacHex(hex);
 }
 
 /** The 3-octet OUI prefix (6 uppercase hex chars) of a full MAC, else null. */
 export function macOuiPrefix(value) {
   const hex = normalizeMacHex(value);
-  return hex !== null && hex.length === 12 && !isPlaceholderMacHex(hex) ? hex.slice(0, 6) : null;
+  return hex !== null && hex.length === 12 && !isPlaceholderMacHex(hex) && !isMulticastMacHex(hex) ? hex.slice(0, 6) : null;
 }
 
 /**

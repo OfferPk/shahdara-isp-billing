@@ -68,9 +68,37 @@ const foldDigits = (value) => String(value).replace(/[٠-٩۰-۹０-９]/g, (ch)
 });
 const cleanText = (value, fallback) => {
   if (typeof value !== 'string') return fallback;
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? fallback : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? fallback : cleaned;
 };
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -90,6 +118,9 @@ function escapeHtml(str) {
  * @returns {{businessName: string, businessPhone: string, areaName: string}}
  */
 export function sanitizeBrand(input = {}) {
+  try { return sanitizeBrandInner(input); } catch { return { ...BRAND_DEFAULTS }; }
+}
+function sanitizeBrandInner(input = {}) {
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   return {
     businessName: cleanText(source.businessName, BRAND_DEFAULTS.businessName),
@@ -117,8 +148,14 @@ export function brandMetaLine(brandInput = {}) {
  * @returns {{en: string, ur: string}}
  */
 export function resolveDocumentTitle(options = {}) {
+  try { return resolveDocumentTitleInner(options); } catch { return { en: '', ur: '' }; }
+}
+function resolveDocumentTitleInner(options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const fromMap = Object.hasOwn(DOCUMENT_TITLES, opts.document) ? DOCUMENT_TITLES[opts.document] : null;
+  const docKey = typeof opts.document === 'string'
+    ? foldFullwidth(stripControls(opts.document)).trim().toLowerCase()
+      .replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '').replace(/[\s_]+/g, '-') : '';
+  const fromMap = Object.hasOwn(DOCUMENT_TITLES, docKey) ? DOCUMENT_TITLES[docKey] : null;
   options = opts;
   return {
     en: cleanText(options.titleEn, fromMap ? fromMap.en : ''),
@@ -133,6 +170,9 @@ export function resolveDocumentTitle(options = {}) {
  * @returns {string}
  */
 export function brandTitleLine(title = {}) {
+  try { return brandTitleLineInner(title); } catch { return ''; }
+}
+function brandTitleLineInner(title = {}) {
   const source = title && typeof title === 'object' ? title : {};
   const en = cleanText(source.en, '');
   const ur = cleanText(source.ur, '');
@@ -162,7 +202,13 @@ export function brandTitleLine(title = {}) {
  * @returns {string}
  */
 export function brandHeaderContentHtml(brandInput = {}, options = {}) {
+  try { return brandHeaderContentHtmlInner(brandInput, options); } catch { return brandHeaderContentHtmlInner({}, {}); }
+}
+function brandHeaderContentHtmlInner(brandInput = {}, options = {}) {
   options = options && typeof options === 'object' ? options : {};
+  const variant = typeof options.variant === 'string'
+    ? foldFullwidth(stripControls(options.variant)).trim().toLowerCase()
+      .replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
   const brand = sanitizeBrand(brandInput);
   const title = brandTitleLine(resolveDocumentTitle(options));
   const metaPrefix = cleanText(options.metaPrefix, '');
@@ -172,14 +218,14 @@ export function brandHeaderContentHtml(brandInput = {}, options = {}) {
   const number = foldDigits(cleanText(options.documentNumber, ''));
   const numberLabel = cleanText(options.documentNumberLabel, '');
   const rawSuffix = typeof options.documentNumberSuffix === 'string'
-    ? options.documentNumberSuffix.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    ? stripControls(options.documentNumberSuffix)
     : '';
-  const numberSuffix = PLACEHOLDERS.has(rawSuffix.trim().toLowerCase()) ? '' : rawSuffix;
+  const numberSuffix = isPlaceholderText(rawSuffix.trim()) ? '' : rawSuffix;
   const numberLine = number
     ? { thermal: `<div class="receipt-num">${escapeHtml(numberLabel)} <strong>${escapeHtml(number)}</strong>${escapeHtml(numberSuffix)}</div>`,
-        a4: `<div class="receipt-num-badge">${escapeHtml(numberLabel)} <strong>${escapeHtml(number)}</strong>${escapeHtml(numberSuffix)}</div>` }[options.variant === 'a4' ? 'a4' : 'thermal']
+        a4: `<div class="receipt-num-badge">${escapeHtml(numberLabel)} <strong>${escapeHtml(number)}</strong>${escapeHtml(numberSuffix)}</div>` }[variant === 'a4' ? 'a4' : 'thermal']
     : '';
-  if (options.variant === 'a4') {
+  if (variant === 'a4') {
     return `<div>
       <span class="receipt-brand">${escapeHtml(brand.businessName)}</span>
       <h1>${escapeHtml(title)}</h1>
@@ -218,6 +264,9 @@ export function brandHeaderHtml(brandInput = {}, options = {}) {
  * @returns {string}
  */
 export function documentFooterHtml(footer, options = {}) {
+  try { return documentFooterHtmlInner(footer, options); } catch { return ''; }
+}
+function documentFooterHtmlInner(footer, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
   const studio = buildReceiptFooterHtml(footer);
   const thankYou = cleanText(opts.thankYou, '');

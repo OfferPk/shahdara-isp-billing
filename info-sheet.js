@@ -63,21 +63,49 @@ function isLeapYear(year) {
 
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return false;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   return day >= 1 && day <= maxDay;
 }
 
 function cleanText(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+
 
 function cleanRate(value) {
   if (typeof value === 'number') {
@@ -103,12 +131,15 @@ function escapeHtml(value) {
 }
 
 export function normalizeInfoSheet(record) {
-  if (!record || typeof record !== 'object') return null;
+  try { return normalizeInfoSheetInner(record); } catch { return null; }
+}
+function normalizeInfoSheetInner(record) {
+  if (!record || typeof record !== 'object' || isDeadRow(record)) return null;
   const id = cleanText(record.id);
   const customer = cleanText(record.customer);
   const packageName = cleanText(record.packageName);
   const monthlyRate = cleanRate(record.monthlyRate);
-  const printedDate = foldDigits(cleanText(record.printedDate));
+  const printedDate = foldDigits(cleanText(record.printedDate)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   if (!id || !customer || !packageName || monthlyRate === null || !isStrictDate(printedDate)) return null;
   return {
     id,
@@ -129,9 +160,10 @@ export function normalizeInfoSheetList(list) {
   for (const item of list) {
     const sheet = normalizeInfoSheet(item);
     if (!sheet) continue;
-    if (seenIds.has(sheet.id)) continue;
+    const idKey = canonicalIdKey(sheet.id);
+    if (seenIds.has(idKey)) continue;
     if (seenCustomers.has(sheet.customer.toLowerCase())) continue;
-    seenIds.add(sheet.id);
+    seenIds.add(idKey);
     seenCustomers.add(sheet.customer.toLowerCase());
     out.push(sheet);
   }
@@ -141,14 +173,14 @@ export function normalizeInfoSheetList(list) {
 export function findInfoSheet(list, id) {
   const clean = normalizeInfoSheetList(list);
   const wanted = cleanText(id);
-  return clean.find((sheet) => sheet.id === wanted) || null;
+  return clean.find((sheet) => canonicalIdKey(sheet.id) === canonicalIdKey(wanted)) || null;
 }
 
 export function upsertInfoSheet(list, record) {
   const clean = normalizeInfoSheetList(list);
   const sheet = normalizeInfoSheet(record);
   if (!sheet) return clean;
-  const byId = clean.find((item) => item.id === sheet.id);
+  const byId = clean.find((item) => canonicalIdKey(item.id) === canonicalIdKey(sheet.id));
   // A duplicate id is never rewritten, whether identical or different.
   if (byId) return clean;
   const byCustomer = clean.find((item) => item.customer.toLowerCase() === sheet.customer.toLowerCase());
@@ -160,7 +192,7 @@ export function removeInfoSheet(list, id) {
   const clean = normalizeInfoSheetList(list);
   const wanted = cleanText(id);
   if (!wanted) return clean;
-  return clean.filter((sheet) => sheet.id !== wanted);
+  return clean.filter((sheet) => canonicalIdKey(sheet.id) !== canonicalIdKey(wanted));
 }
 
 export function infoSheetForCustomer(list, customer) {
@@ -226,7 +258,7 @@ export function infoSheetCustomerHtml(list, customer) {
 
 function csvCell(value) {
   let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  if (/^[=+\-@|%\t\r]/.test(text.trimStart())) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

@@ -48,9 +48,40 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function normalizeDateSeparators(value) {
+  return foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -58,12 +89,12 @@ function isLeapYear(year) {
 
 export function validEducationSessionDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value.trim()));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return false;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   return day <= limit;
@@ -71,16 +102,19 @@ export function validEducationSessionDate(value) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = foldDigits(text(raw.date));
+  const date = normalizeDateSeparators(raw.date);
   const note = text(raw.note);
   if (!validEducationSessionDate(date) || !note) return null;
   return { date, note };
 }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try { return normalizeEntryInner(raw); } catch { return null; }
+}
+function normalizeEntryInner(raw) {
+  if (!raw || typeof raw !== 'object' || isDeadRow(raw)) return null;
   const id = text(raw.id);
-  const date = foldDigits(text(raw.date));
+  const date = normalizeDateSeparators(raw.date);
   const mohalla = text(raw.mohalla);
   const customer = text(raw.customer);
   const topic = text(raw.topic);
@@ -110,10 +144,11 @@ export function normalizeEducationSessionList(list) {
   for (const raw of list) {
     const entry = normalizeEntry(raw);
     if (!entry) continue;
-    if (seenIds.has(entry.id)) continue;
+    const idKey = canonicalIdKey(entry.id);
+    if (seenIds.has(idKey)) continue;
     const sessionKey = [entry.date, entry.topic.toLowerCase(), entry.mohalla.toLowerCase(), entry.customer.toLowerCase()].join('|');
     if (seenSessions.has(sessionKey)) continue;
-    seenIds.add(entry.id);
+    seenIds.add(idKey);
     seenSessions.add(sessionKey);
     out.push(entry);
   }
@@ -124,7 +159,7 @@ export function recordEducationSession(list, raw) {
   const clean = normalizeEducationSessionList(list);
   const entry = normalizeEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => canonicalIdKey(item.id) === canonicalIdKey(entry.id))) return clean;
   return [...clean, entry];
 }
 
@@ -132,14 +167,14 @@ export function removeEducationSession(list, id) {
   const clean = normalizeEducationSessionList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((item) => item.id !== wanted);
+  return clean.filter((item) => canonicalIdKey(item.id) !== canonicalIdKey(wanted));
 }
 
 export function findEducationSession(list, id) {
   const clean = normalizeEducationSessionList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((item) => item.id === wanted) || null;
+  return clean.find((item) => canonicalIdKey(item.id) === canonicalIdKey(wanted)) || null;
 }
 
 export function addEducationSessionNote(list, id, date, note) {
@@ -149,7 +184,7 @@ export function addEducationSessionNote(list, id, date, note) {
   if (!wanted || !followup) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id !== wanted) return item;
+    if (canonicalIdKey(item.id) !== canonicalIdKey(wanted)) return item;
     if (followup.date < item.date) return item;
     if (item.followups.some((f) => f.date === followup.date && f.note.toLowerCase() === followup.note.toLowerCase())) return item;
     changed = true;
@@ -256,7 +291,7 @@ export function educationSessionAllHtml(list) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  if (/^[=+\-@|%\t\r]/.test(text.trimStart())) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 

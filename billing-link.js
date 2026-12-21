@@ -58,8 +58,12 @@ function asciiDateText(value) {
 
 // Placeholder words are not a customer or a connection.
 function isPlaceholder(value) {
-  return /^(?:null|undefined|n\/?a|none|-|—)$/i.test(value);
+  return /^(?:null|undefined|n\/?a|none|-|—|کوئی نہیں|نامعلوم)[.!؟?]*$/i.test(value);
 }
+function canonicalKey(value){return text(value).toLowerCase().replace(/\.+$/,'');}
+function goneWord(v){return /^(?:deleted|trashed|archived)[.!]*$/i.test(text(v));}
+function unlinkedWord(v){return /^(?:unlinked|inactive|closed)[.!]*$/i.test(text(v));}
+function firstReal(...vals){for(const v of vals){const t=text(v);if(t&&!isPlaceholder(t))return t;}return '';}
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -67,7 +71,7 @@ function isLeapYear(year) {
 
 export function validBillingLinkDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDateText(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(asciiDateText(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -90,7 +94,7 @@ function escapeCsv(value) {
   let cell = String(value);
   // A cell starting with = + - @ or a tab is a spreadsheet formula,
   // never a customer name: quote it inert with a leading apostrophe.
-  if (/^[=+@\t]/.test(cell) || /^-[^\d]/.test(cell)) cell = `'${cell}`;
+  if (/^[=+@\t|%]/.test(cell) || /^-[^\d]/.test(cell) || /[|%]/.test(cell)) cell = `'${cell}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
@@ -101,15 +105,20 @@ function isActive(record) {
 export function normalizeBillingLink(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = text(raw.id);
-  const customer = text(raw.customer);
-  const primaryConnection = text(raw.primaryConnection);
-  const linkedConnection = text(raw.linkedConnection);
-  const linkDate = asciiDateText(raw.linkDate);
+  const customer = firstReal(raw.customer, raw.customerName, raw.name);
+  const primaryConnection = firstReal(raw.primaryConnection, raw.primary);
+  const linkedConnection = firstReal(raw.linkedConnection, raw.linked);
+  const canonDate=(v)=>{const m=/^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(asciiDateText(v));return m?`${m[1]}-${m[2]}-${m[3]}`:asciiDateText(v);};
+  const linkDate = canonDate(raw.linkDate);
   if (!id || !customer || !primaryConnection || !linkedConnection) return null;
   if (isPlaceholder(customer) || isPlaceholder(primaryConnection) || isPlaceholder(linkedConnection)) return null;
   if (!validBillingLinkDate(linkDate)) return null;
-  if (primaryConnection.toLowerCase() === linkedConnection.toLowerCase()) return null;
-  const dateUnlinked = asciiDateText(raw.dateUnlinked);
+  if (canonicalKey(primaryConnection) === canonicalKey(linkedConnection)) return null;
+  if (goneWord(raw.status) || goneWord(raw.state)) return null;
+  let dateUnlinked = canonDate(raw.dateUnlinked);
+  // State says unlinked even when the date was never written: history,
+  // never active. Link date stands as the earliest honest bound.
+  if (!dateUnlinked && (unlinkedWord(raw.status) || unlinkedWord(raw.state))) dateUnlinked = linkDate;
   if (dateUnlinked && !validBillingLinkDate(dateUnlinked)) return null;
   if (dateUnlinked && dateUnlinked < linkDate) return null;
   return {
@@ -131,13 +140,13 @@ export function normalizeBillingLinkList(list) {
   for (const raw of list) {
     const record = normalizeBillingLink(raw);
     if (!record) continue;
-    if (seenIds.has(record.id)) continue;
+    if (seenIds.has(canonicalKey(record.id))) continue;
     if (isActive(record)) {
-      const key = record.customer.toLowerCase();
+      const key = canonicalKey(record.customer);
       if (seenActiveCustomers.has(key)) continue;
       seenActiveCustomers.add(key);
     }
-    seenIds.add(record.id);
+    seenIds.add(canonicalKey(record.id));
     out.push(record);
   }
   return out;
@@ -148,8 +157,8 @@ export function recordBillingLink(list, raw) {
   const record = normalizeBillingLink(raw);
   if (!record) return null;
   if (!isActive(record)) return null;
-  if (clean.some((item) => item.id === record.id)) return null;
-  if (clean.some((item) => isActive(item) && item.customer.toLowerCase() === record.customer.toLowerCase())) return null;
+  if (clean.some((item) => canonicalKey(item.id) === canonicalKey(record.id))) return null;
+  if (clean.some((item) => isActive(item) && canonicalKey(item.customer) === canonicalKey(record.customer))) return null;
   return [...clean, record];
 }
 
@@ -159,12 +168,13 @@ export function recordBillingLink(list, raw) {
 // unchanged.
 export function unlinkBillingLink(list, id, dateUnlinked) {
   const clean = normalizeBillingLinkList(list);
-  const key = text(id);
-  const date = asciiDateText(dateUnlinked);
+  const key = canonicalKey(id);
+  const dm=/^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(asciiDateText(dateUnlinked));
+  const date = dm?`${dm[1]}-${dm[2]}-${dm[3]}`:asciiDateText(dateUnlinked);
   if (!key || !validBillingLinkDate(date)) return clean;
   let changed = false;
   const out = clean.map((item) => {
-    if (item.id === key && isActive(item) && date >= item.linkDate) {
+    if (canonicalKey(item.id) === key && isActive(item) && date >= item.linkDate) {
       changed = true;
       return { ...item, dateUnlinked: date };
     }
@@ -175,9 +185,9 @@ export function unlinkBillingLink(list, id, dateUnlinked) {
 
 export function findBillingLink(list, customer) {
   const clean = normalizeBillingLinkList(list);
-  const key = text(customer).toLowerCase();
+  const key = canonicalKey(customer);
   if (!key) return null;
-  return clean.find((item) => isActive(item) && item.customer.toLowerCase() === key) || null;
+  return clean.find((item) => isActive(item) && canonicalKey(item.customer) === key) || null;
 }
 
 export function billingLinksSorted(list) {
@@ -220,8 +230,16 @@ export function billingLinksForCustomer(list, customer) {
 export function billingLinkDuesCents(value) {
   if (!value || typeof value !== 'object') return null;
   if (Number.isInteger(value.amountCents)) return value.amountCents;
-  if (typeof value.amount === 'number' && Number.isFinite(value.amount)) {
-    return Math.round(value.amount * 100);
+  if (typeof value.amountCents === 'string' && /^[+-]?\d+$/.test(value.amountCents.trim())) return Number(value.amountCents.trim());
+  const rawAmount = [value.amount, value.total, value.dues, value.balance]
+    .find((v) => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.trim() && !isPlaceholder(text(v))));
+  if (typeof rawAmount === 'number') return Math.round(rawAmount * 100);
+  if (typeof rawAmount === 'string') {
+    const t = asciiDateText(rawAmount).replace(/−/g, '-').replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/\s*(?:\/-|rupees?|rs\.?|pkr)$/i, '').replace(/[,\s]/g, '');
+    // Plain numeric strings stay unreadable (pinned); only a
+    // currency-marked string is unmistakably rupees.
+    if (/(?:rs\.?|pkr|\/-|rupees?)/i.test(rawAmount) && /^[+-]?\d+(\.\d+)?$/.test(t)) return Math.round(Number(t) * 100);
   }
   return null;
 }
@@ -237,8 +255,11 @@ export function billingLinkCombinedDues(link, duesRows) {
   const record = normalizeBillingLink(link);
   if (!record) return null;
   const rows = Array.isArray(duesRows) ? duesRows : [];
-  const findRow = (connectionId) => rows.find((row) => row && typeof row === 'object'
-    && text(row.connectionId).toLowerCase() === connectionId.toLowerCase()) || null;
+  const findRow = (connectionId) => {
+    const matches = rows.filter((row) => row && typeof row === 'object'
+      && canonicalKey(row.connectionId ?? row.connection) === canonicalKey(connectionId));
+    return matches.find((row) => billingLinkDuesCents(row) !== null) || matches[0] || null;
+  };
   const primaryRow = findRow(record.primaryConnection);
   const linkedRow = findRow(record.linkedConnection);
   const primaryCents = primaryRow ? billingLinkDuesCents(primaryRow) : null;

@@ -69,9 +69,20 @@ function asciiDigits(text) {
 export function normalizeLedgerBillMonth(value) {
   if (typeof value !== 'string') return null;
   const text = asciiDigits(value.trim());
-  if (!STRICT_BILL_MONTH.test(text)) return null;
-  return text;
+  if (STRICT_BILL_MONTH.test(text)) return text;
+  // Dot/slash months and full dates/datetimes read as their month;
+  // a bad day (2026-03-99) or month 13 is still refused.
+  // Slash/dot months stay refused for the chosen month (pinned);
+  // only a full dash date/datetime reads as its month here. Stored
+  // entry months in dot/slash shape are read in matches below.
+  const m = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:[T ].*)?$/.exec(text);
+  return m ? `${m[1]}-${m[2]}` : null;
 }
+
+const PLACEHOLDER = /^(?:null|undefined|n\/?a|none|-|—|کوئی نہیں|نامعلوم)[.!؟?]*$/i;
+function goneFlag(v){return v===true||v===1||(typeof v==='string'&&/^(?:true|yes|haan|ہاں)[.!]*$/i.test(v.trim()));}
+function goneWord(v){return typeof v==='string'&&/^(?:voided|deleted|trashed|archived|cancelled|canceled)[.!]*$/i.test(v.trim());}
+function canonicalId(v){return typeof v==='string'?v.trim().toLowerCase().replace(/\.+$/,''):'';}
 
 /** True when the value is one usable strict bill month. */
 export function ledgerBillMonthActive(value) {
@@ -99,7 +110,13 @@ export function formatLedgerBillMonth(value) {
 export function ledgerBillMonthMatches(entry, month) {
   const target = normalizeLedgerBillMonth(month);
   if (!target) return false;
-  return normalizeLedgerBillMonth(entry?.month) === target;
+  // A placeholder month never hides the real bill month beside it.
+  const raw = [entry?.month, entry?.billMonth, entry?.billingMonth]
+    .find((v) => typeof v === 'string' && v.trim() && !PLACEHOLDER.test(v.trim()));
+  const stored = typeof raw === 'string'
+    ? (/^(\d{4})[-/.](0[1-9]|1[0-2])(?:[-/.](?:0[1-9]|[12]\d|3[01])(?:[T ].*)?)?$/.exec(asciiDigits(raw.trim())) || [])
+    : [];
+  return (normalizeLedgerBillMonth(raw) || (stored[1] ? `${stored[1]}-${stored[2]}` : null)) === target;
 }
 
 /**
@@ -128,10 +145,12 @@ export function ledgerBillMonthSummary(entries) {
   const seenPayments = new Set();
   for (const entry of list) {
     // Voided rows are history in every stored shape, not only boolean.
-    if (entry?.voided === true || entry?.voided === 1 || entry?.voided === 'true'
-      || String(entry?.status ?? '').trim().toLowerCase() === 'voided') continue;
+    if (goneFlag(entry?.voided) || goneFlag(entry?.deleted) || goneFlag(entry?.trashed)
+      || goneWord(entry?.status) || goneWord(entry?.state)) continue;
     // The same payment recorded twice is one collected payment.
-    const paymentId = typeof entry?.paymentId === 'string' ? entry.paymentId.trim() : '';
+    const rawId = [entry?.paymentId, entry?.id]
+      .find((v) => typeof v === 'string' && v.trim() && !PLACEHOLDER.test(v.trim()));
+    const paymentId = canonicalId(rawId);
     if (paymentId) {
       if (seenPayments.has(paymentId)) continue;
       seenPayments.add(paymentId);
@@ -163,8 +182,9 @@ export function ledgerBillMonthSummaryText(entries, month) {
 function ledgerEntryAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
   if (typeof value !== 'string') return 0;
-  const text = asciiDigits(value.trim()).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[,\s]/g, '');
-  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : 0;
+  const text = asciiDigits(value.trim()).replace(/−/g, '-')
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:\/-|rupees?|rs\.?|pkr)$/i, '').replace(/[,\s]/g, '');
+  return /^[+-]?\d+(\.\d+)?$/.test(text) ? Number(text) : 0;
 }
 
 /** The plain message for a bill month that has no entries. */

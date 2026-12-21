@@ -52,10 +52,74 @@ function collapsed(value) {
 }
 
 function asciiDigits(value) {
-  return String(value ?? '').replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.codePointAt(0);
-    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  return String(value ?? '')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    })
+    .replace(/[\uFF10-\uFF19]/g, (ch) =>
+      String(ch.codePointAt(0) - 0xff10),
+    );
+}
+
+const PLACEHOLDER_TEXT = new Set([
+  'n/a', 'na', 'null', 'undefined', 'none', 'unknown',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645',
+]);
+
+function isPlaceholder(value) {
+  const cleaned = collapsed(value)
+    .replace(/[\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .toLowerCase()
+    .replace(/[.\u3002!\u061F]+$/, '');
+  if (!cleaned) return true;
+  if (/^[-\u2014\u2013_\s.]+$/.test(cleaned)) return true;
+  return PLACEHOLDER_TEXT.has(cleaned);
+}
+
+// Matching key only: tatweel / invisible shapes of the same id or
+// job reference are one note / one job; the displayed spelling of
+// the first record is always kept as stored.
+function canonicalKey(value) {
+  return collapsed(value)
+    .replace(/[\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+    .toLowerCase();
+}
+
+function goneFlag(value) {
+  if (value === true) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', '1'].includes(
+    value.trim().toLowerCase().replace(/[.]+$/, ''),
+  );
+}
+
+function isGoneNote(entry) {
+  if (goneFlag(entry.deleted) || goneFlag(entry.archived)) return true;
+  const status = typeof entry.status === 'string'
+    ? entry.status.trim().toLowerCase().replace(/[.]+$/, '')
+    : '';
+  return ['deleted', 'archived', 'cancelled', 'canceled'].includes(status);
+}
+
+function naturalCompare(a, b) {
+  const chunks = (value) => String(value).match(/\d+|\D+/g) || [];
+  const left = chunks(a);
+  const right = chunks(b);
+  for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+    const x = left[i];
+    const y = right[i];
+    if (/^\d+$/.test(x) && /^\d+$/.test(y)) {
+      const xn = x.replace(/^0+/, '') || '0';
+      const yn = y.replace(/^0+/, '') || '0';
+      if (xn.length !== yn.length) return xn.length - yn.length;
+      if (xn !== yn) return xn < yn ? -1 : 1;
+    } else {
+      const order = x.toLowerCase().localeCompare(y.toLowerCase());
+      if (order !== 0) return order;
+    }
+  }
+  return left.length - right.length;
 }
 
 function idText(value) {
@@ -64,7 +128,9 @@ function idText(value) {
 }
 
 function dateText(value) {
-  return asciiDigits(text(value));
+  const folded = asciiDigits(text(value));
+  const slash = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(folded);
+  return slash ? `${slash[1]}-${slash[2]}-${slash[3]}` : folded;
 }
 
 function isLeapYear(year) {
@@ -73,7 +139,7 @@ function isLeapYear(year) {
 
 export function validRevisitAuthorisationDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(asciiDigits(value.trim()));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateText(value));
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -85,24 +151,32 @@ export function validRevisitAuthorisationDate(value) {
 }
 
 function normalizeNote(entry) {
+  try {
+    return normalizeNoteInner(entry);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeNoteInner(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  if (entry.deleted === true || entry.archived === true) return null;
+  if (isGoneNote(entry)) return null;
   const id = idText(entry.id);
   const jobRef = collapsed(entry.jobRef);
   const reason = collapsed(entry.reason);
   const authorisedBy = collapsed(entry.authorisedBy);
   const dateAuthorised = dateText(entry.dateAuthorised);
   const workAllowed = collapsed(entry.workAllowed);
-  if (!id || !jobRef || !reason) return null;
-  if (!authorisedBy || !validRevisitAuthorisationDate(dateAuthorised)) {
-    return null;
-  }
-  if (!workAllowed) return null;
+  if (!id || isPlaceholder(id) || isPlaceholder(jobRef)) return null;
+  if (isPlaceholder(reason) || isPlaceholder(authorisedBy)) return null;
+  if (!validRevisitAuthorisationDate(dateAuthorised)) return null;
+  if (isPlaceholder(workAllowed)) return null;
   const rawSupersededBy = idText(entry.supersededBy);
   const rawSupersededDate = dateText(entry.supersededDate);
   // A note cannot supersede itself; a supersede date before the
   // authorisation date is impossible and is dropped, not shown.
-  const supersededBy = rawSupersededBy === id ? '' : rawSupersededBy;
+  const supersededBy =
+    canonicalKey(rawSupersededBy) === canonicalKey(id) ? '' : rawSupersededBy;
   const supersededDate =
     supersededBy !== '' &&
     rawSupersededDate !== '' &&
@@ -129,8 +203,9 @@ export function normalizeRevisitAuthorisationList(list) {
   for (const entry of list) {
     const clean = normalizeNote(entry);
     if (!clean) continue;
-    if (seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    const key = canonicalKey(clean.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(clean);
   }
   return out;
@@ -140,23 +215,27 @@ export function recordRevisitAuthorisation(list, entry) {
   const clean = normalizeNote(entry);
   if (!clean) return null;
   const base = normalizeRevisitAuthorisationList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => canonicalKey(item.id) === canonicalKey(clean.id))) {
+    return base;
+  }
   // Double-submit under a new id is one note, not two.
-  const keyOf = (n) => [n.jobRef.toLowerCase(), n.reason.toLowerCase(),
-    n.authorisedBy.toLowerCase(), n.dateAuthorised,
-    n.workAllowed.toLowerCase()].join('|');
+  const keyOf = (n) => [canonicalKey(n.jobRef), canonicalKey(n.reason),
+    canonicalKey(n.authorisedBy), n.dateAuthorised,
+    canonicalKey(n.workAllowed)].join('|');
   if (base.some((item) => keyOf(item) === keyOf(clean))) return base;
   return [...base, clean];
 }
 
 export function removeRevisitAuthorisation(list, id) {
   const base = normalizeRevisitAuthorisationList(list);
-  return base.filter((item) => item.id !== idText(id));
+  const wanted = canonicalKey(idText(id));
+  return base.filter((item) => canonicalKey(item.id) !== wanted);
 }
 
 export function findRevisitAuthorisation(list, id) {
   const base = normalizeRevisitAuthorisationList(list);
-  return base.find((item) => item.id === idText(id)) || null;
+  const wanted = canonicalKey(idText(id));
+  return base.find((item) => canonicalKey(item.id) === wanted) || null;
 }
 
 // An authorisation note is never edited, only superseded by a
@@ -171,9 +250,9 @@ export function supersedeRevisitAuthorisation(
   supersededDate,
 ) {
   const base = normalizeRevisitAuthorisationList(list);
-  const target = idText(id);
+  const target = canonicalKey(idText(id));
   const when = dateText(supersededDate);
-  const old = base.find((item) => item.id === target);
+  const old = base.find((item) => canonicalKey(item.id) === target);
   if (!old) return list;
   if (old.supersededBy !== '') return list;
   if (!validRevisitAuthorisationDate(when)) return list;
@@ -181,10 +260,12 @@ export function supersedeRevisitAuthorisation(
   const next = normalizeNote(supersedingEntry);
   if (!next) return list;
   if (when < next.dateAuthorised) return list;
-  if (next.jobRef.toLowerCase() !== old.jobRef.toLowerCase()) return list;
-  if (base.some((item) => item.id === next.id)) return list;
+  if (canonicalKey(next.jobRef) !== canonicalKey(old.jobRef)) return list;
+  if (base.some((item) => canonicalKey(item.id) === canonicalKey(next.id))) {
+    return list;
+  }
   return base.map((item) =>
-    item.id === target
+    canonicalKey(item.id) === target
       ? { ...item, supersededBy: next.id, supersededDate: when }
       : item,
   ).concat([next]);
@@ -196,11 +277,9 @@ export function revisitAuthorisationSorted(list) {
     if (a.dateAuthorised !== b.dateAuthorised) {
       return a.dateAuthorised.localeCompare(b.dateAuthorised);
     }
-    const byJob = a.jobRef
-      .toLowerCase()
-      .localeCompare(b.jobRef.toLowerCase());
+    const byJob = naturalCompare(a.jobRef, b.jobRef);
     if (byJob !== 0) return byJob;
-    return a.id.localeCompare(b.id);
+    return naturalCompare(a.id, b.id);
   });
 }
 
@@ -217,10 +296,10 @@ export function revisitAuthorisationsInPeriod(list, from, to) {
 }
 
 export function revisitAuthorisationsForJob(list, jobRef) {
-  const wanted = collapsed(jobRef).toLowerCase();
-  if (!wanted) return [];
+  const wanted = canonicalKey(jobRef);
+  if (!wanted || isPlaceholder(jobRef)) return [];
   return revisitAuthorisationSorted(list).filter(
-    (item) => item.jobRef.toLowerCase() === wanted,
+    (item) => canonicalKey(item.jobRef) === wanted,
   );
 }
 
@@ -228,31 +307,43 @@ export function revisitAuthorisationJobs(list) {
   const base = normalizeRevisitAuthorisationList(list);
   const seen = new Map();
   for (const item of base) {
-    const key = item.jobRef.toLowerCase();
+    const key = canonicalKey(item.jobRef);
     if (!seen.has(key)) seen.set(key, item.jobRef);
   }
-  return [...seen.values()].sort((a, b) =>
-    a.toLowerCase().localeCompare(b.toLowerCase()),
-  );
+  return [...seen.values()].sort(naturalCompare);
 }
 
 // The current authorisation for a job is its latest note that has
 // not been superseded; a job whose notes are all superseded has
 // no current note.
 export function currentRevisitAuthorisationForJob(list, jobRef) {
+  const knownIds = new Set(
+    normalizeRevisitAuthorisationList(list).map((item) =>
+      canonicalKey(item.id),
+    ),
+  );
+  // A supersededBy naming no note in the list replaces nothing, so
+  // that note is still the current one for its job.
   const notes = revisitAuthorisationsForJob(list, jobRef).filter(
-    (item) => item.supersededBy === '',
+    (item) =>
+      item.supersededBy === '' ||
+      !knownIds.has(canonicalKey(item.supersededBy)),
   );
   if (notes.length === 0) return null;
   return notes[notes.length - 1];
 }
 
 function normalizeRevisitRow(row) {
-  if (!row || typeof row !== 'object') return null;
-  const jobRef = collapsed(row.jobRef);
-  const date = dateText(row.date);
-  if (!jobRef || !validRevisitAuthorisationDate(date)) return null;
-  return { jobRef, date };
+  try {
+    if (!row || typeof row !== 'object') return null;
+    const jobRef = collapsed(row.jobRef);
+    const date = dateText(row.date);
+    if (isPlaceholder(jobRef)) return null;
+    if (!validRevisitAuthorisationDate(date)) return null;
+    return { jobRef, date };
+  } catch {
+    return null;
+  }
 }
 
 // Revisits in the period with no authorisation note are the
@@ -276,18 +367,18 @@ export function unauthorisedRevisits(revisits, authorisations, from, to) {
     if (toDate !== '' && clean.date > toDate) continue;
     const authorised = notes.some(
       (item) =>
-        item.jobRef.toLowerCase() === clean.jobRef.toLowerCase() &&
+        canonicalKey(item.jobRef) === canonicalKey(clean.jobRef) &&
         item.dateAuthorised <= clean.date,
     );
     if (authorised) continue;
-    const key = `${clean.jobRef.toLowerCase()}|${clean.date}`;
+    const key = `${canonicalKey(clean.jobRef)}|${clean.date}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
   }
   return out.sort((a, b) => {
     if (a.date !== b.date) return a.date.localeCompare(b.date);
-    return a.jobRef.toLowerCase().localeCompare(b.jobRef.toLowerCase());
+    return naturalCompare(a.jobRef, b.jobRef);
   });
 }
 

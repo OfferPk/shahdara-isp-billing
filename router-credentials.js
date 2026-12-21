@@ -50,8 +50,23 @@ const safeField = (value, limit) => {
   if (!cleaned.replace(/[\u200b-\u200d\ufeff\s]/g, '')) return '';
   return [...cleaned].slice(0, limit).join('');
 };
-const isGone = customer => customer?.deleted === true || customer?.archived === true
-  || ['deleted', 'archived', 'cancelled'].includes(String(customer?.status ?? '').trim().toLowerCase());
+const goneFlag = value => value === true
+  || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase().replace(/[.]+$/, '')));
+const isGone = customer => {
+  try {
+    return goneFlag(customer?.deleted) || goneFlag(customer?.archived)
+      || ['deleted', 'archived', 'cancelled', 'canceled'].includes(String(customer?.status ?? '').trim().toLowerCase().replace(/[.]+$/, ''));
+  } catch { return false; }
+};
+const safeRead = (customer, field) => {
+  try { return customer?.[field]; } catch { return undefined; }
+};
+const SSID_PLACEHOLDERS = new Set(['n/a', 'na', 'null', 'undefined', 'none', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const realSsid = value => {
+  const ssid = safeField(value, 64);
+  const key = ssid.toLowerCase().replace(/[.]+$/, '');
+  return SSID_PLACEHOLDERS.has(key) || /^[-\u2014\u2013_\s.]+$/.test(ssid) ? '' : ssid;
+};
 
 /** A stored admin port is only meaningful as an integer in 1..65535. */
 export function normalizeRouterAdminPort(value) {
@@ -68,10 +83,10 @@ export function normalizeRouterAdminPort(value) {
  * and trimmed, an out-of-range port reads back as null (not recorded).
  */
 export function routerCredentialsOf(customer) {
-  const wifiSsid = safeField(customer?.wifiSsid, 64);
-  const wifiPassword = safeField(customer?.wifiPassword, 100);
-  const routerAdminPort = normalizeRouterAdminPort(customer?.routerAdminPort);
-  const routerAdminPassword = safeField(customer?.routerAdminPassword, 100);
+  const wifiSsid = realSsid(safeRead(customer, 'wifiSsid'));
+  const wifiPassword = safeField(safeRead(customer, 'wifiPassword'), 100);
+  const routerAdminPort = normalizeRouterAdminPort(safeRead(customer, 'routerAdminPort'));
+  const routerAdminPassword = safeField(safeRead(customer, 'routerAdminPassword'), 100);
   return {
     wifiSsid,
     wifiPassword,
@@ -135,7 +150,7 @@ export function buildWifiDetailsWhatsAppDraft(customer) {
   if (isGone(customer)) return null;
   const creds = routerCredentialsOf(customer);
   if (!creds.hasWifiDetails) return null;
-  const target = contactActionTargets(customer?.phone)?.whatsapp;
+  const target = contactActionTargets(safeRead(customer, 'phone'))?.whatsapp;
   if (!target) return null;
   const lines = [t('rcred_wa_intro')];
   if (creds.wifiSsid) lines.push(t('rcred_wa_ssid', null, { ssid: creds.wifiSsid }));
@@ -149,7 +164,7 @@ export function resolveWifiWhatsAppAction(customer) {
   if (isGone(customer)) return { type: 'unavailable', reason: 'deleted-or-archived' };
   const creds = routerCredentialsOf(customer);
   if (!creds.hasWifiDetails) return { type: 'unavailable', reason: 'no-details' };
-  const phone = String(customer?.phone ?? '').trim();
+  const phone = String(safeRead(customer, 'phone') ?? '').trim();
   if (!contactActionTargets(phone)?.whatsapp) return { type: 'phone-required', hasSavedPhone: Boolean(phone) };
   const draft = buildWifiDetailsWhatsAppDraft(customer);
   return draft ? { type: 'draft', draft } : { type: 'unavailable', reason: 'invalid-phone' };

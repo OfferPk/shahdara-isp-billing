@@ -66,8 +66,10 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).trim();
-  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',');
+  // Western (1,000,000) and lakh (10,00,000) grouping both read;
+  // a malformed grouping (1,0,000) is corrupt, never guessed.
+  const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
   const n = Number(text.replace(/,/g, ''));
@@ -75,16 +77,25 @@ function plainNumber(value, { negative = false } = {}) {
 }
 
 
-export function validWriteOffDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(foldDigits(value.normalize('NFKC')).trim());
-  if (!match) return false;
+function canonicalDateText(value) {
+  if (typeof value !== 'string') return '';
+  const raw = foldDigits(stripBidi(value.normalize('NFKC')).trim()).replace(/\//g, '-');
+  const datePart = raw.slice(0, 10);
+  if (raw.length > 10) {
+    const time = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
+  }
+  const match = DATE_RE.exec(datePart);
+  if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1000 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  if (year < 1000 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) return '';
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? datePart : '';
+}
+export function validWriteOffDate(value) {
+  return canonicalDateText(value) !== '';
 }
 
 function cleanText(value) {
@@ -98,8 +109,13 @@ function cleanText(value) {
 // summary, HTML row and CSV export that carries the record.
 const MAX_IDENTITY = 128;
 const MAX_DISPLAY = 500;
-const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil']);
-function isPlaceholder(text) { return PLACEHOLDERS.has(text.toLowerCase()); }
+const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil', '?', 'not set', 'not recorded', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholderText(text) { return PLACEHOLDERS.has(text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/\.+$/, '')); }
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+// Matching key only: stored spelling is never rewritten, but case,
+// tatweel and a trailing dot cannot split one record into two.
+function idKey(text) { return text.replace(/\u0640/g, '').replace(/\.+$/, '').toLowerCase(); }
+function isPlaceholder(text) { return isPlaceholderText(text); }
 function cleanIdentity(value) {
   // A float/unsafe numeric identity has already lost its exact
   // digits; String() would invent a colliding id.
@@ -130,8 +146,7 @@ function cleanDisplay(value) {
   return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
 function cleanDate(value) {
-  const text = foldDigits(cleanText(value));
-  return validWriteOffDate(text) ? text : '';
+  return canonicalDateText(typeof value === 'string' ? value : '');
 }
 
 /**
@@ -141,7 +156,7 @@ function cleanDate(value) {
  */
 export function writeOffAmountCents(record, centsKey, plainKey) {
   if (!record || typeof record !== 'object') return null;
-  const rawCents = record[centsKey];
+  const rawCents = safeGet(record, centsKey);
   const centsPresent = rawCents !== undefined && rawCents !== null
     && !(typeof rawCents === 'string' && rawCents.trim() === '');
   if (centsPresent) {
@@ -152,7 +167,7 @@ export function writeOffAmountCents(record, centsKey, plainKey) {
     const centsValue = plainNumber(rawCents, { negative: true });
     return centsValue !== null && Number.isInteger(centsValue) ? centsValue : null;
   }
-  const plain = plainNumber(record[plainKey], { negative: true });
+  const plain = plainNumber(safeGet(record, plainKey), { negative: true });
   if (plain === null) return null;
   // A sub-cent plain amount (Rs. 1.005) has no exact cent figure;
   // rounding it would book a different amount than was written.
@@ -162,7 +177,7 @@ export function writeOffAmountCents(record, centsKey, plainKey) {
 
 function normalizeWriteOffBill(line) {
   if (!line || typeof line !== 'object') return null;
-  const billId = cleanIdentity(line.billId);
+  const billId = cleanIdentity(safeGet(line, 'billId'));
   if (!billId) return null;
   const amountCents = writeOffAmountCents(line, 'amountCents', 'amount');
   if (amountCents === null || amountCents <= 0) return null;
@@ -171,24 +186,25 @@ function normalizeWriteOffBill(line) {
 
 export function normalizeWriteOff(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanIdentity(record.id);
-  const customerId = cleanIdentity(record.customerId);
-  const reason = cleanDisplay(record.reason);
-  const approver = cleanDisplay(record.approver);
-  const approvalId = cleanIdentity(record.approvalId);
+  const id = cleanIdentity(safeGet(record, 'id'));
+  const customerId = cleanIdentity(safeGet(record, 'customerId'));
+  const reason = cleanDisplay(safeGet(record, 'reason'));
+  const approver = cleanDisplay(safeGet(record, 'approver'));
+  const approvalId = cleanIdentity(safeGet(record, 'approvalId'));
   if (!id || !customerId || !reason || !approver || !approvalId) return null;
-  const writeOffDate = cleanDate(record.writeOffDate);
+  const writeOffDate = cleanDate(safeGet(record, 'writeOffDate'));
   if (!writeOffDate) return null;
   // A write-off naming thousands of bills, or a total beyond exact
   // integer cents, is corrupt input, not a ledger entry.
-  if (!Array.isArray(record.bills) || record.bills.length === 0 || record.bills.length > 600) return null;
+  const rawBills = safeGet(record, 'bills');
+  if (!Array.isArray(rawBills) || rawBills.length === 0 || rawBills.length > 600) return null;
   const bills = [];
   const seen = new Set();
-  for (const line of record.bills) {
+  for (const line of rawBills) {
     const normalized = normalizeWriteOffBill(line);
     if (!normalized) return null;
-    if (seen.has(normalized.billId)) return null;
-    seen.add(normalized.billId);
+    if (seen.has(idKey(normalized.billId))) return null;
+    seen.add(idKey(normalized.billId));
     bills.push(normalized);
   }
   const amountCents = bills.reduce((sum, b) => sum + b.amountCents, 0);
@@ -196,7 +212,7 @@ export function normalizeWriteOff(record) {
   return {
     id,
     customerId,
-    customerName: cleanDisplay(record.customerName),
+    customerName: cleanDisplay(safeGet(record, 'customerName')),
     bills,
     amountCents,
     reason,
@@ -213,13 +229,13 @@ export function normalizeWriteOffList(list) {
   const takenBills = new Set();
   for (const item of list) {
     const normalized = normalizeWriteOff(item);
-    if (!normalized || seenIds.has(normalized.id)) continue;
+    if (!normalized || seenIds.has(idKey(normalized.id))) continue;
     // A stored list re-read must obey the same one-bill-once fence
     // as upsert: a later record naming a taken bill would double
     // count its amount in every total.
-    if (normalized.bills.some((b) => takenBills.has(b.billId))) continue;
-    seenIds.add(normalized.id);
-    for (const b of normalized.bills) takenBills.add(b.billId);
+    if (normalized.bills.some((b) => takenBills.has(idKey(b.billId)))) continue;
+    seenIds.add(idKey(normalized.id));
+    for (const b of normalized.bills) takenBills.add(idKey(b.billId));
     out.push(normalized);
   }
   return out;
@@ -228,13 +244,13 @@ export function normalizeWriteOffList(list) {
 export function findWriteOff(list, id) {
   const clean = cleanIdentity(id);
   if (!clean) return null;
-  return normalizeWriteOffList(list).find((w) => w.id === clean) ?? null;
+  return normalizeWriteOffList(list).find((w) => idKey(w.id) === idKey(clean)) ?? null;
 }
 
 export function writeOffsForCustomer(list, customerId) {
   const clean = cleanIdentity(customerId);
   if (!clean) return [];
-  return normalizeWriteOffList(list).filter((w) => w.customerId === clean);
+  return normalizeWriteOffList(list).filter((w) => idKey(w.customerId) === idKey(clean));
 }
 
 export function writtenOffBillIds(list) {
@@ -250,7 +266,7 @@ export function writtenOffBillIds(list) {
 export function isBillWrittenOff(list, billId) {
   const clean = cleanIdentity(billId);
   if (!clean) return false;
-  return writtenOffBillIds(list).includes(clean);
+  return writtenOffBillIds(list).some((id) => idKey(id) === idKey(clean));
 }
 
 export function writeOffAmountForBill(list, billId) {
@@ -259,7 +275,7 @@ export function writeOffAmountForBill(list, billId) {
   let total = 0;
   for (const w of normalizeWriteOffList(list)) {
     for (const b of w.bills) {
-      if (b.billId === clean) total += b.amountCents;
+      if (idKey(b.billId) === idKey(clean)) total += b.amountCents;
     }
   }
   return total;
@@ -269,7 +285,7 @@ export function upsertWriteOff(list, record) {
   const current = normalizeWriteOffList(list);
   const normalized = normalizeWriteOff(record);
   if (!normalized) return current;
-  const existing = current.find((w) => w.id === normalized.id);
+  const existing = current.find((w) => idKey(w.id) === idKey(normalized.id));
   if (existing) {
     // An id already recorded is never rewritten: an identical
     // re-save leaves the list unchanged, and different figures
@@ -278,30 +294,30 @@ export function upsertWriteOff(list, record) {
   }
   // One bill is written off once: naming a bill an earlier
   // write-off already covers would count its amount twice.
-  const taken = new Set(writtenOffBillIds(current));
-  if (normalized.bills.some((b) => taken.has(b.billId))) return current;
+  const taken = new Set(writtenOffBillIds(current).map(idKey));
+  if (normalized.bills.some((b) => taken.has(idKey(b.billId)))) return current;
   return [...current, normalized];
 }
 
 function flagOn(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes'].includes(cleanText(value).toLowerCase()));
+    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں'].includes(cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
 }
 // A deleted/cancelled bill is not a live due: it never enters the
 // reconcile total or the collection list, and a write-off naming it
 // reports as unmatched instead of quietly clearing live money.
 function isGoneBill(bill) {
-  if (flagOn(bill.deleted) || flagOn(bill.cancelled) || flagOn(bill.canceled) || flagOn(bill.isDeleted)) return true;
-  const status = cleanText(bill.status ?? bill.state).toLowerCase().replace(/[\s_]+/g, '-');
+  if (flagOn(safeGet(bill, 'deleted')) || flagOn(safeGet(bill, 'cancelled')) || flagOn(safeGet(bill, 'canceled')) || flagOn(safeGet(bill, 'isDeleted'))) return true;
+  const status = cleanText(safeGet(bill, 'status') ?? safeGet(bill, 'state')).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
   return ['deleted', 'cancelled', 'canceled'].includes(status);
 }
 function normalizeDueBill(bill) {
   if (!bill || typeof bill !== 'object' || isGoneBill(bill)) return null;
-  const id = cleanIdentity(bill.id);
+  const id = cleanIdentity(safeGet(bill, 'id'));
   if (!id) return null;
   const amountCents = writeOffAmountCents(bill, 'amountCents', 'amount');
   if (amountCents === null || amountCents < 0) return null;
-  return { id, customerId: cleanIdentity(bill.customerId), amountCents };
+  return { id, customerId: cleanIdentity(safeGet(bill, 'customerId')), amountCents };
 }
 
 /**
@@ -321,37 +337,37 @@ export function reconcileDues(bills, writeOffs) {
     for (const bill of bills) {
       const normalized = normalizeDueBill(bill);
       if (!normalized) continue;
-      const first = firstById.get(normalized.id);
+      const first = firstById.get(idKey(normalized.id));
       if (first) {
         // An identical repeat row counts once (pinned). A repeat
         // with a different amount or owner is corrupt identity:
         // keep the first, name the duplicate, never reconcile.
-        if (first.amountCents !== normalized.amountCents || first.customerId !== normalized.customerId) {
+        if (first.amountCents !== normalized.amountCents || idKey(first.customerId) !== idKey(normalized.customerId)) {
           duplicateBills.push({ billId: normalized.id, customerId: normalized.customerId, amountCents: normalized.amountCents });
         }
         continue;
       }
-      firstById.set(normalized.id, normalized);
+      firstById.set(idKey(normalized.id), normalized);
       dueBills.push(normalized);
     }
   }
   const records = normalizeWriteOffList(writeOffs);
-  const billById = new Map(dueBills.map((b) => [b.id, b]));
+  const billById = new Map(dueBills.map((b) => [idKey(b.id), b]));
   const writtenByBill = new Map();
   const unmatched = [];
   for (const record of records) {
     for (const line of record.bills) {
-      const bill = billById.get(line.billId);
+      const bill = billById.get(idKey(line.billId));
       if (!bill) {
         unmatched.push({ billId: line.billId, amountCents: line.amountCents, writeOffId: record.id });
       } else {
-        writtenByBill.set(line.billId, (writtenByBill.get(line.billId) ?? 0) + line.amountCents);
+        writtenByBill.set(idKey(line.billId), (writtenByBill.get(idKey(line.billId)) ?? 0) + line.amountCents);
       }
     }
   }
   const perBill = dueBills.map((bill) => {
-    const written = Math.min(writtenByBill.get(bill.id) ?? 0, bill.amountCents);
-    const excess = (writtenByBill.get(bill.id) ?? 0) - written;
+    const written = Math.min(writtenByBill.get(idKey(bill.id)) ?? 0, bill.amountCents);
+    const excess = (writtenByBill.get(idKey(bill.id)) ?? 0) - written;
     return {
       billId: bill.id,
       customerId: bill.customerId,

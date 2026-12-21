@@ -50,8 +50,10 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).trim();
-  const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
+  const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',');
+  // Western (1,000,000) and lakh (10,00,000) grouping both read;
+  // a malformed grouping (1,0,000) is corrupt, never guessed.
+  const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
   const n = Number(text.replace(/,/g, ''));
@@ -64,13 +66,18 @@ function plainCents(value, opts) {
 
 export function validBalanceConfirmationDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.normalize('NFKC')).trim();
+  const raw = foldDigits(stripBidi(value.normalize('NFKC')).trim()).replace(/\//g, '-');
+  const folded = raw.slice(0, 10);
+  if (raw.length > 10) {
+    const time = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return null;
+  }
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1000 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 1000 || year > 2099 || month < 1 || month > 12 || day < 1) return null;
   // Plan 130 fix: this table previously had 13 entries, shifting every
   // month from August onward by one and wrongly rejecting Aug 31,
   // Oct 31, and Dec 31 (while wrongly accepting Sep 31 and Nov 31).
@@ -92,7 +99,10 @@ export const BALANCE_CONFIRMATION_METHOD_LABELS = {
 };
 
 function cleanMethod(value) {
-  const text = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
+  const text = cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
+  if (text === 'پیغام' || text === 'بذریعہ-پیغام') return 'message';
+  if (text === 'حاضری' || text === 'بالمشافہ') return 'in-person';
+  if (text === 'کاغذ') return 'paper';
   if (text === 'inperson') return 'in-person';
   if (text === 'by-message') return 'message';
   if (text === 'on-paper' || text === 'paper-kept-at-the-shop') return 'paper';
@@ -119,7 +129,7 @@ function cleanText(value) {
  */
 export function balanceConfirmationAmountCents(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const rawCents = value.balanceCents;
+  const rawCents = safeGet(value, 'balanceCents');
   const centsPresent = rawCents !== undefined && rawCents !== null
     && !(typeof rawCents === 'string' && rawCents.trim() === '');
   if (centsPresent) {
@@ -127,24 +137,29 @@ export function balanceConfirmationAmountCents(value) {
     // the rupees field would confirm a different balance.
     return plainCents(rawCents, { negative: true });
   }
-  const plain = plainNumber(value.balance, { negative: true });
+  const plain = plainNumber(safeGet(value, 'balance'), { negative: true });
   if (plain === null) return null;
   const exact = plain * 100;
   return Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : null;
 }
-const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil']);
+const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil', '?', 'not set', 'not recorded', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholderText(text) { return PLACEHOLDERS.has(text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/\.+$/, '')); }
+function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+// Matching key only: stored spelling is never rewritten, but case,
+// tatweel and a trailing dot cannot split one record into two.
+function idKey(text) { return text.replace(/\u0640/g, '').replace(/\.+$/, '').toLowerCase(); }
 function cleanIdentity(value) {
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
   const raw = cleanText(value);
   if (/[\u0000-\u001F\u007F]/.test(raw) || raw.length > 128) return '';
   const text = foldDigits(raw).replace(/ {2,}/g, ' ');
-  if (!text || PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if (!text || isPlaceholderText(text)) return '';
   if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
   return text;
 }
 function cleanDisplay(value) {
   const text = cleanText(value);
-  if (PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if (isPlaceholderText(text)) return '';
   const capped = text.slice(0, 500);
   return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
@@ -156,22 +171,22 @@ const BALANCE_CONFIRMATION_KEYS = ['id', 'customer', 'customerName', 'balanceCen
 
 export function normalizeBalanceConfirmation(record) {
   if (!record || typeof record !== 'object') return null;
-  const id = cleanIdentity(record.id);
-  const customer = cleanIdentity(record.customer);
+  const id = cleanIdentity(safeGet(record, 'id'));
+  const customer = cleanIdentity(safeGet(record, 'customer'));
   const balanceCents = balanceConfirmationAmountCents(record);
-  const date = validBalanceConfirmationDate(record.date);
-  const method = cleanMethod(record.method);
+  const date = validBalanceConfirmationDate(safeGet(record, 'date'));
+  const method = cleanMethod(safeGet(record, 'method'));
   if (!id || !customer || balanceCents === null || !date) return null;
   if (!Object.values(BALANCE_CONFIRMATION_METHODS).includes(method)) return null;
   const out = {
     id,
     customer,
-    customerName: cleanDisplay(record.customerName),
+    customerName: cleanDisplay(safeGet(record, 'customerName')),
     balanceCents,
     date,
     method,
-    recordedBy: cleanDisplay(record.recordedBy),
-    note: cleanDisplay(record.note),
+    recordedBy: cleanDisplay(safeGet(record, 'recordedBy')),
+    note: cleanDisplay(safeGet(record, 'note')),
   };
   // Prove the fence: the normalised record carries exactly the
   // allowed keys, nothing more.
@@ -186,15 +201,15 @@ export function normalizeBalanceConfirmationList(list) {
     const record = normalizeBalanceConfirmation(item);
     if (!record) continue;
     // Last record wins for one customer + one date, and for one id.
-    byKey.set(`${record.customer}::${record.date}`, record);
+    byKey.set(`${idKey(record.customer)}::${record.date}`, record);
   }
   const byId = new Map();
   for (const record of byKey.values()) {
-    byId.set(record.id, record);
+    byId.set(idKey(record.id), record);
   }
   // When two records share an id but different customer/date keys,
   // the later one wins and the earlier key is dropped with it.
-  const kept = [...byKey.values()].filter((record) => byId.get(record.id) === record);
+  const kept = [...byKey.values()].filter((record) => byId.get(idKey(record.id)) === record);
   return kept;
 }
 
@@ -202,8 +217,8 @@ export function upsertBalanceConfirmation(list, record) {
   const normalized = normalizeBalanceConfirmation(record);
   if (!normalized) return Array.isArray(list) ? normalizeBalanceConfirmationList(list) : [];
   const kept = normalizeBalanceConfirmationList(list).filter(
-    (item) => item.id !== normalized.id
-      && !(item.customer === normalized.customer && item.date === normalized.date),
+    (item) => idKey(item.id) !== idKey(normalized.id)
+      && !(idKey(item.customer) === idKey(normalized.customer) && item.date === normalized.date),
   );
   return [...kept, normalized];
 }
@@ -211,13 +226,13 @@ export function upsertBalanceConfirmation(list, record) {
 export function removeBalanceConfirmation(list, id) {
   const wanted = cleanIdentity(id);
   if (!wanted) return Array.isArray(list) ? normalizeBalanceConfirmationList(list) : [];
-  return normalizeBalanceConfirmationList(list).filter((item) => item.id !== wanted);
+  return normalizeBalanceConfirmationList(list).filter((item) => idKey(item.id) !== idKey(wanted));
 }
 
 export function findBalanceConfirmation(list, id) {
   const wanted = cleanIdentity(id);
   if (!wanted) return null;
-  return normalizeBalanceConfirmationList(list).find((item) => item.id === wanted) || null;
+  return normalizeBalanceConfirmationList(list).find((item) => idKey(item.id) === idKey(wanted)) || null;
 }
 
 /** One customer's confirmations, newest date first, then id A–Z. */
@@ -225,7 +240,7 @@ export function confirmationsForCustomer(list, customer) {
   const wanted = cleanIdentity(customer);
   if (!wanted) return [];
   return normalizeBalanceConfirmationList(list)
-    .filter((item) => item.customer === wanted)
+    .filter((item) => idKey(item.customer) === idKey(wanted))
     .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? 1 : -1) : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
 }
 

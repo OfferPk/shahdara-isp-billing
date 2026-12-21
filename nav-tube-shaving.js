@@ -21,15 +21,23 @@ let inMemoryRecords = [];
 const _tsNum = (v) => {
   if (typeof v === 'boolean' || v === null || v === undefined) return NaN;
   if (typeof v === 'string') {
-    const s = v.trim().replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/−/g, '-');
+    const s = v.trim().replace(/[０-９]/g, d => '０１２３４５６７８９'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[−－]/g, '-').replace(/．/g, '.').replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '').replace(/\s*(mm|cm|nm|dbm|db|deg|°c|c|cuts?|°)\s*$/i, '');
     return s ? Number(s) : NaN;
   }
   return typeof v === 'number' ? v : NaN;
 };
 const _tsEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const _tsLine = (v) => String(v ?? '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+const _tsLine = (v) => { if (v && typeof v === 'object') return ''; let s = ''; try { s = String(v ?? ''); } catch { s = ''; } s = s.replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim(); return ['unknown','na','none','null','nil','tbd','notknown','notavailable','missing','-','--'].includes(s.toLowerCase().replace(/[^a-z-]/g, '')) ? '' : s; };
 const _tsObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const _tsCsv = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+const _tsCsv = (v) => { let s = _tsLine(v); if (/^[=+\-@\t\r＝＋－＠]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+const _tsBad = {};
+const _tsGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return _tsBad; } };
+const _tsSnap = (o, keys) => { const r = {}; if (_tsObj(o)) for (const k of keys) r[k] = _tsGet(o, k); return r; };
+const _tsKey = (v) => _tsLine(typeof v === 'string' ? v.replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '_') : v).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const _tsBool = (v) => v === true || (typeof v === 'string' && ['true','1','yes','haan','ہاں'].includes(v.trim().toLowerCase().replace(/[.!]+$/g, '')));
+
+const _tsRating = (v) => { const s = _tsLine(v); const k = _tsKey(s); if (k.includes('CRITICAL')) return 'Critical Risk - Halt & Calibrate'; if (k.includes('ELEVATED')) return 'Elevated Risk - Proceed with Precaution'; if (k.includes('LOW')) return 'Low Risk - Ready for Shave'; return s; };
+
 
 
 // Standard Tube Specifications (ITU-T L.100 / Telcordia GR-20-CORE)
@@ -101,14 +109,14 @@ function hasLocalStorage() {
  * Core Calculation: Tube Shaving & Mid-Span Calibration
  */
 export function calculateTubeShavingParameters(input = {}) {
-  const o = _tsObj(input) ? input : {};
+  const o = _tsSnap(input, ['tubeSize','fiberCount','material','ambientTemp','bladeCycles','measuredMinor','measuredMajor','windowLengthCm']);
   let invalidInput = false;
   let invalidRisk = 0;
   const markInvalid = (points) => { invalidInput = true; invalidRisk = Math.max(invalidRisk, points); };
   // Unknown tube size: thinnest wall spec, critical, never Ready.
   let tubeSizeKey = '2.0';
   if (o.tubeSize !== undefined && o.tubeSize !== '') {
-    const sizeNum = _tsNum(o.tubeSize);
+    const sizeNum = _tsNum(typeof o.tubeSize === 'string' ? o.tubeSize.replace(/(\d)\s*\/\s*(\d)/, '$1.$2') : o.tubeSize);
     const match = Object.keys(TUBE_SPECS).find(k => Number.isFinite(sizeNum) && Math.abs(Number(k) - sizeNum) < 0.001);
     if (match) tubeSizeKey = match;
     else { tubeSizeKey = '1.8'; markInvalid(65); }
@@ -121,22 +129,22 @@ export function calculateTubeShavingParameters(input = {}) {
   if (o.fiberCount !== undefined && o.fiberCount !== '') {
     const fc = _tsNum(o.fiberCount);
     if (!Number.isFinite(fc) || fc <= 0) { markInvalid(35); fiberCount = 24; }
-    else fiberCount = Math.min(48, Math.trunc(fc));
+    else { if (fc > 48) markInvalid(35); fiberCount = Math.min(48, Math.trunc(fc)); }
   }
-  const materialKey = typeof o.material === 'string' && o.material.trim() ? o.material.trim().toUpperCase() : (o.material === undefined ? 'PBT' : '');
+  const materialKey = typeof o.material === 'string' && o.material.trim() ? _tsKey(o.material).replace(/_/g, '') : (o.material === undefined ? 'PBT' : '');
   const material = TUBE_MATERIALS[materialKey] || TUBE_MATERIALS.PBT;
   if (!TUBE_MATERIALS[materialKey]) markInvalid(35);
 
   const tempNum = _tsNum(o.ambientTemp === undefined || o.ambientTemp === '' ? 22 : o.ambientTemp);
-  const tempInvalid = !Number.isFinite(tempNum);
+  const tempInvalid = !Number.isFinite(tempNum) || tempNum > 85 || tempNum < -40;
   if (tempInvalid) markInvalid(65);
-  const ambientTemp = tempInvalid ? 0 : tempNum;
+  const ambientTemp = !Number.isFinite(tempNum) ? 0 : Math.min(85, Math.max(-40, tempNum));
   let bladeCycles = 0;
   let cyclesInvalid = false;
   if (o.bladeCycles !== undefined && o.bladeCycles !== '') {
     const bc = _tsNum(o.bladeCycles);
     if (!Number.isFinite(bc) || bc < 0) { markInvalid(35); cyclesInvalid = true; bladeCycles = 999; }
-    else bladeCycles = Math.min(999, Math.trunc(bc));
+    else { if (bc > 999) markInvalid(35); bladeCycles = Math.min(999, Math.trunc(bc)); }
   }
   const minorNum = _tsNum(o.measuredMinor);
   const majorNum = _tsNum(o.measuredMajor);
@@ -148,7 +156,7 @@ export function calculateTubeShavingParameters(input = {}) {
   if (o.windowLengthCm !== undefined && o.windowLengthCm !== '') {
     const wl = _tsNum(o.windowLengthCm);
     if (!Number.isFinite(wl) || wl <= 0) { markInvalid(35); windowLengthCm = 45; }
-    else windowLengthCm = Math.min(500, wl);
+    else { if (wl > 500) markInvalid(35); windowLengthCm = Math.min(500, wl); }
   }
 
   // Ovality calculation: ((D_major - D_minor) / D_nominal) * 100
@@ -295,6 +303,7 @@ export function calculateTubeShavingParameters(input = {}) {
  */
 export function renderTubeCrossSectionSvg(calcIn) {
   if (!_tsObj(calcIn)) return '<svg viewBox="0 0 320 220" width="100%" height="220"></svg>';
+  calcIn = _tsSnap(calcIn, ['wallThicknessMm','nominalDiameterMm','maxBladeDepthMm','fiberCount','riskScore','tubeSize','material','ratingColor','bladePenetrationPercent','effectiveMarginMm','ovalityPercent','ambientTempC','bladeCycles']);
   const fin = (v, def) => { const n = _tsNum(v); return Number.isFinite(n) ? n : def; };
   const calc = {
     ...calcIn,
@@ -399,22 +408,26 @@ export function renderTubeCrossSectionSvg(calcIn) {
 /**
  * Persistence: save record to history
  */
-export function saveTubeShavingRecord(record) {
-  if (!_tsObj(record)) return null;
+export function saveTubeShavingRecord(recordIn) {
+  if (!_tsObj(recordIn)) return null;
+  const record = _tsSnap(recordIn, ['location','tubeSize','wallThicknessMm','material','fiberCount','maxBladeDepthMm','effectiveMarginMm','ovalityPercent','riskScore','overallRating','ambientTempC','bladeCycles','windowLengthCm','technicianNote']);
+  const sizeNum = _tsNum(typeof record.tubeSize === 'string' ? record.tubeSize.replace(/(\d)\s*\/\s*(\d)/, '$1.$2') : record.tubeSize);
+  const sizeKey = Object.keys(TUBE_SPECS).find(k => Number.isFinite(sizeNum) && Math.abs(Number(k) - sizeNum) < 0.001);
+  const matKey = _tsKey(record.material).replace(/_/g, '');
   const numOr = (v, d) => { const n = _tsNum(v); return Number.isFinite(n) ? n : d; };
   const entry = {
     id: `shave_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
     timestamp: new Date().toISOString(),
     location: _tsLine(record.location) || 'Shahdara OSP',
-    tubeSize: _tsLine(record.tubeSize) || '2.0',
+    tubeSize: sizeKey || _tsLine(record.tubeSize) || '2.0',
     wallThicknessMm: numOr(record.wallThicknessMm, 0.35),
-    material: _tsLine(record.material) || 'PBT',
+    material: TUBE_MATERIALS[matKey] ? matKey : (_tsLine(record.material) || 'PBT'),
     fiberCount: numOr(record.fiberCount, 12),
     maxBladeDepthMm: numOr(record.maxBladeDepthMm, 0.28),
     effectiveMarginMm: numOr(record.effectiveMarginMm, 0.07),
     ovalityPercent: numOr(record.ovalityPercent, 0),
     riskScore: numOr(record.riskScore, 0),
-    overallRating: _tsLine(record.overallRating) || 'Low',
+    overallRating: _tsRating(record.overallRating) || 'Low',
     ambientTempC: numOr(record.ambientTempC, 22),
     bladeCycles: numOr(record.bladeCycles, 0),
     windowLengthCm: numOr(record.windowLengthCm, 60),
@@ -501,23 +514,24 @@ export function exportTubeShavingReportCsv(records) {
 
   const rows = [headers.join(',')];
 
+  const numCell = (v, min, max) => { const n = _tsNum(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : ''; };
   for (let i = 0; i < records.length; i++) {
-    const r = records[i];
+    const r = _tsSnap(records[i], ['timestamp','location','tubeSize','wallThicknessMm','material','fiberCount','maxBladeDepthMm','effectiveMarginMm','ovalityPercent','ambientTempC','bladeCycles','windowLengthCm','riskScore','overallRating','technicianNote']);
     const row = [
       _tsCsv(r.timestamp || ''),
       _tsCsv(r.location || ''),
       _tsCsv(r.tubeSize ?? ''),
-      r.wallThicknessMm ?? '',
+      numCell(r.wallThicknessMm, 0, 2),
       _tsCsv(r.material || ''),
-      r.fiberCount ?? '',
-      r.maxBladeDepthMm ?? '',
-      r.effectiveMarginMm ?? '',
-      r.ovalityPercent ?? '',
-      r.ambientTempC ?? '',
-      r.bladeCycles ?? '',
-      r.windowLengthCm ?? '',
-      r.riskScore ?? '',
-      _tsCsv(r.overallRating || ''),
+      numCell(r.fiberCount, 0, 48),
+      numCell(r.maxBladeDepthMm, 0, 5),
+      numCell(r.effectiveMarginMm, 0, 2),
+      numCell(r.ovalityPercent, 0, 100),
+      numCell(r.ambientTempC, -40, 85),
+      numCell(r.bladeCycles, 0, 999),
+      numCell(r.windowLengthCm, 0, 500),
+      numCell(r.riskScore, 0, 100),
+      _tsCsv(_tsRating(r.overallRating)),
       _tsCsv(r.technicianNote || '')
     ];
     rows.push(row.join(','));
@@ -548,7 +562,7 @@ export function generateTubeShavingSummary(records) {
   const sizeCounts = {};
 
   for (let i = 0; i < total; i++) {
-    const r = records[i];
+    const r = _tsSnap(records[i], ['riskScore','bladeCycles','tubeSize']);
     const rs = _tsNum(r.riskScore);
     const risk = Number.isFinite(rs) ? Math.min(100, Math.max(0, rs)) : 100;
     riskSum += risk;
@@ -556,11 +570,11 @@ export function generateTubeShavingSummary(records) {
     const bc = _tsNum(r.bladeCycles);
     if (!Number.isFinite(bc) || bc > 70) bladeAlerts++;
 
-    const sz = _tsLine(r.tubeSize) || '2.0';
-    sizeCounts[sz] = (sizeCounts[sz] || 0) + 1;
+    const sz = _tsLine(r.tubeSize);
+    if (sz) sizeCounts[sz] = (sizeCounts[sz] || 0) + 1;
   }
 
-  let mostCommonSize = '2.0';
+  let mostCommonSize = 'N/A';
   let maxCount = 0;
   for (const k in sizeCounts) {
     if (sizeCounts[k] > maxCount) {

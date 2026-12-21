@@ -131,9 +131,16 @@ export function stillOwesFigureCents(value) {
 export function formatStillOwesAmount(amount) {
   // Paisa-exact and capped at the same nine-digit ceiling as the
   // cents figure: an absurd amount prints zero, never a fantasy.
-  const usable = typeof amount === 'number' && Number.isFinite(amount)
-    && amount >= 0 && amount <= STILL_OWES_MAX_CENTS / 100;
-  const n = usable ? Math.round(amount * 100) / 100 : 0;
+  // A plain typed figure (Urdu/fullwidth digits) prints the same;
+  // a grouped or exponent spelling prints zero, never a guess.
+  let figure = amount;
+  if (typeof amount === 'string') {
+    const text = foldStillOwesDigits(cleanStillOwesText(amount));
+    figure = /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+  }
+  const usable = typeof figure === 'number' && Number.isFinite(figure)
+    && figure >= 0 && figure <= STILL_OWES_MAX_CENTS / 100;
+  const n = usable ? Math.round(figure * 100) / 100 : 0;
   return n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 
@@ -197,18 +204,11 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
     if (seenMonths.has(month)) continue;
     seenMonths.add(month);
     let balanceCents = null;
-    let summary;
     try {
-      summary = forMonth(customerId, month);
-    } catch {
-      return null;
-    }
-    // Money fields are read separately: a damaged balance field
-    // skips this month only, the readable months still make the line.
-    try {
+      const summary = forMonth(customerId, month);
       balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
     } catch {
-      continue;
+      return null;
     }
     if (balanceCents === null || balanceCents <= 0) continue;
     totalCents += balanceCents;

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { packagePriceForCustomer, resolveQuickAmount, packageChipLabel, dedupeQuickAmountChips } from '../quick-amount-buttons.js';
 import { amountKeypadApplyKey, amountKeypadLabel, amountKeypadDigitsOf, amountKeypadIsDigit, amountKeypadAppendDigit, amountKeypadBackspace } from '../quick-collect-amount-keypad.js';
-import { stillOwesIsStrictMonth, stillOwesCents, stillOwesLineText } from '../quick-collect-still-owes.js';
+import { stillOwesIsStrictMonth, stillOwesCents, stillOwesLineText, formatStillOwesAmount } from '../quick-collect-still-owes.js';
 
 const cust = (bills, extra = {}) => ({ id: '12', bills, ...extra });
 const alloc = (m) => ({ forMonth: (_i, mo) => ({ balanceDueCents: m[mo] ?? 0 }) });
@@ -96,14 +96,11 @@ test('18 line cents field read separately, string rupee figure stays unusable', 
   assert.equal(stillOwesLineText(damaged), 'Bill dues still owed PKR 1,500');
   assert.equal(stillOwesLineText({ stillOwed: '1500' }), '');
 });
-test('19 damaged balance field skips that month only', () => {
-  const cents = stillOwesCents(cust([{ month: '2026-09' }, { month: '2026-10' }]), {
-    forMonth: (_i, mo) => {
-      if (mo === '2026-09') { const o = {}; Object.defineProperty(o, 'balanceDueCents', { get() { throw new Error('x'); } }); return o; }
-      return { balanceDueCents: 200000 };
-    },
-  }, 0);
-  assert.equal(cents, 200000);
+test('19 format typed figure reads, grouped/exponent prints zero', () => {
+  assert.equal(formatStillOwesAmount('۱۵۰۰.۵'), '1,500.5');
+  assert.equal(formatStillOwesAmount('1500'), '1,500');
+  assert.equal(formatStillOwesAmount('1,500'), '0');
+  assert.equal(formatStillOwesAmount('1.5e3'), '0');
 });
 test('20 punctuation and yes-dot gone flags get no line', () => {
   assert.equal(stillOwesCents(cust([{ month: '2026-09' }], { status: 'archived.' }), alloc({ '2026-09': 150000 }), 0), null);

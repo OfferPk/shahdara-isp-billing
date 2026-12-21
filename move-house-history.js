@@ -145,7 +145,8 @@ export function normalizeMoveHistoryEntry(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (moveHistoryIsGone(raw)) return null;
   const id = cleanMoveHistoryId(raw.id);
-  const customerId = cleanMoveHistoryId(moveHistoryPick(raw, 'customerId', 'customer_id', 'customerID'));
+  const customerRaw = moveHistoryPick(raw, 'customerId', 'customer_id', 'customerID');
+  const customerId = cleanMoveHistoryId(customerRaw);
   const oldMohallaRaw = cleanMoveHistoryText(moveHistoryPick(raw, 'oldMohalla', 'old_mohalla'));
   const oldMohalla = isMoveHistoryPlaceholder(oldMohallaRaw) ? '' : capMoveHistoryText(moveHistoryUnwrapText(oldMohallaRaw), MOVE_HISTORY_MOHALLA_MAX_LENGTH);
   const oldAddressRaw = cleanMoveHistoryText(moveHistoryPick(raw, 'oldAddress', 'old_address'));
@@ -155,7 +156,7 @@ export function normalizeMoveHistoryEntry(raw) {
   const newAddressRaw = cleanMoveHistoryText(moveHistoryPick(raw, 'newAddress', 'new_address'));
   const newAddress = isMoveHistoryPlaceholder(newAddressRaw) ? '' : capMoveHistoryText(moveHistoryUnwrapText(newAddressRaw), MOVE_HISTORY_ADDRESS_MAX_LENGTH);
   const moveDate = moveHistoryCanonicalDate(moveHistoryPick(raw, 'moveDate', 'move_date'));
-  if (!id || !customerId || moveHistoryBadId(raw.id) || moveHistoryBadId(customerId)) return null;
+  if (!id || !customerId || moveHistoryBadId(raw.id) || moveHistoryBadId(customerRaw) || moveHistoryBadId(customerId)) return null;
   if ([oldMohalla, oldAddress, newMohalla, newAddress].some(moveHistoryFormulaLeading)) return null;
   if (!oldMohalla && !oldAddress && !newMohalla && !newAddress) return null;
   if ((oldMohalla || oldAddress) && (newMohalla || newAddress)

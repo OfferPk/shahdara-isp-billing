@@ -145,7 +145,8 @@ export function normalizeMohallaChangeEntry(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (mohallaChangeIsGone(raw)) return null;
   const id = cleanMohallaChangeId(raw.id);
-  const customerId = cleanMohallaChangeId(mohallaChangePick(raw, 'customerId', 'customer_id', 'customerID'));
+  const customerRaw = mohallaChangePick(raw, 'customerId', 'customer_id', 'customerID');
+  const customerId = cleanMohallaChangeId(customerRaw);
   const oldRaw = cleanMohallaChangeText(mohallaChangePick(raw, 'oldMohalla', 'old_mohalla'));
   const newRaw = cleanMohallaChangeText(mohallaChangePick(raw, 'newMohalla', 'new_mohalla'));
   const oldMohalla = capMohallaChangeText(mohallaChangeUnwrapText(oldRaw), MOHALLA_CHANGE_MOHALLA_MAX_LENGTH);
@@ -153,7 +154,7 @@ export function normalizeMohallaChangeEntry(raw) {
   const changeDate = mohallaChangeCanonicalDate(mohallaChangePick(raw, 'changeDate', 'change_date'));
   const recordedRaw = cleanMohallaChangeText(mohallaChangePick(raw, 'recordedBy', 'recorded_by'));
   const recordedBy = isMohallaChangePlaceholder(recordedRaw) ? '' : capMohallaChangeText(mohallaChangeUnwrapText(recordedRaw), MOHALLA_CHANGE_RECORDED_BY_MAX_LENGTH);
-  if (!id || !customerId || mohallaChangeBadId(raw.id) || mohallaChangeBadId(customerId)) return null;
+  if (!id || !customerId || mohallaChangeBadId(raw.id) || mohallaChangeBadId(customerRaw) || mohallaChangeBadId(customerId)) return null;
   if (!oldMohalla || !newMohalla || isMohallaChangePlaceholder(oldRaw) || isMohallaChangePlaceholder(newRaw)) return null;
   if (mohallaChangeFormulaLeading(oldMohalla) || mohallaChangeFormulaLeading(newMohalla)) return null;
   if (cleanMohallaChangeNameKey(oldMohalla) === cleanMohallaChangeNameKey(newMohalla)) return null;

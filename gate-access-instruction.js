@@ -134,7 +134,8 @@ export function normalizeGateAccessInstruction(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (gateAccessInstructionIsGone(raw)) return null;
   const id = cleanGateAccessInstructionId(raw.id);
-  const customerId = cleanGateAccessInstructionId(gateAccessInstructionPick(raw, 'customerId', 'customer_id', 'customerID'));
+  const customerRaw = gateAccessInstructionPick(raw, 'customerId', 'customer_id', 'customerID');
+  const customerId = cleanGateAccessInstructionId(customerRaw);
   const instructionRaw = cleanGateAccessInstructionText(raw.instruction);
   const instruction = capGateAccessInstructionText(gateAccessInstructionUnwrapText(instructionRaw), GATE_ACCESS_INSTRUCTION_TEXT_MAX_LENGTH);
   const notedByRaw = cleanGateAccessInstructionText(gateAccessInstructionPick(raw, 'notedBy', 'noted_by'));
@@ -142,7 +143,7 @@ export function normalizeGateAccessInstruction(raw) {
   const notedDateRaw = gateAccessInstructionPick(raw, 'notedDate', 'noted_date');
   const notedDate = isGateAccessInstructionPlaceholder(notedDateRaw) ? '' : gateAccessInstructionCanonicalDate(notedDateRaw);
   if (!id || !customerId) return null;
-  if (gateAccessInstructionBadId(raw.id) || gateAccessInstructionBadId(customerId)) return null;
+  if (gateAccessInstructionBadId(raw.id) || gateAccessInstructionBadId(customerRaw) || gateAccessInstructionBadId(customerId)) return null;
   if (!instruction || isGateAccessInstructionPlaceholder(instructionRaw) || gateAccessInstructionFormulaLeading(instruction)) return null;
   if (notedDate && !isStrictGateAccessInstructionDate(notedDate)) return null;
   return { id, customerId, instruction, notedBy, notedDate };

@@ -39,7 +39,71 @@
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/g, ' ').trim()
+    : '';
+}
+
+function safeGet(value, key) {
+  try { return value?.[key]; } catch { return undefined; }
+}
+
+function foldDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/\u066b/g, '.');
+}
+
+// Placeholder spellings are not an id, a customer, or an operator.
+function isPlaceholder(value) {
+  const text = cleanText(value);
+  if (!text) return true;
+  const folded = text.toLowerCase().replace(/[\s._\-\/]+/g, '');
+  return ['na', 'unknown', 'notset', 'none', 'null', 'nil'].includes(folded)
+    || /^[\-\u2013\u2014*]+$/.test(text);
+}
+
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'haan', '1'].includes(value.trim().toLowerCase().replace(/[.!]+$/, ''));
+}
+
+// Gone in either field: a voided/reversed/deleted/archived record, in
+// status or state, by flag, or by a deleted/reversed stamp, never moves
+// credit. 'false'/'nahi' and an active/paid status stay live.
+function isGone(value) {
+  for (const key of ['status', 'state']) {
+    const text = cleanText(safeGet(value, key)).toLowerCase().replace(/[.!]+$/, '');
+    if (['voided', 'reversed', 'deleted', 'archived', 'cancelled', 'canceled', 'removed'].includes(text)) return true;
+  }
+  for (const key of ['voided', 'isDeleted', 'deleted', 'archived', 'isArchived', 'reversed']) {
+    if (flagOn(safeGet(value, key))) return true;
+  }
+  return Boolean(cleanText(safeGet(value, 'deletedAt')) || cleanText(safeGet(value, 'reversedAt')));
+}
+
+// Canonical id key: case, a trailing dot, and leading zeros in a number
+// run do not make a second record (CCT-01. and cct-1 are one transfer).
+function canonicalKey(value) {
+  return cleanText(value).toLowerCase().replace(/\.+$/, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+function nameKey(value) {
+  return canonicalKey(cleanText(value).normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+}
+
+// Stored dates may arrive dot/slash/datetime shaped from a backup; they
+// canonicalise to the real YYYY-MM-DD day. validTransferDate itself
+// stays strict, and an impossible day is still refused.
+function canonicalDate(value) {
+  const text = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(text);
+  if (!m) return '';
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  return validTransferDate(day) ? day : '';
 }
 
 // Numeric ids from a damaged backup canonicalise to their string form
@@ -69,12 +133,24 @@ export function validTransferDate(value) {
  */
 export function transferAmountCents(value) {
   if (!value || typeof value !== 'object') return null;
-  if (Number.isSafeInteger(value.amountCents)) return value.amountCents;
+  const cents = safeGet(value, 'amountCents');
+  if (Number.isSafeInteger(cents)) return cents;
+  if (typeof cents === 'string' && /^-?\d+$/.test(foldDigits(cents.trim()))) {
+    const parsedCents = Number(foldDigits(cents.trim()));
+    if (Number.isSafeInteger(parsedCents)) return parsedCents;
+  }
   let parsed = NaN;
-  if (typeof value.amount === 'number' && Number.isFinite(value.amount)) parsed = value.amount;
-  if (typeof value.amount === 'string') {
-    const text = value.amount.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16));
+  const amount = safeGet(value, 'amount');
+  if (typeof amount === 'number' && Number.isFinite(amount)) parsed = amount;
+  if (typeof amount === 'string') {
+    // Currency/Arabic-separator/space-grouped/fullwidth money reads as
+    // typed; hex and scientific strings still never become rupees.
+    const text = foldDigits(amount.trim()).replace(/\u066c/g, ',')
+      .replace(/^(?:rs\.?|pkr\.?)\s*:?\s*/i, '').replace(/\s*\/-$/, '').trim();
     if (/^-?\d+(\.\d+)?$/.test(text)) parsed = Number(text);
+    else if (/^-?\d{1,3}(?:[,\u00a0 ]\d{3})+(\.\d+)?$/.test(text)) {
+      parsed = Number(text.replace(/[,\u00a0 ]/g, ''));
+    }
   }
   if (!Number.isFinite(parsed) || Math.abs(parsed) > Number.MAX_SAFE_INTEGER / 100) return null;
   return Math.round(parsed * 100);
@@ -104,14 +180,19 @@ function escapeHtml(value) {
  */
 export function normalizeConnectionCredit(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = cleanId(value.id);
-  const customer = cleanId(value.customer);
-  if (!id || !customer) return null;
-  const creditCents = Number.isInteger(value.creditCents)
-    ? value.creditCents
-    : transferAmountCents(value);
-  if (creditCents === null || !Number.isInteger(creditCents) || creditCents < 0) return null;
-  return { id, customer, label: cleanText(value.label), creditCents };
+  try {
+    if (isGone(value)) return null;
+    const id = cleanId(safeGet(value, 'id'));
+    const customer = cleanId(safeGet(value, 'customer'));
+    if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer)) return null;
+    const storedCents = safeGet(value, 'creditCents');
+    const creditCents = Number.isInteger(storedCents)
+      ? storedCents
+      : transferAmountCents(value);
+    if (creditCents === null || !Number.isInteger(creditCents) || creditCents < 0) return null;
+    const label = cleanText(safeGet(value, 'label'));
+    return { id, customer, label: isPlaceholder(label) ? '' : label, creditCents };
+  } catch { return null; }
 }
 
 export function normalizeConnectionCreditList(values) {
@@ -120,8 +201,8 @@ export function normalizeConnectionCreditList(values) {
   const out = [];
   for (const entry of values) {
     const row = normalizeConnectionCredit(entry);
-    if (!row || seen.has(row.id)) continue;
-    seen.add(row.id);
+    if (!row || seen.has(canonicalKey(row.id))) continue;
+    seen.add(canonicalKey(row.id));
     out.push(row);
   }
   return out;
@@ -137,27 +218,32 @@ export function normalizeConnectionCreditList(values) {
  */
 export function normalizeConnectionCreditTransfer(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanId(raw.id);
-  const customer = cleanId(raw.customer);
-  const fromConnection = cleanId(raw.fromConnection);
-  const toConnection = cleanId(raw.toConnection);
-  const operator = cleanText(raw.operator);
-  const date = cleanText(raw.date);
-  if (!id || !customer || !fromConnection || !toConnection || !operator) return null;
-  if (fromConnection === toConnection) return null;
-  if (!validTransferDate(date)) return null;
-  const amountCents = transferAmountCents(raw);
-  if (amountCents === null || amountCents <= 0) return null;
-  return {
-    id,
-    customer,
-    fromConnection,
-    toConnection,
-    amountCents,
-    date,
-    operator,
-    note: cleanText(raw.note),
-  };
+  try {
+    if (isGone(raw)) return null;
+    const id = cleanId(safeGet(raw, 'id'));
+    const customer = cleanId(safeGet(raw, 'customer'));
+    const fromConnection = cleanId(safeGet(raw, 'fromConnection'));
+    const toConnection = cleanId(safeGet(raw, 'toConnection'));
+    const operator = cleanText(safeGet(raw, 'operator'));
+    const date = canonicalDate(safeGet(raw, 'date'));
+    if (!id || !customer || !fromConnection || !toConnection || !operator) return null;
+    if ([id, customer, fromConnection, toConnection, operator].some(isPlaceholder)) return null;
+    if (canonicalKey(fromConnection) === canonicalKey(toConnection)) return null;
+    if (!date) return null;
+    const amountCents = transferAmountCents(raw);
+    if (amountCents === null || amountCents <= 0) return null;
+    const note = cleanText(safeGet(raw, 'note'));
+    return {
+      id,
+      customer,
+      fromConnection,
+      toConnection,
+      amountCents,
+      date,
+      operator,
+      note: isPlaceholder(note) ? '' : note,
+    };
+  } catch { return null; }
 }
 
 export function normalizeConnectionCreditTransferList(list) {
@@ -166,8 +252,8 @@ export function normalizeConnectionCreditTransferList(list) {
   const out = [];
   for (const raw of list) {
     const transfer = normalizeConnectionCreditTransfer(raw);
-    if (!transfer || seen.has(transfer.id)) continue;
-    seen.add(transfer.id);
+    if (!transfer || seen.has(canonicalKey(transfer.id))) continue;
+    seen.add(canonicalKey(transfer.id));
     out.push(transfer);
   }
   return out;
@@ -177,7 +263,7 @@ export function normalizeConnectionCreditTransferList(list) {
 export function recordConnectionCreditTransfer(list, raw) {
   const clean = normalizeConnectionCreditTransferList(list);
   const transfer = normalizeConnectionCreditTransfer(raw);
-  if (!transfer || clean.some((entry) => entry.id === transfer.id)) return clean;
+  if (!transfer || clean.some((entry) => canonicalKey(entry.id) === canonicalKey(transfer.id))) return clean;
   return [...clean, transfer];
 }
 
@@ -185,8 +271,8 @@ export function recordConnectionCreditTransfer(list, raw) {
 export function removeConnectionCreditTransfer(list, id) {
   const clean = normalizeConnectionCreditTransferList(list);
   const wanted = cleanId(id);
-  if (!wanted) return clean;
-  return clean.filter((entry) => entry.id !== wanted);
+  if (!wanted || isPlaceholder(wanted)) return clean;
+  return clean.filter((entry) => canonicalKey(entry.id) !== canonicalKey(wanted));
 }
 
 /** Transfers ordered by date, then id — the order they are applied in. */
@@ -198,8 +284,8 @@ export function connectionCreditTransfersSorted(list) {
 
 export function connectionCreditTransfersForCustomer(list, customer) {
   const wanted = cleanId(customer);
-  if (!wanted) return [];
-  return connectionCreditTransfersSorted(list).filter((entry) => entry.customer === wanted);
+  if (!wanted || isPlaceholder(wanted)) return [];
+  return connectionCreditTransfersSorted(list).filter((entry) => nameKey(entry.customer) === nameKey(wanted));
 }
 
 /**
@@ -224,17 +310,17 @@ export function connectionCreditTransfersForCustomer(list, customer) {
  */
 export function applyConnectionCreditTransfers(connections, transfers) {
   const rows = normalizeConnectionCreditList(connections).map((row) => ({ ...row }));
-  const byId = new Map(rows.map((row) => [row.id, row]));
+  const byId = new Map(rows.map((row) => [canonicalKey(row.id), row]));
   const applied = [];
   const refused = [];
   for (const transfer of connectionCreditTransfersSorted(transfers)) {
-    const from = byId.get(transfer.fromConnection);
-    const to = byId.get(transfer.toConnection);
+    const from = byId.get(canonicalKey(transfer.fromConnection));
+    const to = byId.get(canonicalKey(transfer.toConnection));
     if (!from || !to) {
       refused.push({ transfer, reason: 'unknown-connection' });
       continue;
     }
-    if (from.customer !== transfer.customer || to.customer !== transfer.customer) {
+    if (nameKey(from.customer) !== nameKey(transfer.customer) || nameKey(to.customer) !== nameKey(transfer.customer)) {
       refused.push({ transfer, reason: 'different-customers' });
       continue;
     }

@@ -82,22 +82,95 @@ const ID_RE = /^TRF-(\d+)$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function cleanText(value) {
-  return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() : '';
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/g, ' ').trim()
+    : '';
 }
 
-// Damaged-flag canonical form: only true / 'true' / 1 mean yes, so a
-// stored 'false' string can never pose as archived/free (or hide one).
+function safeGet(value, key) {
+  try { return value?.[key]; } catch { return undefined; }
+}
+
+function foldDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/\u066b/g, '.');
+}
+
+function isPlaceholder(value) {
+  const text = cleanText(value);
+  if (!text) return true;
+  const folded = text.toLowerCase().replace(/[\s._\-\/]+/g, '');
+  return ['na', 'unknown', 'notset', 'none', 'null', 'nil'].includes(folded)
+    || /^[\-\u2013\u2014*]+$/.test(text);
+}
+
+// Damaged-flag canonical form: true / 'true' / 'yes' / 'haan' / 1 mean
+// yes, so a stored 'false'/'nahi' string can never pose as
+// archived/free (or hide one).
 function flagOn(value) {
-  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'haan', '1'].includes(value.trim().toLowerCase().replace(/[.!]+$/, ''));
+}
+
+// Gone in either field: archived/deleted in status or state, or by
+// flag, is archived for every guard below.
+function isGoneCustomer(customer) {
+  if (flagOn(safeGet(customer, 'archived')) || flagOn(safeGet(customer, 'isDeleted'))
+    || flagOn(safeGet(customer, 'deleted')) || flagOn(safeGet(customer, 'isArchived'))) return true;
+  for (const key of ['status', 'state']) {
+    const text = cleanText(safeGet(customer, key)).toLowerCase().replace(/[.!]+$/, '');
+    if (['archived', 'deleted', 'removed', 'voided'].includes(text)) return true;
+  }
+  return Boolean(cleanText(safeGet(customer, 'deletedAt')));
+}
+
+function isFreeCustomer(customer) {
+  if (flagOn(safeGet(customer, 'isFreeConnection')) || flagOn(safeGet(customer, 'freeConnection'))) return true;
+  const text = cleanText(safeGet(customer, 'connectionType')).toLowerCase().replace(/[.!]+$/, '');
+  return text === 'free';
 }
 
 // Money as a plain decimal only: booleans, hex/scientific strings and
-// unsafe magnitudes are refused; Urdu/Arabic digits read as typed.
+// unsafe magnitudes are refused; Urdu/Arabic/fullwidth digits and a
+// currency/grouped spelling read as typed.
 function moneyNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   if (typeof value !== 'string') return NaN;
-  const text = value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16));
-  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+  const text = foldDigits(value.trim()).replace(/\u066c/g, ',')
+    .replace(/^(?:rs\.?|pkr\.?)\s*:?\s*/i, '').replace(/\s*\/-$/, '').trim();
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  if (/^-?\d{1,3}(?:[,\u00a0 ]\d{3})+(\.\d+)?$/.test(text)) return Number(text.replace(/[,\u00a0 ]/g, ''));
+  return NaN;
+}
+
+function cleanId(value) {
+  const text = cleanText(value) || (Number.isSafeInteger(value) ? String(value) : '');
+  return isPlaceholder(text) ? '' : text;
+}
+
+function canonicalKey(value) {
+  return cleanText(value).toLowerCase().replace(/\.+$/, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
+}
+
+// A stored register id in any case, with leading zeros or a trailing
+// dot, is the same TRF record — never a second transfer.
+function canonicalTransferId(value) {
+  const m = /^TRF-(\d+)\.?$/i.exec(cleanText(value));
+  if (!m || !Number.isSafeInteger(Number(m[1]))) return '';
+  return `TRF-${Number(m[1])}`;
+}
+
+function customerNumberOf(value) {
+  if (Number.isSafeInteger(value) && value > 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) {
+    const parsed = Number(foldDigits(value.trim()));
+    if (Number.isSafeInteger(parsed) && parsed > 0) return parsed;
+  }
+  return null;
 }
 
 function escapeHtml(str) {
@@ -136,6 +209,24 @@ function isValidDateKey(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+// Stored dates/months may arrive dot/slash/datetime shaped from a
+// backup; they canonicalise, and an impossible day is still refused.
+function canonicalDateKey(value) {
+  const text = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(text);
+  if (!m) return '';
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  return isValidDateKey(day) ? day : '';
+}
+
+function canonicalMonthKey(value) {
+  const text = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{2})(?:[-\/.]\d{2})?$/.exec(text);
+  if (!m) return '';
+  const month = `${m[1]}-${m[2]}`;
+  return MONTH_RE.test(month) ? month : '';
+}
+
 function isValidMonthKey(value) {
   return typeof value === 'string' && MONTH_RE.test(value);
 }
@@ -144,8 +235,9 @@ function isValidMonthKey(value) {
 export function nextCreditTransferId(entries) {
   let max = 100;
   for (const entry of Array.isArray(entries) ? entries : []) {
-    const match = ID_RE.exec(String(entry?.transferId || ''));
-    if (match && Number.isSafeInteger(Number(match[1]))) max = Math.max(max, Number(match[1]));
+    const id = canonicalTransferId(safeGet(entry, 'transferId'));
+    const match = ID_RE.exec(id);
+    if (match) max = Math.max(max, Number(match[1]));
   }
   return `TRF-${max + 1}`;
 }
@@ -156,19 +248,22 @@ function sanitizeShares(value, withPayment) {
   const byKey = new Map();
   for (const share of value) {
     if (!share || typeof share !== 'object') continue;
-    const amount = rupeesOf(share.amount);
-    if (!(amount > 0) || !isValidMonthKey(share.month)) continue;
-    const paymentId = withPayment ? cleanText(share.paymentId) || (Number.isSafeInteger(share.paymentId) ? String(share.paymentId) : '') : '';
-    if (withPayment && !paymentId) continue;
-    const key = withPayment ? `${paymentId}|${share.month}` : share.month;
-    const existing = byKey.get(key);
-    if (existing) {
-      existing.amount = Math.round((existing.amount + amount) * 100) / 100;
-    } else {
-      const row = withPayment ? { paymentId, month: share.month, amount } : { month: share.month, amount };
-      byKey.set(key, row);
-      out.push(row);
-    }
+    try {
+      const amount = rupeesOf(safeGet(share, 'amount'));
+      const month = canonicalMonthKey(safeGet(share, 'month'));
+      if (!(amount > 0) || !month) continue;
+      const paymentId = withPayment ? cleanId(safeGet(share, 'paymentId')) : '';
+      if (withPayment && !paymentId) continue;
+      const key = withPayment ? `${canonicalKey(paymentId)}|${month}` : month;
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.amount = Math.round((existing.amount + amount) * 100) / 100;
+      } else {
+        const row = withPayment ? { paymentId, month, amount } : { month, amount };
+        byKey.set(key, row);
+        out.push(row);
+      }
+    } catch { continue; }
   }
   return out;
 }
@@ -179,36 +274,50 @@ export function sanitizeCreditTransfers(value) {
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const amount = rupeesOf(entry.amount);
+    try {
+    const amount = rupeesOf(safeGet(entry, 'amount'));
     if (!(amount > 0)) continue;
-    if (!isValidDateKey(entry.date)) continue;
-    const fromCustomerId = cleanText(entry.fromCustomerId);
-    const toCustomerId = cleanText(entry.toCustomerId);
-    if (!fromCustomerId || !toCustomerId || fromCustomerId === toCustomerId) continue;
-    const consumedFrom = sanitizeShares(entry.consumedFrom, true);
-    const appliedTo = sanitizeShares(entry.appliedTo, false);
+    const date = canonicalDateKey(safeGet(entry, 'date'));
+    if (!date) continue;
+    const fromCustomerId = cleanId(safeGet(entry, 'fromCustomerId'));
+    const toCustomerId = cleanId(safeGet(entry, 'toCustomerId'));
+    if (!fromCustomerId || !toCustomerId || canonicalKey(fromCustomerId) === canonicalKey(toCustomerId)) continue;
+    const consumedFrom = sanitizeShares(safeGet(entry, 'consumedFrom'), true);
+    const appliedTo = sanitizeShares(safeGet(entry, 'appliedTo'), false);
     if (!consumedFrom.length || !appliedTo.length) continue;
     const shareCents = (rows) => rows.reduce((sum, row) => sum + centsOf(row.amount), 0);
     if (shareCents(consumedFrom) !== shareCents(appliedTo)) continue;
     const reconciledAmount = shareCents(consumedFrom) / 100;
+    const statusText = cleanText(safeGet(entry, 'status')).toLowerCase().replace(/[.!]+$/, '');
+    const stateText = cleanText(safeGet(entry, 'state')).toLowerCase().replace(/[.!]+$/, '');
+    const reversedAt = canonicalDateKey(safeGet(entry, 'reversedAt'))
+      || (typeof safeGet(entry, 'reversedAt') === 'string' ? safeGet(entry, 'reversedAt') : '');
+    const isReversed = ['reversed', 'voided', 'cancelled', 'canceled', 'deleted'].includes(statusText)
+      || ['reversed', 'voided', 'cancelled', 'canceled', 'deleted'].includes(stateText)
+      || flagOn(safeGet(entry, 'voided')) || flagOn(safeGet(entry, 'reversed'))
+      || Boolean(reversedAt);
+    const fromName = cleanText(safeGet(entry, 'fromCustomerName')).slice(0, 100);
+    const toName = cleanText(safeGet(entry, 'toCustomerName')).slice(0, 100);
+    const note = cleanText(safeGet(entry, 'note')).slice(0, 200);
     out.push({
-      transferId: ID_RE.test(String(entry.transferId || '')) ? String(entry.transferId) : '',
+      transferId: canonicalTransferId(safeGet(entry, 'transferId')),
       fromCustomerId,
-      fromCustomerNumber: Number.isSafeInteger(entry.fromCustomerNumber) && entry.fromCustomerNumber > 0 ? entry.fromCustomerNumber : null,
-      fromCustomerName: cleanText(entry.fromCustomerName).slice(0, 100),
+      fromCustomerNumber: customerNumberOf(safeGet(entry, 'fromCustomerNumber')),
+      fromCustomerName: isPlaceholder(fromName) ? '' : fromName,
       toCustomerId,
-      toCustomerNumber: Number.isSafeInteger(entry.toCustomerNumber) && entry.toCustomerNumber > 0 ? entry.toCustomerNumber : null,
-      toCustomerName: cleanText(entry.toCustomerName).slice(0, 100),
+      toCustomerNumber: customerNumberOf(safeGet(entry, 'toCustomerNumber')),
+      toCustomerName: isPlaceholder(toName) ? '' : toName,
       amount: reconciledAmount,
-      date: entry.date,
-      note: cleanText(entry.note).slice(0, 200),
-      status: typeof entry.status === 'string' && entry.status.trim().toLowerCase() === 'reversed' ? 'reversed' : 'active',
+      date,
+      note: isPlaceholder(note) ? '' : note,
+      status: isReversed ? 'reversed' : 'active',
       consumedFrom,
       appliedTo,
-      createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : '',
-      reversedAt: typeof entry.reversedAt === 'string' ? entry.reversedAt : '',
-      reversalNote: cleanText(entry.reversalNote).slice(0, 200)
+      createdAt: typeof safeGet(entry, 'createdAt') === 'string' ? safeGet(entry, 'createdAt') : '',
+      reversedAt,
+      reversalNote: cleanText(safeGet(entry, 'reversalNote')).slice(0, 200)
     });
+    } catch { continue; }
   }
   // A duplicated register id is one transfer recorded twice: keep the
   // first, so summaries and reversal can never double-count it.
@@ -257,9 +366,11 @@ export function saveCreditTransfers(entries, storage) {
 
 /** All transfers touching one customer (as source or target), newest first. */
 export function transfersForCustomer(entries, customerId) {
-  const id = String(customerId ?? '');
+  const id = cleanId(customerId);
+  if (!id) return [];
   return sanitizeCreditTransfers(entries)
-    .filter((entry) => entry.fromCustomerId === id || entry.toCustomerId === id)
+    .filter((entry) => canonicalKey(entry.fromCustomerId) === canonicalKey(id)
+      || canonicalKey(entry.toCustomerId) === canonicalKey(id))
     .slice()
     .reverse();
 }
@@ -276,20 +387,28 @@ export function transfersForCustomer(entries, customerId) {
  */
 export function availableCreditSources(allocations, customerId, throughMonth) {
   const out = [];
-  if (!allocations || typeof allocations.byPaymentId?.values !== 'function') return out;
+  const seen = new Set();
+  const wanted = cleanId(customerId);
+  const through = canonicalMonthKey(throughMonth) || (isValidMonthKey(throughMonth) ? throughMonth : '');
+  if (!wanted || !allocations || typeof allocations.byPaymentId?.values !== 'function') return out;
   for (const ledger of allocations.byPaymentId.values()) {
-    if (!ledger || String(ledger.customerId) !== String(customerId)) continue;
-    if (!Number.isSafeInteger(ledger.unappliedCreditCents) || !(ledger.unappliedCreditCents > 0)) continue;
-    const paymentId = cleanText(ledger.paymentId) || (Number.isSafeInteger(ledger.paymentId) ? String(ledger.paymentId) : '');
-    if (!paymentId || !isValidMonthKey(ledger.originMonth)) continue;
-    if (ledger.targetMonth && !isValidMonthKey(ledger.targetMonth)) continue;
-    if (ledger.targetMonth && throughMonth && ledger.targetMonth > throughMonth) continue;
-    out.push({
-      paymentId,
-      month: ledger.originMonth,
-      amountCents: ledger.unappliedCreditCents,
-      targetMonth: ledger.targetMonth ?? null
-    });
+    try {
+      if (!ledger || canonicalKey(cleanId(safeGet(ledger, 'customerId'))) !== canonicalKey(wanted)) continue;
+      const cents = safeGet(ledger, 'unappliedCreditCents');
+      if (!Number.isSafeInteger(cents) || !(cents > 0)) continue;
+      const paymentId = cleanId(safeGet(ledger, 'paymentId'));
+      const month = canonicalMonthKey(safeGet(ledger, 'originMonth'));
+      if (!paymentId || !month) continue;
+      const targetRaw = safeGet(ledger, 'targetMonth');
+      const targetMonth = targetRaw ? canonicalMonthKey(targetRaw) : null;
+      if (targetRaw && !targetMonth) continue;
+      if (targetMonth && through && targetMonth > through) continue;
+      // The same payment listed twice is one source of credit, never two.
+      const key = `${canonicalKey(paymentId)}|${month}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ paymentId, month, amountCents: cents, targetMonth });
+    } catch { continue; }
   }
   return out;
 }
@@ -304,11 +423,19 @@ export function pendingBillBalances(allocations, customer) {
   const out = [];
   if (!allocations || typeof allocations.forMonth !== 'function') return out;
   const seenMonths = new Set();
-  const bills = [...(Array.isArray(customer?.bills) ? customer.bills : [])]
-    .filter((bill) => bill && isValidMonthKey(bill.month) && !seenMonths.has(bill.month) && seenMonths.add(bill.month))
-    .sort((a, b) => a.month.localeCompare(b.month));
+  const bills = [];
+  for (const bill of Array.isArray(safeGet(customer, 'bills')) ? safeGet(customer, 'bills') : []) {
+    try {
+      const month = bill ? canonicalMonthKey(safeGet(bill, 'month')) : '';
+      if (!month || seenMonths.has(month)) continue;
+      seenMonths.add(month);
+      bills.push({ month });
+    } catch { continue; }
+  }
+  bills.sort((a, b) => a.month.localeCompare(b.month));
   for (const bill of bills) {
-    const summary = allocations.forMonth(customer.id, bill.month);
+    let summary = null;
+    try { summary = allocations.forMonth(safeGet(customer, 'id'), bill.month); } catch { summary = null; }
     if (summary && Number.isSafeInteger(summary.balanceDueCents) && summary.balanceDueCents > 0) {
       out.push({ month: bill.month, balanceDueCents: summary.balanceDueCents });
     }
@@ -335,12 +462,13 @@ function billHistoryEntry(date, fields) {
  */
 export function executeCreditTransfer({ fromCustomer, toCustomer, allocations, transfers = [], amount, date, note = '', createdAt = '' } = {}) {
   if (!fromCustomer || !toCustomer) throw new Error('Both the source and the target customer are required.');
-  if (String(fromCustomer.id) === String(toCustomer.id)) throw new Error('Source and target must be different customers.');
-  if (flagOn(fromCustomer.archived)) throw new Error('Archived customers hold no transferable credit. Unarchive the customer first.');
-  if (flagOn(toCustomer.archived)) throw new Error('Archived customers cannot receive a credit transfer. Unarchive the customer first.');
-  if (flagOn(fromCustomer.isFreeConnection)) throw new Error('Free connections hold no advance credit to transfer.');
-  if (flagOn(toCustomer.isFreeConnection)) throw new Error('Free connections never carry a pending bill to settle.');
-  if (!isValidDateKey(date)) throw new Error('Enter a valid transfer date.');
+  if (canonicalKey(cleanId(safeGet(fromCustomer, 'id'))) === canonicalKey(cleanId(safeGet(toCustomer, 'id')))) throw new Error('Source and target must be different customers.');
+  if (isGoneCustomer(fromCustomer)) throw new Error('Archived customers hold no transferable credit. Unarchive the customer first.');
+  if (isGoneCustomer(toCustomer)) throw new Error('Archived customers cannot receive a credit transfer. Unarchive the customer first.');
+  if (isFreeCustomer(fromCustomer)) throw new Error('Free connections hold no advance credit to transfer.');
+  if (isFreeCustomer(toCustomer)) throw new Error('Free connections never carry a pending bill to settle.');
+  date = canonicalDateKey(date);
+  if (!date) throw new Error('Enter a valid transfer date.');
   const amountRupees = rupeesOf(amount);
   if (!(amountRupees > 0)) throw new Error('Amount must be greater than zero.');
   const amountCents = centsOf(amountRupees);
@@ -392,7 +520,7 @@ export function executeCreditTransfer({ fromCustomer, toCustomer, allocations, t
   const updatedFrom = {
     ...fromCustomer,
     bills: (Array.isArray(fromCustomer.bills) ? fromCustomer.bills : []).map((bill) => {
-      const shares = bill ? consumedByMonth.get(bill.month) : null;
+      const shares = bill ? consumedByMonth.get(canonicalMonthKey(safeGet(bill, 'month'))) : null;
       if (!shares || !shares.length) return bill;
       const total = shares.reduce((sum, s) => sum + centsOf(s.amount), 0) / 100;
       return {
@@ -426,8 +554,9 @@ export function executeCreditTransfer({ fromCustomer, toCustomer, allocations, t
   const updatedTo = {
     ...toCustomer,
     bills: (Array.isArray(toCustomer.bills) ? toCustomer.bills : []).map((bill) => {
-      if (!bill || !appliedByMonth.has(bill.month)) return bill;
-      const share = appliedByMonth.get(bill.month);
+      const billMonth = bill ? canonicalMonthKey(safeGet(bill, 'month')) : '';
+      if (!bill || !appliedByMonth.has(billMonth)) return bill;
+      const share = appliedByMonth.get(billMonth);
       const previous = rupeesOf(bill.creditTransferInAmount || 0);
       const next = rupeesOf(previous + share);
       return {
@@ -488,25 +617,28 @@ export function executeCreditTransfer({ fromCustomer, toCustomer, allocations, t
  */
 export function reverseCreditTransfer({ transfers = [], transferId, fromCustomer, toCustomer, date, note = '' } = {}) {
   const clean = sanitizeCreditTransfers(transfers);
-  const record = clean.find((entry) => entry.transferId === String(transferId));
+  const record = clean.find((entry) => entry.transferId === canonicalTransferId(transferId));
   if (!record) throw new Error('Credit transfer not found.');
   if (record.status !== 'active') throw new Error(`Transfer ${record.transferId} is already reversed.`);
-  if (!fromCustomer || String(fromCustomer.id) !== record.fromCustomerId) throw new Error('The source customer record is missing or does not match the transfer.');
-  if (!toCustomer || String(toCustomer.id) !== record.toCustomerId) throw new Error('The target customer record is missing or does not match the transfer.');
-  if (flagOn(fromCustomer.archived) || flagOn(toCustomer.archived)) throw new Error('A transfer involving an archived customer cannot be reversed here. Unarchive the customer first.');
-  if (!isValidDateKey(date)) throw new Error('Enter a valid reversal date.');
+  if (!fromCustomer || canonicalKey(cleanId(safeGet(fromCustomer, 'id'))) !== canonicalKey(record.fromCustomerId)) throw new Error('The source customer record is missing or does not match the transfer.');
+  if (!toCustomer || canonicalKey(cleanId(safeGet(toCustomer, 'id'))) !== canonicalKey(record.toCustomerId)) throw new Error('The target customer record is missing or does not match the transfer.');
+  if (isGoneCustomer(fromCustomer) || isGoneCustomer(toCustomer)) throw new Error('A transfer involving an archived customer cannot be reversed here. Unarchive the customer first.');
+  date = canonicalDateKey(date);
+  if (!date) throw new Error('Enter a valid reversal date.');
   if (date < record.date) throw new Error('The reversal date cannot be before the transfer date.');
 
   const fromBills = Array.isArray(fromCustomer.bills) ? fromCustomer.bills : [];
   for (const share of record.consumedFrom) {
-    const bill = fromBills.find((b) => b && b.month === share.month);
+    const bill = fromBills.find((b) => b && canonicalMonthKey(safeGet(b, 'month')) === share.month);
     const item = (Array.isArray(bill?.creditTransferOut) ? bill.creditTransferOut : [])
-      .find((i) => i && i.transferId === record.transferId && String(i.paymentId) === String(share.paymentId) && centsOf(i.amount) === centsOf(share.amount));
+      .find((i) => i && canonicalTransferId(safeGet(i, 'transferId')) === record.transferId
+        && canonicalKey(cleanId(safeGet(i, 'paymentId'))) === canonicalKey(share.paymentId)
+        && centsOf(safeGet(i, 'amount')) === centsOf(share.amount));
     if (!item) throw new Error(`The source stamp of ${record.transferId} on bill ${share.month} is no longer recorded exactly — reversal refused so nothing is half-restored.`);
   }
   const toBills = Array.isArray(toCustomer.bills) ? toCustomer.bills : [];
   for (const share of record.appliedTo) {
-    const bill = toBills.find((b) => b && b.month === share.month);
+    const bill = toBills.find((b) => b && canonicalMonthKey(safeGet(b, 'month')) === share.month);
     if (!bill || centsOf(bill.creditTransferInAmount || 0) < centsOf(share.amount)) {
       throw new Error(`The target stamp of ${record.transferId} on bill ${share.month} no longer covers the recorded share — reversal refused so nothing is half-restored.`);
     }
@@ -516,9 +648,10 @@ export function reverseCreditTransfer({ transfers = [], transferId, fromCustomer
   const updatedFrom = {
     ...fromCustomer,
     bills: fromBills.map((bill) => {
-      if (!bill || !consumedMonths.has(bill.month)) return bill;
+      const billMonth = bill ? canonicalMonthKey(safeGet(bill, 'month')) : '';
+      if (!bill || !consumedMonths.has(billMonth)) return bill;
       const kept = (Array.isArray(bill.creditTransferOut) ? bill.creditTransferOut : [])
-        .filter((i) => !(i && i.transferId === record.transferId));
+        .filter((i) => !(i && canonicalTransferId(safeGet(i, 'transferId')) === record.transferId));
       const next = {
         ...bill,
         amountHistory: [
@@ -526,7 +659,7 @@ export function reverseCreditTransfer({ transfers = [], transferId, fromCustomer
           billHistoryEntry(date, {
             type: 'credit_transfer_reversed_out',
             transferId: record.transferId,
-            amount: record.consumedFrom.filter((s) => s.month === bill.month).reduce((sum, s) => sum + centsOf(s.amount), 0) / 100,
+            amount: record.consumedFrom.filter((s) => s.month === billMonth).reduce((sum, s) => sum + centsOf(s.amount), 0) / 100,
             note: `Reversal of ${record.transferId}`
           })
         ]
@@ -541,8 +674,9 @@ export function reverseCreditTransfer({ transfers = [], transferId, fromCustomer
   const updatedTo = {
     ...toCustomer,
     bills: toBills.map((bill) => {
-      if (!bill || !appliedByMonth.has(bill.month)) return bill;
-      const share = appliedByMonth.get(bill.month);
+      const billMonth = bill ? canonicalMonthKey(safeGet(bill, 'month')) : '';
+      if (!bill || !appliedByMonth.has(billMonth)) return bill;
+      const share = appliedByMonth.get(billMonth);
       const nextAmount = rupeesOf(rupeesOf(bill.creditTransferInAmount || 0) - share);
       const next = {
         ...bill,
@@ -637,7 +771,7 @@ export function setupCreditTransferModal(getState, deps = {}) {
 
   function targetOptions(allocations) {
     return stateCustomers()
-      .filter((c) => c && String(c.id) !== String(sourceId) && !flagOn(c.archived) && !flagOn(c.isFreeConnection))
+      .filter((c) => c && String(c.id) !== String(sourceId) && !isGoneCustomer(c) && !isFreeCustomer(c))
       .map((customer) => ({ customer, dueCents: pendingBillBalances(allocations, customer).reduce((s, b) => s + b.balanceDueCents, 0) }))
       .filter((row) => row.dueCents > 0)
       .sort((a, b) => (a.customer.customerNumber ?? 0) - (b.customer.customerNumber ?? 0));

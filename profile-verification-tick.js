@@ -37,18 +37,23 @@ const PLACEHOLDER_KEYS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 
 function safeGet(raw, key) {
   try { return raw?.[key]; } catch { return undefined; }
 }
+function isCompoundPlaceholderText(cleaned) {
+  const parts = cleaned.split(/\s*[-–—|,:;]\s*|\s+\/\s+/).map(part => placeholderKeyText(part)).filter(Boolean);
+  return parts.length > 1 && parts.every(part => PLACEHOLDER_KEYS.has(part));
+}
+
 function cleanProfileVerificationTickText(value) {
   if (typeof value !== 'string') return '';
   // Bidi overrides, zero-width marks and control characters never
   // belong in a tick label; the Urdu ZWNJ joiner is kept.
   const cleaned = value
-    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640\u00AD\u061C]/g, '')
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF\u0640\u00AD\u061C]/g, '')
     .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return '';
   const pkey = placeholderKeyText(cleaned);
-  return (PLACEHOLDER_KEYS.has(pkey) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
+  return (PLACEHOLDER_KEYS.has(pkey) || isCompoundPlaceholderText(cleaned) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
 }
 
 function foldProfileVerificationTickDigits(value) {
@@ -66,11 +71,11 @@ function cleanProfileVerificationTickId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   const cleaned = foldProfileVerificationTickDigits(value.normalize('NFKC'))
-    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640\u00AD\u061C]/g, '')
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF\u0640\u00AD\u061C]/g, '')
     .trim();
-  if (!cleaned) return '';
+  if (!cleaned || /^0+$/.test(cleaned)) return '';
   const pkey = placeholderKeyText(cleaned);
-  return (PLACEHOLDER_KEYS.has(pkey) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
+  return (PLACEHOLDER_KEYS.has(pkey) || isCompoundPlaceholderText(cleaned) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
 }
 
 function cleanProfileVerificationTickKey(value) {
@@ -86,8 +91,37 @@ function cleanProfileVerificationTickKey(value) {
 function cleanProfileVerificationTickDate(value) {
   if (typeof value !== 'string') return '';
   const folded = foldProfileVerificationTickDigits(value.normalize('NFKC'))
-    .replace(/[\u200B\uFEFF\u0640\u00AD\u061C]/g, '').trim();
-  return isStrictProfileVerificationTickDate(folded) ? folded : '';
+    .replace(/[\u200B\u2060\uFE00-\uFE0F\uFEFF\u0640\u00AD\u061C]/g, '').trim();
+  if (isStrictProfileVerificationTickDate(folded)) return folded;
+  // Hand-typed dot/slash day, optionally with a real clock and a
+  // possible timezone offset, reads as the same ISO day.
+  const dotted = /^(\d{4})[./](\d{1,2})[./](\d{1,2})$/.exec(folded);
+  if (dotted) {
+    const iso = `${dotted[1]}-${dotted[2].padStart(2, '0')}-${dotted[3].padStart(2, '0')}`;
+    return isStrictProfileVerificationTickDate(iso) ? iso : '';
+  }
+  const stamp = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i.exec(folded);
+  if (stamp) {
+    const iso = `${stamp[1]}-${stamp[2]}-${stamp[3]}`;
+    if (!isStrictProfileVerificationTickDate(iso)) return '';
+    if (Number(stamp[4]) > 23 || Number(stamp[5]) > 59 || Number(stamp[6] ?? 0) > 59) return '';
+    const offset = stamp[7];
+    if (offset && offset.toUpperCase() !== 'Z') {
+      const digits = offset.replace(':', '');
+      if (Number(digits.slice(1, 3)) > 14 || Number(digits.slice(3, 5)) > 59) return '';
+    }
+    return iso;
+  }
+  const months = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  const named = /^(\d{1,2})\s+([A-Za-z]{3,9})\.?\s+(\d{4})$/.exec(folded)
+    || (() => { const m = /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})$/.exec(folded); return m ? [m[0], m[2], m[1], m[3]] : null; })();
+  if (named) {
+    const month = months[named[2].slice(0, 3).toLowerCase()];
+    if (!month) return '';
+    const iso = `${named[3]}-${String(month).padStart(2, '0')}-${named[1].padStart(2, '0')}`;
+    return isStrictProfileVerificationTickDate(iso) ? iso : '';
+  }
+  return '';
 }
 
 /** The shared formatter is caller code: a throw, a blank or a
@@ -131,8 +165,18 @@ export function cleanProfileVerificationTickFields(value) {
   return PROFILE_VERIFICATION_TICK_FIELDS.filter(field => wanted.has(field));
 }
 
+const GONE_TICK_KEYS = new Set(['void', 'voided', 'deleted', 'delete', 'refunded', 'refund', 'cancelled', 'canceled', 'removed']);
+function isGoneProfileVerificationTick(raw) {
+  for (const field of ['status', 'state']) {
+    const value = safeGet(raw, field);
+    if (typeof value === 'string' && GONE_TICK_KEYS.has(placeholderKeyText(cleanProfileVerificationTickText(value)))) return true;
+  }
+  return ['voided', 'deleted', 'refunded', 'cancelled', 'removed'].some(field => safeGet(raw, field) === true);
+}
+
 export function normalizeProfileVerificationTick(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  if (isGoneProfileVerificationTick(raw)) return null;
   const id = cleanProfileVerificationTickId(safeGet(raw, 'id'));
   const customerId = cleanProfileVerificationTickId(safeGet(raw, 'customerId'));
   // Cap by whole characters so the limit never splits a surrogate

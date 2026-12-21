@@ -41,9 +41,37 @@ function foldDigits(value) {
 }
 function cleanLine(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+
 
 export const EMERGENCY_ROLES = Object.freeze([
   { value: 'upstream_support', label: 'Upstream support' },
@@ -77,7 +105,7 @@ function text(value) {
 }
 
 function squashed(value) {
-  return text(value).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return foldFullwidth(text(value)).toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
 export function normalizeEmergencyRole(value) {
@@ -121,7 +149,10 @@ function normalizeSituations(value) {
 }
 
 export function normalizeEmergencyContact(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  try { return normalizeEmergencyContactInner(entry); } catch { return null; }
+}
+function normalizeEmergencyContactInner(entry) {
+  if (!entry || typeof entry !== 'object' || isDeadRow(entry)) return null;
   const id = text(entry.id);
   const name = text(entry.name);
   const role = normalizeEmergencyRole(entry.role);
@@ -148,24 +179,28 @@ export function normalizeEmergencyContacts(entries) {
     if (!contact) continue;
     const key = `${contact.role}|${contact.phone.replace(/\D/g, '')}`;
     const holder = seenRolePhone.get(key);
-    if (holder && holder !== contact.id) continue;
+    if (holder && canonicalIdKey(holder) !== canonicalIdKey(contact.id)) continue;
+    const idKey = canonicalIdKey(contact.id);
+    const existing = byId.get(idKey);
+    if (existing && existing.id !== contact.id) continue;
     seenRolePhone.set(key, contact.id);
-    byId.set(contact.id, contact);
+    byId.set(idKey, contact);
   }
   return [...byId.values()];
 }
 
 export function findEmergencyContact(entries, id) {
   const list = normalizeEmergencyContacts(entries);
-  return list.find((contact) => contact.id === text(id)) ?? null;
+  return list.find((contact) => canonicalIdKey(contact.id) === canonicalIdKey(text(id))) ?? null;
 }
 
 export function upsertEmergencyContact(entries, entry) {
   const list = normalizeEmergencyContacts(entries);
   const next = normalizeEmergencyContact(entry);
   if (!next) return list;
-  const existing = list.findIndex((item) => item.id === next.id);
-  const dup = list.some((item) => item.id !== next.id && item.role === next.role
+  const existing = list.findIndex((item) => canonicalIdKey(item.id) === canonicalIdKey(next.id));
+  if (existing >= 0 && list[existing].id !== next.id) return list;
+  const dup = list.some((item) => canonicalIdKey(item.id) !== canonicalIdKey(next.id) && item.role === next.role
     && item.phone.replace(/\D/g, '') === next.phone.replace(/\D/g, ''));
   if (dup) return list;
   if (existing >= 0) list[existing] = next;
@@ -174,7 +209,7 @@ export function upsertEmergencyContact(entries, entry) {
 }
 
 export function removeEmergencyContact(entries, id) {
-  const list = normalizeEmergencyContacts(entries).filter((contact) => contact.id !== text(id));
+  const list = normalizeEmergencyContacts(entries).filter((contact) => canonicalIdKey(contact.id) !== canonicalIdKey(text(id)));
   return list;
 }
 
@@ -184,13 +219,13 @@ export function removeEmergencyContact(entries, id) {
 // can never point at a contact that is not on the card.
 export function normalizeEscalationOrder(contacts, order) {
   const list = normalizeEmergencyContacts(contacts);
-  const known = new Set(list.map((contact) => contact.id));
+  const known = new Map(list.map((contact) => [canonicalIdKey(contact.id), contact.id]));
   const seen = new Set();
   const out = [];
   const raw = Array.isArray(order) ? order : [];
   for (const item of raw) {
-    const id = text(item);
-    if (!id || !known.has(id) || seen.has(id)) continue;
+    const id = known.get(canonicalIdKey(text(item)));
+    if (!id || seen.has(id)) continue;
     seen.add(id);
     out.push(id);
   }
@@ -198,6 +233,9 @@ export function normalizeEscalationOrder(contacts, order) {
 }
 
 export function normalizeEmergencyCard(card) {
+  try { return normalizeEmergencyCardInner(card); } catch { return { contacts: [], escalationOrder: [], escalationNote: '' }; }
+}
+function normalizeEmergencyCardInner(card) {
   if (!card || typeof card !== 'object') return { contacts: [], escalationOrder: [], escalationNote: '' };
   const contacts = normalizeEmergencyContacts(card.contacts);
   return {
@@ -229,11 +267,13 @@ export function escalationList(card) {
 // (case-insensitive), in name order. A contact covering "all"
 // covers every situation.
 export function contactsForSituation(contacts, situation) {
-  const wanted = text(situation).toLowerCase();
+  const foldSituation = (v) => foldFullwidth(text(v)).toLowerCase()
+    .replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '');
+  const wanted = foldSituation(situation);
   if (!wanted) return [];
   return normalizeEmergencyContacts(contacts)
     .filter((contact) => contact.situations.some((item) => {
-      const key = item.toLowerCase();
+      const key = foldSituation(item);
       return key === 'all' || key === wanted;
     }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -261,7 +301,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
+  if (/^[=+\-@|%\t\r]/.test(cell.trimStart())) cell = `'${cell}`;
   return /[",\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
@@ -292,13 +332,14 @@ export function emergencyContactsCsv(card) {
 }
 
 export function emergencyCardFilename(date) {
-  const folded = typeof date === 'string' ? foldDigits(date.trim()) : '';
+  const folded = typeof date === 'string'
+    ? foldDigits(date.trim()).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3') : '';
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   let safe = 'undated';
   if (match) {
     const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
     const built = new Date(Date.UTC(year, month - 1, day));
-    if (year >= 1 && built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day) safe = folded;
+    if (year >= 2000 && year <= 2100 && built.getUTCFullYear() === year && built.getUTCMonth() === month - 1 && built.getUTCDate() === day) safe = folded;
   }
   return `emergency-contacts-${safe}.csv`;
 }

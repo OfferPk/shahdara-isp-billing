@@ -44,9 +44,37 @@ function foldDigits(value) {
 }
 function cleanLine(value) {
   if (typeof value !== 'string') return '';
-  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = stripControls(value).replace(/\s+/g, ' ').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
+function isPlaceholderText(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
+}
+function stripControls(value) {
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(v).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(raw.status).trim().toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(String(value ?? '')).trim().toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
+}
+
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -77,7 +105,7 @@ function toLedgerCents(amount) {
   if (typeof amount === 'number') {
     num = amount;
   } else if (typeof amount === 'string') {
-    const folded = foldDigits(amount).trim().replace(/,/g, '');
+    const folded = foldFullwidth(foldDigits(amount)).trim().replace(/,/g, '').replace(/^\+/, '');
     if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
     num = Number(folded);
   } else return null;
@@ -92,7 +120,8 @@ function fromCents(cents) {
 }
 
 export function normalizeInfoCardVariant(value) {
-  const raw = text(value).toLowerCase();
+  const raw = foldFullwidth(text(value)).toLowerCase()
+    .replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '');
   return raw === INFO_CARD_VARIANTS.URDU ? INFO_CARD_VARIANTS.URDU : INFO_CARD_VARIANTS.ROMAN;
 }
 
@@ -101,13 +130,13 @@ export function normalizeInfoCardVariant(value) {
 export function validInfoCardDate(value) {
   const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
+  const datePart = raw.slice(0, 10).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   const match = DATE_RE.exec(datePart);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
@@ -120,7 +149,7 @@ export function normalizeInfoCardDueDay(value) {
     return value >= 1 && value <= 31 ? value : null;
   }
   if (typeof value === 'string') {
-    const folded = foldDigits(value).trim();
+    const folded = foldFullwidth(foldDigits(value)).trim().replace(/^\+/, '').replace(/\.$/, '');
     if (/^\d{1,2}$/.test(folded)) {
       const num = Number(folded);
       if (num >= 1 && num <= 31) return num;
@@ -135,7 +164,8 @@ export function normalizeInfoCardDueDay(value) {
 function normalizePendingChange(raw, currentPackage) {
   if (!raw || typeof raw !== 'object') return null;
   const proposed = text(raw.proposedPackage);
-  if (!proposed || proposed === currentPackage) return null;
+  const foldPackage = (v) => foldFullwidth(String(v ?? '')).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!proposed || foldPackage(proposed) === foldPackage(currentPackage)) return null;
   return {
     proposedPackage: proposed,
     effectiveDate: validInfoCardDate(raw.effectiveDate),
@@ -194,19 +224,12 @@ function buildInfoCardText(card) {
   return lines.join('\n');
 }
 
-export function buildInfoCard({
-  customerId,
-  customerName,
-  package: packageName,
-  monthlyPrice,
-  cycleDueDay,
-  cycleIsDefault,
-  nextDueDate,
-  connectionStatus,
-  expiryDate,
-  supportContact,
-  pendingChange,
-  variant,
+export function buildInfoCard(input = {}) {
+  try { return buildInfoCardInner(input || {}); } catch { return null; }
+}
+function buildInfoCardInner({
+  customerId, customerName, package: packageName, monthlyPrice, cycleDueDay, cycleIsDefault,
+  nextDueDate, connectionStatus, expiryDate, supportContact, pendingChange, variant,
 } = {}) {
   const id = text(customerId);
   const pkg = text(packageName);
@@ -265,7 +288,9 @@ const DEFAULT_INFO_CARD_LABELS = {
   notRecorded: 'not recorded',
 };
 function icLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_INFO_CARD_LABELS[key];
+  try {
+    return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_INFO_CARD_LABELS[key];
+  } catch { return DEFAULT_INFO_CARD_LABELS[key]; }
 }
 function icFill(template, params) {
   let out = String(template);
@@ -287,10 +312,13 @@ export function infoCardSummaryText(card, labels = DEFAULT_INFO_CARD_LABELS) {
 // time are ignored: a logged send always carries a real send
 // time. The log never touches a package, bill, payment, or
 // lifecycle record.
-export function logInfoCardSent(log, { customerId, sentAt, channel, variant } = {}) {
+export function logInfoCardSent(log, entry = {}) {
   const list = Array.isArray(log) ? [...log] : [];
+  let customerId; let sentAt; let channel; let variant;
+  try { ({ customerId, sentAt, channel, variant } = entry || {}); } catch { return list; }
   const customer = text(customerId);
-  const time = foldDigits(text(sentAt));
+  const rawTime = foldDigits(text(sentAt));
+  const time = rawTime.slice(0, 10).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3') + rawTime.slice(10);
   if (!customer || !time || !validInfoCardDate(time.slice(0, 10))) return list;
   list.push({
     customerId: customer,
@@ -304,7 +332,9 @@ export function logInfoCardSent(log, { customerId, sentAt, channel, variant } = 
 export function findInfoCardSends(log, customerId) {
   const id = text(customerId);
   if (!id || !Array.isArray(log)) return [];
-  return log.filter((entry) => text(entry?.customerId) === id);
+  return log.filter((entry) => {
+    try { return canonicalIdKey(text(entry?.customerId)) === canonicalIdKey(id); } catch { return false; }
+  });
 }
 
 export function infoCardSentText(sends, labels = DEFAULT_INFO_CARD_LABELS) {

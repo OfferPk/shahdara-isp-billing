@@ -6,13 +6,39 @@
  */
 
 
-const _oNum=v=>{if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='string'){v=v.trim().replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660));if(!v)return NaN;}const n=Number(v);return Number.isFinite(n)?n:NaN;};
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
+function _oNorm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _oNum(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_oNorm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
 const _oFin=(v,f=0)=>{const n=_oNum(v);return Number.isFinite(n)?n:f;};
-const _oTxt=(v,f)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(n\/a|na|null|undefined|-|\u2014)$/i.test(s)?s:f;};
-const _oEsc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const _oCsv=v=>{if(typeof v==='number'&&Number.isFinite(v))return String(v);let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-const _oClean=(arr,key)=>{const seen=new Set();return (Array.isArray(arr)?arr:[]).filter(r=>r&&typeof r==='object'&&r[key]!=null&&r[key]!==''&&!seen.has(String(r[key]))&&seen.add(String(r[key])));};
+function _oBool(v){if(v===true||v===1)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const t=_oNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');return ['true','yes','1'].includes(t);}
+function _oBoolWritten(v){if(v===true||v===false||v===1||v===0)return _oBool(v);if(typeof v!=='string'&&typeof v!=='number')return null;const t=_oNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _oKey(v){return _oNorm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _oCanon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_oKey(v);if(!flat)return null;return allowed.find(a=>_oKey(a)===flat)||null;}
+function _oIsPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_oNorm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+function _oTxt(v,f){if(typeof v!=='string'&&typeof v!=='number')return f;const s=_oNorm(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_oIsPlaceholder(s))?f:s;}
+function _oEsc(v){return _oNorm(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _oCsv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'""';if(typeof v==='boolean')return v?'"YES"':'"NO"';let s=(typeof v==='string'||typeof v==='number')?_oNorm(v):'';if(_oIsPlaceholder(s))s='';if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+const _O_THROW=Symbol('o-throw');
+function _oGet(o,k){try{return o?o[k]:undefined;}catch{return _O_THROW;}}
+function _oField(o,k,dflt){const v=_oGet(o,k);return v===_O_THROW?_O_THROW:(v===undefined?dflt:v);}
+function _oSafe(o,depth=0){if(!o||typeof o!=='object'||depth>4)return o;if(Array.isArray(o))return o.map(x=>_oSafe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_oGet(o,k);if(v!==_O_THROW)out[k]=_oSafe(v,depth+1);}return out;}
+function _oClamp(v,lo,hi,fb){const n=_oNum(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):fb;}
+function _oClean(arr,key){const seen=new Set();const out=[];for(const r0 of(Array.isArray(arr)?arr:[])){if(!r0||typeof r0!=='object'||Array.isArray(r0))continue;const r=_oSafe(r0);const id=_oNorm(r[key]).trim();if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;}
 
+function _ghostDecision(r){
+  const code=_oCanon(r&&r.verdictCode,['GHOST_CONFIRMED','REAL_FAULT','SUSPECT_ECHO','VERIFIED_GHOST','GENUINE_FAULT','SUSPECT_AMBIGUOUS']);
+  if(code)return code==='GHOST_CONFIRMED'||code==='VERIFIED_GHOST';
+  return _oBoolWritten(r&&r.isGhostConfirmed)===true;
+}
+function _ghostBind(record0){
+  let record=(record0&&typeof record0==='object')?_oSafe(record0):{};
+  const step=_oClamp(record.candidateStepLossDb,0,50,99);
+  const isGhost=_ghostDecision(record)&&step<=0.035;
+  const code=_oCanon(record.verdictCode,['GHOST_CONFIRMED','REAL_FAULT','SUSPECT_ECHO','VERIFIED_GHOST','GENUINE_FAULT','SUSPECT_AMBIGUOUS']);
+  record={...record,id:_oTxt(record.id,'—'),dateStr:_oTxt(record.dateStr,''),customerId:_oTxt(record.customerId,''),customerName:_oTxt(record.customerName,'Shahdara Trunk Route'),customerMohalla:_oTxt(record.customerMohalla,'Shahdara OSP'),technicianName:_oTxt(record.technicianName,'Certified Lead Splicer'),location:_oTxt(record.location,'OSP Enclosure'),spanLengthKm:_oClamp(record.spanLengthKm,0,500,0),wavelengthName:_oTxt(record.wavelengthName,'1310 nm'),primaryEventDistanceKm:_oClamp(record.primaryEventDistanceKm,0,500,0),primaryReflectanceDb:_oClamp(record.primaryReflectanceDb,-100,0,0),candidateEventDistanceKm:_oClamp(record.candidateEventDistanceKm,0,500,0),candidateReflectanceDb:_oClamp(record.candidateReflectanceDb,-100,0,0),candidateStepLossDb:step,distanceRatio:_oClamp(record.distanceRatio,0,100,0),matchType:_oCanon(record.matchType,['DOUBLE_BOUNCE_2X','TRIPLE_BOUNCE_3X','NONE'])||'NONE',verdictCode:code?(code==='VERIFIED_GHOST'?'GHOST_CONFIRMED':code==='GENUINE_FAULT'?'REAL_FAULT':code==='SUSPECT_AMBIGUOUS'?'SUSPECT_ECHO':code):(isGhost?'GHOST_CONFIRMED':'REAL_FAULT'),verdictLabel:isGhost?_oTxt(record.verdictLabel,'Verified Ghost Artifact — Zero Step Loss (No Physical Fault)'):GHOST_QA_VERDICTS.GENUINE_FAULT.label,isGhostConfirmed:isGhost,cancelTruckRoll:isGhost&&_oBoolWritten(record.cancelTruckRoll)!==false,notes:_oTxt(record.notes,'')};
+  return record;
+}
 export const OTDR_GHOST_ARTIFACT_STORAGE_KEY = 'shahdara_otdr_ghost_artifact_certs_v1';
 
 export const GHOST_OTDR_WAVELENGTHS = {
@@ -215,11 +241,11 @@ export function calculateGhostDistanceMatches(primaryDistanceKm, candidateDistan
     invalidInput,
     primaryDistanceKm: d1,
     candidateDistanceKm: dc,
-    doubleBounceKm: Math.round(doubleBounceKm * 1000) / 1000,
-    tripleBounceKm: Math.round(tripleBounceKm * 1000) / 1000,
-    doubleDiffKm: Math.round(doubleDiffKm * 1000) / 1000,
-    tripleDiffKm: Math.round(tripleDiffKm * 1000) / 1000,
-    ratio,
+    doubleBounceKm: Math.round(Math.min(1500,doubleBounceKm) * 1000) / 1000,
+    tripleBounceKm: Math.round(Math.min(1500,tripleBounceKm) * 1000) / 1000,
+    doubleDiffKm: Math.round(Math.min(1500,doubleDiffKm) * 1000) / 1000,
+    tripleDiffKm: Math.round(Math.min(1500,tripleDiffKm) * 1000) / 1000,
+    ratio: Math.min(100,ratio),
     isDistanceCorrelated: isDoubleMatch || isTripleMatch,
     matchType: isDoubleMatch ? 'DOUBLE_BOUNCE_2X' : isTripleMatch ? 'TRIPLE_BOUNCE_3X' : 'NONE'
   };
@@ -228,25 +254,22 @@ export function calculateGhostDistanceMatches(primaryDistanceKm, candidateDistan
 /**
  * Evaluates candidate event against metrological OTDR Ghost criteria
  */
-export function evaluateOtdrGhostArtifact({
-  spanLengthKm = 10.0,
-  primaryEventDistanceKm = 2.0,
-  primaryReflectanceDb = -28.0,
-  candidateEventDistanceKm = 4.0,
-  candidateReflectanceDb = -42.0,
-  candidateStepLossDb = 0.01,
-  wavelengthId = 'W1310'
-}) {
+export function evaluateOtdrGhostArtifact(opts = {}) {
+  const _o=(opts&&typeof opts==='object')?opts:{};
+  let spanLengthKm=_oField(_o,'spanLengthKm',10.0), primaryEventDistanceKm=_oField(_o,'primaryEventDistanceKm',2.0), primaryReflectanceDb=_oField(_o,'primaryReflectanceDb',-28.0), candidateEventDistanceKm=_oField(_o,'candidateEventDistanceKm',4.0), candidateReflectanceDb=_oField(_o,'candidateReflectanceDb',-42.0), candidateStepLossDb=_oField(_o,'candidateStepLossDb',0.01), wavelengthId=_oField(_o,'wavelengthId','W1310');
+  const _getterBad=[spanLengthKm,primaryEventDistanceKm,primaryReflectanceDb,candidateEventDistanceKm,candidateReflectanceDb,candidateStepLossDb,wavelengthId].includes(_O_THROW);
+  if(spanLengthKm===_O_THROW)spanLengthKm=null; if(primaryEventDistanceKm===_O_THROW)primaryEventDistanceKm=null; if(primaryReflectanceDb===_O_THROW)primaryReflectanceDb=null; if(candidateEventDistanceKm===_O_THROW)candidateEventDistanceKm=null; if(candidateReflectanceDb===_O_THROW)candidateReflectanceDb=null; if(candidateStepLossDb===_O_THROW)candidateStepLossDb=null; if(wavelengthId===_O_THROW)wavelengthId=null;
+  const _wlId=_oCanon(wavelengthId,Object.keys(GHOST_OTDR_WAVELENGTHS));
   const _span=_oNum(spanLengthKm), _prim=_oNum(primaryEventDistanceKm), _cand=_oNum(candidateEventDistanceKm);
   const _pRefl=_oNum(primaryReflectanceDb), _cRefl=_oNum(candidateReflectanceDb), _stepRaw=_oNum(candidateStepLossDb);
-  const invalidInput=!GHOST_OTDR_WAVELENGTHS[wavelengthId]||!Number.isFinite(_span)||_span<=0||_span>500||!Number.isFinite(_prim)||_prim<=0||_prim>_span||!Number.isFinite(_cand)||_cand<=_prim||_cand>_span||!Number.isFinite(_pRefl)||_pRefl>0||_pRefl<-100||!Number.isFinite(_cRefl)||_cRefl>0||_cRefl<-100||!Number.isFinite(_stepRaw)||_stepRaw<0||_stepRaw>50;
-  const wavelength = GHOST_OTDR_WAVELENGTHS[wavelengthId] || GHOST_OTDR_WAVELENGTHS['W1310'];
+  const invalidInput=_getterBad||!_wlId||!Number.isFinite(_span)||_span<=0||_span>500||!Number.isFinite(_prim)||_prim<=0||_prim>_span||!Number.isFinite(_cand)||_cand<=_prim||_cand>_span||!Number.isFinite(_pRefl)||_pRefl>0||_pRefl<-100||!Number.isFinite(_cRefl)||_cRefl>0||_cRefl<-100||!Number.isFinite(_stepRaw)||_stepRaw<0||_stepRaw>50;
+  const wavelength = GHOST_OTDR_WAVELENGTHS[_wlId] || GHOST_OTDR_WAVELENGTHS['W1310'];
   const distMatches = calculateGhostDistanceMatches(primaryEventDistanceKm, candidateEventDistanceKm);
-  const stepLoss = Number.isFinite(_stepRaw)?Math.max(0,_stepRaw):0;
+  const stepLoss = Number.isFinite(_stepRaw)?Math.max(0,Math.min(50,_stepRaw)):0;
 
   // Ghost Rule: Step loss must be near zero (< 0.035 dB) and distance must correlate with primary event
   const isCollinearZeroLoss = stepLoss <= 0.035;
-  const isHighReflectanceOrigin = primaryReflectanceDb >= -35.0; // Poor reflectance causes strong bounce
+  const isHighReflectanceOrigin = Number.isFinite(_pRefl) && _pRefl >= -35.0; // Poor reflectance causes strong bounce
 
   let verdictKey = 'GENUINE_FAULT';
 
@@ -267,11 +290,11 @@ export function evaluateOtdrGhostArtifact({
 
   return {
     invalidInput,
-    spanLengthKm: _oFin(spanLengthKm,0),
+    spanLengthKm: _oClamp(spanLengthKm,0,500,0),
     primaryEventDistanceKm: distMatches.primaryDistanceKm,
-    primaryReflectanceDb: _oFin(primaryReflectanceDb,0),
+    primaryReflectanceDb: _oClamp(primaryReflectanceDb,-100,0,0),
     candidateEventDistanceKm: distMatches.candidateDistanceKm,
-    candidateReflectanceDb: _oFin(candidateReflectanceDb,0),
+    candidateReflectanceDb: _oClamp(candidateReflectanceDb,-100,0,0),
     candidateStepLossDb: stepLoss,
     theoreticalGhostReflectanceDb,
     wavelength,
@@ -288,15 +311,16 @@ export function evaluateOtdrGhostArtifact({
 /**
  * Pure vector SVG renderer for OTDR Backscatter Trace with Ghost Artifact Callout
  */
-export function renderOtdrGhostArtifactSvg(analysis) {
-  const {
-    spanLengthKm,
-    primaryEventDistanceKm,
-    candidateEventDistanceKm,
-    candidateStepLossDb,
-    distMatches,
-    verdict
-  } = analysis;
+export function renderOtdrGhostArtifactSvg(analysis0) {
+  const analysis=(analysis0&&typeof analysis0==='object')?_oSafe(analysis0):{};
+  const spanLengthKm=_oClamp(analysis.spanLengthKm,0,500,0);
+  const primaryEventDistanceKm=_oClamp(analysis.primaryEventDistanceKm,0,500,0);
+  const candidateEventDistanceKm=_oClamp(analysis.candidateEventDistanceKm,0,500,0);
+  const candidateStepLossDb=_oClamp(analysis.candidateStepLossDb,0,50,0);
+  const _dm=(analysis.distMatches&&typeof analysis.distMatches==='object')?analysis.distMatches:{};
+  const distMatches={ratio:_oClamp(_dm.ratio,0,100,0),matchType:_oCanon(_dm.matchType,['DOUBLE_BOUNCE_2X','TRIPLE_BOUNCE_3X','NONE'])||'NONE'};
+  const _vk=_oCanon(analysis.verdict&&analysis.verdict.id,Object.keys(GHOST_QA_VERDICTS))||'SUSPECT_AMBIGUOUS';
+  const verdict=GHOST_QA_VERDICTS[_vk];
 
   const width = 800;
   const height = 440;
@@ -451,12 +475,9 @@ export function renderOtdrGhostArtifactSvg(analysis) {
 /**
  * Validates input parameters for OTDR Ghost Artifact Analysis
  */
-export function validateOtdrGhostInput({
-  spanLengthKm,
-  primaryEventDistanceKm,
-  candidateEventDistanceKm,
-  candidateStepLossDb
-}) {
+export function validateOtdrGhostInput(opts = {}) {
+  const _o=(opts&&typeof opts==='object')?_oSafe(opts):{};
+  const spanLengthKm=_o.spanLengthKm, primaryEventDistanceKm=_o.primaryEventDistanceKm, candidateEventDistanceKm=_o.candidateEventDistanceKm, candidateStepLossDb=_o.candidateStepLossDb;
   const errors = [];
 
   const span = _oNum(spanLengthKm);
@@ -488,20 +509,11 @@ export function validateOtdrGhostInput({
 /**
  * Builds an immutable, sequentially identified OTDR Ghost QA Certificate record
  */
-export function buildOtdrGhostRecord({
-  customer,
-  spanLengthKm = 10.0,
-  primaryEventDistanceKm = 2.0,
-  primaryReflectanceDb = -28.0,
-  candidateEventDistanceKm = 4.0,
-  candidateReflectanceDb = -42.0,
-  candidateStepLossDb = 0.01,
-  wavelengthId = 'W1310',
-  technicianName = 'Certified Specialist',
-  location = 'Outside Plant Trunk',
-  notes = '',
-  timestamp = null
-}) {
+export function buildOtdrGhostRecord(opts = {}) {
+  const _o=(opts&&typeof opts==='object')?opts:{};
+  let customer=_oField(_o,'customer',undefined), spanLengthKm=_oField(_o,'spanLengthKm',10.0), primaryEventDistanceKm=_oField(_o,'primaryEventDistanceKm',2.0), primaryReflectanceDb=_oField(_o,'primaryReflectanceDb',-28.0), candidateEventDistanceKm=_oField(_o,'candidateEventDistanceKm',4.0), candidateReflectanceDb=_oField(_o,'candidateReflectanceDb',-42.0), candidateStepLossDb=_oField(_o,'candidateStepLossDb',0.01), wavelengthId=_oField(_o,'wavelengthId','W1310'), technicianName=_oField(_o,'technicianName','Certified Specialist'), location=_oField(_o,'location','Outside Plant Trunk'), notes=_oField(_o,'notes',''), timestamp=_oField(_o,'timestamp',null);
+  if(customer===_O_THROW)customer=undefined; if(technicianName===_O_THROW)technicianName='Certified Specialist'; if(location===_O_THROW)location='Outside Plant Trunk'; if(notes===_O_THROW)notes=''; if(timestamp===_O_THROW)timestamp=null;
+  customer=(customer&&typeof customer==='object')?_oSafe(customer):customer;
   const _ts=timestamp?Date.parse(timestamp):NaN;
   const now = Number.isFinite(_ts) ? new Date(_ts) : new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -522,17 +534,17 @@ export function buildOtdrGhostRecord({
     id: certId,
     timestamp: now.toISOString(),
     dateStr: now.toISOString().slice(0, 10),
-    customerId: customer?.id || null,
+    customerId: _oTxt(customer?.id,'') || null,
     customerName: _oTxt(customer?.name,'Shahdara Trunk Route'),
-    customerMohalla: customer?.mohalla || customer?.zone || 'Shahdara OSP',
-    customerPhone: customer?.phone || '—',
-    spanLengthKm: _oFin(spanLengthKm,0),
-    primaryEventDistanceKm: _oFin(primaryEventDistanceKm,0),
-    primaryReflectanceDb: _oFin(primaryReflectanceDb,0),
-    candidateEventDistanceKm: _oFin(candidateEventDistanceKm,0),
-    candidateReflectanceDb: _oFin(candidateReflectanceDb,0),
+    customerMohalla: _oTxt(customer?.mohalla,_oTxt(customer?.zone,'Shahdara OSP')),
+    customerPhone: _oTxt(customer?.phone,'—'),
+    spanLengthKm: _oClamp(spanLengthKm,0,500,0),
+    primaryEventDistanceKm: _oClamp(primaryEventDistanceKm,0,500,0),
+    primaryReflectanceDb: _oClamp(primaryReflectanceDb,-100,0,0),
+    candidateEventDistanceKm: _oClamp(candidateEventDistanceKm,0,500,0),
+    candidateReflectanceDb: _oClamp(candidateReflectanceDb,-100,0,0),
     candidateStepLossDb: analysis.candidateStepLossDb,
-    wavelengthId,
+    wavelengthId: analysis.wavelength.id,
     wavelengthName: analysis.wavelength.name,
     distanceRatio: analysis.distMatches.ratio,
     matchType: analysis.distMatches.matchType,
@@ -541,8 +553,8 @@ export function buildOtdrGhostRecord({
     isGhostConfirmed: analysis.isGhostConfirmed,
     cancelTruckRoll: analysis.cancelTruckRoll,
     technicianName: _oTxt(technicianName,'Certified Lead Splicer'),
-    location: location || 'OSP Enclosure',
-    notes: notes || ''
+    location: _oTxt(location,'OSP Enclosure'),
+    notes: _oTxt(notes,'')
   };
 }
 
@@ -566,7 +578,14 @@ export function getSavedOtdrGhostCerts(storage = null) {
 export function saveOtdrGhostCert(record, storage = null) {
   try {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
-    if (!store || !record || !record.id) return false;
+    if (!store || !record || typeof record!=='object') return false;
+    record=_oSafe(record);
+    if (!record.id) return false;
+    const _ghost=_ghostDecision(record);
+    record={...record,isGhostConfirmed:_ghost,cancelTruckRoll:_ghost&&_oBoolWritten(record.cancelTruckRoll)===true};
+    const _code=_oCanon(record.verdictCode,['GHOST_CONFIRMED','REAL_FAULT','SUSPECT_ECHO','VERIFIED_GHOST','GENUINE_FAULT','SUSPECT_AMBIGUOUS']);
+    if(_code)record={...record,verdictCode:_code==='VERIFIED_GHOST'?'GHOST_CONFIRMED':_code==='GENUINE_FAULT'?'REAL_FAULT':_code==='SUSPECT_AMBIGUOUS'?'SUSPECT_ECHO':_code};
+    if(record.wavelengthId!==undefined)record={...record,wavelengthId:_oCanon(record.wavelengthId,Object.keys(GHOST_OTDR_WAVELENGTHS))||record.wavelengthId};
     const existing = getSavedOtdrGhostCerts(store);
     const updated = [record, ...existing.filter(r => r.id !== record.id)].slice(0, 100);
     store.setItem(OTDR_GHOST_ARTIFACT_STORAGE_KEY, JSON.stringify(updated));
@@ -609,9 +628,10 @@ export function calculateOtdrGhostMetrics(records = []) {
   let cancelled = 0;
 
   records.forEach(r => {
-    if (r.isGhostConfirmed===true) ghosts++;
+    const _ghost=_ghostDecision(r);
+    if (_ghost) ghosts++;
     else genuine++;
-    if (r.cancelTruckRoll===true) cancelled++;
+    if (_ghost&&_oBoolWritten(r.cancelTruckRoll)===true) cancelled++;
   });
 
   return {
@@ -626,8 +646,10 @@ export function calculateOtdrGhostMetrics(records = []) {
 /**
  * Generates dual printable documents: Formal A4 Certificate & 80mm POS Slip
  */
-export function generateOtdrGhostArtifactCertHtml(record, { format = 'A4' } = {}) {
-  const isPos = format.toUpperCase() === 'POS';
+export function generateOtdrGhostArtifactCertHtml(record0, options0 = {}) {
+  const record=_ghostBind(record0);
+  const _fmt=(options0&&typeof options0==='object')?_oSafe(options0).format:'A4';
+  const isPos = _oCanon(_fmt,['POS','A4']) === 'POS';
 
   if (isPos) {
     return `
@@ -866,12 +888,9 @@ export function generateOtdrGhostArtifactCertHtml(record, { format = 'A4' } = {}
 /**
  * Formats bilingual Urdu & English WhatsApp technician dispatch notice
  */
-export function formatOtdrGhostArtifactCertWhatsApp(record) {
-  record=(record&&typeof record==='object')?record:{};
-  const _step=_oFin(record.candidateStepLossDb,99);
-  const isGhost = record.isGhostConfirmed===true && _step<=0.035;
-  if(!isGhost&&record.isGhostConfirmed===true)record={...record,verdictLabel:GHOST_QA_VERDICTS.GENUINE_FAULT.label};
-  record={...record,primaryEventDistanceKm:_oFin(record.primaryEventDistanceKm,0),candidateEventDistanceKm:_oFin(record.candidateEventDistanceKm,0),candidateStepLossDb:_step};
+export function formatOtdrGhostArtifactCertWhatsApp(record0) {
+  const record=_ghostBind(record0);
+  const isGhost = record.isGhostConfirmed===true;
   const statusEmoji = isGhost ? '⚠️' : '🟢';
 
   return `*SHAHDARA FIBER NETWORK — OTDR GHOST ECHO AUDIT* 📉
@@ -927,7 +946,7 @@ export function generateOtdrGhostArtifactCertsCsv(records = []) {
   ];
 
   const escapeCsv = _oCsv;
-  const rows = _oClean(records,'id').map(r => [
+  const rows = _oClean(records,'id').map(r0 => { const r=_ghostBind(r0); return [
     escapeCsv(r.id),
     escapeCsv(r.dateStr),
     escapeCsv(r.customerId),
@@ -946,10 +965,10 @@ export function generateOtdrGhostArtifactCertsCsv(records = []) {
     escapeCsv(r.matchType),
     escapeCsv(r.verdictCode),
     escapeCsv(r.verdictLabel),
-    escapeCsv(r.isGhostConfirmed===true&&_oFin(r.candidateStepLossDb,99)<=0.035 ? 'YES' : 'NO'),
-    escapeCsv(r.cancelTruckRoll===true&&_oFin(r.candidateStepLossDb,99)<=0.035 ? 'YES' : 'NO'),
+    escapeCsv(r.isGhostConfirmed===true ? 'YES' : 'NO'),
+    escapeCsv(r.cancelTruckRoll===true ? 'YES' : 'NO'),
     escapeCsv(r.notes)
-  ].join(','));
+  ].join(','); });
 
   return '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
 }
@@ -1280,7 +1299,7 @@ export function setupOtdrGhostArtifactModal({
 }
 
 function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, c => ({
+  return _oNorm(str).replace(/[&<>"']/g, c => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',

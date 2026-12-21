@@ -6,12 +6,25 @@
  */
 
 
-const _oNum=v=>{if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='string'){v=v.trim().replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x0660));if(!v)return NaN;}const n=Number(v);return Number.isFinite(n)?n:NaN;};
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
+function _oNorm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _oNum(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_oNorm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
 const _oFin=(v,f=0)=>{const n=_oNum(v);return Number.isFinite(n)?n:f;};
-const _oTxt=(v,f)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(n\/a|na|null|undefined|-|\u2014)$/i.test(s)?s:f;};
-const _oEsc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const _oCsv=v=>{if(typeof v==='number'&&Number.isFinite(v))return String(v);let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
-const _oClean=(arr,key)=>{const seen=new Set();return (Array.isArray(arr)?arr:[]).filter(r=>r&&typeof r==='object'&&r[key]!=null&&r[key]!==''&&!seen.has(String(r[key]))&&seen.add(String(r[key])));};
+function _oBool(v){if(v===true||v===1)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const t=_oNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');return ['true','yes','1'].includes(t);}
+function _oBoolWritten(v){if(v===true||v===false||v===1||v===0)return _oBool(v);if(typeof v!=='string'&&typeof v!=='number')return null;const t=_oNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _oKey(v){return _oNorm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _oCanon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_oKey(v);if(!flat)return null;return allowed.find(a=>_oKey(a)===flat)||null;}
+function _oIsPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_oNorm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+function _oTxt(v,f){if(typeof v!=='string'&&typeof v!=='number')return f;const s=_oNorm(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_oIsPlaceholder(s))?f:s;}
+function _oEsc(v){return _oNorm(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function _oCsv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'""';if(typeof v==='boolean')return v?'"YES"':'"NO"';let s=(typeof v==='string'||typeof v==='number')?_oNorm(v):'';if(_oIsPlaceholder(s))s='';if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+const _O_THROW=Symbol('o-throw');
+function _oGet(o,k){try{return o?o[k]:undefined;}catch{return _O_THROW;}}
+function _oField(o,k,dflt){const v=_oGet(o,k);return v===_O_THROW?_O_THROW:(v===undefined?dflt:v);}
+function _oSafe(o,depth=0){if(!o||typeof o!=='object'||depth>4)return o;if(Array.isArray(o))return o.map(x=>_oSafe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_oGet(o,k);if(v!==_O_THROW)out[k]=_oSafe(v,depth+1);}return out;}
+function _oClamp(v,lo,hi,fb){const n=_oNum(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):fb;}
+function _oClean(arr,key){const seen=new Set();const out=[];for(const r0 of(Array.isArray(arr)?arr:[])){if(!r0||typeof r0!=='object'||Array.isArray(r0))continue;const r=_oSafe(r0);const id=_oNorm(r[key]).trim();if(!id||seen.has(id))continue;seen.add(id);out.push(r);}return out;}
 
 export const OTDR_DEADZONE_CERT_STORAGE_KEY = 'shahdara_otdr_deadzone_certs_v1';
 
@@ -249,10 +262,10 @@ export function calculatePulseWidthDeadZones(pulseWidthNs, wavelengthNm = 1550, 
     pulseWidthNs: _pwSafe,
     wavelengthNm: OTDR_WAVELENGTH_METRICS[String(_wl)]?_wl:1550,
     fiberIndex: n,
-    spatialLengthM: parseFloat(spatialLengthM.toFixed(3)),
-    eventDeadZoneM: parseFloat(edzM.toFixed(2)),
-    attenuationDeadZoneM: parseFloat(adzM.toFixed(2)),
-    dynamicRangeDb: parseFloat(drDb.toFixed(1))
+    spatialLengthM: parseFloat(Math.min(1000,spatialLengthM).toFixed(3)),
+    eventDeadZoneM: parseFloat(Math.min(500,edzM).toFixed(2)),
+    attenuationDeadZoneM: parseFloat(Math.min(1000,adzM).toFixed(2)),
+    dynamicRangeDb: parseFloat(Math.min(60,drDb).toFixed(1))
   };
 }
 
@@ -260,31 +273,34 @@ export function calculatePulseWidthDeadZones(pulseWidthNs, wavelengthNm = 1550, 
  * Evaluates whether launch and tail fiber boxes are sufficient to clear OTDR dead zones
  * and calculates event resolvability along the span under test
  */
-export function evaluateOtdrDeadzoneCalibration(options = {}) {
-  const _pidRaw=options.pulseWidthId===undefined?'10ns':(typeof options.pulseWidthId==='string'?options.pulseWidthId.trim().toLowerCase():'');
-  const _wlRaw=options.wavelengthNm===undefined?1550:_oNum(options.wavelengthNm);
-  const _spanRaw=options.spanLengthKm===undefined?6.2:_oNum(options.spanLengthKm);
-  const _launchRaw=options.launchBoxLengthM===undefined?500:_oNum(options.launchBoxLengthM);
-  const _tailRaw=options.tailBoxLengthM===undefined?300:_oNum(options.tailBoxLengthM);
-  const _nearRaw=options.nearEndReflectanceDb===undefined?-52:_oNum(options.nearEndReflectanceDb);
-  const _farRaw=options.farEndReflectanceDb===undefined?-48:_oNum(options.farEndReflectanceDb);
-  let invalidInput=!OTDR_PULSE_CONFIGS[_pidRaw]||!OTDR_WAVELENGTH_METRICS[String(_wlRaw)]||!Number.isFinite(_spanRaw)||_spanRaw<=0||_spanRaw>500||!Number.isFinite(_launchRaw)||_launchRaw<0||_launchRaw>100000||!Number.isFinite(_tailRaw)||_tailRaw<0||_tailRaw>100000||!Number.isFinite(_nearRaw)||_nearRaw>0||_nearRaw<-100||!Number.isFinite(_farRaw)||_farRaw>0||_farRaw<-100;
+export function evaluateOtdrDeadzoneCalibration(options0 = {}) {
+  const options=(options0&&typeof options0==='object')?options0:{};
+  const _f=(k,d)=>_oField(options,k,d);
+  let _pidIn=_f('pulseWidthId','10ns'), _wlIn=_f('wavelengthNm',1550), _spanIn=_f('spanLengthKm',6.2), _launchIn=_f('launchBoxLengthM',500), _tailIn=_f('tailBoxLengthM',300), _nearIn=_f('nearEndReflectanceDb',-52), _farIn=_f('farEndReflectanceDb',-48), _eventsIn=_f('events',[]);
+  const _getterBad=[_pidIn,_wlIn,_spanIn,_launchIn,_tailIn,_nearIn,_farIn,_eventsIn].includes(_O_THROW);
+  if(_pidIn===_O_THROW)_pidIn=null; if(_wlIn===_O_THROW)_wlIn=null; if(_spanIn===_O_THROW)_spanIn=null; if(_launchIn===_O_THROW)_launchIn=null; if(_tailIn===_O_THROW)_tailIn=null; if(_nearIn===_O_THROW)_nearIn=null; if(_farIn===_O_THROW)_farIn=null; if(_eventsIn===_O_THROW)_eventsIn=[];
+  const _pidRaw=_oCanon(_pidIn,Object.keys(OTDR_PULSE_CONFIGS))||(Object.values(OTDR_PULSE_CONFIGS).find(c=>c.pulseWidthNs===_oNum(_pidIn))||{}).id||'';
+  const _wlRaw=_oNum(_wlIn);
+  const _spanRaw=_oNum(_spanIn);
+  const _launchRaw=_oNum(_launchIn);
+  const _tailRaw=_oNum(_tailIn);
+  const _nearRaw=_oNum(_nearIn);
+  const _farRaw=_oNum(_farIn);
+  let invalidInput=_getterBad||!OTDR_PULSE_CONFIGS[_pidRaw]||!OTDR_WAVELENGTH_METRICS[String(_wlRaw)]||!Number.isFinite(_spanRaw)||_spanRaw<=0||_spanRaw>500||!Number.isFinite(_launchRaw)||_launchRaw<0||_launchRaw>100000||!Number.isFinite(_tailRaw)||_tailRaw<0||_tailRaw>100000||!Number.isFinite(_nearRaw)||_nearRaw>0||_nearRaw<-100||!Number.isFinite(_farRaw)||_farRaw>0||_farRaw<-100;
   const pulseWidthId = OTDR_PULSE_CONFIGS[_pidRaw]?_pidRaw:'10ns';
   const pulseConfig = OTDR_PULSE_CONFIGS[pulseWidthId];
   const wavelengthNm = OTDR_WAVELENGTH_METRICS[String(_wlRaw)]?_wlRaw:1550;
   const wlData = OTDR_WAVELENGTH_METRICS[String(wavelengthNm)];
   const spanLengthKm = Number.isFinite(_spanRaw)&&_spanRaw>0?Math.min(500,_spanRaw):6.2;
   const spanLengthM = spanLengthKm * 1000;
-  const launchBoxLengthM = Number.isFinite(_launchRaw)?Math.max(0,_launchRaw):0;
-  const tailBoxLengthM = Number.isFinite(_tailRaw)?Math.max(0,_tailRaw):0;
-  
-  const launchBoxId = options.launchBoxId || 'LB-SMF28-500M-01';
-  const tailBoxId = options.tailBoxId || 'TB-SMF28-300M-04';
-  
-  const nearEndReflectanceDb = Number.isFinite(_nearRaw)?_nearRaw:-52.0;
-  const farEndReflectanceDb = Number.isFinite(_farRaw)?_farRaw:-48.0;
-
-  const rawEvents = Array.isArray(options.events) ? options.events : [];
+  const launchBoxLengthM = Number.isFinite(_launchRaw)?Math.max(0,Math.min(100000,_launchRaw)):0;
+  const tailBoxLengthM = Number.isFinite(_tailRaw)?Math.max(0,Math.min(100000,_tailRaw)):0;
+  const _txtF=(k,d)=>{const v=_oField(options,k,d);return v===_O_THROW?d:_oTxt(v,d);};
+  const launchBoxId = _txtF('launchBoxId','LB-SMF28-500M-01');
+  const tailBoxId = _txtF('tailBoxId','TB-SMF28-300M-04');
+  const nearEndReflectanceDb = Number.isFinite(_nearRaw)?Math.max(-100,Math.min(0,_nearRaw)):-52.0;
+  const farEndReflectanceDb = Number.isFinite(_farRaw)?Math.max(-100,Math.min(0,_farRaw)):-48.0;
+  const rawEvents = Array.isArray(_eventsIn) ? _eventsIn : [];
   
   // Minimum recommended launch box length is 1.5x Attenuation Dead Zone (ADZ) and at least 100m
   const minRequiredLaunchM = Math.max(100, pulseConfig.attenuationDeadZoneM * 1.5);
@@ -320,8 +336,9 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
   let _prevDist=-Infinity;
   for (let i = 0; i < rawEvents.length; i++) {
     const ev0 = rawEvents[i];
-    const ev = (ev0&&typeof ev0==='object')?{...ev0,distanceM:_oFin(ev0.distanceM,0),lossDb:_oFin(ev0.lossDb,0)}:{distanceM:0,lossDb:0};
-    const _evBad=!ev0||typeof ev0!=='object'||!Number.isFinite(_oNum(ev0.distanceM))||_oNum(ev0.distanceM)<0||_oNum(ev0.distanceM)>spanLengthM||!Number.isFinite(_oNum(ev0.lossDb))||_oNum(ev0.lossDb)<0||_oNum(ev0.lossDb)>50||ev.distanceM<_prevDist;
+    const _evSafe=(ev0&&typeof ev0==='object')?_oSafe(ev0):{};
+    const ev = (ev0&&typeof ev0==='object')?{..._evSafe,distanceM:_oClamp(_evSafe.distanceM,0,spanLengthM,0),lossDb:_oClamp(_evSafe.lossDb,0,50,0)}:{distanceM:0,lossDb:0};
+    const _evBad=!ev0||typeof ev0!=='object'||!Number.isFinite(_oNum(_evSafe.distanceM))||_oNum(_evSafe.distanceM)<0||_oNum(_evSafe.distanceM)>spanLengthM||!Number.isFinite(_oNum(_evSafe.lossDb))||_oNum(_evSafe.lossDb)<0||_oNum(_evSafe.lossDb)>50||ev.distanceM<_prevDist;
     if(_evBad)invalidInput=true;
     _prevDist=ev.distanceM;
     let isMasked = _evBad;
@@ -329,7 +346,7 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
     let distanceToNextM = null;
     
     if (i > 0) {
-      distanceToPrevM = ev.distanceM - rawEvents[i - 1].distanceM;
+      distanceToPrevM = ev.distanceM - _oClamp(rawEvents[i - 1]&&typeof rawEvents[i - 1]==='object'?_oSafe(rawEvents[i - 1]).distanceM:0,0,spanLengthM,0);
       if (distanceToPrevM < pulseConfig.eventDeadZoneM) {
         isMasked = true;
       }
@@ -357,7 +374,7 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
   const launchBoxLossDb = (launchBoxLengthM / 1000) * wlData.standardAttenuationDbPerKm + 0.15;
   const tailBoxLossDb = (tailBoxLengthM / 1000) * wlData.standardAttenuationDbPerKm + 0.15;
   
-  const eventsLossTotalDb = rawEvents.reduce((acc, ev) => acc + Math.max(0,_oFin(ev&&ev.lossDb,0)), 0);
+  const eventsLossTotalDb = resolvedEvents.reduce((acc, ev) => acc + Math.max(0,Math.min(50,_oFin(ev&&ev.lossDb,0))), 0);
   const totalSpanLossDb = fiberAttenuationDb + eventsLossTotalDb;
   const totalMeasuredLinkLossDb = totalSpanLossDb + launchBoxLossDb + tailBoxLossDb;
   
@@ -382,15 +399,17 @@ export function evaluateOtdrDeadzoneCalibration(options = {}) {
     }
   }
 
+  const _tsIn=_oField(options,'timestamp',null);
+  const _tsOk=_tsIn!==_O_THROW&&_tsIn&&Number.isFinite(Date.parse(_tsIn));
   return {
-    timestamp: options.timestamp || new Date().toISOString(),
-    certId: options.certId || generateOtdrDeadzoneCertId(),
-    subscriberId: options.subscriberId || 'CUST-GEN-01',
-    subscriberName: options.subscriberName || 'Shahdara Distribution Subscriber',
-    technicianName: options.technicianName || 'Shahdara Optical Metrology Team',
-    spanName: options.spanName || 'Shahdara Central Fiber Span',
-    originPoP: options.originPoP || 'Central OLT',
-    terminusPoP: options.terminusPoP || 'Field Terminal',
+    timestamp: _tsOk?new Date(Date.parse(_tsIn)).toISOString():new Date().toISOString(),
+    certId: _txtF('certId','')||generateOtdrDeadzoneCertId(),
+    subscriberId: _txtF('subscriberId','CUST-GEN-01'),
+    subscriberName: _txtF('subscriberName','Shahdara Distribution Subscriber'),
+    technicianName: _txtF('technicianName','Shahdara Optical Metrology Team'),
+    spanName: _txtF('spanName','Shahdara Central Fiber Span'),
+    originPoP: _txtF('originPoP','Central OLT'),
+    terminusPoP: _txtF('terminusPoP','Field Terminal'),
     spanLengthKm,
     spanLengthM,
     pulseConfig,
@@ -633,10 +652,20 @@ export function renderOtdrDeadzoneSvg(analysis, options = {}) {
  * 2. 80mm POS field technician thermal slip
  */
 
-function _deadBind(analysis){
-  if(!analysis||typeof analysis!=='object')return analysis;
-  const bad=analysis.invalidInput===true||(analysis.launchBox&&analysis.launchBox.adequacy&&analysis.launchBox.adequacy!=='VERIFIED_PASS')||(analysis.tailBox&&analysis.tailBox.adequacy&&analysis.tailBox.adequacy!=='VERIFIED_PASS')||_oFin(analysis.maskedEventCount,0)>0||_oFin(analysis.dynamicRangeMarginDb,0)<0;
-  if(bad&&analysis.overallVerdict==='CERTIFIED_CALIBRATION_PASS')return {...analysis,overallVerdict:'FAIL_CALIBRATION_REJECT',overallVerdictLabel:'Calibration Rejected (Dead Zone / DR Limit)',overallBadgeColor:'#ef4444'};
+function _deadBind(analysis0){
+  if(!analysis0||typeof analysis0!=='object')return analysis0;
+  let analysis=_oSafe(analysis0);
+  const _pc=(analysis.pulseConfig&&typeof analysis.pulseConfig==='object')?analysis.pulseConfig:{};
+  const _pid=_oCanon(_pc.id,Object.keys(OTDR_PULSE_CONFIGS))||(Object.values(OTDR_PULSE_CONFIGS).find(c=>c.pulseWidthNs===_oNum(_pc.pulseWidthNs))||{}).id||'10ns';
+  const _lb=(analysis.launchBox&&typeof analysis.launchBox==='object')?analysis.launchBox:{};
+  const _tb=(analysis.tailBox&&typeof analysis.tailBox==='object')?analysis.tailBox:{};
+  analysis={...analysis,certId:_oTxt(analysis.certId,'—'),spanName:_oTxt(analysis.spanName,'Shahdara Central Fiber Span'),subscriberName:_oTxt(analysis.subscriberName,'Shahdara Distribution Subscriber'),technicianName:_oTxt(analysis.technicianName,'Shahdara Optical Metrology Team'),originPoP:_oTxt(analysis.originPoP,'Central OLT'),terminusPoP:_oTxt(analysis.terminusPoP,'Field Terminal'),spanLengthKm:_oClamp(analysis.spanLengthKm,0,500,0),wavelengthNm:_oClamp(analysis.wavelengthNm,0,10000,1550),dynamicRangeMarginDb:_oClamp(analysis.dynamicRangeMarginDb,-100,100,0),maskedEventCount:Math.max(0,Math.min(10000,Math.floor(_oFin(analysis.maskedEventCount,0)))),pulseConfig:OTDR_PULSE_CONFIGS[_pid],launchBox:{..._lb,id:_oTxt(_lb.id,'LB-SMF28-500M-01'),lengthM:_oClamp(_lb.lengthM,0,100000,0),adequacy:_oCanon(_lb.adequacy,['VERIFIED_PASS','FAIL_NO_LAUNCH_CABLE','MARGINAL_SHORT_CABLE'])||_lb.adequacy},tailBox:{..._tb,id:_oTxt(_tb.id,'TB-SMF28-300M-04'),lengthM:_oClamp(_tb.lengthM,0,100000,0),adequacy:_oCanon(_tb.adequacy,['VERIFIED_PASS','FAIL_NO_TAIL_CABLE','MARGINAL_SHORT_TAIL'])||_tb.adequacy}};
+  const bad=analysis.invalidInput===true||(analysis.launchBox.adequacy&&analysis.launchBox.adequacy!=='VERIFIED_PASS')||(analysis.tailBox.adequacy&&analysis.tailBox.adequacy!=='VERIFIED_PASS')||analysis.maskedEventCount>0||analysis.dynamicRangeMarginDb<0;
+  const _written=_oCanon(analysis.overallVerdict,['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT']);
+  const _legacyPass=_written===null&&_oBoolWritten(analysis.isPass)===true;
+  if(_oBoolWritten(analysis.overallVerdict)===false||_written==='FAIL_CALIBRATION_REJECT'||(bad&&(_written==='CERTIFIED_CALIBRATION_PASS'||_legacyPass)))return {...analysis,overallVerdict:'FAIL_CALIBRATION_REJECT',overallVerdictLabel:'Calibration Rejected (Dead Zone / DR Limit)',overallBadgeColor:'#ef4444',isPass:false};
+  if(_written==='CERTIFIED_CALIBRATION_PASS'||_legacyPass)return {...analysis,overallVerdict:'CERTIFIED_CALIBRATION_PASS',overallVerdictLabel:'IEC 61746-1 Metrology Certified (Pass)',overallBadgeColor:'#10b981',isPass:true};
+  if(_written==='CONDITIONAL_PASS')return {...analysis,overallVerdict:'CONDITIONAL_PASS',overallVerdictLabel:'Conditional Pass (Sub-optimal Dead Zone)',overallBadgeColor:'#f59e0b',isPass:false};
   return analysis;
 }
 export function generateOtdrDeadzoneCertHtml(analysis, format = 'a4') {
@@ -931,21 +960,21 @@ export function generateOtdrDeadzoneCertsCsv(certs = []) {
     escapeCsv(c.spanName),
     escapeCsv(c.subscriberName),
     escapeCsv(c.technicianName),
-    escapeCsv(c.spanLengthKm),
-    escapeCsv(c.wavelengthNm),
-    escapeCsv(c.pulseConfig ? c.pulseConfig.pulseWidthNs : ''),
-    escapeCsv(c.pulseConfig ? c.pulseConfig.eventDeadZoneM : ''),
-    escapeCsv(c.pulseConfig ? c.pulseConfig.attenuationDeadZoneM : ''),
+    escapeCsv(_oClamp(c.spanLengthKm,0,500,0)),
+    escapeCsv(_oClamp(c.wavelengthNm,0,10000,1550)),
+    escapeCsv(c.pulseConfig ? _oClamp(c.pulseConfig.pulseWidthNs,0,100000,0) : ''),
+    escapeCsv(c.pulseConfig ? _oClamp(c.pulseConfig.eventDeadZoneM,0,500,0) : ''),
+    escapeCsv(c.pulseConfig ? _oClamp(c.pulseConfig.attenuationDeadZoneM,0,1000,0) : ''),
     escapeCsv(c.launchBox ? c.launchBox.id : ''),
-    escapeCsv(c.launchBox ? c.launchBox.lengthM : ''),
-    escapeCsv(c.launchBox ? c.launchBox.adequacy : ''),
+    escapeCsv(c.launchBox ? _oClamp(c.launchBox.lengthM,0,100000,0) : ''),
+    escapeCsv(c.launchBox ? (_oCanon(c.launchBox.adequacy,['VERIFIED_PASS','FAIL_NO_LAUNCH_CABLE','MARGINAL_SHORT_CABLE'])||c.launchBox.adequacy) : ''),
     escapeCsv(c.tailBox ? c.tailBox.id : ''),
-    escapeCsv(c.tailBox ? c.tailBox.lengthM : ''),
-    escapeCsv(c.tailBox ? c.tailBox.adequacy : ''),
-    escapeCsv(c.totalSpanLossDb),
-    escapeCsv(c.dynamicRangeMarginDb),
-    escapeCsv(c.maskedEventCount),
-    escapeCsv(c.overallVerdict)
+    escapeCsv(c.tailBox ? _oClamp(c.tailBox.lengthM,0,100000,0) : ''),
+    escapeCsv(c.tailBox ? (_oCanon(c.tailBox.adequacy,['VERIFIED_PASS','FAIL_NO_TAIL_CABLE','MARGINAL_SHORT_TAIL'])||c.tailBox.adequacy) : ''),
+    escapeCsv(_oClamp(c.totalSpanLossDb,-100,500,0)),
+    escapeCsv(_oClamp(c.dynamicRangeMarginDb,-100,100,0)),
+    escapeCsv(Math.max(0,Math.min(10000,Math.floor(_oFin(c.maskedEventCount,0))))),
+    escapeCsv(_oCanon(c.overallVerdict,['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT'])||(_oBoolWritten(c.overallVerdict)===false?'FAIL_CALIBRATION_REJECT':(c.overallVerdict===undefined&&_oBoolWritten(c.isPass)===true?'CERTIFIED_CALIBRATION_PASS':c.overallVerdict)))
   ].join(','));
 
   // Prepend UTF-8 BOM
@@ -967,8 +996,15 @@ export function getSavedOtdrDeadzoneCerts(storage = (typeof localStorage !== 'un
 }
 
 export function saveOtdrDeadzoneCert(cert, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !cert) return false;
+  if (!storage || !cert || typeof cert!=='object') return false;
   try {
+    cert=_oSafe(cert);
+    const _wv=_oCanon(cert.overallVerdict,['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT']);
+    if(_wv)cert={...cert,overallVerdict:_wv};
+    else if(_oBoolWritten(cert.overallVerdict)===false)cert={...cert,overallVerdict:'FAIL_CALIBRATION_REJECT'};
+    else if(cert.overallVerdict===undefined&&_oBoolWritten(cert.isPass)===true)cert={...cert,overallVerdict:'CERTIFIED_CALIBRATION_PASS'};
+    if(cert.spanLengthKm!==undefined)cert={...cert,spanLengthKm:_oClamp(cert.spanLengthKm,0,500,0)};
+    if(cert.pulseConfig&&typeof cert.pulseConfig==='object'){const _pid=_oCanon(cert.pulseConfig.id,Object.keys(OTDR_PULSE_CONFIGS));cert={...cert,pulseConfig:{...cert.pulseConfig,...(_pid?{id:_pid}:{}),pulseWidthNs:_oClamp(cert.pulseConfig.pulseWidthNs,0,100000,0)}};}
     const existing = getSavedOtdrDeadzoneCerts(storage);
     const updated = [cert, ...existing.filter(c => c.certId !== cert.certId)].slice(0, 100);
     storage.setItem(OTDR_DEADZONE_CERT_STORAGE_KEY, JSON.stringify(updated));
@@ -993,11 +1029,13 @@ export function updateOtdrDeadzoneCertStatus(certId, newStatus, storage = (typeo
   if (!storage || !certId) return false;
   try {
     const existing = getSavedOtdrDeadzoneCerts(storage);
-    const item = existing.find(c => c.certId === certId);
+    const item = existing.find(c => _oNorm(c.certId).trim() === _oNorm(certId).trim());
     if (!item) return false;
-    if (!['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT'].includes(newStatus)) return false;
-    if (newStatus==='CERTIFIED_CALIBRATION_PASS' && item.overallVerdict!=='CERTIFIED_CALIBRATION_PASS') return false;
-    item.overallVerdict = newStatus;
+    const _ns=_oCanon(newStatus,['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT']);
+    if (!_ns) return false;
+    const _cur=_oCanon(item.overallVerdict,['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT']);
+    if (_ns==='CERTIFIED_CALIBRATION_PASS' && _cur!=='CERTIFIED_CALIBRATION_PASS' && !(_cur===null&&_oBoolWritten(item.isPass)===true)) return false;
+    item.overallVerdict = _ns;
     storage.setItem(OTDR_DEADZONE_CERT_STORAGE_KEY, JSON.stringify(existing));
     return true;
   } catch (err) {
@@ -1008,9 +1046,10 @@ export function updateOtdrDeadzoneCertStatus(certId, newStatus, storage = (typeo
 export function calculateOtdrDeadzoneMetrics(certs = []) {
   certs=_oClean(certs,'certId');
   const total = certs.length;
-  const certified = certs.filter(c => c.overallVerdict === 'CERTIFIED_CALIBRATION_PASS').length;
-  const conditional = certs.filter(c => c.overallVerdict === 'CONDITIONAL_PASS').length;
-  const rejected = certs.filter(c => c.overallVerdict === 'FAIL_CALIBRATION_REJECT').length;
+  const _verdictOf=c=>_oCanon(c.overallVerdict,['CERTIFIED_CALIBRATION_PASS','CONDITIONAL_PASS','FAIL_CALIBRATION_REJECT'])||(_oBoolWritten(c.overallVerdict)===false?'FAIL_CALIBRATION_REJECT':(c.overallVerdict===undefined&&_oBoolWritten(c.isPass)===true?'CERTIFIED_CALIBRATION_PASS':null));
+  const certified = certs.filter(c => _verdictOf(c) === 'CERTIFIED_CALIBRATION_PASS').length;
+  const conditional = certs.filter(c => _verdictOf(c) === 'CONDITIONAL_PASS').length;
+  const rejected = certs.filter(c => _verdictOf(c) === 'FAIL_CALIBRATION_REJECT').length;
   const passRate = total > 0 ? parseFloat(((certified / total) * 100).toFixed(1)) : 0;
   
   return {

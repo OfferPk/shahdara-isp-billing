@@ -53,39 +53,127 @@ function isLeapYear(year) {
 
 // Urdu (۰-۹), Arabic-Indic (٠-٩) and fullwidth (０-９) digits read as
 // the same date/amount the collector typed on an Urdu keyboard.
+const DIGIT_BASES = [0x06f0, 0x0660, 0xff10, 0x0966, 0x09e6, 0x0a66, 0x0ae6];
+
 function canonicalDigits(value) {
-  return String(value).replace(/[۰-۹٠-٩０-９]/g, (ch) => {
+  return String(value).replace(/[۰-۹٠-٩０-９०-९০-৯੦-੯૦-૯]/g, (ch) => {
     const code = ch.codePointAt(0);
-    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
-    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
-    return String(code - 0xff10);
+    for (const base of DIGIT_BASES) {
+      if (code >= base && code <= base + 9) return String(code - base);
+    }
+    return ch;
   });
 }
 
-function isStrictDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalDigits(value));
-  if (!match) return false;
+function parseFailureDate(value) {
+  if (typeof value !== 'string') return null;
+  const text = canonicalDigits(cleanText(value));
+  const match = /^(\d{4})([-/.])(\d{2})\2(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
+  if (!match) return null;
   const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  const month = Number(match[3]);
+  const day = Number(match[4]);
+  if (year < 1970 || year > 2100) return null;
+  if (month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
-  return day >= 1 && day <= limit;
+  if (day < 1 || day > limit) return null;
+  if (match[5] !== undefined) {
+    const hour = Number(match[5]);
+    const minute = Number(match[6]);
+    const second = match[7] === undefined ? 0 : Number(match[7]);
+    if (hour > 23 || minute > 59 || second > 59) return null;
+  }
+  return `${match[1]}-${match[3]}-${match[4]}`;
+}
+
+function isStrictDate(value) {
+  return parseFailureDate(value) !== null;
+}
+
+function stripLoneSurrogates(text) {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) { out += text[i] + text[i + 1]; i += 1; }
+    } else if (code < 0xdc00 || code > 0xdfff) {
+      out += text[i];
+    }
+  }
+  return out;
 }
 
 function cleanText(value) {
   // Only real strings are text: an object or array field is damaged
   // data, never "[object Object]" on a customer-facing note. Line
   // breaks and bidi marks collapse so a field cannot forge lines.
+  // Control marks, variation selectors, word joiners, soft hyphens,
+  // tatweel and lone surrogates are damage, not spelling; fullwidth
+  // text canonicalises so the same words read the same everywhere.
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g, '')
+  return stripLoneSurrogates(value.normalize('NFKC')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f\ufeff]/g, ''))
     .replace(/\s+/g, ' ').trim();
 }
 
+function capText(text, max) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  return (last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut).trim();
+}
+
+const PLACEHOLDER_TOKENS = new Set([
+  'n', 'a', 'na', 'null', 'nil', 'none', 'unknown', 'not', 'recorded',
+  'given', 'no', 'reference', 'reason', 'tbd', 'missing', 'blank',
+]);
+
+function isPlaceholderText(text) {
+  // Placeholder words are ASCII spellings only: Urdu-script text is
+  // always real text, never a placeholder.
+  if (!text) return true;
+  if (/^[-–—_.\s]+$/.test(text)) return true;
+  const tokens = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
+
+function foldKey(value) {
+  return cleanText(value).normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 function cleanKey(value) {
-  return cleanText(value).toLowerCase();
+  return foldKey(value).replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function idKey(value) {
+  return foldKey(value).replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+const CHANNEL_ALIASES = { 'ایزیپیسہ': 'easypaisa', 'جازکیش': 'jazzcash' };
+
+function channelKey(value) {
+  const key = idKey(value);
+  return CHANNEL_ALIASES[key] || key;
+}
+
+function safeField(record, key) {
+  try { return record[key]; } catch { return undefined; }
+}
+
+function cleanIdField(value) {
+  if (typeof value === 'number' || typeof value === 'bigint') {
+    const num = Number(value);
+    return Number.isSafeInteger(num) && num >= 0 ? String(num) : '';
+  }
+  return capText(cleanText(value), 64);
+}
+
+function cleanReferenceField(value) {
+  const text = cleanIdField(value);
+  return isPlaceholderText(text) ? '' : text;
 }
 
 function escapeHtml(value) {
@@ -99,23 +187,44 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  // A leading = + - @ would run as a spreadsheet formula; quote it off.
-  if (/^[=+\-@]/.test(text.trimStart())) text = `'${text}`;
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  // A leading = + - @ would run as a spreadsheet formula; quote it
+  // off, including the fullwidth spelling a spreadsheet folds back.
+  if (/^[=+\-@]/.test(text.normalize('NFKC').trimStart())) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function groupingIsSound(integerPart) {
+  if (!integerPart.includes(',')) return true;
+  const groups = integerPart.split(',');
+  if (groups.some((group) => !/^\d+$/.test(group))) return false;
+  const western = groups[0].length <= 3
+    && groups.slice(1).every((group) => group.length === 3);
+  const lakh = groups[groups.length - 1].length === 3
+    && groups[0].length <= 2
+    && groups.slice(1, -1).every((group) => group.length === 2);
+  return western || lakh;
 }
 
 function cleanPositiveAmount(value) {
-  // Strict rupees: a real number, or a digit string (Urdu digits and
-  // grouping commas included). Hex, exponent, boolean, array and
-  // valueOf tricks are damaged data, not an amount attempted. The
-  // stored figure is exact to the paisa.
+  // Strict rupees: a real number, or a digit string (Urdu and Indic
+  // digits, sound grouping commas and the usual Rs/PKR spellings
+  // included). Hex, exponent, boolean, array and valueOf tricks are
+  // damaged data, not an amount attempted. The stored figure is
+  // exact to the paisa.
   let amount = null;
   if (typeof value === 'number') {
     amount = value;
+  } else if (typeof value === 'bigint') {
+    if (value <= 0n || value > 90071992547409n) return null;
+    amount = Number(value);
   } else if (typeof value === 'string') {
-    const digits = canonicalDigits(value).replace(/[,٬\s]/g, '');
-    if (!/^\d+(\.\d+)?$/.test(digits)) return null;
-    amount = Number(digits);
+    let text = canonicalDigits(cleanText(value)).replace(/٬/g, ',');
+    text = text.replace(/^(?:rs\.?|pkr)\s*/i, '')
+      .replace(/\s*(?:rs\.?|pkr|\/-)$/i, '')
+      .replace(/^\+/, '').replace(/\s+/g, '');
+    if (!/^(\d[\d,]*(\.\d*)?|\.\d+)$/.test(text)) return null;
+    if (!groupingIsSound(text.split('.')[0])) return null;
+    amount = Number(text.replace(/,/g, ''));
   } else {
     return null;
   }
@@ -128,21 +237,23 @@ function cleanPositiveAmount(value) {
 export function normalizePaymentFailure(record) {
   try {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const channel = cleanText(record.channel);
-  const date = canonicalDigits(cleanText(record.date));
-  if (!id || !customer || !channel || !isStrictDate(date)) return null;
-  const amountAttempted = cleanPositiveAmount(record.amountAttempted);
+  const id = cleanIdField(safeField(record, 'id'));
+  const customer = capText(cleanText(safeField(record, 'customer')), 100);
+  const channel = capText(cleanText(safeField(record, 'channel')), 64);
+  const date = parseFailureDate(safeField(record, 'date'));
+  if (isPlaceholderText(id) || isPlaceholderText(customer)
+    || isPlaceholderText(channel) || !date) return null;
+  const amountAttempted = cleanPositiveAmount(safeField(record, 'amountAttempted'));
   if (amountAttempted === null) return null;
+  const reason = capText(cleanText(safeField(record, 'reason')), 500);
   return {
     id,
     customer,
     channel,
     date,
     amountAttempted,
-    reason: cleanText(record.reason),
-    reference: cleanText(record.reference),
+    reason: isPlaceholderText(reason) ? '' : reason,
+    reference: cleanReferenceField(safeField(record, 'reference')),
   };
   } catch {
     return null;
@@ -150,36 +261,61 @@ export function normalizePaymentFailure(record) {
 }
 
 export function normalizePaymentFailureList(list) {
-  if (!Array.isArray(list)) return [];
+  let isList = false;
+  try { isList = Array.isArray(list); } catch { return []; }
+  if (!isList) return [];
   const seen = new Set();
   const out = [];
-  for (const item of list) {
+  let length = 0;
+  try { length = list.length; } catch { return []; }
+  for (let i = 0; i < length; i += 1) {
+    let item;
+    try { item = list[i]; } catch { continue; }
     const record = normalizePaymentFailure(item);
-    if (!record || seen.has(record.id)) continue;
-    seen.add(record.id);
+    if (!record || seen.has(idKey(record.id))) continue;
+    seen.add(idKey(record.id));
     out.push(record);
   }
   return out;
 }
 
 export function findPaymentFailure(list, id) {
-  const wanted = cleanText(id);
-  if (!wanted) return null;
-  return normalizePaymentFailureList(list).find((record) => record.id === wanted) || null;
+  const wanted = idKey(cleanIdField(id));
+  if (!wanted || isPlaceholderText(cleanIdField(id))) return null;
+  return normalizePaymentFailureList(list)
+    .find((record) => idKey(record.id) === wanted) || null;
 }
 
 export function recordPaymentFailure(list, record) {
   const base = normalizePaymentFailureList(list);
   const next = normalizePaymentFailure(record);
   if (!next) return base;
-  if (base.some((record) => record.id === next.id)) return base;
+  if (base.some((record) => idKey(record.id) === idKey(next.id))) return base;
   return [...base, next];
 }
 
 export function removePaymentFailure(list, id) {
-  const wanted = cleanText(id);
-  if (!wanted) return normalizePaymentFailureList(list);
-  return normalizePaymentFailureList(list).filter((record) => record.id !== wanted);
+  const wanted = idKey(cleanIdField(id));
+  if (!wanted || isPlaceholderText(cleanIdField(id))) {
+    return normalizePaymentFailureList(list);
+  }
+  return normalizePaymentFailureList(list)
+    .filter((record) => idKey(record.id) !== wanted);
+}
+
+function naturalIdCompare(a, b) {
+  const chunksA = String(a).split(/(\d+)/);
+  const chunksB = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(chunksA.length, chunksB.length); i += 1) {
+    const chunkA = chunksA[i] ?? '';
+    const chunkB = chunksB[i] ?? '';
+    if (chunkA === chunkB) continue;
+    if (/^\d+$/.test(chunkA) && /^\d+$/.test(chunkB)) {
+      return Number(chunkA) < Number(chunkB) ? -1 : 1;
+    }
+    return chunkA < chunkB ? -1 : 1;
+  }
+  return 0;
 }
 
 function byDateThenCustomer(a, b) {
@@ -187,6 +323,8 @@ function byDateThenCustomer(a, b) {
   const customerA = cleanKey(a.customer);
   const customerB = cleanKey(b.customer);
   if (customerA !== customerB) return customerA < customerB ? -1 : 1;
+  const natural = naturalIdCompare(a.id, b.id);
+  if (natural !== 0) return natural;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
@@ -196,35 +334,44 @@ export function paymentFailuresSorted(list) {
 
 export function paymentFailuresForCustomer(list, customerQuery) {
   const wanted = cleanKey(customerQuery);
-  if (!wanted) return [];
+  if (!wanted || isPlaceholderText(cleanText(customerQuery))) return [];
   return paymentFailuresSorted(list).filter((record) => cleanKey(record.customer).includes(wanted));
 }
 
 export function paymentFailuresForChannel(list, channel) {
-  const wanted = cleanKey(channel);
-  if (!wanted) return [];
-  return paymentFailuresSorted(list).filter((record) => cleanKey(record.channel) === wanted);
+  const wanted = channelKey(channel);
+  if (!wanted || isPlaceholderText(cleanText(channel))) return [];
+  return paymentFailuresSorted(list).filter((record) => channelKey(record.channel) === wanted);
 }
 
 export function paymentFailureCountsForCustomer(list, customerQuery) {
   const failures = paymentFailuresForCustomer(list, customerQuery);
-  const byChannel = {};
+  const counts = new Map();
   const casing = new Map();
   for (const failure of failures) {
-    const key = cleanKey(failure.channel);
+    const key = channelKey(failure.channel);
     if (!casing.has(key)) casing.set(key, failure.channel);
     const label = casing.get(key);
-    byChannel[label] = (byChannel[label] || 0) + 1;
+    counts.set(label, (counts.get(label) || 0) + 1);
   }
-  return { total: failures.length, byChannel };
+  return { total: failures.length, byChannel: Object.fromEntries(counts) };
+}
+
+function formatAttempted(amount) {
+  return Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
+}
+
+function reasonSentence(reason) {
+  const trimmed = reason.replace(/[\s.]+$/, '');
+  if (!trimmed) return 'No reason noted.';
+  return /[!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 export function paymentFailureText(record) {
   const normalized = normalizePaymentFailure(record);
   if (!normalized) return '';
-  const reason = normalized.reason.replace(/\.+$/, '') || 'No reason noted';
   const reference = normalized.reference ? ` Reference: ${normalized.reference}.` : ' No reference given.';
-  return `${normalized.customer}: Rs ${normalized.amountAttempted} attempted via ${normalized.channel} on ${normalized.date} — failed. ${reason}.${reference}`;
+  return `${normalized.customer}: Rs ${formatAttempted(normalized.amountAttempted)} attempted via ${normalized.channel} on ${normalized.date} — failed. ${reasonSentence(normalized.reason)}${reference}`;
 }
 
 export function paymentFailureSummaryText(list) {
@@ -238,9 +385,8 @@ export function paymentFailureSummaryText(list) {
 export function paymentFailureHtml(record) {
   const normalized = normalizePaymentFailure(record);
   if (!normalized) return '';
-  const reason = escapeHtml(normalized.reason.replace(/\.+$/, '')) || 'No reason noted';
   const reference = normalized.reference ? ` Reference: ${escapeHtml(normalized.reference)}.` : ' No reference given.';
-  return `<p><strong>${escapeHtml(normalized.customer)}</strong>: Rs ${normalized.amountAttempted} attempted via ${escapeHtml(normalized.channel)} on ${escapeHtml(normalized.date)} — failed. ${reason}.${reference}</p>`;
+  return `<p><strong>${escapeHtml(normalized.customer)}</strong>: Rs ${formatAttempted(normalized.amountAttempted)} attempted via ${escapeHtml(normalized.channel)} on ${escapeHtml(normalized.date)} — failed. ${escapeHtml(reasonSentence(normalized.reason))}${reference}</p>`;
 }
 
 export function paymentFailureAllHtml(list) {

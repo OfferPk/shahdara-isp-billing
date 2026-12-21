@@ -70,8 +70,8 @@ const foldForCompare = (value) => stripControls(value).normalize('NFKC')
 // zero-width-only text are never shown beside the formal name.
 function cleanName(value, maxLength) {
   if (typeof value !== 'string') return '';
-  // Wrapping quotes/brackets and stray edge punctuation from an
-  // import are not part of the name shown beside the formal name.
+  // Wrapping quotes/brackets and stray edge punctuation from a
+  // brought-in record are not part of the display name.
   const cleaned = stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim()
     .replace(/^[\s"'‘’“”«»()[\]{}<>,;:|/\\\-–—]+/, '')
     .replace(/[\s"'‘’“”«»()[\]{}<>,;:|/\\\-–—]+$/, '').trim();

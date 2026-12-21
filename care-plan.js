@@ -43,17 +43,28 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 
 
 function text(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/[\u0000-\u0008\u000E-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function isPlaceholder(clean) {
+  const stripped = clean.toLowerCase().replace(/^[\s()[\]{}.,:;!?'"]+/, '').replace(/[\s()[\]{}.,:;!?'"]+$/, '');
+  return PLACEHOLDERS.has(clean.toLowerCase()) || PLACEHOLDERS.has(stripped);
+}
+
+function isDeletedFlag(raw) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && /^(yes|true|1|deleted|archived|removed)$/i.test(v.trim()));
+  return flag(raw.deleted) || flag(raw.archived) || flag(raw.status);
 }
 
 function idText(value) {
-  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  const clean = text(value);
+  return isPlaceholder(clean) || /^-?0+$/.test(clean) || /^-\d+$/.test(clean) ? '' : clean;
 }
 
 function optText(value) {
   const clean = text(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isPlaceholder(clean) ? '' : clean;
 }
 
 function foldDigits(value) {
@@ -61,7 +72,7 @@ function foldDigits(value) {
 }
 
 function dateText(value) {
-  return foldDigits(text(value));
+  return foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
 }
 
 function isLeapYear(year) {
@@ -103,7 +114,11 @@ function cleanFollowup(raw) {
 }
 
 function normalizeEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try { return normalizeEntryInner(raw); } catch { return null; }
+}
+
+function normalizeEntryInner(raw) {
+  if (!raw || typeof raw !== 'object' || isDeletedFlag(raw)) return null;
   const id = idText(raw.id);
   const customer = optText(raw.customer);
   const reviewDate = dateText(raw.reviewDate);
@@ -112,7 +127,7 @@ function normalizeEntry(raw) {
   if (!validCarePlanDate(reviewDate)) return null;
   const actions = cleanActions(raw.actions);
   if (!actions) return null;
-  const lastReviewedDate = foldDigits(optText(raw.lastReviewedDate));
+  const lastReviewedDate = dateText(optText(raw.lastReviewedDate));
   if (lastReviewedDate && !validCarePlanDate(lastReviewedDate)) return null;
   const seenFollowups = new Set();
   const followups = [];
@@ -277,7 +292,7 @@ export function carePlanAllHtml(list) {
 
 function csvCell(value) {
   let str = String(value ?? '');
-  if (/^[=+@]/.test(str) && !/^\+?\d[\d\s-]*$/.test(str)) str = `'${str}`;
+  if (/^[=+@|%]/.test(str) && !/^\+?\d[\d\s-]*$/.test(str)) str = `'${str}`;
   else if (/^-/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = `'${str}`;
   return `"${str.replace(/"/g, '""')}"`;
 }

@@ -23,21 +23,32 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'not set', 'unknown', 
 
 function cleanHandlingNoteText(value) {
   if (typeof value !== 'string') return '';
-  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, ' ').replace(/[\u0000-\u0008\u000E-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function cleanHandlingNoteKey(value) {
   return idHandlingNoteText(value).toLowerCase();
 }
 
+function isHandlingNotePlaceholder(clean) {
+  const stripped = clean.toLowerCase().replace(/^[\s()[\]{}.,:;!?'"]+/, '').replace(/[\s()[\]{}.,:;!?'"]+$/, '');
+  return PLACEHOLDERS.has(clean.toLowerCase()) || PLACEHOLDERS.has(stripped);
+}
+
+function isHandlingNoteDeletedFlag(raw) {
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && /^(yes|true|1|deleted|archived|removed)$/i.test(v.trim()));
+  return flag(raw.deleted) || flag(raw.archived) || flag(raw.status);
+}
+
 function idHandlingNoteText(value) {
-  const clean = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanHandlingNoteText(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
+  const clean = cleanHandlingNoteText(value);
+  return isHandlingNotePlaceholder(clean) || /^-?0+$/.test(clean) || /^-\d+$/.test(clean) ? '' : clean;
 }
 
 function optHandlingNoteText(value) {
   const clean = cleanHandlingNoteText(value);
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  return isHandlingNotePlaceholder(clean) ? '' : clean;
 }
 
 function foldHandlingNoteDigits(value) {
@@ -71,12 +82,16 @@ function escapeHandlingNoteHtml(value) {
 }
 
 export function normalizeHandlingNote(raw) {
-  if (!raw || typeof raw !== 'object') return null;
+  try { return normalizeHandlingNoteInner(raw); } catch { return null; }
+}
+
+function normalizeHandlingNoteInner(raw) {
+  if (!raw || typeof raw !== 'object' || isHandlingNoteDeletedFlag(raw)) return null;
   const id = idHandlingNoteText(raw.id);
   const customerId = idHandlingNoteText(raw.customerId);
   const text = capHandlingNoteText(optHandlingNoteText(raw.text), HANDLING_NOTE_TEXT_MAX_LENGTH);
   const updatedBy = capHandlingNoteText(optHandlingNoteText(raw.updatedBy), HANDLING_NOTE_BY_MAX_LENGTH);
-  const updatedDate = foldHandlingNoteDigits(optHandlingNoteText(raw.updatedDate));
+  const updatedDate = foldHandlingNoteDigits(optHandlingNoteText(raw.updatedDate)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   if (!id || !customerId) return null;
   if (!text) return null;
   if (updatedDate && !isStrictHandlingNoteDate(updatedDate)) return null;

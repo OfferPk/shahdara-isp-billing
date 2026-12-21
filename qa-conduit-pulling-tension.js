@@ -7,16 +7,33 @@
 
 export const CONDUIT_PULLING_STORAGE_KEY = 'shahdara_conduit_pulling_certs_v1';
 
+// Guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape,
+// and an already-stored hyphen status shape (RE-AUDITED) is never rewritten.
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const _miss=v=>v===undefined||v===null||v==='';
-const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
-const _ph=v=>typeof v!=='string'||!v.trim()||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
-const _str=(v,f)=>_ph(v)?f:v.trim();
-const _bool=v=>v===true||v===1||v==='true'||v==='1';
-const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
-const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(k!=null){if(seen.has(k))continue;seen.add(k)}out.push(r)}return out};
-const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
-const _cndBad=a=>!!a&&(a.invalidInput||(_num(a.finalPullingTensionN)>_num(a.cableType?.maxPullingLoadN))||(_num(a.maxSwbpNm)>_num(a.cableType?.maxSwbpNm))||a.fillInfo?.isFillCompliant===false||a.fillInfo?.isJamRisk===true||['finalPullingTensionN','maxSwbpNm'].some(k=>a[k]!==undefined&&!Number.isFinite(_num(a[k]))));
-
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+const _bool=v=>_boolWritten(v)===true;
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _canonShape(v){const s=_norm(v).trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');return s||null;}
+function _statusShape(v){const s=_norm(v).trim();if(!s)return null;if(/^[A-Z0-9][A-Z0-9_-]*$/.test(s))return s;return _canonShape(s);}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['sample','test','demo','placeholder','unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded','customer','subscriber','technician'].includes(x));}
+const _ph=_isPlaceholder;
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+function _csv(v){let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(typeof v==='number'&&!Number.isFinite(v))s='';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return '"'+g.replace(/"/g,'""')+'"';}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clean(list,idKey){if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r[idKey]).trim();if(id){if(seen.has(id))continue;seen.add(id);}out.push(r);}return out;}
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _dateStr=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?new Date().toISOString():d.toISOString();};
+const _badNum=(v,lo,hi)=>v===_THROW||(!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi));
 
 export const CONDUIT_PULL_CABLE_TYPES = {
   'FTTH_DROP_FLAT_FRP_1F': {
@@ -289,6 +306,81 @@ export const SHAHDARA_CONDUIT_PRESETS = [
   }
 ];
 
+const _CND_DIRS=['HORIZONTAL','DOWNWARD_GRAVITY_ASSIST','UPWARD_VERTICAL'];
+function _cndVerdictKey(a){
+  const cable=_isObj(a.cableType)?a.cableType:{};
+  const maxLoad=Number.isFinite(_num(cable.maxPullingLoadN))?_num(cable.maxPullingLoadN):100;
+  const maxSwbp=Number.isFinite(_num(cable.maxSwbpNm))?_num(cable.maxSwbpNm):450;
+  const ten=_num(a.finalPullingTensionN),swbp=_num(a.maxSwbpNm);
+  const fill=_isObj(a.fillInfo)?a.fillInfo:{};
+  const fillPct=_num(fill.fillRatioPercent),fillMax=_num(fill.maxAllowedPercent);
+  const written=_canon(_isObj(a.verdict)?(_get(a.verdict,'id')!==undefined?_get(a.verdict,'id'):_get(a.verdict,'code')):a.verdict,Object.keys(CONDUIT_PULLING_VERDICTS))
+    ||_canon(a.verdictId,Object.keys(CONDUIT_PULLING_VERDICTS))||_canon(a.status,Object.keys(CONDUIT_PULLING_VERDICTS));
+  const passW=_boolWritten(a.pass!==undefined?a.pass:a.isPass);
+  const absurd=(a.finalPullingTensionN!==undefined&&!(ten>=0&&ten<=9999))||(a.maxSwbpNm!==undefined&&!(swbp>=0&&swbp<=9999))||(fill.fillRatioPercent!==undefined&&!(fillPct>=0&&fillPct<=100));
+  const jamBad=_boolWritten(fill.isJamRisk)===true||_boolWritten(fill.isFillCompliant)===false||(Number.isFinite(fillPct)&&Number.isFinite(fillMax)&&fillMax>0&&fillPct>fillMax);
+  const tensionBad=(Number.isFinite(ten)&&ten>maxLoad)||(Number.isFinite(swbp)&&swbp>maxSwbp);
+  if(written&&written.startsWith('FAILED'))return written;
+  if(a.invalidInput===true||_boolWritten(a.invalidInput)===true||absurd||passW===false)return jamBad&&!tensionBad?'FAILED_CONDUIT_OVERFILL_JAM':'FAILED_OVERTENSION_HAZARD';
+  if(jamBad)return 'FAILED_CONDUIT_OVERFILL_JAM';
+  if(tensionBad)return 'FAILED_OVERTENSION_HAZARD';
+  const hasCalc=Number.isFinite(ten)||Number.isFinite(swbp);
+  if(written==='CERTIFIED_OPTIMAL_PULL'||written==='CONDITIONAL_PASS_MONITOR'){
+    if((Number.isFinite(ten)&&ten>maxLoad*0.75)||(Number.isFinite(swbp)&&swbp>maxSwbp*0.75))return 'CONDITIONAL_PASS_MONITOR';
+    return written;
+  }
+  if(!hasCalc&&passW!==true)return 'FAILED_OVERTENSION_HAZARD';
+  if((Number.isFinite(ten)&&ten>maxLoad*0.75)||(Number.isFinite(swbp)&&swbp>maxSwbp*0.75))return 'CONDITIONAL_PASS_MONITOR';
+  return 'CERTIFIED_OPTIMAL_PULL';
+}
+function _normCndAnalysis(a0){
+  const a=_isObj(a0)?_safe(a0):{};
+  const cableType=CONDUIT_PULL_CABLE_TYPES[_id(_isObj(a.cableType)?a.cableType.id:a.cableTypeId,CONDUIT_PULL_CABLE_TYPES)||_id(a.cableTypeId,CONDUIT_PULL_CABLE_TYPES)||'FTTH_DROP_FLAT_FRP_1F'];
+  const conduitType=CONDUIT_TYPES[_id(_isObj(a.conduitType)?a.conduitType.id:a.conduitTypeId,CONDUIT_TYPES)||_id(a.conduitTypeId,CONDUIT_TYPES)||'PVC_CONDUIT_25MM'];
+  const lubricant=PULLING_LUBRICANT_MODES[_id(_isObj(a.lubricant)?a.lubricant.id:a.lubricantModeId,PULLING_LUBRICANT_MODES)||_id(a.lubricantModeId,PULLING_LUBRICANT_MODES)||'POLYMER_LUBRICATED'];
+  const fill=_isObj(a.fillInfo)?a.fillInfo:{};
+  const vk=_cndVerdictKey({...a,cableType});
+  const b90=Math.round(_clamp(a.bendCount90,0,10,0)),b45=Math.round(_clamp(a.bendCount45,0,10,0));
+  return {...a,cableType,conduitType,lubricant,
+    cableTypeId:cableType.id,conduitTypeId:conduitType.id,lubricantModeId:lubricant.id,
+    conduitLengthM:_clamp(a.conduitLengthM,0,500,0),bendCount90:b90,bendCount45:b45,
+    totalBends:b90+b45,totalBendsDegrees:(b90*90)+(b45*45),
+    bendRadiusMm:_clamp(a.bendRadiusMm,0,1500,conduitType.defaultElbowRadiusMm||150),
+    bendRadiusM:_clamp(a.bendRadiusMm,0,1500,150)/1000,
+    cableCount:Math.max(1,Math.round(_clamp(a.cableCount,1,12,1))),
+    wcf:_clamp(a.wcf,1,2.5,1),effectiveMu:_clamp(a.effectiveMu,0,5,0),unitWeightNm:_clamp(a.unitWeightNm,0,99,0),
+    finalPullingTensionN:_clamp(a.finalPullingTensionN,0,9999,0),
+    tensionUtilizationPercent:_clamp(a.tensionUtilizationPercent,0,999,0),
+    maxSwbpNm:_clamp(a.maxSwbpNm,0,9999,0),swbpUtilizationPercent:_clamp(a.swbpUtilizationPercent,0,999,0),
+    estimatedStrainPercent:_clamp(a.estimatedStrainPercent,0,99,0),inducedLossDb:_clamp(a.inducedLossDb,0,9.99,0),
+    fillInfo:{...fill,innerDiameterMm:_clamp(fill.innerDiameterMm,0,1000,conduitType.innerDiameterMm),cableDiameterMm:_clamp(fill.cableDiameterMm,0,1000,cableType.effectiveDiameterMm),cableCount:Math.max(1,Math.round(_clamp(fill.cableCount,1,12,1))),conduitAreaMm2:_clamp(fill.conduitAreaMm2,0,99999,0),totalCableAreaMm2:_clamp(fill.totalCableAreaMm2,0,99999,0),fillRatioPercent:_clamp(fill.fillRatioPercent,0,100,100),maxAllowedPercent:_clamp(fill.maxAllowedPercent,0,100,53),isFillCompliant:_boolWritten(fill.isFillCompliant)===true,isJamRisk:_boolWritten(fill.isJamRisk)===true,jamRatio:_clamp(fill.jamRatio,0,99,0)},
+    tensionProfile:Array.isArray(a.tensionProfile)?a.tensionProfile.filter(x=>_isObj(x)).map(x=>({step:_str(x.step,'Step'),distanceM:_clamp(x.distanceM,0,500,0),tensionN:_clamp(x.tensionN,0,9999,0),swbpNm:_clamp(x.swbpNm,0,9999,0)})):[],
+    pullingDirection:_canon(a.pullingDirection,_CND_DIRS)||'HORIZONTAL',
+    invalidInput:vk.startsWith('FAILED')&&(a.invalidInput===true||_boolWritten(a.invalidInput)===true),
+    verdict:CONDUIT_PULLING_VERDICTS[vk]};
+}
+function _normCndCert(c0){
+  const c=_isObj(c0)?_safe(c0):{};
+  const hasA=_isObj(c.analysis);
+  const a=hasA?_normCndAnalysis({...c.analysis,status:c.analysis.status!==undefined?c.analysis.status:c.status,cableTypeId:c.analysis.cableTypeId||c.cableTypeId,conduitTypeId:c.analysis.conduitTypeId||c.conduitTypeId,lubricantModeId:c.analysis.lubricantModeId||c.lubricantModeId,conduitLengthM:c.analysis.conduitLengthM!==undefined?c.analysis.conduitLengthM:c.conduitLengthM,bendCount90:c.analysis.bendCount90!==undefined?c.analysis.bendCount90:c.bendCount90,bendCount45:c.analysis.bendCount45!==undefined?c.analysis.bendCount45:c.bendCount45,bendRadiusMm:c.analysis.bendRadiusMm!==undefined?c.analysis.bendRadiusMm:c.bendRadiusMm,cableCount:c.analysis.cableCount!==undefined?c.analysis.cableCount:c.cableCount,pullingDirection:c.analysis.pullingDirection||c.pullingDirection}):c.analysis;
+  return {...c,id:_str(c.id,''),timestamp:c.timestamp?_dateStr(c.timestamp):new Date().toISOString(),
+    subscriberName:_str(c.subscriberName,'Shahdara Network Subscriber'),
+    customerId:(typeof c.customerId==='string'||typeof c.customerId==='number')?c.customerId:null,
+    routeDescription:_str(c.routeDescription,'Shahdara Conduit Route'),
+    cableTypeId:hasA?a.cableTypeId:(_id(c.cableTypeId,CONDUIT_PULL_CABLE_TYPES)||_canonShape(c.cableTypeId)||'FTTH_DROP_FLAT_FRP_1F'),
+    conduitTypeId:hasA?a.conduitTypeId:(_id(c.conduitTypeId,CONDUIT_TYPES)||_canonShape(c.conduitTypeId)||'PVC_CONDUIT_25MM'),
+    lubricantModeId:hasA?a.lubricantModeId:(_id(c.lubricantModeId,PULLING_LUBRICANT_MODES)||_canonShape(c.lubricantModeId)||'POLYMER_LUBRICATED'),
+    conduitLengthM:hasA?a.conduitLengthM:_clamp(c.conduitLengthM,0,500,0),
+    bendCount90:hasA?a.bendCount90:Math.round(_clamp(c.bendCount90,0,10,0)),
+    bendCount45:hasA?a.bendCount45:Math.round(_clamp(c.bendCount45,0,10,0)),
+    bendRadiusMm:hasA?a.bendRadiusMm:_clamp(c.bendRadiusMm,0,1500,150),
+    cableCount:hasA?a.cableCount:Math.max(1,Math.round(_clamp(c.cableCount,1,12,1))),
+    pullingDirection:hasA?a.pullingDirection:(_canon(c.pullingDirection,_CND_DIRS)||'HORIZONTAL'),
+    technicianName:_str(c.technicianName,'Shahdara Lineman Team'),notes:_str(c.notes,''),analysis:a,
+    status:_canon(c.status,['VERIFIED','RESOLVED','ACTION_REQUIRED','AUDITED'])||_statusShape(c.status)||(hasA?(a.verdict.id.startsWith('FAILED')?'ACTION_REQUIRED':'VERIFIED'):'ACTION_REQUIRED')};
+}
+const _cndBad=a=>_cndVerdictKey(_isObj(a)?_safe(a):{}).startsWith('FAILED');
+
 /**
  * Calculates conduit cross-sectional area and fill ratio according to NEC Chapter 9 Table 1.
  * NEC Table 1 allowable fill:
@@ -298,7 +390,7 @@ export const SHAHDARA_CONDUIT_PRESETS = [
  */
 export function calculateConduitFillRatio(innerDiameterMm, cableDiameterMm, cableCount = 1) {
   const _id=_num(innerDiameterMm),_cd=_num(cableDiameterMm),_ct=_num(cableCount);
-  if(!(_id>0)||!(_cd>0)||!(_ct>=1)||!Number.isInteger(_ct)) return { innerDiameterMm:_id,cableDiameterMm:_cd,cableCount:_ct,conduitAreaMm2:0,totalCableAreaMm2:0,fillRatioPercent:999,maxAllowedPercent:0,isFillCompliant:false,jamRatio:1.2,isJamRisk:true };
+  if(!(_id>0&&_id<=1000)||!(_cd>0&&_cd<=1000)||!(_ct>=1&&_ct<=12)||!Number.isInteger(_ct)) return { innerDiameterMm:_clamp(_id,0,1000,0),cableDiameterMm:_clamp(_cd,0,1000,0),cableCount:Math.round(_clamp(_ct,0,12,0)),conduitAreaMm2:0,totalCableAreaMm2:0,fillRatioPercent:100,maxAllowedPercent:0,isFillCompliant:false,jamRatio:1.2,isJamRisk:true };
   const id=_id, cd=_cd, count=_ct;
 
   const conduitArea = (Math.PI * Math.pow(id, 2)) / 4.0;
@@ -323,7 +415,7 @@ export function calculateConduitFillRatio(innerDiameterMm, cableDiameterMm, cabl
     cableCount: count,
     conduitAreaMm2: Number(conduitArea.toFixed(1)),
     totalCableAreaMm2: Number(totalCableArea.toFixed(1)),
-    fillRatioPercent: Number(fillRatioPercent.toFixed(2)),
+    fillRatioPercent: Number(Math.min(100,fillRatioPercent).toFixed(2)),
     maxAllowedPercent,
     isFillCompliant: fillRatioPercent <= maxAllowedPercent,
     jamRatio: Number(jamRatio.toFixed(2)),
@@ -340,7 +432,7 @@ export function calculateWeightCorrectionFactor(innerDiameterMm, cableDiameterMm
   const _ct=_num(cableCount);
   if(_ct===1) return 1.0;
   const _id=_num(innerDiameterMm),_cd=_num(cableDiameterMm);
-  if(!(_ct>1)||!(_id>0)||!(_cd>0)||_cd>=_id) return 2.5;
+  if(!(_ct>1&&_ct<=12&&Number.isInteger(_ct))||!(_id>0&&_id<=1000)||!(_cd>0&&_cd<=1000)||_cd>=_id) return 2.5;
   const count=_ct, id=_id, cd=_cd;
   const clearance = Math.max(0.5, id - cd);
 
@@ -356,19 +448,24 @@ export function calculateWeightCorrectionFactor(innerDiameterMm, cableDiameterMm
  * Sidewall Bearing Pressure: SWBP = T_out / R (in N/m)
  */
 export function calculateConduitPullingTension(params = {}) {
-  if(!params||typeof params!=='object') params={};
-  const _dirs=['HORIZONTAL','DOWNWARD_GRAVITY_ASSIST','UPWARD_VERTICAL'];
-  const invalidInput = (!_miss(params.cableTypeId)&&!CONDUIT_PULL_CABLE_TYPES[params.cableTypeId])||(!_miss(params.conduitTypeId)&&!CONDUIT_TYPES[params.conduitTypeId])||(!_miss(params.lubricantModeId)&&!PULLING_LUBRICANT_MODES[params.lubricantModeId])||(!_miss(params.pullingDirection)&&!_dirs.includes(params.pullingDirection))||_badNum(params.conduitLengthM,1,500)||_badNum(params.bendCount90,0,10)||_badNum(params.bendCount45,0,10)||_badNum(params.bendRadiusMm,20,1500)||_badNum(params.cableCount,1,12)||(!_miss(params.bendCount90)&&!Number.isInteger(_num(params.bendCount90)))||(!_miss(params.bendCount45)&&!Number.isInteger(_num(params.bendCount45)))||(!_miss(params.cableCount)&&!Number.isInteger(_num(params.cableCount)));
-  const cableType = CONDUIT_PULL_CABLE_TYPES[params.cableTypeId] || CONDUIT_PULL_CABLE_TYPES['FTTH_DROP_FLAT_FRP_1F'];
-  const conduitType = CONDUIT_TYPES[params.conduitTypeId] || CONDUIT_TYPES['PVC_CONDUIT_25MM'];
-  const lubricant = PULLING_LUBRICANT_MODES[params.lubricantModeId] || PULLING_LUBRICANT_MODES['POLYMER_LUBRICATED'];
-  const lengthM = _miss(params.conduitLengthM)?20.0:(Number.isFinite(_num(params.conduitLengthM))?_num(params.conduitLengthM):20.0);
-  const bendCount90 = _miss(params.bendCount90)?0:(Number.isFinite(_num(params.bendCount90))?Math.max(0,Math.round(_num(params.bendCount90))):0);
-  const bendCount45 = _miss(params.bendCount45)?0:(Number.isFinite(_num(params.bendCount45))?Math.max(0,Math.round(_num(params.bendCount45))):0);
-  const bendRadiusMm = _miss(params.bendRadiusMm)?conduitType.defaultElbowRadiusMm:(Number.isFinite(_num(params.bendRadiusMm))&&_num(params.bendRadiusMm)>0?_num(params.bendRadiusMm):conduitType.defaultElbowRadiusMm);
+  if(!_isObj(params)) params={};
+  const pick=(raw,table,dflt)=>{ if(raw===_THROW)return{obj:table[dflt],bad:true}; if(_miss(raw))return{obj:table[dflt],bad:false}; const k=_id(raw,table); return k?{obj:table[k],bad:false}:{obj:table[dflt],bad:true}; };
+  const _ct=pick(_get(params,'cableTypeId'),CONDUIT_PULL_CABLE_TYPES,'FTTH_DROP_FLAT_FRP_1F');
+  const _cd=pick(_get(params,'conduitTypeId'),CONDUIT_TYPES,'PVC_CONDUIT_25MM');
+  const _lb=pick(_get(params,'lubricantModeId'),PULLING_LUBRICANT_MODES,'POLYMER_LUBRICATED');
+  const cableType=_ct.obj, conduitType=_cd.obj, lubricant=_lb.obj;
+  const _dirRaw=_get(params,'pullingDirection');
+  const _dir=_miss(_dirRaw)?'HORIZONTAL':_canon(_dirRaw,_CND_DIRS);
+  const meas=(raw,dflt,lo,hi,int=false)=>{ if(raw===_THROW)return{val:dflt,bad:true}; if(_miss(raw))return{val:dflt,bad:false}; const n=_num(raw); if(!Number.isFinite(n)||(int&&!Number.isInteger(n)))return{val:dflt,bad:true}; if(n<lo||n>hi)return{val:Math.max(lo,Math.min(hi,n)),bad:true}; return{val:n,bad:false}; };
+  const _len=meas(_get(params,'conduitLengthM'),20.0,1,500);
+  const _b90=meas(_get(params,'bendCount90'),0,0,10,true);
+  const _b45=meas(_get(params,'bendCount45'),0,0,10,true);
+  const _rad=meas(_get(params,'bendRadiusMm'),conduitType.defaultElbowRadiusMm,20,1500);
+  const _cnt=meas(_get(params,'cableCount'),1,1,12,true);
+  const invalidInput=_ct.bad||_cd.bad||_lb.bad||!_dir||_len.bad||_b90.bad||_b45.bad||_rad.bad||_cnt.bad;
+  const lengthM=_len.val, bendCount90=_b90.val, bendCount45=_b45.val, bendRadiusMm=_rad.val, cableCount=_cnt.val;
   const bendRadiusM = bendRadiusMm / 1000.0;
-  const cableCount = _miss(params.cableCount)?1:(Number.isFinite(_num(params.cableCount))?Math.max(1,Math.round(_num(params.cableCount))):1);
-  const pullingDirection = _dirs.includes(params.pullingDirection)?params.pullingDirection:'HORIZONTAL';
+  const pullingDirection=_dir||'HORIZONTAL';
 
   // Base friction coefficient
   let baseMu = conduitType.frictionCoeffLubricated;
@@ -489,6 +586,7 @@ export function calculateConduitPullingTension(params = {}) {
     cableType,
     conduitType,
     lubricant,
+    cableTypeId:cableType.id, conduitTypeId:conduitType.id, lubricantModeId:lubricant.id,
     conduitLengthM: lengthM,
     bendCount90,
     bendCount45,
@@ -500,9 +598,9 @@ export function calculateConduitPullingTension(params = {}) {
     wcf,
     effectiveMu: Number(effectiveMu.toFixed(3)),
     unitWeightNm: Number(unitWeightNm.toFixed(4)),
-    finalPullingTensionN: Number(finalPullingTensionN.toFixed(1)),
+    finalPullingTensionN: Number(Math.min(9999,finalPullingTensionN).toFixed(1)),
     tensionUtilizationPercent: Number((tensionRatio * 100.0).toFixed(1)),
-    maxSwbpNm: Number(maxSwbpNm.toFixed(1)),
+    maxSwbpNm: Number(Math.min(9999,maxSwbpNm).toFixed(1)),
     swbpUtilizationPercent: Number(((maxSwbpNm / cableType.maxSwbpNm) * 100.0).toFixed(1)),
     estimatedStrainPercent: Number(estimatedStrainPercent.toFixed(3)),
     inducedLossDb: Number(inducedLossDb.toFixed(3)),
@@ -519,48 +617,26 @@ export function calculateConduitPullingTension(params = {}) {
  */
 export function validateConduitPullingInput(data = {}) {
   const errors = [];
-  if(!data||typeof data!=='object') return { isValid:false, errors:['Input is required.'] };
-  if (_ph(data.subscriberName)) {
-    errors.push('Subscriber name or organization is required.');
-  }
-
-  if (_ph(data.routeDescription)) {
-    errors.push('Route description / conduit installation section is required.');
-  }
-
-  const length = _num(data.conduitLengthM);
-  if (!Number.isFinite(length) || length < 1.0 || length > 500.0) {
-    errors.push('Conduit length must be between 1.0 and 500.0 meters.');
-  }
-
-  const b90 = _num(data.bendCount90);
-  if (!Number.isFinite(b90)||!Number.isInteger(b90) || b90 < 0 || b90 > 10) {
-    errors.push('90° bend count must be between 0 and 10.');
-  }
-
-  const b45 = _num(data.bendCount45);
-  if (!Number.isFinite(b45)||!Number.isInteger(b45) || b45 < 0 || b45 > 10) {
-    errors.push('45° bend count must be between 0 and 10.');
-  }
-
-  const radius = _num(data.bendRadiusMm);
-  if (!Number.isFinite(radius) || radius < 20.0 || radius > 1500.0) {
-    errors.push('Elbow bend radius must be between 20.0 and 1500.0 mm.');
-  }
-
-  const count = _num(data.cableCount);
-  if (!Number.isFinite(count)||!Number.isInteger(count) || count < 1 || count > 12) {
-    errors.push('Cable count in conduit must be between 1 and 12.');
-  }
-
-  if(!_miss(data.cableTypeId)&&!CONDUIT_PULL_CABLE_TYPES[data.cableTypeId]) errors.push('Unknown cable type.');
-  if(!_miss(data.conduitTypeId)&&!CONDUIT_TYPES[data.conduitTypeId]) errors.push('Unknown conduit type.');
-  if(!_miss(data.lubricantModeId)&&!PULLING_LUBRICANT_MODES[data.lubricantModeId]) errors.push('Unknown lubricant mode.');
-  if(!_miss(data.pullingDirection)&&!['HORIZONTAL','DOWNWARD_GRAVITY_ASSIST','UPWARD_VERTICAL'].includes(data.pullingDirection)) errors.push('Unknown pulling direction.');
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
+  if(!_isObj(data)) return { isValid:false, errors:['Input is required.'] };
+  if (_ph(_get(data,'subscriberName')) || _norm(_get(data,'subscriberName')).trim().length < 1) errors.push('Subscriber name or organization is required.');
+  if (_ph(_get(data,'routeDescription')) || _norm(_get(data,'routeDescription')).trim().length < 1) errors.push('Route description / conduit installation section is required.');
+  const length = _num(_get(data,'conduitLengthM'));
+  if (!Number.isFinite(length) || length < 1.0 || length > 500.0) errors.push('Conduit length must be between 1.0 and 500.0 meters.');
+  const b90 = _num(_get(data,'bendCount90'));
+  if (!Number.isFinite(b90)||!Number.isInteger(b90) || b90 < 0 || b90 > 10) errors.push('90° bend count must be between 0 and 10.');
+  const b45 = _num(_get(data,'bendCount45'));
+  if (!Number.isFinite(b45)||!Number.isInteger(b45) || b45 < 0 || b45 > 10) errors.push('45° bend count must be between 0 and 10.');
+  const radius = _num(_get(data,'bendRadiusMm'));
+  if (!Number.isFinite(radius) || radius < 20.0 || radius > 1500.0) errors.push('Elbow bend radius must be between 20.0 and 1500.0 mm.');
+  const count = _num(_get(data,'cableCount'));
+  if (!Number.isFinite(count)||!Number.isInteger(count) || count < 1 || count > 12) errors.push('Cable count in conduit must be between 1 and 12.');
+  const idCheck=(k,table,msg)=>{const raw=_get(data,k); if(raw===_THROW||(!_miss(raw)&&!_id(raw,table)))errors.push(msg);};
+  idCheck('cableTypeId',CONDUIT_PULL_CABLE_TYPES,'Unknown cable type.');
+  idCheck('conduitTypeId',CONDUIT_TYPES,'Unknown conduit type.');
+  idCheck('lubricantModeId',PULLING_LUBRICANT_MODES,'Unknown lubricant mode.');
+  const dirRaw=_get(data,'pullingDirection');
+  if(dirRaw===_THROW||(!_miss(dirRaw)&&!_canon(dirRaw,_CND_DIRS))) errors.push('Unknown pulling direction.');
+  return { isValid: errors.length === 0, errors };
 }
 
 /**
@@ -568,20 +644,19 @@ export function validateConduitPullingInput(data = {}) {
  * Identifier format: CND-YYYYMM-XXXX
  */
 export function buildConduitPullingCertRecord(data = {}) {
-  if(!data||typeof data!=='object') data={};
+  if(!_isObj(data)) data={};
   const now = new Date();
   const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const certId = (typeof data.id==='string'&&data.id.trim())?data.id.trim():`CND-${yearMonth}-${randomSuffix}`;
-
+  const certId = _str(_get(data,'id'),'') || `CND-${yearMonth}-${randomSuffix}`;
   const analysis = calculateConduitPullingTension(data);
-
+  const ts=_get(data,'timestamp');
   return {
     id: certId,
-    timestamp: (typeof data.timestamp==='string'&&!isNaN(Date.parse(data.timestamp)))?data.timestamp:now.toISOString(),
-    subscriberName: _str(data.subscriberName,'Shahdara Network Subscriber'),
-    customerId: (typeof data.customerId==='string'||typeof data.customerId==='number')?data.customerId:null,
-    routeDescription: _str(data.routeDescription,'Shahdara Conduit Route'),
+    timestamp: (typeof ts==='string'&&!isNaN(Date.parse(_norm(ts))))?_dateStr(ts):now.toISOString(),
+    subscriberName: _str(_get(data,'subscriberName'),'Shahdara Network Subscriber'),
+    customerId: (typeof _get(data,'customerId')==='string'||typeof _get(data,'customerId')==='number')?_get(data,'customerId'):null,
+    routeDescription: _str(_get(data,'routeDescription'),'Shahdara Conduit Route'),
     cableTypeId: analysis.cableType.id,
     conduitTypeId: analysis.conduitType.id,
     lubricantModeId: analysis.lubricant.id,
@@ -591,9 +666,9 @@ export function buildConduitPullingCertRecord(data = {}) {
     bendRadiusMm: analysis.bendRadiusMm,
     cableCount: analysis.cableCount,
     pullingDirection: analysis.pullingDirection,
-    technicianName: _str(data.technicianName,'Shahdara Lineman Team'),
-    notes: typeof data.notes==='string'?data.notes.trim():'',
-    status: (_cndBad(analysis)||analysis.verdict.id.startsWith('FAILED'))?'ACTION_REQUIRED':'VERIFIED',
+    technicianName: _str(_get(data,'technicianName'),'Shahdara Lineman Team'),
+    notes: _str(_get(data,'notes'),''),
+    status: analysis.verdict.id.startsWith('FAILED')?'ACTION_REQUIRED':'VERIFIED',
     analysis
   };
 }
@@ -604,61 +679,38 @@ let inMemoryConduitCerts = [];
  * LocalStorage CRUD operations.
  */
 export function getSavedConduitPullingCerts() {
+  let list=null;
   if (typeof localStorage !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(CONDUIT_PULLING_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (err) {
-      console.error('Failed to read conduit pulling certs from localStorage:', err);
-    }
+    try { const raw = localStorage.getItem(CONDUIT_PULLING_STORAGE_KEY); if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) list=parsed; } } catch (err) {}
   }
-  return inMemoryConduitCerts;
+  if(!list) list=inMemoryConduitCerts;
+  return _clean(list,'id').map(c=>_normCndCert(c));
 }
-
+function _persistCnd(list){
+  inMemoryConduitCerts=list;
+  if (typeof localStorage !== 'undefined') { try { localStorage.setItem(CONDUIT_PULLING_STORAGE_KEY, JSON.stringify(list)); } catch (err) {} }
+}
 export function saveConduitPullingCert(record) {
+  const rec=_normCndCert(record);
   const existing = getSavedConduitPullingCerts();
-  const filtered = existing.filter(item => item.id !== record.id);
-  filtered.unshift(record);
-  const trimmed = filtered.slice(0, 100);
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(CONDUIT_PULLING_STORAGE_KEY, JSON.stringify(trimmed));
-    } catch (err) {
-      console.error('Failed to save conduit pulling cert to localStorage:', err);
-    }
-  }
-  inMemoryConduitCerts = trimmed;
-  return record;
+  const filtered = existing.filter(item => item.id !== rec.id);
+  filtered.unshift(rec);
+  _persistCnd(filtered.slice(0, 100));
+  return rec;
 }
-
 export function updateConduitPullingCertStatus(certId, newStatus) {
   const list = getSavedConduitPullingCerts();
-  const target = list.find(c => c.id === certId);
+  const id=_norm(certId).trim();
+  const target = list.find(c => c.id === id);
   if (target) {
-    target.status = newStatus;
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(CONDUIT_PULLING_STORAGE_KEY, JSON.stringify(list));
-      } catch (err) {
-        console.error('Failed to update conduit cert status:', err);
-      }
-    }
+    target.status = _canon(newStatus,['VERIFIED','RESOLVED','ACTION_REQUIRED','AUDITED'])||_statusShape(newStatus)||target.status;
+    _persistCnd(list);
     return true;
   }
   return false;
 }
-
 export function clearConduitPullingCerts() {
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.removeItem(CONDUIT_PULLING_STORAGE_KEY);
-    } catch (err) {
-      console.error('Failed to clear conduit pulling certs:', err);
-    }
-  }
+  if (typeof localStorage !== 'undefined') { try { localStorage.removeItem(CONDUIT_PULLING_STORAGE_KEY); } catch (err) {} }
   inMemoryConduitCerts = [];
 }
 
@@ -666,61 +718,25 @@ export function clearConduitPullingCerts() {
  * Aggregates summary KPI metrics from certified records.
  */
 export function calculateConduitPullingMetrics(records = []) {
-  records = _clean(records,'id');
-  const total = records.length;
-  if (total === 0) {
-    return {
-      totalCertificates: 0,
-      optimalPassCount: 0,
-      conditionalPassCount: 0,
-      failedCount: 0,
-      passRatePercent: 0,
-      avgTensionN: 0,
-      maxObservedTensionN: 0,
-      avgFillRatioPercent: 0,
-      jamRiskCount: 0
-    };
+  const list = _clean(records,'id').map(c=>_normCndCert(c));
+  const total = list.length;
+  if (total === 0) return { totalCertificates:0, optimalPassCount:0, conditionalPassCount:0, failedCount:0, passRatePercent:0, avgTensionN:0, maxObservedTensionN:0, avgFillRatioPercent:0, jamRiskCount:0 };
+  let optimal=0,conditional=0,failed=0,sumTension=0,maxTension=0,sumFill=0,jamRisks=0;
+  for (const r of list) {
+    const a=r.analysis||{};
+    const vid=a.verdict?a.verdict.id:'FAILED_OVERTENSION_HAZARD';
+    if (vid==='CERTIFIED_OPTIMAL_PULL') optimal++;
+    else if (vid==='CONDITIONAL_PASS_MONITOR') conditional++;
+    else failed++;
+    const t=_clamp(a.finalPullingTensionN,0,9999,0); sumTension+=t; if(t>maxTension)maxTension=t;
+    sumFill+=_clamp(a.fillInfo?a.fillInfo.fillRatioPercent:0,0,100,0);
+    if (a.fillInfo&&a.fillInfo.isJamRisk) jamRisks++;
   }
-
-  let optimal = 0;
-  let conditional = 0;
-  let failed = 0;
-  let sumTension = 0;
-  let maxTension = 0;
-  let sumFill = 0;
-  let jamRisks = 0;
-
-  for (const r of records) {
-    const a = r.analysis;
-    if (a && a.verdict) {
-      let vid=a.verdict.id;
-      if(_cndBad(a)&&(vid==='CERTIFIED_OPTIMAL_PULL'||vid==='CONDITIONAL_PASS_MONITOR')) vid='FAILED_OVERTENSION_HAZARD';
-      if (vid === 'CERTIFIED_OPTIMAL_PULL') optimal++;
-      else if (vid === 'CONDITIONAL_PASS_MONITOR') conditional++;
-      else failed++;
-    } else failed++;
-    if (a) {
-      const t = _num(a.finalPullingTensionN);
-      if(Number.isFinite(t)&&t>=0){ sumTension += t; if (t > maxTension) maxTension = t; }
-      if (a.fillInfo) {
-        const _fl=_num(a.fillInfo.fillRatioPercent); if(Number.isFinite(_fl)&&_fl>=0&&_fl<=1000) sumFill += _fl;
-        if (a.fillInfo.isJamRisk) jamRisks++;
-      }
-    }
-  }
-
-  const passRate = total > 0 ? ((optimal + conditional) / total) * 100.0 : 0;
-
   return {
-    totalCertificates: total,
-    optimalPassCount: optimal,
-    conditionalPassCount: conditional,
-    failedCount: failed,
-    passRatePercent: Number(passRate.toFixed(1)),
-    avgTensionN: Number((sumTension / total).toFixed(1)),
-    maxObservedTensionN: Number(maxTension.toFixed(1)),
-    avgFillRatioPercent: Number((sumFill / total).toFixed(1)),
-    jamRiskCount: jamRisks
+    totalCertificates: total, optimalPassCount: optimal, conditionalPassCount: conditional, failedCount: failed,
+    passRatePercent: Number((((optimal+conditional)/total)*100.0).toFixed(1)),
+    avgTensionN: Number((sumTension/total).toFixed(1)), maxObservedTensionN: Number(maxTension.toFixed(1)),
+    avgFillRatioPercent: Number((sumFill/total).toFixed(1)), jamRiskCount: jamRisks
   };
 }
 
@@ -730,6 +746,7 @@ export function calculateConduitPullingMetrics(records = []) {
  * and real-time HUD telemetry ribbon.
  */
 export function renderConduitPullingQaSvg(analysis) {
+  if (_isObj(analysis)) analysis=_normCndAnalysis(analysis);
   if (!analysis) return '<svg width="100%" height="220" viewBox="0 0 640 220" xmlns="http://www.w3.org/2000/svg"><text x="320" y="110" text-anchor="middle" fill="#64748b">No Telemetry Available</text></svg>';
 
   const v = analysis.verdict;
@@ -841,9 +858,11 @@ export function renderConduitPullingQaSvg(analysis) {
  * Options: { format: 'A4' | 'POS80' }
  */
 export function generateConduitPullingCertHtml(record, options = {}) {
-  const format = options.format || 'A4';
+  if(!_isObj(options))options={};
+  record=_normCndCert(record); record={...record,id:_esc(record.id),subscriberName:_esc(record.subscriberName),routeDescription:_esc(record.routeDescription),technicianName:_esc(record.technicianName)};
+  const format = _norm(options.format).trim().toUpperCase()==='POS80'?'POS80':(options.format || 'A4');
   const a = record.analysis;
-  const v = a ? a.verdict : CONDUIT_PULLING_VERDICTS['CERTIFIED_OPTIMAL_PULL'];
+  const v = a ? a.verdict : CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD'];
 
   if (format === 'POS80') {
     return `
@@ -1066,101 +1085,42 @@ export function generateConduitPullingCertHtml(record, options = {}) {
  * Generates a bilingual Urdu/English WhatsApp technician notice.
  */
 export function formatConduitPullingCertWhatsApp(record) {
-  if(!record||typeof record!=='object') record={};
-  const a = (record.analysis&&typeof record.analysis==='object')?record.analysis:{};
-  const v = _cndBad(a)?CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD']:(CONDUIT_PULLING_VERDICTS[a.verdict?.id]||CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD']);
-
+  const rec=_normCndCert(record); const a=rec.analysis||{}; const v=a.verdict||CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD'];
   const statusEmoji = v.id === 'CERTIFIED_OPTIMAL_PULL' ? '✅' : (v.id === 'CONDITIONAL_PASS_MONITOR' ? '⚠️' : '❌');
-
   return `*${statusEmoji} SHAHDARA ISP CONDUIT PULLING QA CERTIFICATE*
 *سرٹیفکیٹ برائے فائبر آپٹک کنڈیوٹ کھینچاو و دباؤ تصدیق*
 
-📄 *Certificate ID:* ${record.id||'-'}
-👤 *Subscriber:* ${record.subscriberName||'-'}
-📍 *Route:* ${record.routeDescription||'-'}
-📅 *Date:* ${record.timestamp&&!isNaN(Date.parse(record.timestamp))?new Date(record.timestamp).toLocaleDateString():'-'}
+📄 *Certificate ID:* ${rec.id||'-'}
+👤 *Subscriber:* ${rec.subscriberName||'-'}
+📍 *Route:* ${rec.routeDescription||'-'}
+📅 *Date:* ${rec.timestamp&&!isNaN(Date.parse(rec.timestamp))?new Date(rec.timestamp).toLocaleDateString():'-'}
 
 🔍 *METROLOGICAL RESULTS (نتائج تجزیہ):*
-• *Cable:* ${a.cableType?.name||'-'}
-• *Conduit:* ${a.conduitType?.name||'-'} (${record.conduitLengthM??a.conduitLengthM??'-'}m)
-• *Bends:* 90°: ${record.bendCount90??a.bendCount90??'-'}x | 45°: ${record.bendCount45??a.bendCount45??'-'}x
-• *Pulling Tension:* *${a.finalPullingTensionN??'-'} N* (Max MAPL: ${a.cableType?.maxPullingLoadN??'-'} N)
-• *Sidewall Pressure (SWBP):* *${a.maxSwbpNm??'-'} N/m* (Max: ${a.cableType?.maxSwbpNm??'-'} N/m)
-• *Conduit Fill:* ${a.fillInfo?.fillRatioPercent??'-'}% (NEC Limit: ${a.fillInfo?.maxAllowedPercent??'-'}%)
-• *Estimated Loss (Δα):* ≤ ${a.inducedLossDb??'-'} dB
+• *Cable:* ${a.cableType?a.cableType.name:'-'}
+• *Conduit:* ${a.conduitType?a.conduitType.name:'-'} (${rec.conduitLengthM}m)
+• *Bends:* 90°: ${rec.bendCount90}x | 45°: ${rec.bendCount45}x
+• *Pulling Tension:* *${a.finalPullingTensionN} N* (Max MAPL: ${a.cableType?a.cableType.maxPullingLoadN:'-'} N)
+• *Sidewall Pressure (SWBP):* *${a.maxSwbpNm} N/m* (Max: ${a.cableType?a.cableType.maxSwbpNm:'-'} N/m)
+• *Conduit Fill:* ${a.fillInfo?a.fillInfo.fillRatioPercent:'-'}% (NEC Limit: ${a.fillInfo?a.fillInfo.maxAllowedPercent:'-'}%)
+• *Estimated Loss (Δα):* ≤ ${a.inducedLossDb} dB
 
 📋 *VERDICT (حتمی فیصلہ):*
 *${v.name}*
 ${v.description}
 
-🔧 *Lineman / Team:* ${record.technicianName}
+🔧 *Lineman / Team:* ${rec.technicianName}
 _Shahdara Outside Plant & Civil Engineering QA Division_`;
 }
-
-/**
- * Generates RFC-4180 compliant CSV export with UTF-8 BOM.
- */
 export function generateConduitPullingCertsCsv(records = []) {
-  const headers = [
-    'Certificate ID',
-    'Timestamp',
-    'Subscriber Name',
-    'Route Description',
-    'Cable Type',
-    'Conduit Type',
-    'Conduit Length (m)',
-    'Bend Count 90',
-    'Bend Count 45',
-    'Cable Count',
-    'Lubricant Mode',
-    'Pulling Direction',
-    'Final Tension (N)',
-    'MAPL Limit (N)',
-    'Tension Ratio (%)',
-    'Max SWBP (N/m)',
-    'SWBP Limit (N/m)',
-    'Conduit Fill (%)',
-    'Jam Ratio',
-    'Induced Loss (dB)',
-    'Verdict',
-    'Technician Name',
-    'Status'
-  ];
-
-  const rows = _clean(records,'id').map(r => {
-    const a = r.analysis || {};
-    const ct = a.cableType || {};
-    const cond = a.conduitType || {};
-    const fill = a.fillInfo || {};
-    const v = a.verdict || {};
-
-    return [
-      r.id,
-      r.timestamp,
-      r.subscriberName,
-      r.routeDescription,
-      ct.name || r.cableTypeId,
-      cond.name || r.conduitTypeId,
-      r.conduitLengthM,
-      r.bendCount90,
-      r.bendCount45,
-      r.cableCount,
-      r.lubricantModeId,
-      r.pullingDirection,
-      a.finalPullingTensionN,
-      ct.maxPullingLoadN,
-      a.tensionUtilizationPercent,
-      a.maxSwbpNm,
-      ct.maxSwbpNm,
-      fill.fillRatioPercent,
-      fill.jamRatio,
-      a.inducedLossDb,
-      _cndBad(a)?CONDUIT_PULLING_VERDICTS['FAILED_OVERTENSION_HAZARD'].name:(v.name || 'UNKNOWN'),
-      r.technicianName,
-      r.status
-    ].map(_csv).join(',');
+  const headers = ['Certificate ID','Timestamp','Subscriber Name','Route Description','Cable Type','Conduit Type','Conduit Length (m)','Bend Count 90','Bend Count 45','Cable Count','Lubricant Mode','Pulling Direction','Final Tension (N)','MAPL Limit (N)','Tension Ratio (%)','Max SWBP (N/m)','SWBP Limit (N/m)','Conduit Fill (%)','Jam Ratio','Induced Loss (dB)','Verdict','Technician Name','Status'];
+  const rows = _clean(records,'id').map(c0=>{
+    const r=_normCndCert(c0); const a=r.analysis||{}; const ct=a.cableType||{}; const cond=a.conduitType||{}; const fill=a.fillInfo||{}; const v=a.verdict||{};
+    return [_csv(c0.id!==undefined?c0.id:r.id),_csv(r.timestamp),_csv(_isPlaceholder(c0.subscriberName)?'':r.subscriberName),_csv(_isPlaceholder(c0.routeDescription)?'':r.routeDescription),
+      _csv(ct.name||r.cableTypeId),_csv(cond.name||r.conduitTypeId),_csv(r.conduitLengthM),_csv(r.bendCount90),_csv(r.bendCount45),_csv(r.cableCount),
+      _csv(r.lubricantModeId),_csv(r.pullingDirection),_csv(a.finalPullingTensionN),_csv(ct.maxPullingLoadN),_csv(a.tensionUtilizationPercent),
+      _csv(a.maxSwbpNm),_csv(ct.maxSwbpNm),_csv(fill.fillRatioPercent),_csv(fill.jamRatio),_csv(a.inducedLossDb),
+      _csv(v.name||'UNKNOWN'),_csv(_isPlaceholder(c0.technicianName)?'':r.technicianName),_csv(r.status)].join(',');
   });
-
   return '\uFEFF' + [headers.map(h => `"${h}"`).join(','), ...rows].join('\r\n');
 }
 

@@ -51,7 +51,27 @@ export const ZONE_NOT_RECORDED = 'Zone not recorded';
 const PLACEHOLDERS = new Set([
   'unknown', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded',
   'not set', 'tbd', '-', '--', '---', '?', '.',
+  // Compound spellings of the same placeholder: "(unknown)",
+  // "unknown job", "N/A.", "not-set" are still no value at all.
+  'unknown job', 'unknown worker', 'unknown zone', 'unknown pole',
+  'unknown customer', 'unknown name', 'n a', 'not available',
+  'missing',
 ]);
+
+function placeholderKey(clean) {
+  return clean.toLowerCase()
+    .replace(/[\u0640]/g, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/^[([{'"]+|[)\]}.,!?;:'"]+$/g, '')
+    .replace(/\//g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPlaceholder(clean) {
+  return PLACEHOLDERS.has(clean.toLowerCase()) ||
+    PLACEHOLDERS.has(placeholderKey(clean));
+}
 
 // Urdu/Arabic-Indic/fullwidth digits and fullwidth letters fold to
 // plain ASCII; invisible and bidi controls are stripped and every
@@ -63,7 +83,7 @@ function foldText(value) {
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/\u3000/g, ' ')
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
+    .replace(/[\u0640\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
 }
 
 function cleanText(value) {
@@ -75,25 +95,34 @@ function cleanText(value) {
 // "unknown" as a pole note is not a mapped pole.
 function realText(value) {
   const clean = cleanText(value);
-  if (!clean || PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  if (!clean || isPlaceholder(clean)) return '';
   return /[\p{L}\p{N}]/u.test(clean) ? clean : '';
 }
 
 function flagOn(value) {
-  return value === true || value === 1 ||
-    (typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const clean = foldText(value).trim().toLowerCase().replace(/\.+$/, '').trim();
+  // Written "1"/Urdu haan count; written "false"/"no"/"0" never do.
+  return ['true', 'yes', '1', 'ہاں'].includes(clean);
 }
 
 // Archived/deleted in any stored shape (boolean, 'true', 1, 'yes')
 // is off the live field list.
 function isOffList(customer) {
-  return !customer || typeof customer !== 'object' ||
-    flagOn(customer.archived) || flagOn(customer.deleted);
+  if (!customer || typeof customer !== 'object') return true;
+  try {
+    return flagOn(customer.archived) || flagOn(customer.deleted);
+  } catch { return true; }
 }
 
 function idKey(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return cleanText(value);
+  // Canonical id for matching only: 1, "001", "C1" and " c1 " are
+  // the same house; a placeholder id matches nobody.
+  const clean = (typeof value === 'number' && Number.isFinite(value)
+    ? String(value) : cleanText(value)).toLowerCase();
+  if (!clean || isPlaceholder(clean)) return '';
+  return /^\d+$/.test(clean) ? String(Number(clean)) : clean;
 }
 
 // Live customers only, each id once (first copy wins): a duplicated
@@ -105,7 +134,16 @@ function liveCustomers(customers) {
   const out = [];
   for (const customer of list) {
     if (isOffList(customer)) continue;
-    const key = idKey(customer.id);
+    let key;
+    try { key = idKey(customer.id); } catch { continue; }
+    // A record whose fields throw on read drops alone; the rest
+    // of the street still lists.
+    try {
+      void customer.name; void customer.zone; void customer.phone;
+      void customer.poleNumber; void customer.boxLocationNote;
+      void customer.dropWireCoreColor; void customer.upstreamCustomerId;
+      void customer.customerNumber; void customer.alternatePhone;
+    } catch { continue; }
     if (key) {
       if (seen.has(key)) continue;
       seen.add(key);
@@ -137,13 +175,16 @@ function cleanName(value) {
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function strictDate(value) {
-  const clean = cleanText(value);
+  const raw = cleanText(value);
+  // Slash spelling YYYY/MM/DD is the same date, shown dashed.
+  const slash = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(raw);
+  const clean = slash ? `${slash[1]}-${slash[2]}-${slash[3]}` : raw;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1900 || month < 1 || month > 12 || day < 1) return '';
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return '';
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) limit = 29;
   return day <= limit ? clean : '';
@@ -234,19 +275,22 @@ function comparePoleThenName(a, b) {
  */
 export function buildCheatSheet(customers, zoneFilter = 'all') {
   const list = liveCustomers(customers);
-  const wanted = typeof zoneFilter === 'string' ? zoneKey(zoneFilter) : '';
+  let wanted = typeof zoneFilter === 'string' ? zoneKey(zoneFilter) : '';
+  wanted = wanted.replace(/\.+$/, '').trim();
+  // "ALL." and a placeholder filter both mean every zone.
+  if (wanted === 'all' || (wanted && isPlaceholder(wanted))) wanted = '';
   const byZone = new Map();
   for (const customer of list) {
     const zone = zoneLabel(customer);
     // Zone spelling variants (case, double spaces, fullwidth) are
     // one zone on the street, and the filter matches the same way.
-    if (wanted && wanted !== 'all' && zoneKey(zone) !== wanted) continue;
+    if (wanted && zoneKey(zone) !== wanted) continue;
     const fields = normalizePoleFields(customer);
     const row = {
       customerId: customer.id,
       customerNumber: strictCustomerNumber(customer.customerNumber),
       name: cleanName(customer.name),
-      phone: cleanPhone(customer.phone) || 'Not set',
+      phone: cleanPhone(customer.phone) || cleanPhone(customer.alternatePhone) || 'Not set',
       upstreamHouse: upstreamHouseName(list, customer),
       poleNumber: fields.poleNumber,
       boxLocationNote: fields.boxLocationNote,

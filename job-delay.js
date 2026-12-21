@@ -40,7 +40,27 @@ export const JOB_DELAY_FILENAME = 'job-delay-reasons.csv';
 const PLACEHOLDERS = new Set([
   'unknown', 'n/a', 'na', 'none', 'null', 'undefined', 'not recorded',
   'not set', 'tbd', '-', '--', '---', '?', '.',
+  // Compound spellings of the same placeholder: "(unknown)",
+  // "unknown job", "N/A.", "not-set" are still no value at all.
+  'unknown job', 'unknown worker', 'unknown zone', 'unknown pole',
+  'unknown customer', 'unknown name', 'n a', 'not available',
+  'missing',
 ]);
+
+function placeholderKey(clean) {
+  return clean.toLowerCase()
+    .replace(/[\u0640]/g, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/^[([{'"]+|[)\]}.,!?;:'"]+$/g, '')
+    .replace(/\//g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPlaceholder(clean) {
+  return PLACEHOLDERS.has(clean.toLowerCase()) ||
+    PLACEHOLDERS.has(placeholderKey(clean));
+}
 
 // Urdu/Arabic-Indic/fullwidth digits and fullwidth letters fold to
 // plain ASCII; invisible and bidi controls are stripped and every
@@ -52,7 +72,7 @@ function foldText(value) {
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/\u3000/g, ' ')
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
+    .replace(/[\u0640\u200b\u200e\u200f\u202a-\u202e\u2060\ufeff\u00ad]/g, '');
 }
 
 function text(value) {
@@ -63,17 +83,31 @@ function text(value) {
 // least one letter or digit once invisible characters are gone.
 function realText(value) {
   const clean = text(value);
-  if (!clean || PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  if (!clean || isPlaceholder(clean)) return '';
   return /[\p{L}\p{N}]/u.test(clean) ? clean : '';
 }
 
 function flagOn(value) {
-  return value === true || value === 1 ||
-    (typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const clean = foldText(value).trim().toLowerCase().replace(/\.+$/, '').trim();
+  // Written "1"/Urdu haan count; written "false"/"no"/"0" never do.
+  return ['true', 'yes', '1', 'ہاں'].includes(clean);
 }
 
 function reasonKey(value) {
-  return text(value).toLowerCase().replace(/\.+$/, '').trim();
+  // "Rain!", "rain," and "(RAIN)" are the one reason "Rain".
+  return text(value).toLowerCase()
+    .replace(/^[([{'"]+/, '')
+    .replace(/[)\]}.,!?;:'"]+$/, '')
+    .trim();
+}
+
+// Canonical id for matching only (display shape is kept): case,
+// spaces and leading zeros on a pure number are the same entry.
+function idKey(value) {
+  const clean = text(value).toLowerCase();
+  return /^\d+$/.test(clean) ? String(Number(clean)) : clean;
 }
 
 function isLeapYear(year) {
@@ -81,7 +115,12 @@ function isLeapYear(year) {
 }
 
 function canonicalDate(value) {
-  return typeof value === 'string' ? foldText(value).trim() : '';
+  if (typeof value !== 'string') return '';
+  // Slash spelling YYYY/MM/DD is the same calendar date; a dotted
+  // DMY spelling stays refused (day/month order would be a guess).
+  const clean = foldText(value).trim();
+  const slash = /^(\d{4})\/(\d{2})\/(\d{2})$/.exec(clean);
+  return slash ? `${slash[1]}-${slash[2]}-${slash[3]}` : clean;
 }
 
 export function validJobDelayDate(value) {
@@ -92,7 +131,7 @@ export function validJobDelayDate(value) {
   // Year 0000 and pre-1900 years are refused: they are never a real
   // planned job date, and two-digit-era years would silently shift
   // the day count.
-  if (year < 1900) return false;
+  if (year < 1900 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12 || day < 1) return false;
@@ -125,10 +164,11 @@ function cleanFollowUps(value) {
   const out = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const date = canonicalDate(item.date);
-    const note = realText(item.note);
+    let date;
+    try { date = canonicalDate(item.date); } catch { continue; }
+    let note; try { note = realText(item.note); } catch { continue; }
     if (!validJobDelayDate(date) || !note) continue;
-    const key = `${date}|${note.toLowerCase()}`;
+    const key = `${date}|${reasonKey(note)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({ date, note });
@@ -139,6 +179,10 @@ function cleanFollowUps(value) {
 
 function normalizeEntry(entry) {
   if (!entry || typeof entry !== 'object') return null;
+  try { return normalizeEntryInner(entry); } catch { return null; }
+}
+
+function normalizeEntryInner(entry) {
   if (flagOn(entry.deleted) || flagOn(entry.archived) || flagOn(entry.voided)) return null;
   const id = realText(entry.id);
   const jobRef = realText(entry.jobRef);
@@ -169,8 +213,9 @@ export function normalizeJobDelayList(list) {
   for (const entry of list) {
     const clean = normalizeEntry(entry);
     if (!clean) continue;
-    if (seenIds.has(clean.id)) continue;
-    seenIds.add(clean.id);
+    const key = idKey(clean.id);
+    if (seenIds.has(key)) continue;
+    seenIds.add(key);
     out.push(clean);
   }
   return out;
@@ -183,18 +228,18 @@ export function recordJobDelay(list, entry) {
   const clean = normalizeEntry(entry);
   if (!clean) return null;
   const base = normalizeJobDelayList(list);
-  if (base.some((item) => item.id === clean.id)) return base;
+  if (base.some((item) => idKey(item.id) === idKey(clean.id))) return base;
   return [...base, clean];
 }
 
 export function removeJobDelay(list, id) {
   const base = normalizeJobDelayList(list);
-  return base.filter((item) => item.id !== text(id));
+  return base.filter((item) => idKey(item.id) !== idKey(id));
 }
 
 export function findJobDelay(list, id) {
   const base = normalizeJobDelayList(list);
-  return base.find((item) => item.id === text(id)) || null;
+  return base.find((item) => idKey(item.id) === idKey(id)) || null;
 }
 
 // A follow-up is a dated note added after the delay was logged,
@@ -203,19 +248,19 @@ export function findJobDelay(list, id) {
 // as recorded.
 export function annotateJobDelay(list, id, followUp) {
   const base = normalizeJobDelayList(list);
-  const target = text(id);
+  const target = idKey(id);
   if (!followUp || typeof followUp !== 'object') return list;
   const date = canonicalDate(followUp.date);
   const note = realText(followUp.note);
   if (!validJobDelayDate(date) || !note) return list;
-  const found = base.find((item) => item.id === target);
+  const found = base.find((item) => idKey(item.id) === target);
   if (!found) return list;
   // The same dated note twice is one note, never a duplicate.
-  if (found.followUps.some((a) => a.date === date && a.note.toLowerCase() === note.toLowerCase())) {
+  if (found.followUps.some((a) => a.date === date && reasonKey(a.note) === reasonKey(note))) {
     return list;
   }
   return base.map((item) =>
-    item.id === target
+    idKey(item.id) === target
       ? { ...item, followUps: cleanFollowUps([...item.followUps, { date, note }]) }
       : item,
   );

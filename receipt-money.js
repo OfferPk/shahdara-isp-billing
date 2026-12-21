@@ -52,6 +52,10 @@ function receiptMoneyNumber(value) {
   if (typeof value !== 'string') return null;
   // Re-audit: fullwidth digits/grouping and the Urdu thousands
   // separator read as typed; bidi/invisible marks never ride along.
+  // Re-audit 1955: currency words (Rs. / PKR / روپے), the Pakistani
+  // /- notation, lakh grouping, the Arabic decimal separator, space
+  // grouping and fullwidth signs read as typed; a placeholder after
+  // a currency word and exponent spellings stay refused.
   const cleaned = value.trim()
     .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
@@ -59,8 +63,15 @@ function receiptMoneyNumber(value) {
     .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
     .replace(/\u066c/g, ',')
     .replace(/\uff0c/g, ',')
-    .replace(/\uff0e/g, '.');
-  if (!/^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
+    .replace(/\uff0e/g, '.')
+    .replace(/\u066b/g, '.')
+    .replace(/\uff0b/g, '+')
+    .replace(/[\uff0d\u2212]/g, '-')
+    .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|روپے)$/i, '')
+    .replace(/\/-$/, '')
+    .replace(/\s+/g, '');
+  if (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(cleaned)) return null;
   const num = Number(cleaned.replace(/,/g, ''));
   return Number.isFinite(num) ? num : null;
 }
@@ -79,7 +90,8 @@ export function formatReceiptMoneyFigure(value) {
   const parsed = receiptMoneyNumber(value);
   if (!receiptMoneySafeRupees(parsed)) return '—';
   // Round to whole cents first: a sub-cent figure never prints 0.00.
-  const num = Math.round(parsed * 100) / 100;
+  const rounded = Math.round(parsed * 100) / 100;
+  const num = rounded === 0 ? 0 : rounded; // never PKR -0
   // Exactly formatPKR's rule (core.js): whole rupees print bare
   // (PKR 300), fractional rupees keep two digits (PKR 292.50) — a
   // min-0/max-2 formatter would drop the trailing zero (292.5).
@@ -104,10 +116,16 @@ export function formatReceiptMoney(value) {
 // receipts.) A null/undefined field is skipped, like `??` skipped
 // it; any other value is read through Number() and kept only when
 // finite, so numeric strings keep the old chain's effective value.
+function receiptMoneyField(record, field) {
+  try { return record?.[field]; } catch { return undefined; }
+}
+
 export function firstFiniteRemainingPayable(receipt) {
   if (!receipt || typeof receipt !== 'object') return 0;
   for (const field of ['payableRemaining', 'newTotalDues', 'newBalanceDue']) {
-    const raw = receipt[field];
+    // Each money field is read on its own: a damaged getter on one
+    // field never hides a later real figure.
+    const raw = receiptMoneyField(receipt, field);
     if (raw === null || raw === undefined) continue;
     const value = receiptMoneyNumber(raw);
     // Blank/boolean/hex/array fields are skipped like missing ones,
@@ -136,18 +154,20 @@ export function netArrearsBalanceRupees(receipt) {
   // Re-audit: stored cents may arrive as a plain digit string
   // (Urdu/fullwidth included); unsafe cents are unknown, not a
   // giant balance. A fractional cent still rounds (pinned).
-  const cents = receiptMoneyNumber(receipt.balanceDueCents);
+  const cents = receiptMoneyNumber(receiptMoneyField(receipt, 'balanceDueCents'));
   if (cents !== null && Math.abs(cents) <= Number.MAX_SAFE_INTEGER) {
     return Math.max(0, Math.round(cents)) / 100;
   }
-  const breakdown = receipt.arrearsBreakdown;
+  const breakdown = receiptMoneyField(receipt, 'arrearsBreakdown');
   if (!breakdown || typeof breakdown !== 'object') return null;
-  const gross = receiptMoneyNumber(breakdown.balanceDue);
+  const gross = receiptMoneyNumber(receiptMoneyField(breakdown, 'balanceDue'));
   if (!receiptMoneySafeRupees(gross)) return null;
   let net = gross;
   for (const field of WAIVER_FIELDS) {
-    const waiver = receiptMoneyNumber(receipt[field]);
-    if (waiver !== null && waiver > 0) net -= waiver;
+    // Waivers are read separately too, and an unsafe waiver is
+    // ignored rather than zeroing a real balance.
+    const waiver = receiptMoneyNumber(receiptMoneyField(receipt, field));
+    if (waiver !== null && waiver > 0 && receiptMoneySafeRupees(waiver)) net -= waiver;
   }
   return Math.max(0, net);
 }

@@ -48,7 +48,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@\t\r|%]/.test(text) || text.includes('|')) text = `'${text}`;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -58,6 +58,29 @@ function formatMoney(cents) {
   const rupees = Math.floor(abs / 100).toLocaleString('en-US');
   const paisa = abs % 100;
   return paisa ? `${sign}PKR ${rupees}.${String(paisa).padStart(2, '0')}` : `${sign}PKR ${rupees}`;
+}
+
+// Stored-shape helpers (re-audit): validCorrectionDate stays strict
+// and pinned; stored records with dot/slash/datetime dates,
+// placeholder fields, punctuated kinds or canonical-id variants are
+// read canonically in the normalize/lookup paths.
+function isPlaceholder(value) {
+  const v = cleanText(value).toLowerCase().replace(/[.!]+$/g, '');
+  return ['', '-', '—', 'n/a', 'na', 'null', 'none', 'unknown', 'کوئی نہیں'].includes(v);
+}
+function realText(...values) {
+  for (const v of values) if (!isPlaceholder(v)) return cleanText(v);
+  return '';
+}
+function canonId(value) {
+  return cleanText(value).toLowerCase().replace(/\.+$/g, '');
+}
+function storedDate(value) {
+  const v = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(v);
+  if (!m) return '';
+  const iso = `${m[1]}-${m[2]}-${m[3]}`;
+  return validCorrectionDate(iso) ? iso : '';
 }
 
 /** Operator-error kinds, in catalogue order. */
@@ -81,9 +104,15 @@ export function validCorrectionDate(value) {
 
 function moneyToCents(centsValue, rupeesValue) {
   if (Number.isSafeInteger(centsValue)) return centsValue;
+  if (typeof centsValue === 'string') {
+    const centsFolded = foldDigits(centsValue).replace(/,/g, '').trim();
+    if (/^[+-]?\d+$/.test(centsFolded)) return Number(centsFolded);
+  }
   if (typeof rupeesValue === 'string') {
-    const folded = foldDigits(rupeesValue).replace(/,/g, '').trim();
-    if (!/^-?\d+(\.\d{1,2})?$/.test(folded)) return null;
+    const folded = foldDigits(rupeesValue).replace(/\u2212/g, '-').trim()
+      .replace(/^(?:pkr|rs\.?|₨)\s*/i, '').replace(/\s*(?:\/-|rupees?|pkr|rs\.?)\s*$/i, '')
+      .replace(/,/g, '').trim();
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(folded)) return null;
     rupeesValue = Number(folded);
   }
   if (typeof rupeesValue === 'number' && Number.isFinite(rupeesValue)) {
@@ -100,15 +129,17 @@ function moneyToCents(centsValue, rupeesValue) {
  */
 export function normalizeBillingCorrection(input) {
   if (!input || typeof input !== 'object') return null;
-  const id = cleanText(input.id);
-  const customerId = cleanText(input.customerId);
-  const originalBillId = cleanText(input.originalBillId);
-  const reason = cleanText(input.reason);
-  const approver = cleanText(input.approver);
-  const date = cleanText(input.date);
-  const errorKind = cleanText(input.errorKind).toLowerCase().replace(/[\s-]+/g, '_');
+  const id = realText(input.id, input.correctionId);
+  const customerId = realText(input.customerId, input.customer_id);
+  const originalBillId = realText(input.originalBillId, input.billId);
+  const reason = realText(input.reason, input.note);
+  const approver = realText(input.approver, input.approvedBy);
+  const date = storedDate(input.date ?? input.correctionDate);
+  const kindRaw = cleanText(input.errorKind ?? input.kind).toLowerCase().replace(/[.!]+$/g, '').replace(/[\s-]+/g, '_');
+  const kindSynonyms = { amount: 'wrong_amount', package: 'wrong_package', date: 'wrong_date' };
+  const errorKind = kindSynonyms[kindRaw] ?? kindRaw;
   if (!id || !customerId || !originalBillId || !reason || !approver) return null;
-  if (!validCorrectionDate(date)) return null;
+  if (!date) return null;
   if (!CORRECTION_ERROR_KINDS.includes(errorKind)) return null;
   const originalAmountCents = moneyToCents(input.originalAmountCents, input.originalAmount);
   const correctedAmountCents = moneyToCents(input.correctedAmountCents, input.correctedAmount);
@@ -117,7 +148,7 @@ export function normalizeBillingCorrection(input) {
   return {
     id,
     customerId,
-    customerName: cleanText(input.customerName),
+    customerName: realText(input.customerName, input.name),
     originalBillId,
     errorKind,
     originalAmountCents,
@@ -125,7 +156,7 @@ export function normalizeBillingCorrection(input) {
     reason,
     approver,
     date,
-    lockedSheetRef: cleanText(input.lockedSheetRef),
+    lockedSheetRef: realText(input.lockedSheetRef),
   };
 }
 
@@ -135,8 +166,8 @@ export function normalizeBillingCorrectionList(list) {
   const seen = new Set();
   for (const item of list) {
     const clean = normalizeBillingCorrection(item);
-    if (!clean || seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (!clean || seen.has(canonId(clean.id))) continue;
+    seen.add(canonId(clean.id));
     out.push(clean);
   }
   return out;
@@ -151,26 +182,26 @@ export function addBillingCorrection(list, input) {
   const clean = normalizeBillingCorrection(input);
   if (!clean) return null;
   const base = normalizeBillingCorrectionList(list);
-  if (base.some((item) => item.id === clean.id)) return null;
+  if (base.some((item) => canonId(item.id) === canonId(clean.id))) return null;
   return [...base, clean];
 }
 
 export function findBillingCorrection(list, id) {
-  const cleanId = cleanText(id);
+  const cleanId = realText(id);
   if (!cleanId) return null;
-  return normalizeBillingCorrectionList(list).find((item) => item.id === cleanId) ?? null;
+  return normalizeBillingCorrectionList(list).find((item) => canonId(item.id) === canonId(cleanId)) ?? null;
 }
 
 export function correctionsForCustomer(list, customerId) {
-  const cleanId = cleanText(customerId);
+  const cleanId = realText(customerId);
   if (!cleanId) return [];
-  return normalizeBillingCorrectionList(list).filter((item) => item.customerId === cleanId);
+  return normalizeBillingCorrectionList(list).filter((item) => canonId(item.customerId) === canonId(cleanId));
 }
 
 export function correctionsForBill(list, billId) {
-  const cleanId = cleanText(billId);
+  const cleanId = realText(billId);
   if (!cleanId) return [];
-  return normalizeBillingCorrectionList(list).filter((item) => item.originalBillId === cleanId);
+  return normalizeBillingCorrectionList(list).filter((item) => canonId(item.originalBillId) === canonId(cleanId));
 }
 
 /**

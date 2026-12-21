@@ -89,7 +89,7 @@ export function normalizeEscalationThresholds(value) {
   if (!value || typeof value !== 'object') return defaults;
   const field = (raw, fallback) => {
     if (typeof raw !== 'number' && typeof raw !== 'string') return fallback;
-    const n = Number(raw);
+    const n = Number(typeof raw === 'string' ? foldDigits(raw).trim().replace(/\s*(din|days?)$/i, '') : raw);
     if (!Number.isFinite(n)) return fallback;
     const days = Math.floor(n);
     return days >= 1 ? days : fallback;
@@ -140,14 +140,61 @@ function foldDigits(value) {
   return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
+// Stored-shape helpers (re-audit): exported strict validators stay
+// pinned; records already stored with dot/slash/datetime dates,
+// placeholder names, punctuated steps or canonical-id variants are
+// read canonically here instead of being dropped or double-counted.
+function isPlaceholder(value) {
+  const v = text(value).toLowerCase().replace(/[.!]+$/g, '');
+  return ['', '-', '—', 'n/a', 'na', 'null', 'none', 'unknown', 'کوئی نہیں'].includes(v);
+}
+function realText(...values) {
+  for (const v of values) if (!isPlaceholder(v)) return text(v);
+  return '';
+}
+function canonId(value) {
+  return text(value).toLowerCase().replace(/\.+$/g, '');
+}
+function storedDate(value) {
+  const v = foldDigits(text(value));
+  const m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(v);
+  if (!m) return '';
+  const iso = `${m[1]}-${m[2]}-${m[3]}`;
+  return isValidEscalationDate(iso) ? iso : '';
+}
+function canonMonth(value) {
+  const v = foldDigits(text(value));
+  const m = /^(\d{4})[-/.](\d{2})(?:[-/.]\d{2})?(?:[T ].*)?$/.exec(v);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return text(value);
+  return `${m[1]}-${m[2]}`;
+}
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'haan', '1'].includes(text(value).toLowerCase().replace(/[.!]+$/g, ''));
+}
+function goneBill(bill) {
+  const gone = ['voided', 'void', 'deleted', 'cancelled', 'canceled', 'trashed', 'archived', 'removed'];
+  for (const field of [bill?.status, bill?.state]) {
+    if (gone.includes(text(field).toLowerCase().replace(/[.!]+$/g, ''))) return true;
+  }
+  return ['voided', 'deleted', 'archived', 'trashed'].some((k) => truthyFlag(bill?.[k]));
+}
+function canonStep(value) {
+  const v = text(value).toLowerCase().replace(/[.!]+$/g, '').replace(/[\s-]+/g, '_');
+  if (v === 'final_notice') return ESCALATION_STEPS.FINAL;
+  return Object.values(ESCALATION_STEPS).includes(v) ? v : '';
+}
+
 // Strict money: a finite number or a digit string (Urdu digits and
 // thousands commas folded) with at most two decimal places. Booleans,
 // objects, garbage, and finer fractions are refused (null), never
 // silently rounded into a dues figure.
 function money(value) {
   if (typeof value === 'string') {
-    const folded = foldDigits(value).replace(/,/g, '').trim();
-    if (!/^-?\d+(\.\d{1,2})?$/.test(folded)) return null;
+    const folded = foldDigits(value).replace(/\u2212/g, '-').trim()
+      .replace(/^(?:pkr|rs\.?|₨)\s*/i, '').replace(/\s*(?:\/-|rupees?|pkr|rs\.?)\s*$/i, '')
+      .replace(/,/g, '').trim();
+    if (!/^[+-]?\d+(\.\d{1,2})?$/.test(folded)) return null;
     value = Number(folded);
   }
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
@@ -163,7 +210,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let str = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  if (/^[=+\-@\t\r|%]/.test(str) || str.includes('|')) str = `'${str}`;
   return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -181,7 +228,8 @@ export function stepForDaysOverdue(daysOverdue, thresholds) {
 
 export function buildEscalationLadder({ today, thresholds, bills } = {}) {
   const t = normalizeEscalationThresholds(thresholds);
-  const valid = isValidEscalationDate(today);
+  const todayIso = storedDate(today);
+  const valid = Boolean(todayIso);
   const counts = {
     totalBills: 0,
     includedBills: 0,
@@ -201,31 +249,33 @@ export function buildEscalationLadder({ today, thresholds, bills } = {}) {
   const seenBills = new Set();
   for (const bill of Array.isArray(bills) ? bills : []) {
     counts.totalBills += 1;
-    const customerId = text(bill?.customerId);
+    const customerId = realText(bill?.customerId, bill?.customer_id);
     if (!customerId) { counts.excludedInvalid += 1; continue; }
+    if (goneBill(bill)) { counts.excludedInvalid += 1; continue; }
     const balanceDue = money(bill?.balanceDue);
     if (balanceDue === null) { counts.excludedInvalid += 1; continue; }
     if (!(balanceDue > 0)) { counts.excludedZeroBalance += 1; continue; }
-    const billMonthKey = text(bill?.billMonth);
+    const billMonthKey = canonMonth(realText(bill?.billMonth, bill?.billingMonth, bill?.month));
     if (billMonthKey) {
-      const dupKey = `${customerId}|${billMonthKey}`;
+      const dupKey = `${canonId(customerId)}|${billMonthKey}`;
       if (seenBills.has(dupKey)) { counts.excludedInvalid += 1; continue; }
       seenBills.add(dupKey);
     }
-    const dueDate = text(bill?.dueDate);
-    if (!dueDate) { counts.excludedUndated += 1; continue; }
-    if (!isValidEscalationDate(dueDate)) { counts.excludedUnparseable += 1; continue; }
-    const daysOverdue = escalationDaysBetween(dueDate, today);
+    const dueRaw = realText(bill?.dueDate, bill?.due_date);
+    if (!dueRaw) { counts.excludedUndated += 1; continue; }
+    const dueDate = storedDate(dueRaw);
+    if (!dueDate) { counts.excludedUnparseable += 1; continue; }
+    const daysOverdue = escalationDaysBetween(dueDate, todayIso);
     if (daysOverdue === null || daysOverdue <= 0) { counts.excludedNotOverdue += 1; continue; }
     const step = stepForDaysOverdue(daysOverdue, t);
     if (!step) { counts.excludedNotOverdue += 1; continue; }
     counts.includedBills += 1;
-    let row = byCustomer.get(customerId);
+    let row = byCustomer.get(canonId(customerId));
     if (!row) {
       row = {
         customerId,
-        customerName: text(bill?.customerName) || '—',
-        mohalla: text(bill?.mohalla),
+        customerName: realText(bill?.customerName, bill?.name) || '—',
+        mohalla: realText(bill?.mohalla, bill?.area),
         amount: 0,
         dueDate,
         daysOverdue,
@@ -233,19 +283,19 @@ export function buildEscalationLadder({ today, thresholds, bills } = {}) {
         bills: [],
         step,
       };
-      byCustomer.set(customerId, row);
+      byCustomer.set(canonId(customerId), row);
     }
     row.amount += balanceDue;
     row.billCount += 1;
-    row.bills.push({ billMonth: text(bill?.billMonth), dueDate, amount: balanceDue });
+    row.bills.push({ billMonth: billMonthKey, dueDate, amount: balanceDue });
     // Earliest due date = most overdue bill = the row's step.
     if (dueDate < row.dueDate) {
       row.dueDate = dueDate;
       row.daysOverdue = daysOverdue;
       row.step = step;
     }
-    if (!row.mohalla && text(bill?.mohalla)) row.mohalla = text(bill?.mohalla);
-    if (row.customerName === '—' && text(bill?.customerName)) row.customerName = text(bill?.customerName);
+    if (!row.mohalla && realText(bill?.mohalla, bill?.area)) row.mohalla = realText(bill?.mohalla, bill?.area);
+    if (row.customerName === '—' && realText(bill?.customerName, bill?.name)) row.customerName = realText(bill?.customerName, bill?.name);
   }
   const rows = [...byCustomer.values()].sort((a, b) => {
     if (a.daysOverdue !== b.daysOverdue) return b.daysOverdue - a.daysOverdue;
@@ -259,7 +309,7 @@ export function buildEscalationLadder({ today, thresholds, bills } = {}) {
   for (const row of rows) stepCounts[row.step] += 1;
   return {
     valid: true,
-    today,
+    today: todayIso,
     thresholds: t,
     rows,
     counts,
@@ -273,13 +323,13 @@ export function buildEscalationLadder({ today, thresholds, bills } = {}) {
 // conversation with the owner; it never promises a disconnection,
 // because this ladder cannot disconnect anything.
 export function buildEscalationDraft(row, variant = ESCALATION_DRAFT_VARIANTS.ROMAN) {
-  const name = text(row?.customerName) || '—';
+  const name = realText(row?.customerName, row?.name) || '—';
   const amount = formatEscalationAmount(row?.amount);
-  const due = formatEscalationDate(row?.dueDate);
+  const due = formatEscalationDate(storedDate(row?.dueDate) || row?.dueDate);
   const days = typeof row?.daysOverdue === 'number' && Number.isInteger(row.daysOverdue) && row.daysOverdue >= 0
     ? row.daysOverdue : NaN;
-  const step = Object.values(ESCALATION_STEPS).includes(row?.step)
-    ? row.step
+  const step = canonStep(row?.step)
+    ? canonStep(row?.step)
     : stepForDaysOverdue(days, DEFAULT_ESCALATION_THRESHOLDS) || ESCALATION_STEPS.GENTLE;
   const dayWord = Number.isFinite(days) ? `${days} din` : '';
   if (variant === ESCALATION_DRAFT_VARIANTS.URDU) {
@@ -323,8 +373,13 @@ export function buildEscalationDraft(row, variant = ESCALATION_DRAFT_VARIANTS.RO
 // construction — appending here touches none of them. Returns a NEW
 // array; an entry without a customer, a valid step, or a send time
 // is not recorded.
+function canonSentAt(value) {
+  const v = text(value);
+  if (storedDate(v) && !v.includes('T')) return storedDate(v);
+  return v;
+}
 function validSentAt(value) {
-  if (isValidEscalationDate(value)) return true;
+  if (isValidEscalationDate(value) || storedDate(value)) return true;
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value);
   if (!m || !isValidEscalationDate(m[1])) return false;
   return Number(m[2]) <= 23 && Number(m[3]) <= 59 && (m[4] === undefined || Number(m[4]) <= 59);
@@ -332,26 +387,28 @@ function validSentAt(value) {
 
 export function logEscalationSent(log, { customerId, step, sentAt, channel } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
-  const id = text(customerId);
-  const time = text(sentAt);
-  if (!id || !validSentAt(time) || !Object.values(ESCALATION_STEPS).includes(step)) return list;
-  const duplicate = list.some((entry) => text(entry?.customerId) === id
-    && entry?.step === step && text(entry?.sentAt) === time);
+  const id = realText(customerId);
+  const time = canonSentAt(sentAt);
+  const cleanStep = canonStep(step);
+  if (!id || !validSentAt(time) || !cleanStep) return list;
+  const duplicate = list.some((entry) => canonId(entry?.customerId) === canonId(id)
+    && canonStep(entry?.step) === cleanStep && canonSentAt(entry?.sentAt) === time);
   if (duplicate) return list;
-  list.push({ customerId: id, step, sentAt: time, channel: text(channel) || 'whatsapp' });
+  list.push({ customerId: id, step: cleanStep, sentAt: time, channel: realText(channel) || 'whatsapp' });
   return list;
 }
 
 export function lastEscalationSent(log, customerId) {
-  const id = text(customerId);
+  const id = realText(customerId);
   if (!id || !Array.isArray(log)) return null;
   let found = null;
   for (const entry of log) {
-    if (text(entry?.customerId) !== id) continue;
-    if (!Object.values(ESCALATION_STEPS).includes(entry?.step)) continue;
-    const time = text(entry?.sentAt);
+    if (canonId(entry?.customerId) !== canonId(id)) continue;
+    const cleanStep = canonStep(entry?.step);
+    if (!cleanStep) continue;
+    const time = canonSentAt(entry?.sentAt);
     if (!validSentAt(time)) continue;
-    if (!found || time > text(found.sentAt)) found = entry;
+    if (!found || time > found.sentAt) found = { ...entry, step: cleanStep, sentAt: time };
   }
   return found;
 }
@@ -364,7 +421,7 @@ export function escalationSummaryText(ladder) {
 }
 
 export function escalationFilename(ladder) {
-  const day = isValidEscalationDate(ladder?.today) ? ladder.today : 'unknown-date';
+  const day = storedDate(ladder?.today) || 'unknown-date';
   return `escalation-ladder-${day}.csv`;
 }
 

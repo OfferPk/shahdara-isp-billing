@@ -57,8 +57,45 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let s = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/^[=+\-@\t\r|%]/.test(s) || s.includes('|')) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+// Stored-shape helpers (re-audit): validFollowUpDate stays strict and
+// pinned; stored records with dot/slash/datetime dates, placeholder
+// fields, punctuated steps or canonical-id variants are read
+// canonically in the normalize/queue paths.
+function foldDigits(value) {
+  return value.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+}
+function isPlaceholder(value) {
+  const v = text(value).toLowerCase().replace(/[.!]+$/g, '');
+  return ['', '-', '—', 'n/a', 'na', 'null', 'none', 'unknown', 'کوئی نہیں'].includes(v);
+}
+function realText(...values) {
+  for (const v of values) if (!isPlaceholder(v)) return text(v);
+  return '';
+}
+function canonId(value) {
+  return text(value).toLowerCase().replace(/\.+$/g, '');
+}
+function storedDate(value) {
+  const v = foldDigits(text(value));
+  const m = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(v);
+  if (!m) return null;
+  return validFollowUpDate(`${m[1]}-${m[2]}-${m[3]}`);
+}
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', 'haan', '1'].includes(text(value).toLowerCase().replace(/[.!]+$/g, ''));
+}
+function dayCount(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const n = Number(foldDigits(value).trim());
+    if (Number.isFinite(n)) return n;
+  }
+  return 0;
 }
 
 export function validFollowUpDate(value) {
@@ -75,8 +112,8 @@ export function validFollowUpDate(value) {
 }
 
 function daysBetween(fromDate, toDate) {
-  const a = validFollowUpDate(fromDate);
-  const b = validFollowUpDate(toDate);
+  const a = storedDate(fromDate);
+  const b = storedDate(toDate);
   if (!a || !b) return null;
   const ms = Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`);
   return Math.round(ms / 86400000);
@@ -84,27 +121,28 @@ function daysBetween(fromDate, toDate) {
 
 export function normalizeFollowUp(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const caseId = text(raw.caseId);
-  const owner = text(raw.owner);
+  const id = realText(raw.id, raw.followUpId);
+  const caseId = realText(raw.caseId, raw.disputeCaseId, raw.case_id);
+  const owner = realText(raw.owner, raw.assignedTo, raw.ownerName);
   if (!id || !caseId || !owner) return null;
-  const nextDate = validFollowUpDate(raw.nextFollowUpDate ?? raw.nextDate);
+  const nextDate = storedDate(raw.nextFollowUpDate ?? raw.nextDate);
   if (!nextDate) return null;
   const lastRaw = raw.lastFollowUpDate ?? raw.followUpDate ?? null;
-  const lastDate = lastRaw === null || lastRaw === '' ? null : validFollowUpDate(lastRaw);
-  if (lastRaw !== null && lastRaw !== '' && !lastDate) return null;
-  const stepRaw = text(raw.escalationStep ?? raw.step).toLowerCase().replace(/[\s-]+/g, '_');
-  const escalationStep = stepRaw === '' ? 'none' : stepRaw;
+  const lastDate = lastRaw === null || lastRaw === '' || isPlaceholder(lastRaw) ? null : storedDate(lastRaw);
+  if (lastRaw !== null && lastRaw !== '' && !isPlaceholder(lastRaw) && !lastDate) return null;
+  const stepRaw = text(raw.escalationStep ?? raw.step).toLowerCase().replace(/[.!]+$/g, '').replace(/[\s-]+/g, '_');
+  const stepSynonyms = { '': 'none', no: 'none', final: 'final_notice', owner: 'owner_review', remind: 'reminder' };
+  const escalationStep = stepSynonyms[stepRaw] ?? stepRaw;
   if (!ESCALATION_STEPS.includes(escalationStep)) return null;
   return {
     id,
     caseId,
-    customerId: text(raw.customerId),
+    customerId: realText(raw.customerId, raw.customer_id),
     owner,
     nextFollowUpDate: nextDate,
     lastFollowUpDate: lastDate,
     escalationStep,
-    note: text(raw.note),
+    note: realText(raw.note),
   };
 }
 
@@ -115,7 +153,7 @@ export function normalizeFollowUpList(list) {
     const item = normalizeFollowUp(raw);
     if (!item) continue;
     for (const [key, existing] of byCase) {
-      if (key === item.caseId || existing.id === item.id) byCase.delete(key);
+      if (canonId(key) === canonId(item.caseId) || canonId(existing.id) === canonId(item.id)) byCase.delete(key);
     }
     byCase.set(item.caseId, item);
   }
@@ -123,9 +161,9 @@ export function normalizeFollowUpList(list) {
 }
 
 export function findFollowUp(list, caseId) {
-  const key = text(caseId);
+  const key = realText(caseId);
   if (!key) return null;
-  return normalizeFollowUpList(list).find((entry) => entry.caseId === key) ?? null;
+  return normalizeFollowUpList(list).find((entry) => canonId(entry.caseId) === canonId(key)) ?? null;
 }
 
 // Record a follow-up: one record per case, so each open case shows
@@ -138,22 +176,22 @@ export function recordFollowUp(list, raw) {
   const item = normalizeFollowUp(raw);
   const base = normalizeFollowUpList(list);
   if (!item) return base;
-  const next = base.filter((entry) => entry.caseId !== item.caseId);
+  const next = base.filter((entry) => canonId(entry.caseId) !== canonId(item.caseId) && canonId(entry.id) !== canonId(item.id));
   next.push(item);
   return next;
 }
 
 export function removeFollowUp(list, caseId) {
-  const key = text(caseId);
+  const key = realText(caseId);
   if (!key) return normalizeFollowUpList(list);
-  return normalizeFollowUpList(list).filter((entry) => entry.caseId !== key);
+  return normalizeFollowUpList(list).filter((entry) => canonId(entry.caseId) !== canonId(key));
 }
 
 export function followUpsForOwner(list, owner) {
-  const key = text(owner);
+  const key = realText(owner);
   const base = normalizeFollowUpList(list);
   if (!key) return base;
-  return base.filter((entry) => entry.owner.toLowerCase() === key.toLowerCase());
+  return base.filter((entry) => canonId(entry.owner) === canonId(key));
 }
 
 // Build the queue from caller-supplied open cases and follow-up
@@ -163,32 +201,35 @@ export function followUpsForOwner(list, owner) {
 // a case due today is not overdue. The input lists are never
 // mutated, and no case field is ever changed.
 export function buildFollowUpQueue(cases, followups, today) {
-  const day = validFollowUpDate(today);
+  const day = storedDate(today);
   if (!day) return [];
   const caseList = Array.isArray(cases) ? cases : [];
   const followList = normalizeFollowUpList(followups);
   const byCase = new Map();
   for (const f of followList) {
-    if (!byCase.has(f.caseId)) byCase.set(f.caseId, f);
+    if (!byCase.has(canonId(f.caseId))) byCase.set(canonId(f.caseId), f);
   }
   const queue = [];
   const seenCases = new Set();
   for (const c of caseList) {
     if (!c || typeof c !== 'object') continue;
-    const status = text(c.status).toLowerCase().replace(/[\s-]+/g, '_');
+    const cleanStatus = (v) => text(v).toLowerCase().replace(/[.!]+$/g, '').replace(/[\s-]+/g, '_');
+    const gone = ['resolved', 'closed', 'done', 'cancelled', 'canceled', 'deleted', 'archived'];
+    if (gone.includes(cleanStatus(c.status)) || gone.includes(cleanStatus(c.state))) continue;
+    const status = FOLLOWUP_OPEN_STATUSES.includes(cleanStatus(c.status)) ? cleanStatus(c.status) : cleanStatus(c.state);
     if (!FOLLOWUP_OPEN_STATUSES.includes(status)) continue;
-    const caseId = text(c.id);
-    if (!caseId || seenCases.has(caseId)) continue;
-    seenCases.add(caseId);
-    const f = byCase.get(caseId) ?? null;
+    const caseId = realText(c.id, c.caseId);
+    if (!caseId || seenCases.has(canonId(caseId))) continue;
+    seenCases.add(canonId(caseId));
+    const f = byCase.get(canonId(caseId)) ?? null;
     const nextDate = f ? f.nextFollowUpDate : null;
     const overdueDays = nextDate ? daysBetween(nextDate, day) : null;
     queue.push({
       caseId,
-      customerId: text(c.customerId),
-      customerName: text(c.customerName),
-      billId: text(c.billId),
-      reason: text(c.reason),
+      customerId: realText(c.customerId, c.customer_id),
+      customerName: realText(c.customerName, c.name),
+      billId: realText(c.billId, c.originalBillId),
+      reason: realText(c.reason),
       status,
       owner: f ? f.owner : '',
       nextFollowUpDate: nextDate,
@@ -208,20 +249,20 @@ export function buildFollowUpQueue(cases, followups, today) {
 // first. Never invents a date: a case with no next date is not
 // overdue and never appears here.
 export function escalationList(queue) {
-  const list = (Array.isArray(queue) ? queue : []).filter((entry) => entry && entry.overdue);
-  list.sort((a, b) => (b.daysOverdue - a.daysOverdue) || a.caseId.localeCompare(b.caseId));
+  const list = (Array.isArray(queue) ? queue : []).filter((entry) => entry && (truthyFlag(entry.overdue) || dayCount(entry.daysOverdue) > 0));
+  list.sort((a, b) => (dayCount(b.daysOverdue) - dayCount(a.daysOverdue)) || text(a.caseId).localeCompare(text(b.caseId)));
   return list;
 }
 
 export function buildFollowUpSummary(queue) {
   const list = Array.isArray(queue) ? queue : [];
-  const overdue = list.filter((entry) => entry.overdue);
-  const unset = list.filter((entry) => !entry.nextFollowUpDate);
+  const overdue = list.filter((entry) => truthyFlag(entry.overdue) || dayCount(entry.daysOverdue) > 0);
+  const unset = list.filter((entry) => !entry.nextFollowUpDate || isPlaceholder(entry.nextFollowUpDate));
   return {
     openCases: list.length,
     overdueCases: overdue.length,
     mostOverdueDays: overdue.length
-      ? Math.max(...overdue.map((entry) => (Number.isFinite(entry.daysOverdue) && entry.daysOverdue > 0 ? entry.daysOverdue : 0)))
+      ? Math.max(...overdue.map((entry) => (dayCount(entry.daysOverdue) > 0 ? dayCount(entry.daysOverdue) : 0)))
       : 0,
     withoutNextDate: unset.length,
   };

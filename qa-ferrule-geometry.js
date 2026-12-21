@@ -288,7 +288,7 @@ function _normFerruleCalc(c0){
 function _normFerruleRecord(r0){
   const c=_isObj(r0)?_safe(r0):{};
   const calc=_normFerruleCalc(c);
-  let status=_canonShape(c.status)||(calc.verdictStatus==='PASS'?'APPROVED':(calc.verdictStatus==='WARNING'?'CONDITIONAL':'REJECTED'));
+  let status=(/^[A-Z0-9_-]+$/.test(_norm(c.status).trim())?_norm(c.status).trim():_canonShape(c.status))||(calc.verdictStatus==='PASS'?'APPROVED':(calc.verdictStatus==='WARNING'?'CONDITIONAL':'REJECTED'));
   if(calc.verdictStatus==='FAIL'&&status==='APPROVED')status='REJECTED';
   return {...c,...calc,certId:_str(c.certId,''),timestamp:_dateStr(c.timestamp),
     connectorLabel:calc.typeSpec.label,formFactor:calc.typeSpec.formFactor,polish:calc.typeSpec.polish,
@@ -1134,7 +1134,7 @@ export function updateFerruleGeometryCertStatus(certId, status, storage = null) 
     const certs = getSavedFerruleGeometryCerts(s);
     const cert = certs.find(c => _norm(c.certId).trim() === _norm(certId).trim());
     if (!cert) return false;
-    cert.status = _canonShape(status) || _str(status, '');
+    const rawStatus = _norm(status).trim(); cert.status = /^[A-Z0-9_-]+$/.test(rawStatus) ? rawStatus : (_canonShape(status) || _str(status, ''));
     s.setItem(FERRULE_GEOMETRY_CERT_STORAGE_KEY, JSON.stringify(certs));
     return true;
   } catch { return false; }

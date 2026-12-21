@@ -334,7 +334,7 @@ function _normFastCert(c0){
     polishTypeId:polishId,polishTypeName:POLISH_TYPES[polishId]?POLISH_TYPES[polishId].name:_str(c.polishTypeName,''),
     gelConditionId:gelId,gelConditionName:INDEX_GEL_CONDITIONS[gelId]?INDEX_GEL_CONDITIONS[gelId].name:_str(c.gelConditionName,''),
     notes:_str(c.notes,''),analysis:a,
-    status:_canon(c.status,Object.keys(FAST_CONNECTOR_VERDICTS))||_canonShape(c.status)||(hasA?a.verdict.id:'RE_TERMINATE_MANDATED')};
+    status:_canon(c.status,Object.keys(FAST_CONNECTOR_VERDICTS))||(/^[A-Z0-9_-]+$/.test(_norm(c.status).trim())?_norm(c.status).trim():_canonShape(c.status))||(hasA?a.verdict.id:'RE_TERMINATE_MANDATED')};
 }
 
 export function calculateFresnelReturnLoss(nFiber = 1.467, nGel = 1.467, isApc = true, gelConditionPenaltyDb = 0.0) {
@@ -520,7 +520,7 @@ export function saveFastConnectorCert(cert, state = {}) {
 export function updateFastConnectorCertStatus(certId, newStatus, state = {}) {
   const existing = _clean(getSavedFastConnectorCerts(state), 'id');
   const target = _norm(certId).trim();
-  const status = _canon(newStatus, Object.keys(FAST_CONNECTOR_VERDICTS)) || _canonShape(newStatus) || _str(newStatus, '');
+  const rawStatus = _norm(newStatus).trim(); const status = _canon(newStatus, Object.keys(FAST_CONNECTOR_VERDICTS)) || (/^[A-Z0-9_-]+$/.test(rawStatus) ? rawStatus : _canonShape(newStatus)) || _str(newStatus, '');
   const updated = existing.map(c => _norm(c.id).trim() === target ? { ...c, status, updatedAt: new Date().toISOString() } : c);
   if (_isObj(state)) { try { state.fastConnectorCerts = updated; } catch { /* fallback */ } }
   if (typeof localStorage !== 'undefined') {

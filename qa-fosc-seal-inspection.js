@@ -380,7 +380,7 @@ function _normFoscRecord(r0){
   const c=_isObj(r0)?_safe(r0):{};
   const hasA=_isObj(c.analysis);
   const a=hasA?_normFoscAnalysis({...c.analysis,enclosureTypeId:c.analysis.enclosureTypeId||c.enclosureTypeId,sealingTechId:c.analysis.sealingTechId||c.sealingTechId,environmentId:c.analysis.environmentId||c.environmentId,cableTypeId:c.analysis.cableTypeId||c.cableTypeId}):c.analysis;
-  let status=_canon(c.status,Object.keys(FOSC_QA_VERDICTS))||_canonShape(c.status)||(hasA?a.verdict.id:'FAILED_SEAL_BREACH_HAZARD');
+  let status=_canon(c.status,Object.keys(FOSC_QA_VERDICTS))||(/^[A-Z0-9_-]+$/.test(_norm(c.status).trim())?_norm(c.status).trim():_canonShape(c.status))||(hasA?a.verdict.id:'FAILED_SEAL_BREACH_HAZARD');
   if(hasA&&a.verdict.id==='FAILED_SEAL_BREACH_HAZARD'&&status==='CERTIFIED_IP68_HERMETIC_PASS')status='FAILED_SEAL_BREACH_HAZARD';
   return {...c,id:_str(c.id,''),createdAt:c.createdAt?_dateStr(c.createdAt):new Date().toISOString(),
     subscriberName:_txt(c.subscriberName,'Shahdara Outside Plant Enclosure'),
@@ -613,7 +613,7 @@ export function updateFoscSealCertStatus(certId, newStatus, storage) {
   const certs = _clean(getSavedFoscSealCerts(store), 'id');
   const target = certs.find(c => _norm(c.id).trim() === _norm(certId).trim());
   if (!target) return false;
-  target.status = _canon(newStatus, Object.keys(FOSC_QA_VERDICTS)) || _canonShape(newStatus) || _str(newStatus, '');
+  const rawStatus = _norm(newStatus).trim(); target.status = _canon(newStatus, Object.keys(FOSC_QA_VERDICTS)) || (/^[A-Z0-9_-]+$/.test(rawStatus) ? rawStatus : _canonShape(newStatus)) || _str(newStatus, '');
   if (store) {
     try { store.setItem(FOSC_SEAL_CERT_STORAGE_KEY, JSON.stringify(certs)); } catch { /* fallback */ }
   }

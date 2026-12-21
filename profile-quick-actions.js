@@ -32,18 +32,22 @@ const PLACEHOLDER_KEYS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 
 function safeGet(raw, key) {
   try { return raw?.[key]; } catch { return undefined; }
 }
+function isCompoundPlaceholderText(cleaned) {
+  const parts = cleaned.split(/\s*[-–—|,:;]\s*|\s+\/\s+/).map(part => placeholderKeyText(part)).filter(Boolean);
+  return parts.length > 1 && parts.every(part => PLACEHOLDER_KEYS.has(part));
+}
 
 function cleanProfileQuickActionsText(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640]/g, '')
+    .replace(/[\u200B-\u200D\u2060\uFE00-\uFE0F\uFEFF\u00AD\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return '';
   const pkey = placeholderKeyText(cleaned);
-  return (PLACEHOLDER_KEYS.has(pkey) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
+  return (PLACEHOLDER_KEYS.has(pkey) || isCompoundPlaceholderText(cleaned) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
 }
 
 function canonicalProfileQuickActionKey(key) {
@@ -88,7 +92,7 @@ export function profileQuickActionTarget(rawKey) {
 
 export function profileQuickActionsRowHtml(customerId, labels = {}) {
   const id = cleanProfileQuickActionsText(customerId);
-  if (!id) return '';
+  if (!id || /^0+$/.test(id)) return '';
   const safeLabels = labels && typeof labels === 'object' && !Array.isArray(labels) ? labels : {};
   const heading = cleanProfileQuickActionsText(safeGet(safeLabels, 'heading')) || 'Quick actions';
   // Profile Polish B (13) — the four buttons share one merged group

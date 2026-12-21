@@ -61,19 +61,23 @@ const PLACEHOLDER_KEYS = new Set(['na', 'none', 'null', 'undefined', 'unknown', 
 function safeGet(raw, key) {
   try { return raw?.[key]; } catch { return undefined; }
 }
+function isCompoundPlaceholderText(cleaned) {
+  const parts = cleaned.split(/\s*[-–—|,:;]\s*|\s+\/\s+/).map(part => placeholderKeyText(part)).filter(Boolean);
+  return parts.length > 1 && parts.every(part => PLACEHOLDER_KEYS.has(part));
+}
 const SECTION_UNSAFE_ID_RE = /^(?:__proto__|constructor|prototype)$/;
 
 function cleanSectionText(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640]/g, '')
+    .replace(/[\u200B-\u200D\u2060\uFE00-\uFE0F\uFEFF\u00AD\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return '';
   const pkey = placeholderKeyText(cleaned);
-  return (PLACEHOLDER_KEYS.has(pkey) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
+  return (PLACEHOLDER_KEYS.has(pkey) || isCompoundPlaceholderText(cleaned) || (!pkey && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(cleaned))) ? '' : cleaned;
 }
 function foldSectionDigits(value) {
   return value.replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
@@ -94,7 +98,7 @@ function canonicalSectionCustomerId(customerId) {
   const id = foldSectionDigits(foldFullwidthText(raw))
     .replace(/[^\p{L}\p{N}]+/gu, '')
     .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
-  return id && !SECTION_UNSAFE_ID_RE.test(raw.trim().toLowerCase()) && !SECTION_UNSAFE_ID_RE.test(id) ? id : '';
+  return id && !/^0+$/.test(id) && !SECTION_UNSAFE_ID_RE.test(raw.trim().toLowerCase()) && !SECTION_UNSAFE_ID_RE.test(id) ? id : '';
 }
 
 function canonicalSectionKey(key) {
@@ -116,8 +120,12 @@ function normalizeSectionOpenMap(map) {
     if (!customerId) continue;
     if (!sections || typeof sections !== 'object' || Array.isArray(sections)) continue;
     const kept = { ...(out[customerId] ?? {}) };
-    for (const key of PROFILE_SECTION_KEYS) {
-      const value = safeGet(sections, key);
+    let rawKeys = [];
+    try { rawKeys = Object.keys(sections); } catch { rawKeys = []; }
+    for (const rawKey of rawKeys) {
+      const key = canonicalSectionKey(rawKey);
+      if (!key) continue;
+      const value = safeGet(sections, rawKey);
       if (typeof value === 'boolean') kept[key] = value;
     }
     out[customerId] = kept;
@@ -233,7 +241,8 @@ export function profileDetailSectionHtml(input) {
   if (!key) return '';
   const editText = cleanSectionText(editLabel);
   const edit = editText ? `<button type="button" class="profile-section-edit secondary-button" data-profile-section-edit="${escapeProfileSectionHtml(key)}">${escapeProfileSectionHtml(editText)}</button>` : '';
-  const summaryInner = (typeof summaryHtml === 'string' && summaryHtml.trim().length > 0)
+  const summaryInner = (typeof summaryHtml === 'string' && summaryHtml.trim().length > 0
+    && cleanSectionText(summaryHtml) !== '')
     ? summaryHtml
     : escapeProfileSectionHtml(cleanSectionText(summary));
   return `<details class="profile-detail-section" data-profile-section="${escapeProfileSectionHtml(key)}"${open === true ? ' open' : ''}><summary><h3>${escapeProfileSectionHtml(cleanSectionText(heading))}</h3><span class="profile-section-summary">${summaryInner}</span>${edit}</summary><div class="profile-section-body">${typeof body === 'string' ? body : ''}</div></details>`;

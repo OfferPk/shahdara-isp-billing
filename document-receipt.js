@@ -39,12 +39,12 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', 'tbd', 'false', 'نامعلوم', '.']);
+const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'n.a.', 'none', 'null', 'undefined', 'not set', 'not-set', 'unknown', 'tbd', 'false', 'نامعلوم', '.', 'not recorded', 'not recorded yet', 'not yet recorded', 'to be confirmed', 'yet to be confirmed', 'pending verification', 'awaiting confirmation', 'not available', 'not applicable', 'not provided', 'not entered', 'not known', 'not given', 'no data', 'no record', 'tbc', 'pending']);
 
 function text(value) {
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
-    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u00AD\u061C\u0640\u2060]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u00AD\u061C\u0640\u2060\u034F\uFE0F\u061D\u180E\u2065]/g, '')
     .replace(/\u200B/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -56,20 +56,82 @@ function idText(value) {
 }
 
 function idKey(value) {
-  return idText(value).toLowerCase();
+  const key = foldDigits(idText(value)).toLowerCase()
+    .replace(/^#+/, '').replace(/,/g, '').replace(/\.0+$/, '');
+  return key.replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
 function isPlaceholder(value) {
   if (typeof value === 'number') return false;
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  return PLACEHOLDERS.has(placeholderKey(value));
 }
 
 function foldDigits(value) {
-  return text(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16));
+  const blocks = [0x660, 0x6F0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xE50, 0xED0, 0x1040, 0x17E0, 0x1810, 0xFF10];
+  return text(value).replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F\u0E50-\u0E59\u0ED0-\u0ED9\u1040-\u1049\u17E0-\u17E9\u1810-\u1819\uFF10-\uFF19]/g,
+    ch => String(ch.charCodeAt(0) - blocks.find(start => ch.charCodeAt(0) >= start && ch.charCodeAt(0) <= start + 9)));
+}
+function unwrapText(value) {
+  let out = value;
+  for (let i = 0; i < 2; i++) {
+    const match = /^\[(.+)\]$|^\((.+)\)$/.exec(out);
+    if (!match) break;
+    out = (match[1] ?? match[2]).trim();
+  }
+  return out;
+}
+function placeholderKey(value) {
+  return unwrapText(text(value)).normalize('NFD').replace(/[\u0300-\u036F]/g, '')
+    .replace(/[\u0640\u00AD\u200C\u200D]/g, '').toLowerCase()
+    .replace(/^[\s\[\](){}<>*_\-.!?:;'\u2018\u2019\u201C\u201D]+/, '')
+    .replace(/[\s\[\](){}<>*_\-.!?:;'\u2018\u2019\u201C\u201D]+$/, '').trim();
+}
+function nameKey(value) {
+  return placeholderKey(value).replace(/\s+/g, ' ').trim();
+}
+function valueKey(value) {
+  const clean = unwrapText(text(value));
+  const numeric = clean.replace(/,/g, '').replace(/\s+/g, '');
+  if (/^[+-]?\d+(\.\d+)?$/.test(numeric)) return String(Number(numeric));
+  return nameKey(value);
+}
+function canonicalDate(value) {
+  let out = foldDigits(value);
+  out = unwrapText(out).replace(/[\u2212\u2010-\u2015]/g, '-').replace(/\s*-\s*/g, '-');
+  out = out.replace(/T.*$/, '').replace(/\s+\d{2}:\d{2}(:\d{2})?$/, '');
+  return out;
+}
+function isGoneRecord(raw) {
+  try {
+    for (const key of ['isDeleted', 'deleted', 'isArchived', 'archived', 'is_deleted', 'is_archived']) {
+      const flag = readField(raw, key);
+      if (flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes'].includes(placeholderKey(flag)))) return true;
+    }
+    for (const key of ['deletedAt', 'archivedAt', 'deleted_at', 'archived_at']) {
+      const when = readField(raw, key);
+      if (when && !isPlaceholder(when)) return true;
+    }
+    for (const key of ['status', 'state', 'lifecycle']) {
+      if (['deleted', 'archived', 'removed', 'gone', 'trashed'].includes(placeholderKey(readField(raw, key)))) return true;
+    }
+  } catch { return true; }
+  return false;
+}
+function pickField(raw, ...keys) {
+  for (const key of keys) {
+    const value = readField(raw, key);
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  return undefined;
+}
+function badId(value) {
+  const key = idKey(value);
+  return !key || key === '0' || /^-\d+$/.test(key) || isPlaceholder(value);
 }
 
+
 function receiptKey(entry) {
-  return JSON.stringify([entry.customer.toLowerCase(), entry.documentType.toLowerCase(), entry.dateReceived]);
+  return JSON.stringify([nameKey(entry.customer), nameKey(entry.documentType), entry.dateReceived]);
 }
 
 function isLeapYear(year) {
@@ -93,14 +155,16 @@ function readField(obj, key) { try { return obj?.[key]; } catch { return undefin
 
 export function normalizeDocumentReceipt(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isGoneRecord(raw)) return null;
   const rawId = readField(raw, 'id');
   const id = idText(rawId);
-  const customer = text(readField(raw, 'customer'));
-  const documentType = text(readField(raw, 'documentType'));
-  const dateReceived = foldDigits(readField(raw, 'dateReceived'));
-  const receivedBy = text(readField(raw, 'receivedBy'));
+  const customer = unwrapText(text(pickField(raw, 'customer', 'customer_name', 'customerName')));
+  const documentType = unwrapText(text(pickField(raw, 'documentType', 'document_type', 'type')));
+  const dateReceived = canonicalDate(pickField(raw, 'dateReceived', 'date_received', 'receivedDate', 'received_date', 'date'));
+  const receivedBy = unwrapText(text(pickField(raw, 'receivedBy', 'received_by', 'receiver')));
   if (!id || !customer || !documentType) return null;
-  if ([rawId, customer, documentType, receivedBy].some(isPlaceholder)) return null;
+  if (badId(rawId)) return null;
+  if ([customer, documentType, receivedBy].some(isPlaceholder)) return null;
   if (!validDocumentReceiptDate(dateReceived)) return null;
   if (!receivedBy) return null;
   return {
@@ -113,11 +177,13 @@ export function normalizeDocumentReceipt(raw) {
 }
 
 export function normalizeDocumentReceiptList(list) {
-  if (!Array.isArray(list)) return [];
+  if (!Array.isArray(list)) list = (list && typeof list === 'object') ? [list] : [];
   const seen = new Set();
   const seenReceipts = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let index = 0; index < list.length; index++) {
+    let raw;
+    try { raw = list[index]; } catch { continue; }
     const entry = normalizeDocumentReceipt(raw);
     if (!entry || seen.has(idKey(entry.id)) || seenReceipts.has(receiptKey(entry))) continue;
     seen.add(idKey(entry.id));
@@ -153,8 +219,8 @@ export function documentReceiptSorted(list) {
   const clean = normalizeDocumentReceiptList(list);
   return [...clean].sort((a, b) => {
     if (a.dateReceived !== b.dateReceived) return a.dateReceived < b.dateReceived ? -1 : 1;
-    const aCustomer = a.customer.toLowerCase();
-    const bCustomer = b.customer.toLowerCase();
+    const aCustomer = nameKey(a.customer);
+    const bCustomer = nameKey(b.customer);
     if (aCustomer !== bCustomer) return aCustomer < bCustomer ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
@@ -162,16 +228,16 @@ export function documentReceiptSorted(list) {
 
 export function documentReceiptsForCustomer(list, customer) {
   const clean = normalizeDocumentReceiptList(list);
-  const wanted = text(customer).toLowerCase();
+  const wanted = nameKey(customer);
   if (!wanted) return [];
-  return documentReceiptSorted(clean.filter((entry) => entry.customer.toLowerCase() === wanted));
+  return documentReceiptSorted(clean.filter((entry) => nameKey(entry.customer) === wanted));
 }
 
 export function documentReceiptCustomers(list) {
   const clean = normalizeDocumentReceiptList(list);
   const seen = new Map();
   for (const entry of clean) {
-    const key = entry.customer.toLowerCase();
+    const key = nameKey(entry.customer);
     if (!seen.has(key)) seen.set(key, entry.customer);
   }
   return [...seen.values()];

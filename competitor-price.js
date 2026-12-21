@@ -43,11 +43,11 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function text(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
     : '';
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'n/a', 'na', '-', '--', 'none', 'null', 'undefined', 'unknown', 'tbd', '.']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'not_set', 'n/a', 'n.a', 'na', '-', '--', '\u2014', '\u2013', 'none', 'null', 'undefined', 'unknown', 'tbd', '.', '...']);
 function foldDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
@@ -57,11 +57,37 @@ function foldDigits(value) {
   });
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(text(value).toLowerCase());
+  const folded = foldFullwidthLetters(text(value)).toLowerCase().replace(/\s+/g, ' ')
+    .replace(/^[\s([{<"'`]+/, '').replace(/[\s)\]}>"'`.,;:!?]+$/, '');
+  return PLACEHOLDERS.has(folded);
 }
 function csvFormulaGuard(cell) {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^[=+\-@\t\r|%]/.test(cell) ? `'${cell}` : cell;
 }
+function foldFullwidthLetters(value) {
+  return String(value).replace(/[\uFF21-\uFF3A\uFF41-\uFF5A]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    return String.fromCharCode(code >= 0xFF41 ? code - 0xFF41 + 97 : code - 0xFF21 + 65);
+  });
+}
+function canonDateText(value) {
+  return foldDigits(value).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+}
+function canonIdKey(value) {
+  return foldFullwidthLetters(String(value)).toLowerCase().replace(/\s+/g, '')
+    .replace(/(^|[^0-9])0+([0-9])/g, '$1$2');
+}
+function canonTextKey(value) {
+  return foldFullwidthLetters(String(value)).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function isDeletedRow(raw) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes'].includes(foldFullwidthLetters(v).trim().toLowerCase()));
+  if (flag(raw.deleted) || flag(raw.archived)) return true;
+  const state = typeof raw.status === 'string' ? foldFullwidthLetters(raw.status).trim().toLowerCase() : '';
+  return state === 'deleted' || state === 'archived' || state === 'trashed' || state === 'removed';
+}
+
 
 
 function lower(value) {
@@ -90,8 +116,8 @@ export function validCompetitorPriceDay(value) {
 /** Whole rupees of at least one rupee, from a number or digit string, or null. */
 function wholeRupees(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) return value;
-  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) {
-    const amount = Number(foldDigits(value.trim()));
+  if (typeof value === 'string' && /^(\d+|\d{1,3}(,\d{3})+)$/.test(foldDigits(value.trim()).replace(/\u066C/g, ','))) {
+    const amount = Number(foldDigits(value.trim()).replace(/\u066C/g, '').replace(/,/g, ''));
     if (Number.isSafeInteger(amount) && amount >= 1) return amount;
   }
   return null;
@@ -104,13 +130,14 @@ function wholeRupees(value) {
  * words, and a recorded-by person. Unknown fields are dropped; the
  * input is never mutated.
  */
-export function normalizeCompetitorPriceNote(raw) {
+function normalizeCompetitorPriceNoteInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (isDeletedRow(raw)) return null;
   const id = text(raw.id);
   const competitor = text(raw.competitor);
   const packageSeen = text(raw.package);
   const price = wholeRupees(raw.price);
-  const dateSeen = foldDigits(text(raw.dateSeen));
+  const dateSeen = canonDateText(text(raw.dateSeen));
   const source = text(raw.source);
   const recordedBy = text(raw.recordedBy);
   if (!id || isPlaceholder(id)) return null;
@@ -132,6 +159,10 @@ export function normalizeCompetitorPriceNote(raw) {
 }
 
 /** Normalised notes only. A duplicate id is never rewritten: the first note stays. */
+export function normalizeCompetitorPriceNote(raw) {
+  try { return normalizeCompetitorPriceNoteInner(raw); } catch { return null; }
+}
+
 export function normalizeCompetitorPriceNoteList(list) {
   if (!Array.isArray(list)) return [];
   const seenIds = new Set();
@@ -141,10 +172,10 @@ export function normalizeCompetitorPriceNoteList(list) {
     let note = null;
     try { note = normalizeCompetitorPriceNote(raw); } catch { note = null; }
     if (!note) continue;
-    if (seenIds.has(note.id)) continue;
-    const sighting = `${note.competitor.toLowerCase()}|${note.package.toLowerCase()}|${note.price}|${note.dateSeen}`;
+    if (seenIds.has(canonIdKey(note.id))) continue;
+    const sighting = `${canonTextKey(note.competitor)}|${canonTextKey(note.package)}|${note.price}|${note.dateSeen}`;
     if (seenSightings.has(sighting)) continue;
-    seenIds.add(note.id);
+    seenIds.add(canonIdKey(note.id));
     seenSightings.add(sighting);
     out.push(note);
   }
@@ -166,9 +197,9 @@ export function recordCompetitorPriceNote(list, raw) {
   const clean = normalizeCompetitorPriceNoteList(list);
   const note = normalizeCompetitorPriceNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
-  const sighting = `${note.competitor.toLowerCase()}|${note.package.toLowerCase()}|${note.price}|${note.dateSeen}`;
-  if (clean.some((item) => `${item.competitor.toLowerCase()}|${item.package.toLowerCase()}|${item.price}|${item.dateSeen}` === sighting)) return clean;
+  if (clean.some((item) => canonIdKey(item.id) === canonIdKey(note.id))) return clean;
+  const sighting = `${canonTextKey(note.competitor)}|${canonTextKey(note.package)}|${note.price}|${note.dateSeen}`;
+  if (clean.some((item) => `${canonTextKey(item.competitor)}|${canonTextKey(item.package)}|${item.price}|${item.dateSeen}` === sighting)) return clean;
   return [...clean, note];
 }
 

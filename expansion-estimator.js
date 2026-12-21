@@ -90,9 +90,10 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const out = foldDigits(value).normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0000-\u001F\u007F-\u009F\u00AD\u061C\u0640]/g, '')
     .replace(/\s+/gu, ' ').trim();
-  return PLACEHOLDERS.has(out.toLowerCase()) ? '' : out;
+  const bare = out.toLowerCase().replace(/^[\s()\[\]{}<>"'.,;:!?|\\_-]+|[\s()\[\]{}<>"'.,;:!?|\\_-]+$/g, '');
+  return PLACEHOLDERS.has(out.toLowerCase()) || PLACEHOLDERS.has(bare) ? '' : out;
 }
 function strictNumber(value, { integer = false, min = null, max = 1000000000 } = {}) {
   let n;
@@ -101,7 +102,7 @@ function strictNumber(value, { integer = false, min = null, max = 1000000000 } =
     let s = foldDigits(value).trim();
     if (!s || PLACEHOLDERS.has(s.toLowerCase())) return null;
     if (s.includes(',')) {
-      if (!/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return null;
+      if (!/^[+-]?(\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(s)) return null;
       s = s.replaceAll(',', '');
     }
     if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
@@ -112,6 +113,9 @@ function strictNumber(value, { integer = false, min = null, max = 1000000000 } =
   if (min !== null && n < min) return null;
   return n;
 }
+function safeGet(row, key) {
+  try { return row?.[key]; } catch { return undefined; }
+}
 function flagTrue(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanText(value).toLowerCase());
@@ -119,14 +123,14 @@ function flagTrue(value) {
 }
 function isDeadRow(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return true;
-  if (flagTrue(row.archived) || flagTrue(row.deleted) || flagTrue(row.isArchived) || flagTrue(row.isDeleted)) return true;
-  const status = cleanText(row.status ?? row.state ?? '').toLowerCase();
+  if (flagTrue(safeGet(row, 'archived')) || flagTrue(safeGet(row, 'deleted')) || flagTrue(safeGet(row, 'isArchived')) || flagTrue(safeGet(row, 'isDeleted'))) return true;
+  const status = cleanText(safeGet(row, 'status') ?? safeGet(row, 'state') ?? '').toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
   return ['archived', 'deleted', 'removed', 'dead'].includes(status);
 }
 function idKey(row) {
-  const raw = row?.customerId ?? row?.id;
+  const raw = safeGet(row, 'customerId') ?? safeGet(row, 'id');
   const id = cleanText(raw);
-  return id ? id.toLowerCase() : '';
+  return id ? id.toLowerCase().replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, '')) : '';
 }
 
 function cleanWhole(value) {
@@ -137,27 +141,28 @@ function cleanWhole(value) {
 function cleanMeters(value) {
   const n = strictNumber(value, { min: 0 });
   if (n === null || n <= 0) return 0;
-  return Math.round(n * 100) / 100;
+  return Math.round(Number(`${n}e2`)) / 100;
 }
 
 /** Normalizes a raw inputs object; never mutates the argument. */
 export function normalizeExpansionInputs(raw = {}) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const get = (key) => safeGet(src, key);
   return {
-    subscribers: cleanWhole(src.subscribers),
-    dropMeters: cleanMeters(src.dropMeters),
-    feederMeters: cleanMeters(src.feederMeters),
-    splitterBoxes: cleanWhole(src.splitterBoxes),
-    polesClamps: cleanWhole(src.polesClamps),
-    splicingJobs: cleanWhole(src.splicingJobs),
-    dropPricePerMeter: cleanWhole(src.dropPricePerMeter),
-    feederPricePerMeter: cleanWhole(src.feederPricePerMeter),
-    splitterBoxPrice: cleanWhole(src.splitterBoxPrice),
-    poleClampPrice: cleanWhole(src.poleClampPrice),
-    splicingPricePerJob: cleanWhole(src.splicingPricePerJob),
-    monthlyFeePerSubscriber: cleanWhole(src.monthlyFeePerSubscriber),
-    connectionFeePerSubscriber: cleanWhole(src.connectionFeePerSubscriber),
-    monthlyOpex: cleanWhole(src.monthlyOpex)
+    subscribers: cleanWhole(get('subscribers')),
+    dropMeters: cleanMeters(get('dropMeters')),
+    feederMeters: cleanMeters(get('feederMeters')),
+    splitterBoxes: cleanWhole(get('splitterBoxes')),
+    polesClamps: cleanWhole(get('polesClamps')),
+    splicingJobs: cleanWhole(get('splicingJobs')),
+    dropPricePerMeter: cleanWhole(get('dropPricePerMeter')),
+    feederPricePerMeter: cleanWhole(get('feederPricePerMeter')),
+    splitterBoxPrice: cleanWhole(get('splitterBoxPrice')),
+    poleClampPrice: cleanWhole(get('poleClampPrice')),
+    splicingPricePerJob: cleanWhole(get('splicingPricePerJob')),
+    monthlyFeePerSubscriber: cleanWhole(get('monthlyFeePerSubscriber')),
+    connectionFeePerSubscriber: cleanWhole(get('connectionFeePerSubscriber')),
+    monthlyOpex: cleanWhole(get('monthlyOpex'))
   };
 }
 
@@ -237,15 +242,16 @@ function modalRecordedValue(values) {
  */
 export function expansionDefaultsFromState(state) {
   const seen = new Set();
-  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => {
+  const stateCustomers = safeGet(state, 'customers');
+  const customers = Array.isArray(stateCustomers) ? stateCustomers.filter(c => {
     if (isDeadRow(c)) return false;
     const key = idKey(c);
     if (key) { if (seen.has(key)) return false; seen.add(key); }
     return true;
   }) : [];
-  const connectionFee = modalRecordedValue(customers.map(c => c.connectionFee));
-  const monthlyFee = modalRecordedValue(customers.map(c => c.monthlySellingAmount));
-  const cablePrice = modalRecordedValue(customers.map(c => c.fiberPerMeterRate));
+  const connectionFee = modalRecordedValue(customers.map(c => safeGet(c, 'connectionFee')));
+  const monthlyFee = modalRecordedValue(customers.map(c => safeGet(c, 'monthlySellingAmount')));
+  const cablePrice = modalRecordedValue(customers.map(c => safeGet(c, 'fiberPerMeterRate')));
   return {
     defaults: {
       connectionFeePerSubscriber: connectionFee ?? 0,
@@ -335,7 +341,9 @@ export function setupExpansionEstimatorInline(getState) {
   }
 
   function prefill() {
-    const { defaults, sources } = expansionDefaultsFromState(typeof getState === 'function' ? getState() : null);
+    let state = null;
+    try { state = typeof getState === 'function' ? getState() : null; } catch { state = null; }
+    const { defaults, sources } = expansionDefaultsFromState(state);
     for (const [key, el] of fields) {
       el.value = Object.prototype.hasOwnProperty.call(defaults, key) ? String(defaults[key]) : '0';
     }

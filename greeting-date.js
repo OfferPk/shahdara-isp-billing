@@ -68,38 +68,87 @@ function cleanText(value) {
     ? value.normalize('NFKC')
       .replace(/\u001b\[[0-9;]*m/g, ' ')
       .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
-      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640]/g, '')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640\u061C]/g, '')
       .replace(/\s+/g, ' ').trim()
     : '';
 }
 
+function stripWrap(value) {
+  let out = value.trim();
+  while (/^[([{<"']/.test(out) && /[)\]}>"']$/.test(out) && out.length > 1) out = out.slice(1, -1).trim();
+  return out;
+}
+
 function foldWord(value) {
-  return cleanText(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return stripWrap(cleanText(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    .replace(/[.\u06d4!\u061f?]+$/g, '').trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isInteger(value)) return String(value);
+  return cleanText(value);
+}
+
+function listItems(list) {
+  if (Array.isArray(list)) {
+    const out = [];
+    for (let i = 0; i < list.length; i += 1) {
+      try { out.push(list[i]); } catch { /* getter element skipped */ }
+    }
+    return out;
+  }
+  return list && typeof list === 'object' ? [list] : [];
+}
+
+function foldKind(value) {
+  const clean = foldWord(value).replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (clean === 'birth day') return 'birthday';
+  if (clean === 'connection anniversary') return 'anniversary';
+  return clean;
+}
+
+function isGoneFields(record) {
+  const flagGone = (flag) => flag === true || flag === 1
+    || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldWord(flag)));
+  if ([record.archived, record.deleted, record.isDeleted, record.isArchived].some(flagGone)) return true;
+  if (['archived', 'deleted'].includes(foldWord(record.status))
+    || ['archived', 'deleted'].includes(foldWord(record.state))) return true;
+  return [record.deletedAt, record.archivedAt].some((value) =>
+    value !== undefined && value !== null && value !== false && value !== 0
+    && !(typeof value === 'string' && (!cleanText(value) || isPlaceholder(value))));
 }
 
 function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'none', 'null', 'undefined', 'نامعلوم', 'معلوم نہیں']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'not set yet', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'unknown value', 'none', 'null', 'undefined', 'no data', 'no record', 'no name', 'no value', 'not available', 'not recorded', 'not entered', 'blank', 'empty', 'نامعلوم', 'معلوم نہیں']);
 
 function isPlaceholder(value) {
-  const folded = cleanText(value).toLowerCase()
-    .replace(/_/g, '-')
+  const folded = stripWrap(cleanText(value).toLowerCase())
+    .replace(/_/g, ' ')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDERS.has(folded);
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/-/g, ' '))
+    || /^[.*_-]+$/.test(folded);
 }
 
 function idKey(value) {
-  const folded = foldDigits(cleanText(value)).toLowerCase();
+  const folded = foldDigits(idText(value)).toLowerCase()
+    .replace(/#/g, '').replace(/,/g, '').replace(/\.0+$/g, '').trim();
   const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
+function isZeroId(value) {
+  return idKey(value) === '0';
+}
+
 function customerKey(value) {
   return foldDigits(cleanText(value)).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -107,15 +156,17 @@ function customerKey(value) {
 
 function canonicalDay(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldDigits(cleanText(value));
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  const folded = stripWrap(foldDigits(cleanText(value)).replace(/[\u2212\u2013\u2014]/g, '-'))
+    .replace(/\.+$/g, '');
+  const match = /^(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})$/.exec(folded);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (year < 1900 || month < 1 || month > 12) return '';
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit ? folded : '';
+  if (day < 1 || day > limit) return '';
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function isStrictDate(value) {
@@ -160,11 +211,12 @@ export function normalizeGreetingDate(entry) {
 
 function normalizeGreetingDateInner(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
-  const id = cleanText(entry.id);
+  if (isGoneFields(entry)) return null;
+  const id = idText(entry.id);
   const customer = cleanText(entry.customer);
-  const kind = foldWord(entry.kind);
+  const kind = foldKind(entry.kind);
   const date = canonicalDay(entry.date);
-  if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !GREETING_KINDS.includes(kind)) return null;
+  if (!id || isPlaceholder(id) || isZeroId(id) || !customer || isPlaceholder(customer) || !GREETING_KINDS.includes(kind)) return null;
   if (!date) return null;
   const draft = isPlaceholder(entry.draft) ? '' : cleanText(entry.draft);
   const sentDate = entry.sentDate === undefined || entry.sentDate === null || cleanText(entry.sentDate) === '' || isPlaceholder(entry.sentDate)
@@ -174,7 +226,10 @@ function normalizeGreetingDateInner(entry) {
   let sentYear = null;
   if (entry.sentYear !== undefined && entry.sentYear !== null && entry.sentYear !== '' && !(typeof entry.sentYear === 'string' && isPlaceholder(entry.sentYear))) {
     if (typeof entry.sentYear === 'number' && Number.isInteger(entry.sentYear)) sentYear = entry.sentYear;
-    else if (typeof entry.sentYear === 'string' && /^\d{4}$/.test(foldDigits(cleanText(entry.sentYear)))) sentYear = Number(foldDigits(cleanText(entry.sentYear)));
+    else if (typeof entry.sentYear === 'string'
+      && /^(\d{4})(?:\.0+)?$/.test(stripWrap(foldDigits(cleanText(entry.sentYear))).replace(/,/g, ''))) {
+      sentYear = Number(stripWrap(foldDigits(cleanText(entry.sentYear))).replace(/,/g, '').replace(/\.0+$/g, ''));
+    }
     else return null;
     if (sentYear < 1900 || sentYear > 9999) return null;
   }
@@ -190,11 +245,10 @@ function normalizeGreetingDateInner(entry) {
 }
 
 export function normalizeGreetingDateList(list) {
-  if (!Array.isArray(list)) return [];
   const out = [];
   const seenIds = new Set();
   const seenCustomerKind = new Set();
-  for (const entry of list) {
+  for (const entry of listItems(list)) {
     const record = normalizeGreetingDate(entry);
     if (!record) continue;
     if (seenIds.has(idKey(record.id))) continue;
@@ -291,7 +345,8 @@ export function greetingDraft(record, language) {
   if (!clean) return '';
   if (clean.draft) return clean.draft;
   const name = clean.customer;
-  if (['urdu', 'ur'].includes(foldWord(language))) {
+  const lang = foldWord(language).replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (lang === 'urdu' || lang === 'ur' || lang === 'urdu script') {
     return clean.kind === 'birthday'
       ? `سالگرہ مبارک ہو، ${name}! — شاہدرہ فائبر نیٹ`
       : `کنکشن کی سالگرہ مبارک ہو، ${name}! — شاہدرہ فائبر نیٹ`;
@@ -350,7 +405,7 @@ export function greetingUpcomingHtml(list, referenceDate) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@|%\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

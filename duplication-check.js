@@ -74,7 +74,7 @@ function text(value) {
     ? value.normalize('NFKC')
       .replace(/\u001b\[[0-9;]*m/g, ' ')
       .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
-      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640]/g, '')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640\u061C]/g, '')
       .replace(/\s+/g, ' ').trim()
     : '';
 }
@@ -83,38 +83,81 @@ function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
-const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'none', 'null', 'undefined', 'نامعلوم', 'معلوم نہیں']);
+const PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'not set yet', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'unknown value', 'none', 'null', 'undefined', 'no data', 'no record', 'no name', 'no value', 'not available', 'not recorded', 'not entered', 'blank', 'empty', 'نامعلوم', 'معلوم نہیں']);
+
+function stripWrap(value) {
+  let out = value.trim();
+  while (/^[([{<"']/.test(out) && /[)\]}>"']$/.test(out) && out.length > 1) out = out.slice(1, -1).trim();
+  return out;
+}
 
 function isPlaceholder(value) {
-  const folded = text(value).toLowerCase()
-    .replace(/_/g, '-')
+  const folded = stripWrap(text(value).toLowerCase())
+    .replace(/_/g, ' ')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDERS.has(folded);
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/-/g, ' '))
+    || /^[.*_-]+$/.test(folded);
 }
 
 function foldWord(value) {
-  return text(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return stripWrap(text(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    .replace(/[.\u06d4!\u061f?]+$/g, '').trim();
+}
+
+function idText(value) {
+  if (typeof value === 'number' && Number.isInteger(value)) return String(value);
+  return text(value);
+}
+
+function listItems(list) {
+  if (Array.isArray(list)) {
+    const out = [];
+    for (let i = 0; i < list.length; i += 1) {
+      try { out.push(list[i]); } catch { /* getter element skipped */ }
+    }
+    return out;
+  }
+  return list && typeof list === 'object' ? [list] : [];
 }
 
 function idKey(value) {
-  const folded = foldDigits(text(value)).toLowerCase();
+  const folded = foldDigits(idText(value)).toLowerCase()
+    .replace(/#/g, '').replace(/,/g, '').replace(/\.0+$/g, '').trim();
   const match = /^\+?([a-z]+)?[-_ .]*0*(\d+)$/.exec(folded);
   return match ? `${match[1] || ''}${match[2]}` : folded;
 }
 
+function isZeroId(value) {
+  return idKey(value) === '0';
+}
+
+function isGoneFields(record) {
+  const flagGone = (flag) => flag === true || flag === 1
+    || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldWord(flag)));
+  if ([record.archived, record.deleted, record.isDeleted, record.isArchived].some(flagGone)) return true;
+  if (['archived', 'deleted'].includes(foldWord(record.status))
+    || ['archived', 'deleted'].includes(foldWord(record.state))) return true;
+  return [record.deletedAt, record.archivedAt].some((value) =>
+    value !== undefined && value !== null && value !== false && value !== 0
+    && !(typeof value === 'string' && (!text(value) || isPlaceholder(value))));
+}
+
 function canonicalDay(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldDigits(text(value));
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
+  const folded = stripWrap(foldDigits(text(value)).replace(/[\u2212\u2013\u2014]/g, '-'))
+    .replace(/\.+$/g, '');
+  const match = /^(\d{4})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})$/.exec(folded);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (year < 1900 || month < 1 || month > 12) return '';
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit ? folded : '';
+  if (day < 1 || day > limit) return '';
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function isLeapYear(year) {
@@ -129,7 +172,8 @@ export function validDuplicationCheckDay(value) {
 /** Fold a record type to the fixed plain-words list; anything unknown reads as other. */
 export function foldDuplicationCheckRecordType(value) {
   const clean = foldWord(value);
-  return RECORD_TYPES.includes(clean) ? clean : 'other';
+  const singular = { customers: 'customer', bills: 'bill', payments: 'payment' }[clean] || clean;
+  return RECORD_TYPES.includes(singular) ? singular : 'other';
 }
 
 /** Fold a pair decision to the fixed list; anything unknown reads as open. */
@@ -153,14 +197,16 @@ export function normalizeDuplicationPair(raw) {
 
 function normalizeDuplicationPairInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const recordA = text(raw.recordA);
-  const recordB = text(raw.recordB);
-  if (!id || isPlaceholder(id)) return null;
-  if (!recordA || !recordB || isPlaceholder(recordA) || isPlaceholder(recordB)) return null;
+  if (isGoneFields(raw)) return null;
+  const id = idText(raw.id);
+  const recordA = idText(raw.recordA);
+  const recordB = idText(raw.recordB);
+  if (!id || isPlaceholder(id) || isZeroId(id)) return null;
+  if (!recordA || !recordB || isPlaceholder(recordA) || isPlaceholder(recordB)
+    || isZeroId(recordA) || isZeroId(recordB)) return null;
   if (idKey(recordA) === idKey(recordB)) return null;
   const rawFields = Array.isArray(raw.matchingFields)
-    ? raw.matchingFields.flatMap((field) => (typeof field === 'string' ? field.split(/[,;\u061b]/) : [field]))
+    ? listItems(raw.matchingFields).flatMap((field) => (typeof field === 'string' ? field.split(/[,;\u061b]/) : [field]))
     : [];
   const matchingFields = [...new Set(rawFields.map((field) => foldWord(field)).filter((field) => field && !isPlaceholder(field)))].sort();
   if (!matchingFields.length) return null;
@@ -180,10 +226,9 @@ function normalizeDuplicationPairInner(raw) {
 
 /** Normalised suspected pairs only; a duplicate pair id is never rewritten, the first stays. */
 export function normalizeDuplicationPairList(list) {
-  if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (const raw of listItems(list)) {
     const clean = normalizeDuplicationPair(raw);
     if (!clean) continue;
     if (seen.has(idKey(clean.id))) continue;
@@ -208,10 +253,11 @@ export function normalizeDuplicationCheck(raw) {
 
 function normalizeDuplicationCheckInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
+  if (isGoneFields(raw)) return null;
+  const id = idText(raw.id);
   const dateChecked = canonicalDay(raw.dateChecked);
   const checkedBy = text(raw.checkedBy);
-  if (!id || isPlaceholder(id)) return null;
+  if (!id || isPlaceholder(id) || isZeroId(id)) return null;
   if (!dateChecked) return null;
   if (!checkedBy || isPlaceholder(checkedBy)) return null;
   return {
@@ -225,10 +271,9 @@ function normalizeDuplicationCheckInner(raw) {
 
 /** Normalised duplication checks only; a duplicate check id is never rewritten, the first stays. */
 export function normalizeDuplicationCheckList(list) {
-  if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (const raw of listItems(list)) {
     const clean = normalizeDuplicationCheck(raw);
     if (!clean) continue;
     if (seen.has(idKey(clean.id))) continue;
@@ -314,19 +359,18 @@ function normalizeFieldValue(value, field) {
   const clean = text(value);
   if (!clean || isPlaceholder(clean)) return '';
   if (field === 'phone') {
-    let digits = foldDigits(clean).replace(/\D/g, '');
+    const noExt = clean.replace(/(?:;ext=|\bext\.?|\bextension|\bx)\s*\d+\s*$/i, '');
+    let digits = foldDigits(noExt).replace(/\D/g, '');
     if (digits.startsWith('0092')) digits = `0${digits.slice(4)}`;
     else if (digits.startsWith('92') && digits.length === 12) digits = `0${digits.slice(2)}`;
     if (digits.length < 7 || /^(\d)\1+$/.test(digits)) return '';
     return digits;
   }
-  return clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 function isGoneRecord(record) {
-  const flagged = [record.archived, record.deleted].some((flag) =>
-    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldWord(flag))));
-  return flagged || ['archived', 'deleted'].includes(foldWord(record.status));
+  return isGoneFields(record);
 }
 
 /**
@@ -341,15 +385,14 @@ function isGoneRecord(record) {
  * merges, deletes, or changes any record.
  */
 export function findSuspectedDuplicatePairs(records, fields = ['name', 'phone']) {
-  if (!Array.isArray(records)) return [];
   const rawWanted = Array.isArray(fields)
-    ? fields.flatMap((field) => (typeof field === 'string' ? field.split(/[,;\u061b]/) : [field]))
+    ? listItems(fields).flatMap((field) => (typeof field === 'string' ? field.split(/[,;\u061b]/) : [field]))
     : [];
   const wanted = [...new Set(rawWanted.map((field) => foldWord(field)).filter((field) => field && !isPlaceholder(field)))];
   if (!wanted.length) return [];
-  const clean = records.filter((record) => {
+  const clean = listItems(records).filter((record) => {
     try {
-      return record && typeof record === 'object' && !Array.isArray(record) && text(record.id) && !isPlaceholder(record.id) && !isGoneRecord(record);
+      return record && typeof record === 'object' && !Array.isArray(record) && idText(record.id) && !isPlaceholder(idText(record.id)) && !isZeroId(record.id) && !isGoneRecord(record);
     } catch { return false; }
   });
   const out = [];
@@ -369,9 +412,9 @@ export function findSuspectedDuplicatePairs(records, fields = ['name', 'phone'])
       const phoneMatches = matchingFields.includes('phone');
       if (!phoneMatches && matchingFields.length < 2) continue;
       out.push({
-        id: `${text(left.id)}~${text(right.id)}`,
-        recordA: text(left.id),
-        recordB: text(right.id),
+        id: `${idText(left.id)}~${idText(right.id)}`,
+        recordA: idText(left.id),
+        recordB: idText(right.id),
         matchingFields,
         decision: 'open',
         reason: '',
@@ -447,7 +490,7 @@ export function duplicationCheckAllHtml(list) {
 
 function csvCell(value) {
   let clean = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(clean)) clean = `'${clean}`;
+  if (/^[=+\-@|%\t\r]/.test(clean)) clean = `'${clean}`;
   return /[",\n\r]/.test(clean) ? `"${clean.replace(/"/g, '""')}"` : clean;
 }
 

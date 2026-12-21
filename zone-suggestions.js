@@ -28,35 +28,48 @@ import { canonicalMohalla } from './phase3.js';
 /** Distinct zone spellings already used under `area`, sorted.
  *  Archived customers never contribute; blank and non-string zones
  *  are ignored; exact duplicate spellings collapse to one option. */
-const ZONE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'none', 'null', 'undefined', 'نامعلوم', 'معلوم نہیں']);
+const ZONE_PLACEHOLDERS = new Set(['', 'not set', 'not-set', 'notset', 'not set yet', 'n/a', 'na', 'n.a', 'tbd', '-', '--', 'unknown', 'unknown value', 'none', 'null', 'undefined', 'no data', 'no record', 'no name', 'no value', 'not available', 'not recorded', 'not entered', 'blank', 'empty', 'نامعلوم', 'معلوم نہیں']);
 
 function cleanZone(value) {
   return typeof value === 'string'
     ? value.normalize('NFKC')
       .replace(/\u001b\[[0-9;]*m/g, ' ')
       .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
-      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640]/g, '')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD\u0640\u061C]/g, '')
       .replace(/\s+/g, ' ').trim()
     : '';
 }
 
+function stripZoneWrap(value) {
+  let out = value.trim();
+  while (/^[([{<"']/.test(out) && /[)\]}>"']$/.test(out) && out.length > 1) out = out.slice(1, -1).trim();
+  return out;
+}
+
 function foldZoneWord(value) {
-  return cleanZone(value).toLowerCase().replace(/[.\u06d4!\u061f?]+$/g, '');
+  return stripZoneWrap(cleanZone(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    .replace(/[.\u06d4!\u061f?]+$/g, '').trim();
+}
+
+function storedZone(value) {
+  return stripZoneWrap(cleanZone(value).replace(/^(zone|area)\s*:\s*/i, ''));
 }
 
 function isZonePlaceholder(value) {
-  const folded = cleanZone(value).toLowerCase()
-    .replace(/_/g, '-')
+  const folded = stripZoneWrap(cleanZone(value).toLowerCase())
+    .replace(/_/g, ' ')
     .replace(/[\u2013\u2014]/g, '-')
     .replace(/[.\u06d4!\u061f?]+$/g, '')
+    .replace(/\s+/g, ' ')
     .trim();
-  return ZONE_PLACEHOLDERS.has(folded);
+  return ZONE_PLACEHOLDERS.has(folded) || ZONE_PLACEHOLDERS.has(folded.replace(/-/g, ' '))
+    || /^[.*_-]+$/.test(folded);
 }
 
 function zoneKey(value) {
-  const folded = cleanZone(value)
+  const folded = storedZone(value)
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16))
-    .toLowerCase()
+    .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
   return folded.split(' ')
@@ -80,21 +93,29 @@ function compareZones(a, b) {
 }
 
 function isGoneCustomer(customer) {
-  const flagged = [customer.archived, customer.deleted].some((flag) =>
-    flag === true || flag === 1 || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldZoneWord(flag))));
-  return flagged || ['archived', 'deleted'].includes(foldZoneWord(customer.status));
+  const flagGone = (flag) => flag === true || flag === 1
+    || (typeof flag === 'string' && ['true', 'yes', 'on', 'archived', 'deleted'].includes(foldZoneWord(flag)));
+  if ([customer.archived, customer.deleted, customer.isDeleted, customer.isArchived].some(flagGone)) return true;
+  if (['archived', 'deleted'].includes(foldZoneWord(customer.status))
+    || ['archived', 'deleted'].includes(foldZoneWord(customer.state))) return true;
+  return [customer.deletedAt, customer.archivedAt].some((value) =>
+    value !== undefined && value !== null && value !== false && value !== 0
+    && !(typeof value === 'string' && (!cleanZone(value) || isZonePlaceholder(value))));
 }
 
 export function zonesUnderArea(customers, area) {
-  const list = Array.isArray(customers) ? customers : [];
-  const areaKey = canonicalMohalla(area)?.key ?? null;
+  const list = Array.isArray(customers) ? customers
+    : (customers && typeof customers === 'object' ? [customers] : []);
+  const areaKey = isZonePlaceholder(area) ? null : (canonicalMohalla(area)?.key ?? null);
   const zones = new Map();
-  for (const customer of list) {
+  for (let i = 0; i < list.length; i += 1) {
     try {
+      const customer = list[i];
       if (!customer || typeof customer !== 'object' || isGoneCustomer(customer)) continue;
-      const zone = cleanZone(customer.zone);
+      const zone = storedZone(customer.zone);
       if (!zone || isZonePlaceholder(zone)) continue;
-      if (areaKey !== null && canonicalMohalla(customer.mohalla)?.key !== areaKey) continue;
+      if (areaKey !== null && (isZonePlaceholder(customer.mohalla)
+        || canonicalMohalla(customer.mohalla)?.key !== areaKey)) continue;
       const key = zoneKey(zone);
       if (!zones.has(key)) zones.set(key, zone);
     } catch { continue; }

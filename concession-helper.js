@@ -46,7 +46,11 @@ function plainConcessionNumber(value) {
   }
   if (typeof value !== 'string') return null;
   let clean = value
-    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069\u0640]/g, '')
+    .trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\/-$/, '')
     .trim()
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
@@ -56,6 +60,11 @@ function plainConcessionNumber(value) {
   if (clean.includes(',')) {
     if (!/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(clean)) return null;
     clean = clean.replace(/,/g, '');
+  } else if (clean.includes(' ')) {
+    // Space-grouped thousands as written on a slip ("2 000"); any
+    // other spacing is ambiguous and stays refused.
+    if (!/^-?\d{1,3}( \d{3})+(\.\d+)?$/.test(clean)) return null;
+    clean = clean.replace(/ /g, '');
   }
   if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
   const parsed = Number(clean);
@@ -74,25 +83,109 @@ const CONCESSION_PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'no
 function normalizeConcessionMonth(value) {
   if (typeof value !== 'string') return '';
   const clean = value
-    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069\u0640]/g, '')
     .trim()
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
-  const match = /^(\d{4})-(\d{2})$/.exec(clean);
-  if (!match || Number(match[1]) < 1) return '';
+  // Stored slash/dot months, a full stored date, or a single-digit
+  // month all name the same bill month; an impossible day or an
+  // absurd year is no month at all.
+  const match = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?(?:[T ].*)?$/.exec(clean);
+  if (!match) return '';
+  const year = Number(match[1]);
   const month = Number(match[2]);
-  return month >= 1 && month <= 12 ? clean : '';
+  if (year < 1 || year > 2100 || month < 1 || month > 12) return '';
+  if (match[3] !== undefined) {
+    const day = Number(match[3]);
+    const probe = new Date(Date.UTC(year, month - 1, day));
+    if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) return '';
+  }
+  return `${match[1]}-${String(month).padStart(2, '0')}`;
 }
+
+// A compound placeholder ("N/A - outage") is no reason at all, while
+// a pure Urdu reason is real and stays.
+const CONCESSION_PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|undefined|not[\s-]+set|نامعلوم)(?:$|[\s\-\/:.,|()])/i;
 
 function cleanConcessionReason(value) {
   if (typeof value !== 'string') return '';
   const clean = value
-    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069\u0640]/g, '')
     .replace(/[\u0000-\u001F\u007F]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return CONCESSION_PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  if (CONCESSION_PLACEHOLDERS.has(clean.toLowerCase())) return '';
+  return CONCESSION_PLACEHOLDER_RE.test(clean) ? '' : clean;
+}
+
+// Stored-form rescue: fallback field spellings are read when the
+// primary field is missing, a placeholder, or damaged, and one
+// throwing getter must never hide the rest of the record. The
+// stored spelling itself is never rewritten.
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
+}
+
+function pickMoney(record, keys) {
+  for (const key of keys) {
+    const parsed = plainConcessionNumber(safeGet(record, key));
+    if (parsed !== null) return parsed;
+  }
+  return null;
+}
+
+function pickReason(record, keys) {
+  for (const key of keys) {
+    const cleaned = cleanConcessionReason(safeGet(record, key));
+    if (cleaned) return cleaned;
+  }
+  return '';
+}
+
+function pickMonth(record, keys) {
+  for (const key of keys) {
+    const month = normalizeConcessionMonth(safeGet(record, key));
+    if (month) return month;
+  }
+  return '';
+}
+
+function pickCustomerId(customer) {
+  for (const key of ['id', 'customerId', 'customer_id', 'customerRef']) {
+    const raw = safeGet(customer, key);
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    if (typeof raw === 'string') {
+      const clean = raw.replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069\u0640]/g, '').trim();
+      if (clean && !CONCESSION_PLACEHOLDER_RE.test(clean)) return clean;
+    }
+  }
+  return null;
+}
+
+// A getter-safe shallow copy for the dependency helpers, with the
+// rescued id in place; the original record is never mutated.
+function safeCustomerCopy(customer, customerId) {
+  const copy = {};
+  if (customer && typeof customer === 'object') {
+    for (const key of Object.keys(customer)) {
+      const value = safeGet(customer, key);
+      if (value !== undefined) copy[key] = value;
+    }
+  }
+  if (customerId !== null) copy.id = customerId;
+  return copy;
+}
+
+function existingConcession(bill) {
+  const amount = pickMoney(bill, ['concessionAmount', 'concession_amount']);
+  const existingAmount = amount !== null && amount > 0 ? Math.round(amount * 100) / 100 : 0;
+  return {
+    existingAmount,
+    existingReason: pickReason(bill, ['concessionReason', 'concession_reason']),
+    alreadyApplied: existingAmount > 0
+  };
 }
 
 /** Clamp a concession amount to a finite, non-negative, 2-decimal number. */
@@ -119,7 +212,11 @@ export function concessionAmountFor(packageRate, downtimeHours) {
 /** Audit reason stored on the bill, e.g. "Outage Reaayat: 72h offline". */
 export function concessionReasonFor(downtimeHours) {
   const hours = plainConcessionNumber(downtimeHours);
-  const shown = hours !== null && hours > 0 ? Math.round(hours * 100) / 100 : 0;
+  // Absurd stored hours clamp to the billing month for display; the
+  // amount formula already caps there, so nothing is invented.
+  const shown = hours !== null && hours > 0
+    ? Math.min(CONCESSION_HOURS_PER_MONTH, Math.round(hours * 100) / 100)
+    : 0;
   return `Outage Reaayat: ${shown}h offline`;
 }
 
@@ -128,13 +225,23 @@ export function concessionReasonFor(downtimeHours) {
  * above the threshold; below it the suggested amount is still computed for
  * display but eligible is false and no apply button should render.
  */
-export function suggestConcession({ packageRate = null, downtimeHours = 0, thresholdHours = CONCESSION_THRESHOLD_HOURS } = {}) {
-  const hours = plainConcessionNumber(downtimeHours);
-  const safeHours = hours !== null && hours > 0 ? hours : 0;
-  const rate = positiveNumber(packageRate);
-  const parsedThreshold = plainConcessionNumber(thresholdHours);
+export function suggestConcession(options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const hours = plainConcessionNumber(
+    safeGet(opts, 'downtimeHours') ?? safeGet(opts, 'downtime_hours') ?? safeGet(opts, 'hours') ?? 0
+  );
+  const safeHours = hours !== null && hours > 0
+    ? Math.min(hours, CONCESSION_HOURS_PER_MONTH)
+    : 0;
+  const rate = positiveNumber(
+    safeGet(opts, 'packageRate') ?? safeGet(opts, 'package_rate') ?? safeGet(opts, 'rate') ?? null
+  );
+  const parsedThreshold = plainConcessionNumber(
+    safeGet(opts, 'thresholdHours') ?? safeGet(opts, 'threshold_hours') ?? safeGet(opts, 'threshold')
+    ?? CONCESSION_THRESHOLD_HOURS
+  );
   const threshold = parsedThreshold !== null && parsedThreshold > 0
-    ? parsedThreshold
+    ? Math.min(parsedThreshold, CONCESSION_HOURS_PER_MONTH)
     : CONCESSION_THRESHOLD_HOURS;
   const suggestedAmount = rate === null ? 0 : concessionAmountFor(rate, safeHours);
   const eligible = safeHours >= threshold && suggestedAmount > 0;
@@ -155,24 +262,25 @@ export function suggestConcession({ packageRate = null, downtimeHours = 0, thres
  * Returns the stored concession alongside, so callers can render the applied
  * state instead of a second suggestion.
  */
-export function buildConcessionSuggestion(customer, bill, complaints, { thresholdHours = CONCESSION_THRESHOLD_HOURS } = {}) {
-  const month = normalizeConcessionMonth(bill?.month);
+export function buildConcessionSuggestion(customer, bill, complaints, options = {}) {
+  const thresholdHours = safeGet(options, 'thresholdHours') ?? CONCESSION_THRESHOLD_HOURS;
+  const month = pickMonth(bill, ['month', 'billMonth', 'bill_month']);
+  const customerId = pickCustomerId(customer);
   if (!customer || typeof customer !== 'object' || !bill || typeof bill !== 'object' || !month) {
-    return { ...suggestConcession({ packageRate: null, downtimeHours: 0, thresholdHours }), month, customerId: customer?.id ?? null, existingAmount: sanitizeConcessionAmount(bill?.concessionAmount), existingReason: cleanConcessionReason(bill?.concessionReason), alreadyApplied: sanitizeConcessionAmount(bill?.concessionAmount) > 0 };
+    return { ...suggestConcession({ packageRate: null, downtimeHours: 0, thresholdHours }), month, customerId, ...existingConcession(bill) };
   }
-  const summary = buildCustomerDowntimeSummary(Array.isArray(complaints) ? complaints : [], customer.id, month);
-  const scheduled = applicablePriceForMonth(customer, month);
-  const fallback = positiveNumber(bill.dueAmount);
+  const safeCustomer = safeCustomerCopy(customer, customerId);
+  const summary = buildCustomerDowntimeSummary(Array.isArray(complaints) ? complaints : [], customerId, month);
+  const scheduled = applicablePriceForMonth(safeCustomer, month);
+  const fallbackRaw = pickMoney(bill, ['dueAmount', 'due_amount']);
+  const fallback = fallbackRaw !== null && fallbackRaw > 0 ? fallbackRaw : null;
   const suggestion = suggestConcession({ packageRate: scheduled ?? fallback, downtimeHours: summary.totalDowntime, thresholdHours });
-  const existingAmount = sanitizeConcessionAmount(bill.concessionAmount);
   return {
     ...suggestion,
     month,
-    customerId: customer.id,
+    customerId,
     complaintCount: summary.complaintCount,
-    existingAmount,
-    existingReason: cleanConcessionReason(bill.concessionReason),
-    alreadyApplied: existingAmount > 0
+    ...existingConcession(bill)
   };
 }
 
@@ -191,28 +299,29 @@ export function buildConcessionSuggestion(customer, bill, complaints, { threshol
  * rounded to 2 decimals so the stamped audit reason stays readable
  * (e.g. 54h, 54.5h). Pure: reads the customer record, stamps nothing.
  */
-export function buildUptimeConcessionSuggestion(customer, bill, { thresholdHours = CONCESSION_THRESHOLD_HOURS, referenceDate = new Date() } = {}) {
-  const month = normalizeConcessionMonth(bill?.month);
+export function buildUptimeConcessionSuggestion(customer, bill, options = {}) {
+  const thresholdHours = safeGet(options, 'thresholdHours') ?? CONCESSION_THRESHOLD_HOURS;
+  const referenceDate = safeGet(options, 'referenceDate') ?? new Date();
+  const month = pickMonth(bill, ['month', 'billMonth', 'bill_month']);
+  const customerId = pickCustomerId(customer);
   if (!customer || typeof customer !== 'object' || !bill || typeof bill !== 'object' || !month) {
-    return { ...suggestConcession({ packageRate: null, downtimeHours: 0, thresholdHours }), month, customerId: customer?.id ?? null, existingAmount: sanitizeConcessionAmount(bill?.concessionAmount), existingReason: cleanConcessionReason(bill?.concessionReason), alreadyApplied: sanitizeConcessionAmount(bill?.concessionAmount) > 0, offlineMinutes: 0, source: 'uptime' };
+    return { ...suggestConcession({ packageRate: null, downtimeHours: 0, thresholdHours }), month, customerId, ...existingConcession(bill), offlineMinutes: 0, source: 'uptime' };
   }
   const safeReference = referenceDate instanceof Date && Number.isFinite(referenceDate.getTime()) ? referenceDate : new Date();
-  const uptime = buildMonthlyUptime(customer, month, safeReference);
+  const uptime = buildMonthlyUptime(safeCustomerCopy(customer, customerId), month, safeReference);
   const offlineMinutes = plainConcessionNumber(uptime?.offlineMinutes);
   const downtimeHours = Math.round(((offlineMinutes !== null && offlineMinutes > 0 ? offlineMinutes : 0) / 60) * 100) / 100;
-  const scheduled = applicablePriceForMonth(customer, month);
-  const fallback = positiveNumber(bill.dueAmount);
+  const scheduled = applicablePriceForMonth(safeCustomerCopy(customer, customerId), month);
+  const fallbackRaw = pickMoney(bill, ['dueAmount', 'due_amount']);
+  const fallback = fallbackRaw !== null && fallbackRaw > 0 ? fallbackRaw : null;
   const suggestion = suggestConcession({ packageRate: scheduled ?? fallback, downtimeHours, thresholdHours });
-  const existingAmount = sanitizeConcessionAmount(bill.concessionAmount);
   return {
     ...suggestion,
     month,
-    customerId: customer.id,
+    customerId,
     offlineMinutes: offlineMinutes !== null && offlineMinutes > 0 ? offlineMinutes : 0,
     source: 'uptime',
-    existingAmount,
-    existingReason: cleanConcessionReason(bill.concessionReason),
-    alreadyApplied: existingAmount > 0
+    ...existingConcession(bill)
   };
 }
 
@@ -235,20 +344,35 @@ export function netDueAfterConcession(netDue, concessionAmount) {
  * suggestion is returned unchanged apart from the two bookkeeping
  * fields, so callers can route every apply through here safely.
  */
-export function roundedConcessionSuggestion(suggestion, { enabled = false, mode = 'nearest' } = {}) {
+export function roundedConcessionSuggestion(suggestion, options = {}) {
   if (!suggestion || typeof suggestion !== 'object' || Array.isArray(suggestion)) return suggestion;
-  const raw = sanitizeConcessionAmount(suggestion.suggestedAmount);
-  const cleanMode = typeof mode === 'string' && ['nearest', 'down', 'exact'].includes(mode.trim().toLowerCase())
-    ? mode.trim().toLowerCase()
-    : 'nearest';
-  const { amount, rounding } = roundedAmountFor(raw, { enabled: enabled === true, mode: cleanMode });
-  return { ...suggestion, rawSuggestedAmount: raw, suggestedAmount: amount, rounding };
+  const enabled = safeGet(options, 'enabled') ?? false;
+  const mode = safeGet(options, 'mode') ?? 'nearest';
+  const raw = sanitizeConcessionAmount(safeGet(suggestion, 'suggestedAmount'));
+  const modeKey = typeof mode === 'string'
+    ? mode.normalize('NFKC').replace(/\u0640/g, '').trim().toLowerCase().replace(/[.]+$/, '')
+    : '';
+  const cleanMode = ['nearest', 'down', 'exact'].includes(modeKey) ? modeKey : 'nearest';
+  // Stored toggle spellings ("yes"/"haan"/ہاں) mean on; "nahi" and
+  // every other value stay off, exactly as the default did.
+  const enabledOn = enabled === true || enabled === 1
+    || (typeof enabled === 'string'
+      && ['true', 'yes', 'haan', 'ji haan', 'on', '1', 'ہاں', 'جی ہاں'].includes(enabled.trim().toLowerCase()));
+  const { amount, rounding } = roundedAmountFor(raw, { enabled: enabledOn, mode: cleanMode });
+  const copy = {};
+  for (const key of Object.keys(suggestion)) {
+    const value = safeGet(suggestion, key);
+    if (value !== undefined) copy[key] = value;
+  }
+  return { ...copy, rawSuggestedAmount: raw, suggestedAmount: amount, rounding };
 }
 
 /** Exact badge text required by the spec for the Collect / Profile surfaces. */
 export function concessionBadgeText(suggestion) {
-  const parsedHours = plainConcessionNumber(suggestion?.downtimeHours);
-  const hours = parsedHours !== null && parsedHours > 0 ? Math.round(parsedHours * 100) / 100 : 0;
-  const amount = sanitizeConcessionAmount(suggestion?.suggestedAmount);
+  const parsedHours = plainConcessionNumber(safeGet(suggestion, 'downtimeHours'));
+  const hours = parsedHours !== null && parsedHours > 0
+    ? Math.min(CONCESSION_HOURS_PER_MONTH, Math.round(parsedHours * 100) / 100)
+    : 0;
+  const amount = sanitizeConcessionAmount(safeGet(suggestion, 'suggestedAmount'));
   return `Monthly Downtime: ${hours} hrs • Suggested Pro-Rata Concession: ${formatPKR(amount)}`;
 }

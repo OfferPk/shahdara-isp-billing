@@ -42,25 +42,36 @@ export const SUSPENSION_SHIELD_REASONS = Object.freeze([
 // canonical YYYY-MM-DD; anything else stays absent, never guessed.
 function foldShieldText(value) {
   return String(value)
-    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069\u0640]/g, '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
 }
 
-const DATE_RE = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const DATE_RE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function normalizeShieldDate(value) {
+  // A stored Date names its UTC calendar day; anything else that is
+  // not a string stays absent.
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value.toISOString().slice(0, 10) : null;
+  }
   if (typeof value !== 'string') return null;
-  const match = DATE_RE.exec(foldShieldText(value).trim());
+  const cleaned = foldShieldText(value).trim()
+    .replace(/^[([{]+/, '').replace(/[)\]}.]+$/, '').trim();
+  const match = DATE_RE.exec(cleaned);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1) return null;
+  // An absurd year (9999) is a damaged value, not a shield forever.
+  if (year < 1 || year > 2100) return null;
   const probe = new Date(Date.UTC(year, month - 1, day));
   const real = probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
-  return real ? `${match[1]}-${match[2]}-${match[3]}` : null;
+  return real
+    ? `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    : null;
 }
 
 function isRealCalendarDate(value) {
@@ -91,17 +102,45 @@ export function sanitizeDoNotSuspendReason(value) {
   if (typeof value !== 'string') return '';
   // The enum key itself in another case/separator spelling (an import's
   // STUDENT-EXAMS) is the same reason; the display phrases stay refused.
-  const key = foldShieldText(value).trim().toLowerCase().replace(/-+/g, '_').replace(/_+/g, '_');
+  // Separator spellings of the enum key itself (student.exams,
+  // student/exams, a trailing dot) are the same reason; a space
+  // spelling is the display phrase and stays refused above all.
+  const key = foldShieldText(value).trim().toLowerCase()
+    .replace(/[-/.]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
   return SUSPENSION_SHIELD_REASONS.includes(key) ? key : '';
 }
 
 /** Normalize the shield pair from any stored shape. */
 export function sanitizeShieldFields(customer) {
   const record = customer && typeof customer === 'object' ? customer : {};
-  return {
-    doNotSuspendUntil: sanitizeDoNotSuspendUntil(record.doNotSuspendUntil),
-    doNotSuspendReason: sanitizeDoNotSuspendReason(record.doNotSuspendReason)
-  };
+  // Fallback spellings and a nested shield object are read when the
+  // primary field is missing, a compound placeholder, or damaged;
+  // one throwing getter must never hide the rest of the record.
+  // The first valid stored value wins, exactly as before.
+  const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+  const nested = [safeGet(record, 'shield'), safeGet(record, 'doNotSuspend')]
+    .filter((value) => value && typeof value === 'object');
+  const untilCandidates = [
+    safeGet(record, 'doNotSuspendUntil'), safeGet(record, 'do_not_suspend_until'),
+    safeGet(record, 'shieldUntil'), safeGet(record, 'shield_until'),
+    ...nested.flatMap((obj) => [safeGet(obj, 'until'), safeGet(obj, 'doNotSuspendUntil')])
+  ];
+  const reasonCandidates = [
+    safeGet(record, 'doNotSuspendReason'), safeGet(record, 'do_not_suspend_reason'),
+    safeGet(record, 'shieldReason'), safeGet(record, 'shield_reason'),
+    ...nested.flatMap((obj) => [safeGet(obj, 'reason'), safeGet(obj, 'doNotSuspendReason')])
+  ];
+  let doNotSuspendUntil = null;
+  for (const candidate of untilCandidates) {
+    doNotSuspendUntil = sanitizeDoNotSuspendUntil(candidate);
+    if (doNotSuspendUntil !== null) break;
+  }
+  let doNotSuspendReason = '';
+  for (const candidate of reasonCandidates) {
+    doNotSuspendReason = sanitizeDoNotSuspendReason(candidate);
+    if (doNotSuspendReason !== '') break;
+  }
+  return { doNotSuspendUntil, doNotSuspendReason };
 }
 
 /**

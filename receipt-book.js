@@ -34,14 +34,33 @@ const BIDI_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', '-', '--', 'null', 'undefined']);
 
 function foldDigits(value) {
-  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) % 16));
 }
 
 function text(value) {
   if (typeof value !== 'string') return '';
   // Bidi controls can forge how a holder/book reads; a zero-width
   // space is a word boundary, never glue.
-  return value.replace(BIDI_RE, '').replace(/\u200B/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.replace(BIDI_RE, '').replace(/\u0640/g, '').replace(/\u200B/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// A damaged record whose getter throws reads as missing fields,
+// never as a crashed custody list.
+function safeField(record, key) {
+  try { return record == null ? undefined : record[key]; } catch { return undefined; }
+}
+
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return text(value);
+}
+
+// Display/key fold only: a fullwidth spelling names the same book,
+// the stored bookId itself is never rewritten.
+function foldBookKey(value) {
+  return foldDigits(value)
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .toLowerCase();
 }
 
 function isPlaceholder(value) {
@@ -85,14 +104,15 @@ function daysSinceEpoch(value) {
 // and a real issue date. Unknown fields are dropped, never kept.
 function normalizeReceiptBook(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = text(value.id);
-  const bookId = text(value.bookId);
-  const issuedTo = text(value.issuedTo);
-  const dateIssued = dateText(value.dateIssued);
+  const id = cleanId(safeField(value, 'id'));
+  const bookId = text(safeField(value, 'bookId'));
+  const issuedTo = text(safeField(value, 'issuedTo'));
+  const dateIssued = dateText(safeField(value, 'dateIssued'));
   if (!id || !bookId || !issuedTo || !validReceiptBookDate(dateIssued)) return null;
   if (isPlaceholder(id) || isPlaceholder(bookId) || isPlaceholder(issuedTo)) return null;
-  const dateReturned = dateText(value.dateReturned);
-  const conditionOnReturn = text(value.conditionOnReturn);
+  const dateReturned = dateText(safeField(value, 'dateReturned'));
+  const rawCondition = text(safeField(value, 'conditionOnReturn'));
+  const conditionOnReturn = isPlaceholder(rawCondition) ? '' : rawCondition;
   if (dateReturned && !validReceiptBookDate(dateReturned)) return null;
   if (dateReturned && daysSinceEpoch(dateReturned) < daysSinceEpoch(dateIssued)) return null;
   return {
@@ -138,7 +158,7 @@ function receiptBooksSorted(list) {
 }
 
 function findReceiptBook(list, id) {
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return null;
   return normalizeReceiptBookList(list).find((row) => row.id === wanted) || null;
 }
@@ -158,7 +178,7 @@ function recordReceiptBook(list, value) {
 }
 
 function removeReceiptBook(list, id) {
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return normalizeReceiptBookList(list);
   return normalizeReceiptBookList(list).filter((row) => row.id !== wanted);
 }
@@ -169,14 +189,15 @@ function removeReceiptBook(list, id) {
 // issue date is refused and leaves the list untouched.
 function returnReceiptBook(list, id, dateReturned, conditionOnReturn) {
   const rows = normalizeReceiptBookList(list);
-  const wanted = text(id);
+  const wanted = cleanId(id);
   const returned = dateText(dateReturned);
   if (!wanted || !validReceiptBookDate(returned)) return rows;
   return rows.map((row) => {
     if (row.id !== wanted) return row;
     if (row.dateReturned) return row;
     if (daysSinceEpoch(returned) < daysSinceEpoch(row.dateIssued)) return row;
-    return { ...row, dateReturned: returned, conditionOnReturn: text(conditionOnReturn) };
+    const condition = text(conditionOnReturn);
+    return { ...row, dateReturned: returned, conditionOnReturn: isPlaceholder(condition) ? '' : condition };
   });
 }
 
@@ -190,7 +211,7 @@ function receiptBooksReturned(list) {
 
 function receiptBooksForHolder(list, holder) {
   const wanted = text(holder).toLowerCase();
-  if (!wanted) return receiptBooksSorted(list);
+  if (!wanted || isPlaceholder(wanted)) return receiptBooksSorted(list);
   return receiptBooksSorted(list).filter((row) => row.issuedTo.toLowerCase().includes(wanted));
 }
 
@@ -201,8 +222,9 @@ function doubleIssuedBooks(list) {
   const outstanding = receiptBooksOutstanding(list);
   const byBook = new Map();
   for (const row of outstanding) {
-    // The same physical book typed in another case is one book.
-    const key = row.bookId.toLowerCase();
+    // The same physical book typed in another case, with tatweel
+    // decoration, or in fullwidth spelling is one book.
+    const key = foldBookKey(row.bookId);
     if (!byBook.has(key)) byBook.set(key, []);
     byBook.get(key).push(row);
   }
@@ -272,7 +294,7 @@ function receiptBookSummaryText(list) {
   const returned = rows.length - outstanding;
   const doubles = doubleIssuedBooks(list);
   const flag = doubles.length
-    ? ` ${doubles.length} book(s) issued to two holders at once: ${doubles.map((item) => item.bookId).join(', ')}.`
+    ? ` ${doubles.length} book(s) issued to two holders at once: ${doubles.map((item) => foldDigits(item.bookId).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))).join(', ')}.`
     : '';
   return `${rows.length} receipt book(s) recorded: ${outstanding} outstanding, ${returned} returned.${flag}`;
 }

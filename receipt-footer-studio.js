@@ -39,22 +39,35 @@ const HELPLINE_MAX = 24;
 const BIDI_RE = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', '-', '--', 'null', 'undefined']);
 
-const foldDigits = (value) => value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16));
+const foldDigits = (value) => value.replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) % 16));
 
-// Bounding must never leave half a surrogate pair on the receipt.
-const boundChars = (value, maxChars) => value.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/, '');
+// Bounding must never leave half a surrogate pair, half a ZWJ
+// emoji, or a base letter stripped of its combining mark on the
+// receipt: whole graphemes only, within the same char bound.
+const boundChars = (value, maxChars) => {
+  if (value.length <= maxChars) return value;
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    let out = '';
+    for (const part of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)) {
+      if (out.length + part.segment.length > maxChars) break;
+      out += part.segment;
+    }
+    return out;
+  }
+  return value.slice(0, maxChars).replace(/[\uD800-\uDBFF]$/, '');
+};
 
-const cleanTextBlock = (value, maxChars, maxLines, dropPlaceholders = false) => {
+const cleanTextBlock = (value, maxChars, maxLines, dropPlaceholders = false, dedupe = dropPlaceholders) => {
   if (typeof value !== 'string') return '';
   const seen = new Set();
   const lines = value
     .split(/\r\n|\r|\n/)
     .map((line) => line.replace(BIDI_RE, '').trim())
     // A line of invisibles alone is a blank line, not owner text.
-    .filter((line) => line.replace(/[\s\u200B-\u200D\u2060]/g, '') !== '')
+    .filter((line) => line.replace(/[\s\u200B-\u200D\u2060\u0640]/g, '') !== '')
     .filter((line) => !dropPlaceholders || !PLACEHOLDERS.has(line.toLowerCase()))
     .filter((line) => {
-      if (!dropPlaceholders) return true;
+      if (!dedupe) return true;
       const key = line.replace(/\s+/g, ' ').toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
@@ -65,12 +78,22 @@ const cleanTextBlock = (value, maxChars, maxLines, dropPlaceholders = false) => 
 
 // Account/helpline numbers: a stored number keeps its digits,
 // Urdu digits canonicalise to ASCII, placeholders render nothing.
-const cleanLine = (value, maxChars) => {
+const cleanLine = (value, maxChars, numericOnly = false) => {
   const raw = typeof value === 'number' && Number.isSafeInteger(value) && value > 0
     ? String(value)
     : (typeof value === 'string' ? value : '');
-  const line = foldDigits(raw.replace(BIDI_RE, '')).replace(/\s+/g, ' ').trim();
-  return PLACEHOLDERS.has(line.toLowerCase()) ? '' : boundChars(line, maxChars);
+  const line = foldDigits(raw.replace(BIDI_RE, '').replace(/\u0640/g, '')).replace(/\s+/g, ' ').trim();
+  if (PLACEHOLDERS.has(line.toLowerCase())) return '';
+  // A helpline is a number: words never print as one. Account
+  // numbers may still carry letters (an IBAN spelling).
+  if (numericOnly && line && !/^\+?[\d\s()\-]+$/.test(line)) return '';
+  return boundChars(line, maxChars);
+};
+
+// A damaged settings object whose getter throws reads as missing
+// fields, never as a crashed receipt.
+const safeField = (record, key) => {
+  try { return record == null ? undefined : record[key]; } catch { return undefined; }
 };
 
 /**
@@ -99,11 +122,11 @@ export function getDefaultReceiptFooter() {
 export function sanitizeReceiptFooter(input = {}) {
   const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   return {
-    footerText: cleanTextBlock(source.footerText, FOOTER_TEXT_MAX, FOOTER_TEXT_MAX_LINES),
-    easypaisaNumber: cleanLine(source.easypaisaNumber, ACCOUNT_NUMBER_MAX),
-    nayapayNumber: cleanLine(source.nayapayNumber, ACCOUNT_NUMBER_MAX),
-    helplineWhatsapp: cleanLine(source.helplineWhatsapp, HELPLINE_MAX),
-    shopsText: cleanTextBlock(source.shopsText, SHOPS_TEXT_MAX, SHOPS_TEXT_MAX_LINES, true)
+    footerText: cleanTextBlock(safeField(source, 'footerText'), FOOTER_TEXT_MAX, FOOTER_TEXT_MAX_LINES, true, false),
+    easypaisaNumber: cleanLine(safeField(source, 'easypaisaNumber'), ACCOUNT_NUMBER_MAX),
+    nayapayNumber: cleanLine(safeField(source, 'nayapayNumber'), ACCOUNT_NUMBER_MAX),
+    helplineWhatsapp: cleanLine(safeField(source, 'helplineWhatsapp'), HELPLINE_MAX, true),
+    shopsText: cleanTextBlock(safeField(source, 'shopsText'), SHOPS_TEXT_MAX, SHOPS_TEXT_MAX_LINES, true)
   };
 }
 

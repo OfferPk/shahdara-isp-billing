@@ -129,14 +129,15 @@ export function createReceiptImageStore({ indexedDB = globalThis.indexedDB } = {
       const database = await openDatabase();
       const transaction = database.transaction(RECEIPT_IMAGE_STORE_NAME, 'readwrite');
       const done = idbTransactionResult(transaction);
-      transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).put({ paymentId, blob });
+      // 7 and '7' are one image: the IDB key is always the canonical id.
+      transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).put({ paymentId: canonicalId(paymentId) || paymentId, blob });
       await done;
     },
     async get(paymentId) {
       const database = await openDatabase();
       const transaction = database.transaction(RECEIPT_IMAGE_STORE_NAME, 'readonly');
       const done = idbTransactionResult(transaction);
-      const request = transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).get(paymentId);
+      const request = transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).get(canonicalId(paymentId) || paymentId);
       const [record] = await Promise.all([idbRequestResult(request), done]);
       return record?.blob ?? null;
     },
@@ -144,7 +145,7 @@ export function createReceiptImageStore({ indexedDB = globalThis.indexedDB } = {
       const database = await openDatabase();
       const transaction = database.transaction(RECEIPT_IMAGE_STORE_NAME, 'readwrite');
       const done = idbTransactionResult(transaction);
-      transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).delete(paymentId);
+      transaction.objectStore(RECEIPT_IMAGE_STORE_NAME).delete(canonicalId(paymentId) || paymentId);
       await done;
     },
   });
@@ -188,7 +189,16 @@ function foldDigits(text) {
   });
 }
 function stripBidi(text) {
-  return text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  // Tatweel, Arabic letter mark, zero-width marks, word joiner and
+  // BOM are invisible decoration too: a marked id is the same
+  // payment as the clean id, never a missing image.
+  return text.replace(/[\u0640\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+}
+function canonicalSource(value) {
+  return typeof value === 'string' && stripBidi(value).trim().toLowerCase() === 'record' ? 'record' : 'qc';
+}
+function canonicalMonth(value) {
+  return typeof value === 'string' ? foldDigits(stripBidi(value)).trim() : '';
 }
 const PLACEHOLDER_IDS = new Set(['', 'n/a', 'na', '-', '--', 'null', 'undefined', 'none', 'unknown']);
 // Canonical id: trimmed string form of a string/number id, '' when the
@@ -201,7 +211,7 @@ function canonicalId(value) {
 function parseAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
   if (typeof value !== 'string') return 0;
-  const cleaned = foldDigits(value).trim().replace(/,/g, '');
+  const cleaned = stripBidi(foldDigits(value)).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[,\uff0c\s]/g, '');
   if (!cleaned) return 0;
   const amount = Number(cleaned);
   return Number.isFinite(amount) ? amount : 0;
@@ -213,7 +223,12 @@ function isVoidedPayment(payment) {
 }
 
 function sanitizeNote(note) {
-  return stripBidi(String(note ?? '')).replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, RECEIPT_IMAGE_NOTE_MAX_LENGTH);
+  const cleaned = stripBidi(String(note ?? ''))
+    .replace(/[\r\n\u2028\u2029\t]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim().slice(0, RECEIPT_IMAGE_NOTE_MAX_LENGTH);
+  // The cap must never split a surrogate pair into a lone half.
+  return /[\ud800-\udbff]$/.test(cleaned) ? cleaned.slice(0, -1) : cleaned;
 }
 
 /** One metadata row, validated: anything without a payment id is dropped. */
@@ -228,13 +243,17 @@ export function sanitizeReceiptImageMetaRow(row) {
     receiptSequence,
     receiptNumber: typeof row.receiptNumber === 'string' ? stripBidi(row.receiptNumber).trim().slice(0, 64) : '',
     customerId: canonicalId(row.customerId),
-    customerNumber: (typeof row.customerNumber === 'number' && Number.isFinite(row.customerNumber)) || (typeof row.customerNumber === 'string' && row.customerNumber.trim()) ? row.customerNumber : null,
+    customerNumber: typeof row.customerNumber === 'number' && Number.isFinite(row.customerNumber)
+      ? row.customerNumber
+      : (typeof row.customerNumber === 'string' && stripBidi(row.customerNumber).trim()
+        && !PLACEHOLDER_IDS.has(stripBidi(row.customerNumber).trim().toLowerCase())
+        ? foldDigits(stripBidi(row.customerNumber)).trim() : null),
     customerName: typeof row.customerName === 'string' ? stripBidi(row.customerName) : '',
     amount: parseAmount(row.amount),
-    date: typeof row.date === 'string' ? row.date : '',
-    month: typeof row.month === 'string' ? row.month : '',
+    date: typeof row.date === 'string' ? foldDigits(stripBidi(row.date)).trim() : '',
+    month: canonicalMonth(row.month),
     method: typeof row.method === 'string' ? row.method : '',
-    source: row.source === 'record' ? 'record' : 'qc',
+    source: canonicalSource(row.source),
     savedAt: typeof row.savedAt === 'string' ? row.savedAt : '',
     blobKey: canonicalId(row.blobKey) || paymentId,
     note: sanitizeNote(row.note),
@@ -261,10 +280,10 @@ export function sanitizeReceiptImagePendingRow(row) {
   return {
     paymentId,
     customerId: canonicalId(row.customerId),
-    month: typeof row.month === 'string' ? row.month : '',
-    source: row.source === 'record' ? 'record' : 'qc',
-    dueAt: Number.isFinite(Number(row.dueAt)) ? Number(row.dueAt) : 0,
-    failures: Number.isSafeInteger(row.failures) && row.failures > 0 ? row.failures : 0,
+    month: canonicalMonth(row.month),
+    source: canonicalSource(row.source),
+    dueAt: (() => { const n = typeof row.dueAt === 'string' ? Number(foldDigits(stripBidi(row.dueAt)).trim()) : Number(row.dueAt); return Number.isFinite(n) ? n : 0; })(),
+    failures: (() => { const n = typeof row.failures === 'string' ? Number(foldDigits(stripBidi(row.failures)).trim()) : row.failures; return Number.isSafeInteger(n) && n > 0 ? n : 0; })(),
   };
 }
 
@@ -288,7 +307,8 @@ export function findReceiptImagePayment(state, { customerId, month, paymentId } 
   const wantedPayment = canonicalId(paymentId);
   const customer = customers.find((entry) => entry && typeof entry === 'object' && canonicalId(entry.id) === wantedCustomer && wantedCustomer) ?? null;
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
-  const bill = bills.find((entry) => entry && typeof entry === 'object' && entry.month === month) ?? null;
+  const wantedMonth = canonicalMonth(month);
+  const bill = bills.find((entry) => entry && typeof entry === 'object' && wantedMonth && canonicalMonth(entry.month) === wantedMonth) ?? null;
   const payments = Array.isArray(bill?.payments) ? bill.payments : [];
   const payment = payments.find((entry) => entry && typeof entry === 'object' && canonicalId(entry.id) === wantedPayment && wantedPayment) ?? null;
   if (!customer || !bill || !payment) return null;
@@ -299,7 +319,7 @@ export function findReceiptImagePayment(state, { customerId, month, paymentId } 
 export function receiptImageFingerprint(payment) {
   return {
     amountCents: Math.round(parseAmount(payment?.amount) * 100),
-    date: foldDigits(String(payment?.date ?? '')).trim(),
+    date: foldDigits(stripBidi(String(payment?.date ?? ''))).trim().slice(0, 10).replace(/[/.]/g, '-'),
     method: stripBidi(String(payment?.method ?? '')).trim(),
   };
 }
@@ -308,7 +328,8 @@ export function receiptImageIsStale(metaRow, payment) {
   if (!metaRow || !payment) return false;
   const saved = receiptImageFingerprint({ amount: metaRow.amount, date: metaRow.date, method: metaRow.method });
   const live = receiptImageFingerprint(payment);
-  return saved.amountCents !== live.amountCents || saved.date !== live.date || saved.method.toLowerCase() !== live.method.toLowerCase();
+  const methodKey = (m) => m.toLowerCase().replace(/[\s\-_]+/g, '');
+  return saved.amountCents !== live.amountCents || saved.date !== live.date || methodKey(saved.method) !== methodKey(live.method);
 }
 
 /**
@@ -479,7 +500,7 @@ export function createReceiptImageHistory({
       date: payment?.date ?? '',
       month: entry.month,
       method: payment?.method ?? '',
-      source: entry.source === 'record' ? 'record' : 'qc',
+      source: canonicalSource(entry.source),
       savedAt: new Date(clock()).toISOString(),
       blobKey: entry.paymentId,
       note: '',
@@ -578,28 +599,32 @@ export function createReceiptImageHistory({
   }
 
   function schedule(ref) {
-    if (!ref || typeof ref.paymentId !== 'string' || !ref.paymentId) return false;
-    if (typeof ref.customerId !== 'string' || !ref.customerId) return false;
-    if (typeof ref.month !== 'string' || !ref.month) return false;
+    // A numeric payment/customer id is the same id the meta row
+    // stores as text; a placeholder id is still refused.
+    const paymentId = canonicalId(ref?.paymentId);
+    const customerId = canonicalId(ref?.customerId);
+    const month = canonicalMonth(ref?.month);
+    if (!paymentId || !customerId || !month) return false;
     const pending = loadPending();
-    const existing = pending.find((row) => row.paymentId === ref.paymentId);
+    const existing = pending.find((row) => row.paymentId === paymentId);
     if (!existing) {
       pending.push(sanitizeReceiptImagePendingRow({
-        paymentId: ref.paymentId,
-        customerId: ref.customerId,
-        month: ref.month,
-        source: ref.source === 'record' ? 'record' : 'qc',
+        paymentId,
+        customerId,
+        month,
+        source: canonicalSource(ref.source),
         dueAt: clock() + RECEIPT_IMAGE_SAVE_DELAY_MS,
         failures: 0,
       }));
       saveReceiptImagePending(storage, pending);
     }
-    armTimer(ref.paymentId, RECEIPT_IMAGE_SAVE_DELAY_MS);
+    armTimer(paymentId, RECEIPT_IMAGE_SAVE_DELAY_MS);
     return true;
   }
 
-  function cancelPending(paymentId) {
-    if (typeof paymentId !== 'string' || !paymentId) return false;
+  function cancelPending(rawPaymentId) {
+    const paymentId = canonicalId(rawPaymentId);
+    if (!paymentId) return false;
     disarmTimer(paymentId);
     const pending = loadPending();
     if (!pending.some((row) => row.paymentId === paymentId)) return false;
@@ -608,8 +633,9 @@ export function createReceiptImageHistory({
   }
 
   /** A payment was deleted / voided / reversed: drop its pending save and mark its saved image for purge after the undo window. */
-  function onPaymentRemoved(paymentId) {
-    if (typeof paymentId !== 'string' || !paymentId) return false;
+  function onPaymentRemoved(rawPaymentId) {
+    const paymentId = canonicalId(rawPaymentId);
+    if (!paymentId) return false;
     cancelPending(paymentId);
     const meta = loadMeta();
     const row = meta.find((entry) => entry.paymentId === paymentId);
@@ -622,8 +648,9 @@ export function createReceiptImageHistory({
   }
 
   /** Operator delete: the saved IMAGE + metadata row only — the payment stays in the ledger untouched. */
-  async function deleteImage(paymentId) {
-    if (typeof paymentId !== 'string' || !paymentId) return false;
+  async function deleteImage(rawPaymentId) {
+    const paymentId = canonicalId(rawPaymentId);
+    if (!paymentId) return false;
     cancelPending(paymentId);
     const meta = loadMeta();
     if (!meta.some((row) => row.paymentId === paymentId)) return false;
@@ -634,8 +661,10 @@ export function createReceiptImageHistory({
   }
 
   /** "Refresh image": re-render from the payment's CURRENT data and overwrite the frozen copy. */
-  async function refreshImage(ref) {
-    if (!ref || typeof ref.paymentId !== 'string' || !ref.paymentId) return false;
+  async function refreshImage(rawRef) {
+    const paymentId = canonicalId(rawRef?.paymentId);
+    if (!paymentId) return false;
+    const ref = { ...rawRef, paymentId, customerId: canonicalId(rawRef.customerId) || rawRef.customerId, month: canonicalMonth(rawRef.month) || rawRef.month };
     const state = typeof getState === 'function' ? getState() : null;
     const found = findReceiptImagePayment(state, ref);
     if (!found?.payment) return false;
@@ -653,8 +682,9 @@ export function createReceiptImageHistory({
     return true;
   }
 
-  function updateNote(paymentId, note) {
-    if (typeof paymentId !== 'string' || !paymentId) return false;
+  function updateNote(rawPaymentId, note) {
+    const paymentId = canonicalId(rawPaymentId);
+    if (!paymentId) return false;
     const meta = loadMeta();
     const row = meta.find((entry) => entry.paymentId === paymentId);
     if (!row) return false;
@@ -663,8 +693,9 @@ export function createReceiptImageHistory({
     return true;
   }
 
-  async function getImageBlob(paymentId) {
-    if (typeof paymentId !== 'string' || !paymentId) return null;
+  async function getImageBlob(rawPaymentId) {
+    const paymentId = canonicalId(rawPaymentId);
+    if (!paymentId) return null;
     try {
       return await store.get(paymentId);
     } catch {

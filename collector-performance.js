@@ -75,7 +75,10 @@ function foldDigits(text) {
   });
 }
 function stripBidi(text) {
-  return text.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  // Tatweel, Arabic letter mark, zero-width marks, word joiner and
+  // BOM are invisible decoration too: a marked name/id is the same
+  // collector/customer as the clean spelling, never a second row.
+  return text.replace(/[\u0640\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
 }
 const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', '-', '--', 'null', 'undefined', 'none', 'unknown']);
 function isPlaceholderText(value) {
@@ -112,7 +115,7 @@ function collectorKey(value) {
 // Canonicalises a raw visit outcome to 'collected', 'visited',
 // or null (pending, empty, or unrecognised — not a visit).
 export function normalizePerformanceOutcome(value) {
-  const raw = stripBidi(str(value)).trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const raw = stripBidi(str(value)).trim().toLowerCase().replace(/[.,;:!]+$/, '').replace(/[\s\-./]+/g, '_');
   if (!raw) return null;
   if (COLLECTION_OUTCOMES.includes(raw)) return 'collected';
   if (VISITED_OUTCOMES.includes(raw)) return 'visited';
@@ -125,25 +128,35 @@ export function normalizePerformanceOutcome(value) {
 // everything else stays open.
 export function classifyPromise(promise, today) {
   if (!promise || typeof promise !== 'object') return 'open';
-  const status = str(promise.status).trim().toLowerCase();
+  // A throwing getter on one damaged record is 'open', never a crash
+  // that hides every clean promise beside it.
+  let status; let fulfilledAt; let fulfilledId; let promisedRaw;
+  try {
+    status = stripBidi(str(promise.status)).trim().toLowerCase().replace(/[.,;:!]+$/, '');
+    fulfilledAt = promise.fulfilledAt;
+    fulfilledId = promise.fulfilledPaymentId;
+    promisedRaw = promise.promisedDate || promise.promiseDate;
+  } catch { return 'open'; }
   if (status === 'fulfilled' || status === 'kept' || status === 'paid') return 'kept';
-  // A written 'false' / placeholder id is not fulfilment evidence.
-  const fulfilledAt = promise.fulfilledAt;
+  // A written 'false'/'no'/'0' or a 0/negative id is not fulfilment
+  // evidence, exactly like a placeholder id.
+  const fakeEvidence = (v) => typeof v === 'string' && ['false', 'no', '0'].includes(stripBidi(v).trim().toLowerCase());
   const hasFulfilledAt = fulfilledAt === true || (typeof fulfilledAt === 'number' && fulfilledAt > 0)
-    || (typeof fulfilledAt === 'string' && !isPlaceholderText(fulfilledAt) && fulfilledAt.trim().toLowerCase() !== 'false');
-  const fulfilledId = promise.fulfilledPaymentId;
-  const hasFulfilledId = (typeof fulfilledId === 'string' && !isPlaceholderText(fulfilledId))
-    || (typeof fulfilledId === 'number' && Number.isFinite(fulfilledId));
+    || (typeof fulfilledAt === 'string' && !isPlaceholderText(fulfilledAt) && !fakeEvidence(fulfilledAt));
+  const hasFulfilledId = (typeof fulfilledId === 'string' && !isPlaceholderText(fulfilledId) && !fakeEvidence(fulfilledId))
+    || (typeof fulfilledId === 'number' && Number.isFinite(fulfilledId) && fulfilledId > 0);
   if (hasFulfilledAt || hasFulfilledId) return 'kept';
   if (status === 'broken' || status === 'missed') return 'broken';
-  const promisedDate = foldDigits(str(promise.promisedDate || promise.promiseDate)).trim().slice(0, 10);
+  const promisedDate = foldDigits(str(promisedRaw)).trim().slice(0, 10).replace(/[/.]/g, '-');
   if (isValidDateString(today) && isValidDateString(promisedDate) && promisedDate < today) return 'broken';
   return 'open';
 }
 
 function moneyValue(value) {
   if (typeof value === 'boolean' || value == null || typeof value === 'object') return 0;
-  const amount = typeof value === 'string' ? Number(foldDigits(value).trim().replace(/,/g, '')) : Number(value);
+  const amount = typeof value === 'string'
+    ? Number(stripBidi(foldDigits(value)).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[,\uff0c\s]/g, ''))
+    : Number(value);
   return Number.isFinite(amount) && amount > 0 ? amount : 0;
 }
 
@@ -157,9 +170,10 @@ function escapeHtml(value) {
 
 function escapeCsv(value) {
   let text = str(value);
-  // Spreadsheet formula guard: a collector named '=2+5' stays text.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  // Spreadsheet formula guard: a collector named '=2+5' (even with a
+  // leading space, which sheets trim) stays text.
+  if (/^\s*[=+\-@]/.test(text) || /^[\t\r]/.test(text)) text = `'${text}`;
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function ratePercent(numerator, denominator) {
@@ -228,8 +242,9 @@ export function buildCollectorPerformance(input = {}) {
   // Planned visits, deduplicated per collector + customer.
   const plannedByCollector = new Map();
   for (const planned of Array.isArray(input.plannedVisits) ? input.plannedVisits : []) {
+   try {
     if (!planned || typeof planned !== 'object') continue;
-    const customerId = str(planned.customerId).trim();
+    const customerId = stripBidi(str(planned.customerId)).trim();
     if (!customerId || isPlaceholderText(customerId)) continue;
     const key = collectorKey(planned.collector);
     if (!plannedByCollector.has(key)) plannedByCollector.set(key, new Set());
@@ -237,16 +252,18 @@ export function buildCollectorPerformance(input = {}) {
     if (plannedSet.has(customerId)) continue;
     plannedSet.add(customerId);
     rowFor(planned.collector).visitsPlanned += 1;
+   } catch { /* one damaged planned record never hides the route */ }
   }
 
   // Recorded visits, grouped per collector + customer so a
   // repeat visit never inflates visitsDone.
   const visitsByCollectorCustomer = new Map();
   for (const visit of Array.isArray(input.visits) ? input.visits : []) {
+   try {
     if (!visit || typeof visit !== 'object') continue;
     const kind = normalizePerformanceOutcome(visit.outcome);
     if (kind === null) continue;
-    const customerId = str(visit.customerId).trim();
+    const customerId = stripBidi(str(visit.customerId)).trim();
     if (!customerId || isPlaceholderText(customerId)) continue;
     const key = `${collectorKey(visit.collector)}\n${customerId}`;
     if (!visitsByCollectorCustomer.has(key)) {
@@ -266,6 +283,7 @@ export function buildCollectorPerformance(input = {}) {
     } else if (attempt === group.lowestAttempt && kind === 'collected') {
       group.lowestAttemptCollected = true;
     }
+   } catch { /* one damaged visit record never hides the rest */ }
   }
   for (const group of visitsByCollectorCustomer.values()) {
     const row = rowFor(group.collector);
@@ -283,6 +301,7 @@ export function buildCollectorPerformance(input = {}) {
 
   // Promises, classified from the record itself.
   for (const promise of Array.isArray(input.promises) ? input.promises : []) {
+   try {
     if (!promise || typeof promise !== 'object') continue;
     const row = rowFor(promise.collector);
     row.promisesMade += 1;
@@ -290,15 +309,19 @@ export function buildCollectorPerformance(input = {}) {
     if (classification === 'kept') row.promisesKept += 1;
     else if (classification === 'broken') row.promisesBroken += 1;
     else row.promisesOpen += 1;
+   } catch { /* one damaged promise record never hides the rest */ }
   }
 
   // Cash, verbatim from the payment ledger; voided skipped.
   for (const payment of Array.isArray(input.payments) ? input.payments : []) {
+   try {
     if (!payment || typeof payment !== 'object') continue;
     if (isVoidedPayment(payment)) continue;
+    const amount = moneyValue(payment.amount);
     const row = rowFor(payment.collector);
-    row.cashCollected += moneyValue(payment.amount);
+    row.cashCollected += amount;
     row.paymentCount += 1;
+   } catch { /* one damaged payment record never hides the cash */ }
   }
 
   const collectors = [...rowsByKey.values()].map(finalizeRow).sort(

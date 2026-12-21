@@ -72,6 +72,11 @@ function strictAmount(value) {
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/[\u0a66-\u0a6f]/g, (d) => String(d.charCodeAt(0) - 0x0a66))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[\u0ae6-\u0aef]/g, (d) => String(d.charCodeAt(0) - 0x0ae6))
+    .replace(/\u066b/g, '.')
     .replace(/[,\u066c]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
   const n = Number(folded);
@@ -80,12 +85,35 @@ function strictAmount(value) {
 
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value
+      .replace(/[\u0640\u00ad\u061c\u180e\ufe00-\ufe0f]/g, '')
+      .replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ')
+      .replace(/\s+/g, ' ').trim()
     : '';
 }
 
+const PLACEHOLDER_TEXT = new Set(['null', 'undefined', 'none', 'n/a', 'na', '-', '--', '.', '?', 'unknown', 'missing']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
+}
+
+// Local digit spellings of an id/month/date read as the same value.
+function foldDigits(value) {
+  return cleanText(value)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/[\u0a66-\u0a6f]/g, (d) => String(d.charCodeAt(0) - 0x0a66))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[\u0ae6-\u0aef]/g, (d) => String(d.charCodeAt(0) - 0x0ae6));
+}
+
 function isVoidedMark(value) {
-  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+  // Every spelling a backup or import can carry for the same frozen
+  // state locks the same way; 'false'/'0' stay unvoided.
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(cleanText(value).toLowerCase()));
 }
 
 function escapeHtml(value) {
@@ -104,12 +132,12 @@ function escapeHtml(value) {
  */
 export function paymentShopSettledAmount(payment) {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 0;
+  // Each field read alone: one throwing getter must not hide cash
+  // that was already handed over through the shop.
   let explicit = null; let amount = null; let settled = false;
-  try {
-    explicit = strictAmount(payment.shopSettledAmount);
-    amount = strictAmount(payment.amount);
-    settled = payment.shopSettled === true;
-  } catch { return 0; }
+  try { explicit = strictAmount(payment.shopSettledAmount); } catch { /* damaged alone */ }
+  try { amount = strictAmount(payment.amount); } catch { /* damaged alone */ }
+  try { settled = payment.shopSettled === true; } catch { /* damaged alone */ }
   if (explicit !== null && explicit > 0) {
     // Cap at the receipt amount only when that amount is itself readable;
     // a damaged/zero amount must not hide cash already handed over.
@@ -140,14 +168,19 @@ export function paymentChannelLock(payment) {
 /** Owner-facing lock explanation (i18n), for rows and dialogs. */
 export function channelLockText(lock) {
   if (!lock || typeof lock !== 'object') return '';
-  if (lock.reason === 'shop-settled') return t('reassign_lock_settled');
-  if (lock.reason === 'voided') return t('reassign_lock_voided');
+  try {
+    if (lock.reason === 'shop-settled') return t('reassign_lock_settled');
+    if (lock.reason === 'voided') return t('reassign_lock_voided');
+  } catch { /* a damaged lock explains nothing rather than throwing */ }
   return '';
 }
 
 function findPayment(state, customerId, month, paymentId) {
-  const cid = cleanText(customerId); const mon = cleanText(month); const pid = cleanText(paymentId);
-  const same = (a, b) => typeof a === 'string' && cleanText(a) === b && b !== '';
+  const cid = foldDigits(customerId); const mon = foldDigits(month); const pid = foldDigits(paymentId);
+  // A legacy numeric id is the same customer/payment as its typed
+  // spelling; the record's own id is what correctPayment receives.
+  const same = (a, b) => b !== '' && ((typeof a === 'string' && foldDigits(a) === b)
+    || (typeof a === 'number' && Number.isFinite(a) && String(a) === b));
   const customer = (state && Array.isArray(state.customers) ? state.customers : [])
     .find((c) => c && typeof c === 'object' && same(c.id, cid));
   if (!customer) throw new Error('Customer not found.');
@@ -162,9 +195,15 @@ function findPayment(state, customerId, month, paymentId) {
 // A method typed with different case/spacing is the same channel, not a
 // new one: resolve to the canonical PAYMENT_METHODS spelling or null.
 function canonicalMethod(value) {
-  const key = cleanText(value).toLowerCase();
+  // Separator, fullwidth and trailing-punctuation spellings name the
+  // same channel: 'cash-at-hassan-shop' is Cash at Hassan shop.
+  const fold = (v) => cleanText(v).normalize('NFKC')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/[.,;:!?]+$/, '').trim();
+  const key = fold(value);
   if (!key) return null;
-  return PAYMENT_METHODS.find((m) => m.toLowerCase() === key) ?? null;
+  return PAYMENT_METHODS.find((m) => fold(m) === key) ?? null;
 }
 
 /**
@@ -198,11 +237,18 @@ export function reassignPaymentMethod(state, customerId, month, paymentId, chang
   // TID: an operator-entered TID wins; otherwise the record keeps the
   // TID it already carries (digital → digital keeps its reference;
   // digital → cash keeps it as arrival history — see module header).
-  const enteredTid = cleanText(safeChange.transactionId);
-  const existingTid = cleanText(payment.transactionId) || cleanText(payment.reference);
+  // A numeric TID on the record is still its reference; a placeholder
+  // ('n/a', '-') is no TID and no override reason at all, so the
+  // strict digital rule judges the move exactly as a fresh recording.
+  const tidText = (v) => {
+    const text = typeof v === 'number' && Number.isFinite(v) ? String(v) : cleanText(v);
+    return isPlaceholderText(text) ? '' : text;
+  };
+  const enteredTid = tidText(safeChange.transactionId);
+  const existingTid = tidText(payment.transactionId) || tidText(payment.reference);
   const tid = enteredTid || existingTid;
-  const enteredOverride = cleanText(safeChange.referenceOverrideReason);
-  const existingOverride = cleanText(payment.referenceOverrideReason);
+  const enteredOverride = tidText(safeChange.referenceOverrideReason);
+  const existingOverride = tidText(payment.referenceOverrideReason);
   const overrideReason = enteredOverride || existingOverride;
 
   // paidBy: preserved, except when the payer text itself shop-resolves
@@ -263,8 +309,12 @@ export function channelActionMarkup(payment, { customerId, month } = {}) {
   }
   // A damaged id/customer/month must never render as [object Object]
   // into a data attribute the click handler would then look up.
-  const pid = cleanText(payment.id); const cid = cleanText(customerId); const mon = cleanText(month);
-  if (!pid || !cid || !mon) return '';
+  const pid = cleanText(payment.id) || (typeof payment.id === 'number' && Number.isFinite(payment.id) ? String(payment.id) : '');
+  const cid = cleanText(customerId) || (typeof customerId === 'number' && Number.isFinite(customerId) ? String(customerId) : '');
+  const mon = foldDigits(month);
+  // A button wired to an impossible month can only fail on tap; no
+  // button is the honest row for a damaged month.
+  if (!pid || !cid || !/^\d{4}-(0[1-9]|1[0-2])$/.test(mon)) return '';
   return `<button class="reassign-channel" type="button" data-reassign-channel="${escapeHtml(pid)}" data-customer-id="${escapeHtml(cid)}" data-month="${escapeHtml(mon)}" aria-label="${escapeHtml(t('reassign_btn_aria', null, { method: cleanText(payment.method) }))}">${escapeHtml(t('reassign_btn'))}</button>`;
 }
 

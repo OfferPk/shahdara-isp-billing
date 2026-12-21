@@ -82,6 +82,11 @@ function strictAmount(value) {
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/[\u0a66-\u0a6f]/g, (d) => String(d.charCodeAt(0) - 0x0a66))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[\u0ae6-\u0aef]/g, (d) => String(d.charCodeAt(0) - 0x0ae6))
+    .replace(/\u066b/g, '.')
     .replace(/[,\u066c]/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
   const n = Number(folded);
@@ -96,31 +101,54 @@ function moneyValue(value) {
 // One-line fields: a newline or bidi/zero-width mark is a forgery seam.
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value
+      .replace(/[\u0640\u00ad\u061c\u180e\ufe00-\ufe0f]/g, '')
+      .replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ')
+      .replace(/\s+/g, ' ').trim()
     : '';
+}
+
+const PLACEHOLDER_TEXT = new Set(['null', 'undefined', 'none', 'n/a', 'na', '-', '--', '.', '?', 'unknown', 'missing']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase());
+}
+
+// Local digit spellings of an id/month/date read as the same value.
+function foldDigits(value) {
+  return cleanText(value)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/[\u0a66-\u0a6f]/g, (d) => String(d.charCodeAt(0) - 0x0a66))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u09e6-\u09ef]/g, (d) => String(d.charCodeAt(0) - 0x09e6))
+    .replace(/[\u0ae6-\u0aef]/g, (d) => String(d.charCodeAt(0) - 0x0ae6));
 }
 
 // A real calendar date, not just YYYY-MM-DD shape (2026-02-30 is not a day).
 function validDate(value) {
-  const v = cleanText(value);
+  const v = foldDigits(value);
   if (!DATE_RE.test(v)) return '';
   const parsed = new Date(`${v}T00:00:00Z`);
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== v ? '' : v;
 }
 
 function validMonth(value) {
-  const v = cleanText(value);
+  const v = foldDigits(value);
   return /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : '';
 }
 
 function validTimestamp(value) {
-  const v = cleanText(value);
+  const v = foldDigits(value);
   if (!v || !validDate(v.slice(0, 10))) return '';
   return Number.isNaN(Date.parse(v)) ? '' : v;
 }
 
 function isVoidedMark(value) {
-  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+  // Every spelling a backup or import can carry for the same frozen
+  // state locks the same way; 'false'/'0' stay unvoided.
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(cleanText(value).toLowerCase()));
 }
 
 /**
@@ -180,12 +208,12 @@ export function isVoidedPayment(payment) {
  */
 function shopSettledAmountOf(payment) {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return 0;
+  // Each field read alone: one throwing getter must not hide cash
+  // that was already handed over through the shop.
   let explicit = null; let amount = null; let settled = false;
-  try {
-    explicit = strictAmount(payment.shopSettledAmount);
-    amount = strictAmount(payment.amount);
-    settled = payment.shopSettled === true;
-  } catch { return 0; }
+  try { explicit = strictAmount(payment.shopSettledAmount); } catch { /* damaged alone */ }
+  try { amount = strictAmount(payment.amount); } catch { /* damaged alone */ }
+  try { settled = payment.shopSettled === true; } catch { /* damaged alone */ }
   if (explicit !== null && explicit > 0) {
     // A damaged/zero receipt amount must not hide handed-over cash.
     return amount !== null && amount > 0 ? Math.min(explicit, amount) : explicit;
@@ -240,33 +268,41 @@ export function sanitizeVoidPayments(value) {
     try {
       if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
       const paymentId = cleanText(entry.paymentId);
-      if (!paymentId || seenPayments.has(paymentId)) continue;
+      if (!paymentId || isPlaceholderText(paymentId) || seenPayments.has(paymentId)) continue;
       const voidReason = cleanText(entry.voidReason);
-      if (!voidReason) continue;
+      if (!voidReason || isPlaceholderText(voidReason)) continue;
       const amount = strictAmount(entry.amount);
       if (amount === null || amount <= 0) continue;
       seenPayments.add(paymentId);
       let id = cleanText(entry.id);
       if (!id || seenIds.has(id)) id = voidId();
       seenIds.add(id);
-      const customerNumber = typeof entry.customerNumber === 'number' && Number.isFinite(entry.customerNumber)
+      // A customer number is a whole positive number or it is absent;
+      // a float, a negative or a placeholder never reaches the log.
+      const rawNumber = typeof entry.customerNumber === 'number'
         ? entry.customerNumber
-        : (strictAmount(entry.customerNumber) !== null && typeof entry.customerNumber === 'string' && entry.customerNumber.trim() !== ''
+        : (typeof entry.customerNumber === 'string' && entry.customerNumber.trim() !== ''
           ? strictAmount(entry.customerNumber) : null);
+      const customerNumber = rawNumber !== null && Number.isInteger(rawNumber) && rawNumber > 0
+        ? rawNumber : null;
       const restoredLateFee = strictAmount(entry.restoredLateFeeAmount);
       out.push({
         id,
-        customerId: typeof entry.customerId === 'string' && cleanText(entry.customerId) ? cleanText(entry.customerId)
-          : (typeof entry.customerId === 'number' && Number.isFinite(entry.customerId) ? entry.customerId : null),
+        customerId: typeof entry.customerId === 'string' && cleanText(entry.customerId) && !isPlaceholderText(entry.customerId)
+          ? cleanText(entry.customerId)
+          : (typeof entry.customerId === 'number' && Number.isInteger(entry.customerId) && entry.customerId > 0
+            ? entry.customerId : null),
         customerNumber,
-        customerName: cleanText(entry.customerName),
+        // Oversized text is capped on the way in, so one damaged row
+        // cannot bloat every backup the void log travels in.
+        customerName: cleanText(entry.customerName).slice(0, 200),
         billMonth: validMonth(entry.billMonth),
         paymentId,
         paymentDate: validDate(entry.paymentDate),
         amount,
-        method: cleanText(entry.method),
-        shop: cleanText(entry.shop),
-        voidReason,
+        method: cleanText(entry.method).slice(0, 100),
+        shop: cleanText(entry.shop).slice(0, 100),
+        voidReason: voidReason.slice(0, 500),
         voidedAt: validTimestamp(entry.voidedAt),
         promiseRestored: entry.promiseRestored === true,
         restoredPromiseDate: entry.promiseRestored === true ? validDate(entry.restoredPromiseDate) : '',
@@ -299,14 +335,21 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
   const voidReason = cleanText(opts.voidReason);
   if (!voidReason) throw new Error('A void reason is required. Void was not applied.');
+  // Trimmed, local-digit and legacy numeric spellings name the same
+  // customer, bill and payment — the same lookup reassign applies.
+  const sameId = (a, b) => {
+    const target = foldDigits(b);
+    return target !== '' && ((typeof a === 'string' && foldDigits(a) === target)
+      || (typeof a === 'number' && Number.isFinite(a) && String(a) === target));
+  };
   const customer = (state && Array.isArray(state.customers) ? state.customers : [])
-    .find((c) => c && typeof c === 'object' && c.id === customerId);
+    .find((c) => c && typeof c === 'object' && sameId(c.id, customerId));
   if (!customer) throw new Error('Customer not found. Void was not applied.');
   const bill = (Array.isArray(customer.bills) ? customer.bills : [])
-    .find((b) => b && typeof b === 'object' && b.month === month);
+    .find((b) => b && typeof b === 'object' && sameId(b.month, month));
   if (!bill) throw new Error('Bill not found. Void was not applied.');
   const payment = (Array.isArray(bill.payments) ? bill.payments : [])
-    .find((p) => p && typeof p === 'object' && p.id === paymentId);
+    .find((p) => p && typeof p === 'object' && sameId(p.id, paymentId));
   if (!payment) throw new Error('Payment not found. Void was not applied.');
   if (isVoidedPayment(payment)) throw new Error('This payment is already voided.');
   const paymentAmount = strictAmount(payment.amount);
@@ -321,7 +364,9 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   const stamp = payment.clearedWaada && typeof payment.clearedWaada === 'object'
     ? payment.clearedWaada
     : null;
-  const hasCurrentPromise = typeof customer.promiseDate === 'string' && customer.promiseDate.trim() !== '';
+  // Only a real calendar promise counts as current; a placeholder or
+  // impossible date is damaged data and must not block restoration.
+  const hasCurrentPromise = validDate(customer.promiseDate) !== '';
   const stampDate = stamp ? validDate(stamp.promiseDate) : '';
   const restorePromise = !!stamp && stampDate !== '' && !hasCurrentPromise;
 
@@ -339,9 +384,9 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
     && remDate !== ''
     && remAmount !== null && remAmount > 0
     && !restorePromise
-    && customer.promiseDate === remDate
+    && validDate(customer.promiseDate) === remDate
     && strictAmount(customer.promiseAmount) === remAmount
-    && String(customer.promiseNote ?? '') === REMAINDER_WAADA_NOTE_TEXT;
+    && cleanText(customer.promiseNote) === REMAINDER_WAADA_NOTE_TEXT;
   const remPrevious = remainderWaadaLive && remStamp.previousWaada && typeof remStamp.previousWaada === 'object'
     ? remStamp.previousWaada
     : null;
@@ -353,9 +398,10 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   const waiverStamp = payment.lateFeeWaived === true
     ? sanitizeWaivedLateFeeStampLocal(payment.waivedLateFee)
     : null;
+  const existingLateFee = strictAmount(bill.lateFee);
   const restoreLateFee = !!waiverStamp
     && waiverStamp.month === bill.month
-    && !(Number(bill.lateFee || 0) > 0);
+    && !(existingLateFee !== null && existingLateFee > 0);
 
   // Shop name for the log (same "Cash at X shop" derivation as
   // shop-settlement.js resolveShopCollector, kept local + dependency-free).
@@ -400,12 +446,14 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   };
 
   const next = clone(state || { customers: [] });
+  // The clone is searched by the records' own ids, so a trimmed or
+  // numeric-spelling lookup still lands on the same payment.
   const nextCustomer = (Array.isArray(next.customers) ? next.customers : [])
-    .find((c) => c && typeof c === 'object' && c.id === customerId);
+    .find((c) => c && typeof c === 'object' && c.id === customer.id);
   const nextBill = (Array.isArray(nextCustomer.bills) ? nextCustomer.bills : [])
-    .find((b) => b && typeof b === 'object' && b.month === month);
+    .find((b) => b && typeof b === 'object' && b.month === bill.month);
   const nextPayment = (Array.isArray(nextBill.payments) ? nextBill.payments : [])
-    .find((p) => p && typeof p === 'object' && p.id === paymentId);
+    .find((p) => p && typeof p === 'object' && p.id === payment.id);
   nextPayment.voided = true;
   nextPayment.voidedAt = voidedAt;
   nextPayment.voidReason = voidReason;
@@ -493,8 +541,7 @@ export function describeVoidUndo(customer, bill, payment, options = {}) {
     const stamp = payment.clearedWaada && typeof payment.clearedWaada === 'object'
       ? payment.clearedWaada
       : null;
-    const hasCurrentPromise = !!safeCustomer
-      && typeof safeCustomer.promiseDate === 'string' && safeCustomer.promiseDate.trim() !== '';
+    const hasCurrentPromise = !!safeCustomer && validDate(safeCustomer.promiseDate) !== '';
     const stampDate = stamp ? validDate(stamp.promiseDate) : '';
     const restorePromise = !!stamp && stampDate !== '' && !hasCurrentPromise;
     if (restorePromise) {
@@ -525,9 +572,9 @@ export function describeVoidUndo(customer, bill, payment, options = {}) {
       && remAmount !== null && remAmount > 0
       && !restorePromise
       && !!safeCustomer
-      && safeCustomer.promiseDate === remDate
+      && validDate(safeCustomer.promiseDate) === remDate
       && strictAmount(safeCustomer.promiseAmount) === remAmount
-      && String(safeCustomer.promiseNote ?? '') === REMAINDER_WAADA_NOTE_TEXT;
+      && cleanText(safeCustomer.promiseNote) === REMAINDER_WAADA_NOTE_TEXT;
     if (remainderWaadaLive) {
       const remPrevious = remStamp.previousWaada && typeof remStamp.previousWaada === 'object'
         ? remStamp.previousWaada
@@ -556,10 +603,11 @@ export function describeVoidUndo(customer, bill, payment, options = {}) {
     const waiverStamp = payment.lateFeeWaived === true
       ? sanitizeWaivedLateFeeStampLocal(payment.waivedLateFee)
       : null;
+    const existingLateFee = bill && typeof bill === 'object' ? strictAmount(bill.lateFee) : null;
     const restoreLateFee = !!waiverStamp
       && !!bill && typeof bill === 'object'
       && waiverStamp.month === bill.month
-      && !(Number(bill.lateFee || 0) > 0);
+      && !(existingLateFee !== null && existingLateFee > 0);
     if (restoreLateFee) {
       effects.push({
         kind: 'late-fee-restore',
@@ -707,6 +755,7 @@ function countReopenableAddonCharges(customer, payment) {
 /** HTML for the VOID badge + reason shown on a voided payment row. */
 export function voidBadgeMarkup(payment) {
   if (!isVoidedPayment(payment)) return '';
-  const reason = cleanText(payment.voidReason) || 'No reason recorded';
+  const rawReason = cleanText(payment.voidReason);
+  const reason = rawReason && !isPlaceholderText(rawReason) ? rawReason.slice(0, 500) : 'No reason recorded';
   return `<span class="void-badge">VOID</span><span class="payment-meta">Voided: ${escapeHtml(reason)}</span>`;
 }

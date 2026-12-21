@@ -58,12 +58,23 @@ const fill = (template, params = {}) =>
     (match, name) => (params[name] ?? match),
   );
 
+const PLACEHOLDER_TEXT = new Set(['null', 'undefined', 'none', 'n/a', 'na', '-', '--', '.', '?', 'unknown', 'missing']);
+function isPlaceholderText(value) {
+  return PLACEHOLDER_TEXT.has(clean(value).toLowerCase());
+}
+
 function resolveLabels(labels) {
   const out = { ...DEFAULT_LABELS };
   if (labels && typeof labels === 'object' && !Array.isArray(labels)) {
     for (const key of Object.keys(DEFAULT_LABELS)) {
       try {
-        if (typeof labels[key] === 'string' && labels[key]) out[key] = labels[key];
+        // A label is one line of operator text: newline/bidi marks are a
+        // forgery seam, and a placeholder label ('null') is no label at
+        // all — both keep the safe default instead of reaching a draft.
+        const value = typeof labels[key] === 'string' ? clean(labels[key]) : '';
+        if (value && !isPlaceholderText(value)) {
+          out[key] = key === 'preferredLabel' && !value.endsWith(' ') ? `${value} ` : value;
+        }
       } catch { /* a damaged label keeps its default */ }
     }
   }
@@ -86,7 +97,29 @@ function text(value) {
 // mark in stored data is a forgery seam, never part of the value.
 function clean(value) {
   return text(value)
+    // Tatweel, variation selectors and soft hyphens join letters; they
+    // vanish rather than splitting a word in two.
+    .replace(/[\u0640\u00ad\u061c\u180e\ufe00-\ufe0f]/g, '')
     .replace(/[\r\n\u2028\u2029\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// One comparison key for a typed channel/variant: fullwidth and
+// accented spellings, chat-pasted lookalike letters, Arabic-script
+// variants of Urdu letters and Urdu vowel marks are spelling, not a
+// different choice.
+const LOOKALIKES = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'к': 'k', 'м': 'm', 'н': 'h', 'т': 't', 'в': 'b', 'α': 'a', 'ε': 'e', 'ι': 'i', 'κ': 'k', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'χ': 'x' };
+function foldKey(value) {
+  return clean(value)
+    .normalize('NFKC')
+    .replace(/[\u064b-\u0652\u0670]/g, '')
+    .replace(/ك/g, 'ک').replace(/ي/g, 'ی').replace(/ه/g, 'ہ')
+    .replace(/[أإآ]/g, 'ا')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[аеорсухіјѕһкмнтвαειικορτυχ]/g, (ch) => LOOKALIKES[ch] ?? ch)
+    .replace(/[-_/]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -109,15 +142,23 @@ function csvCell(value) {
 // channel the customer did not pick.
 export function normalizePaymentChannel(value) {
   // Separators are spelling, not a different channel: cash_via_collector,
-  // Cash Via Collector and cash-via-collector are one choice.
-  const key = clean(value).toLowerCase().replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Cash Via Collector and cash-via-collector are one choice. A wrapped
+  // or punctuated paste ('(Cash).') is the same choice; digit junk
+  // ('cash2') and an ambiguous 'cash wallet' are still refused.
+  let key = foldKey(value);
+  for (let i = 0; i < 3; i += 1) {
+    const stripped = key.replace(/^[([{"'\u201c\u2018]+/, '').replace(/[)\]}"'\u201d\u2019.,;:!?]+$/, '').trim();
+    if (stripped === key) break;
+    key = stripped;
+  }
   if (CASH_ALIASES.has(key)) return PAYMENT_CHANNELS.CASH;
   if (WALLET_ALIASES.has(key)) return PAYMENT_CHANNELS.WALLET;
   return null;
 }
 
 export function normalizePaymentChannelVariant(value) {
-  return clean(value).toLowerCase() === PAYMENT_CHANNEL_VARIANTS.URDU
+  const key = foldKey(value);
+  return ['urdu', 'ur', 'اردو', 'urdu script'].includes(key)
     ? PAYMENT_CHANNEL_VARIANTS.URDU
     : PAYMENT_CHANNEL_VARIANTS.ROMAN;
 }
@@ -130,7 +171,9 @@ export function normalizePaymentChannelRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   try {
     const customerId = clean(raw.customerId ?? raw.id);
-    if (!customerId) return null;
+    // A placeholder id ('null', '-', 'n/a') names nobody; a channel
+    // pinned to it would silently belong to no customer at all.
+    if (!customerId || isPlaceholderText(customerId)) return null;
     const channel = normalizePaymentChannel(raw.channel);
     if (!channel) return null;
     return {
@@ -217,11 +260,23 @@ export function paymentChannelInstructions(channel, variant = PAYMENT_CHANNEL_VA
 // line. A customer with no recorded channel gets the neutral
 // default line, never a guessed channel.
 export function withPaymentInstructions(draftText, channel, variant = PAYMENT_CHANNEL_VARIANTS.ROMAN) {
-  const base = text(draftText);
   const line = paymentChannelInstructions(channel, variant).text;
+  // Re-tailoring replaces any instruction line already on the draft —
+  // the same one (never stacked twice, trailing spaces or not) and a
+  // different channel's or variant's, which would otherwise contradict
+  // the new line in the same message.
+  const known = new Set();
+  for (const c of [PAYMENT_CHANNELS.CASH, PAYMENT_CHANNELS.WALLET, null]) {
+    for (const v of [PAYMENT_CHANNEL_VARIANTS.ROMAN, PAYMENT_CHANNEL_VARIANTS.URDU]) {
+      known.add(paymentChannelInstructions(c, v).text);
+    }
+  }
+  const base = text(draftText)
+    .split('\n')
+    .filter((row) => !known.has(row.trim()))
+    .join('\n')
+    .trim();
   if (!base) return line;
-  // Re-tailoring a draft must not stack the same instruction twice.
-  if (base === line || base.endsWith(`\n${line}`)) return base;
   return `${base}\n${line}`;
 }
 
@@ -235,12 +290,18 @@ export function tailorDraftWithPaymentChannel(draft, list, customerId) {
   const channel = findPaymentChannel(list, customerId);
   let variant = PAYMENT_CHANNEL_VARIANTS.ROMAN;
   let base = '';
-  try {
-    variant = normalizePaymentChannelVariant(draft?.variant);
-    base = text(draft?.text);
-  } catch { /* a damaged draft still gets its instruction line */ }
+  try { variant = normalizePaymentChannelVariant(draft?.variant); } catch { /* keep roman */ }
+  try { base = text(draft?.text); } catch { /* a damaged draft still gets its instruction line */ }
+  // Copy field by field: one throwing getter on a damaged draft must
+  // not take the whole tailored message down with it.
+  const carried = {};
+  if (draft && typeof draft === 'object' && !Array.isArray(draft)) {
+    for (const key of Object.keys(draft)) {
+      try { carried[key] = draft[key]; } catch { /* drop the damaged field alone */ }
+    }
+  }
   return {
-    ...(draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : {}),
+    ...carried,
     variant,
     channel,
     text: withPaymentInstructions(base, channel, variant),

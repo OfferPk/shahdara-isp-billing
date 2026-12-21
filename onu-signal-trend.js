@@ -92,7 +92,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validOnuSignalDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -105,13 +105,33 @@ export function validOnuSignalDate(value) {
 function cleanText(value) {
   return typeof value === 'string' ? stripControls(value).replace(/\s+/g, ' ').trim() : '';
 }
+function isPlaceholder(value) {
+  const key = cleanText(value).toLowerCase().replace(/[.!?]+$/, '').trim();
+  return ['n/a', 'na', 'n.a', '-', '--', 'unknown', 'none', 'null', 'nil', 'not set', 'not-set', 'no name', 'unnamed'].includes(key);
+}
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
+}
+function isGone(record) {
+  const truthy = (v) => v === true || v === 1 || ['true', 'yes', 'y', 'archived', 'deleted', 'cancelled', 'canceled', 'removed'].includes(cleanText(v).toLowerCase().replace(/[.!?]+$/, '').trim());
+  if (truthy(safeGet(record, 'deleted')) || truthy(safeGet(record, 'archived'))) return true;
+  const status = cleanText(safeGet(record, 'status')).toLowerCase().replace(/[.!?]+$/, '').trim();
+  return ['cancelled', 'canceled', 'deleted', 'archived', 'removed'].includes(status);
+}
+function capNote(value) {
+  const text = typeof value === 'string' ? stripControls(value).replace(/\r\n?/g, '\n').trim() : '';
+  if (isPlaceholder(text)) return '';
+  let out = text.slice(0, 200);
+  if (out.length && /[\uD800-\uDBFF]/.test(out[out.length - 1])) out = out.slice(0, -1);
+  return out;
+}
 function foldCustomer(value) {
   return cleanText(value).toLowerCase()
     .replace(/\u064A/g, '\u06CC').replace(/\u0649/g, '\u06CC')
     .replace(/\u0643/g, '\u06A9').replace(/\u0629/g, '\u06C1')
     .replace(/\u0647/g, '\u06C1').replace(/\u0640/g, '');
 }
-function foldId(value) { return cleanText(value).toLowerCase(); }
+function foldId(value) { return cleanText(value).toLowerCase().replace(/\u0640/g, ''); }
 function compareNatural(a, b) {
   const ax = String(a).split(/(\d+)/); const bx = String(b).split(/(\d+)/);
   for (let i = 0; i < Math.max(ax.length, bx.length); i += 1) {
@@ -142,8 +162,9 @@ function escapeHtml(value) {
  */
 export function cleanOnuDbm(value) {
   const parsed = plainNumber(value);
-  if (parsed === null || parsed < -60 || parsed > 10) return null;
+  if (parsed === null) return null;
   const rounded = Math.round(parsed * 10) / 10;
+  if (rounded < -60 || rounded > 10) return null;
   return rounded === 0 ? 0 : rounded;
 }
 
@@ -152,19 +173,19 @@ export const ONU_TREND_MIN_FALL_DB = 3.0;
 
 /** Normalise one reading, or null when it is half-formed. */
 export function normalizeOnuSignalReading(record) {
-  if (!record || typeof record !== 'object') return null;
-  const id = cleanText(record.id);
-  const customer = cleanText(record.customer);
-  const date = validOnuSignalDate(record.date);
-  const dbm = cleanOnuDbm(record.dbm);
-  if (!id || !customer || !date) return null;
+  if (!record || typeof record !== 'object' || isGone(record)) return null;
+  const id = cleanText(safeGet(record, 'id'));
+  const customer = cleanText(safeGet(record, 'customer'));
+  const date = validOnuSignalDate(safeGet(record, 'date'));
+  const dbm = cleanOnuDbm(safeGet(record, 'dbm'));
+  if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer) || !date) return null;
   if (dbm === null) return null;
   return {
     id,
     customer,
     date,
     dbm,
-    note: typeof record.note === 'string' ? stripControls(record.note).replace(/\r\n?/g, '\n').trim() : '',
+    note: capNote(safeGet(record, 'note')),
   };
 }
 
@@ -235,6 +256,9 @@ export function onuSignalsForCustomer(list, customer) {
 export function onuSignalTrend(readings) {
   const rows = sortDateOrder(normalizeOnuSignalReadingList(readings));
   const lastThree = rows.slice(-3);
+  if (new Set(rows.map((row) => foldCustomer(row.customer))).size > 1) {
+    return { flagged: false, readings: lastThree, totalDrop: null };
+  }
   if (lastThree.length < 3) return { flagged: false, readings: lastThree, totalDrop: null };
   const [first, second, third] = lastThree;
   const strictlyFalling = second.dbm < first.dbm && third.dbm < second.dbm;

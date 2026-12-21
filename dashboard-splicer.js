@@ -101,10 +101,53 @@ let simulatedArcCount = null; // number | null
 // Guard helpers: strict numeric parsing (Urdu/Arabic digits folded,
 // bool/array/hex/object coercion rejected) so an invalid field reading
 // can never certify a healthy splice, route or duct.
+function foldWide(s) {
+  return String(s ?? '').replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' ');
+}
+function safeGet(o, k) { try { return o?.[k]; } catch { return undefined; } }
+function canonWord(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return foldWide(v).replace(/ـ/g, '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.。]+$/, '').trim();
+}
+function canonId(v) { return canonWord(v).replace(/\s+/g, ''); }
+function isPlaceholderText(v) {
+  const s = canonWord(v);
+  if (!s) return true;
+  if (/[؀-ۿ]/.test(s)) return false; // Urdu/Arabic name is never a placeholder
+  if (/^-+$/.test(s)) return true;
+  const toks = s.split(/[\s\/\\|,;:+_-]+/).filter(Boolean);
+  if (toks.length === 1) return ['unknown', 'none', 'null', 'nil', 'tbd', 'na', '?', 'missing', 'blank', 'empty'].includes(toks[0]);
+  const ph = new Set(['n', 'a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd', '?', 'not', 'available', 'no', 'data', 'missing', 'blank', 'empty']);
+  return toks.length > 1 && toks.every((t) => ph.has(t));
+}
+function areaOf(c) {
+  let a = safeGet(c, 'area');
+  if (isPlaceholderText(a)) a = safeGet(c, 'mohalla');
+  return isPlaceholderText(a) ? '' : canonWord(a);
+}
+function monthCanon(v) {
+  const s = foldWide(v ?? '').replace(/ـ/g, '').trim();
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = m[3] === undefined ? 1 : +m[3];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}`;
+}
+function dateCanon(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  const s = foldWide(v ?? '').replace(/ـ/g, '').trim();
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const s = v.trim()
+  const s = foldWide(v).replace(/ـ/g, '').trim()
     .replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
     .replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
     .replace(/٫/g, '.').replace(/[٬,]/g, '');
@@ -114,34 +157,55 @@ function strictMoney(v) {
   const n = strictNum(v);
   return n !== null && n >= 0 ? n : null;
 }
+const STATUS_WORDS = ['active', 'offline', 'archived', 'deleted', 'removed', 'voided', 'void', 'cancelled', 'canceled'];
+function canonStatus(v) {
+  const s = canonWord(v);
+  if (!s || isPlaceholderText(s)) return '';
+  const compact = s.replace(/[\s\-_\/|.]+/g, '');
+  if (STATUS_WORDS.includes(compact)) return compact;
+  const present = STATUS_WORDS.filter((w) => compact.includes(w));
+  const roots = new Set(present.map((w) => w.startsWith('void') ? 'void' : w.startsWith('cancel') ? 'cancel' : w));
+  if (roots.size > 1) return '__ambiguous__'; // exact form first; ambiguous form rejected, never guessed
+  return s;
+}
 function statusWord(c) {
   for (const k of ['manualStatus', 'serviceStatus', 'status']) {
-    const s = String(c?.[k] ?? '').trim().toLowerCase();
+    const raw = safeGet(c, k);
+    if (isPlaceholderText(raw)) continue;
+    const s = canonStatus(raw);
     if (s) return s;
   }
   return '';
 }
+function flagWord(v) {
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  const s = canonWord(v);
+  if (['true', 'yes', '1'].includes(s)) return true;
+  if (['false', 'no', '0'].includes(s)) return false;
+  return null;
+}
 function isArchivedCust(c) {
-  const a = c?.archived;
-  if (a === true || a === 1) return true;
-  if (typeof a === 'string' && ['true', 'yes'].includes(a.trim().toLowerCase())) return true;
+  if (flagWord(safeGet(c, 'archived')) === true) return true;
   return ['manualStatus', 'serviceStatus', 'status']
-    .some((k) => ['archived', 'deleted', 'removed'].includes(String(c?.[k] ?? '').trim().toLowerCase()));
+    .some((k) => ['archived', 'deleted', 'removed'].includes(canonStatus(safeGet(c, k))));
 }
 function dedupeCustomers(list) {
   const seen = new Set(); const out = [];
   for (const c of list) {
     if (!c || typeof c !== 'object') continue;
-    const id = String(c.id ?? '').trim().toLowerCase();
+    let rawId;
+    try { rawId = c.id; } catch { continue; } // throwing getter: this record alone drops
+    const id = canonId(rawId);
     if (id) { if (seen.has(id)) continue; seen.add(id); }
-    out.push(c);
+    out.push(c); // first recorded shape preserved, canonical key only for matching
   }
   return out;
 }
 function isVoidedBill(b) {
-  const v = b?.voided ?? b?.isVoided;
-  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true')
-    || ['voided', 'void', 'cancelled', 'canceled'].includes(String(b?.status ?? '').trim().toLowerCase());
+  const v = safeGet(b, 'voided') ?? safeGet(b, 'isVoided');
+  if (flagWord(v) === true) return true;
+  return ['voided', 'void', 'cancelled', 'canceled'].includes(canonStatus(safeGet(b, 'status')));
 }
 
 let simulatedCleaveAngle = null; // number (0.1 - 3.5) | null
@@ -152,9 +216,8 @@ export function getSplicerSelectedUnit() {
 }
 
 export function setSplicerSelectedUnit(unitId) {
-  if (SHAHDARA_SPLICER_UNITS.some((u) => u.id === unitId)) {
-    selectedSplicerId = unitId;
-  }
+  const found = SHAHDARA_SPLICER_UNITS.find((u) => canonId(u.id) === canonId(unitId));
+  if (found) selectedSplicerId = found.id;
 }
 
 export function getSplicerArcCount() {
@@ -212,29 +275,29 @@ export function setSplicerCalibCurrent(val) {
  * Calculates electrode degradation wear index, plasma discharge instability,
  * estimated insertion loss, and tensile proof strength.
  */
-export function calculateElectrodeDynamics(splicerUnit, {
-  arcCount,
-  cleaveAngleDeg,
-  calibCurrentMa,
-  activeSubscribers = 0,
-  totalBilledRevenue = 0
-} = {}) {
+export function calculateElectrodeDynamics(splicerUnit, opts = {}) {
+  const arcCount = safeGet(opts, 'arcCount');
+  const cleaveAngleDeg = safeGet(opts, 'cleaveAngleDeg');
+  const calibCurrentMa = safeGet(opts, 'calibCurrentMa');
+  const totalBilledRevenue = safeGet(opts, 'totalBilledRevenue') ?? 0;
   const unit = splicerUnit || SHAHDARA_SPLICER_UNITS[0];
-  const rawArcs = arcCount !== null && arcCount !== undefined ? strictNum(arcCount) : unit.currentArcCount;
-  const rawAngle = cleaveAngleDeg !== null && cleaveAngleDeg !== undefined ? strictNum(cleaveAngleDeg) : unit.baseCleaveAngleDeg;
-  const rawCurrent = calibCurrentMa !== null && calibCurrentMa !== undefined ? strictNum(calibCurrentMa) : unit.calibrationCurrentMa;
+  const maxRatedArcs = strictNum(safeGet(unit, 'maxRatedArcs')) > 0 ? strictNum(safeGet(unit, 'maxRatedArcs')) : 4000;
+  const rawArcs = arcCount !== null && arcCount !== undefined ? strictNum(arcCount) : strictNum(safeGet(unit, 'currentArcCount'));
+  const rawAngle = cleaveAngleDeg !== null && cleaveAngleDeg !== undefined ? strictNum(cleaveAngleDeg) : strictNum(safeGet(unit, 'baseCleaveAngleDeg'));
+  const rawCurrent = calibCurrentMa !== null && calibCurrentMa !== undefined ? strictNum(calibCurrentMa) : strictNum(safeGet(unit, 'calibrationCurrentMa'));
   const invalidReading = rawArcs === null || rawArcs < 0 || rawArcs > 20000
     || rawAngle === null || rawAngle < 0 || rawAngle > 10
     || rawCurrent === null || rawCurrent <= 0 || rawCurrent > 30;
   // Fail-side values for maths/rendering: invalid evidence reads as a
   // worn-out kit needing a re-cleave, never as a pristine splice.
-  const effectiveArcs = rawArcs === null || rawArcs < 0 ? unit.maxRatedArcs : Math.min(rawArcs, 20000);
-  const effectiveAngle = rawAngle === null || rawAngle < 0 ? 3.5 : Math.min(rawAngle, 10);
-  const effectiveCurrent = rawCurrent === null || rawCurrent <= 0 ? 19 : Math.min(rawCurrent, 30);
+  // Absurd readings clamp to the fail-side display bound; verdict stays CRITICAL.
+  const effectiveArcs = rawArcs === null || rawArcs < 0 || rawArcs > 20000 ? maxRatedArcs : rawArcs;
+  const effectiveAngle = rawAngle === null || rawAngle < 0 || rawAngle > 10 ? 3.5 : rawAngle;
+  const effectiveCurrent = rawCurrent === null || rawCurrent <= 0 || rawCurrent > 30 ? 19 : rawCurrent;
 
   // Electrode wear percentage
-  const wearPct = Math.max(0, Math.min(100, Math.round((effectiveArcs / unit.maxRatedArcs) * 100)));
-  const remainingArcs = Math.max(0, unit.maxRatedArcs - effectiveArcs);
+  const wearPct = Math.max(0, Math.min(100, Math.round((effectiveArcs / maxRatedArcs) * 100)));
+  const remainingArcs = Math.max(0, maxRatedArcs - effectiveArcs);
 
   // Plasma arc stability score (100% is pristine, falls as tips oxidize and round)
   const arcStabilityPct = Math.max(20, Math.round(100 - (wearPct * 0.72)));
@@ -308,52 +371,51 @@ export function calculateElectrodeDynamics(splicerUnit, {
  * Normalizes text string for fuzzy / case-insensitive area matching.
  */
 function normalizeText(txt) {
-  return String(txt || '').trim().toLowerCase();
+  return canonWord(txt);
 }
 
 /**
  * Calculates comprehensive fusion splicer diagnostics across all Shahdara kits.
  */
 export function calculateFusionSplicerMetrics(state, options = {}) {
-  const {
-    unitId = selectedSplicerId,
-    arcCountOverride = simulatedArcCount,
-    cleaveAngleOverride = simulatedCleaveAngle,
-    calibCurrentOverride = simulatedCalibCurrent,
-    referenceDate = '2026-10-16'
-  } = options;
-
-  const customers = dedupeCustomers(Array.isArray(state?.customers) ? state.customers : []);
-  const bills = Array.isArray(state?.bills) ? state.bills : [];
+  const unitIdRaw = safeGet(options, 'unitId') ?? selectedSplicerId;
+  const unitId = SHAHDARA_SPLICER_UNITS.find((u) => canonId(u.id) === canonId(unitIdRaw))?.id || unitIdRaw;
+  const arcCountOverride = safeGet(options, 'arcCountOverride') ?? simulatedArcCount;
+  const cleaveAngleOverride = safeGet(options, 'cleaveAngleOverride') ?? simulatedCleaveAngle;
+  const calibCurrentOverride = safeGet(options, 'calibCurrentOverride') ?? simulatedCalibCurrent;
+  const referenceDate = safeGet(options, 'referenceDate') ?? '2026-10-16';
+  const rawCustomers = safeGet(state, 'customers');
+  const rawBills = safeGet(state, 'bills');
+  const customers = dedupeCustomers(Array.isArray(rawCustomers) ? rawCustomers : []);
+  const bills = Array.isArray(rawBills) ? rawBills : [];
 
   const unitEvaluations = SHAHDARA_SPLICER_UNITS.map((unit) => {
     const areaAliases = unit.aliasAreas.map(normalizeText);
 
     // Find linked subscribers
     const matchedCustomers = customers.filter((c) => {
-      const cArea = normalizeText(c.area || c.mohalla || '');
-      if (!cArea || ['-', '—', 'unknown', 'n/a', 'na', 'none', 'null', '?'].includes(cArea)) return false;
-      return areaAliases.some((alias) => cArea.includes(alias) || alias.includes(cArea));
+      const cArea = areaOf(c);
+      if (!cArea) return false;
+      return areaAliases.some((alias) => cArea === alias
+        || (cArea.length >= 3 && (cArea.includes(alias) || alias.includes(cArea))));
     });
 
-    const activeSubscribers = matchedCustomers.filter((c) => !isArchivedCust(c) && statusWord(c) !== 'offline');
+    const activeSubscribers = matchedCustomers.filter((c) => !isArchivedCust(c) && !['offline', '__ambiguous__'].includes(statusWord(c)));
     const subscriberCount = matchedCustomers.length;
     const activeCount = activeSubscribers.length;
 
     // Monthly revenue snapshot
-    const refMonth = typeof referenceDate === 'string'
-      ? referenceDate.slice(0, 7)
-      : (referenceDate instanceof Date && !isNaN(referenceDate.getTime())
-        ? referenceDate.toISOString().slice(0, 7)
-        : '2026-10');
+    const refMonth = monthCanon(referenceDate instanceof Date ? dateCanon(referenceDate) : referenceDate) || '2026-10';
     let corridorBilled = 0;
     matchedCustomers.forEach((c) => {
-      const b = bills.find((bill) => String(bill.customerId ?? '').trim().toLowerCase() === String(c.id ?? '').trim().toLowerCase()
-        && bill.month === refMonth && !isVoidedBill(bill) && strictMoney(bill.amount) !== null);
+      const b = bills.find((bill) => bill && typeof bill === 'object'
+        && canonId(safeGet(bill, 'customerId')) === canonId(safeGet(c, 'id'))
+        && monthCanon(safeGet(bill, 'month')) === refMonth && !isVoidedBill(bill)
+        && strictMoney(safeGet(bill, 'amount')) !== null);
       if (b) {
-        corridorBilled += strictMoney(b.amount);
+        corridorBilled += strictMoney(safeGet(b, 'amount'));
       } else {
-        corridorBilled += (strictMoney(c.planRate) ?? 2200);
+        corridorBilled += (strictMoney(safeGet(c, 'planRate')) ?? 2200);
       }
     });
 
@@ -623,7 +685,7 @@ export function generateFusionSplicerReport(data, referenceDate = '2026-10-16') 
   let out = '';
   out += '========================================================================\n';
   out += '   SHAHDARA FTTH FUSION SPLICER ELECTRODE WEAR & ARC DIAGNOSTICS AUDIT\n';
-  out += `   Generated: ${referenceDate} PKT | Target Unit: ${selectedUnit.name}\n`;
+  out += `   Generated: ${dateCanon(referenceDate) || '2026-10-16'} PKT | Target Unit: ${selectedUnit.name}\n`;
   out += '========================================================================\n\n';
 
   out += '1. SPLICER KIT PROFILE & HARDWARE SPECIFICATIONS:\n';

@@ -124,10 +124,53 @@ export const SHAHDARA_JETTING_ROUTES = [
 // Guard helpers: strict numeric parsing (Urdu/Arabic digits folded,
 // bool/array/hex/object coercion rejected) so an invalid field reading
 // can never certify a healthy splice, route or duct.
+function foldWide(s) {
+  return String(s ?? '').replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/　/g, ' ');
+}
+function safeGet(o, k) { try { return o?.[k]; } catch { return undefined; } }
+function canonWord(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return foldWide(v).replace(/ـ/g, '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.。]+$/, '').trim();
+}
+function canonId(v) { return canonWord(v).replace(/\s+/g, ''); }
+function isPlaceholderText(v) {
+  const s = canonWord(v);
+  if (!s) return true;
+  if (/[؀-ۿ]/.test(s)) return false; // Urdu/Arabic name is never a placeholder
+  if (/^-+$/.test(s)) return true;
+  const toks = s.split(/[\s\/\\|,;:+_-]+/).filter(Boolean);
+  if (toks.length === 1) return ['unknown', 'none', 'null', 'nil', 'tbd', 'na', '?', 'missing', 'blank', 'empty'].includes(toks[0]);
+  const ph = new Set(['n', 'a', 'na', 'unknown', 'none', 'null', 'nil', 'tbd', '?', 'not', 'available', 'no', 'data', 'missing', 'blank', 'empty']);
+  return toks.length > 1 && toks.every((t) => ph.has(t));
+}
+function areaOf(c) {
+  let a = safeGet(c, 'area');
+  if (isPlaceholderText(a)) a = safeGet(c, 'mohalla');
+  return isPlaceholderText(a) ? '' : canonWord(a);
+}
+function monthCanon(v) {
+  const s = foldWide(v ?? '').replace(/ـ/g, '').trim();
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = m[3] === undefined ? 1 : +m[3];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}`;
+}
+function dateCanon(v) {
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  const s = foldWide(v ?? '').replace(/ـ/g, '').trim();
+  const m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const s = v.trim()
+  const s = foldWide(v).replace(/ـ/g, '').trim()
     .replace(/[۰-۹]/g, (c) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c)))
     .replace(/[٠-٩]/g, (c) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)))
     .replace(/٫/g, '.').replace(/[٬,]/g, '');
@@ -137,34 +180,55 @@ function strictMoney(v) {
   const n = strictNum(v);
   return n !== null && n >= 0 ? n : null;
 }
+const STATUS_WORDS = ['active', 'offline', 'archived', 'deleted', 'removed', 'voided', 'void', 'cancelled', 'canceled'];
+function canonStatus(v) {
+  const s = canonWord(v);
+  if (!s || isPlaceholderText(s)) return '';
+  const compact = s.replace(/[\s\-_\/|.]+/g, '');
+  if (STATUS_WORDS.includes(compact)) return compact;
+  const present = STATUS_WORDS.filter((w) => compact.includes(w));
+  const roots = new Set(present.map((w) => w.startsWith('void') ? 'void' : w.startsWith('cancel') ? 'cancel' : w));
+  if (roots.size > 1) return '__ambiguous__'; // exact form first; ambiguous form rejected, never guessed
+  return s;
+}
 function statusWord(c) {
   for (const k of ['manualStatus', 'serviceStatus', 'status']) {
-    const s = String(c?.[k] ?? '').trim().toLowerCase();
+    const raw = safeGet(c, k);
+    if (isPlaceholderText(raw)) continue;
+    const s = canonStatus(raw);
     if (s) return s;
   }
   return '';
 }
+function flagWord(v) {
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  const s = canonWord(v);
+  if (['true', 'yes', '1'].includes(s)) return true;
+  if (['false', 'no', '0'].includes(s)) return false;
+  return null;
+}
 function isArchivedCust(c) {
-  const a = c?.archived;
-  if (a === true || a === 1) return true;
-  if (typeof a === 'string' && ['true', 'yes'].includes(a.trim().toLowerCase())) return true;
+  if (flagWord(safeGet(c, 'archived')) === true) return true;
   return ['manualStatus', 'serviceStatus', 'status']
-    .some((k) => ['archived', 'deleted', 'removed'].includes(String(c?.[k] ?? '').trim().toLowerCase()));
+    .some((k) => ['archived', 'deleted', 'removed'].includes(canonStatus(safeGet(c, k))));
 }
 function dedupeCustomers(list) {
   const seen = new Set(); const out = [];
   for (const c of list) {
     if (!c || typeof c !== 'object') continue;
-    const id = String(c.id ?? '').trim().toLowerCase();
+    let rawId;
+    try { rawId = c.id; } catch { continue; } // throwing getter: this record alone drops
+    const id = canonId(rawId);
     if (id) { if (seen.has(id)) continue; seen.add(id); }
-    out.push(c);
+    out.push(c); // first recorded shape preserved, canonical key only for matching
   }
   return out;
 }
 function isVoidedBill(b) {
-  const v = b?.voided ?? b?.isVoided;
-  return v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true')
-    || ['voided', 'void', 'cancelled', 'canceled'].includes(String(b?.status ?? '').trim().toLowerCase());
+  const v = safeGet(b, 'voided') ?? safeGet(b, 'isVoided');
+  if (flagWord(v) === true) return true;
+  return ['voided', 'void', 'cancelled', 'canceled'].includes(canonStatus(safeGet(b, 'status')));
 }
 
 function escapeXml(str) {
@@ -181,12 +245,13 @@ function escapeXml(str) {
  * Calculates duct fill ratio, clearance gap, and checks whether fill ratio
  * complies with standard cable jetting clearance window (50% to 75%).
  */
-export function calculateDuctClearance({ ductInnerDiaMm = 10, cableOuterDiaMm = 6 } = {}) {
-  const rawDuct = strictNum(ductInnerDiaMm);
-  const rawCable = strictNum(cableOuterDiaMm);
-  const invalidClearance = rawDuct === null || rawCable === null || rawDuct <= 0 || rawCable <= 0 || rawCable >= rawDuct;
-  const dDuct = rawDuct === null || rawDuct <= 0 ? Math.max(4, rawCable || 6) : Math.max(4, rawDuct);
-  const dCable = rawCable === null || rawCable <= 0 ? dDuct : Math.max(1, rawCable);
+export function calculateDuctClearance(opts = {}) {
+  const rawDuct = strictNum(safeGet(opts, 'ductInnerDiaMm') ?? 10);
+  const rawCable = strictNum(safeGet(opts, 'cableOuterDiaMm') ?? 6);
+  const invalidClearance = rawDuct === null || rawCable === null || rawDuct <= 0 || rawCable <= 0
+    || rawCable >= rawDuct || rawDuct > 500 || rawCable > 500;
+  const dDuct = Math.min(500, rawDuct === null || rawDuct <= 0 ? Math.max(4, rawCable || 6) : Math.max(4, rawDuct));
+  const dCable = Math.min(500, rawCable === null || rawCable <= 0 ? dDuct : Math.max(1, rawCable));
 
   const fillRatioPct = Math.round((dCable / dDuct) * 1000) / 10;
   const clearanceGapMm = Math.round(Math.max(0, dDuct - dCable) * 10) / 10;
@@ -222,17 +287,16 @@ export function calculateDuctClearance({ ductInnerDiaMm = 10, cableOuterDiaMm = 
  * Calculates pneumatic pushing dynamics, capstan bend drag, Euler helical buckling limits,
  * and maximum achievable jetting distance.
  */
-export function calculateBlowingDynamics({
-  routeLengthM = 500,
-  ductInnerDiaMm = 10,
-  cableOuterDiaMm = 6,
-  cableWeightKgM = 0.035, // kg/m
-  cableStiffnessNm2 = 0.8, // N·m²
-  compressorPressureBar = 12,
-  frictionCoeff = 0.12,
-  bendAnglesDegrees = [45, 45],
-  pusherThrustN = 25 // Mechanical drive pusher force
-} = {}) {
+export function calculateBlowingDynamics(opts = {}) {
+  const routeLengthM = safeGet(opts, 'routeLengthM') ?? 500;
+  const ductInnerDiaMm = safeGet(opts, 'ductInnerDiaMm') ?? 10;
+  const cableOuterDiaMm = safeGet(opts, 'cableOuterDiaMm') ?? 6;
+  const cableWeightKgM = safeGet(opts, 'cableWeightKgM') ?? 0.035;
+  const cableStiffnessNm2 = safeGet(opts, 'cableStiffnessNm2') ?? 0.8;
+  const compressorPressureBar = safeGet(opts, 'compressorPressureBar') ?? 12;
+  const frictionCoeff = safeGet(opts, 'frictionCoeff') ?? 0.12;
+  const bendAnglesDegrees = safeGet(opts, 'bendAnglesDegrees') ?? [45, 45];
+  const pusherThrustN = safeGet(opts, 'pusherThrustN') ?? 25;
   const g = 9.80665;
   const rawRoute = strictNum(routeLengthM);
   const rawDuctD = strictNum(ductInnerDiaMm);
@@ -244,10 +308,14 @@ export function calculateBlowingDynamics({
   const rawThrust = strictNum(pusherThrustN);
   const bendsValid = Array.isArray(bendAnglesDegrees)
     && bendAnglesDegrees.every((deg) => { const n = strictNum(deg); return n !== null && n >= 0 && n <= 360; });
-  const invalidDynamics = rawRoute === null || rawRoute <= 0
+  const invalidDynamics = rawRoute === null || rawRoute <= 0 || rawRoute > 10000
     || rawDuctD === null || rawCableD === null || rawCableD <= 0 || rawCableD >= rawDuctD
-    || rawWeight === null || rawWeight <= 0 || rawStiffness === null || rawStiffness <= 0
-    || rawMu === null || rawPressure === null || rawThrust === null || !bendsValid;
+    || rawDuctD > 500 || rawCableD > 500
+    || rawWeight === null || rawWeight <= 0 || rawWeight > 1
+    || rawStiffness === null || rawStiffness <= 0 || rawStiffness > 100
+    || rawMu === null || rawMu < 0 || rawMu > 0.5
+    || rawPressure === null || rawPressure <= 0 || rawPressure > 20
+    || rawThrust === null || rawThrust <= 0 || rawThrust > 800 || !bendsValid;
   const safeWeight = rawWeight === null || rawWeight <= 0 ? 0.035 : rawWeight;
   const safeStiffness = rawStiffness === null || rawStiffness <= 0 ? 0.8 : rawStiffness;
   const weightPerMeterN = safeWeight * g; // W in N/m
@@ -326,26 +394,21 @@ export function calculateBlowingDynamics({
  * correlating customer revenue and network expansion readiness.
  */
 export function calculateDuctJettingMetrics(state, options = {}) {
-  const {
-    routeId = null,
-    pressureOverride = null,
-    frictionOverride = null,
-    pusherThrustN = 25,
-    referenceDate = new Date()
-  } = options;
-
+  const routeId = safeGet(options, 'routeId') ?? null;
+  const pressureOverride = safeGet(options, 'pressureOverride') ?? null;
+  const frictionOverride = safeGet(options, 'frictionOverride') ?? null;
+  const pusherThrustN = safeGet(options, 'pusherThrustN') ?? 25;
+  const referenceDate = safeGet(options, 'referenceDate') ?? new Date();
   const routes = SHAHDARA_JETTING_ROUTES;
   let targetRoute = routes[0];
-
   if (routeId) {
-    const found = routes.find(r => r.id === routeId);
+    const found = routes.find(r => canonId(r.id) === canonId(routeId));
     if (found) targetRoute = found;
   }
-
-  const customers = dedupeCustomers(Array.isArray(state?.customers) ? state.customers : []);
-  const currentMonthStr = typeof referenceDate === 'string'
-    ? referenceDate.slice(0, 7)
-    : (referenceDate instanceof Date ? referenceDate.toISOString().slice(0, 7) : new Date().toISOString().slice(0, 7));
+  const rawCustomers = safeGet(state, 'customers');
+  const customers = dedupeCustomers(Array.isArray(rawCustomers) ? rawCustomers : []);
+  const currentMonthStr = monthCanon(referenceDate instanceof Date ? dateCanon(referenceDate) : referenceDate)
+    || new Date().toISOString().slice(0, 7);
 
   let fleetTotalMeters = 0;
   let fleetHighFrictionCount = 0;
@@ -400,8 +463,8 @@ export function calculateDuctJettingMetrics(state, options = {}) {
     }
 
     // Customer correlation
-    const areaLower = route.primaryArea.toLowerCase();
-    const aliasLowers = route.aliasAreas.map(a => a.toLowerCase());
+    const areaLower = canonWord(route.primaryArea);
+    const aliasLowers = route.aliasAreas.map(a => canonWord(a));
 
     let areaCustomersCount = 0;
     let activeSubscribers = 0;
@@ -410,7 +473,7 @@ export function calculateDuctJettingMetrics(state, options = {}) {
 
     for (const cust of customers) {
       if (isArchivedCust(cust)) continue;
-      const cArea = String(cust.area || cust.mohalla || '').trim().toLowerCase();
+      const cArea = areaOf(cust);
       const match = cArea === areaLower || aliasLowers.includes(cArea);
       if (match) {
         areaCustomersCount++;
@@ -418,9 +481,11 @@ export function calculateDuctJettingMetrics(state, options = {}) {
         if (sStatus === 'active') activeSubscribers++;
         else if (sStatus === 'offline') offlineSubscribers++;
 
-        const bills = Array.isArray(cust.bills) ? cust.bills : [];
-        const curBill = bills.find(b => b.month === currentMonthStr && !isVoidedBill(b) && strictMoney(b.amount) !== null);
-        if (curBill) monthlyRevenue += strictMoney(curBill.amount);
+        const rawCustBills = safeGet(cust, 'bills');
+        const bills = Array.isArray(rawCustBills) ? rawCustBills : [];
+        const curBill = bills.find(b => b && typeof b === 'object' && monthCanon(safeGet(b, 'month')) === currentMonthStr
+          && !isVoidedBill(b) && strictMoney(safeGet(b, 'amount')) !== null);
+        if (curBill) monthlyRevenue += strictMoney(safeGet(curBill, 'amount'));
       }
     }
 
@@ -667,9 +732,7 @@ export function generateDuctJettingReport(metrics, referenceDate = new Date()) {
     revenueAtRisk
   } = evaluation;
 
-  const dateStr = typeof referenceDate === 'string'
-    ? referenceDate
-    : (referenceDate instanceof Date ? referenceDate.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+  const dateStr = dateCanon(referenceDate) || new Date().toISOString().slice(0, 10);
 
   return [
     `================================================================================`,
@@ -743,8 +806,9 @@ export function getJettingSelectedRoute() {
 }
 
 export function setJettingSelectedRoute(id) {
-  if (id && SHAHDARA_JETTING_ROUTES.some(r => r.id === id)) {
-    selectedRouteId = id;
+  const found = SHAHDARA_JETTING_ROUTES.find((r) => canonId(r.id) === canonId(id));
+  if (found) {
+    selectedRouteId = found.id;
     simulatedPressureBar = null;
     simulatedFrictionCoeff = null;
   }
@@ -755,7 +819,8 @@ export function getJettingPressure() {
 }
 
 export function setJettingPressure(bar) {
-  simulatedPressureBar = bar !== null && bar !== undefined ? strictNum(bar) : null;
+  const n = bar !== null && bar !== undefined ? strictNum(bar) : null;
+  simulatedPressureBar = n !== null && n > 0 && n <= 20 ? n : null;
 }
 
 export function getJettingFriction() {
@@ -763,7 +828,8 @@ export function getJettingFriction() {
 }
 
 export function setJettingFriction(friction) {
-  simulatedFrictionCoeff = friction !== null && friction !== undefined ? strictNum(friction) : null;
+  const n = friction !== null && friction !== undefined ? strictNum(friction) : null;
+  simulatedFrictionCoeff = n !== null && n >= 0 && n <= 0.5 ? n : null;
 }
 
 /**

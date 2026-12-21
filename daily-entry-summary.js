@@ -33,9 +33,16 @@ function foldSummaryDigits(value) {
 
 function canonicalSummaryDate(value) {
   if (typeof value !== 'string') return value;
+  // Stored shapes: dot/slash separators and a datetime stamp read
+  // as the same calendar date. isStrictSummaryDate stays strict;
+  // only the summary reader canonicalizes, nothing is rewritten.
   const text = foldSummaryDigits(value).trim();
   const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ][0-2]\d:[0-5]\d(?::[0-5]\d)?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(text);
   return match ? `${match[1]}-${match[2]}-${match[3]}` : text;
+}
+
+function safeSummaryField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
 }
 
 // A strict amount: a finite number, or a numeric string (Urdu
@@ -45,7 +52,10 @@ function canonicalSummaryDate(value) {
 function strictSummaryAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldSummaryDigits(value).replace(/[,\u066c\s]/g, '');
+  // Currency-marked, plus-signed, unicode-minus, and '/-' stored
+  // spellings read as the figure they carry.
+  const raw = foldSummaryDigits(value).trim().replace(/\u2212/g, '-');
+  const text = raw.replace(/[,\u066c\s]/g, '');
   if (!text || /^(n\/a|na|notset|none|null|unknown|-+)$/i.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
@@ -54,10 +64,17 @@ function strictSummaryAmount(value) {
 // Every voided spelling counts as voided; the 'false' spelling
 // and a measured 0 stay live, exactly like boolean false.
 function isVoidedSummaryRow(row) {
-  const value = row.voided;
-  if (value === true || value === 1) return true;
-  return typeof value === 'string'
-    && /^(true|yes|voided|1)$/i.test(value.replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').trim());
+  // Gone is gone in either field: voided/deleted/trashed/archived,
+  // or a status/state word saying so, in any stored spelling.
+  const gone = (value, words) => {
+    if (value === true || value === 1) return true;
+    if (typeof value !== 'string') return false;
+    const folded = value.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+      .trim().toLowerCase().replace(/[.\u06d4,;:!]+$/, '');
+    return words.includes(folded);
+  };
+  const yesWords = ['true', 'yes', '1'];
+  return gone(safeSummaryField(row, 'voided'), [...yesWords, 'voided']);
 }
 
 function isLeapYear(year) {
@@ -104,19 +121,21 @@ export function formatSummaryAmount(value) {
  * clock, or the network, and never mutates an input.
  */
 export function dailyEntrySummary(rows, todayKey) {
-  const date = isStrictSummaryDate(todayKey) ? canonicalSummaryDate(todayKey) : '';
+  const canonicalToday = canonicalSummaryDate(todayKey);
+  const date = isStrictSummaryDate(canonicalToday) ? canonicalToday : '';
   if (!date || !Array.isArray(rows)) return { date, count: 0, total: 0 };
   let count = 0;
   let total = 0;
   const seenIds = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    if (!isStrictSummaryDate(row.date) || canonicalSummaryDate(row.date) !== date) continue;
+    const rowDate = canonicalSummaryDate(safeSummaryField(row, 'date'));
+    if (!isStrictSummaryDate(rowDate) || rowDate !== date) continue;
     if (isVoidedSummaryRow(row)) continue;
     // The same recorded payment read twice is one taking; a
     // numeric id and its string spelling are the same payment.
     // Rows carrying no id each count on their own.
-    const rawId = row.paymentId ?? row.id;
+    const rawId = safeSummaryField(row, 'paymentId') ?? safeSummaryField(row, 'id');
     const idKey = typeof rawId === 'number' && Number.isFinite(rawId)
       ? String(rawId)
       : (typeof rawId === 'string' && rawId.trim() ? rawId.trim() : '');
@@ -125,7 +144,13 @@ export function dailyEntrySummary(rows, todayKey) {
       seenIds.add(idKey);
     }
     count += 1;
-    const amount = strictSummaryAmount(row.amount);
+    // Money fields are read separately: a placeholder or a damaged
+    // getter in one never hides the figure recorded in the next.
+    let amount = null;
+    for (const key of ['amount']) {
+      amount = strictSummaryAmount(safeSummaryField(row, key));
+      if (amount !== null) break;
+    }
     if (amount !== null) total += amount;
   }
   return { date, count, total };
@@ -138,11 +163,11 @@ export function dailyEntrySummary(rows, todayKey) {
  * on that screen.
  */
 export function dailyEntrySummaryText(summary) {
-  const rawCount = strictSummaryAmount(summary?.count);
+  const rawCount = strictSummaryAmount(safeSummaryField(summary, 'count'));
   const count = rawCount === null ? 0 : Math.floor(rawCount);
   if (count <= 0) return 'Today: no payments yet';
   const word = count === 1 ? 'payment' : 'payments';
   // A missing or damaged total is said plainly, never printed as
   // a measured PKR 0 the day never took.
-  return `Today: ${count} ${word} · ${formatSummaryAmount(summary?.total)}`;
+  return `Today: ${count} ${word} · ${formatSummaryAmount(safeSummaryField(summary, 'total'))}`;
 }

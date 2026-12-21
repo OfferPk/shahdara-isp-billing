@@ -61,14 +61,36 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    ? value.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+      .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ').trim()
     : '';
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = foldFullwidth(cleanText(value)).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
 }
 function csvFormulaGuard(cell) {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^[=+\-@|%\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(cleanText(v)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(cleanText(raw.status)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(cleanText(value)).toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
 }
 
 
@@ -79,10 +101,10 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validGrowthFundingDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(cleanText(value)));
   if (!match) return false;
   const year = Number(match[1]);
-  if (year < 1) return false;
+  if (year < 2000 || year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -93,8 +115,10 @@ export function validGrowthFundingDate(value) {
 /** Whole rupees only: a number that is an integer, or a string of digits, or null. */
 function wholeRupees(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
-  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) {
-    const parsed = Number(foldDigits(value.trim()));
+  if (typeof value === 'string' && /^\+?[\d,]+$/.test(foldDigits(cleanText(value)))) {
+    const digits = foldDigits(cleanText(value)).replace(/^\+/, '').replace(/,/g, '');
+    if (!/^\d+$/.test(digits)) return null;
+    const parsed = Number(digits);
     return Number.isSafeInteger(parsed) ? parsed : null;
   }
   return null;
@@ -108,9 +132,12 @@ function wholeRupees(value) {
  * Unknown fields are dropped; the input is never mutated.
  */
 export function normalizeGrowthFundingNote(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  try { return normalizeGrowthFundingNoteInner(raw); } catch { return null; }
+}
+function normalizeGrowthFundingNoteInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isDeadRow(raw)) return null;
   const id = text(raw.id);
-  const date = foldDigits(text(raw.date));
+  const date = foldDigits(text(raw.date)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   const amount = wholeRupees(raw.amount);
   const source = text(raw.source);
   const runningTotal = wholeRupees(raw.runningTotal);
@@ -135,8 +162,10 @@ export function normalizeGrowthFundingList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizeGrowthFundingNote(raw);
-    if (!note || seen.has(note.id)) continue;
-    seen.add(note.id);
+    if (!note) continue;
+    const key = canonicalIdKey(note.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(note);
   }
   return out;
@@ -146,7 +175,7 @@ export function findGrowthFundingNote(list, id) {
   const clean = normalizeGrowthFundingList(list);
   const wanted = text(id);
   if (!wanted) return null;
-  return clean.find((note) => note.id === wanted) ?? null;
+  return clean.find((note) => canonicalIdKey(note.id) === canonicalIdKey(wanted)) ?? null;
 }
 
 /**
@@ -157,7 +186,7 @@ export function recordGrowthFundingNote(list, raw) {
   const clean = normalizeGrowthFundingList(list);
   const note = normalizeGrowthFundingNote(raw);
   if (!note) return clean;
-  if (clean.some((item) => item.id === note.id)) return clean;
+  if (clean.some((item) => canonicalIdKey(item.id) === canonicalIdKey(note.id))) return clean;
   return [...clean, note];
 }
 
@@ -165,7 +194,7 @@ export function removeGrowthFundingNote(list, id) {
   const clean = normalizeGrowthFundingList(list);
   const wanted = text(id);
   if (!wanted) return clean;
-  return clean.filter((note) => note.id !== wanted);
+  return clean.filter((note) => canonicalIdKey(note.id) !== canonicalIdKey(wanted));
 }
 
 /** Funding notes by date, then source, then id, so the same list always reads the same way. */

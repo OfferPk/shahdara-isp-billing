@@ -15,15 +15,23 @@ export const MIDSPAN_ACCESS_STORAGE_KEY = 'shahdara_midspan_access_audits_v1';
 const _msNum = (v) => {
   if (typeof v === 'boolean' || v === null || v === undefined) return NaN;
   if (typeof v === 'string') {
-    const s = v.trim().replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/−/g, '-');
+    const s = v.trim().replace(/[０-９]/g, d => '０１２３４５６７８９'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[−－]/g, '-').replace(/．/g, '.').replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '').replace(/\s*(mm|cm|nm|dbm|db|deg|°)\s*$/i, '');
     return s ? Number(s) : NaN;
   }
   return typeof v === 'number' ? v : NaN;
 };
 const _msEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const _msLine = (v) => String(v ?? '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+const _msLine = (v) => { if (v && typeof v === 'object') return ''; let s = ''; try { s = String(v ?? ''); } catch { s = ''; } s = s.replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim(); return ['unknown','na','none','null','nil','tbd','notknown','notavailable','missing','-','--'].includes(s.toLowerCase().replace(/[^a-z-]/g, '')) ? '' : s; };
 const _msObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const _msCsv = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const _msCsv = (v) => { let s = _msLine(v); if (/^[=+\-@\t\r＝＋－＠]/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const _msBad = {};
+const _msGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return _msBad; } };
+const _msSnap = (o, keys) => { const r = {}; if (_msObj(o)) for (const k of keys) r[k] = _msGet(o, k); return r; };
+const _msKey = (v) => _msLine(typeof v === 'string' ? v.replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '_') : v).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const _msBool = (v) => v === true || (typeof v === 'string' && ['true','1','yes','haan','ہاں'].includes(v.trim().toLowerCase().replace(/[.!]+$/g, '')));
+
+const _msStatus = (v) => { const k = _msKey(v); return ['PASS','WARNING','FAIL'].includes(k) ? k : ''; };
+
 
 
 export const MIDSPAN_CABLE_CONSTRUCTIONS = {
@@ -158,19 +166,20 @@ export const MIDSPAN_PRESETS = [
  * Calculates mid-span buffer tube shaving metrics, blade depth clearance, and bend radius penalties.
  */
 export function calculateMidspanAccessMetrics(input = {}) {
-  const o = _msObj(input) ? input : {};
+  const o = _msSnap(input, ['cableType','slitterTool','totalCores','bufferTubeCount','tappedCoreCount','tappedTubeIndex','tubeOuterDiameterMm','tubeWallThicknessMm','bladeDepthMm','slackLoopRadiusMm']);
   let invalidInput = false;
   // Unknown cable/tool: strictest bend radius / widest blade tolerance, never PASS.
-  const cableKey = typeof o.cableType === 'string' ? o.cableType.trim().toUpperCase() : (o.cableType === undefined ? 'STRANDED_LOOSE_TUBE' : '');
+  const cableKey = typeof o.cableType === 'string' ? _msKey(o.cableType) : (o.cableType === undefined ? 'STRANDED_LOOSE_TUBE' : '');
   const cable = MIDSPAN_CABLE_CONSTRUCTIONS[cableKey] || MIDSPAN_CABLE_CONSTRUCTIONS.STRANDED_LOOSE_TUBE;
   if (!MIDSPAN_CABLE_CONSTRUCTIONS[cableKey]) invalidInput = true;
-  const toolKey = typeof o.slitterTool === 'string' ? o.slitterTool.trim().toUpperCase() : (o.slitterTool === undefined ? 'ROTARY_MICROMETER' : '');
+  const toolKey = typeof o.slitterTool === 'string' ? _msKey(o.slitterTool) : (o.slitterTool === undefined ? 'ROTARY_MICROMETER' : '');
   const tool = SLITTER_TOOL_TYPES[toolKey] || SLITTER_TOOL_TYPES.RING_CUTTER_GUARD;
   if (!SLITTER_TOOL_TYPES[toolKey]) invalidInput = true;
 
   const count = (v, def, cap) => {
     const n = _msNum(v === undefined ? def : v);
     if (!Number.isFinite(n) || n <= 0) { invalidInput = true; return cap; }
+    if (n > cap) invalidInput = true;
     return Math.min(cap, Math.max(1, Math.trunc(n)));
   };
   const cores = count(o.totalCores, 48, 288);
@@ -190,10 +199,11 @@ export function calculateMidspanAccessMetrics(input = {}) {
     if (!Number.isFinite(n) || n <= 0) { invalidInput = true; return worst; }
     return n;
   };
-  const tubeDia = Math.max(1.0, measure(o.tubeOuterDiameterMm === undefined ? 2.2 : o.tubeOuterDiameterMm, 1.0));
-  const wallThick = Math.max(0.2, measure(o.tubeWallThicknessMm, 0.2));
-  const bladeDepth = Math.max(0.1, measure(o.bladeDepthMm, wallThick));
-  const loopRadius = Math.max(10.0, measure(o.slackLoopRadiusMm, 10.0));
+  const capMeasure = (v, cap) => { if (v > cap) invalidInput = true; return Math.min(cap, v); };
+  const tubeDia = capMeasure(Math.max(1.0, measure(o.tubeOuterDiameterMm === undefined ? 2.2 : o.tubeOuterDiameterMm, 1.0)), 10);
+  const wallThick = capMeasure(Math.max(0.2, measure(o.tubeWallThicknessMm, 0.2)), 2);
+  const bladeDepth = capMeasure(Math.max(0.1, measure(o.bladeDepthMm, wallThick)), 5);
+  const loopRadius = capMeasure(Math.max(10.0, measure(o.slackLoopRadiusMm, 10.0)), 200);
 
   // Optimal blade depth: 85% of tube wall thickness
   const optimalBladeDepthMm = Math.round(wallThick * 0.85 * 100) / 100;
@@ -270,16 +280,17 @@ export function calculateMidspanAccessMetrics(input = {}) {
  */
 export function renderMidspanAccessSvg(metricsIn, dims = {}) {
   const dim = (v, def) => { const n = _msNum(v); return Number.isFinite(n) && n > 0 ? Math.min(1600, Math.max(160, n)) : def; };
-  const width = dim(_msObj(dims) ? dims.width : undefined, 720);
-  const height = dim(_msObj(dims) ? dims.height : undefined, 280);
+  const dimsSnap = _msSnap(dims, ['width','height']);
+  const width = dim(dimsSnap.width, 720);
+  const height = dim(dimsSnap.height, 280);
   const fin = (v, def = 0) => { const n = _msNum(v); return Number.isFinite(n) ? n : def; };
-  const raw = _msObj(metricsIn) ? metricsIn : null;
+  const raw = _msObj(metricsIn) ? _msSnap(metricsIn, ['cableName','toolName','status','statusLabel','expressTubeCount','expressCoreCount','slackLoopRadiusMm','tappedCoreCount','tubeWallThicknessMm','bladeDepthMm','optimalBladeDepthMm','clearanceMicrons','isBladeTooDeep','isBendRadiusViolated']) : null;
   const metrics = raw ? {
     ...raw,
     cableName: _msLine(raw.cableName) || 'Unknown cable',
     toolName: _msLine(raw.toolName) || 'Unknown tool',
-    status: ['PASS', 'WARNING', 'FAIL'].includes(raw.status) ? raw.status : 'FAIL',
-    statusLabel: ['PASS', 'WARNING', 'FAIL'].includes(raw.status) ? (_msLine(raw.statusLabel) || raw.status) : 'NOT VERIFIED - DO NOT CERTIFY',
+    status: _msStatus(raw.status) || 'FAIL',
+    statusLabel: _msStatus(raw.status) ? (_msLine(raw.statusLabel) || _msStatus(raw.status)) : 'NOT VERIFIED - DO NOT CERTIFY',
     expressTubeCount: Math.max(0, fin(raw.expressTubeCount)),
     expressCoreCount: Math.max(0, fin(raw.expressCoreCount)),
     slackLoopRadiusMm: Math.max(0, fin(raw.slackLoopRadiusMm)),
@@ -288,8 +299,8 @@ export function renderMidspanAccessSvg(metricsIn, dims = {}) {
     bladeDepthMm: Math.max(0, fin(raw.bladeDepthMm)),
     optimalBladeDepthMm: Math.max(0, fin(raw.optimalBladeDepthMm)),
     clearanceMicrons: Math.max(0, fin(raw.clearanceMicrons)),
-    isBladeTooDeep: raw.isBladeTooDeep === true,
-    isBendRadiusViolated: raw.isBendRadiusViolated === true
+    isBladeTooDeep: _msBool(raw.isBladeTooDeep),
+    isBendRadiusViolated: _msBool(raw.isBendRadiusViolated)
   } : null;
   if (!metrics) {
     return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="No Mid-Span Data">
@@ -380,9 +391,10 @@ export function renderMidspanAccessSvg(metricsIn, dims = {}) {
  * Formats bilingual WhatsApp field dispatch message (English / Urdu).
  */
 export function formatMidspanAccessWhatsApp(record) {
-  const r = _msObj(record) ? record : {};
-  const m = _msObj(r.metrics) ? r.metrics : {};
-  const known = ['PASS', 'WARNING', 'FAIL'].includes(m.status);
+  const r = _msSnap(record, ['area','cableType','slitterTool','technician','notes','timestamp','metrics']);
+  const m = _msSnap(r.metrics, ['status','statusLabel','cableName','toolName','totalCores','bufferTubeCount','expressCoreCount','expressTubeCount','tappedCoreCount','tappedTubeIndex','bladeDepthMm','optimalBladeDepthMm','clearanceMicrons','isBladeTooDeep','slackLoopRadiusMm','minBendRadiusMm','macroBendPenaltyDb']);
+  m.status = _msStatus(m.status);
+  const known = !!m.status;
   const statusEmoji = m.status === 'PASS' ? '✅' : m.status === 'WARNING' ? '⚠️' : '🚨';
   const fin = (v, def = 0) => { const n = _msNum(v); return Number.isFinite(n) ? n : def; };
 
@@ -395,7 +407,7 @@ ${statusEmoji} *Status / کیفیت:* ${known ? (_msLine(m.statusLabel) || m.sta
 🔗 *Express Cores (Uncut):* ${fin(m.expressCoreCount)} Cores (${fin(m.expressTubeCount)} Tubes)
 ✂️ *Tapped Cores:* ${fin(m.tappedCoreCount)} Cores (Tube #${fin(m.tappedTubeIndex, 1)})
 📏 *Blade Depth:* ${fin(m.bladeDepthMm)} mm (Optimal: ${fin(m.optimalBladeDepthMm)} mm)
-🔬 *Core Clearance:* ${fin(m.clearanceMicrons)} µm (${m.isBladeTooDeep ? 'HAZARD - Blade Nick' : known && m.status === 'PASS' ? 'Safe Clearance' : 'NOT VERIFIED'})
+🔬 *Core Clearance:* ${fin(m.clearanceMicrons)} µm (${_msBool(m.isBladeTooDeep) ? 'HAZARD - Blade Nick' : known && m.status === 'PASS' ? 'Safe Clearance' : 'NOT VERIFIED'})
 🔄 *Slack Loop Radius:* ${fin(m.slackLoopRadiusMm)} mm (Min: ${fin(m.minBendRadiusMm, 30)} mm, Penalty: ${fin(m.macroBendPenaltyDb)} dB)
 👤 *Splicer / سپلائیسر:* ${_msLine(r.technician) || 'Shahdara Splicing Team'}
 📝 *Notes / تفصیالت:* ${_msLine(r.notes) || 'Mid-span buffer tube express loop performed in FAT closure.'}
@@ -428,8 +440,9 @@ export function generateMidspanAccessCsv(records = []) {
 
   const escapeField = _msCsv;
 
-  const rows = (Array.isArray(records) ? records.filter(_msObj) : []).map(r => {
-    const m = _msObj(r.metrics) ? r.metrics : {};
+  const rows = (Array.isArray(records) ? records.filter(_msObj) : []).map(rawRow => {
+    const r = _msSnap(rawRow, ['id','timestamp','area','cableType','slitterTool','technician','notes','metrics']);
+    const m = _msSnap(r.metrics, ['cableName','toolName','totalCores','bufferTubeCount','tappedCoreCount','expressCoreCount','bladeDepthMm','tubeWallThicknessMm','clearanceMicrons','slackLoopRadiusMm','macroBendPenaltyDb','status']);
     return [
       r.id || '',
       r.timestamp || '',
@@ -446,7 +459,7 @@ export function generateMidspanAccessCsv(records = []) {
       m.clearanceMicrons ?? '',
       m.slackLoopRadiusMm ?? '',
       m.macroBendPenaltyDb ?? '',
-      m.status || '',
+      _msStatus(m.status) || _msLine(m.status),
       r.notes || ''
     ].map(escapeField).join(',');
   });

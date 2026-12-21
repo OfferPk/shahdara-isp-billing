@@ -15,14 +15,22 @@ export const MACRO_BEND_STORAGE_KEY = 'shahdara_macro_bend_audits_v1';
 const _mbNum = (v) => {
   if (typeof v === 'boolean' || v === null || v === undefined) return NaN;
   if (typeof v === 'string') {
-    const s = v.trim().replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/−/g, '-');
+    const s = v.trim().replace(/[０-９]/g, d => '０１２３４５６７８９'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g, '.').replace(/[−－]/g, '-').replace(/．/g, '.').replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '').replace(/\s*(mm|cm|nm|dbm|db|deg|°)\s*$/i, '');
     return s ? Number(s) : NaN;
   }
   return typeof v === 'number' ? v : NaN;
 };
 const _mbEsc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const _mbLine = (v) => String(v ?? '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').trim();
+const _mbLine = (v) => { if (v && typeof v === 'object') return ''; let s = ''; try { s = String(v ?? ''); } catch { s = ''; } s = s.replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '').replace(/[\r\n\u202A-\u202E\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim(); return ['unknown','na','none','null','nil','tbd','notknown','notavailable','missing','-','--'].includes(s.toLowerCase().replace(/[^a-z-]/g, '')) ? '' : s; };
 const _mbObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+const _mbBad = {};
+const _mbGet = (o, k) => { try { return o == null ? undefined : o[k]; } catch { return _mbBad; } };
+const _mbSnap = (o, keys) => { const r = {}; if (_mbObj(o)) for (const k of keys) r[k] = _mbGet(o, k); return r; };
+const _mbKey = (v) => _mbLine(typeof v === 'string' ? v.replace(/[\u0640\u200C\u200D\uFE0E\uFE0F]/g, '_') : v).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const _mbBool = (v) => v === true || (typeof v === 'string' && ['true','1','yes','haan','ہاں'].includes(v.trim().toLowerCase().replace(/[.!]+$/g, '')));
+
+const _mbStatus = (v) => { const k = _mbKey(v); return ['COMPLIANT','WARNING_EXCESSIVE_BEND','WARNING_ATTENUATION','CRITICAL_FAULT'].includes(k) ? k : ''; };
+
 
 
 export const FIBER_STANDARDS = {
@@ -141,10 +149,10 @@ export const SHAHDARA_MACRO_BEND_PRESETS = [
  * Calculates macro-bend attenuation and mechanical risk parameters
  */
 export function calculateMacroBendLoss(options = {}) {
-  const o = _mbObj(options) ? options : {};
+  const o = _mbSnap(options, ['fiberStandard','cableConstruction','wavelengthNm','bendRadiusMm','turnCount','bendAngleDeg','inputPowerDbm']);
   let invalidInput = false;
   // Unknown/missing standard: strictest G.652.D limits, never compliant.
-  const standardKey = typeof o.fiberStandard === 'string' ? o.fiberStandard.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  const standardKey = typeof o.fiberStandard === 'string' ? _mbKey(o.fiberStandard).replace(/_/g, '') : '';
   const standard = FIBER_STANDARDS[standardKey] || FIBER_STANDARDS.G652D;
   if (!FIBER_STANDARDS[standardKey]) invalidInput = true;
   // Unknown wavelength: most bend-sensitive 1577nm factor, never compliant.
@@ -153,8 +161,8 @@ export function calculateMacroBendLoss(options = {}) {
   if (!WAVELENGTH_BEND_FACTORS[wavelength]) invalidInput = true;
   // Missing/invalid/zero/Infinity radius is no measurement: critical, finite.
   const radiusNum = _mbNum(o.bendRadiusMm);
-  if (!Number.isFinite(radiusNum) || radiusNum <= 0) invalidInput = true;
-  const bendRadiusMm = Number.isFinite(radiusNum) && radiusNum > 0 ? radiusNum : 0;
+  if (!Number.isFinite(radiusNum) || radiusNum <= 0 || radiusNum > 200) invalidInput = true;
+  const bendRadiusMm = Number.isFinite(radiusNum) && radiusNum > 0 ? Math.min(200, radiusNum) : 0;
   const calcRadiusMm = Math.max(1.0, bendRadiusMm);
   const turnNum = _mbNum(o.turnCount === undefined ? 1 : o.turnCount);
   if (!Number.isFinite(turnNum) || turnNum <= 0) invalidInput = true;
@@ -163,12 +171,12 @@ export function calculateMacroBendLoss(options = {}) {
   if (!Number.isFinite(angleNum) || angleNum <= 0) invalidInput = true;
   const bendAngleDeg = Number.isFinite(angleNum) && angleNum > 0 ? Math.min(360, Math.max(15, angleNum)) : 360;
   // Unknown cable: highest mechanical multiplier, never compliant.
-  const cableKey = typeof o.cableConstruction === 'string' ? o.cableConstruction.trim().toUpperCase() : (o.cableConstruction === undefined ? 'ROUND_DROP_3MM' : '');
+  const cableKey = typeof o.cableConstruction === 'string' ? _mbKey(o.cableConstruction) : (o.cableConstruction === undefined ? 'ROUND_DROP_3MM' : '');
   const cable = CABLE_CONSTRUCTIONS[cableKey] || CABLE_CONSTRUCTIONS.FLAT_BUTTERFLY_2X3;
   if (!CABLE_CONSTRUCTIONS[cableKey]) invalidInput = true;
   const inputNum = _mbNum(o.inputPowerDbm === undefined ? -19.0 : o.inputPowerDbm);
-  if (!Number.isFinite(inputNum)) invalidInput = true;
-  const inputPowerDbm = Number.isFinite(inputNum) ? inputNum : -28.0;
+  if (!Number.isFinite(inputNum) || inputNum < -50 || inputNum > 15) invalidInput = true;
+  const inputPowerDbm = Number.isFinite(inputNum) ? Math.min(15, Math.max(-50, inputNum)) : -28.0;
 
   // Single 360-degree loop loss calculation:
   // Macro-bend loss follows an exponential decay with bend radius:
@@ -288,17 +296,18 @@ export function saveMacroBendStore(records, storage = (typeof localStorage !== '
 }
 
 export function recordMacroBendAudit(entry, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  const e = _mbObj(entry) ? entry : {};
+  const e = _mbSnap(entry, ['location','technician','fiberStandard','cableConstruction','bendRadiusMm','turnCount','bendAngleDeg','wavelengthNm','totalMacroBendLossDb','differential1550vs1310Db','outputPowerDbm','status','notes']);
   const store = getMacroBendStore(storage).filter(_mbObj);
   const numOr = (v, d) => { const n = _mbNum(v); return Number.isFinite(n) ? n : d; };
-  const knownStatus = ['COMPLIANT', 'WARNING_EXCESSIVE_BEND', 'WARNING_ATTENUATION', 'CRITICAL_FAULT'];
+  const stdKey = _mbKey(e.fiberStandard).replace(/_/g, '');
+  const cableKey = _mbKey(e.cableConstruction);
   const audit = {
     id: 'mb-audit-' + Date.now(),
     timestamp: new Date().toISOString(),
     location: _mbLine(e.location) || 'Shahdara Area',
     technician: _mbLine(e.technician) || 'Lineman Crew',
-    fiberStandard: _mbLine(e.fiberStandard) || 'G652D',
-    cableConstruction: _mbLine(e.cableConstruction) || 'ROUND_DROP_3MM',
+    fiberStandard: FIBER_STANDARDS[stdKey] ? stdKey : (_mbLine(e.fiberStandard) || 'G652D'),
+    cableConstruction: CABLE_CONSTRUCTIONS[cableKey] ? cableKey : (_mbLine(e.cableConstruction) || 'ROUND_DROP_3MM'),
     bendRadiusMm: numOr(e.bendRadiusMm, 0),
     turnCount: numOr(e.turnCount, 1),
     bendAngleDeg: numOr(e.bendAngleDeg, 90),
@@ -306,7 +315,7 @@ export function recordMacroBendAudit(entry, storage = (typeof localStorage !== '
     totalMacroBendLossDb: numOr(e.totalMacroBendLossDb, 0),
     differential1550vs1310Db: numOr(e.differential1550vs1310Db, 0),
     outputPowerDbm: numOr(e.outputPowerDbm, -19),
-    status: knownStatus.includes(e.status) ? e.status : 'CRITICAL_FAULT',
+    status: _mbStatus(e.status) || 'CRITICAL_FAULT',
     notes: _mbLine(e.notes)
   };
 
@@ -363,21 +372,21 @@ export function getDefaultMacroBendAudits() {
  * Pure vector SVG renderer for fiber bend curvature and evanescent wave leakage
  */
 export function renderMobileMacroBendSvg(data, options = {}) {
-  const d = _mbObj(data) ? data : {};
-  const opts = _mbObj(options) ? options : {};
+  const d = _mbSnap(data, ['standard','bendRadiusMm','totalMacroBendLossDb','multiWavelengthLosses','status','mechanicalFractureRisk','hasMacroBendSignature','differential1550vs1310Db']);
+  const opts = _mbSnap(options, ['width','height']);
   const dim = (v, def) => { const n = _mbNum(v); return Number.isFinite(n) && n > 0 ? Math.min(1200, Math.max(120, n)) : def; };
   const width = dim(opts.width, 340);
   const height = dim(opts.height, 210);
   const fin = (v, def = 0) => { const n = _mbNum(v); return Number.isFinite(n) ? n : def; };
-  const standard = _mbObj(d.standard) && FIBER_STANDARDS[d.standard.id] ? FIBER_STANDARDS[d.standard.id] : FIBER_STANDARDS.G652D;
+  const stdId = _mbObj(d.standard) ? _mbKey(_mbGet(d.standard, 'id')).replace(/_/g, '') : _mbKey(d.standard).replace(/_/g, '');
+  const standard = FIBER_STANDARDS[stdId] || FIBER_STANDARDS.G652D;
   const bendRadiusMm = Math.max(0, fin(d.bendRadiusMm));
   const totalMacroBendLossDb = Math.max(0, fin(d.totalMacroBendLossDb));
-  const mw = _mbObj(d.multiWavelengthLosses) ? d.multiWavelengthLosses : {};
+  const mw = _mbSnap(d.multiWavelengthLosses, [1310,1490,1550,1577]);
   const multiWavelengthLosses = { 1310: Math.max(0, fin(mw[1310])), 1490: Math.max(0, fin(mw[1490])), 1550: Math.max(0, fin(mw[1550])), 1577: Math.max(0, fin(mw[1577])) };
-  const knownStatus = ['COMPLIANT', 'WARNING_EXCESSIVE_BEND', 'WARNING_ATTENUATION', 'CRITICAL_FAULT'];
-  const status = knownStatus.includes(d.status) ? d.status : 'CRITICAL_FAULT';
-  const mechanicalFractureRisk = d.mechanicalFractureRisk === true || status === 'CRITICAL_FAULT';
-  data = { ...d, hasMacroBendSignature: d.hasMacroBendSignature === true, differential1550vs1310Db: fin(d.differential1550vs1310Db) };
+  const status = _mbStatus(d.status) || 'CRITICAL_FAULT';
+  const mechanicalFractureRisk = _mbBool(d.mechanicalFractureRisk) || status === 'CRITICAL_FAULT';
+  data = { ...d, hasMacroBendSignature: _mbBool(d.hasMacroBendSignature), differential1550vs1310Db: fin(d.differential1550vs1310Db) };
 
   const isCritical = status.includes('CRITICAL');
   const isWarning = status.includes('WARNING');
@@ -504,9 +513,8 @@ export function renderMobileMacroBendSvg(data, options = {}) {
  * Formats WhatsApp lineman dispatch message
  */
 export function generateMacroBendWhatsAppReport(audit) {
-  const a = _mbObj(audit) ? audit : {};
-  const knownStatus = ['COMPLIANT', 'WARNING_EXCESSIVE_BEND', 'WARNING_ATTENUATION', 'CRITICAL_FAULT'];
-  const status = knownStatus.includes(a.status) ? a.status : 'NOT_VERIFIED';
+  const a = _mbSnap(audit, ['status','differential1550vs1310Db','timestamp','notes','location','technician','fiberStandard','cableConstruction','bendRadiusMm','turnCount','bendAngleDeg','wavelengthNm','totalMacroBendLossDb','outputPowerDbm']);
+  const status = _mbStatus(a.status) || 'NOT_VERIFIED';
   const isPass = status === 'COMPLIANT';
   const fin = (v, def = 0) => { const n = _mbNum(v); return Number.isFinite(n) ? n : def; };
   const diff = fin(a.differential1550vs1310Db);

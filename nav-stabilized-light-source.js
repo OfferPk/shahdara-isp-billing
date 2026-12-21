@@ -15,14 +15,18 @@
 
 
 // --- Input hardening helpers (pattern-fake safe): Urdu-digit parse, invalid vs measured-zero ---
-function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
-function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c||fallback;}
+function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/\u0640/g,'').replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\uFF10-\uFF19]/g,c=>String(c.charCodeAt(0)-0xFF10)).replace(/\uFF0B/g,'+').replace(/[\uFF0D\u2212]/g,'-').replace(/\uFF0E/g,'.').replace(/\u066B/g,'.').replace(/\u066C/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
+function isPlaceholderText(c){const k=c.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g,'');return ['unknown','na','notset','none','null','undefined','tbd',''].includes(k);}
+function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/\u0640/g,'').replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c&&!isPlaceholderText(c)?c:fallback;}
 function escHtml(v){return cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function normKey(v){return typeof v==='string'?v.trim().toLowerCase().replace(/[\s_]+/g,'-'):'';}
+function normKey(v){return typeof v==='string'?v.replace(/\u0640/g,'').trim().toLowerCase().replace(/[\s_\/.]+/g,'-').replace(/^-+|-+$/g,''):'';}
 function isObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+function safeCopy(o,invalid){const out={};if(!isObj(o))return out;for(const k of Object.keys(o)){try{out[k]=o[k];}catch(e){if(invalid)out[k]='__invalid__';}}return out;}
+function clampNum(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 
 function safeColor(v, fallback){return typeof v==='string'&&/^#[0-9a-fA-F]{3,8}$/.test(v.trim())?v.trim():fallback;}
-function csvCell(v){let s=cleanText(v);if(/^[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function csvCell(v){let s=cleanText(v);if(/^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function flagTrue(v){if(v===true||v===1)return true;if(typeof v!=='string')return false;const k=v.replace(/\u0640/g,'').trim().toLowerCase().replace(/[\s_\/.]+/g,'-').replace(/^-+|-+$/g,'');return ['true','yes','1','\u06C1\u0627\u06BA','\u06C1\u0627\u0646'].includes(k);}
 
 export const SLS_TONE_STORAGE_KEY = 'shahdara_sls_tone_generator_audits_v1';
 
@@ -212,7 +216,7 @@ export function dbmToMilliwatts(dbm) {
  * @returns {Object} Calculated metrics
  */
 export function calculateSlsMetrics(inputs = {}) {
-  const inp = isObj(inputs) ? inputs : {};
+  const inp = safeCopy(inputs, true);
   const upperKey = v => normKey(v).replace(/-/g, '_').toUpperCase();
   const wave = SLS_WAVELENGTHS[upperKey(inp.wavelength)] || SLS_WAVELENGTHS.WAVE_1310;
   const mod = SLS_MODULATION_MODES[upperKey(inp.modulation)] || SLS_MODULATION_MODES.CW;
@@ -222,9 +226,9 @@ export function calculateSlsMetrics(inputs = {}) {
   const parsedWarm = inp.warmUpMinutes === undefined ? 12 : parseNum(inp.warmUpMinutes);
   const parsedTemp = inp.ambientTempC === undefined ? 25.0 : parseNum(inp.ambientTempC);
   const inputsValid = !Number.isNaN(parsedPower) && !Number.isNaN(parsedWarm) && !Number.isNaN(parsedTemp);
-  const targetPowerDbm = Number.isNaN(parsedPower) ? 0.0 : parsedPower;
+  const targetPowerDbm = Number.isNaN(parsedPower) ? 0.0 : clampNum(parsedPower, -20.0, 10.0);
   const warmUpMinutes = Number.isNaN(parsedWarm) ? 0 : Math.max(0, parsedWarm);
-  const ambientTempC = Number.isNaN(parsedTemp) ? 25.0 : parsedTemp;
+  const ambientTempC = Number.isNaN(parsedTemp) ? 25.0 : clampNum(parsedTemp, -40.0, 85.0);
 
   // 1. Warm-Up Thermal Drift Calculation (IEC 61280-4-1: 10 min minimum warm-up)
   const isWarmedUp = warmUpMinutes >= 10;
@@ -342,7 +346,7 @@ export function calculateSlsMetrics(inputs = {}) {
  * @returns {string} SVG HTML string
  */
 export function renderSlsDiagramSvg(dynamics, inputs = {}) {
-  const raw = isObj(dynamics) ? dynamics : calculateSlsMetrics(isObj(inputs) ? inputs : {});
+  const raw = isObj(dynamics) ? safeCopy(dynamics) : calculateSlsMetrics(isObj(inputs) ? inputs : {});
   const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
   const d = {
     ...raw,
@@ -486,8 +490,8 @@ export function renderSlsDiagramSvg(dynamics, inputs = {}) {
  * @returns {string} WhatsApp text
  */
 export function formatSlsToneWhatsApp(dynamics, inputs = {}) {
-  const raw = isObj(dynamics) ? dynamics : calculateSlsMetrics();
-  const inp = isObj(inputs) ? inputs : {};
+  const raw = isObj(dynamics) ? safeCopy(dynamics) : calculateSlsMetrics();
+  const inp = safeCopy(inputs);
   const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
   const d = {
     ...raw,
@@ -502,7 +506,7 @@ export function formatSlsToneWhatsApp(dynamics, inputs = {}) {
     ambientTempC: numOr(raw.ambientTempC, 25),
     totalShortTermDriftDb: numOr(raw.totalShortTermDriftDb, 0),
     totalLongTermDriftDb: numOr(raw.totalLongTermDriftDb, 0),
-    verdict: cleanText(raw.verdict, 'FAIL'),
+    verdict: normKey(raw.verdict).replace(/-/g, '_').toUpperCase() || 'FAIL',
     statusBadge: cleanText(raw.statusBadge, 'INVALID READING'),
     warmUpAlert: cleanText(raw.warmUpAlert)
   };
@@ -525,8 +529,8 @@ export function formatSlsToneWhatsApp(dynamics, inputs = {}) {
 - Effective Bulkhead Output: ${d.effectivePowerDbm} dBm (${d.effectivePowerMw} mW)
 - Laser Warm-up Time: ${d.warmUpMinutes} minutes (Standard: >= 10 mins)
 - Ambient Temperature: ${d.ambientTempC} °C
-- Short-Term 15-min Stability: ±${d.totalShortTermDriftDb} dB [Limit: <= 0.05 dB] -> *${d.isShortTermCompliant ? 'PASS' : 'WARN'}*
-- Long-Term 8-hour Stability: ±${d.totalLongTermDriftDb} dB [Limit: <= 0.10 dB] -> *${d.isLongTermCompliant ? 'PASS' : 'WARN'}*
+- Short-Term 15-min Stability: ±${d.totalShortTermDriftDb} dB [Limit: <= 0.05 dB] -> *${flagTrue(d.isShortTermCompliant) ? 'PASS' : 'WARN'}*
+- Long-Term 8-hour Stability: ±${d.totalLongTermDriftDb} dB [Limit: <= 0.10 dB] -> *${flagTrue(d.isLongTermCompliant) ? 'PASS' : 'WARN'}*
 - Source Qualification Verdict: *${d.verdict}* (${d.statusBadge})
 ${d.warmUpAlert ? `*Thermal Alert:* ${d.warmUpAlert}` : ''}
 *Field Notes:* ${notes}
@@ -562,7 +566,7 @@ export function saveSlsToneAuditLog(audit, storage = (typeof localStorage !== 'u
   const current = loadSlsToneAuditLog(storage);
   if (!isObj(audit)) return current;
   const entry = {
-    ...audit,
+    ...safeCopy(audit),
     id: `sls-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString()
   };
@@ -608,7 +612,7 @@ export function generateSlsToneCsv(audits = []) {
   ];
 
   const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
-  const rows = (Array.isArray(audits) ? audits : []).filter(isObj).map(a => [
+  const rows = (Array.isArray(audits) ? audits : []).filter(isObj).map(rawRow => { const a = safeCopy(rawRow); return [
     csvCell(a.id),
     csvCell(a.timestamp),
     csvCell(a.technicianName),
@@ -623,7 +627,7 @@ export function generateSlsToneCsv(audits = []) {
     numOr(a.totalShortTermDriftDb, 0),
     csvCell(a.verdict),
     csvCell(a.notes)
-  ].join(','));
+  ].join(','); });
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }

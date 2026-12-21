@@ -88,13 +88,14 @@ function foldDigits(value) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validSecondVisitDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value).replace(/\uff0d/g, '-');
+  const folded = foldDigits(value).replace(/\uff0d/g, '-')
+    .replace(/^(\d{4})\/(\d{2})\/(\d{2})$/, '$1-$2-$3');
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 1 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? folded : null;
 }
@@ -111,7 +112,16 @@ const CONTROLS = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
 const PLACEHOLDERS = new Set([
   'null', 'undefined', 'nan', 'none', 'true', 'false',
   'n/a', 'n / a', 'na', '-', '--', '–', '—', '.', '?',
+  'unknown', 'unknown ticket', 'unknown id', 'not set',
+  'not recorded', 'not available', 'tbd', 'نامعلوم',
 ]);
+
+/** Compound-placeholder key: "(unknown)", "N/A.", "not-set" fold. */
+function placeholderKey(text) {
+  return text.toLowerCase().replace(/[_-]+/g, ' ')
+    .replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
 
 /**
  * Canonical id / ticket link, or '' when refused. A positive
@@ -127,11 +137,12 @@ function cleanId(value) {
   }
   if (typeof value !== 'string') return '';
   const text = foldDigits(value)
+    .replace(/\u0640/g, '')
     .replace(CONTROLS, '')
     .replace(INVISIBLE, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!text || PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if (!text || PLACEHOLDERS.has(placeholderKey(text))) return '';
   // Pure digits canonicalize ("007" -> "7"); all-zero is a placeholder.
   if (/^\d+$/.test(text)) return text.replace(/^0+/, '');
   return text;
@@ -139,12 +150,14 @@ function cleanId(value) {
 
 /** Duplicate-lookup key: canonical id folded for case/spacing variants. */
 function idKey(value) {
-  return cleanId(value).toLowerCase();
+  return cleanId(value).toLowerCase().replace(/\s*-\s*/g, '-')
+    .replace(/\s+/g, '-').replace(/(^|-)0+(?=\d)/g, '$1');
 }
 
 /** Note as one line: whitespace collapses, control/bidi/invisible stripped. */
 function cleanNote(value) {
   if (typeof value !== 'string') return '';
+  if (PLACEHOLDERS.has(placeholderKey(value.replace(/\u0640/g, '')))) return '';
   return value
     .replace(CONTROLS, '')
     .replace(INVISIBLE_NOTE, '')
@@ -160,6 +173,7 @@ function canonicalOutcome(value) {
     .replace(INVISIBLE, '')
     .trim()
     .toLowerCase()
+    .replace(/^[()[\]{}"'.,!?]+|[()[\]{}"'.,!?]+$/g, '')
     .replace(/[\s_]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
@@ -176,6 +190,7 @@ function compareText(a, b) {
 
 /** Normalize one raw record, or null when half-formed. */
 export function normalizeSecondVisit(raw) {
+  try {
   if (!raw || typeof raw !== 'object') return null;
   const id = cleanId(raw.id);
   const ticket = cleanId(raw.ticket);
@@ -188,6 +203,7 @@ export function normalizeSecondVisit(raw) {
     outcome: cleanOutcome(raw.outcome),
     note: cleanNote(raw.note),
   };
+  } catch { return null; }
 }
 
 /** Normalize a list: drop half-formed rows and duplicate ids (first wins). */
@@ -197,8 +213,8 @@ export function normalizeSecondVisitList(list) {
   const out = [];
   for (const raw of list) {
     const record = normalizeSecondVisit(raw);
-    if (!record || seen.has(record.id.toLowerCase())) continue;
-    seen.add(record.id.toLowerCase());
+    if (!record || seen.has(idKey(record.id))) continue;
+    seen.add(idKey(record.id));
     out.push(record);
   }
   return out;
@@ -207,7 +223,7 @@ export function normalizeSecondVisitList(list) {
 export function findSecondVisit(list, id) {
   const key = idKey(id);
   if (!key) return null;
-  return normalizeSecondVisitList(list).find((item) => item.id.toLowerCase() === key) || null;
+  return normalizeSecondVisitList(list).find((item) => idKey(item.id) === key) || null;
 }
 
 /**
@@ -219,10 +235,10 @@ export function upsertSecondVisit(list, raw) {
   const clean = normalizeSecondVisitList(list);
   const record = normalizeSecondVisit(raw);
   if (!record) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === record.id.toLowerCase());
+  const existing = clean.find((item) => idKey(item.id) === idKey(record.id));
   if (existing) return clean;
   const openForTicket = clean.some(
-    (item) => item.ticket.toLowerCase() === record.ticket.toLowerCase() && item.outcome !== 'closed',
+    (item) => idKey(item.ticket) === idKey(record.ticket) && item.outcome !== 'closed',
   );
   if (openForTicket) return clean;
   return [...clean, record];
@@ -231,7 +247,7 @@ export function upsertSecondVisit(list, raw) {
 export function removeSecondVisit(list, id) {
   const key = idKey(id);
   if (!key) return normalizeSecondVisitList(list);
-  return normalizeSecondVisitList(list).filter((item) => item.id.toLowerCase() !== key);
+  return normalizeSecondVisitList(list).filter((item) => idKey(item.id) !== key);
 }
 
 const NEXT_OUTCOMES = {
@@ -253,7 +269,7 @@ export function markSecondVisitOutcome(list, id, outcome) {
   if (!target || !key) return clean;
   let changed = false;
   const next = clean.map((item) => {
-    if (item.id.toLowerCase() !== key) return item;
+    if (idKey(item.id) !== key) return item;
     if (!NEXT_OUTCOMES[item.outcome].includes(target)) return item;
     changed = true;
     return { ...item, outcome: target };
@@ -314,7 +330,7 @@ export function secondVisitHtml(list, ticketFilter) {
     || (typeof ticketFilter === 'string' && ticketFilter.replace(INVISIBLE, '').trim() !== '');
   const filterKey = idKey(ticketFilter);
   const rows = openSecondVisits(list)
-    .filter((item) => !given || (filterKey !== '' && item.ticket.toLowerCase() === filterKey));
+    .filter((item) => !given || (filterKey !== '' && idKey(item.ticket) === filterKey));
   if (rows.length === 0) return '<p>No open second visit. A ticket closed on its second visit leaves this list.</p>';
   return secondVisitTableHtml(rows);
 }

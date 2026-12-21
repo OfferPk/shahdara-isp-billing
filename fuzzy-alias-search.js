@@ -42,7 +42,7 @@ function normalizeUrduLetters(text) {
     .replace(/\u064A/g, '\u06CC')
     .replace(/\u0643/g, '\u06A9')
     .replace(/\u0629/g, '\u06C1')
-    .replace(/[\u0640\u064B-\u065F\u0670\u200C\u200D]/g, '');
+    .replace(/[\u0640\u064B-\u065F\u0670\u200C\u200D\u00AD\u061C\u200B\u2060\u180E\uFEFF]/g, '');
 }
 
 function normalizeUrduText(text) {
@@ -62,21 +62,23 @@ function normalizeUrduText(text) {
 // A placeholder somebody typed instead of a real name is not a
 // name: it must never be stored or searched as one.
 function isPlaceholderName(text) {
-  const word = text.normalize('NFKC').trim().toLocaleLowerCase().replace(/\.+$/, '');
+  const word = stripInvisibleControls(text.normalize('NFKC')).trim().toLocaleLowerCase()
+    .replace(/[.!?\u061F\u06D4,;:]+$/, '');
   return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'].includes(word);
 }
 
 // Bidi overrides and other invisible controls in a stored name can
 // reorder what the list shows; they are never part of a name.
 function stripInvisibleControls(text) {
-  return text.replace(/[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+  return text.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
 }
 
 /** Lenient load-path sanitizer: trimmed text, capped, '' when absent. */
 export function sanitizeFatherOrReferenceName(value) {
   if (typeof value !== 'string') return '';
   const cleaned = stripInvisibleControls(value).trim().replace(/\s+/g, ' ');
-  if (isPlaceholderName(cleaned)) return '';
+  // Punctuation alone is not a name either.
+  if (!/[\p{L}\p{N}]/u.test(cleaned) || isPlaceholderName(cleaned)) return '';
   return capText(cleaned, FATHER_OR_REFERENCE_NAME_MAX_LENGTH);
 }
 
@@ -90,7 +92,7 @@ export function sanitizeFatherOrReferenceName(value) {
 export function sanitizeSearchAliases(value) {
   // The Arabic comma and semicolon an Urdu keyboard offers, and
   // the fullwidth comma, separate aliases exactly like ',' does.
-  const splitAliases = (text) => text.split(/[,\u060C\u061B;\uFF0C]/);
+  const splitAliases = (text) => text.split(/[,\u060C\u061B;\uFF0C|]/);
   const rawItems = Array.isArray(value)
     ? value
     : typeof value === 'string'
@@ -104,7 +106,7 @@ export function sanitizeSearchAliases(value) {
   for (const item of items) {
     if (typeof item !== 'string') continue;
     const cleaned = capText(stripInvisibleControls(item).trim().replace(/\s+/g, ' '), SEARCH_ALIAS_MAX_LENGTH);
-    if (!cleaned || isPlaceholderName(cleaned)) continue;
+    if (!cleaned || !/[\p{L}\p{N}]/u.test(cleaned) || isPlaceholderName(cleaned)) continue;
     const key = normalizeUrduText(cleaned);
     if (seen.has(key)) continue;
     seen.add(key);
@@ -180,13 +182,20 @@ export function romanUrduNameTokens(text) {
   return key ? key.split(' ').filter(Boolean) : [];
 }
 
+// A corrupt record whose field getter throws must not break the
+// whole search; that one field simply reads as absent.
+function safeField(customer, key) {
+  try { return customer[key]; } catch { return undefined; }
+}
+
 /** The raw texts the fuzzy matcher searches, in display order. */
 export function fuzzySearchFieldTexts(customer) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return [];
+  const name = safeField(customer, 'name');
   return [
-    typeof customer.name === 'string' ? customer.name : '',
-    sanitizeFatherOrReferenceName(customer.fatherOrReferenceName),
-    ...sanitizeSearchAliases(customer.searchAliases),
+    typeof name === 'string' ? name : '',
+    sanitizeFatherOrReferenceName(safeField(customer, 'fatherOrReferenceName')),
+    ...sanitizeSearchAliases(safeField(customer, 'searchAliases')),
   ].filter((value) => value.trim());
 }
 
@@ -240,11 +249,13 @@ export function fuzzyCustomerNameMatches(customer, query) {
     // Every typed word must appear in some searched field, with
     // keyboard variants folded; the father name and aliases are
     // searched even when the record carries no Latin name.
+    const name = safeField(customer, 'name');
+    const nameUrdu = safeField(customer, 'nameUrdu');
     const texts = [
-      typeof customer.name === 'string' ? customer.name : '',
-      typeof customer.nameUrdu === 'string' ? customer.nameUrdu : '',
-      sanitizeFatherOrReferenceName(customer.fatherOrReferenceName),
-      ...sanitizeSearchAliases(customer.searchAliases),
+      typeof name === 'string' ? name : '',
+      typeof nameUrdu === 'string' ? nameUrdu : '',
+      sanitizeFatherOrReferenceName(safeField(customer, 'fatherOrReferenceName')),
+      ...sanitizeSearchAliases(safeField(customer, 'searchAliases')),
     ].map(normalizeUrduText).filter(Boolean);
     const words = normalizeUrduText(raw).split(' ').filter(Boolean);
     return words.length > 0

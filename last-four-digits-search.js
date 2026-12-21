@@ -33,6 +33,7 @@ function archivedFlag(value) {
     const word = value.normalize('NFKC').trim().toLowerCase()
       .replace(/[\u0660\u06F0]/g, '0').replace(/[.\u06D4!]+$/, '');
     if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
+    if (/^[+-]?0+(\.0+)?$/.test(word)) return false;
     if (['true', 'yes', 'y', '1', 'archived'].includes(word)) return true;
     return true;
   }
@@ -77,20 +78,26 @@ function normalizeName(value) {
 // the legacy area field second, and the app's established placeholder
 // when neither is recorded — never a guessed mohalla.
 function isPlaceholderText(value) {
-  const word = textValue(value).normalize('NFKC').trim().toLowerCase().replace(/\.+$/, '');
+  const word = textValue(value).normalize('NFKC').trim().toLowerCase()
+    .replace(/[.!?\u061F\u06D4,;:]+$/, '');
   return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil'].includes(word);
 }
 
+// A corrupt record whose field getter throws reads as absent.
+function safeField(customer, key) {
+  try { return customer?.[key]; } catch { return undefined; }
+}
+
 export function lastFourDigitsMohalla(customer) {
-  const mohalla = textValue(customer?.mohalla).trim();
+  const mohalla = textValue(safeField(customer, 'mohalla')).trim();
   if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
-  const area = textValue(customer?.area).trim();
+  const area = textValue(safeField(customer, 'area')).trim();
   if (area && !isPlaceholderText(area)) return area;
   return LAST_FOUR_DIGITS_UNASSIGNED_TEXT;
 }
 
 function customerNumberOrZero(customer) {
-  const raw = customer?.customerNumber;
+  const raw = safeField(customer, 'customerNumber');
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
   if (typeof raw !== 'string') return 0;
   // Grouped and Urdu-digit forms are the same number; a hex or
@@ -98,7 +105,8 @@ function customerNumberOrZero(customer) {
   const folded = raw.normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
     const code = digit.codePointAt(0);
     return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
-  }).replace(/\u066B/g, '.').replace(/[,\u066C\s]/g, '');
+  }).replace(/\u066B/g, '.').replace(/[,\u066C\s]/g, '')
+    .replace(/^#+(?=[+-]?\d)/, '').replace(/\.$/, '');
   return /^[+-]?\d+(\.\d+)?$/.test(folded) ? Number(folded) : 0;
 }
 
@@ -112,8 +120,8 @@ function customerNumberOrZero(customer) {
 export function lastFourDigitsMatches(customer, query) {
   const digits = lastFourDigitsQuery(query);
   if (!digits) return false;
-  if (!customer || typeof customer !== 'object') return false;
-  for (const value of [customer.phone, customer.customerPhone]) {
+  if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
+  for (const value of [safeField(customer, 'phone'), safeField(customer, 'customerPhone')]) {
     const stored = lastFourDigitsOf(value);
     if (stored && stored.endsWith(digits)) return true;
   }
@@ -132,12 +140,14 @@ export function findCustomersByLastFourDigits(customers, query) {
   const seenIds = new Set();
   for (const customer of (Array.isArray(customers) ? customers : [])) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
-    if (archivedFlag(customer.archived)) continue;
-    const id = textValue(customer.id).trim();
-    const name = textValue(customer.name).trim();
-    if (!id || !name || seenIds.has(id)) continue;
-    seenIds.add(id);
+    if (archivedFlag(safeField(customer, 'archived'))) continue;
+    const id = textValue(safeField(customer, 'id')).trim();
+    const name = textValue(safeField(customer, 'name')).trim();
+    if (!id || !name || isPlaceholderText(name) || seenIds.has(canonicalIdKey(id))) continue;
     if (!lastFourDigitsMatches(customer, query)) continue;
+    // Only a listed match claims the id: an earlier duplicate row
+    // whose number does not match must not hide the matching row.
+    seenIds.add(canonicalIdKey(id));
     matches.push({
       id,
       name,
@@ -156,7 +166,9 @@ export function findCustomersByLastFourDigits(customers, query) {
 
 // One plain-words line for a match: name, then mohalla.
 export function lastFourDigitsLineText(match) {
-  return `${textValue(match?.name).trim()} — ${textValue(match?.mohalla).trim() || LAST_FOUR_DIGITS_UNASSIGNED_TEXT}`;
+  const mohalla = textValue(safeField(match, 'mohalla')).trim();
+  const shown = mohalla && !isPlaceholderText(mohalla) ? mohalla : LAST_FOUR_DIGITS_UNASSIGNED_TEXT;
+  return `${textValue(safeField(match, 'name')).trim()} \u2014 ${shown}`;
 }
 
 // Plain-words summary of a last-four search, for the caller to
@@ -179,27 +191,44 @@ export function lastFourDigitsSummaryText(matches, query) {
 // The same record under a hash-prefixed or zero-padded numeric id
 // is one customer, never two rows.
 function canonicalIdKey(value) {
-  const id = textValue(value).trim().replace(/^#+/, '');
-  const numeric = /^0*(\d+)$/.exec(id);
+  const id = textValue(value).trim().replace(/^#+\s*/, '')
+    .replace(/^\+(?=\d)/, '').replace(/[.\s]+$/, '');
+  const numeric = /^0*(\d+)$/.exec(id.replace(/\s+/g, ''));
   return numeric ? numeric[1] : id;
 }
 
 function lookupById(match, byId) {
   if (!byId || typeof byId !== 'object') return undefined;
-  const id = textValue(match?.id).trim();
+  const id = textValue(safeField(match, 'id')).trim();
   if (!id) return undefined;
   const canonical = canonicalIdKey(id);
   if (typeof byId.get !== 'function') {
-    return byId[id] !== undefined ? byId[id] : byId[canonical];
+    if (byId[id] !== undefined) return byId[id];
+    if (byId[canonical] !== undefined) return byId[canonical];
+    // A key stored as "#001" or "001" is the same id as "1".
+    for (const [key, value] of Object.entries(byId)) {
+      if (canonicalIdKey(key) === canonical) return value;
+    }
+    return undefined;
   }
   const hit = byId.get(id) !== undefined ? byId.get(id) : byId.get(canonical);
   // A caller keying its map by a numeric id still finds the row,
   // even when the row id is hash-prefixed or zero-padded.
-  return hit !== undefined || !/^\d+$/.test(canonical) ? hit : byId.get(Number(canonical));
+  if (hit !== undefined) return hit;
+  if (/^\d+$/.test(canonical) && byId.get(Number(canonical)) !== undefined) {
+    return byId.get(Number(canonical));
+  }
+  if (typeof byId.entries === 'function') {
+    for (const [key, value] of byId.entries()) {
+      if (canonicalIdKey(key) === canonical) return value;
+    }
+  }
+  return undefined;
 }
 
 function lastFourDigitsDuesText(match, duesTextById) {
-  return textValue(lookupById(match, duesTextById)).trim();
+  const dues = textValue(lookupById(match, duesTextById)).trim();
+  return dues && !isPlaceholderText(dues) ? dues : '';
 }
 
 // QC search + colours (user instruction 2026-12-08): the status
@@ -237,26 +266,31 @@ export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsByI
   const seenRowIds = new Set();
   const usable = (Array.isArray(matches) ? matches : [])
     .filter((match) => {
-      if (!match || typeof match !== 'object' || Array.isArray(match)
-        || !textValue(match.id).trim() || !textValue(match.name).trim()) return false;
-      const key = canonicalIdKey(match.id);
+      if (!match || typeof match !== 'object' || Array.isArray(match)) return false;
+      const name = textValue(safeField(match, 'name')).trim();
+      if (!textValue(safeField(match, 'id')).trim() || !name || isPlaceholderText(name)) return false;
+      const key = canonicalIdKey(safeField(match, 'id'));
       if (seenRowIds.has(key)) return false;
       seenRowIds.add(key);
       return true;
     })
-    .map((match) => ({
-      id: textValue(match.id).trim(),
-      name: textValue(match.name).trim(),
-      mohalla: textValue(match.mohalla).trim() || LAST_FOUR_DIGITS_UNASSIGNED_TEXT,
-    }));
+    .map((match) => {
+      const mohalla = textValue(safeField(match, 'mohalla')).trim();
+      return {
+        id: textValue(safeField(match, 'id')).trim(),
+        name: textValue(safeField(match, 'name')).trim(),
+        mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : LAST_FOUR_DIGITS_UNASSIGNED_TEXT,
+      };
+    });
   if (usable.length === 0) {
     return `\n      <p class="lfd-empty">${escapeHtml(lastFourDigitsSummaryText(usable, query))}</p>\n    `;
   }
   return usable.map((match) => {
     const duesText = lastFourDigitsDuesText(match, duesTextById);
     const labels = lastFourDigitsStatusLabels(match, statusLabelsById);
-    const isOverdue = labels.includes('overdue');
-    const isPaidUp = labels.includes('paid up');
+    const joinedLabels = labels.map((label) => label.replace(/\s+/g, ''));
+    const isOverdue = joinedLabels.includes('overdue');
+    const isPaidUp = joinedLabels.includes('paidup');
     const label = duesText ? `${lastFourDigitsLineText(match)} · ${duesText}` : lastFourDigitsLineText(match);
     return `\n      <button type="button"\n              class="qc-customer-card lfd-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
   }).join('');

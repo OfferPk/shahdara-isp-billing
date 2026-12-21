@@ -28,7 +28,6 @@
 // bani -> BANII, kishti -> KISHTII, chamyaa -> CHAMYAAA apply;
 // anything else keeps its own label, never rewritten.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const DISPUTE_REASONS = [
   'wrong_amount',
@@ -68,7 +67,9 @@ export const DISPUTE_OPEN_STATUSES = ['open', 'investigating', 'escalated'];
 
 const MOHALLA_ALIASES = {
   bani: 'BANII',
+  'بنی': 'BANII',
   kishti: 'KISHTII',
+  'کشتی': 'KISHTII',
   chamyaa: 'CHAMYAAA',
   // Owner-confirmed 2026-11-11: JABBIYAAA is the same mohalla as
   // JABBIYAA. Charyaa is NOT an alias — it is its own mohalla.
@@ -76,8 +77,61 @@ const MOHALLA_ALIASES = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripMarks(value).trim() : '';
 }
+// Re-audit 2 stored shapes: marks carry no meaning, a compound
+// placeholder is no value (pure Urdu always kept), a throwing
+// getter never hides neighbouring fields, canonical matching
+// never rewrites the stored spelling.
+function stripMarks(value) {
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g, '');
+}
+const PLACEHOLDER_WORDS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'نامعلوم']);
+function isPlaceholder(value) {
+  const folded = stripMarks(String(value ?? '')).trim().toLowerCase().replace(/[.۔!؟]+$/, '');
+  if (!folded || /^[-–—_.\s]+$/.test(folded)) return true;
+  const tokens = folded.split(/[\s\-–—\/|,;:•·]+/).filter(Boolean)
+    .map((tok) => tok.replace(/[.۔!؟]+$/, ''));
+  return tokens.length > 0 && tokens.every((tok) => PLACEHOLDER_WORDS.has(tok));
+}
+function usableText(value) {
+  const cleaned = typeof value === 'string' ? stripMarks(value).trim() : '';
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+function firstUsable(obj, keys) {
+  for (const key of keys) {
+    const value = usableText(safeField(obj, key));
+    if (value) return value;
+  }
+  return '';
+}
+function idTextOf(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return usableText(value);
+}
+function firstId(obj, keys) {
+  for (const key of keys) {
+    const value = idTextOf(safeField(obj, key));
+    if (value) return value;
+  }
+  return '';
+}
+function canonIdKey(value) {
+  return idTextOf(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+function enumKey(value) {
+  return (typeof value === 'string' ? stripMarks(value).trim() : '').toLowerCase()
+    .replace(/[.۔!؟,;:()]+/g, '').replace(/[\s\-–—]+/g, '_');
+}
+function enumValue(value, allowed, aliases) {
+  const key = enumKey(value);
+  if (allowed.includes(key)) return key;
+  return aliases[key] ?? null;
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -101,12 +155,21 @@ function csvCell(value) {
 // Urdu/Arabic-Indic digits fold to ASCII so operator-typed figures
 // and dates (۵۰۰, ۲۰۲۶-۱۰-۱۲) are honoured instead of refused.
 const foldDigits = (value) => (typeof value === 'string'
-  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  ? value.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
   : value);
 const cleanNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    // Currency-marked, plus-signed, fullwidth and '/-' stored
+    // spellings read as the figure they carry; a placeholder is
+    // no figure at all.
+    const cleaned = foldDigits(stripMarks(value)).trim().replace(/\uff0b/g, '+')
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+      .replace(/\/-$/, '').replace(/\u2212/g, '-').replace(/^\+/, '');
+    if (isPlaceholder(cleaned)) return null;
+    const parsed = Number(cleaned.replace(/[,\u066c\s]/g, ''));
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
@@ -118,14 +181,34 @@ function toCents(amount) {
   const cents = Math.round(num * 100);
   return cents > 0 ? cents : null; // 0.001 is not a Rs. 0 dispute
 }
-// Numeric ids from an import are the same id, not a half-formed case.
-const idText = (value) => (typeof value === 'number' && Number.isFinite(value)
-  ? String(value) : text(value));
-const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+// Numeric ids from an import are the same id, not a half-formed
+// case; a placeholder is no id at all.
+const idText = idTextOf;
 const cleanBillMonth = (value) => {
   const folded = foldDigits(text(value));
-  return MONTH_RE.test(folded) ? folded : '';
+  const ymd = /^(\d{4})[-\/.](0[1-9]|1[0-2])$/.exec(folded);
+  if (ymd) return `${ymd[1]}-${ymd[2]}`;
+  const my = /^(0[1-9]|1[0-2])[-\/.](\d{4})$/.exec(folded);
+  return my ? `${my[2]}-${my[1]}` : '';
 };
+// Punctuated, label-form and Urdu stored spellings of a reason or
+// status read as the same value; anything else stays refused.
+const REASON_ALIASES = {
+  wrong_amount: 'wrong_amount', 'غلط_رقم': 'wrong_amount',
+  double_charge: 'double_charge', 'دوہری_چارج': 'double_charge',
+  payment_not_credited: 'payment_not_credited', 'ادائیگی_درج_نہیں_ہوئی': 'payment_not_credited',
+  package_change_timing: 'package_change_timing', 'پیکیج_تبدیلی_کا_وقت': 'package_change_timing',
+  fee_not_agreed: 'fee_not_agreed', 'فیس_پر_اتفاق_نہیں_ہوا': 'fee_not_agreed',
+  other: 'other', 'دیگر': 'other',
+};
+const STATUS_ALIASES = {
+  open: 'open', 'کھلا': 'open',
+  investigating: 'investigating', 'جانچ_جاری': 'investigating', 'زیر_جانچ': 'investigating',
+  resolved: 'resolved', 'حل_شدہ': 'resolved',
+  escalated: 'escalated', escalated_to_owner: 'escalated', 'مالک_کو_بھیجا_گیا': 'escalated',
+};
+const reasonValue = (value) => enumValue(value, DISPUTE_REASONS, REASON_ALIASES);
+const statusValue = (value) => enumValue(value, DISPUTE_STATUSES, STATUS_ALIASES);
 
 function fromCents(cents) {
   return cents / 100;
@@ -136,11 +219,11 @@ function fromCents(cents) {
 export function validDisputeDate(value) {
   const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  // Only a real datetime separator may follow the date; junk glued
-  // to the date (2026-10-12XYZ) is not a date.
-  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
-  if (!DATE_RE.test(datePart)) return null;
+  // Stored shapes: dot/slash separators and a datetime stamp read
+  // as the same calendar date; the stored spelling is not rewritten.
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ][0-2]\d:[0-5]\d(?::[0-5]\d)?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return null;
+  const datePart = `${match[1]}-${match[2]}-${match[3]}`;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
@@ -151,9 +234,10 @@ export function validDisputeDate(value) {
 // fold case and whitespace, apply the known aliases. Anything else
 // keeps its own folded label, never rewritten.
 export function disputeMohallaKey(value) {
-  const raw = text(value);
+  const raw = usableText(value);
   if (!raw) return null;
-  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
+  const stripped = raw.replace(/^(?:mohalla|محلہ)\s*[:\-]?\s*/i, '')
+    .replace(/[.۔!؟,;:]+$/, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
   const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
@@ -162,10 +246,9 @@ export function disputeMohallaKey(value) {
 }
 
 function disputeMohallaLabel(value) {
-  const raw = text(value);
+  const raw = usableText(value);
   if (!raw) return '';
-  const stripped = raw.replace(/^mohalla\s+/i, '').trim();
-  return stripped;
+  return raw.replace(/^(?:mohalla|محلہ)\s*[:\-]?\s*/i, '').trim();
 }
 
 // One normalised case, or null when the record is half-formed.
@@ -173,31 +256,34 @@ function disputeMohallaLabel(value) {
 // never stored as "resolved" with a blank answer.
 export function normalizeDisputeCase(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = idText(raw.id);
-  const customerId = idText(raw.customerId);
-  const billId = idText(raw.billId);
+  // Fields read separately: placeholder/damaged/junk falls back.
+  const id = idText(safeField(raw, 'id'));
+  const customerId = idText(safeField(raw, 'customerId'));
+  const billId = idText(safeField(raw, 'billId'));
   if (!id || !customerId || !billId) return null;
-  const amountCents = toCents(raw.disputedAmount ?? raw.amount);
+  const amountCents = toCents(safeField(raw, 'disputedAmount'))
+    ?? toCents(safeField(raw, 'amount'));
   if (amountCents === null) return null;
-  const reason = text(raw.reason).toLowerCase().replace(/[\s-]+/g, '_');
-  if (!DISPUTE_REASONS.includes(reason)) return null;
-  const status = text(raw.status).toLowerCase().replace(/[\s-]+/g, '_');
-  if (!DISPUTE_STATUSES.includes(status)) return null;
-  const outcome = text(raw.outcome);
+  const reason = reasonValue(safeField(raw, 'reason'));
+  if (!reason) return null;
+  const status = statusValue(safeField(raw, 'status'));
+  if (!status) return null;
+  const outcome = usableText(safeField(raw, 'outcome'));
   if (status === 'resolved' && !outcome) return null;
-  const dateOpened = validDisputeDate(raw.dateOpened ?? raw.date);
-  const mohalla = disputeMohallaLabel(raw.mohalla ?? raw.area);
+  const dateOpened = validDisputeDate(safeField(raw, 'dateOpened'))
+    ?? validDisputeDate(safeField(raw, 'date'));
+  const mohalla = disputeMohallaLabel(firstUsable(raw, ['mohalla', 'area']));
   return {
     id,
     customerId,
-    customerName: text(raw.customerName),
+    customerName: usableText(safeField(raw, 'customerName')),
     billId,
-    billMonth: cleanBillMonth(raw.billMonth),
+    billMonth: cleanBillMonth(safeField(raw, 'billMonth')),
     disputedAmount: fromCents(amountCents),
     disputedAmountCents: amountCents,
     reason,
     status,
-    evidenceNote: text(raw.evidenceNote ?? raw.evidence),
+    evidenceNote: firstUsable(raw, ['evidenceNote', 'evidence']),
     outcome: outcome || null,
     dateOpened,
     mohalla,
@@ -213,7 +299,7 @@ export function normalizeDisputeCaseList(list) {
     if (!item) continue;
     // One id, one case: a stored duplicate replaces, never doubles
     // the summary total or the open list.
-    const prior = out.findIndex((entry) => entry.id === item.id);
+    const prior = out.findIndex((entry) => canonIdKey(entry.id) === canonIdKey(item.id));
     if (prior === -1) out.push(item); else out[prior] = item;
   }
   return out;
@@ -226,21 +312,21 @@ export function upsertDisputeCase(list, raw) {
   const item = normalizeDisputeCase(raw);
   const base = normalizeDisputeCaseList(list);
   if (!item) return base;
-  const next = base.filter((entry) => entry.id !== item.id);
+  const next = base.filter((entry) => canonIdKey(entry.id) !== canonIdKey(item.id));
   next.push(item);
   return next;
 }
 
 export function removeDisputeCase(list, id) {
-  const key = idText(id);
+  const key = canonIdKey(id);
   if (!key) return normalizeDisputeCaseList(list);
-  return normalizeDisputeCaseList(list).filter((entry) => entry.id !== key);
+  return normalizeDisputeCaseList(list).filter((entry) => canonIdKey(entry.id) !== key);
 }
 
 export function findDisputeCase(list, id) {
-  const key = idText(id);
+  const key = canonIdKey(id);
   if (!key) return null;
-  return normalizeDisputeCaseList(list).find((entry) => entry.id === key) ?? null;
+  return normalizeDisputeCaseList(list).find((entry) => canonIdKey(entry.id) === key) ?? null;
 }
 
 // Status machine. Resolved is terminal: a resolved case never moves
@@ -256,13 +342,13 @@ const DISPUTE_TRANSITIONS = {
 
 export function setDisputeStatus(list, id, status, outcome) {
   const base = normalizeDisputeCaseList(list);
-  const target = text(status).toLowerCase().replace(/[\s-]+/g, '_');
-  if (!DISPUTE_STATUSES.includes(target)) return base;
-  const index = base.findIndex((entry) => entry.id === idText(id));
+  const target = statusValue(status);
+  if (!target) return base;
+  const index = base.findIndex((entry) => canonIdKey(entry.id) === canonIdKey(id));
   if (index === -1) return base;
   const current = base[index];
   if (!DISPUTE_TRANSITIONS[current.status].includes(target)) return base;
-  const nextOutcome = text(outcome ?? current.outcome);
+  const nextOutcome = usableText(outcome) || current.outcome || '';
   if (target === 'resolved' && !nextOutcome) return base;
   const next = [...base];
   next[index] = {
@@ -280,9 +366,11 @@ export function setDisputeStatus(list, id, status, outcome) {
 // filter, and the "__unassigned__" filter matches exactly those.
 export function openDisputeCases(list, filters = {}) {
   const base = normalizeDisputeCaseList(list);
-  const statusFilter = text(filters.status).toLowerCase().replace(/[\s-]+/g, '_');
-  const reasonFilter = text(filters.reason).toLowerCase().replace(/[\s-]+/g, '_');
-  const mohallaFilterRaw = text(filters.mohalla);
+  const statusFilter = statusValue(safeField(filters, 'status'))
+    ?? (usableText(safeField(filters, 'status')) ? '__none__' : '');
+  const reasonFilter = reasonValue(safeField(filters, 'reason'))
+    ?? (usableText(safeField(filters, 'reason')) ? '__none__' : '');
+  const mohallaFilterRaw = text(safeField(filters, 'mohalla'));
   const mohallaFilterKey = mohallaFilterRaw === '__unassigned__' ? '__unassigned__' : disputeMohallaKey(mohallaFilterRaw);
   const rows = base.filter((entry) => {
     if (!DISPUTE_OPEN_STATUSES.includes(entry.status)) return false;

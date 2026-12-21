@@ -44,7 +44,6 @@
 //     integer cents, so no float drift. Dates are strict
 //     YYYY-MM-DD calendar dates (2026-02-30 is not a date).
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export const RESOLUTION_PATHS = [
   'correction',
@@ -65,8 +64,61 @@ export const RESOLUTION_PATH_LABELS = {
 export const SIGNOFF_PATHS = ['correction', 'concession'];
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripMarks(value).trim() : '';
 }
+// Re-audit 2 stored shapes: marks carry no meaning, a compound
+// placeholder is no value (pure Urdu always kept), a throwing
+// getter never hides neighbouring fields, canonical matching
+// never rewrites the stored spelling.
+function stripMarks(value) {
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g, '');
+}
+const PLACEHOLDER_WORDS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'نامعلوم']);
+function isPlaceholder(value) {
+  const folded = stripMarks(String(value ?? '')).trim().toLowerCase().replace(/[.۔!؟]+$/, '');
+  if (!folded || /^[-–—_.\s]+$/.test(folded)) return true;
+  const tokens = folded.split(/[\s\-–—\/|,;:•·]+/).filter(Boolean)
+    .map((tok) => tok.replace(/[.۔!؟]+$/, ''));
+  return tokens.length > 0 && tokens.every((tok) => PLACEHOLDER_WORDS.has(tok));
+}
+function usableText(value) {
+  const cleaned = typeof value === 'string' ? stripMarks(value).trim() : '';
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+function firstUsable(obj, keys) {
+  for (const key of keys) {
+    const value = usableText(safeField(obj, key));
+    if (value) return value;
+  }
+  return '';
+}
+function idTextOf(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return usableText(value);
+}
+function firstId(obj, keys) {
+  for (const key of keys) {
+    const value = idTextOf(safeField(obj, key));
+    if (value) return value;
+  }
+  return '';
+}
+function canonIdKey(value) {
+  return idTextOf(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+function enumKey(value) {
+  return (typeof value === 'string' ? stripMarks(value).trim() : '').toLowerCase()
+    .replace(/[.۔!؟,;:()]+/g, '').replace(/[\s\-–—]+/g, '_');
+}
+function enumValue(value, allowed, aliases) {
+  const key = enumKey(value);
+  if (allowed.includes(key)) return key;
+  return aliases[key] ?? null;
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -90,12 +142,21 @@ function csvCell(value) {
 // Urdu/Arabic-Indic digits fold to ASCII so operator-typed figures
 // and dates (۵۰۰, ۲۰۲۶-۱۰-۱۲) are honoured instead of refused.
 const foldDigits = (value) => (typeof value === 'string'
-  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  ? value.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
   : value);
 const cleanNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    // Currency-marked, plus-signed, fullwidth and '/-' stored
+    // spellings read as the figure they carry; a placeholder is
+    // no figure at all.
+    const cleaned = foldDigits(stripMarks(value)).trim().replace(/\uff0b/g, '+')
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+      .replace(/\/-$/, '').replace(/\u2212/g, '-').replace(/^\+/, '');
+    if (isPlaceholder(cleaned)) return null;
+    const parsed = Number(cleaned.replace(/[,\u066c\s]/g, ''));
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
@@ -107,9 +168,18 @@ function toCents(amount) {
   const cents = Math.round(num * 100);
   return cents > 0 ? cents : null; // 0.001 is not a Rs. 0 adjustment
 }
-// A placeholder dash is not an owner sign-off.
-const hasSignOff = (item) => Boolean(item?.signOffNote)
-  && !/^[\u2014\u2013\-._\s]+$/.test(item.signOffNote);
+// A placeholder dash — or a compound placeholder — is not an
+// owner sign-off; a pure Urdu sign-off note always is.
+const hasSignOff = (item) => usableText(safeField(item, 'signOffNote')) !== '';
+// Punctuated, label-form and Urdu stored path spellings read as
+// the same path; anything else stays refused.
+const PATH_ALIASES = {
+  correction: 'correction', correction_via_plan_k: 'correction', 'اصلاح': 'correction',
+  concession: 'concession', 'رعایت': 'concession',
+  matched_payment: 'matched_payment', 'ملنے_والی_ادائیگی': 'matched_payment',
+  none: 'none', no_adjustment: 'none', 'کوئی_تبدیلی_نہیں': 'none', 'کوئی_تبدیلی': 'none',
+};
+const pathValue = (value) => enumValue(value, RESOLUTION_PATHS, PATH_ALIASES);
 
 function fromCents(cents) {
   return cents / 100;
@@ -120,11 +190,11 @@ function fromCents(cents) {
 export function validResolutionDate(value) {
   const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  // Only a real datetime separator may follow the date; junk glued
-  // to the date (2026-10-12XYZ) is not a date.
-  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
-  if (!DATE_RE.test(datePart)) return null;
+  // Stored shapes: dot/slash separators and a datetime stamp read
+  // as the same calendar date; the stored spelling is not rewritten.
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ][0-2]\d:[0-5]\d(?::[0-5]\d)?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return null;
+  const datePart = `${match[1]}-${match[2]}-${match[3]}`;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
@@ -140,8 +210,9 @@ export function thresholdCents(threshold) {
 }
 
 export function normalizeResolutionPath(value) {
-  const path = text(value).toLowerCase().replace(/[\s-]+/g, '_');
-  return RESOLUTION_PATHS.includes(path) ? path : null;
+  // 'none' is a real path here, never a placeholder word.
+  if (enumKey(value) === 'none') return 'none';
+  return pathValue(value);
 }
 
 // One resolution record. Half-formed records are refused outright,
@@ -156,23 +227,26 @@ export function normalizeResolutionPath(value) {
 // adjustment.
 export function normalizeResolution(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const caseId = text(raw.caseId);
-  const finding = text(raw.finding);
-  const outcome = text(raw.outcome);
+  // Fields read separately: placeholder/damaged/junk falls back.
+  const caseId = idTextOf(safeField(raw, 'caseId'));
+  const finding = usableText(safeField(raw, 'finding'));
+  const outcome = usableText(safeField(raw, 'outcome'));
   if (!caseId || !finding || !outcome) return null;
-  const path = normalizeResolutionPath(raw.path ?? raw.appliedPath);
+  const path = normalizeResolutionPath(safeField(raw, 'path'))
+    ?? normalizeResolutionPath(safeField(raw, 'appliedPath'));
   if (!path) return null;
   let amountCents = null;
   if (path === 'correction' || path === 'concession') {
-    amountCents = toCents(raw.adjustmentAmount ?? raw.amount);
+    amountCents = toCents(safeField(raw, 'adjustmentAmount'))
+      ?? toCents(safeField(raw, 'amount'));
     if (amountCents === null) return null;
   } else if (path === 'matched_payment') {
-    const cents = toCents(raw.adjustmentAmount ?? raw.amount);
-    amountCents = cents;
+    amountCents = toCents(safeField(raw, 'adjustmentAmount'))
+      ?? toCents(safeField(raw, 'amount'));
   }
   let linkedId = null;
   if (path !== 'none') {
-    linkedId = text(raw.linkedId ?? raw.appliedLinkId ?? raw.linkId);
+    linkedId = firstId(raw, ['linkedId', 'appliedLinkId', 'linkId']);
     if (!linkedId) return null;
   }
   return {
@@ -183,9 +257,10 @@ export function normalizeResolution(raw) {
     adjustmentAmount: amountCents === null ? null : fromCents(amountCents),
     adjustmentAmountCents: amountCents,
     linkedId,
-    signOffNote: text(raw.signOffNote),
-    signOffBy: text(raw.signOffBy),
-    dateResolved: validResolutionDate(raw.dateResolved ?? raw.date),
+    signOffNote: usableText(safeField(raw, 'signOffNote')),
+    signOffBy: usableText(safeField(raw, 'signOffBy')),
+    dateResolved: validResolutionDate(safeField(raw, 'dateResolved'))
+      ?? validResolutionDate(safeField(raw, 'date')),
   };
 }
 
@@ -197,7 +272,7 @@ export function normalizeDisputeResolutionList(list) {
     if (!item) continue;
     // One case, one resolution: a stored duplicate replaces, never
     // doubles the adjustment total.
-    const prior = out.findIndex((entry) => entry.caseId === item.caseId);
+    const prior = out.findIndex((entry) => canonIdKey(entry.caseId) === canonIdKey(item.caseId));
     if (prior === -1) out.push(item); else out[prior] = item;
   }
   return out;
@@ -210,21 +285,21 @@ export function upsertResolution(list, raw) {
   const item = normalizeResolution(raw);
   const base = normalizeDisputeResolutionList(list);
   if (!item) return base;
-  const next = base.filter((entry) => entry.caseId !== item.caseId);
+  const next = base.filter((entry) => canonIdKey(entry.caseId) !== canonIdKey(item.caseId));
   next.push(item);
   return next;
 }
 
 export function removeResolution(list, caseId) {
-  const key = text(caseId);
+  const key = canonIdKey(caseId);
   if (!key) return normalizeDisputeResolutionList(list);
-  return normalizeDisputeResolutionList(list).filter((entry) => entry.caseId !== key);
+  return normalizeDisputeResolutionList(list).filter((entry) => canonIdKey(entry.caseId) !== key);
 }
 
 export function findResolution(list, caseId) {
-  const key = text(caseId);
+  const key = canonIdKey(caseId);
   if (!key) return null;
-  return normalizeDisputeResolutionList(list).find((entry) => entry.caseId === key) ?? null;
+  return normalizeDisputeResolutionList(list).find((entry) => canonIdKey(entry.caseId) === key) ?? null;
 }
 
 // Does this resolution need an owner sign-off note? Only a
@@ -254,7 +329,8 @@ export function resolutionReadiness(resolution, threshold, caseRecord = null) {
     reasons.push('A finding, an outcome, a valid path, and — for a correction, concession, or matched payment — a positive amount and a link are all required.');
     return { ready: false, reasons, signOffRequired: false, signOffPresent: false, thresholdSet: thresholdCents(threshold) !== null };
   }
-  if (caseRecord && typeof caseRecord === 'object' && text(caseRecord.status).toLowerCase() === 'resolved') {
+  if (caseRecord && typeof caseRecord === 'object'
+    && ['resolved', 'حل_شدہ'].includes(enumKey(safeField(caseRecord, 'status')))) {
     reasons.push('This case is already resolved.');
   }
   const required = signOffRequired(item, threshold);

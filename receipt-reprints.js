@@ -37,7 +37,7 @@ const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 function text(value) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\uFEFF]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\uFEFF\u0640]/g, '')
     .replace(/[\u200B\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -52,7 +52,25 @@ function foldReprintDigits(value) {
 }
 
 function canonicalReceiptNumber(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return foldReprintDigits(text(value));
+}
+
+const PLACEHOLDERS = new Set(['not set', 'not-set', 'n/a', 'na', '-', '--', 'null', 'undefined']);
+
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(value.toLowerCase());
+}
+
+// A damaged record whose getter throws reads as missing fields,
+// never as a crashed reprint list.
+function safeField(record, key) {
+  try { return record == null ? undefined : record[key]; } catch { return undefined; }
+}
+
+function cleanId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return capReprintText(value, 80);
 }
 
 function capReprintText(value, max) {
@@ -68,9 +86,10 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Strict YYYY-MM-DD calendar date, or null (2026-02-30 is not a date). */
 export function validReprintDate(value) {
   if (typeof value !== 'string') return null;
-  const m = DATE_RE.exec(foldReprintDigits(value.trim()));
+  const m = DATE_RE.exec(foldReprintDigits(text(value)));
   if (!m) return null;
   const year = Number(m[1]);
+  if (year < 1) return null;
   const month = Number(m[2]);
   const day = Number(m[3]);
   if (month < 1 || month > 12) return null;
@@ -87,10 +106,13 @@ function isFiniteNumber(value) {
 // plain rupees figure converts exactly once. Anything else is
 // unusable (null), never guessed.
 function moneyCents(raw, key) {
-  const centsValue = raw[`${key}Cents`];
-  if (Number.isInteger(centsValue)) return centsValue;
-  const plain = raw[key];
-  if (isFiniteNumber(plain)) return Math.round(plain * 100);
+  const centsValue = safeField(raw, `${key}Cents`);
+  if (Number.isInteger(centsValue)) return Math.abs(centsValue) <= 1e14 ? centsValue : null;
+  const plain = safeField(raw, key);
+  if (isFiniteNumber(plain) && Math.abs(plain) <= 1e12
+    && Math.abs(plain * 100 - Math.round(plain * 100)) < 1e-9) {
+    return Math.round(plain * 100);
+  }
   return null;
 }
 
@@ -116,10 +138,11 @@ function csvCell(value) {
 // mandatory, because a reprint without them proves nothing.
 export function normalizeReceiptReprint(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = capReprintText(raw.id, 80);
-  const receiptNumber = capReprintText(canonicalReceiptNumber(raw.receiptNumber), 80);
-  const reprintDate = validReprintDate(raw.reprintDate ?? raw.date);
+  const id = cleanId(safeField(raw, 'id'));
+  const receiptNumber = capReprintText(canonicalReceiptNumber(safeField(raw, 'receiptNumber')), 80);
+  const reprintDate = validReprintDate(safeField(raw, 'reprintDate') ?? safeField(raw, 'date'));
   if (!id || !receiptNumber || !reprintDate) return null;
+  if (isPlaceholder(id) || isPlaceholder(receiptNumber)) return null;
   const amountCents = moneyCents(raw, 'amount');
   if (amountCents === null || amountCents <= 0) return null;
   return Object.freeze({
@@ -127,8 +150,9 @@ export function normalizeReceiptReprint(raw) {
     receiptNumber,
     amountCents,
     reprintDate,
-    operator: capReprintText(raw.operator, 80),
-    note: capReprintText(raw.note, 200),
+    operator: isPlaceholder(capReprintText(safeField(raw, 'operator'), 80))
+      ? '' : capReprintText(safeField(raw, 'operator'), 80),
+    note: capReprintText(safeField(raw, 'note'), 200),
   });
 }
 
@@ -194,8 +218,8 @@ export function reprintCountForReceipt(list, receiptNumber) {
 // a view can never be built on a guessed number or amount.
 export function normalizeOriginalReceipt(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const receiptNumber = capReprintText(canonicalReceiptNumber(raw.receiptNumber), 80);
-  if (!receiptNumber) return null;
+  const receiptNumber = capReprintText(canonicalReceiptNumber(safeField(raw, 'receiptNumber')), 80);
+  if (!receiptNumber || isPlaceholder(receiptNumber)) return null;
   const amountCents = moneyCents(raw, 'amount');
   if (amountCents === null || amountCents <= 0) return null;
   return Object.freeze({ receiptNumber, amountCents });
@@ -264,14 +288,18 @@ export function receiptReprintHtml(reprint) {
 export function originalReceiptHtml(view) {
   if (!view || typeof view !== 'object') return '';
   const clean = normalizeOriginalReceipt({
-    receiptNumber: view.receiptNumber, amountCents: view.amountCents,
+    receiptNumber: safeField(view, 'receiptNumber'), amountCents: safeField(view, 'amountCents'),
   });
   if (!clean) return '';
-  const reprints = Array.isArray(view.reprints) ? view.reprints : [];
-  const rows = reprints.map((item) => receiptReprintHtml(item)).join('');
-  const count = Number.isInteger(view.reprintCount) && view.reprintCount >= 0
-    ? view.reprintCount : reprints.length;
-  const lastDate = validReprintDate(view.lastReprintDate);
+  const rawReprints = safeField(view, 'reprints');
+  const reprints = Array.isArray(rawReprints) ? rawReprints : null;
+  const rendered = reprints ? reprints.map((item) => receiptReprintHtml(item)).filter(Boolean) : [];
+  const rows = rendered.join('');
+  // A damaged view never prints a count its own rows contradict.
+  const claimed = safeField(view, 'reprintCount');
+  const count = reprints ? rendered.length
+    : (Number.isInteger(claimed) && claimed >= 0 && claimed <= 1e6 ? claimed : 0);
+  const lastDate = validReprintDate(safeField(view, 'lastReprintDate'));
   // Display only, same as receiptReprintHtml above: the formatter is
   // a no-op for a view without a sequence (stored string), and the
   // register key stays on the stored string.

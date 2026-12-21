@@ -40,6 +40,7 @@ export const STILL_OWES_STILL_OWED_TEXT = 'Bill dues still owed';
 const STILL_OWES_PLACEHOLDERS = new Set([
   '', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', '---', '...',
   '?', 'none', 'null', 'undefined', 'not set', 'not-set', 'unassigned',
+  'نامعلوم', 'n.a',
 ]);
 function cleanStillOwesText(value) {
   if (typeof value === 'string') {
@@ -54,20 +55,22 @@ function cleanStillOwesText(value) {
   return '';
 }
 function canonicalStillOwesId(value) {
-  const text = foldStillOwesDigits(cleanStillOwesText(value));
+  const text = foldStillOwesDigits(cleanStillOwesText(value)).replace(/^[#\uFF03]/, '');
   if (STILL_OWES_PLACEHOLDERS.has(text.toLowerCase())) return '';
   return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
 }
 function stillOwesFlagOn(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') {
-    return ['true', 'yes', 'y', '1', 'archived', 'deleted'].includes(cleanStillOwesText(value).toLowerCase());
+    const text = cleanStillOwesText(value).toLowerCase().replace(/[!.,]+$/, '');
+    return ['true', 'yes', 'y', '1', 'archived', 'deleted', 'ہاں'].includes(text);
   }
   return false;
 }
 function stillOwesStatusGone(value) {
-  return typeof value === 'string'
-    && ['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived'].includes(cleanStillOwesText(value).toLowerCase());
+  if (typeof value !== 'string') return false;
+  const text = cleanStillOwesText(value).toLowerCase().replace(/[!.,]+$/, '');
+  return ['void', 'voided', 'cancelled', 'canceled', 'deleted', 'archived', 'منسوخ'].includes(text);
 }
 function stillOwesArchived(customer) {
   // A gone customer (archived/deleted, however disguised) gets no
@@ -92,7 +95,8 @@ function foldStillOwesDigits(text) {
 // year-0000 month is no bill month at all.
 function canonicalStillOwesMonth(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldStillOwesDigits(cleanStillOwesText(value)).replace(/\s+/g, '');
+  const folded = foldStillOwesDigits(cleanStillOwesText(value)).replace(/\s+/g, '')
+    .replace(/^(\d{4})[/.](\d{2})$/, '$1-$2');
   const match = STILL_OWES_MONTH_PATTERN.exec(folded);
   if (!match) return '';
   const year = Number(match[1]);
@@ -193,11 +197,18 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
     if (seenMonths.has(month)) continue;
     seenMonths.add(month);
     let balanceCents = null;
+    let summary;
     try {
-      const summary = forMonth(customerId, month);
-      balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
+      summary = forMonth(customerId, month);
     } catch {
       return null;
+    }
+    // Money fields are read separately: a damaged balance field
+    // skips this month only, the readable months still make the line.
+    try {
+      balanceCents = stillOwesFigureCents(summary?.balanceDueCents);
+    } catch {
+      continue;
     }
     if (balanceCents === null || balanceCents <= 0) continue;
     totalCents += balanceCents;
@@ -238,11 +249,19 @@ export function stillOwesLine(customer, allocations, manualBaqayaCents) {
 function stillOwesLineCents(line) {
   if (!line || typeof line !== 'object' || Array.isArray(line)) return null;
   let stillOwed;
-  try { stillOwed = line.stillOwed; } catch { return null; }
-  if (typeof stillOwed !== 'number' || !Number.isFinite(stillOwed)) return null;
-  // A forged absurd figure is no line at all, never a printed one.
-  if (stillOwed > STILL_OWES_MAX_CENTS / 100) return null;
-  return Math.round(stillOwed * 100);
+  try { stillOwed = line.stillOwed; } catch { stillOwed = undefined; }
+  if (typeof stillOwed === 'number' && Number.isFinite(stillOwed)) {
+    // A forged absurd figure is no line at all, never a printed one.
+    if (stillOwed > STILL_OWES_MAX_CENTS / 100) return null;
+    return Math.round(stillOwed * 100);
+  }
+  // The cents field is read separately: a missing or damaged rupee
+  // field falls back to the stored cents figure, never a guess.
+  // A string rupee figure stays unusable exactly as pinned.
+  if (stillOwed !== undefined) return null;
+  let cents;
+  try { cents = line.stillOwedCents; } catch { return null; }
+  return stillOwesFigureCents(cents);
 }
 export function stillOwesLineText(line) {
   const cents = stillOwesLineCents(line);

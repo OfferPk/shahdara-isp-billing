@@ -34,7 +34,7 @@ function canonicalDigitKey(key) {
   // name nothing; compatibility spellings (superscript, fullwidth)
   // fold to the plain digit before the check.
   const folded = foldKeypadDigits(key.normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '')).trim();
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '')).trim();
   return /^[0-9]$/.test(folded) ? folded : '';
 }
 // Clear and backspace arrive under variant spellings from some
@@ -42,9 +42,13 @@ function canonicalDigitKey(key) {
 function canonicalControlKey(key) {
   if (typeof key !== 'string') return '';
   const cleaned = key.normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '').trim();
-  if (cleaned === 'clear' || cleaned === 'C') return AMOUNT_KEYPAD_CLEAR_KEY;
-  if (cleaned === 'backspace' || cleaned === '\u232B' || cleaned === '\u2326') {
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFE0F\uFEFF]/g, '').trim()
+    .replace(/[!.,]+$/, '');
+  // Urdu صاف / واپس and the DEL / arrow spellings are the same two
+  // keys; a capitalised English word stays an unknown key (pinned).
+  if (cleaned === 'clear' || cleaned === 'C' || cleaned === 'صاف') return AMOUNT_KEYPAD_CLEAR_KEY;
+  if (cleaned === 'backspace' || cleaned === '\u232B' || cleaned === '\u2326'
+    || cleaned === 'DEL' || cleaned === 'delete' || cleaned === '\u2190' || cleaned === 'واپس') {
     return AMOUNT_KEYPAD_BACKSPACE_KEY;
   }
   return '';
@@ -78,10 +82,12 @@ export function amountKeypadDigitsOf(value) {
   // A number so large it prints in exponent form names no figure
   // the keypad can read; its first digit is not the amount.
   if (typeof value === 'number' && /[eE]/.test(String(value))) return '';
-  const ascii = foldKeypadDigits(String(value));
+  const ascii = foldKeypadDigits(String(value).normalize('NFKC'))
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
   const trimmed = ascii.trim()
-    .replace(/^(?:pkr|rs\.?)\s*/i, '')
-    .replace(/\s*(?:pkr|rs\.?|\/-)$/i, '');
+    .replace(/^(?:pkr|rs\.?|روپے)\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|روپے|\/-)$/i, '')
+    .replace(/\s*\/-$/, '');
   if (/^[-+]?0[xXbBoO]/.test(trimmed)) return '';
   // A typed exponent tail is dropped whole, never glued (pinned).
   const noExponent = trimmed.replace(/([0-9])[eE][-+]?[0-9]+$/, '$1');
@@ -90,7 +96,16 @@ export function amountKeypadDigitsOf(value) {
   // amount: their digits are never merged into one figure.
   if (/[A-Za-z_]/.test(noExponent)) return '';
   if (/[-+/]/.test(noExponent.slice(1))) return '';
-  const whole = noExponent.split(/[.eE\u066B]/)[0];
+  // A clock or percent spelling is not an amount: its digits are
+  // never merged into one figure.
+  if (/[:%]/.test(noExponent)) return '';
+  const whole = noExponent.split(/[.eE]/)[0];
+  // Grouping must be a real western or lakh grouping; a damaged
+  // grouping names no figure instead of merging its digits.
+  const grouped = whole.replace(/^[-+]/, '');
+  if (grouped.includes(',')
+    && !/^\d{1,3}(,\d{3})+$/.test(grouped)
+    && !/^\d{1,2}(,\d{2})*,\d{3}$/.test(grouped)) return '';
   return whole.replace(/\D/g, '').slice(0, AMOUNT_KEYPAD_MAX_DIGITS);
 }
 

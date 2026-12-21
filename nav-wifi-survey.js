@@ -17,21 +17,55 @@ function parseReading(value) {
   if (typeof value !== 'string') return NaN;
   const text = value.trim()
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16))
-    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ');
+    .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/\uFF0E/g, '.').replace(/\uFF0D/g, '-').replace(/\uFF0B/g, '+')
+    .replace(/\u0640/g, '')
+    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ')
+    .replace(/^ch(?:annel)?\s*/i, '')
+    .replace(/\s*(dbm|ma|\u00B0c|v|m)$/i, '').trim();
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return NaN;
   const num = Number(text);
   return Number.isFinite(num) ? num : NaN;
 }
 function cleanFieldText(value, fallback) {
-  const text = String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+  const text = String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640]/g, '')
     .replace(/\s+/g, ' ').trim();
-  if (!text || /^(n\/?a|none|not set|unknown|-|--)$/i.test(text)) return fallback;
+  if (!text || /^\(?\s*(n\/?a|none|not[ -]?set|unknown|na|nil|null|undefined|tbd|pending|-{1,2})(\s+[a-z]+)?\s*\)?\.?$/i.test(text)) return fallback;
   return text;
+}
+function safeField(obj, key) {
+  try { return obj && typeof obj === 'object' ? obj[key] : undefined; } catch (_) { return undefined; }
+}
+function escapeFieldHtml(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function canonicalBand(bandId) {
-  const id = String(bandId ?? '').trim().toUpperCase();
-  return WIFI_FREQUENCY_BANDS.some(b => b.id === id) ? id : 'BAND_2_4GHZ';
+  const id = String(bandId ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (id === 'BAND5GHZ' || id === '5GHZ') return 'BAND_5GHZ';
+  return 'BAND_2_4GHZ';
+}
+function canonicalZone(list, value) {
+  const key = String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return list.find(item => item.id.replace(/[^A-Z0-9]/g, '') === key) || list[0];
+}
+function normalizeRssi(value) {
+  const n = parseReading(value);
+  if (Number.isNaN(n) || n >= 0) return -60;
+  return Math.max(-95, Math.min(-25, n));
+}
+function canonicalChannel(value, bandId) {
+  const n = parseReading(value);
+  if (Number.isNaN(n)) return bandId === 'BAND_5GHZ' ? 36 : 6;
+  const ch = Math.trunc(n);
+  if (ch <= 0 || ch > 200) return bandId === 'BAND_5GHZ' ? 36 : 6;
+  return ch;
+}
+function canonicalDistance(value, fallback) {
+  const n = parseReading(value);
+  if (Number.isNaN(n) || n <= 0) return fallback;
+  return Math.max(0.5, Math.min(50, n));
 }
 export const WIFI_SURVEY_STORAGE_KEY = 'shahdara_wifi_survey_logs_v1';
 
@@ -164,8 +198,7 @@ export function evaluateWifiSignalQuality(
   neighborApCount = 2
 ) {
   bandId = canonicalBand(bandId);
-  const rssiParsed = parseReading(rssiDbm);
-  const rssi = Math.max(-95, Math.min(-25, Number.isNaN(rssiParsed) ? -60 : rssiParsed));
+  const rssi = normalizeRssi(rssiDbm);
   const noiseParsed = parseReading(noiseFloorDbm);
   const noise = Math.max(-105, Math.min(-80, Number.isNaN(noiseParsed) ? -95 : noiseParsed));
   const snr = Math.max(0, rssi - noise);
@@ -199,12 +232,12 @@ export function evaluateWifiSignalQuality(
   }
 
   if (!interference.isRecommended && bandId === 'BAND_2_4GHZ') {
-    warnings.push(`Channel ${channelNumber} is non-standard and causes severe overlapping sideband interference.`);
+    warnings.push(`Channel ${canonicalChannel(channelNumber, bandId)} is non-standard and causes severe overlapping sideband interference.`);
     recommendations.push('Reconfigure router 2.4 GHz radio to fixed standard Channel 1, 6, or 11 with 20 MHz channel bandwidth.');
   }
 
   if (interference.interferenceScore > 50) {
-    warnings.push(`High co-channel congestion (${neighborApCount} neighbor networks detected on channel).`);
+    warnings.push(`High co-channel congestion (${Math.max(0, Math.floor(parseReading(neighborApCount)) || 0)} neighbor networks detected on channel).`);
     recommendations.push('Switch high-bandwidth client devices (Smart TVs, laptops) to the 5 GHz Wi-Fi band.');
   }
 
@@ -262,40 +295,40 @@ export function saveWifiSurveyStore(records, storage = null) {
 export function recordWifiSurvey(entry, storage = null) {
   entry = (entry && typeof entry === 'object') ? entry : {};
   const current = getWifiSurveyStore(storage);
-  const bandId = canonicalBand(entry.bandId);
-  const channelParsed = parseReading(entry.channelNumber);
-  const neighborParsed = parseReading(entry.neighborApCount);
+  const bandId = canonicalBand(safeField(entry, 'bandId'));
+  const channelNumber = canonicalChannel(safeField(entry, 'channelNumber'), bandId);
+  const neighborParsed = parseReading(safeField(entry, 'neighborApCount'));
   const evaluation = evaluateWifiSignalQuality(
-    entry.rssiDbm,
-    entry.noiseFloorDbm ?? -95,
+    safeField(entry, 'rssiDbm'),
+    safeField(entry, 'noiseFloorDbm') ?? -95,
     bandId,
-    Number.isNaN(channelParsed) ? 6 : Math.trunc(channelParsed),
+    channelNumber,
     Number.isNaN(neighborParsed) ? 2 : Math.max(0, Math.floor(neighborParsed))
   );
 
-  const room = SHAHDARA_ROOM_ZONES.find(r => r.id === String(entry.roomId ?? '').trim().toUpperCase()) || SHAHDARA_ROOM_ZONES[0];
-  const obstacle = OBSTACLE_TYPES.find(o => o.id === String(entry.obstacleId ?? '').trim().toUpperCase()) || OBSTACLE_TYPES[0];
+  const room = canonicalZone(SHAHDARA_ROOM_ZONES, safeField(entry, 'roomId'));
+  const obstacle = canonicalZone(OBSTACLE_TYPES, safeField(entry, 'obstacleId'));
 
   const newRecord = {
     id: `wifi-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
-    customerName: cleanFieldText(entry.customerName, 'Shahdara Subscriber'),
-    area: cleanFieldText(entry.area, 'Shahdara Town'),
+    customerName: cleanFieldText(safeField(entry, 'customerName'), 'Shahdara Subscriber'),
+    area: cleanFieldText(safeField(entry, 'area'), 'Shahdara Town'),
     roomId: room.id,
     roomName: room.name,
-    distanceMeters: (() => { const n = parseReading(entry.distanceMeters); return Number.isNaN(n) || n <= 0 ? room.defaultDistM : n; })(),
+    distanceMeters: canonicalDistance(safeField(entry, 'distanceMeters'), room.defaultDistM),
     obstacleId: obstacle.id,
     obstacleName: obstacle.name,
     bandId,
-    channelNumber: Number.isNaN(channelParsed) ? 6 : Math.trunc(channelParsed),
-    ssidName: cleanFieldText(entry.ssidName, 'Shahdara-Fiber-WiFi'),
+    channelNumber,
+    ssidName: cleanFieldText(safeField(entry, 'ssidName'), 'Shahdara-Fiber-WiFi'),
     rssiDbm: evaluation.rssiDbm,
     snrDb: evaluation.effectiveSnrDb,
     estimatedThroughputMbps: evaluation.estimatedThroughputMbps,
     gradeId: evaluation.grade.id,
     gradeLabel: evaluation.grade.label,
     pass: evaluation.grade.pass,
-    linemanNotes: cleanFieldText(entry.linemanNotes, '')
+    linemanNotes: cleanFieldText(safeField(entry, 'linemanNotes'), '')
   };
 
   const updated = [newRecord, ...current].slice(0, 50);
@@ -325,12 +358,10 @@ export function clearWifiSurveyStore(storage = null) {
  */
 export function renderMobileWifiSurveySvg(surveyRecord) {
   const rec = (surveyRecord && typeof surveyRecord === 'object') ? surveyRecord : {};
-  const rssiParsed = parseReading(rec.rssiDbm);
-  const rssi = Math.max(-95, Math.min(-25, Number.isNaN(rssiParsed) ? -60 : rssiParsed));
-  const bandId = canonicalBand(rec.bandId);
-  const chParsed = parseReading(rec.channelNumber);
-  const currentCh = Number.isNaN(chParsed) ? 6 : Math.trunc(chParsed);
-  const tpParsed = parseReading(rec.estimatedThroughputMbps);
+  const rssi = normalizeRssi(safeField(rec, 'rssiDbm'));
+  const bandId = canonicalBand(safeField(rec, 'bandId'));
+  const currentCh = canonicalChannel(safeField(rec, 'channelNumber'), bandId);
+  const tpParsed = parseReading(safeField(rec, 'estimatedThroughputMbps'));
   const throughput = Number.isNaN(tpParsed) ? 75 : Math.max(0, Math.round(tpParsed));
 
   const evaluation = evaluateWifiSignalQuality(
@@ -338,7 +369,7 @@ export function renderMobileWifiSurveySvg(surveyRecord) {
     -95,
     bandId,
     currentCh,
-    rec.neighborApCount ?? 2
+    safeField(rec, 'neighborApCount') ?? 2
   );
 
   const width = 640;
@@ -457,37 +488,36 @@ export function renderMobileWifiSurveySvg(surveyRecord) {
  */
 export function generateWifiSurveyReport(surveyRecord, options = {}) {
   const rec = (surveyRecord && typeof surveyRecord === 'object') ? surveyRecord : {};
-  const rssiParsed = parseReading(rec.rssiDbm);
-  const rssi = Number.isNaN(rssiParsed) ? -65 : rssiParsed;
-  const bandId = canonicalBand(rec.bandId);
-  const chParsed = parseReading(rec.channelNumber);
-  const currentCh = Number.isNaN(chParsed) ? 6 : Math.trunc(chParsed);
+  const rssi = normalizeRssi(safeField(rec, 'rssiDbm'));
+  const bandId = canonicalBand(safeField(rec, 'bandId'));
+  const currentCh = canonicalChannel(safeField(rec, 'channelNumber'), bandId);
   const evaluation = evaluateWifiSignalQuality(
     rssi,
     -95,
     bandId,
     currentCh,
-    rec.neighborApCount ?? 2
+    safeField(rec, 'neighborApCount') ?? 2
   );
 
-  const room = SHAHDARA_ROOM_ZONES.find(r => r.id === String(rec.roomId ?? '').trim().toUpperCase()) || SHAHDARA_ROOM_ZONES[0];
-  const obstacle = OBSTACLE_TYPES.find(o => o.id === String(rec.obstacleId ?? '').trim().toUpperCase()) || OBSTACLE_TYPES[0];
+  const room = canonicalZone(SHAHDARA_ROOM_ZONES, safeField(rec, 'roomId'));
+  const obstacle = canonicalZone(OBSTACLE_TYPES, safeField(rec, 'obstacleId'));
   const band = WIFI_FREQUENCY_BANDS.find(b => b.id === bandId) || WIFI_FREQUENCY_BANDS[0];
 
-  const parsedDate = rec.timestamp ? new Date(rec.timestamp) : new Date();
+  const stamp = safeField(rec, 'timestamp');
+  const parsedDate = stamp ? new Date(stamp) : new Date();
   const now = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
   const dateStr = now.toISOString().replace('T', ' ').slice(0, 19) + ' PKT';
 
   return [
     `📶 *SHAHDARA ISP - IN-HOME WI-FI COVERAGE AUDIT* 📶`,
     `📅 Date/Time: ${dateStr}`,
-    `👤 Subscriber: ${cleanFieldText(rec.customerName, 'Shahdara Subscriber')} (${cleanFieldText(rec.area, 'Shahdara Town')})`,
+    `👤 Subscriber: ${cleanFieldText(safeField(rec, 'customerName'), 'Shahdara Subscriber')} (${cleanFieldText(safeField(rec, 'area'), 'Shahdara Town')})`,
     `🏠 Inspected Location: ${room.name}`,
-    `📏 Distance from Router: ${(() => { const n = parseReading(rec.distanceMeters); return Number.isNaN(n) || n <= 0 ? room.defaultDistM : n; })()} meters`,
+    `📏 Distance from Router: ${canonicalDistance(safeField(rec, 'distanceMeters'), room.defaultDistM)} meters`,
     `🧱 Obstacle Path: ${obstacle.name}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `📡 *RADIO FREQUENCY & SPECTRUM*`,
-    `• SSID Network: ${cleanFieldText(rec.ssidName, 'Shahdara-Fiber-WiFi')}`,
+    `• SSID Network: ${cleanFieldText(safeField(rec, 'ssidName'), 'Shahdara-Fiber-WiFi')}`,
     `• Radio Band: ${band.name}`,
     `• Channel: ${currentCh} (${evaluation.interference.isRecommended ? 'Standard Non-Overlapping ✓' : 'Overlapping Warning ⚠'})`,
     `• Congestion Score: ${evaluation.interference.interferenceScore}/100`,
@@ -501,7 +531,7 @@ export function generateWifiSurveyReport(surveyRecord, options = {}) {
     `💡 *LINEMAN RECOMMENDATIONS*`,
     ...(evaluation.recommendations.length > 0 ? evaluation.recommendations.map(r => `• ${r}`) : ['• Current router placement provides adequate signal.']),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `📝 Technician Notes: ${cleanFieldText(rec.linemanNotes, 'Signal checked with spectrum analyzer.')}`,
+    `📝 Technician Notes: ${cleanFieldText(safeField(rec, 'linemanNotes'), 'Signal checked with spectrum analyzer.')}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Generated via Shahdara ISP Field Navigation Suite`
   ].join('\n');
@@ -644,10 +674,10 @@ export function setupMobileWifiSurveyModal(options = {}) {
       } else {
         historyTableBody.innerHTML = records.slice(0, 8).map(r => `
           <tr class="nav-audit-row">
-            <td class="nav-audit-cell">${r.timestamp ? r.timestamp.slice(11, 16) : '--:--'}</td>
-            <td class="nav-audit-cell">${r.roomName || r.roomId}</td>
-            <td class="nav-audit-cell">${r.bandId === 'BAND_5GHZ' ? '5 GHz' : '2.4 GHz'} (Ch ${r.channelNumber})</td>
-            <td class="nav-audit-cell nav-audit-strong nav-inline-mono">${r.rssiDbm} dBm</td>
+            <td class="nav-audit-cell">${escapeFieldHtml(r.timestamp ? String(r.timestamp).slice(11, 16) : '--:--')}</td>
+            <td class="nav-audit-cell">${escapeFieldHtml(r.roomName || r.roomId)}</td>
+            <td class="nav-audit-cell">${r.bandId === 'BAND_5GHZ' ? '5 GHz' : '2.4 GHz'} (Ch ${escapeFieldHtml(r.channelNumber)})</td>
+            <td class="nav-audit-cell nav-audit-strong nav-inline-mono">${escapeFieldHtml(r.rssiDbm)} dBm</td>
             <td class="nav-audit-cell"><span class="badge ${r.pass ? 'badge-success' : 'badge-danger'}">${r.pass ? 'PASS' : 'WEAK'}</span></td>
           </tr>
         `).join('');

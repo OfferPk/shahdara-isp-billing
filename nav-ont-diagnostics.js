@@ -20,16 +20,28 @@ function parseReading(value) {
   if (typeof value !== 'string') return NaN;
   const text = value.trim()
     .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) % 16))
-    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ');
+    .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/\uFF0E/g, '.').replace(/\uFF0D/g, '-').replace(/\uFF0B/g, '+')
+    .replace(/\u0640/g, '')
+    .replace(/\u2212/g, '-').replace(/\u066B/g, '.').replace(/\u00A0/g, ' ')
+    .replace(/^ch(?:annel)?\s*/i, '')
+    .replace(/\s*(dbm|ma|\u00B0c|v|m)$/i, '').trim();
   if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(text)) return NaN;
   const num = Number(text);
   return Number.isFinite(num) ? num : NaN;
 }
 function cleanFieldText(value, fallback) {
-  const text = String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+  const text = String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u0640]/g, '')
     .replace(/\s+/g, ' ').trim();
-  if (!text || /^(n\/?a|none|not set|unknown|-|--)$/i.test(text)) return fallback;
+  if (!text || /^\(?\s*(n\/?a|none|not[ -]?set|unknown|na|nil|null|undefined|tbd|pending|-{1,2})(\s+[a-z]+)?\s*\)?\.?$/i.test(text)) return fallback;
   return text;
+}
+function safeField(obj, key) {
+  try { return obj && typeof obj === 'object' ? obj[key] : undefined; } catch (_) { return undefined; }
+}
+function escapeFieldHtml(value) {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 export const ONT_DIAGNOSTICS_STORAGE_KEY = 'shahdara_ont_diagnostics_logs_v1';
@@ -213,11 +225,11 @@ export function evaluateOntVoltage(volts) {
  */
 export function diagnoseOntHealth(metrics = {}) {
   metrics = (metrics && typeof metrics === 'object') ? metrics : {};
-  const rx = evaluateOntRxPower(metrics.rxPowerDbm);
-  const tx = evaluateOntTxPower(metrics.txPowerDbm);
-  const bias = evaluateOntLaserBias(metrics.laserBiasMa);
-  const temp = evaluateOntTemperature(metrics.temperatureC);
-  const volt = evaluateOntVoltage(metrics.supplyVoltageV);
+  const rx = evaluateOntRxPower(safeField(metrics, 'rxPowerDbm'));
+  const tx = evaluateOntTxPower(safeField(metrics, 'txPowerDbm'));
+  const bias = evaluateOntLaserBias(safeField(metrics, 'laserBiasMa'));
+  const temp = evaluateOntTemperature(safeField(metrics, 'temperatureC'));
+  const volt = evaluateOntVoltage(safeField(metrics, 'supplyVoltageV'));
 
   // Weighted health score calculation
   const compositeScore = Math.round(
@@ -243,6 +255,10 @@ export function diagnoseOntHealth(metrics = {}) {
     diagnosisCategory = 'MULTIPLE_FAULTS';
     primaryFault = `Multiple Active Telemetry Faults (${faults.length} issues)`;
     recommendation = 'Check power adapter stability first, clean fiber patch cord connector, and verify outdoor drop cable strain.';
+  } else if (!tx.pass) {
+    diagnosisCategory = 'WEAK_TX_SIGNAL';
+    primaryFault = tx.label;
+    recommendation = 'Check ONT laser output and upstream path: clean the connector, verify the splitter port, and plan ONT replacement if Tx stays weak.';
   } else if (!rx.pass) {
     diagnosisCategory = 'WEAK_RX_SIGNAL';
     primaryFault = rx.label;
@@ -298,7 +314,7 @@ export function getOntDiagnosticsStore(storage = (typeof localStorage !== 'undef
     const raw = storage.getItem(ONT_DIAGNOSTICS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(l => l && typeof l === 'object') : [];
   } catch (err) {
     return [];
   }
@@ -313,7 +329,7 @@ export function getOntDiagnosticsStore(storage = (typeof localStorage !== 'undef
 export function saveOntDiagnosticsStore(logs, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage || !Array.isArray(logs)) return false;
   try {
-    storage.setItem(ONT_DIAGNOSTICS_STORAGE_KEY, JSON.stringify(logs));
+    storage.setItem(ONT_DIAGNOSTICS_STORAGE_KEY, JSON.stringify(logs.filter(l => l && typeof l === 'object').slice(0, 50)));
     return true;
   } catch (err) {
     return false;
@@ -332,18 +348,18 @@ export function recordOntDiagnosticLog(logData, storage = (typeof localStorage !
   const entry = {
     id: `ONT-DIAG-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
-    customerName: cleanFieldText(logData.customerName, 'Shahdara Subscriber'),
-    ontModel: cleanFieldText(logData.ontModel, 'Huawei EchoLife HG8245H'),
-    serialNumber: cleanFieldText(logData.serialNumber, 'HWTC-12345678'),
-    rxPowerDbm: parseReading(logData.rxPowerDbm) || 0,
-    txPowerDbm: parseReading(logData.txPowerDbm) || 0,
-    laserBiasMa: parseReading(logData.laserBiasMa) || 0,
-    temperatureC: parseReading(logData.temperatureC) || 0,
-    supplyVoltageV: parseReading(logData.supplyVoltageV) || 0,
-    compositeScore: Math.max(0, Math.min(100, parseReading(logData.compositeScore) || 0)),
-    statusGrade: cleanFieldText(logData.statusGrade, 'GOOD'),
-    diagnosisCategory: cleanFieldText(logData.diagnosisCategory, 'HEALTHY_NORMAL'),
-    primaryFault: cleanFieldText(logData.primaryFault, 'None')
+    customerName: cleanFieldText(safeField(logData, 'customerName'), 'Shahdara Subscriber'),
+    ontModel: cleanFieldText(safeField(logData, 'ontModel'), 'Huawei EchoLife HG8245H'),
+    serialNumber: cleanFieldText(safeField(logData, 'serialNumber'), 'HWTC-12345678'),
+    rxPowerDbm: parseReading(safeField(logData, 'rxPowerDbm')) || 0,
+    txPowerDbm: parseReading(safeField(logData, 'txPowerDbm')) || 0,
+    laserBiasMa: parseReading(safeField(logData, 'laserBiasMa')) || 0,
+    temperatureC: parseReading(safeField(logData, 'temperatureC')) || 0,
+    supplyVoltageV: parseReading(safeField(logData, 'supplyVoltageV')) || 0,
+    compositeScore: Math.max(0, Math.min(100, parseReading(safeField(logData, 'compositeScore')) || 0)),
+    statusGrade: cleanFieldText(safeField(logData, 'statusGrade'), 'GOOD').replace(/^[\s(]+|[\s).]+$/g, '').toUpperCase(),
+    diagnosisCategory: cleanFieldText(safeField(logData, 'diagnosisCategory'), 'HEALTHY_NORMAL').replace(/^[\s(]+|[\s).]+$/g, '').replace(/[\s-]+/g, '_').toUpperCase(),
+    primaryFault: cleanFieldText(safeField(logData, 'primaryFault'), 'None')
   };
 
   logs.unshift(entry);
@@ -376,11 +392,11 @@ export function renderMobileOntDiagnosticsSvg(metrics = {}) {
   metrics = (metrics && typeof metrics === 'object') ? metrics : {};
   const diag = diagnoseOntHealth(metrics);
   const shown = (v, dflt) => { const n = parseReading(v); return Number.isNaN(n) ? dflt : n; };
-  const rxVal = shown(metrics.rxPowerDbm, -18.5);
-  const txVal = shown(metrics.txPowerDbm, 2.4);
-  const biasVal = shown(metrics.laserBiasMa, 14.5);
-  const tempVal = shown(metrics.temperatureC, 38.0);
-  const voltVal = shown(metrics.supplyVoltageV, 3.3);
+  const rxVal = shown(safeField(metrics, 'rxPowerDbm'), -18.5);
+  const txVal = shown(safeField(metrics, 'txPowerDbm'), 2.4);
+  const biasVal = shown(safeField(metrics, 'laserBiasMa'), 14.5);
+  const tempVal = shown(safeField(metrics, 'temperatureC'), 38.0);
+  const voltVal = shown(safeField(metrics, 'supplyVoltageV'), 3.3);
 
   // Gauge computations: angles from -120 to +120 deg
   function computeGaugeAngle(val, min, max) {
@@ -531,9 +547,9 @@ export function generateOntDiagnosticsWhatsAppReport(metrics, meta = {}) {
   metrics = (metrics && typeof metrics === 'object') ? metrics : {};
   meta = (meta && typeof meta === 'object') ? meta : {};
   const diag = diagnoseOntHealth(metrics);
-  const custName = cleanFieldText(meta.customerName, 'Shahdara Subscriber');
-  const ontModel = cleanFieldText(meta.ontModel, 'Huawei HG8245H');
-  const serial = cleanFieldText(meta.serialNumber, 'HWTC-12345678');
+  const custName = cleanFieldText(safeField(meta, 'customerName'), 'Shahdara Subscriber');
+  const ontModel = cleanFieldText(safeField(meta, 'ontModel'), 'Huawei HG8245H');
+  const serial = cleanFieldText(safeField(meta, 'serialNumber'), 'HWTC-12345678');
   const fmt = (v, digits) => { const n = parseReading(v); return Number.isNaN(n) ? '—' : n.toFixed(digits); };
 
   const lines = [
@@ -545,11 +561,11 @@ export function generateOntDiagnosticsWhatsAppReport(metrics, meta = {}) {
     `*Status Diagnosis:* ${diag.diagnosisCategory}`,
     `----------------------------------------`,
     `*TELEMETRY METRICS (SFF-8472 DOM):*`,
-    `*Rx Optical Power (1490nm):* ${fmt(metrics.rxPowerDbm, 1)} dBm [${diag.details.rx.label}]`,
-    `*Tx Optical Power (1310nm):* ${fmt(metrics.txPowerDbm, 1)} dBm [${diag.details.tx.label}]`,
-    `*Laser Bias Current:* ${fmt(metrics.laserBiasMa, 1)} mA [${diag.details.bias.label}]`,
-    `*Transceiver Temperature:* ${fmt(metrics.temperatureC, 1)} °C [${diag.details.temp.label}]`,
-    `*Operating Voltage:* ${fmt(metrics.supplyVoltageV, 2)} V [${diag.details.volt.label}]`,
+    `*Rx Optical Power (1490nm):* ${fmt(safeField(metrics, 'rxPowerDbm'), 1)} dBm [${diag.details.rx.label}]`,
+    `*Tx Optical Power (1310nm):* ${fmt(safeField(metrics, 'txPowerDbm'), 1)} dBm [${diag.details.tx.label}]`,
+    `*Laser Bias Current:* ${fmt(safeField(metrics, 'laserBiasMa'), 1)} mA [${diag.details.bias.label}]`,
+    `*Transceiver Temperature:* ${fmt(safeField(metrics, 'temperatureC'), 1)} °C [${diag.details.temp.label}]`,
+    `*Operating Voltage:* ${fmt(safeField(metrics, 'supplyVoltageV'), 2)} V [${diag.details.volt.label}]`,
     `----------------------------------------`,
     `*PRIMARY FAULT IDENTIFIED:*`,
     `*${diag.primaryFault}*`,
@@ -610,7 +626,8 @@ export function setupMobileOntDiagnosticsModal({ storage = (typeof localStorage 
   }
 
   function applyPreset(presetId) {
-    const preset = ONT_PRESETS.find(p => p.id === presetId) || ONT_PRESETS[0];
+    const wantedPreset = String(presetId ?? '').replace(/^[\s(]+|[\s).]+$/g, '').replace(/[\s-]+/g, '_').toUpperCase();
+    const preset = ONT_PRESETS.find(p => p.id === wantedPreset) || ONT_PRESETS[0];
     if (rxPowerInput) rxPowerInput.value = preset.rxPowerDbm;
     if (txPowerInput) txPowerInput.value = preset.txPowerDbm;
     if (laserBiasInput) laserBiasInput.value = preset.laserBiasMa;
@@ -634,12 +651,12 @@ export function setupMobileOntDiagnosticsModal({ storage = (typeof localStorage 
       li.innerHTML = `
         <div class="ont-log-row">
           <div>
-            <strong>${log.customerName}</strong> (${log.ontModel})
-            <div class="nav-inline-meta">${log.serialNumber} • ${timeStr}</div>
+            <strong>${escapeFieldHtml(log.customerName)}</strong> (${escapeFieldHtml(log.ontModel)})
+            <div class="nav-inline-meta">${escapeFieldHtml(log.serialNumber)} • ${timeStr}</div>
           </div>
           <div class="nav-inline-end">
-            <span class="count-badge ont-score-badge">${log.compositeScore}%</span>
-            <div class="nav-inline-strong-meta">${log.rxPowerDbm} dBm / ${log.laserBiasMa} mA</div>
+            <span class="count-badge ont-score-badge">${escapeFieldHtml(log.compositeScore)}%</span>
+            <div class="nav-inline-strong-meta">${escapeFieldHtml(log.rxPowerDbm)} dBm / ${escapeFieldHtml(log.laserBiasMa)} mA</div>
           </div>
         </div>
       `;

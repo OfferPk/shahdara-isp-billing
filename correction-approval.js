@@ -38,23 +38,54 @@
 // civil dates checked against a days-in-month table, so no clock and
 // no timezone can move a date.
 
-const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'unknown', 'none', 'null', 'undefined', 'not recorded', 'unassigned']);
+const PLACEHOLDER_WORDS = new Set(['na', 'unknown', 'none', 'null', 'undefined', 'not', 'recorded', 'unassigned', 'set', 'available', 'dash', 'blank', 'empty']);
+function cleanInvisible(value) {
+  return String(value).replace(/[\u0640\uFE00-\uFE0F\u202A-\u202E\u2066-\u2069]/g, '');
+}
+// Urdu/Arabic-Indic and fullwidth digits fold to ASCII, so a date or
+// amount typed on an Urdu or fullwidth keyboard reads the same.
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.codePointAt(0);
-    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  });
+  return cleanInvisible(value).normalize('NFKC')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      return String(code >= 0xFF10 ? code - 0xFF10 : code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+    })
+    .replace(/\uFF0D/g, '-');
+}
+// A placeholder is not a name, an id, or a note: '-', 'N/A',
+// '(none / not recorded)' and friends read as empty. Urdu-script
+// words are never placeholders.
+function isPlaceholder(value) {
+  const clean = cleanInvisible(value).normalize('NFKC').trim();
+  if (/[\u0627-\u064A\u066E-\u06D3]/.test(clean)) return false;
+  if (['', '-', '--', '\u2014', '\u2013', '.', '...'].includes(clean)) return true;
+  const tokens = clean.toLowerCase().replace(/n\s*\/\s*a/g, 'na').split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => PLACEHOLDER_WORDS.has(token));
+}
+function canonicalIdKey(value) {
+  return foldDigits(value).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+    .map((part) => (/^\d+$/.test(part) ? String(Number(part)) : part)).join('');
+}
+function canonicalWord(value) {
+  return foldDigits(value).toLowerCase().replace(/[^a-z]/g, '');
 }
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  const clean = value.normalize('NFKC').trim();
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  const clean = cleanInvisible(value).normalize('NFKC').replace(/[ \t]+/g, ' ').trim();
+  return isPlaceholder(clean) ? '' : clean;
+}
+function canonicalPersonKey(value) {
+  return cleanText(value).toLowerCase().replace(/[^a-z0-9\u0627-\u064A\u066E-\u06D3]+/g, ' ').trim();
 }
 function parseMoney(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const clean = foldDigits(value).normalize('NFKC').trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
+  let clean = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|\/-)$/i, '')
+    .replace(/,/g, '')
+    .replace(/(?<=\d)[ \u00A0](?=\d)/g, '');
   if (!clean || !/^-?\d+(?:\.\d+)?$/.test(clean)) return null;
   const num = Number(clean);
   return Number.isFinite(num) ? num : null;
@@ -65,12 +96,13 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (typeof value === 'string' && /^[ \t]*[=+\-@|%\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -97,6 +129,17 @@ export function validApprovalDate(value) {
   return day <= limit;
 }
 
+// Stored/imported spellings (2026.11.02, 2026/11/02, a datetime
+// stamp) read as the canonical day when a record or a period bound
+// is read; validApprovalDate above stays strict.
+function storedApprovalDate(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(foldDigits(value).trim());
+  if (!m) return '';
+  const date = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return validApprovalDate(date) ? date : '';
+}
+
 function moneyToCents(centsValue, rupeesValue) {
   // A *Cents figure is already cents: a fractional one rounds to the
   // nearest cent, it never converts again (that inflated it 100x).
@@ -112,26 +155,33 @@ function moneyToCents(centsValue, rupeesValue) {
  * A second approver is optional; unknown fields are dropped.
  */
 export function normalizeCorrectionApproval(input) {
-  if (!input || typeof input !== 'object') return null;
-  const id = cleanText(input.id);
-  const correctionRef = cleanText(input.correctionRef);
-  const approver = cleanText(input.approver);
-  const date = foldDigits(cleanText(input.date));
-  if (!id || !correctionRef || !approver) return null;
-  if (!validApprovalDate(date)) return null;
-  // The same person cannot be their own second approver.
-  const second = cleanText(input.secondApprover);
-  const secondApprover = second.toLowerCase() === approver.toLowerCase() ? '' : second;
-  const amountCents = moneyToCents(input.amountCents, input.amount);
-  if (amountCents !== null && amountCents < 0) return null;
-  return {
-    id,
-    correctionRef,
-    approver,
-    secondApprover,
-    date,
-    amountCents,
-  };
+  try {
+    if (!input || typeof input !== 'object') return null;
+    const id = cleanText(input.id);
+    const correctionRef = cleanText(input.correctionRef);
+    const approver = cleanText(input.approver);
+    const date = storedApprovalDate(cleanText(input.date));
+    if (!id || !correctionRef || !approver) return null;
+    if (!date) return null;
+    // The same person cannot be their own second approver, however
+    // the name is spaced, punctuated, or keyboarded.
+    const second = cleanText(input.secondApprover);
+    const secondApprover = canonicalPersonKey(second) === canonicalPersonKey(approver) ? '' : second;
+    const amountCentsValue = input.amountCents;
+    const amountValue = input.amount;
+    const amountCents = moneyToCents(amountCentsValue, amountValue);
+    if (amountCents !== null && amountCents < 0) return null;
+    return {
+      id,
+      correctionRef,
+      approver,
+      secondApprover,
+      date,
+      amountCents,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeCorrectionApprovalList(list) {
@@ -140,8 +190,8 @@ export function normalizeCorrectionApprovalList(list) {
   const seen = new Set();
   for (const item of list) {
     const clean = normalizeCorrectionApproval(item);
-    if (!clean || seen.has(clean.id)) continue;
-    seen.add(clean.id);
+    if (!clean || seen.has(canonicalIdKey(clean.id))) continue;
+    seen.add(canonicalIdKey(clean.id));
     out.push(clean);
   }
   return out;
@@ -156,27 +206,27 @@ export function recordCorrectionApproval(list, input) {
   const clean = normalizeCorrectionApproval(input);
   if (!clean) return null;
   const base = normalizeCorrectionApprovalList(list);
-  if (base.some((item) => item.id === clean.id)) return null;
+  if (base.some((item) => canonicalIdKey(item.id) === canonicalIdKey(clean.id))) return null;
   return [...base, clean];
 }
 
 export function removeCorrectionApproval(list, id) {
   const cleanId = cleanText(id);
   if (!cleanId) return normalizeCorrectionApprovalList(list);
-  return normalizeCorrectionApprovalList(list).filter((item) => item.id !== cleanId);
+  return normalizeCorrectionApprovalList(list).filter((item) => canonicalIdKey(item.id) !== canonicalIdKey(cleanId));
 }
 
 export function findCorrectionApproval(list, id) {
   const cleanId = cleanText(id);
   if (!cleanId) return null;
-  return normalizeCorrectionApprovalList(list).find((item) => item.id === cleanId) ?? null;
+  return normalizeCorrectionApprovalList(list).find((item) => canonicalIdKey(item.id) === canonicalIdKey(cleanId)) ?? null;
 }
 
 /** Approvals for one correction reference, in recorded order. */
 export function approvalsForCorrection(list, correctionRef) {
   const ref = cleanText(correctionRef);
   if (!ref) return [];
-  return normalizeCorrectionApprovalList(list).filter((item) => item.correctionRef === ref);
+  return normalizeCorrectionApprovalList(list).filter((item) => canonicalIdKey(item.correctionRef) === canonicalIdKey(ref));
 }
 
 /** All approvals, by date, then correction reference, then id. */
@@ -193,11 +243,16 @@ export function approvalsSorted(list) {
  * may be empty (open-ended); an empty or reversed range yields [].
  */
 export function approvalsForPeriod(list, bounds = {}) {
-  const { from = '', to = '' } = bounds && typeof bounds === 'object' ? bounds : {};
-  const fromDate = foldDigits(cleanText(from));
-  const toDate = foldDigits(cleanText(to));
-  if (fromDate && !validApprovalDate(fromDate)) return [];
-  if (toDate && !validApprovalDate(toDate)) return [];
+  let from = '';
+  let to = '';
+  try { from = bounds && typeof bounds === 'object' ? bounds.from : ''; } catch { from = ''; }
+  try { to = bounds && typeof bounds === 'object' ? bounds.to : ''; } catch { to = ''; }
+  const fromText = cleanText(from);
+  const toText = cleanText(to);
+  const fromDate = fromText ? storedApprovalDate(fromText) : '';
+  const toDate = toText ? storedApprovalDate(toText) : '';
+  if (fromText && !fromDate) return [];
+  if (toText && !toDate) return [];
   if (fromDate && toDate && fromDate > toDate) return [];
   return approvalsSorted(list).filter((item) => {
     if (fromDate && item.date < fromDate) return false;
@@ -216,8 +271,11 @@ export function approvalsForPeriod(list, bounds = {}) {
 export function requiresSecondApprover(approval, operatorTierLimitCents) {
   const clean = normalizeCorrectionApproval(approval);
   if (!clean || clean.amountCents === null) return false;
-  if (!Number.isInteger(operatorTierLimitCents) || operatorTierLimitCents < 0) return false;
-  return clean.amountCents > operatorTierLimitCents;
+  const limit = typeof operatorTierLimitCents === 'string'
+    ? parseMoney(operatorTierLimitCents)
+    : operatorTierLimitCents;
+  if (!Number.isInteger(limit) || limit < 0) return false;
+  return clean.amountCents > limit;
 }
 
 /** Approvals above the operator tier with no second approver. */

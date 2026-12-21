@@ -29,10 +29,14 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'null', 'undefined', 'n/a', 'na', 'unknown', 'none']);
 function stripForge(value) {
-  return String(value ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '');
+  return String(value ?? '').replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/gu, '');
 }
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(stripForge(value).trim().toLowerCase());
+  const core = stripForge(value).trim().toLowerCase().replace(/^[([\s]+/u, '').replace(/[)\].:;!?\s]+$/u, '');
+  return PLACEHOLDERS.has(core);
+}
+function canonicalKey(value) {
+  return stripForge(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 function foldDigits(value) {
   return String(value ?? '').replace(/[٠-٩۰-۹０-９]/gu, (ch) => {
@@ -48,20 +52,30 @@ function idText(value) {
   return isPlaceholder(id) ? '' : id;
 }
 function portText(value) {
-  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 && value <= 9999 ? String(value) : '';
+  }
   const port = text(value);
-  return isPlaceholder(port) ? '' : port;
+  if (!port || isPlaceholder(port)) return '';
+  const digits = foldDigits(port).replace(/^(?:port|p)\s*[-:]?\s*/iu, '');
+  if (/^-?\d+$/.test(digits)) {
+    const n = Number(digits);
+    if (n < 0 || n > 9999) return '';
+  }
+  return port;
 }
 function portKey(value) {
-  const folded = foldDigits(text(value)).toLowerCase();
-  return /^\d+$/.test(folded) ? String(Number(folded)) : folded;
+  const folded = foldDigits(text(value)).toLowerCase().replace(/^(?:port|p)\s*[-:]?\s*/u, '');
+  return /^\d+$/.test(folded) ? String(Number(folded)) : canonicalKey(folded);
 }
 function doneFlag(value) {
-  return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', '1', 'done'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const core = stripForge(value).trim().toLowerCase().replace(/^[([\s]+/u, '').replace(/[)\].:;!?\s]+$/u, '');
+  return ['true', 'yes', '1', 'done', 'completed', 'complete', 'finished'].includes(core);
 }
 function canonicalDate(value) {
-  const parsed = parseStrictDate(value);
+  const parsed = parseFlexibleDate(value);
   if (!parsed) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${String(parsed.year).padStart(4, '0')}-${pad(parsed.month)}-${pad(parsed.day)}`;
@@ -85,11 +99,17 @@ function daysInMonth(year, month) {
 }
 
 function parseStrictDate(value) {
+  return parseDateWith(value, '-');
+}
+function parseFlexibleDate(value) {
+  return parseDateWith(value, '[-/.]');
+}
+function parseDateWith(value, separator) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
+  const match = new RegExp(`^(\\d{4})${separator}(\\d{2})${separator}(\\d{2})$`).exec(foldDigits(value).trim());
   if (!match) return null;
   const year = Number(match[1]);
-  if (year < 1) return null;
+  if (year < 1900 || year > 2100) return null;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return null;
@@ -112,7 +132,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let cell = stripForge(String(value ?? ''));
-  if (/^\s*[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^\s*[=+\-@|%\t\r]/.test(cell)) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 
@@ -120,8 +140,9 @@ function orderValue(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 9999) return value;
   if (typeof value === 'string') {
     const folded = foldDigits(value).trim();
-    if (/^\d{1,4}$/.test(folded)) {
-      const n = Number(folded);
+    const match = /^\+?(\d{1,4})(?:\.0+)?$/.exec(folded);
+    if (match) {
+      const n = Number(match[1]);
       if (n >= 1) return n;
     }
   }
@@ -136,6 +157,9 @@ function orderValue(value) {
 // date, so a bad date can never be mistaken for a real one. Unknown
 // fields are dropped.
 export function normalizeMigrationStep(value) {
+  try { return normalizeMigrationStepInner(value); } catch { return null; }
+}
+function normalizeMigrationStepInner(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const id = idText(value.id);
   const step = text(value.step);
@@ -149,19 +173,19 @@ export function normalizeMigrationStep(value) {
 
 export function normalizeMigrationStepList(value) {
   if (!Array.isArray(value)) return [];
-  const out = [];
+  const out = []; const seen = new Set();
   for (const item of value) {
     const step = normalizeMigrationStep(item);
-    if (step) out.push(step);
+    if (step && !seen.has(canonicalKey(step.id))) { seen.add(canonicalKey(step.id)); out.push(step); }
   }
   return out;
 }
 
 export function findMigrationStep(list, id) {
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   if (!wanted) return null;
   for (const step of normalizeMigrationStepList(list)) {
-    if (step.id.toLowerCase() === wanted) return step;
+    if (canonicalKey(step.id) === wanted) return step;
   }
   return null;
 }
@@ -173,7 +197,7 @@ export function upsertMigrationStep(list, value) {
   const clean = normalizeMigrationStepList(list);
   const step = normalizeMigrationStep(value);
   if (!step) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === step.id.toLowerCase());
+  const existing = clean.find((item) => canonicalKey(item.id) === canonicalKey(step.id));
   if (existing) {
     if (JSON.stringify(existing) === JSON.stringify(step)) return clean;
     return clean;
@@ -182,9 +206,9 @@ export function upsertMigrationStep(list, value) {
 }
 
 export function removeMigrationStep(list, id) {
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   if (!wanted) return normalizeMigrationStepList(list);
-  return normalizeMigrationStepList(list).filter((item) => item.id.toLowerCase() !== wanted);
+  return normalizeMigrationStepList(list).filter((item) => canonicalKey(item.id) !== wanted);
 }
 
 // Marking done records only the completion date; an invalid date
@@ -194,18 +218,18 @@ export function markMigrationStepDone(list, id, date, doneBy) {
   const clean = normalizeMigrationStepList(list);
   const doneDate = canonicalDate(date);
   if (!doneDate) return clean;
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   return clean.map((item) => {
-    if (item.id.toLowerCase() !== wanted) return item;
+    if (canonicalKey(item.id) !== wanted) return item;
     return { ...item, done: true, doneDate, doneBy: isPlaceholder(text(doneBy)) ? '' : text(doneBy) };
   });
 }
 
 export function markMigrationStepUndone(list, id) {
   const clean = normalizeMigrationStepList(list);
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   return clean.map((item) => {
-    if (item.id.toLowerCase() !== wanted) return item;
+    if (canonicalKey(item.id) !== wanted) return item;
     return { ...item, done: false, doneDate: '', doneBy: '' };
   });
 }
@@ -284,6 +308,9 @@ export function migrationStepStarters() {
 // strict date, or no reason; or when the move is from a unit/port
 // to itself. Unknown fields are dropped.
 export function normalizePortMove(value) {
+  try { return normalizePortMoveInner(value); } catch { return null; }
+}
+function normalizePortMoveInner(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const id = idText(value.id);
   const customerId = idText(value.customerId);
@@ -294,35 +321,37 @@ export function normalizePortMove(value) {
   const date = canonicalDate(value.date);
   const reason = text(value.reason);
   if (!id || !customerId || !oldUnit || isPlaceholder(oldUnit) || !oldPort || !newUnit || isPlaceholder(newUnit) || !newPort || !date || !reason || isPlaceholder(reason)) return null;
-  if (lower(oldUnit) === lower(newUnit) && portKey(oldPort) === portKey(newPort)) return null;
+  if (canonicalKey(oldUnit) === canonicalKey(newUnit) && portKey(oldPort) === portKey(newPort)) return null;
   return { id, customerId, oldUnit, oldPort, newUnit, newPort, date, reason };
 }
 
 export function normalizePortMoveList(value) {
   if (!Array.isArray(value)) return [];
-  const out = [];
+  const out = []; const seen = new Set();
   for (const item of value) {
     const move = normalizePortMove(item);
-    if (move) out.push(move);
+    if (!move || seen.has(canonicalKey(move.id))) continue;
+    if (out.some((existing) => sameMove(existing, move))) continue;
+    seen.add(canonicalKey(move.id)); out.push(move);
   }
   return out;
 }
 
 export function findPortMove(list, id) {
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   if (!wanted) return null;
   for (const move of normalizePortMoveList(list)) {
-    if (move.id.toLowerCase() === wanted) return move;
+    if (canonicalKey(move.id) === wanted) return move;
   }
   return null;
 }
 
 function sameMove(a, b) {
-  return lower(a.customerId) === lower(b.customerId)
+  return canonicalKey(a.customerId) === canonicalKey(b.customerId)
     && a.date === b.date
-    && lower(a.oldUnit) === lower(b.oldUnit)
+    && canonicalKey(a.oldUnit) === canonicalKey(b.oldUnit)
     && portKey(a.oldPort) === portKey(b.oldPort)
-    && lower(a.newUnit) === lower(b.newUnit)
+    && canonicalKey(a.newUnit) === canonicalKey(b.newUnit)
     && portKey(a.newPort) === portKey(b.newPort);
 }
 
@@ -334,7 +363,7 @@ export function upsertPortMove(list, value) {
   const clean = normalizePortMoveList(list);
   const move = normalizePortMove(value);
   if (!move) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === move.id.toLowerCase());
+  const existing = clean.find((item) => canonicalKey(item.id) === canonicalKey(move.id));
   if (existing) {
     if (JSON.stringify(existing) === JSON.stringify(move)) return clean;
     return clean;
@@ -344,9 +373,9 @@ export function upsertPortMove(list, value) {
 }
 
 export function removePortMove(list, id) {
-  const wanted = idText(id).toLowerCase();
+  const wanted = canonicalKey(idText(id));
   if (!wanted) return normalizePortMoveList(list);
-  return normalizePortMoveList(list).filter((item) => item.id.toLowerCase() !== wanted);
+  return normalizePortMoveList(list).filter((item) => canonicalKey(item.id) !== wanted);
 }
 
 // Newest first, then customer A-Z.
@@ -360,9 +389,9 @@ export function portMovesSorted(list) {
 }
 
 export function portMovesForCustomer(list, customerId) {
-  const wanted = idText(customerId).toLowerCase();
+  const wanted = canonicalKey(idText(customerId));
   if (!wanted) return [];
-  return portMovesSorted(list).filter((item) => lower(item.customerId) === wanted);
+  return portMovesSorted(list).filter((item) => canonicalKey(item.customerId) === wanted);
 }
 
 export function portMovesOnDate(list, date) {
@@ -374,7 +403,7 @@ export function portMovesOnDate(list, date) {
 export function portMoveCustomers(list) {
   const seen = new Map();
   for (const move of normalizePortMoveList(list)) {
-    const key = lower(move.customerId);
+    const key = canonicalKey(move.customerId);
     if (!seen.has(key)) seen.set(key, move.customerId);
   }
   return [...seen.values()].sort((a, b) => {

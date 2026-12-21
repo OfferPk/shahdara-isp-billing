@@ -379,7 +379,7 @@ function mohallaRowsHtml(rows) {
 }
 
 export function exitHtml(view) {
-  try { return exitHtmlInner(view); } catch { return '<p class="ds-note-text">No exit view for this month.</p>'; }
+  try { return exitHtmlInner(view); } catch { return '<p>No exit view for this month.</p>'; }
 }
 function exitHtmlInner(view) {
   if (!view || typeof view !== 'object') return '<p class="ds-note-text">No exit view for this month.</p>';

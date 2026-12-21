@@ -33,36 +33,82 @@ import {
   mapShopLineToInventoryCategory
 } from './photo-hisaab-extract.js';
 
-/** Urdu / Arabic-Indic digits -> Latin, for edited field values. */
+/** Urdu / Arabic-Indic / fullwidth digits -> Latin, for edited values. */
 function foldDigits(value) {
-  return String(value ?? '').replace(/[٠-٩۰-۹]/g, digit => {
+  if (value === null || value === undefined || typeof value === 'object') return '';
+  return String(value).normalize('NFKC').replace(/[٠-٩۰-۹]/g, digit => {
     const code = digit.codePointAt(0);
     return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
   }).replace(/٬/g, ',').replace(/٫/g, '.');
 }
+
+/** Clean display text: NFKC, tatweel / variation-selector / bidi
+ *  controls out, spaces collapsed. Urdu text itself always stays. */
+function cleanText(value) {
+  if (value === null || value === undefined || typeof value === 'object') return '';
+  return String(value).normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\ufe00-\ufe0f]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+/** A real YYYY-MM month (dot/slash and month-name spellings fold). */
+function validMonth(value) {
+  const text = foldDigits(value).trim();
+  let match = text.match(/^(\d{4})[-/.](0?[1-9]|1[0-2])(?:[-/.]\d{1,2})?$/);
+  if (match) return `${match[1]}-${match[2].padStart(2, '0')}`;
+  match = text.match(/^(0?[1-9]|1[0-2])[-/.](\d{4})$/);
+  if (match) return `${match[2]}-${match[1].padStart(2, '0')}`;
+  return '';
+}
+
+/** Canonical ISO date from dot/slash/dash spellings, else ''. */
+function canonicalDate(value) {
+  const text = foldDigits(value).trim().replace(/[T ].*$/, '');
+  let match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  let y, m, d;
+  if (match) { [, y, m, d] = match; }
+  else if ((match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) { [, d, m, y] = match; }
+  else return '';
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const check = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(check.getTime()) && check.toISOString().slice(0, 10) === iso ? iso : '';
+}
+
+/** Getter-safe field read: a damaged row drops, never crashes. */
+function safeField(row, key) {
+  try { return row && typeof row === 'object' ? row[key] : undefined; } catch { return undefined; }
+}
+
 
 /** Strict money/qty reading: Urdu digits and commas count; a boolean,
  *  array, hex, negative or junk figure reads null. */
 function strictNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value).replace(/,/g, '').trim();
+  const cleaned = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr|rupees?)\s*/i, '').replace(/\s*(?:rs\.?|pkr|rupees?)$/i, '')
+    .replace(/,/g, '').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\/-$/, '').trim();
   if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : null;
 }
 
-/** Placeholder spellings read blank, never as a name. */
+/** Compound placeholder spellings read blank, never as a name.
+ *  Urdu text is never a placeholder. */
 function blankPlaceholder(value) {
-  const text = String(value ?? '').trim();
-  return /^(?:-|—|n\/?a|none|null|nil)$/i.test(text) ? '' : text;
+  const text = cleanText(value);
+  // Non-Latin (Urdu) letters are real text, never a placeholder.
+  if (/[^\x00-\x7f]/.test(text)) return text;
+  const key = text.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return ['', 'na', 'none', 'null', 'nil', 'unknown', 'notset',
+    'notavailable', 'missing', 'blank', 'tbd'].includes(key) ? '' : text;
 }
 
 /** Operator's own normalized numbers (Digital Payments settings). */
 export function resolveOperatorNumbers(settings = {}) {
   const numbers = [];
   const safe = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
-  for (const raw of [safe.ownerPhone, safe.ownerRaastId]) {
+  for (const raw of [safeField(safe, 'ownerPhone'), safeField(safe, 'ownerRaastId')]) {
     const norm = normalizeEasypaisaPhone(raw || '');
     if (norm && !numbers.includes(norm)) numbers.push(norm);
   }
@@ -77,9 +123,10 @@ export function resolveOperatorNumbers(settings = {}) {
  * the receipt) — the review screen says so instead of pretending.
  */
 export function checkPaymentReceiver(txn, operatorNumbers = []) {
-  const receiverNumber = normalizeEasypaisaPhone(txn?.receiverNumber || '');
+  const receiverNumber = normalizeEasypaisaPhone(safeField(txn, 'receiverNumber') || '');
   const operatorSet = new Set(
-    (Array.isArray(operatorNumbers) ? operatorNumbers : []).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
+    (Array.isArray(operatorNumbers) ? operatorNumbers : [operatorNumbers])
+      .map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
   if (!operatorSet.size || !receiverNumber) return { ok: true, unchecked: true };
   if (operatorSet.has(receiverNumber)) return { ok: true, unchecked: false };
   return { ok: false, unchecked: false };
@@ -99,11 +146,11 @@ export function applyScannedNayatelBill({ providersData, expenses, extraction, r
   // fixed-list name instead of creating a duplicate.
   let providers = providersData && typeof providersData === 'object'
     ? { ...providersData, providers: (Array.isArray(providersData.providers) ? providersData.providers : [])
-        .filter(row => row && typeof row === 'object') }
+        .filter(row => row && typeof row === 'object' && safeField(row, 'name') !== undefined) }
     : { providers: [] };
-  const wantedName = blankPlaceholder(fields.provider).replace(/\s+/g, ' ').toLowerCase();
+  const wantedName = (blankPlaceholder(fields.provider) || 'Nayatel').toLowerCase();
   let provider = (Array.isArray(providers?.providers) ? providers.providers : [])
-    .find(row => blankPlaceholder(row.name).replace(/\s+/g, ' ').toLowerCase() === wantedName) ?? null;
+    .find(row => blankPlaceholder(safeField(row, 'name')).toLowerCase() === wantedName) ?? null;
   if (provider && provider.name !== fields.provider) {
     providers = { ...providers, providers: providers.providers.map(row => row === provider ? { ...row, name: fields.provider } : row) };
     provider = providers.providers.find(row => row.id === provider.id);
@@ -126,7 +173,7 @@ export function applyScannedNayatelBill({ providersData, expenses, extraction, r
 }
 
 function normalizedItemName(name) {
-  return String(name ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
+  return cleanText(name).toLowerCase();
 }
 
 function findOrCreateStockItem(state, line, billDate, referenceDate) {
@@ -136,14 +183,16 @@ function findOrCreateStockItem(state, line, billDate, referenceDate) {
   if (!category) return null;
   const wanted = normalizedItemName(name);
   const existing = (Array.isArray(state?.inventoryItems) ? state.inventoryItems : []).find(item =>
-    item && typeof item === 'object' && item.category === category && normalizedItemName(item.name) === wanted);
+    item && typeof item === 'object'
+    && cleanText(safeField(item, 'category')).toLowerCase() === category.toLowerCase()
+    && normalizedItemName(safeField(item, 'name')) === wanted);
   if (existing) return { state, item: existing, created: false };
   const next = addInventoryItem(state, {
     name,
     category,
     unit: 'pcs',
     // A junk / negative scanned price never becomes a stored cost.
-    unitCost: strictNumber(line.unitPrice) ?? 0,
+    unitCost: strictNumber(safeField(line, 'unitPrice')) ?? 0,
     minimumStock: 0,
     createdDate: billDate
   }, referenceDate);
@@ -182,20 +231,21 @@ export function applyScannedShopStockLines(state, extraction, referenceDate = ne
         inventoryMovements: (Array.isArray(state.inventoryMovements) ? state.inventoryMovements : []).filter(m => m && typeof m === 'object') }
     : state;
   const stock = [];
+  const billDate = canonicalDate(safeField(extraction, 'date')) || cleanText(safeField(extraction, 'date'));
   for (const line of (Array.isArray(extraction?.lines) ? extraction.lines : [])) {
     if (!line || typeof line !== 'object') continue;
-    const category = mapShopLineToInventoryCategory(blankPlaceholder(line.name));
+    const category = mapShopLineToInventoryCategory(blankPlaceholder(safeField(line, 'name')));
     if (!category) continue;
-    const found = findOrCreateStockItem(next, line, extraction.date, referenceDate);
+    const found = findOrCreateStockItem(next, line, billDate, referenceDate);
     if (!found) continue;
     next = found.state;
     const before = new Set((Array.isArray(next.inventoryMovements) ? next.inventoryMovements : []).map(m => m?.id));
     next = addStockMovement(next, {
       itemId: found.item.id,
       type: 'receive',
-      quantity: Math.max(1, Math.round(strictNumber(line.qty) ?? 1)),
-      date: extraction.date,
-      notes: `Photo se Hisaab — ${extraction.shopName || 'shop bill'}`
+      quantity: Math.max(1, Math.round(strictNumber(safeField(line, 'qty')) ?? 1)),
+      date: billDate,
+      notes: `Photo se Hisaab — ${blankPlaceholder(safeField(extraction, 'shopName')) || 'shop bill'}`
     }, referenceDate);
     const movement = (Array.isArray(next.inventoryMovements) ? next.inventoryMovements : []).find(m => m && !before.has(m.id));
     stock.push({ item: found.item, movement, createdItem: found.created });
@@ -223,7 +273,7 @@ export function applyScannedShopStock({ state, extraction, referenceDate = new D
 export function applyScannedPayment({ state, txn, customerId, month, referenceDate = new Date(), screenshot, method = 'Easypaisa' }) {
   // The method is one of the two wallets, case-folded; anything else
   // is refused here instead of landing in the ledger as a junk method.
-  const foldedMethod = String(method ?? '').trim().toLowerCase();
+  const foldedMethod = cleanText(method).toLowerCase().replace(/[^a-z]+/g, '');
   const canonicalMethod = foldedMethod === 'easypaisa' ? 'Easypaisa'
     : foldedMethod === 'jazzcash' ? 'JazzCash' : null;
   if (!canonicalMethod) throw new Error('Choose Easypaisa or JazzCash.');
@@ -231,7 +281,7 @@ export function applyScannedPayment({ state, txn, customerId, month, referenceDa
     state,
     txn,
     customerId,
-    month: foldDigits(month).trim(),
+    month: validMonth(month) || foldDigits(month).trim(),
     referenceDate,
     method: canonicalMethod,
     screenshot

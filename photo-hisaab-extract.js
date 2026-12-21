@@ -51,7 +51,7 @@ export function normalizeOcrText(text) {
     .normalize('NFKC')
     // Zero-width and bidi controls never carry meaning in a bill or
     // receipt; left in, they split labels and figures OCR read fine.
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\ufe00-\ufe0f]/g, '')
     .replace(/[٠-٩۰-۹]/g, digit => {
       const code = digit.codePointAt(0);
       return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
@@ -64,26 +64,82 @@ export function normalizeOcrText(text) {
     .trim();
 }
 
-/** Urdu / Arabic-Indic digits -> Latin, for edited field values. */
+/** Urdu / Arabic-Indic / fullwidth digits -> Latin, for edited values. */
 function foldDigits(value) {
-  return String(value ?? '').replace(/[٠-٩۰-۹]/g, digit => {
+  if (value === null || value === undefined || typeof value === 'object') return '';
+  return String(value).normalize('NFKC').replace(/[٠-٩۰-۹]/g, digit => {
     const code = digit.codePointAt(0);
     return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
   }).replace(/٬/g, ',').replace(/٫/g, '.');
 }
 
-/** Placeholder spellings read blank, never as a name / TID / value. */
-function blankPlaceholder(value) {
-  const text = String(value ?? '').trim();
-  return /^(?:-|—|n\/?a|none|null|nil)$/i.test(text) ? '' : text;
+/** Clean display text: NFKC, tatweel / variation-selector / bidi
+ *  controls out, spaces collapsed. Urdu text itself always stays. */
+function cleanText(value) {
+  if (value === null || value === undefined || typeof value === 'object') return '';
+  return String(value).normalize('NFKC')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\ufe00-\ufe0f]/g, '')
+    .replace(/\s+/g, ' ').trim();
 }
 
-/** A real YYYY-MM month (Urdu digits fold), else ''. */
+/** Compound placeholder spellings read blank, never as a name / TID /
+ *  value. Urdu text is never a placeholder: its letters never fold
+ *  into the placeholder key set below. */
+function blankPlaceholder(value) {
+  const text = cleanText(value);
+  // Non-Latin (Urdu) letters are real text, never a placeholder.
+  if (/[^\x00-\x7f]/.test(text)) return text;
+  const key = text.toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return ['', 'na', 'none', 'null', 'nil', 'unknown', 'notset',
+    'notavailable', 'missing', 'blank', 'tbd'].includes(key) ? '' : text;
+}
+
+/** A real YYYY-MM month (Urdu/fullwidth digits, dot/slash and
+ *  month-name spellings fold), else ''. */
 function validMonth(value) {
   const text = foldDigits(value).trim();
-  const match = text.match(/^(\d{4})-(0[1-9]|1[0-2])$/);
-  return match ? `${match[1]}-${match[2]}` : '';
+  let match = text.match(/^(\d{4})[-/.](0?[1-9]|1[0-2])(?:[-/.]\d{1,2})?$/);
+  if (match) return `${match[1]}-${match[2].padStart(2, '0')}`;
+  match = text.match(/^(0?[1-9]|1[0-2])[-/.](\d{4})$/);
+  if (match) return `${match[2]}-${match[1].padStart(2, '0')}`;
+  match = text.match(/^([A-Za-z]{3,9})[-/ ](\d{4})$/);
+  if (match) {
+    const parsed = parsePakistanDateTime(`01-${match[1]}-${match[2]}`);
+    if (parsed.date) return parsed.date.slice(0, 7);
+  }
+  return '';
 }
+
+/** Canonical ISO date from dot/slash/dash or month-name spellings;
+ *  an impossible calendar date reads ''. */
+function canonicalDate(value) {
+  const text = foldDigits(value).trim().replace(/[T ].*$/, '');
+  let match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  let y, m, d;
+  if (match) { [, y, m, d] = match; }
+  else if ((match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/))) { [, d, m, y] = match; }
+  else {
+    const parsed = parsePakistanDateTime(text);
+    return parsed.date || '';
+  }
+  const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const check = new Date(`${iso}T00:00:00Z`);
+  return !Number.isNaN(check.getTime()) && check.toISOString().slice(0, 10) === iso ? iso : '';
+}
+
+/** Canonical record id: fullwidth folds, a pure numeric id drops
+ *  leading zeros, letter ids compare case-insensitively. */
+function canonicalId(value) {
+  const text = foldDigits(value).trim();
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text.toLowerCase();
+}
+
+/** Getter-safe field read: a damaged row drops, never crashes. */
+function safeField(row, key) {
+  try { return row && typeof row === 'object' ? row[key] : undefined; } catch { return undefined; }
+}
+
 
 function moneyToken(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -91,7 +147,9 @@ function moneyToken(value) {
   // Strict reading: Urdu digits and commas count; a boolean, array,
   // object, hex, negative or junk-suffixed figure is not money.
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value).replace(/(?:rs\.?|pkr)\s*/gi, '').replace(/,/g, '').trim();
+  const cleaned = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr|rupees?)\s*/i, '').replace(/\s*(?:rs\.?|pkr|rupees?)$/i, '')
+    .replace(/,/g, '').replace(/(\d)\s+(?=\d)/g, '$1').replace(/\/-$/, '').trim();
   if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
   const num = Number(cleaned);
   return Number.isFinite(num) ? num : null;
@@ -128,11 +186,12 @@ export function parseBillDate(text, referenceDate = new Date()) {
     || clean.match(/(?:payment|due|transaction|txn)\s*date\s*[:\-]?\s*([^\n]{1,40})/i);
   const candidates = [];
   if (labelled) candidates.push(labelled[1]);
-  const datePattern = /(\d{1,2}[-/ ][A-Za-z]{3,9}[-/ ]\d{4}|\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g;
+  const datePattern = /(\d{1,2}[-/. ][A-Za-z]{3,9}[-/. ]\d{4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?/g;
   for (const match of clean.matchAll(datePattern)) candidates.push(match[0]);
   for (let i = 0; i < candidates.length; i++) {
     const parsed = parsePakistanDateTime(candidates[i]);
-    if (parsed.date) return { date: parsed.date, confidence: i === 0 && labelled ? 'high' : 'low' };
+    const date = parsed.date || canonicalDate(candidates[i].match(datePattern)?.[0] || candidates[i]);
+    if (date) return { date, confidence: i === 0 && labelled ? 'high' : 'low' };
   }
   return null;
 }
@@ -141,13 +200,15 @@ function billMonthFromPeriod(text) {
   const clean = normalizeOcrText(text);
   const period = clean.match(/(?:billing|bill)\s*period\s*[:\-]?\s*([^\n]{1,50})/i);
   if (!period) return '';
-  const monthName = period[1].match(/([A-Za-z]{3,9})\s+(\d{4})/);
+  const monthName = period[1].match(/([A-Za-z]{3,9})[-/ ](\d{4})/);
   if (monthName) {
     const parsed = parsePakistanDateTime(`01-${monthName[1]}-${monthName[2]}`);
     if (parsed.date) return parsed.date.slice(0, 7);
   }
-  const iso = period[1].match(/(\d{4})-(0[1-9]|1[0-2])/);
-  if (iso) return `${iso[1]}-${iso[2]}`;
+  const iso = period[1].match(/(\d{4})[-/.](0?[1-9]|1[0-2])/);
+  if (iso) return `${iso[1]}-${iso[2].padStart(2, '0')}`;
+  const slash = period[1].match(/(0?[1-9]|1[0-2])[-/.](\d{4})/);
+  if (slash) return `${slash[2]}-${slash[1].padStart(2, '0')}`;
   const firstDate = parseBillDate(period[1]);
   if (firstDate) return firstDate.date.slice(0, 7);
   return '';
@@ -243,7 +304,7 @@ export function extractNayatelBill(ocrText, referenceDate = new Date()) {
     amount,
     date,
     billMonth,
-    method: paidVia ? paidVia[1].trim().slice(0, 50) : '',
+    method: paidVia ? blankPlaceholder(paidVia[1]).slice(0, 50) : '',
     note: '',
     confidence: {
       amount: amountConfidence,
@@ -254,26 +315,32 @@ export function extractNayatelBill(ocrText, referenceDate = new Date()) {
 }
 
 export function buildNayatelBillFields(extraction) {
+  const safe = extraction && typeof extraction === 'object' ? extraction : {};
+  const date = canonicalDate(safeField(safe, 'date')) || cleanText(safeField(safe, 'date'));
   return {
-    provider: extraction.provider || 'Nayatel',
-    amount: extraction.amount,
-    date: extraction.date,
-    billMonth: extraction.billMonth || String(extraction.date || '').slice(0, 7),
-    method: extraction.method || '',
-    note: extraction.note || ''
+    provider: blankPlaceholder(safeField(safe, 'provider')) || 'Nayatel',
+    amount: moneyToken(safeField(safe, 'amount')),
+    date,
+    billMonth: validMonth(safeField(safe, 'billMonth')) || validMonth(date),
+    method: blankPlaceholder(safeField(safe, 'method')),
+    note: blankPlaceholder(safeField(safe, 'note'))
   };
 }
 
 /** Same provider + same date + same amount already in the register. */
 export function findExistingProviderBill(providersData, providerId, date, amount) {
   const providers = Array.isArray(providersData?.providers) ? providersData.providers : [];
-  const provider = providers.find(row => row && typeof row === 'object' && String(row.id ?? '') === String(providerId ?? ''));
-  if (!provider || !Array.isArray(provider.bills)) return null;
+  const wantedId = canonicalId(providerId);
+  const provider = providers.find(row => row && typeof row === 'object'
+    && wantedId !== '' && canonicalId(safeField(row, 'id')) === wantedId);
+  if (!provider || !Array.isArray(safeField(provider, 'bills'))) return null;
   // A blank / junk amount is no amount: it never matches a zero bill.
   const wanted = moneyToken(amount);
-  if (wanted === null) return null;
+  const wantedDate = canonicalDate(date);
+  if (wanted === null || !wantedDate) return null;
   return provider.bills.find(bill => bill && typeof bill === 'object'
-    && bill.date === date && moneyToken(bill.amount) === wanted) ?? null;
+    && canonicalDate(safeField(bill, 'date')) === wantedDate
+    && moneyToken(safeField(bill, 'amount')) === wanted) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -334,7 +401,7 @@ export function shopLineParts(line) {
   let name = clean;
   if (qtyMatch) name = clean.slice(0, qtyMatch.index).trim();
   else name = clean.replace(/[\d,]+(?:\.\d{1,2})?\s*$/, '').trim();
-  name = name.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[-–—:;,.]+$/, '').trim();
+  name = blankPlaceholder(name.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[-–—:;,.]+$/, '').trim());
   if (!name || name.length < 2) return null;
   const unitPrice = qty > 0 ? Number((lineTotal / qty).toFixed(2)) : lineTotal;
   return { name: name.slice(0, 100), qty, unitPrice, lineTotal, confidence: qtyConfidence };
@@ -346,8 +413,9 @@ export function extractShopBill(ocrText, referenceDate = new Date()) {
   let shopName = '';
   for (const line of lines.slice(0, 4)) {
     if (!/\d/.test(line) && line.length >= 3 && line.length <= 60
-      && !/\b(bill|invoice|receipt|date|total|amount|rs|pkr)\b/i.test(line)) {
-      shopName = line;
+      && !/\b(bill|invoice|receipt|date|total|amount|rs|pkr)\b/i.test(line)
+      && blankPlaceholder(line)) {
+      shopName = blankPlaceholder(line);
       break;
     }
   }
@@ -364,14 +432,16 @@ export function extractShopBill(ocrText, referenceDate = new Date()) {
   for (const line of lines) {
     if (/(grand\s+total|net\s+payable|net\s+total|^total\b|total\s+amount|balance\s+due|amount\s+payable)/i.test(line)) {
       const value = totalOf(line);
-      if (value !== null) { total = value; totalConfidence = 'high'; break; }
+      // A printed Rs 0 total is a missing figure, not a zero bill:
+      // it must not block the subtotal / line-sum fallback.
+      if (value !== null && value > 0) { total = value; totalConfidence = 'high'; break; }
     }
   }
   if (total === null) {
     for (const line of lines) {
       if (/sub\s*total/i.test(line)) {
         const value = totalOf(line);
-        if (value !== null) { total = value; totalConfidence = 'high'; break; }
+        if (value !== null && value > 0) { total = value; totalConfidence = 'high'; break; }
       }
     }
   }
@@ -407,10 +477,10 @@ export function buildShopNotes(extraction) {
   if (shopName) bits.push(`Shop: ${shopName}`);
   for (const line of (Array.isArray(extraction?.lines) ? extraction.lines : [])) {
     if (!line || typeof line !== 'object') continue;
-    const name = blankPlaceholder(line.name);
+    const name = blankPlaceholder(safeField(line, 'name'));
     if (!name) continue;
-    const qty = Math.max(1, Math.round(moneyToken(line.qty) ?? 1));
-    bits.push(`${name} x${qty} @ ${moneyToken(line.unitPrice) ?? 0}`);
+    const qty = Math.max(1, Math.round(moneyToken(safeField(line, 'qty')) ?? 1));
+    bits.push(`${name} x${qty} @ ${moneyToken(safeField(line, 'unitPrice')) ?? 0}`);
   }
   return bits.join('; ').slice(0, 1000);
 }
@@ -452,7 +522,7 @@ export function extractElectricityBill(ocrText, referenceDate = new Date()) {
   const billMonth = periodMonth || date.slice(0, 7);
 
   const refMatch = text.match(/(?:consumer|reference|ref)\s*(?:no\.?|number|#)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\-]{5,19})/i);
-  const reference = refMatch ? refMatch[1].replace(/-+$/, '') : '';
+  const reference = refMatch ? blankPlaceholder(refMatch[1].replace(/-+$/, '')) : '';
 
   return {
     type: 'electricity',
@@ -473,20 +543,22 @@ export function extractElectricityBill(ocrText, referenceDate = new Date()) {
  * entry — no new category was needed).
  */
 export function buildElectricityExpenseFields(extraction) {
+  const safe = extraction && typeof extraction === 'object' ? extraction : {};
   return {
-    date: extraction.date,
-    amount: extraction.amount,
+    date: canonicalDate(safeField(safe, 'date')) || cleanText(safeField(safe, 'date')),
+    amount: moneyToken(safeField(safe, 'amount')),
     category: 'Electricity',
-    notes: extraction.note || ''
+    notes: blankPlaceholder(safeField(safe, 'note'))
   };
 }
 
 export function buildShopExpenseFields(extraction) {
+  const safe = extraction && typeof extraction === 'object' ? extraction : {};
   return {
-    date: extraction.date,
-    amount: extraction.total,
-    category: EXPENSE_CATEGORIES.includes(extraction.category) ? extraction.category : 'Other expenses',
-    notes: buildShopNotes(extraction)
+    date: canonicalDate(safeField(safe, 'date')) || cleanText(safeField(safe, 'date')),
+    amount: moneyToken(safeField(safe, 'total')),
+    category: EXPENSE_CATEGORIES.includes(safeField(safe, 'category')) ? safe.category : 'Other expenses',
+    notes: buildShopNotes(safe)
   };
 }
 
@@ -529,13 +601,21 @@ export function parseReceiptText(ocrText, options = {}) {
  * high-confidence fields are shown normally but remain inputs, missing
  * fields show as empty inputs. Nothing here writes anything.
  */
-export function buildReviewModel(ocrText, { state = {}, providersData = { providers: [] }, operatorNumbers = [], referenceDate = new Date(), type: forcedType = null } = {}) {
+export function buildReviewModel(ocrText, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const state = opts.state && typeof opts.state === 'object' ? opts.state : {};
+  const providersData = opts.providersData && typeof opts.providersData === 'object' ? opts.providersData : { providers: [] };
+  const operatorNumbers = opts.operatorNumbers ?? [];
+  const referenceDate = opts.referenceDate ?? new Date();
+  const forcedRaw = safeField(opts, 'type');
+  const forcedType = cleanText(forcedRaw).toLowerCase().replace(/[^a-z]+/g, '');
   const text = normalizeOcrText(ocrText);
-  // Only a real document type may be forced; a junk pick reads as
-  // unknown (manual pick again), never as a payment by fall-through.
+  // Only a real document type may be forced (case/punctuation
+  // variants of it count); a junk pick reads as unknown (manual
+  // pick again), never as a payment by fall-through.
   const classification = PHOTO_HISAAB_TYPES.includes(forcedType) && forcedType !== 'unknown'
     ? { type: forcedType, score: 0, scores: {}, signals: ['manual-pick'] }
-    : forcedType && forcedType !== 'unknown'
+    : forcedRaw && forcedType !== 'unknown'
       ? { type: 'unknown', score: 0, scores: {}, signals: ['manual-pick'] }
       : classifyPhotoText(text);
   const model = {
@@ -566,7 +646,7 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
       { key: 'method', label: 'photo_hisaab_method', value: extraction.method || '', input: 'text', confidence: extraction.method ? 'low' : 'missing' },
       { key: 'note', label: 'notes', value: extraction.note || '', input: 'text', confidence: 'missing' }
     ];
-    const nayatelProvider = (Array.isArray(providersData?.providers) ? providersData.providers : []).find(p => p && typeof p === 'object' && p.name === 'Nayatel');
+    const nayatelProvider = (Array.isArray(providersData?.providers) ? providersData.providers : []).find(p => p && typeof p === 'object' && blankPlaceholder(safeField(p, 'name')).toLowerCase() === 'nayatel');
     const existing = extraction.amount !== null
       ? findExistingProviderBill(providersData, nayatelProvider?.id ?? 'prov-nayatel', extraction.date, extraction.amount)
       : null;
@@ -633,10 +713,11 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
   // Phone match first; app receipts mask the sender account, so the
   // phone is structurally absent there — the sender NAME is the only
   // identifier. An ambiguous name never auto-picks.
-  let match = matchCustomerByPhone(senderNumber, state.customers ?? []);
+  const customers = Array.isArray(state.customers) ? state.customers : [];
+  let match = matchCustomerByPhone(senderNumber, customers);
   let matchBy = match.match ? 'phone' : null;
   if (!matchBy && txn.senderName) {
-    const nameMatch = matchCustomerByName(txn.senderName, state.customers ?? []);
+    const nameMatch = matchCustomerByName(blankPlaceholder(txn.senderName), customers);
     if (nameMatch.match) { match = nameMatch; matchBy = 'name'; }
     else if (nameMatch.ambiguous && !match.ambiguous) { match = nameMatch; }
   }
@@ -656,13 +737,13 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
     { key: 'amount', label: 'amount', value: txn.amount ?? '', input: 'number', confidence: txn.amount !== null ? 'high' : 'missing' },
     { key: 'date', label: 'date', value: targetDate, input: 'date', confidence: txn.date ? 'high' : 'missing' },
     { key: 'senderNumber', label: 'photo_hisaab_sender', value: senderNumber, input: 'tel', confidence: senderNumber ? 'high' : 'missing' },
-    { key: 'senderName', label: 'photo_hisaab_sender_name', value: txn.senderName || '', input: 'text', confidence: txn.senderName ? 'high' : 'missing' },
+    { key: 'senderName', label: 'photo_hisaab_sender_name', value: blankPlaceholder(txn.senderName), input: 'text', confidence: blankPlaceholder(txn.senderName) ? 'high' : 'missing' },
     { key: 'receiverNumber', label: 'photo_hisaab_receiver', value: normalizeEasypaisaPhone(txn.receiverNumber || ''), input: 'tel', confidence: txn.receiverNumber ? 'high' : 'missing' },
-    { key: 'tid', label: 'photo_hisaab_tid', value: txn.txnId || '', input: 'text', confidence: txn.txnId ? 'high' : 'missing' },
+    { key: 'tid', label: 'photo_hisaab_tid', value: blankPlaceholder(txn.txnId), input: 'text', confidence: blankPlaceholder(txn.txnId) ? 'high' : 'missing' },
     { key: 'month', label: 'photo_hisaab_bill_month', value: model.targetMonth, input: 'month', confidence: 'low' }
   ];
   const receiverNumber = normalizeEasypaisaPhone(txn.receiverNumber || '');
-  const operatorSet = new Set((Array.isArray(operatorNumbers) ? operatorNumbers : []).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
+  const operatorSet = new Set((Array.isArray(operatorNumbers) ? operatorNumbers : [operatorNumbers]).map(n => normalizeEasypaisaPhone(n)).filter(Boolean));
   if (txn.direction === 'Sent') {
     model.warnings.push({ code: 'sent-direction', message: 'sent-direction' });
   }
@@ -695,21 +776,22 @@ export function buildReviewModel(ocrText, { state = {}, providersData = { provid
  */
 export function buildWriteSummary(model) {
   if (!model || model.type === 'unknown') return null;
-  const field = key => model.fields.find(f => f.key === key)?.value;
+  const field = key => safeField((Array.isArray(model.fields) ? model.fields : [])
+    .find(f => f && typeof f === 'object' && safeField(f, 'key') === key), 'value');
   // Sharafat 85: Rs amounts format through core.js formatPKR ONLY — the
   // dict carries no Rs token, so the amount arrives here pre-formatted
   // ('PKR 12,000') and a missing amount stays the '—' placeholder.
-  const money = value => (value === undefined || value === null || value === '' ? '—' : formatPKR(value));
+  const money = value => { const amount = moneyToken(value); return amount === null ? '—' : formatPKR(amount); };
   if (model.type === 'nayatel') {
     return {
       kind: 'nayatel',
-      text: t('photo_hisaab_write_nayatel', null, { provider: field('provider') || 'Nayatel', amount: money(field('amount')), month: field('billMonth') || '—' })
+      text: t('photo_hisaab_write_nayatel', null, { provider: blankPlaceholder(field('provider')) || 'Nayatel', amount: money(field('amount')), month: validMonth(field('billMonth')) || '—' })
     };
   }
   if (model.type === 'shop') {
     return {
       kind: 'shop',
-      text: t('photo_hisaab_write_expense', null, { category: field('category') || '—', amount: money(field('total')), shop: field('shopName') || '—' })
+      text: t('photo_hisaab_write_expense', null, { category: blankPlaceholder(field('category')) || '—', amount: money(field('total')), shop: blankPlaceholder(field('shopName')) || '—' })
     };
   }
   if (model.type === 'electricity') {
@@ -721,7 +803,7 @@ export function buildWriteSummary(model) {
   const customer = model.customer?.match;
   return {
     kind: 'payment',
-    text: t('photo_hisaab_write_payment', null, { amount: money(field('amount')), number: customer?.customerNumber ?? '—', name: customer?.name ?? '—', month: field('month') || '—', tid: field('tid') || '—' })
+    text: t('photo_hisaab_write_payment', null, { amount: money(field('amount')), number: blankPlaceholder(safeField(customer, 'customerNumber')) || '—', name: blankPlaceholder(safeField(customer, 'name')) || '—', month: validMonth(field('month')) || '—', tid: blankPlaceholder(field('tid')) || '—' })
   };
 }
 
@@ -737,16 +819,20 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
   if (!model || !model.extraction) return null;
   const safeEdits = edits && typeof edits === 'object' && !Array.isArray(edits) ? edits : {};
   const fields = Array.isArray(model.fields) ? model.fields : [];
-  const value = key => (safeEdits[key] !== undefined ? safeEdits[key] : fields.find(f => f && f.key === key)?.value);
+  const value = key => {
+    const edited = safeField(safeEdits, key);
+    return edited !== undefined ? edited
+      : safeField(fields.find(f => f && typeof f === 'object' && safeField(f, 'key') === key), 'value');
+  };
   if (model.type === 'nayatel') {
     return {
       ...model.extraction,
-      provider: value('provider') || 'Nayatel',
+      provider: blankPlaceholder(value('provider')) || 'Nayatel',
       amount: moneyToken(value('amount')),
-      date: foldDigits(value('date') || '').trim(),
-      billMonth: validMonth(value('billMonth')) || foldDigits(value('date') || '').trim().slice(0, 7),
-      method: String(value('method') || ''),
-      note: String(value('note') || '')
+      date: canonicalDate(value('date')) || foldDigits(value('date') || '').trim(),
+      billMonth: validMonth(value('billMonth')) || validMonth(canonicalDate(value('date'))),
+      method: blankPlaceholder(value('method')),
+      note: blankPlaceholder(value('note'))
     };
   }
   if (model.type === 'electricity') {
@@ -754,25 +840,25 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
       ...model.extraction,
       provider: 'Electricity',
       amount: moneyToken(value('amount')),
-      date: foldDigits(value('date') || '').trim(),
-      billMonth: validMonth(value('billMonth')) || foldDigits(value('date') || '').trim().slice(0, 7),
-      method: String(value('method') || ''),
-      note: String(value('note') || '')
+      date: canonicalDate(value('date')) || foldDigits(value('date') || '').trim(),
+      billMonth: validMonth(value('billMonth')) || validMonth(canonicalDate(value('date'))),
+      method: blankPlaceholder(value('method')),
+      note: blankPlaceholder(value('note'))
     };
   }
   if (model.type === 'shop') {
     const sourceLines = Array.isArray(lines) ? lines : (Array.isArray(model.lines) ? model.lines : []);
     const nextLines = sourceLines
-      .filter(line => line && typeof line === 'object' && blankPlaceholder(line.name))
+      .filter(line => line && typeof line === 'object' && blankPlaceholder(safeField(line, 'name')))
       .map(line => {
-        const qty = Math.max(1, Math.round(moneyToken(line.qty) ?? 1));
-        const unitPrice = moneyToken(line.unitPrice) ?? 0;
+        const qty = Math.max(1, Math.round(moneyToken(safeField(line, 'qty')) ?? 1));
+        const unitPrice = moneyToken(safeField(line, 'unitPrice')) ?? 0;
         return {
-          name: blankPlaceholder(line.name).slice(0, 100),
+          name: blankPlaceholder(safeField(line, 'name')).slice(0, 100),
           qty,
           unitPrice,
           lineTotal: Number((qty * unitPrice).toFixed(2)),
-          confidence: line.confidence || 'low'
+          confidence: safeField(line, 'confidence') || 'low'
         };
       });
     const sumOfLines = nextLines.reduce((sum, line) => sum + Number(line.lineTotal || 0), 0);
@@ -786,22 +872,22 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
         const orig = modelLines[index];
         return !orig || line.name !== orig.name || Number(line.qty) !== Number(orig.qty) || Number(line.unitPrice) !== Number(orig.unitPrice);
       });
-    const explicitTotal = safeEdits.total !== undefined && safeEdits.total !== '' && safeEdits.total !== null;
+    const explicitTotal = safeField(safeEdits, 'total') !== undefined && safeField(safeEdits, 'total') !== '' && safeField(safeEdits, 'total') !== null;
     const total = explicitTotal
-      ? moneyToken(safeEdits.total)
+      ? moneyToken(safeField(safeEdits, 'total'))
       : linesChanged
         ? Number(sumOfLines.toFixed(2))
         : (moneyToken(value('total')) ?? Number(sumOfLines.toFixed(2)));
     const largest = [...nextLines].sort((a, b) => Number(b.lineTotal) - Number(a.lineTotal))[0] ?? null;
     const next = {
       ...model.extraction,
-      shopName: String(value('shopName') || ''),
-      date: String(value('date') || ''),
+      shopName: blankPlaceholder(value('shopName')),
+      date: canonicalDate(value('date')) || foldDigits(value('date') || '').trim(),
       lines: nextLines,
       total,
       sumOfLines: Number(sumOfLines.toFixed(2)),
       totalMismatch: Math.abs(Number(total) - Number(sumOfLines.toFixed(2))) > 0.01,
-      category: safeEdits.category !== undefined && safeEdits.category
+      category: EXPENSE_CATEGORIES.includes(safeField(safeEdits, 'category'))
         ? safeEdits.category
         : (largest ? mapShopLineToExpenseCategory(largest.name) : 'Other expenses')
     };
@@ -809,13 +895,15 @@ export function applyReviewEdits(model, edits = {}, lines = null) {
   }
   const txn = { ...(model.extraction.txn || {}) };
   txn.amount = moneyToken(value('amount'));
-  txn.date = String(value('date') || '');
+  txn.date = canonicalDate(value('date')) || foldDigits(value('date') || '').trim();
   txn.senderNumber = normalizeEasypaisaPhone(value('senderNumber') || '');
   txn.senderName = blankPlaceholder(value('senderName'));
   txn.receiverNumber = normalizeEasypaisaPhone(value('receiverNumber') || '');
   txn.txnId = blankPlaceholder(value('tid'));
+  const appKey = cleanText(value('app')).toLowerCase().replace(/[^a-z]+/g, '');
   return {
-    app: value('app') || model.extraction.app || 'Easypaisa',
+    app: appKey === 'jazzcash' ? 'JazzCash' : appKey === 'easypaisa' ? 'Easypaisa'
+      : (model.extraction.app || 'Easypaisa'),
     txn,
     month: validMonth(value('month')) || validMonth(model.targetMonth),
     customerId: model.customer?.match?.id ?? null

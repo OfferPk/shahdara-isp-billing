@@ -42,7 +42,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 // Bidi controls and zero-width marks can forge a second line or hide
 // a spelling variant of the same id; they never survive cleaning.
-const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFE0E\uFE0F\uFEFF]/g;
 
 function foldDigits(value) {
   return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
@@ -59,18 +59,61 @@ function foldDigits(value) {
 const text = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
   if (typeof value !== 'string') return '';
-  return value.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
 };
 
 const foldKey = (value) => text(value).toLowerCase();
 
+// Stored backup shapes: a compound placeholder ("N/A - unknown") is
+// no value at all, while a pure Urdu name or reason never is. The
+// n/a token is folded first so its letters cannot escape as a name.
+const PLACEHOLDER_TOKENS = new Set(['na', 'unknown', 'none', 'null', 'nil', 'tbd', 'missing', 'blank', 'empty', 'x', 'xx', 'xxx', 'not', 'recorded', 'available', 'given', 'no', 'name', 'customer', 'id', 'bill']);
+function isPlaceholderText(value) {
+  const cleaned = foldDigits(String(value ?? '').normalize('NFKC')).toLowerCase().replace(/n\s*\/\s*a/g, ' na ');
+  const tokens = cleaned.split(/[^a-z0-9\u0600-\u06FF]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
+function safeGet(value, key) {
+  try { return value?.[key]; } catch { return undefined; }
+}
+// Canonical id matching: "#C-001", "c 001" and "c001" are one id;
+// the stored spelling itself is never rewritten.
+function canonicalIdKey(value) {
+  const compact = foldDigits(String(value ?? '').normalize('NFKC')).toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+  return compact.replace(/^([a-z\u0600-\u06FF]*)0+(\d.*)$/, '$1$2');
+}
+function isArchivedWord(value) {
+  const cleaned = String(value ?? '').normalize('NFKC').toLowerCase().replace(/[.!\s]+$/g, '').trim();
+  return ['archived', 'cancelled', 'canceled', 'منسوخ', 'محفوظ'].includes(cleaned);
+}
+function isTruthyFlag(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'haan', 'archived', 'cancelled', 'canceled', 'منسوخ'].includes(value.normalize('NFKC').trim().toLowerCase().replace(/[.!]+$/g, ''));
+}
+
+function firstText(value, keys) {
+  for (const key of keys) {
+    const cleaned = text(safeGet(value, key));
+    if (cleaned && !isPlaceholderText(cleaned)) return cleaned;
+  }
+  return '';
+}
+function firstStoredDate(value, keys) {
+  for (const key of keys) {
+    const raw = safeGet(value, key);
+    if (isPlaceholderText(text(raw))) continue;
+    const date = storedDate(raw);
+    if (date) return date;
+  }
+  return null;
+}
+
+
 function isArchivedRecord(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = value.archived;
-  if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'archived'].includes(flag.trim().toLowerCase())) return true;
-  const status = foldKey(value.status);
-  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+  if (isTruthyFlag(safeGet(value, 'archived'))) return true;
+  return isArchivedWord(text(safeGet(value, 'status'))) || isArchivedWord(text(safeGet(value, 'state')));
 }
 
 /** A real calendar date as ASCII YYYY-MM-DD, or null (2026-02-30 is rejected, never guessed). Urdu digits fold to ASCII. */
@@ -87,16 +130,30 @@ export function isValidBillExtensionDate(value) {
   return canonicalDate(value) !== null;
 }
 
+// A stored date may carry dot/slash separators or a time part; it
+// reads back as the same calendar day. The strict validator above
+// stays ISO-only, and an impossible day is still refused.
+function storedDate(value) {
+  const cleaned = foldDigits(text(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ].*)?$/.exec(cleaned);
+  if (!match) return null;
+  return canonicalDate(`${match[1]}-${match[2]}-${match[3]}`);
+}
+function storedMonth(value) {
+  const cleaned = foldDigits(text(value));
+  const match = /^(\d{4})[-/.](0[1-9]|1[0-2])$/.exec(cleaned);
+  return match ? `${match[1]}-${match[2]}` : null;
+}
+
 /** A real bill month as ASCII YYYY-MM, or null. Urdu digits fold to ASCII. */
 function canonicalMonth(value) {
-  const cleaned = foldDigits(text(value));
-  return MONTH_RE.test(cleaned) ? cleaned : null;
+  return storedMonth(value);
 }
 
 /** Whole days between two valid dates (later − earlier); null when either is invalid. */
 export function billExtensionDaysBetween(earlier, later) {
-  const a = canonicalDate(earlier);
-  const b = canonicalDate(later);
+  const a = storedDate(earlier);
+  const b = storedDate(later);
   if (!a || !b) return null;
   return Math.round((new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000);
 }
@@ -109,9 +166,9 @@ export function billExtensionDaysBetween(earlier, later) {
  * identify a bill and is rejected by normalisation.
  */
 export function billExtensionKey(ref) {
-  const customerId = foldKey(ref?.customerId);
-  const month = canonicalMonth(ref?.billMonth);
-  const billId = foldKey(ref?.billId);
+  const customerId = canonicalIdKey(firstText(ref, ['customerId', 'customer']));
+  const month = canonicalMonth(safeGet(ref, 'billMonth')) || canonicalMonth(safeGet(ref, 'month'));
+  const billId = canonicalIdKey(firstText(ref, ['billId', 'bill']));
   if (!customerId) return '';
   if (month) return `${customerId}|${month}`;
   if (billId) return `${customerId}|${billId}`;
@@ -124,13 +181,13 @@ export function billExtensionKey(ref) {
 // the bill month decides.
 function matchesBill(entry, ref) {
   if (!entry || !ref) return false;
-  const customerId = foldKey(ref.customerId);
-  if (!customerId || foldKey(entry.customerId) !== customerId) return false;
-  const entryBillId = foldKey(entry.billId);
-  const refBillId = foldKey(ref.billId);
+  const customerId = canonicalIdKey(firstText(ref, ['customerId', 'customer']));
+  if (!customerId || canonicalIdKey(entry.customerId) !== customerId) return false;
+  const entryBillId = canonicalIdKey(entry.billId);
+  const refBillId = canonicalIdKey(firstText(ref, ['billId', 'bill']));
   if (entryBillId && refBillId) return entryBillId === refBillId;
   const entryMonth = canonicalMonth(entry.billMonth);
-  const refMonth = canonicalMonth(ref.billMonth);
+  const refMonth = canonicalMonth(safeGet(ref, 'billMonth')) || canonicalMonth(safeGet(ref, 'month'));
   if (entryMonth && refMonth) return entryMonth === refMonth;
   return false;
 }
@@ -152,18 +209,18 @@ function matchesBill(entry, ref) {
 export function normalizeBillExtension(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   if (isArchivedRecord(value)) return null;
-  const customerId = text(value.customerId);
-  const billMonth = canonicalMonth(value.billMonth);
-  const billId = text(value.billId);
+  const customerId = firstText(value, ['customerId', 'customer']);
+  const billMonth = canonicalMonth(safeGet(value, 'billMonth')) || canonicalMonth(safeGet(value, 'month'));
+  const billId = firstText(value, ['billId', 'bill']);
   if (!customerId || (!billMonth && !billId)) return null;
-  const originalDueDate = canonicalDate(value.originalDueDate);
-  const extendedDueDate = canonicalDate(value.extendedDueDate);
+  const originalDueDate = firstStoredDate(value, ['originalDueDate', 'originalDue', 'dueDate']);
+  const extendedDueDate = firstStoredDate(value, ['extendedDueDate', 'extendedDue', 'newDueDate']);
   if (!originalDueDate || !extendedDueDate) return null;
   if (billExtensionDaysBetween(originalDueDate, extendedDueDate) <= 0) return null;
-  const reason = text(value.reason);
+  const reason = firstText(value, ['reason', 'reasonNote']);
   if (!reason) return null;
-  const grantedAtRaw = foldDigits(text(value.grantedAt));
-  const grantedAt = canonicalDate(grantedAtRaw)
+  const grantedAtRaw = foldDigits(text(safeGet(value, 'grantedAt')));
+  const grantedAt = storedDate(grantedAtRaw)
     || (/^\d{4}-\d{2}-\d{2}[T ]/.test(grantedAtRaw) && canonicalDate(grantedAtRaw.slice(0, 10)) ? grantedAtRaw : null);
   return {
     customerId,
@@ -172,9 +229,9 @@ export function normalizeBillExtension(value) {
     originalDueDate,
     extendedDueDate,
     reason,
-    grantedBy: text(value.grantedBy) || null,
+    grantedBy: firstText(value, ['grantedBy', 'by', 'operator']) || null,
     grantedAt,
-    secondNote: text(value.secondNote) || null,
+    secondNote: firstText(value, ['secondNote', 'secondExtensionNote']) || null,
   };
 }
 
@@ -190,7 +247,7 @@ export function normalizeBillExtensions(list) {
   for (const entry of list) {
     const normalized = normalizeBillExtension(entry);
     if (!normalized) continue;
-    const fingerprint = JSON.stringify(normalized);
+    const fingerprint = JSON.stringify({ ...normalized, customerId: canonicalIdKey(normalized.customerId), billId: canonicalIdKey(normalized.billId) });
     if (seen.has(fingerprint)) continue;
     seen.add(fingerprint);
     out.push(normalized);
@@ -226,9 +283,11 @@ export function grantBillExtension(extensions, record, options = {}) {
   const list = normalizeBillExtensions(extensions);
   const normalized = normalizeBillExtension(record);
   if (!normalized) return { extensions: list, granted: false, refusal: 'invalid' };
-  const note = text(options?.secondExtensionNote) || normalized.secondNote;
+  const rawNote = text(safeGet(options, 'secondExtensionNote'));
+  const note = (rawNote && !isPlaceholderText(rawNote) ? rawNote : '') || normalized.secondNote;
   if (note) normalized.secondNote = note;
-  if (list.some((entry) => JSON.stringify(entry) === JSON.stringify(normalized))) {
+  const fingerprint = (entry) => JSON.stringify({ ...entry, customerId: canonicalIdKey(entry.customerId), billId: canonicalIdKey(entry.billId) });
+  if (list.some((entry) => fingerprint(entry) === fingerprint(normalized))) {
     return { extensions: list, granted: true, refusal: null };
   }
   const existing = list.filter((entry) => matchesBill(entry, normalized));
@@ -249,7 +308,7 @@ export function grantBillExtension(extensions, record, options = {}) {
  * unreal own due date reads as null, never as a ladder date.
  */
 export function ladderPositionForBill(bill, extensions, today) {
-  const ownDueDate = canonicalDate(bill?.dueDate);
+  const ownDueDate = storedDate(safeGet(bill, 'dueDate'));
   const extension = activeBillExtension(extensions, bill);
   // An archived or cancelled bill never returns to the ladder,
   // extension or not: paused here means "do not chase".
@@ -257,7 +316,7 @@ export function ladderPositionForBill(bill, extensions, today) {
     return { paused: true, dueDate: extension?.extendedDueDate ?? ownDueDate, extension };
   }
   if (!extension) return { paused: false, dueDate: ownDueDate, extension: null };
-  const day = canonicalDate(today);
+  const day = storedDate(today);
   if (!day) return { paused: false, dueDate: ownDueDate, extension };
   if (day <= extension.extendedDueDate) {
     return { paused: true, dueDate: extension.extendedDueDate, extension };
@@ -291,7 +350,7 @@ export function applyExtensionsToBills(bills, extensions, today) {
   const out = [];
   const paused = [];
   const seenBills = new Set();
-  const day = canonicalDate(today);
+  const day = storedDate(today);
   for (const bill of list) {
     if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
     if (isArchivedRecord(bill)) continue;
@@ -332,7 +391,7 @@ const MONTH_NAMES = [
 ];
 
 function formatDate(value) {
-  const day = canonicalDate(value);
+  const day = storedDate(value);
   if (!day) return '';
   const [y, m, d] = day.split('-').map(Number);
   return `${d} ${MONTH_NAMES[m - 1]} ${y}`;
@@ -366,7 +425,7 @@ function displayName(names, customerId) {
 export function billExtensionSummaryText(extensions, today) {
   const list = normalizeBillExtensions(extensions);
   if (list.length === 0) return 'No bill extensions recorded.';
-  const day = canonicalDate(today);
+  const day = storedDate(today);
   const paused = day
     ? list.filter((entry) => day <= entry.extendedDueDate).length
     : 0;
@@ -384,7 +443,7 @@ export function billExtensionFilename(today) {
 export function billExtensionHtml(extensions, { names = {}, today = null } = {}) {
   const list = normalizeBillExtensions(extensions);
   if (list.length === 0) return '<p class="empty-state">No bill extensions recorded.</p>';
-  const day = canonicalDate(today);
+  const day = storedDate(today);
   const rows = list.map((entry) => {
     const name = displayName(names, entry.customerId);
     const status = !day

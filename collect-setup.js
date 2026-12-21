@@ -19,19 +19,27 @@ const countBills = state => (Array.isArray(state?.customers) ? state.customers :
 
 // Damaged-record guards: invisible/bidi text, placeholder words, and
 // archived spellings from imported data must never be read as real.
-const cleanText = value => String(value ?? '')
-  .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+const cleanText = value => String(value ?? '').normalize('NFKC')
+  .replace(/[\u00ad\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
   .replace(/\s+/g, ' ').trim();
-const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not recorded', 'none']);
-const isPlaceholder = value => PLACEHOLDERS.has(cleanText(value).toLowerCase());
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a', 'null', 'undefined', 'unknown', 'not recorded', 'not set', 'none', 'نامعلوم', 'معلوم نہیں']);
+const isPlaceholder = value => PLACEHOLDERS.has(cleanText(value).toLowerCase().replace(/[.!؟:：۔]+$/g, '').trim());
 const truthyVariant = value => value === true || value === 1
-  || ['true', 'yes', 'archived', 'deleted'].includes(cleanText(value).toLowerCase());
+  || ['true', 'yes', 'archived', 'deleted', 'ہاں', 'جی ہاں', 'منسوخ', 'بند']
+    .includes(cleanText(value).toLowerCase().replace(/[.!؟:：۔]+$/g, '').trim());
 const isArchivedCustomer = c => truthyVariant(c?.archived) || truthyVariant(c?.deleted)
-  || ['archived', 'deleted'].includes(cleanText(c?.status).toLowerCase());
+  || ['archived', 'deleted', 'cancelled', 'canceled', 'منسوخ', 'بند']
+    .includes(cleanText(c?.status).toLowerCase().replace(/[.!؟:：۔]+$/g, '').trim());
 const foldDigits = value => String(value ?? '').normalize('NFKC')
+  .replace(/([0-9])\ufe0f?\u20e3/g, '$1')
   .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
   .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
-  .replace(/\u066c/g, ',');
+  .replace(/[\u0966-\u096f]/g, d => String(d.charCodeAt(0) - 0x0966))
+  .replace(/[\u09e6-\u09ef]/g, d => String(d.charCodeAt(0) - 0x09e6))
+  .replace(/\u066c/g, ',').replace(/\u066b/g, '.');
+// Prefixed ids fold across separator, leading zeros and digit script.
+const canonicalIdKey = value => foldDigits(cleanText(value)).toLowerCase().replace(/^#+/, '')
+  .replace(/[-_\s]+/g, '').replace(/\d+/g, d => d.replace(/^0+(?=\d)/, ''));
 // Strict monthly fee: grouped Urdu/fullwidth digits read as typed, a
 // sub-cent or hex/exponent figure is never a fee.
 function strictFee(value) {
@@ -39,8 +47,16 @@ function strictFee(value) {
     return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : NaN;
   }
   if (typeof value !== 'string') return NaN;
-  const text = foldDigits(value).trim();
-  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return NaN;
+  let text = foldDigits(cleanText(value))
+    .replace(/^(?:rs[:.]?|pkr|روپے|روپیہ)\s*/i, '')
+    .replace(/\s*(?:rs[:.]?|pkr|روپے|روپیہ|\/-)$/i, '').trim();
+  const word = /^(\d+(?:\.\d+)?)\s+(lakh|lac|لاکھ|hazar|ہزار|thousand)$/i.exec(text);
+  if (word) return Number(word[1]) * (/lakh|lac|لاکھ/i.test(word[2]) ? 100000 : 1000);
+  if (/^\d[\d ]*$/.test(text) && text.includes(' ')) {
+    if (!/^(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})$/.test(text)) return NaN;
+    text = text.replace(/ /g, ',');
+  }
+  if (!/^(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return NaN;
   return Number(text.replace(/,/g, ''));
 }
 
@@ -48,23 +64,30 @@ function strictFee(value) {
 export function customersWithoutFee(state) {
   const seen = new Set();
   const rows = [];
-  for (const c of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
-    if (isArchivedCustomer(c) || customerHasMonthlyFee(c)) continue;
-    const id = cleanText(c.id);
-    const name = cleanText(c.name);
-    if (isPlaceholder(id) || isPlaceholder(name)) continue;
-    const key = id.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    rows.push(name === c.name ? c : { ...c, name });
+  let customers = [];
+  try { customers = Array.isArray(state?.customers) ? state.customers : []; } catch { customers = []; }
+  for (const c of customers) {
+    try {
+      if (!c || typeof c !== 'object' || Array.isArray(c)) continue;
+      if (isArchivedCustomer(c) || customerHasMonthlyFee(c)) continue;
+      const id = cleanText(c.id);
+      const name = cleanText(c.name);
+      if (isPlaceholder(id) || isPlaceholder(name)) continue;
+      const key = canonicalIdKey(id);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      rows.push(name === c.name ? c : { ...c, name });
+    } catch { /* one damaged row skips itself only */ }
   }
   return rows;
 }
 
 /** Generate any due monthly bills. Returns { nextState, generated }. */
 export function generateBillsNow(state, referenceDate = new Date()) {
-  const when = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  // An epoch-seconds stamp is the same instant in milliseconds.
+  const stamp = typeof referenceDate === 'number' && referenceDate > 1e9 && referenceDate < 1e11
+    ? referenceDate * 1000 : referenceDate;
+  const when = stamp instanceof Date ? stamp : new Date(stamp);
   if (!Number.isFinite(when.getTime())) throw new Error('The bill date is not a valid date.');
   const nextState = generateMonthlyBillsThroughCurrentMonth(state, when);
   return { nextState, generated: Math.max(0, countBills(nextState) - countBills(state)) };
@@ -76,7 +99,8 @@ export function generateBillsNow(state, referenceDate = new Date()) {
  */
 export function assignPackage(state, customerIds, { packageId = '', fee = null, staffName = '' } = {}, referenceDate = new Date()) {
   const wantedPackage = cleanText(packageId);
-  const plan = wantedPackage ? BILL_PACKAGES.find(p => cleanText(p.id) === wantedPackage) : null;
+  const packageKey = value => cleanText(value).toLowerCase().replace(/[-_\s]+/g, '');
+  const plan = wantedPackage ? BILL_PACKAGES.find(p => packageKey(p.id) === packageKey(wantedPackage)) : null;
   if (wantedPackage && !plan) throw new Error('Choose one of the available packages.');
   const amount = plan ? strictFee(plan.price) : strictFee(fee);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 999999) throw new Error('Choose a package or enter a monthly fee greater than zero.');
@@ -86,8 +110,8 @@ export function assignPackage(state, customerIds, { packageId = '', fee = null, 
   for (const rawId of customerIds) {
     if (typeof rawId !== 'string' && !(typeof rawId === 'number' && Number.isFinite(rawId))) continue;
     const id = cleanText(rawId);
-    if (isPlaceholder(id) || seenIds.has(id.toLowerCase())) continue;
-    seenIds.add(id.toLowerCase());
+    if (isPlaceholder(id) || seenIds.has(canonicalIdKey(id))) continue;
+    seenIds.add(canonicalIdKey(id));
     ids.push(typeof rawId === 'number' ? rawId : id);
   }
   if (!ids.length) throw new Error('Select at least one customer.');

@@ -56,9 +56,10 @@ function cleanSecondConnectionText(value) {
 }
 function foldSecondKey(value) {
   return cleanSecondConnectionText(typeof value === 'string' ? value : String(value ?? '')).toLowerCase()
+    .replace(/[\u00ad\u061c]/g, '')
     .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
     .replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
-    .replace(/[.!؟]+$/g, '').trim();
+    .replace(/[.!؟:：۔]+$/g, '').trim();
 }
 function secondIsPlaceholder(value) {
   return SECOND_PLACEHOLDERS.has(foldSecondKey(value));
@@ -66,41 +67,66 @@ function secondIsPlaceholder(value) {
 function secondFlagTrue(value) {
   if (value === true || value === 1) return true;
   return typeof value === 'string'
-    && ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'ہاں', 'جی ہاں'].includes(foldSecondKey(value));
+    && ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'ہاں', 'جی ہاں', 'منسوخ', 'بند'].includes(foldSecondKey(value));
 }
 function safeSecondGet(record, key) {
   try { return record?.[key]; } catch { return undefined; }
 }
 function foldSecondDigits(value) {
   return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
+    .replace(/([0-9])\uFE0F?\u20E3/g, '$1')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u09E6-\u09EF]/g, (d) => String(d.charCodeAt(0) - 0x09E6))
     .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+}
+// Space grouping is validated western/lakh exactly like comma
+// grouping; a damaged grouping never merges its digits. A lakh /
+// hazar word figure reads whole, a glued suffix refuses.
+function normalizeSecondFigureText(text) {
+  const word = /^(-?\d+(?:\.\d+)?)\s+(lakh|lac|لاکھ|hazar|ہزار|thousand)$/i.exec(text);
+  if (word) {
+    const mult = /lakh|lac|لاکھ/i.test(word[2]) ? 100000 : 1000;
+    const value = Number(word[1]) * mult;
+    return Number.isFinite(value) ? String(value) : null;
+  }
+  if (/^-?\d[\d ]*$/.test(text) && text.includes(' ')) {
+    if (!/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})$/.test(text)) return null;
+    return text.replace(/ /g, ',');
+  }
+  return text;
 }
 function stripSecondCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs\.?|pkr|روپے|روپیہ)\s*/i, '');
+  out = out.replace(/^(?:rs[:.]?|pkr|روپے|روپیہ)\s*/i, '');
   out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
   out = out.replace(/\s*(?:\/-)$/i, '');
   return out.trim();
 }
 function strictSecondMoneyText(value) {
   if (typeof value !== 'string') return null;
-  const text = stripSecondCurrency(foldSecondDigits(value.replace(SECOND_BIDI, '')).trim());
-  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
+  const raw = stripSecondCurrency(foldSecondDigits(value.replace(SECOND_BIDI, '')).trim());
+  const text = normalizeSecondFigureText(raw);
+  if (text === null || !/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
   return Number(text.replace(/,/g, ''));
 }
 function strictSecondCents(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldSecondDigits(value.replace(SECOND_BIDI, '')).trim();
-  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})$/.test(text)) return null;
+  const raw = foldSecondDigits(value.replace(SECOND_BIDI, '')).trim();
+  const text = normalizeSecondFigureText(raw);
+  if (text === null || !/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})$/.test(text)) return null;
   const cents = Number(text.replace(/,/g, ''));
   return Number.isSafeInteger(cents) ? cents : null;
 }
 
 function foldSecondConnectionId(value) {
-  return foldSecondKey(foldSecondDigits(cleanSecondConnectionText(typeof value === 'string' ? value : String(value ?? ''))).replace(/^#+/, ''));
+  // Prefixed ids fold across separator and leading zeros, so
+  // CUST-013 and cust_13 name the same customer/connection.
+  return foldSecondKey(foldSecondDigits(cleanSecondConnectionText(typeof value === 'string' ? value : String(value ?? ''))).replace(/^#+/, ''))
+    .replace(/[-_\s]+/g, '')
+    .replace(/\d+/g, (d) => d.replace(/^0+(?=\d)/, ''));
 }
 
 /**
@@ -133,8 +159,9 @@ export function secondConnectionAmountCents(value) {
 export function secondConnectionFigure(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldSecondDigits(value.replace(SECOND_BIDI, '')).trim();
-  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text)) return null;
+  const raw = stripSecondCurrency(foldSecondDigits(value.replace(SECOND_BIDI, '')).trim());
+  const text = normalizeSecondFigureText(raw);
+  if (text === null || !/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text)) return null;
   const parsed = Number(text.replace(/,/g, ''));
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -149,7 +176,7 @@ export function secondConnectionValidAmountCents(value) {
 /** Format an amount the way the app shows money (min-0 decimals). */
 export function formatSecondConnectionAmount(amount) {
   const figure = typeof amount === 'number' ? amount : strictSecondMoneyText(amount);
-  if (typeof figure !== 'number' || !Number.isFinite(figure)) return 'Not set';
+  if (typeof figure !== 'number' || !Number.isFinite(figure) || Math.abs(figure) > 999999999) return 'Not set';
   if (Math.abs(figure * 100 - Math.round(figure * 100)) >= 1e-9) return 'Not set';
   return `PKR ${Number(figure).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }

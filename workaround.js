@@ -69,12 +69,12 @@ function foldDigits(value) {
 
 function strictDate(value) {
   if (typeof value !== 'string') return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.trim()).replace(/[/.]/g, '-'));
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return null;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
   let limit = DAYS_IN_MONTH[month - 1];
   if (month === 2 && isLeapYear(year)) limit = 29;
   if (day < 1 || day > limit) return null;
@@ -86,11 +86,17 @@ const PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'none', 'null', 'not set',
 function cleanText(value) {
   const raw = typeof value === 'string' ? value
     : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
-  return raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+  return raw.replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(value.toLowerCase());
+  const lower = value.toLowerCase();
+  const stripped = lower.replace(/^[^a-z0-9]+/, '').replace(/[^a-z0-9]+$/, '');
+  return PLACEHOLDERS.has(lower) || PLACEHOLDERS.has(stripped);
+}
+
+function workaroundKey(value) {
+  return String(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 function compareText(a, b) {
@@ -100,6 +106,7 @@ function compareText(a, b) {
 /** Normalize one workaround record, or null when half-formed. */
 export function normalizeWorkaround(record) {
   if (!record || typeof record !== 'object') return null;
+  try {
   const id = cleanText(record.id);
   const link = cleanText(record.link);
   const fittedDate = strictDate(record.fittedDate);
@@ -108,13 +115,15 @@ export function normalizeWorkaround(record) {
   if (!id || !link || !fittedDate || !description || !plannedRemovalDate) return null;
   if ([id, link, description].some(isPlaceholder)) return null;
   let removalDate = '';
-  if (record.removalDate !== undefined && record.removalDate !== null && String(record.removalDate).trim() !== ''
-    && !isPlaceholder(cleanText(record.removalDate))) {
-    removalDate = strictDate(record.removalDate);
+  const rawRemoval = record.removalDate;
+  if (rawRemoval !== undefined && rawRemoval !== null && String(rawRemoval).trim() !== ''
+    && !isPlaceholder(cleanText(rawRemoval))) {
+    removalDate = strictDate(typeof rawRemoval === 'number' ? String(rawRemoval) : rawRemoval);
     if (!removalDate) return null;
     if (removalDate < fittedDate) return null;
   }
   return { id, link, fittedDate, description, plannedRemovalDate, removalDate };
+  } catch { return null; }
 }
 
 /** Normalize a list: half-formed records dropped, order kept. */
@@ -125,7 +134,7 @@ export function normalizeWorkaroundList(list) {
   for (const record of list) {
     const clean = normalizeWorkaround(record);
     if (!clean) continue;
-    const key = clean.id.toLowerCase();
+    const key = workaroundKey(clean.id);
     if (seenIds.has(key)) continue;
     seenIds.add(key);
     out.push(clean);
@@ -137,7 +146,7 @@ export function normalizeWorkaroundList(list) {
 export function findWorkaround(list, id) {
   const clean = normalizeWorkaroundList(list);
   const want = cleanText(id);
-  return clean.find((item) => item.id.toLowerCase() === want.toLowerCase()) || null;
+  return clean.find((item) => workaroundKey(item.id) === workaroundKey(want)) || null;
 }
 
 /**
@@ -149,9 +158,9 @@ export function upsertWorkaround(list, record) {
   const clean = normalizeWorkaroundList(list);
   const next = normalizeWorkaround(record);
   if (!next) return clean;
-  const existing = clean.find((item) => item.id.toLowerCase() === next.id.toLowerCase());
+  const existing = clean.find((item) => workaroundKey(item.id) === workaroundKey(next.id));
   if (existing) {
-    const same = existing.link === next.link
+    const same = workaroundKey(existing.link) === workaroundKey(next.link)
       && existing.fittedDate === next.fittedDate
       && existing.description === next.description
       && existing.plannedRemovalDate === next.plannedRemovalDate
@@ -165,7 +174,7 @@ export function upsertWorkaround(list, record) {
 export function removeWorkaround(list, id) {
   const clean = normalizeWorkaroundList(list);
   const want = cleanText(id);
-  return clean.filter((item) => item.id.toLowerCase() !== want.toLowerCase());
+  return clean.filter((item) => workaroundKey(item.id) !== workaroundKey(want));
 }
 
 /**
@@ -179,10 +188,10 @@ export function recordWorkaroundRemoval(list, id, removalDate) {
   const want = cleanText(id);
   const date = strictDate(removalDate);
   if (!date) return clean;
-  const target = clean.find((item) => item.id.toLowerCase() === want.toLowerCase());
+  const target = clean.find((item) => workaroundKey(item.id) === workaroundKey(want));
   if (!target || target.removalDate) return clean;
   if (date < target.fittedDate) return clean;
-  return clean.map((item) => (item.id.toLowerCase() === want.toLowerCase() ? { ...item, removalDate: date } : item));
+  return clean.map((item) => (workaroundKey(item.id) === workaroundKey(want) ? { ...item, removalDate: date } : item));
 }
 
 /** Open workarounds (no removal recorded), planned removal date first. */
@@ -219,7 +228,8 @@ function esc(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function workaroundRowHtml(item, overdue) {
@@ -254,7 +264,7 @@ export function workaroundOverdueHtml(list, referenceDate) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@]/.test(text.trim()) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
+  if (/^[=+\-@|%]/.test(text.trim()) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

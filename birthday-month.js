@@ -42,13 +42,21 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set',
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
     .replace(/[\u200B-\u200D]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD]/g, '');
+}
 function isPlaceholder(value) {
-  const key = cleanText(value).toLowerCase();
+  const key = foldWide(cleanText(value)).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
   return PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key);
 }
 function foldDigits(value) {
@@ -127,9 +135,13 @@ export function monthName(month) {
  * anniversary date can never appear in a birthday list.
  */
 export function normalizeBirthdayRow(row) {
+  try { return normalizeBirthdayRowInner(row); } catch { return null; }
+}
+function normalizeBirthdayRowInner(row) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const customer = text(row.customer);
-  const date = strictDate(row.date);
+  const date = strictDate(typeof row.date === 'string' ? row.date.replace(/[/.]/g, '-') : row.date);
+  if (date && (Number(date.slice(0, 4)) < 1900 || Number(date.slice(0, 4)) > 2100)) return null;
   if (!customer || isPlaceholder(customer) || !date) return null;
   if (flagOn(row.archived) || flagOn(row.deleted) || flagOn(row.cancelled)) return null;
   const statusKey = cleanText(row.status).toLowerCase();
@@ -154,7 +166,7 @@ export function normalizeBirthdayRows(list) {
   for (const raw of list) {
     const row = normalizeBirthdayRow(raw);
     if (!row) continue;
-    const key = row.customer.toLowerCase();
+    const key = foldWide(row.customer).toLowerCase().replace(/\s+/g, ' ').trim();
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(row);

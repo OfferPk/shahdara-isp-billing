@@ -34,13 +34,21 @@ const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'n.a.', 'not set', 'not-set',
 function cleanText(value) {
   if (typeof value !== 'string') return '';
   return value
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF]/g, '')
     .replace(/[\u200B-\u200D]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
+function foldWide(value) {
+  return String(value ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u00AD]/g, '');
+}
 function isPlaceholder(value) {
-  const key = cleanText(value).toLowerCase();
+  const key = foldWide(cleanText(value)).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
   return PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key);
 }
 function foldDigits(value) {
@@ -49,15 +57,22 @@ function foldDigits(value) {
     : value;
 }
 function idText(value) {
+  if (typeof value === 'number' && (!Number.isInteger(value) || value <= 0)) return '';
   const raw = typeof value === 'number' && Number.isFinite(value) ? String(value) : value;
   if (typeof raw !== 'string') return '';
   const cleaned = raw
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\uFEFF\u200B-\u200D]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+  if (/^-?\d+(\.\d+)?$/.test(cleaned) && (!Number.isInteger(Number(cleaned)) || Number(cleaned) <= 0)) return '';
   return isPlaceholder(cleaned) ? '' : cleaned;
 }
 function idKey(value) { return idText(value).toLowerCase(); }
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  const key = cleanText(value).toLowerCase();
+  return key === 'true' || key === 'yes' || key === '1';
+}
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -108,16 +123,25 @@ export function validCallbackQueueTime(value) {
 
 const DEAD_STATUSES = new Set(['cancelled', 'canceled', 'archived', 'deleted', 'void', 'voided']);
 function foldStatus(value) {
-  const key = text(value).toLowerCase();
+  const key = foldWide(text(value)).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
   if (!key) return 'pending';
   if (DEAD_STATUSES.has(key)) return null;
   return STATUS_WORDS[key] || 'pending';
 }
-function canonicalDate(value) { return foldDigits(text(value)); }
-function canonicalTime(value) { return foldDigits(text(value)); }
+function canonicalDate(value) { return foldDigits(text(value)).replace(/[/.]/g, '-'); }
+function canonicalTime(value) {
+  const t = foldDigits(text(value)).replace(/\./g, ':');
+  const m = /^(\d{1,2}):(\d{1,2})$/.exec(t);
+  return m ? `${m[1].padStart(2, '0')}:${m[2].padStart(2, '0')}` : t;
+}
 
 function normalizeEntry(raw) {
+  try { return normalizeEntryInner(raw); } catch { return null; }
+}
+function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (flagOn(raw.deleted) || flagOn(raw.archived) || flagOn(raw.cancelled)) return null;
   const id = idText(raw.id);
   const customer = text(raw.customer);
   const requestedDate = canonicalDate(raw.requestedDate);
@@ -303,7 +327,7 @@ export function callbackQueueAllHtml(list) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell.trimStart()) && !/^-\d+(\.\d+)?$/.test(cell.trim())) cell = `'${cell}`;
+  if (/^[=+\-@|%\t\r]/.test(cell.trimStart()) && !/^-\d+(\.\d+)?$/.test(cell.trim())) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 

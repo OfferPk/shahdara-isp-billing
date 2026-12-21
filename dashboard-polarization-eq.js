@@ -1,16 +1,32 @@
 import { formatPKR } from './core.js';
 
-// --- Installation JS hardening helpers (next38): invalid never healthy ---
-function _foldDigits(s){return String(s).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,c=>{const n=c.charCodeAt(0);return String(n>=0xFF10?n-0xFF10:n>=0x06F0?n-0x06F0:n-0x0660);});}
+// --- Installation JS hardening helpers (reaudit): fullwidth/tatweel canonical,
+// compound-placeholder, getter isolation, absurd-value guards. Stored shapes
+// are never rewritten; canonical forms are only used for matching/reading. ---
+function _foldText(v){return String(v??'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/\u0640/g,'').replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/[\u2212\u2010-\u2015]/g,'-');}
+function _foldDigits(s){return _foldText(s).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n>=0x06F0?n-0x06F0:n-0x0660);});}
 function _strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();if(!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
-function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0?null:n;}
-function _flag(v){if(v===true||v===1)return true;if(typeof v==='string')return ['true','yes','1','void','voided','cancelled','canceled','archived'].includes(v.trim().toLowerCase());return false;}
+function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0||n>100000000?null:n;}
+function _flagKind(v){if(v===true||v===1)return 'true';if(v===false||v===0)return 'false';if(typeof v!=='string')return 'unknown';const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['true','yes','1','void','voided','cancelled','canceled','archived'].includes(s))return 'true';if(['false','no','0','active','live'].includes(s))return 'false';const t=s.split(/[^a-z0-9]+/).filter(Boolean);const hasT=t.some(x=>['true','yes','void','voided','archived'].includes(x));const hasF=t.some(x=>['false','no'].includes(x));if(hasT&&hasF)return 'ambiguous';return 'unknown';}
+function _flag(v){return _flagKind(v)==='true';}
 function _own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _get(o,k){return o==null?undefined:o[k];}
+function _safe(fn,fb){try{return fn();}catch(e){return fb;}}
 function _fin(v,f=0){const n=_strictNum(v);return n===null?f:n;}
+function _clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function _esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function _areaMatch(area,aliases){if(typeof area!=='string')return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','-','--','unknown','none','null','tbd','placeholder'].includes(a))return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+x+'([^a-z0-9]|$)').test(a);});}
-function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;const id=r.id;if(id===undefined||id===null||String(id).trim()==='')return true;const k=String(id);if(seen.has(k))return false;seen.add(k);return true;});}
-function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>!_flag(c.archived)&&_areaMatch(c.area,aliases));let revenue=0,dues=0;linked.forEach(cust=>{_dedupe(cust.bills).forEach(bill=>{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=Array.isArray(bill.payments)?bill.payments:null;const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+(_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0)),0):(_money(bill.paidAmount)??0);revenue+=due;dues+=Math.max(0,due-paid);});});return{linked,revenue,dues};}
+function _canonKey(v){if(v===undefined||v===null)return '';return _foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').replace(/\s*-\s*/g,'-').replace(/\s+/g,' ').trim();}
+function _canonArea(v){return _foldText(v).trim().toLowerCase().replace(/[.,;:!?()\[\]{}'"]/g,' ').replace(/\s+/g,' ').trim();}
+function _isPlaceholderArea(area){if(typeof area!=='string')return true;if(/[\u0600-\u06FF]/.test(area.replace(/\u0640/g,'')))return false;const a=_canonArea(area);if(!a)return true;const words=new Set(['n','a','na','unknown','none','null','tbd','placeholder','missing','empty','nil','dash','no','not','available','area']);const toks=a.split(/[\s\/\-_]+/).filter(Boolean);if(toks.length===1)return words.has(toks[0])&&toks[0]!=='a'&&toks[0]!=='n';return toks.length>0&&toks.every(t=>words.has(t));}
+function _areaOf(c){const area=_get(c,'area');if(!_isPlaceholderArea(area))return area;for(const k of ['mohalla','locality','sector','town']){const v=_safe(()=>_get(c,k),undefined);if(typeof v==='string'&&!_isPlaceholderArea(v))return v;}return area;}
+function _areaMatch(area,aliases){if(typeof area!=='string'||_isPlaceholderArea(area))return false;const a=_canonArea(area);if(!a)return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=_canonArea(al);if(!x)return false;if(a===x)return true;const esc=x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});}
+function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;let id;try{id=r.id;}catch(e){return false;}if(id===undefined||id===null||String(id).trim()==='')return true;const k=_canonKey(id);if(!k)return true;if(seen.has(k))return false;seen.add(k);return true;});}
+function _statusKind(c){let raw;for(const k of ['manualStatus','serviceStatus','status']){const v=_get(c,k);if(v!==undefined&&v!==null&&String(v).trim()!==''){raw=v;break;}}if(raw===undefined)return 'unknown';const s=_foldText(raw).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['archived','deleted','removed','gone'].includes(s))return 'archived';const toks=s.split(/[^a-z0-9]+/).filter(Boolean);const act=toks.some(t=>['active','online','connected','live'].includes(t));const off=toks.some(t=>['offline','inactive','disconnected','suspended'].includes(t));if(act&&off)return 'ambiguous';if(['active','online','connected','live'].includes(s))return 'active';if(['offline','inactive','disconnected','suspended'].includes(s))return 'offline';return 'unknown';}
+function _isArchived(c){return _flag(_get(c,'archived'))||_statusKind(c)==='archived';}
+function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>_safe(()=>!_isArchived(c)&&_areaMatch(_areaOf(c),aliases),false));let revenue=0,dues=0;linked.forEach(cust=>{const bills=_safe(()=>cust.bills,[]);_dedupe(bills).forEach(bill=>{try{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=_safe(()=>Array.isArray(bill.payments)?bill.payments:null,null);const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+_safe(()=>_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0),0),0):(_money(_safe(()=>bill.paidAmount,undefined))??0);revenue+=due;dues+=Math.max(0,due-paid);}catch(e){}});});return{linked,revenue,dues};}
+function _canonEnum(obj,v){if(_own(obj,v))return v;if(typeof v!=='string')return null;const want=_foldText(v).trim().toUpperCase().replace(/[.!。]+$/,'').replace(/[\s-]+/g,'_');const hits=Object.keys(obj||{}).filter(k=>_foldText(k).trim().toUpperCase().replace(/[\s-]+/g,'_')===want);return hits.length===1?hits[0]:null;}
+function _canonId(list,v){const rows=Array.isArray(list)?list:[];const exact=rows.find(r=>_safe(()=>r.id,undefined)===v);if(exact)return exact.id;const want=_canonKey(v);if(!want)return null;const hits=rows.filter(r=>_canonKey(_safe(()=>r.id,''))===want);return hits.length===1?hits[0].id:null;}
+function _canonStatus(v,map){if(typeof v!=='string')return null;const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'');for(const [k,val] of Object.entries(map)){if(s===k.toLowerCase()||s===String(val).toLowerCase())return val;}return null;}
 
 /**
  * Carrier Coherent Optical Polarization Mode State (Stokes Parameters S0, S1, S2, S3,
@@ -178,13 +194,13 @@ let inMemorySimState = {
 
 function _sanitizeStored(parsed) {
   const p = (parsed && typeof parsed === 'object') ? parsed : {};
-  const speed = _strictNum(p.sopSpeedKradS);
+  const speed = _strictNum(_safe(() => p.sopSpeedKradS, undefined));
   return {
-    spanId: SHAHDARA_COHERENT_SPANS.some(x => x.id === p.spanId) ? p.spanId : inMemorySimState.spanId,
-    modFormat: _own(POLARIZATION_CONSTANTS.MOD_FORMATS, p.modFormat) ? p.modFormat : inMemorySimState.modFormat,
-    equalizerMode: _own(POLARIZATION_CONSTANTS.EQUALIZER_MODES, p.equalizerMode) ? p.equalizerMode : inMemorySimState.equalizerMode,
+    spanId: _canonId(SHAHDARA_COHERENT_SPANS, _safe(() => p.spanId, undefined)) || inMemorySimState.spanId,
+    modFormat: _canonEnum(POLARIZATION_CONSTANTS.MOD_FORMATS, _safe(() => p.modFormat, undefined)) || inMemorySimState.modFormat,
+    equalizerMode: _canonEnum(POLARIZATION_CONSTANTS.EQUALIZER_MODES, _safe(() => p.equalizerMode, undefined)) || inMemorySimState.equalizerMode,
     sopSpeedKradS: speed === null ? inMemorySimState.sopSpeedKradS : Math.max(0, Math.min(120, speed)),
-    isVibrationSurgeActive: _flag(p.isVibrationSurgeActive)
+    isVibrationSurgeActive: _flag(_safe(() => p.isVibrationSurgeActive, undefined))
   };
 }
 function loadStoredState() {
@@ -215,9 +231,8 @@ export function getPolarizationSelectedSpanId() {
 }
 
 export function setPolarizationSelectedSpanId(id) {
-  if (SHAHDARA_COHERENT_SPANS.some(s => s.id === id)) {
-    persistSimState({ spanId: id });
-  }
+  const canonId = _canonId(SHAHDARA_COHERENT_SPANS, id);
+  if (canonId) persistSimState({ spanId: canonId });
 }
 
 export function getPolarizationModFormat() {
@@ -225,9 +240,8 @@ export function getPolarizationModFormat() {
 }
 
 export function setPolarizationModFormat(format) {
-  if (_own(POLARIZATION_CONSTANTS.MOD_FORMATS, format)) {
-    persistSimState({ modFormat: format });
-  }
+  const canon = _canonEnum(POLARIZATION_CONSTANTS.MOD_FORMATS, format);
+  if (canon) persistSimState({ modFormat: canon });
 }
 
 export function getPolarizationEqualizerMode() {
@@ -235,9 +249,8 @@ export function getPolarizationEqualizerMode() {
 }
 
 export function setPolarizationEqualizerMode(mode) {
-  if (_own(POLARIZATION_CONSTANTS.EQUALIZER_MODES, mode)) {
-    persistSimState({ equalizerMode: mode });
-  }
+  const canon = _canonEnum(POLARIZATION_CONSTANTS.EQUALIZER_MODES, mode);
+  if (canon) persistSimState({ equalizerMode: canon });
 }
 
 export function getPolarizationSopSpeedKradS() {
@@ -255,9 +268,8 @@ export function getPolarizationVibrationSurge() {
 }
 
 export function setPolarizationVibrationSurge(active) {
-  if (typeof active === 'boolean') persistSimState({ isVibrationSurgeActive: active });
-  else if (typeof active === 'string' && ['true','false','yes','no','1','0'].includes(active.trim().toLowerCase())) persistSimState({ isVibrationSurgeActive: _flag(active) });
-  else if (active === 1 || active === 0) persistSimState({ isVibrationSurgeActive: active === 1 });
+  const kind = _flagKind(active);
+  if (kind === 'true' || kind === 'false') persistSimState({ isVibrationSurgeActive: kind === 'true' });
 }
 
 export function resetPolarizationSimState() {
@@ -278,7 +290,8 @@ export function resetPolarizationSimState() {
  */
 export function calculateStokesVector(sopSpeedKradS, isVibrationSurge) {
   const parsedSpeed = _strictNum(sopSpeedKradS);
-  const speedValid = parsedSpeed !== null && parsedSpeed >= 0;
+  const vibKind = _flagKind(isVibrationSurge);
+  const speedValid = parsedSpeed !== null && parsedSpeed >= 0 && parsedSpeed <= 120 && (vibKind === 'true' || vibKind === 'false');
   const effectiveSpeed = Math.min(120, Math.max(0, parsedSpeed ?? 0)) + (_flag(isVibrationSurge) ? 35 : 0);
 
   // Time-dependent phase angles based on rotation speed
@@ -317,22 +330,25 @@ export function calculateStokesVector(sopSpeedKradS, isVibrationSurge) {
  * cycle slip probability and Pre-FEC Bit Error Rate.
  */
 export function calculateDspEqualizerDynamics(span, modFormatId, equalizerModeId, sopSpeedKradS, isVibrationSurge) {
-  const modOk = _own(POLARIZATION_CONSTANTS.MOD_FORMATS, modFormatId);
-  const eqOk = _own(POLARIZATION_CONSTANTS.EQUALIZER_MODES, equalizerModeId);
-  const modFormat = modOk ? POLARIZATION_CONSTANTS.MOD_FORMATS[modFormatId] : POLARIZATION_CONSTANTS.MOD_FORMATS.DP_16QAM_400G;
-  const eqMode = eqOk ? POLARIZATION_CONSTANTS.EQUALIZER_MODES[equalizerModeId] : POLARIZATION_CONSTANTS.EQUALIZER_MODES.DD_LMS;
+  const canonMod = _canonEnum(POLARIZATION_CONSTANTS.MOD_FORMATS, modFormatId);
+  const canonEq = _canonEnum(POLARIZATION_CONSTANTS.EQUALIZER_MODES, equalizerModeId);
+  const modOk = !!canonMod;
+  const eqOk = !!canonEq;
+  const modFormat = modOk ? POLARIZATION_CONSTANTS.MOD_FORMATS[canonMod] : POLARIZATION_CONSTANTS.MOD_FORMATS.DP_16QAM_400G;
+  const eqMode = eqOk ? POLARIZATION_CONSTANTS.EQUALIZER_MODES[canonEq] : POLARIZATION_CONSTANTS.EQUALIZER_MODES.DD_LMS;
   const safeSpan = (span && typeof span === 'object') ? span : {};
-  const pdlIn = _strictNum(safeSpan.nominalPdlDb);
-  const dgdIn = _strictNum(safeSpan.nominalDgdPs);
+  let pdlIn = null, dgdIn = null, getterBad = false;
+  try { pdlIn = _strictNum(safeSpan.nominalPdlDb); dgdIn = _strictNum(safeSpan.nominalDgdPs); } catch (e) { getterBad = true; }
   const speedIn = _strictNum(sopSpeedKradS);
-  const invalid = !modOk || !eqOk || pdlIn === null || pdlIn < 0 || dgdIn === null || dgdIn < 0 || speedIn === null || speedIn < 0;
+  const vibKind = _flagKind(isVibrationSurge);
+  const invalid = getterBad || !modOk || !eqOk || pdlIn === null || pdlIn < 0 || pdlIn > 10 || dgdIn === null || dgdIn < 0 || dgdIn > 100 || speedIn === null || speedIn < 0 || speedIn > 120 || (vibKind !== 'true' && vibKind !== 'false');
 
   const stokes = calculateStokesVector(sopSpeedKradS, isVibrationSurge);
   const effectiveSpeed = stokes.effectiveSpeedKradS;
 
   // Fiber PDL and DGD with surge scaling
-  const pdlDb = Math.round((Math.max(0, pdlIn ?? 0) + (_flag(isVibrationSurge) ? 1.4 : 0) + (effectiveSpeed > 60 ? 0.8 : 0)) * 10) / 10;
-  const dgdPs = Math.round((Math.max(0, dgdIn ?? 0) + (_flag(isVibrationSurge) ? 5.2 : 0)) * 10) / 10;
+  const pdlDb = Math.min(6, Math.round((_clamp(pdlIn ?? 0, 0, 5) + (_flag(isVibrationSurge) ? 1.4 : 0) + (effectiveSpeed > 60 ? 0.8 : 0)) * 10) / 10);
+  const dgdPs = Math.min(60, Math.round((_clamp(dgdIn ?? 0, 0, 50) + (_flag(isVibrationSurge) ? 5.2 : 0)) * 10) / 10);
 
   // Equalizer convergence performance (MSE in dB)
   // Base MSE: -24 dB for QPSK, -20 dB for 16QAM, -16 dB for 64QAM
@@ -397,22 +413,28 @@ export function calculateDspEqualizerDynamics(span, modFormatId, equalizerModeId
  */
 export function calculatePolarizationMetrics(state = {}, options = {}) {
   const current = loadStoredState();
-  const spanId = options.spanId || current.spanId;
-  const modFormatId = options.modFormat || current.modFormat;
-  const equalizerModeId = options.equalizerMode || current.equalizerMode;
-  const sopSpeed = options.sopSpeedKradS !== undefined ? options.sopSpeedKradS : current.sopSpeedKradS;
-  const vibrationActive = options.isVibrationSurgeActive !== undefined ? options.isVibrationSurgeActive : current.isVibrationSurgeActive;
+  const opts = (options && typeof options === 'object') ? options : {};
+  const spanId = _safe(() => opts.spanId, undefined) || current.spanId;
+  const modFormatId = _safe(() => opts.modFormat, undefined) || current.modFormat;
+  const equalizerModeId = _safe(() => opts.equalizerMode, undefined) || current.equalizerMode;
+  const sopOpt = _safe(() => opts.sopSpeedKradS, undefined);
+  const sopSpeed = sopOpt !== undefined ? sopOpt : current.sopSpeedKradS;
+  const vibOpt = _safe(() => opts.isVibrationSurgeActive, undefined);
+  const vibrationActive = vibOpt !== undefined ? vibOpt : current.isVibrationSurgeActive;
 
-  const span = SHAHDARA_COHERENT_SPANS.find(s => s.id === spanId) || SHAHDARA_COHERENT_SPANS[0];
+  const canonSpanId = _canonId(SHAHDARA_COHERENT_SPANS, spanId);
+  const span = SHAHDARA_COHERENT_SPANS.find(s => s.id === canonSpanId) || SHAHDARA_COHERENT_SPANS[0];
   const dynamics = calculateDspEqualizerDynamics(span, modFormatId, equalizerModeId, sopSpeed, vibrationActive);
 
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customersRaw = _safe(() => state?.customers, []);
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
   const aliasAreas = span.aliasAreas || [span.primaryArea];
   const led = _ledger(customers, aliasAreas);
   const linkedCustomers = led.linked;
   const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').trim().toLowerCase() === 'active').length;
-  const offlineSubscribers = totalSubscribers - activeSubscribers;
+  const activeSubscribers = linkedCustomers.filter(c => _safe(() => _statusKind(c), 'unknown') === 'active').length;
+  const ambiguousSubscribers = linkedCustomers.filter(c => _safe(() => _statusKind(c), 'unknown') === 'ambiguous').length;
+  const offlineSubscribers = Math.max(0, totalSubscribers - activeSubscribers - ambiguousSubscribers);
   const sectorMonthlyRevenue = led.revenue;
   const sectorTotalDues = led.dues;
 
@@ -428,9 +450,9 @@ export function calculatePolarizationMetrics(state = {}, options = {}) {
 
   return {
     span,
-    modFormatId: _own(POLARIZATION_CONSTANTS.MOD_FORMATS, modFormatId) ? modFormatId : POLARIZATION_CONSTANTS.DEFAULT_MOD_FORMAT,
-    equalizerModeId: _own(POLARIZATION_CONSTANTS.EQUALIZER_MODES, equalizerModeId) ? equalizerModeId : POLARIZATION_CONSTANTS.DEFAULT_EQUALIZER_MODE,
-    sopSpeedKradS: _strictNum(sopSpeed) ?? current.sopSpeedKradS,
+    modFormatId: _canonEnum(POLARIZATION_CONSTANTS.MOD_FORMATS, modFormatId) || POLARIZATION_CONSTANTS.DEFAULT_MOD_FORMAT,
+    equalizerModeId: _canonEnum(POLARIZATION_CONSTANTS.EQUALIZER_MODES, equalizerModeId) || POLARIZATION_CONSTANTS.DEFAULT_EQUALIZER_MODE,
+    sopSpeedKradS: _clamp(_strictNum(sopSpeed) ?? current.sopSpeedKradS, 0, 120),
     isVibrationSurgeActive: _flag(vibrationActive),
     dynamics,
     subscriberCorrelation: {
@@ -464,7 +486,7 @@ export function renderPolarizationDiagramSvg(metrics, options = {}) {
   const _dyn = metrics.dynamics;
   const _stokes = (_dyn.stokes && typeof _dyn.stokes === 'object') ? _dyn.stokes : {};
   const stokes = { S1: _fin(_stokes.S1), S2: _fin(_stokes.S2), S3: _fin(_stokes.S3), dopPercent: _fin(_stokes.dopPercent), effectiveSpeedKradS: _fin(_stokes.effectiveSpeedKradS) };
-  const status = Object.values(POLARIZATION_CONSTANTS.STATUS).includes(_dyn.status) ? _dyn.status : POLARIZATION_CONSTANTS.STATUS.CRITICAL;
+  const status = (_fin(_dyn.pdlDb) > 6 || _fin(_dyn.dgdPs) > 60) ? POLARIZATION_CONSTANTS.STATUS.CRITICAL : (_canonStatus(_dyn.status, POLARIZATION_CONSTANTS.STATUS) || POLARIZATION_CONSTANTS.STATUS.CRITICAL);
   const dynamics = { ..._dyn, status, stokes,
     eqMode: (_dyn.eqMode && _dyn.eqMode.id) ? _dyn.eqMode : POLARIZATION_CONSTANTS.EQUALIZER_MODES.DD_LMS,
     modFormat: (_dyn.modFormat && _strictNum(_dyn.modFormat.dspTapCount) !== null) ? _dyn.modFormat : POLARIZATION_CONSTANTS.MOD_FORMATS.DP_16QAM_400G,
@@ -630,7 +652,9 @@ export function generatePolarizationReport(metrics) {
   const stokes = { S0: 0, S1: 0, S2: 0, S3: 0, azimuthDeg: 0, ellipticityDeg: 0, dopPercent: 0, effectiveSpeedKradS: 0, ...(_dyn3.stokes || {}) };
   const modFormat = (_dyn3.modFormat && _dyn3.modFormat.label) ? _dyn3.modFormat : POLARIZATION_CONSTANTS.MOD_FORMATS.DP_16QAM_400G;
   const eqMode = (_dyn3.eqMode && _dyn3.eqMode.label) ? _dyn3.eqMode : POLARIZATION_CONSTANTS.EQUALIZER_MODES.DD_LMS;
-  const status = Object.values(POLARIZATION_CONSTANTS.STATUS).includes(_dyn3.status) ? _dyn3.status : POLARIZATION_CONSTANTS.STATUS.CRITICAL;
+  const status = (_fin(dynamics.pdlDb) > 6 || _fin(dynamics.dgdPs) > 60 || Math.abs(_fin(dynamics.currentMseDb)) > 60) ? POLARIZATION_CONSTANTS.STATUS.CRITICAL : (_canonStatus(_dyn3.status, POLARIZATION_CONSTANTS.STATUS) || POLARIZATION_CONSTANTS.STATUS.CRITICAL);
+  dynamics.pdlDb=_clamp(_fin(dynamics.pdlDb),0,6); dynamics.dgdPs=_clamp(_fin(dynamics.dgdPs),0,60); dynamics.currentMseDb=_clamp(_fin(dynamics.currentMseDb),-60,60); dynamics.preFecBer=_clamp(_fin(dynamics.preFecBer),0,1); dynamics.cycleSlipsPerHour=_clamp(_fin(dynamics.cycleSlipsPerHour),0,10000);
+  stokes.dopPercent=_clamp(_fin(stokes.dopPercent),0,100); stokes.effectiveSpeedKradS=_clamp(_fin(stokes.effectiveSpeedKradS),0,155);
   const subscriberCorrelation = { totalSubscribers: 0, activeSubscribers: 0, offlineSubscribers: 0, sectorMonthlyRevenue: 0, sectorTotalDues: 0, revenueAtRisk: 0, riskFraction: 0, ...(metrics.subscriberCorrelation || {}) };
 
   return `
@@ -714,7 +738,9 @@ export function exportPolarizationJson(metrics) {
 export function exportPolarizationCsv(metrics) {
   const m = (metrics && typeof metrics === 'object') ? metrics : {};
   const span = { name: '', primaryArea: '', cableType: '', distanceKm: 0, transponderModel: '', ...(m.span || {}) };
-  const dynamics = { pdlDb: 0, dgdPs: 0, currentMseDb: 0, preFecBer: 0, cycleSlipsPerHour: 0, status: POLARIZATION_CONSTANTS.STATUS.CRITICAL, ...(m.dynamics || {}) };
+  const dynamics = { pdlDb: 0, dgdPs: 0, currentMseDb: 0, preFecBer: 0, cycleSlipsPerHour: 0, status: POLARIZATION_CONSTANTS.STATUS.CRITICAL, ..._safe(() => m.dynamics || {}, {}) };
+  dynamics.pdlDb=_clamp(_fin(dynamics.pdlDb),0,6); dynamics.dgdPs=_clamp(_fin(dynamics.dgdPs),0,60); dynamics.currentMseDb=_clamp(_fin(dynamics.currentMseDb),-60,60); dynamics.preFecBer=_clamp(_fin(dynamics.preFecBer),0,1); dynamics.cycleSlipsPerHour=_clamp(_fin(dynamics.cycleSlipsPerHour),0,10000);
+  dynamics.status=(_canonStatus(dynamics.status, POLARIZATION_CONSTANTS.STATUS) || POLARIZATION_CONSTANTS.STATUS.CRITICAL);
   const subscriberCorrelation = { totalSubscribers: 0, activeSubscribers: 0, sectorMonthlyRevenue: 0, revenueAtRisk: 0, ...(m.subscriberCorrelation || {}) };
   const stokes = { S0: 0, S1: 0, S2: 0, S3: 0, dopPercent: 0, effectiveSpeedKradS: 0, ...(dynamics.stokes || {}) };
   const modFormat = (dynamics.modFormat && dynamics.modFormat.label) ? dynamics.modFormat : POLARIZATION_CONSTANTS.MOD_FORMATS.DP_16QAM_400G;
@@ -747,7 +773,7 @@ export function exportPolarizationCsv(metrics) {
     ['Revenue At Risk PKR', subscriberCorrelation.revenueAtRisk]
   ];
 
-  const csvContent = rows.map(r => r.map(c => { let v = String(c ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@\t]/.test(v.trimStart())) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }).join(',')).join('\n');
+  const csvContent = rows.map(r => r.map(c => { let v = String(c ?? '').replace(/[\r\n]+/g, ' '); const folded = _foldText(v).trimStart(); if (/^[=+\-@\t]/.test(folded)) v = "'" + folded; return `"${v.replace(/"/g, '""')}"`; }).join(',')).join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

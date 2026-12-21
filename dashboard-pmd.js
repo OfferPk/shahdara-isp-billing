@@ -1,16 +1,32 @@
 import { formatPKR } from './core.js';
 
-// --- Installation JS hardening helpers (next38): invalid never healthy ---
-function _foldDigits(s){return String(s).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,c=>{const n=c.charCodeAt(0);return String(n>=0xFF10?n-0xFF10:n>=0x06F0?n-0x06F0:n-0x0660);});}
+// --- Installation JS hardening helpers (reaudit): fullwidth/tatweel canonical,
+// compound-placeholder, getter isolation, absurd-value guards. Stored shapes
+// are never rewritten; canonical forms are only used for matching/reading. ---
+function _foldText(v){return String(v??'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/\u0640/g,'').replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/[\u2212\u2010-\u2015]/g,'-');}
+function _foldDigits(s){return _foldText(s).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n>=0x06F0?n-0x06F0:n-0x0660);});}
 function _strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();if(!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
-function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0?null:n;}
-function _flag(v){if(v===true||v===1)return true;if(typeof v==='string')return ['true','yes','1','void','voided','cancelled','canceled','archived'].includes(v.trim().toLowerCase());return false;}
+function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0||n>100000000?null:n;}
+function _flagKind(v){if(v===true||v===1)return 'true';if(v===false||v===0)return 'false';if(typeof v!=='string')return 'unknown';const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['true','yes','1','void','voided','cancelled','canceled','archived'].includes(s))return 'true';if(['false','no','0','active','live'].includes(s))return 'false';const t=s.split(/[^a-z0-9]+/).filter(Boolean);const hasT=t.some(x=>['true','yes','void','voided','archived'].includes(x));const hasF=t.some(x=>['false','no'].includes(x));if(hasT&&hasF)return 'ambiguous';return 'unknown';}
+function _flag(v){return _flagKind(v)==='true';}
 function _own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _get(o,k){return o==null?undefined:o[k];}
+function _safe(fn,fb){try{return fn();}catch(e){return fb;}}
 function _fin(v,f=0){const n=_strictNum(v);return n===null?f:n;}
+function _clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function _esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function _areaMatch(area,aliases){if(typeof area!=='string')return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','-','--','unknown','none','null','tbd','placeholder'].includes(a))return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+x+'([^a-z0-9]|$)').test(a);});}
-function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;const id=r.id;if(id===undefined||id===null||String(id).trim()==='')return true;const k=String(id);if(seen.has(k))return false;seen.add(k);return true;});}
-function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>!_flag(c.archived)&&_areaMatch(c.area,aliases));let revenue=0,dues=0;linked.forEach(cust=>{_dedupe(cust.bills).forEach(bill=>{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=Array.isArray(bill.payments)?bill.payments:null;const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+(_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0)),0):(_money(bill.paidAmount)??0);revenue+=due;dues+=Math.max(0,due-paid);});});return{linked,revenue,dues};}
+function _canonKey(v){if(v===undefined||v===null)return '';return _foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').replace(/\s*-\s*/g,'-').replace(/\s+/g,' ').trim();}
+function _canonArea(v){return _foldText(v).trim().toLowerCase().replace(/[.,;:!?()\[\]{}'"]/g,' ').replace(/\s+/g,' ').trim();}
+function _isPlaceholderArea(area){if(typeof area!=='string')return true;if(/[\u0600-\u06FF]/.test(area.replace(/\u0640/g,'')))return false;const a=_canonArea(area);if(!a)return true;const words=new Set(['n','a','na','unknown','none','null','tbd','placeholder','missing','empty','nil','dash','no','not','available','area']);const toks=a.split(/[\s\/\-_]+/).filter(Boolean);if(toks.length===1)return words.has(toks[0])&&toks[0]!=='a'&&toks[0]!=='n';return toks.length>0&&toks.every(t=>words.has(t));}
+function _areaOf(c){const area=_get(c,'area');if(!_isPlaceholderArea(area))return area;for(const k of ['mohalla','locality','sector','town']){const v=_safe(()=>_get(c,k),undefined);if(typeof v==='string'&&!_isPlaceholderArea(v))return v;}return area;}
+function _areaMatch(area,aliases){if(typeof area!=='string'||_isPlaceholderArea(area))return false;const a=_canonArea(area);if(!a)return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=_canonArea(al);if(!x)return false;if(a===x)return true;const esc=x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});}
+function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;let id;try{id=r.id;}catch(e){return false;}if(id===undefined||id===null||String(id).trim()==='')return true;const k=_canonKey(id);if(!k)return true;if(seen.has(k))return false;seen.add(k);return true;});}
+function _statusKind(c){let raw;for(const k of ['manualStatus','serviceStatus','status']){const v=_get(c,k);if(v!==undefined&&v!==null&&String(v).trim()!==''){raw=v;break;}}if(raw===undefined)return 'unknown';const s=_foldText(raw).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['archived','deleted','removed','gone'].includes(s))return 'archived';const toks=s.split(/[^a-z0-9]+/).filter(Boolean);const act=toks.some(t=>['active','online','connected','live'].includes(t));const off=toks.some(t=>['offline','inactive','disconnected','suspended'].includes(t));if(act&&off)return 'ambiguous';if(['active','online','connected','live'].includes(s))return 'active';if(['offline','inactive','disconnected','suspended'].includes(s))return 'offline';return 'unknown';}
+function _isArchived(c){return _flag(_get(c,'archived'))||_statusKind(c)==='archived';}
+function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>_safe(()=>!_isArchived(c)&&_areaMatch(_areaOf(c),aliases),false));let revenue=0,dues=0;linked.forEach(cust=>{const bills=_safe(()=>cust.bills,[]);_dedupe(bills).forEach(bill=>{try{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=_safe(()=>Array.isArray(bill.payments)?bill.payments:null,null);const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+_safe(()=>_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0),0),0):(_money(_safe(()=>bill.paidAmount,undefined))??0);revenue+=due;dues+=Math.max(0,due-paid);}catch(e){}});});return{linked,revenue,dues};}
+function _canonEnum(obj,v){if(_own(obj,v))return v;if(typeof v!=='string')return null;const want=_foldText(v).trim().toUpperCase().replace(/[.!。]+$/,'').replace(/[\s-]+/g,'_');const hits=Object.keys(obj||{}).filter(k=>_foldText(k).trim().toUpperCase().replace(/[\s-]+/g,'_')===want);return hits.length===1?hits[0]:null;}
+function _canonId(list,v){const rows=Array.isArray(list)?list:[];const exact=rows.find(r=>_safe(()=>r.id,undefined)===v);if(exact)return exact.id;const want=_canonKey(v);if(!want)return null;const hits=rows.filter(r=>_canonKey(_safe(()=>r.id,''))===want);return hits.length===1?hits[0].id:null;}
+function _canonStatus(v,map){if(typeof v!=='string')return null;const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'');for(const [k,val] of Object.entries(map)){if(s===k.toLowerCase()||s===String(val).toLowerCase())return val;}return null;}
 
 /**
  * DWDM Optical Polarization Mode Dispersion (PMD) & Differential Group Delay (DGD) First-Order Matrix
@@ -156,9 +172,10 @@ export function getPmdSelectedSpan() {
 }
 
 export function setPmdSelectedSpan(id) {
-  if (SHAHDARA_PMD_SPANS.some(s => s.id === id)) {
-    currentSelectedSpanId = id;
-    const span = SHAHDARA_PMD_SPANS.find(s => s.id === id);
+  const canonId = _canonId(SHAHDARA_PMD_SPANS, id);
+  if (canonId) {
+    currentSelectedSpanId = canonId;
+    const span = SHAHDARA_PMD_SPANS.find(s => s.id === canonId);
     if (span) {
       currentSelectedBitrate = span.defaultBitrate;
       currentSelectedEnv = span.defaultEnv;
@@ -171,9 +188,8 @@ export function getPmdSelectedBitrate() {
 }
 
 export function setPmdSelectedBitrate(rate) {
-  if (_own(PMD_CONSTANTS.BITRATES, rate)) {
-    currentSelectedBitrate = rate;
-  }
+  const canon = _canonEnum(PMD_CONSTANTS.BITRATES, rate);
+  if (canon) currentSelectedBitrate = canon;
 }
 
 export function getPmdSelectedEnv() {
@@ -181,9 +197,8 @@ export function getPmdSelectedEnv() {
 }
 
 export function setPmdSelectedEnv(env) {
-  if (_own(PMD_CONSTANTS.ENV_CONDITIONS, env)) {
-    currentSelectedEnv = env;
-  }
+  const canon = _canonEnum(PMD_CONSTANTS.ENV_CONDITIONS, env);
+  if (canon) currentSelectedEnv = canon;
 }
 
 export function getPmdInducedStrainPct() {
@@ -212,16 +227,18 @@ export function resetPmdSimState() {
  */
 export function calculatePmdDynamics(span, bitrateKey, envKey, strainPct) {
   const sp = (span && typeof span === 'object') ? span : SHAHDARA_PMD_SPANS[0];
-  const bitOk = _own(PMD_CONSTANTS.BITRATES, bitrateKey);
-  const envOk = _own(PMD_CONSTANTS.ENV_CONDITIONS, envKey);
-  const bRate = bitOk ? PMD_CONSTANTS.BITRATES[bitrateKey] : PMD_CONSTANTS.BITRATES['10G_NRZ'];
-  const env = envOk ? PMD_CONSTANTS.ENV_CONDITIONS[envKey] : PMD_CONSTANTS.ENV_CONDITIONS['QUIET_DUCT'];
+  const canonBit = _canonEnum(PMD_CONSTANTS.BITRATES, bitrateKey);
+  const canonEnv = _canonEnum(PMD_CONSTANTS.ENV_CONDITIONS, envKey);
+  const bitOk = !!canonBit;
+  const envOk = !!canonEnv;
+  const bRate = bitOk ? PMD_CONSTANTS.BITRATES[canonBit] : PMD_CONSTANTS.BITRATES['10G_NRZ'];
+  const env = envOk ? PMD_CONSTANTS.ENV_CONDITIONS[canonEnv] : PMD_CONSTANTS.ENV_CONDITIONS['QUIET_DUCT'];
   const strainNum = _strictNum(strainPct);
-  const lenKm = _strictNum(sp.lengthKm);
-  const coeff = _strictNum(sp.pmdCoeffPsPerSqrtKm);
-  const invalid = !bitOk || !envOk || strainNum === null || lenKm === null || lenKm <= 0 || coeff === null || coeff < 0;
+  let lenKm = null, coeff = null, getterBad = false;
+  try { lenKm = _strictNum(sp.lengthKm); coeff = _strictNum(sp.pmdCoeffPsPerSqrtKm); } catch (e) { getterBad = true; }
+  const invalid = getterBad || !bitOk || !envOk || strainNum === null || strainNum < 0 || strainNum > 100 || lenKm === null || lenKm <= 0 || lenKm > 1000 || coeff === null || coeff < 0 || coeff > 1;
   const strain = Math.max(0, Math.min(100, strainNum ?? 0));
-  const safeSpan = { ...sp, lengthKm: (lenKm !== null && lenKm > 0) ? lenKm : 0, pmdCoeffPsPerSqrtKm: (coeff !== null && coeff >= 0) ? coeff : 0 };
+  const safeSpan = { lengthKm: (lenKm !== null && lenKm > 0) ? Math.min(1000, lenKm) : 0, pmdCoeffPsPerSqrtKm: (coeff !== null && coeff >= 0) ? Math.min(1, coeff) : 0 };
 
   // Environmental stress and strain multiplier
   const strainFactor = 1.0 + (strain / 100) * 0.9;
@@ -282,7 +299,7 @@ export function calculatePmdDynamics(span, bitrateKey, envKey, strainPct) {
   }
 
   return {
-    effectivePmdCoeff: Math.round(effectivePmdCoeff * 1000) / 1000,
+    effectivePmdCoeff: Math.min(5, Math.round(effectivePmdCoeff * 1000) / 1000),
     meanDgdPs,
     peakDgdPs,
     sopmdPs2,
@@ -300,23 +317,28 @@ export function calculatePmdDynamics(span, bitrateKey, envKey, strainPct) {
  * Calculates complete PMD metrics correlated with subscriber ledger and sector revenue.
  */
 export function calculatePmdMetrics(state, options = {}) {
-  const selectedSpanId = options.spanId || currentSelectedSpanId;
-  const bitrateKey = options.bitrate || currentSelectedBitrate;
-  const envKey = options.envCondition || currentSelectedEnv;
-  const strainPct = options.strainPct !== undefined ? options.strainPct : currentInducedStrainPct;
+  const opts = (options && typeof options === 'object') ? options : {};
+  const selectedSpanId = _safe(() => opts.spanId, undefined) || currentSelectedSpanId;
+  const bitrateKey = _safe(() => opts.bitrate, undefined) || currentSelectedBitrate;
+  const envKey = _safe(() => opts.envCondition, undefined) || currentSelectedEnv;
+  const strainOpt = _safe(() => opts.strainPct, undefined);
+  const strainPct = strainOpt !== undefined ? strainOpt : currentInducedStrainPct;
 
-  const span = SHAHDARA_PMD_SPANS.find(s => s.id === selectedSpanId) || SHAHDARA_PMD_SPANS[0];
+  const canonSpanId = _canonId(SHAHDARA_PMD_SPANS, selectedSpanId);
+  const span = SHAHDARA_PMD_SPANS.find(s => s.id === canonSpanId) || SHAHDARA_PMD_SPANS[0];
   const dynamics = calculatePmdDynamics(span, bitrateKey, envKey, strainPct);
-  const canonBitrate = _own(PMD_CONSTANTS.BITRATES, bitrateKey) ? bitrateKey : PMD_CONSTANTS.DEFAULT_BITRATE;
-  const canonEnv = _own(PMD_CONSTANTS.ENV_CONDITIONS, envKey) ? envKey : PMD_CONSTANTS.DEFAULT_ENV_CONDITION;
+  const canonBitrate = _canonEnum(PMD_CONSTANTS.BITRATES, bitrateKey) || PMD_CONSTANTS.DEFAULT_BITRATE;
+  const canonEnv = _canonEnum(PMD_CONSTANTS.ENV_CONDITIONS, envKey) || PMD_CONSTANTS.DEFAULT_ENV_CONDITION;
 
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customersRaw = _safe(() => state?.customers, []);
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
   const aliasAreas = span.aliasAreas || [span.primaryArea];
   const led = _ledger(customers, aliasAreas);
   const linkedCustomers = led.linked;
   const totalSubscribers = linkedCustomers.length;
-  const activeSubscribers = linkedCustomers.filter(c => String(c.serviceStatus || '').trim().toLowerCase() === 'active').length;
-  const offlineSubscribers = totalSubscribers - activeSubscribers;
+  const activeSubscribers = linkedCustomers.filter(c => _safe(() => _statusKind(c), 'unknown') === 'active').length;
+  const ambiguousSubscribers = linkedCustomers.filter(c => _safe(() => _statusKind(c), 'unknown') === 'ambiguous').length;
+  const offlineSubscribers = Math.max(0, totalSubscribers - activeSubscribers - ambiguousSubscribers);
   const sectorMonthlyRevenue = led.revenue;
   const sectorTotalDues = led.dues;
 
@@ -334,7 +356,7 @@ export function calculatePmdMetrics(state, options = {}) {
     bitrateConfig: PMD_CONSTANTS.BITRATES[canonBitrate],
     envConditionKey: canonEnv,
     envConditionConfig: PMD_CONSTANTS.ENV_CONDITIONS[canonEnv],
-    inducedStrainPct: _strictNum(strainPct) ?? currentInducedStrainPct,
+    inducedStrainPct: _clamp(_strictNum(strainPct) ?? currentInducedStrainPct, 0, 100),
     dynamics,
     subscriberCorrelation: {
       totalSubscribers,
@@ -356,10 +378,11 @@ export function renderPmdDiagramSvg(metrics, options = {}) {
     return `<div class="otdr-empty-chart">No Optical PMD metrics available.</div>`;
   }
 
-  const span = { ...metrics.span, lengthKm: _fin(metrics.span.lengthKm) };
-  const _dyn = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
-  const _st = Object.values(PMD_CONSTANTS.STATUS).includes(_dyn.status) ? _dyn.status : PMD_CONSTANTS.STATUS.CRITICAL;
-  const dynamics = { ..._dyn, status: _st, meanDgdPs: Math.max(0,_fin(_dyn.meanDgdPs)), peakDgdPs: Math.max(0,_fin(_dyn.peakDgdPs)), osnrPenaltyDb: _fin(_dyn.osnrPenaltyDb), sopmdPs2: _fin(_dyn.sopmdPs2), dgdMarginPs: _fin(_dyn.dgdMarginPs) };
+  const span = { ..._safe(() => metrics.span, {}), lengthKm: _clamp(_fin(_safe(() => metrics.span.lengthKm, 0)), 0, 1000) };
+  const _dyn = _safe(() => (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {}, {});
+  const _absurd = _fin(_dyn.meanDgdPs) > 100 || _fin(_dyn.peakDgdPs) > 320 || Math.abs(_fin(_dyn.osnrPenaltyDb)) > 50;
+  const _st = _absurd ? PMD_CONSTANTS.STATUS.CRITICAL : (_canonStatus(_dyn.status, PMD_CONSTANTS.STATUS) || PMD_CONSTANTS.STATUS.CRITICAL);
+  const dynamics = { ..._dyn, status: _st, meanDgdPs: _clamp(_fin(_dyn.meanDgdPs), 0, 100), peakDgdPs: _clamp(_fin(_dyn.peakDgdPs), 0, 320), osnrPenaltyDb: _clamp(_fin(_dyn.osnrPenaltyDb), -50, 50), sopmdPs2: _clamp(_fin(_dyn.sopmdPs2), 0, 10000), dgdMarginPs: _clamp(_fin(_dyn.dgdMarginPs), -320, 320) };
   const bitrateConfig = (metrics.bitrateConfig && _strictNum(metrics.bitrateConfig.maxDgdTolerancePs) !== null) ? metrics.bitrateConfig : PMD_CONSTANTS.BITRATES[PMD_CONSTANTS.DEFAULT_BITRATE];
   const isCompact = Boolean(options.compact);
   const width = isCompact ? 540 : 860;
@@ -478,11 +501,13 @@ export function generatePmdReport(metrics) {
     return 'No Optical PMD metrics available.';
   }
 
-  const span = metrics.span;
-  const _dyn2 = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
+  const spanRaw = _safe(() => metrics.span, {}) || {};
+  const span = { name: _safe(() => spanRaw.name, ''), primaryArea: _safe(() => spanRaw.primaryArea, ''), lengthKm: _clamp(_fin(_safe(() => spanRaw.lengthKm, 0)), 0, 1000), fiberType: _safe(() => spanRaw.fiberType, ''), pmdCoeffPsPerSqrtKm: _clamp(_fin(_safe(() => spanRaw.pmdCoeffPsPerSqrtKm, 0)), 0, 1) };
+  const _dyn2 = _safe(() => (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {}, {});
+  const _absurd2 = _fin(_dyn2.meanDgdPs) > 100 || _fin(_dyn2.peakDgdPs) > 320 || Math.abs(_fin(_dyn2.osnrPenaltyDb)) > 50 || _fin(_dyn2.effectivePmdCoeff) > 5;
   const dynamics = { effectivePmdCoeff: 0, meanDgdPs: 0, peakDgdPs: 0, sopmdPs2: 0, maxDgdTolerancePs: 0, coherentDspCompensated: false, dgdMarginPs: 0, osnrPenaltyDb: 0, outageMinutesPerYear: 0, ..._dyn2,
-    status: Object.values(PMD_CONSTANTS.STATUS).includes(_dyn2.status) ? _dyn2.status : PMD_CONSTANTS.STATUS.CRITICAL };
-  ['effectivePmdCoeff','meanDgdPs','peakDgdPs','sopmdPs2','maxDgdTolerancePs','dgdMarginPs','osnrPenaltyDb','outageMinutesPerYear'].forEach(k=>{dynamics[k]=_fin(dynamics[k]);});
+    status: _absurd2 ? PMD_CONSTANTS.STATUS.CRITICAL : (_canonStatus(_dyn2.status, PMD_CONSTANTS.STATUS) || PMD_CONSTANTS.STATUS.CRITICAL) };
+  dynamics.effectivePmdCoeff=_clamp(_fin(dynamics.effectivePmdCoeff),0,5); dynamics.meanDgdPs=_clamp(_fin(dynamics.meanDgdPs),0,100); dynamics.peakDgdPs=_clamp(_fin(dynamics.peakDgdPs),0,320); dynamics.sopmdPs2=_clamp(_fin(dynamics.sopmdPs2),0,10000); dynamics.maxDgdTolerancePs=_clamp(_fin(dynamics.maxDgdTolerancePs),0,100); dynamics.dgdMarginPs=_clamp(_fin(dynamics.dgdMarginPs),-320,320); dynamics.osnrPenaltyDb=_clamp(_fin(dynamics.osnrPenaltyDb),-50,50); dynamics.outageMinutesPerYear=_clamp(_fin(dynamics.outageMinutesPerYear),0,525600);
   const bitrateConfig = (metrics.bitrateConfig && metrics.bitrateConfig.label) ? metrics.bitrateConfig : PMD_CONSTANTS.BITRATES[PMD_CONSTANTS.DEFAULT_BITRATE];
   const envConditionConfig = (metrics.envConditionConfig && metrics.envConditionConfig.label) ? metrics.envConditionConfig : PMD_CONSTANTS.ENV_CONDITIONS[PMD_CONSTANTS.DEFAULT_ENV_CONDITION];
   const subscriberCorrelation = { totalSubscribers: 0, activeSubscribers: 0, offlineSubscribers: 0, sectorMonthlyRevenue: 0, sectorTotalDues: 0, revenueAtRisk: 0, ...(metrics.subscriberCorrelation || {}) };

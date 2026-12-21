@@ -50,14 +50,45 @@ export const MIN_HABIT_PAYMENTS = 2;
 /** Days either side of the median that form the "usual" window. */
 export const WINDOW_RADIUS_DAYS = 1;
 
-const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+// Read-side cleanup shared by this module: stored spellings, schemas
+// and counters are never rewritten; only the reading is canonical.
+function foldDigits(value) {
+  return String(value ?? '')
+    .replace(/[\uFF10-\uFF19]/g, (c) => String(c.charCodeAt(0) - 0xFF10))
+    .replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
+    .replace(/\u066B/g, '.').replace(/\u066C/g, '');
+}
+const PLACEHOLDERS = new Set(['', 'null', 'undefined', 'n/a', '(n/a)', 'na', '-', '--', 'none', 'nil']);
+function isPlaceholder(value) {
+  return PLACEHOLDERS.has(String(value ?? '').trim().toLowerCase());
+}
+function canonicalId(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value !== 'string') return '';
+  const id = foldDigits(value.normalize('NFKC')).replace(/[\u200B-\u200D\uFE0F\u00AD]/g, '').trim();
+  return isPlaceholder(id) ? '' : id;
+}
+function parseAmountString(value) {
+  if (typeof value !== 'string') return null;
+  const cleaned = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067E\u06D2)\s*/i, '')
+    .replace(/,/g, '');
+  return /^\d+(\.\d{1,2})?$/.test(cleaned) ? Number(cleaned) : null;
+}
+function safeRead(obj, field) {
+  try { return obj?.[field]; } catch { return undefined; }
+}
+
+const DATE_PATTERN = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})(?:[T ]\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
 /**
  * Day-of-month (1..31) of a strict YYYY-MM-DD calendar date, or null
  * for anything malformed or impossible (2026-02-31, '11/07/2026', …).
  */
 export function paymentDayOfMonth(dateStr) {
-  const match = DATE_PATTERN.exec(String(dateStr ?? ''));
+  const match = DATE_PATTERN.exec(foldDigits(String(dateStr ?? '')).trim());
   if (!match) return null;
   const [, year, month, day] = match.map(Number);
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
@@ -67,27 +98,26 @@ export function paymentDayOfMonth(dateStr) {
 }
 
 /** One payment -> its day-of-month sample, or null when it does not qualify (see the header rule). */
-const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
 function strictAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && AMOUNT_PATTERN.test(value.trim())) return Number(value.trim());
-  return null;
+  return parseAmountString(value);
+}
+function isVoided(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string' && ['true', 'yes', 'voided', 'void'].includes(value.trim().toLowerCase());
 }
 function qualifyingDay(payment) {
-  try {
-    if (!payment || typeof payment !== 'object' || payment.voided === true) return null;
-    const amount = strictAmount(payment.amount);
-    if (amount === null || amount <= 0) return null;
-    return paymentDayOfMonth(payment.date);
-  } catch { return null; }
+  if (!payment || typeof payment !== 'object') return null;
+  // Money and date fields are read separately: one damaged field
+  // drops only its own row, never the rest of the habit.
+  if (isVoided(safeRead(payment, 'voided'))) return null;
+  const amount = strictAmount(safeRead(payment, 'amount'));
+  if (amount === null || amount <= 0) return null;
+  return paymentDayOfMonth(safeRead(payment, 'date'));
 }
 function paymentKey(payment) {
-  try {
-    const id = payment?.id;
-    if (typeof id === 'string' && id.trim()) return `s:${id.trim()}`;
-    if (typeof id === 'number' && Number.isFinite(id)) return `n:${id}`;
-  } catch { /* getter row: no key */ }
-  return null;
+  const id = canonicalId(safeRead(payment, 'id'));
+  return id ? `id:${id}` : null;
 }
 
 /**
@@ -97,9 +127,11 @@ function paymentKey(payment) {
 export function qualifyingPaymentDays(customer) {
   const days = [];
   const seen = new Set();
-  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const rawBills = safeRead(customer, 'bills');
+  const bills = Array.isArray(rawBills) ? rawBills : [];
   for (const bill of bills) {
-    const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+    const rawPayments = safeRead(bill, 'payments');
+    const payments = Array.isArray(rawPayments) ? rawPayments : [];
     for (const payment of payments) {
       const day = qualifyingDay(payment);
       if (day === null) continue;
@@ -152,7 +184,7 @@ export function typicalPaymentDayOfMonth(customer) {
 
 /** True when a habit's usual window contains the given day-of-month. */
 export function habitCoversDay(habit, dayOfMonth) {
-  const day = Number(dayOfMonth);
+  const day = typeof dayOfMonth === 'string' ? Number(foldDigits(dayOfMonth).trim()) : Number(dayOfMonth);
   if (!habit || typeof habit !== 'object' || !Number.isInteger(day) || day < 1 || day > 31) return false;
   const { windowStart, windowEnd } = habit;
   if (!Number.isInteger(windowStart) || !Number.isInteger(windowEnd)) return false;
@@ -166,9 +198,19 @@ export function isLikelyToPayOn(customer, dayOfMonth) {
 }
 
 function customerById(customers, id) {
-  if (customers instanceof Map) return customers.get(id) ?? null;
-  if (Array.isArray(customers)) return customers.find(c => c?.id === id) ?? null;
+  const key = canonicalId(id);
+  if (!key) return null;
+  if (customers instanceof Map) {
+    if (customers.has(id)) return customers.get(id) ?? null;
+    for (const [mapKey, value] of customers) if (canonicalId(mapKey) === key) return value ?? null;
+    return null;
+  }
+  if (Array.isArray(customers)) return customers.find(c => canonicalId(safeRead(c, 'id')) === key) ?? null;
   return null;
+}
+function entryLikely(entry, customers, dayOfMonth) {
+  try { return isLikelyToPayOn(customerById(customers, safeRead(entry, 'id')), dayOfMonth); }
+  catch { return false; }
 }
 
 /**
@@ -180,7 +222,7 @@ function customerById(customers, id) {
  */
 export function filterLikelyToPayEntries(entries, customers, dayOfMonth) {
   const list = Array.isArray(entries) ? entries : [];
-  return list.filter(entry => isLikelyToPayOn(customerById(customers, entry?.id), dayOfMonth));
+  return list.filter(entry => entryLikely(entry, customers, dayOfMonth));
 }
 
 /**
@@ -194,7 +236,7 @@ export function sortLikelyToPayFirst(entries, customers, dayOfMonth) {
   const likely = [];
   const rest = [];
   for (const entry of list) {
-    (isLikelyToPayOn(customerById(customers, entry?.id), dayOfMonth) ? likely : rest).push(entry);
+    (entryLikely(entry, customers, dayOfMonth) ? likely : rest).push(entry);
   }
   return [...likely, ...rest];
 }

@@ -68,7 +68,7 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   return foldDigits(String(value))
-    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u034f\u061c\u0640\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\u3164\ufe00-\ufe0f\ufeff\uffa0]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -76,16 +76,21 @@ function cleanText(value) {
 
 function idText(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'bigint') return value >= 0n ? String(value) : '';
   return cleanText(value);
 }
 
 // Identity key: case, Urdu digits, separators, and leading zeros in
 // a number run do not make a second customer/review.
 function idKey(value) {
+  // Canonical key only (display shape never changes): bracketed,
+    // plus-prefixed and dotted spellings ((7), +007, [C-008], c.8)
+    // are the same customer as 7 / C-8.
   return foldDigits(idText(value))
     .toLowerCase()
-    .replace(/^#+/, '')
-    .replace(/[\s\-_/]+/g, '')
+    .replace(/^[\s#+([\{<]+/, '')
+    .replace(/[\s)\]}>]+$/, '')
+    .replace(/[\s\-_/.+()\[\]{}]+/g, '')
     .replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
@@ -97,12 +102,49 @@ function placeholderKey(value) {
 }
 function isPlaceholderId(value) {
   const key = placeholderKey(value);
-  return PLACEHOLDER_WORDS.has(key) || /^-+$/.test(key) || /^0+$/.test(key);
+  return PLACEHOLDER_WORDS.has(key) || /^-+$/.test(key) || /^0+$/.test(key) || isCompoundPlaceholder(key);
 }
 function isPlaceholderName(value) {
   const key = placeholderKey(value);
-  return PLACEHOLDER_WORDS.has(key) || /^-+$/.test(key);
+  return PLACEHOLDER_WORDS.has(key) || /^-+$/.test(key) || isCompoundPlaceholder(key);
 }
+function isPlaceholderText(value) {
+  return isPlaceholderName(value);
+}
+// Compound placeholders ('Unknown Customer', 'No name', 'Untitled',
+// 'No note') are placeholders too — but only when EVERY word is a
+// placeholder word, so 'Noor Ahmed' or 'Unknown Road Mohalla' (a
+// real name/place) is never dropped.
+const PLACEHOLDER_TOKENS = new Set(['unknown', 'no', 'not', 'none', 'untitled', 'n/a', 'na', 'null',
+  'undefined', 'customer', 'person', 'name', 'place', 'ref', 'record', 'note', 'reason', 'recorded', 'mohalla']);
+function isCompoundPlaceholder(key) {
+  const tokens = key.split(/[\s\-_/]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => PLACEHOLDER_TOKENS.has(t));
+}
+// Stored boolean spellings incl. Urdu haan; negations stay false.
+function boolSpelling(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const key = cleanText(value).toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return ['true', 'yes', 'on', '1', 'archived', 'disconnected', 'eligible', 'opted out',
+    'do not contact', 'deleted', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(key);
+}
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+// Gone variants (isDeleted / deletedAt / merged-into) are not live
+// customers; a placeholder deletedAt or a negation keeps the row.
+function isGoneRecord(raw) {
+  if (boolSpelling(safeGet(raw, 'isDeleted')) || boolSpelling(safeGet(raw, 'deleted'))) return true;
+  for (const key of ['deletedAt', 'mergedInto', 'merged-into', 'merged_into']) {
+    const v = safeGet(raw, key);
+    if (typeof v === 'string' && cleanText(v) && !isPlaceholderText(v)
+        && !/^(not|no)\b/i.test(cleanText(v))) return true;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return true;
+  }
+  return false;
+}
+
 
 
 function escapeHtml(value) {
@@ -130,11 +172,16 @@ export function validChurnDate(value) {
   // Padded YYYY-MM-DD (slash separators tolerated), optionally with a
   // real clock time. A garbage suffix or 99:99 is not a date: the
   // old slice(0, 10) accepted '2026-12-05garbage' as a join date.
-  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
   if (!match) return null;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   if (year < 1) return null;
   if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return null;
+  // An impossible timezone offset (+99:99) is not a recorded date.
+  if (match[7] && match[7] !== 'Z') {
+    const digits = match[7].slice(1).replace(':', '');
+    if (Number(digits.slice(0, 2)) > 14 || Number(digits.slice(2)) > 59) return null;
+  }
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return `${match[1]}-${match[2]}-${match[3]}`;
@@ -142,10 +189,12 @@ export function validChurnDate(value) {
 
 export function validChurnMonth(value) {
   const clean = foldDigits(text(value));
-  const match = /^(\d{4})[-\/](\d{2})$/.exec(clean);
+  // Dot/slash months and a full date naming its month both read.
+  const match = /^(\d{4})[-/.](\d{2})(?:[-/.](\d{2}))?$/.exec(clean);
   if (!match) return null;
   const [year, month] = [Number(match[1]), Number(match[2])];
   if (month < 1 || month > 12 || year < 1) return null;
+  if (match[3] !== undefined && !validChurnDate(`${match[1]}-${match[2]}-${match[3]}`)) return null;
   return `${match[1]}-${match[2]}`;
 }
 
@@ -174,6 +223,7 @@ function normalizeChurnCustomer(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id ?? raw.customerId);
   if (!id || isPlaceholderId(id)) return null;
+  if (isGoneRecord(raw)) return null;
   const joinedDate = validChurnDate(raw.joinedDate);
   const leftDate = validChurnDate(raw.leftDate);
   let inconsistent = false;
@@ -204,8 +254,14 @@ function toCents(amount) {
   let n;
   if (typeof amount === 'number') {
     n = amount;
+  } else if (typeof amount === 'bigint') {
+    if (amount < 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    n = Number(amount);
   } else if (typeof amount === 'string') {
-    const clean = foldDigits(amount).replace(/\uff0c/g, ',').trim();
+    // Pakistani spellings: '+500', '2,000/-', space grouping '1 500'.
+    const clean = foldDigits(amount).replace(/\uff0c/g, ',').trim()
+      .replace(/\/-$/, '').replace(/^\+/, '')
+      .replace(/^(\d[\d ]*\d)(\.\d{1,2})?$/, (m, int, frac) => int.replace(/ /g, ',') + (frac || ''));
     // Western (1,500,000) and lakh (15,00,000) grouping both parse.
     if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(clean)) return null;
     n = Number(clean.replaceAll(',', ''));
@@ -364,17 +420,29 @@ export function buildMonthlyChurnSummary({ month, customers = [], atRisk = [] } 
 // month canonicalises, and list rows are cleaned like real rows.
 function safeCount(value) {
   // Strict plain counts only: hex/bool/array spellings are forged.
+  // BigInt and bracket/plus spellings ((5), +5) read as the count.
+  if (typeof value === 'bigint') {
+    return value > 0n && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : 0;
+  }
   if (typeof value === 'number') return Number.isSafeInteger(value) && value > 0 ? value : 0;
-  if (typeof value === 'string' && /^\d+$/.test(foldDigits(value).trim())) {
-    const n = Number(foldDigits(value).trim());
+  const m = typeof value === 'string'
+    && /^[\s#+([\{<]*(\d+)[\s)\]}>.]*$/.exec(foldDigits(value).trim());
+  if (m) {
+    const n = Number(m[1]);
     return Number.isSafeInteger(n) ? n : 0;
   }
   return 0;
 }
 function safeSigned(value) {
+  if (typeof value === 'bigint') {
+    return value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= -BigInt(Number.MAX_SAFE_INTEGER)
+      ? Number(value) : null;
+  }
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
-  if (typeof value === 'string' && /^-?\d+$/.test(foldDigits(value).trim())) {
-    const n = Number(foldDigits(value).trim());
+  const m = typeof value === 'string'
+    && /^[\s([\{<]*(-?\d+)[\s)\]}>.]*$/.exec(foldDigits(value).trim());
+  if (m) {
+    const n = Number(m[1]);
     return Number.isSafeInteger(n) ? n : null;
   }
   return null;

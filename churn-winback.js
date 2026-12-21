@@ -44,7 +44,7 @@ function foldDigits(value) {
 function cleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   return foldDigits(String(value))
-    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u034f\u061c\u0640\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\u3164\ufe00-\ufe0f\ufeff\uffa0]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -52,16 +52,21 @@ function cleanText(value) {
 
 function idText(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'bigint') return value >= 0n ? String(value) : '';
   return cleanText(value);
 }
 
 // Identity key: case, Urdu digits, separators, and leading zeros in
 // a number run do not make a second customer/review.
 function idKey(value) {
+  // Canonical key only (display shape never changes): bracketed,
+    // plus-prefixed and dotted spellings ((7), +007, [C-008], c.8)
+    // are the same customer as 7 / C-8.
   return foldDigits(idText(value))
     .toLowerCase()
-    .replace(/^#+/, '')
-    .replace(/[\s\-_/]+/g, '')
+    .replace(/^[\s#+([\{<]+/, '')
+    .replace(/[\s)\]}>]+$/, '')
+    .replace(/[\s\-_/.+()\[\]{}]+/g, '')
     .replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
@@ -70,20 +75,45 @@ function isPlaceholderId(value) {
   const key = cleanText(value).toLowerCase().replace(/^#+/, '')
     .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
   return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key)
-    || /^-+$/.test(key) || /^0+$/.test(key);
+    || /^-+$/.test(key) || /^0+$/.test(key) || isCompoundPlaceholder(key);
 }
 function isPlaceholderText(value) {
   const key = cleanText(value).toLowerCase()
     .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
-  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key) || /^-+$/.test(key);
+  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key)
+    || /^-+$/.test(key) || isCompoundPlaceholder(key);
 }
+// Compound placeholders ('Unknown Customer', 'No name', 'Untitled',
+// 'No note') are placeholders too — but only when EVERY word is a
+// placeholder word, so 'Noor Ahmed' or 'Unknown Road Mohalla' (a
+// real name/place) is never dropped.
+const PLACEHOLDER_TOKENS = new Set(['unknown', 'no', 'not', 'none', 'untitled', 'n/a', 'na', 'null',
+  'undefined', 'customer', 'person', 'name', 'place', 'ref', 'record', 'note', 'reason', 'recorded', 'mohalla']);
+function isCompoundPlaceholder(key) {
+  const tokens = key.split(/[\s\-_/]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => PLACEHOLDER_TOKENS.has(t));
+}
+// Gone variants (isDeleted / deletedAt / merged-into) are not live
+// customers; a placeholder deletedAt or a negation keeps the row.
+function isGoneRecord(raw) {
+  if (boolSpelling(safeGet(raw, 'isDeleted')) || boolSpelling(safeGet(raw, 'deleted'))) return true;
+  for (const key of ['deletedAt', 'mergedInto', 'merged-into', 'merged_into']) {
+    const v = safeGet(raw, key);
+    if (typeof v === 'string' && cleanText(v) && !isPlaceholderText(v)
+        && !/^(not|no)\b/i.test(cleanText(v))) return true;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return true;
+  }
+  return false;
+}
+
 // Stored boolean spellings from backups/imports: 'true'/'yes'/'on'/1
 // mean true; 'false'/'no'/'off'/0 and negations stay false.
 function boolSpelling(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
   const key = cleanText(value).toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return ['true', 'yes', 'on', '1', 'archived', 'eligible', 'opted out', 'do not contact', 'deleted'].includes(key);
+  return ['true', 'yes', 'on', '1', 'archived', 'disconnected', 'eligible', 'opted out',
+    'do not contact', 'deleted', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(key);
 }
 function safeGet(obj, key) {
   try { return obj?.[key]; } catch { return undefined; }
@@ -152,7 +182,7 @@ function sanitizeDisconnectNote(value) {
 // Stored datetimes use core's localDateTimeValue shape
 // "YYYY-MM-DDTHH:MM" (seconds tolerated). Anything else is not a
 // timestamp this module will vouch for.
-const DATE_TIME_PATTERN = /^(\d{4})[-\/](\d{2})[-\/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+const DATE_TIME_PATTERN = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export function sanitizeDisconnectDateTime(value) {
   if (typeof value !== 'string') return null;
@@ -167,6 +197,12 @@ export function sanitizeDisconnectDateTime(value) {
   if (day > limit) return null;
   const [hh, mm, ss] = [match[4] ?? '00', match[5] ?? '00', match[6]];
   if (Number(hh) > 23 || Number(mm) > 59 || Number(ss ?? 0) > 59) return null;
+  // Dot dates, fractional seconds and a real timezone offset read as
+  // the same recorded wall clock; +99:99 is not a timestamp.
+  if (match[7] && match[7] !== 'Z') {
+    const digits = match[7].slice(1).replace(':', '');
+    if (Number(digits.slice(0, 2)) > 14 || Number(digits.slice(2)) > 59) return null;
+  }
   return `${match[1]}-${match[2]}-${match[3]}T${hh}:${mm}${ss ? `:${ss}` : ''}`;
 }
 
@@ -252,6 +288,7 @@ export function buildWinBackOfferText(customer, lang = null) {
 }
 
 function optedOut(customer) {
+  if (isGoneRecord(customer)) return true;
   if (boolSpelling(safeGet(customer, 'deleted')) || boolSpelling(safeGet(customer, 'doNotContact')) ||
       boolSpelling(safeGet(customer, 'optOut')) || boolSpelling(safeGet(customer, 'optedOut'))) return true;
   const status = cleanText(safeGet(customer, 'status')).toLowerCase().replace(/[._-]+/g, ' ').trim();
@@ -262,7 +299,9 @@ function isArchivedCustomer(customer) {
 }
 
 function cleanPhone(value) {
-  const raw = foldDigits(typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value : '');
+  const raw = foldDigits(typeof value === 'number' && Number.isFinite(value) ? String(value)
+    : typeof value === 'bigint' && value >= 0n ? String(value)
+    : typeof value === 'string' ? value : '');
   const plus = raw.trim().startsWith('+') ? '+' : '';
   return plus + raw.replace(/\D/g, '');
 }
@@ -276,6 +315,16 @@ function usablePhone(phone) {
   if (/^(\d)\1+$/.test(digits)) return false;
   if ('0123456789'.includes(digits) || '9876543210'.includes(digits)) return false;
   if (/0{7,}$/.test(digits)) return false;
+  // Placeholder subscriber parts (all-same or repeating pair/triple
+  // tails) are not a number to message either.
+  const tail = digits.slice(-7);
+  if (tail.length === 7) {
+    if (/^(\d)\1+$/.test(tail)) return false;
+    const pair = tail.slice(0, 2);
+    if (pair[0] !== pair[1] && tail === pair + pair + pair + pair[0]) return false;
+    const triple = tail.slice(0, 3);
+    if (!/^(\d)\1+$/.test(triple) && tail === triple + triple + triple[0]) return false;
+  }
   return true;
 }
 
@@ -310,14 +359,21 @@ export function buildWinBackQueue(state, lang = null) {
       const numberRaw = customer.customerNumber;
       let customerNumber = null;
       if (typeof numberRaw === 'number' && Number.isSafeInteger(numberRaw) && numberRaw > 0) customerNumber = numberRaw;
-      else if (typeof numberRaw === 'string' && /^\d+$/.test(foldDigits(numberRaw).trim())) {
-        const n = Number(foldDigits(numberRaw).trim());
-        if (Number.isSafeInteger(n) && n > 0) customerNumber = n;
+      else if (typeof numberRaw === 'bigint' && numberRaw > 0n
+          && numberRaw <= BigInt(Number.MAX_SAFE_INTEGER)) customerNumber = Number(numberRaw);
+      else if (typeof numberRaw === 'string') {
+        // Bracket/plus/trailing-dot spellings ((7), +8, 10.) read as
+        // the number; hex/fraction/negative stay forged (null).
+        const m = /^[\s#+([\{<]*(\d+)[\s)\]}>.]*$/.exec(foldDigits(numberRaw).trim());
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isSafeInteger(n) && n > 0) customerNumber = n;
+        }
       }
       const name = cleanText(customer.name);
       const mohalla = cleanText(customer.mohalla);
       row = {
-        customerId: customer.id,
+        customerId: typeof customer.id === 'bigint' ? String(customer.id) : customer.id,
         customerNumber,
         customerName: isPlaceholderText(name) ? '' : name,
         phone,

@@ -63,7 +63,7 @@ export const LOYALTY_MIN_TENURE_MONTHS = 12;
 export const AT_RISK_MIN_COMPLAINTS_THIS_MONTH = 2;
 export const AT_RISK_MIN_DOWNTIME_MINUTES = 12 * 60;
 
-const INVISIBLE_RE = /[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+const INVISIBLE_RE = /[\u034f\u061c\u0640\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
 const CONTROL_RE = /[\u0000-\u001f\u007f]+/g;
 
 function normalizeDigits(value) {
@@ -75,8 +75,40 @@ function normalizeDigits(value) {
 function isPlaceholderText(value) {
   const key = cleanText(value).toLowerCase()
     .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
-  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key) || /^-+$/.test(key);
+  return ['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(key)
+    || /^-+$/.test(key) || isCompoundPlaceholder(key);
 }
+// Compound placeholders ('Unknown Customer', 'No name', 'Untitled',
+// 'No note') are placeholders too — but only when EVERY word is a
+// placeholder word, so 'Noor Ahmed' or 'Unknown Road Mohalla' (a
+// real name/place) is never dropped.
+const PLACEHOLDER_TOKENS = new Set(['unknown', 'no', 'not', 'none', 'untitled', 'n/a', 'na', 'null',
+  'undefined', 'customer', 'person', 'name', 'place', 'ref', 'record', 'note', 'reason', 'recorded', 'mohalla']);
+function isCompoundPlaceholder(key) {
+  const tokens = key.split(/[\s\-_/]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => PLACEHOLDER_TOKENS.has(t));
+}
+// Stored boolean spellings incl. Urdu haan; negations stay false.
+function boolSpelling(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const key = cleanText(value).toLowerCase().replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return ['true', 'yes', 'on', '1', 'archived', 'disconnected', 'eligible', 'opted out',
+    'do not contact', 'deleted', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(key);
+}
+// Gone variants (isDeleted / deletedAt / merged-into) are not live
+// customers; a placeholder deletedAt or a negation keeps the row.
+function isGoneRecord(raw) {
+  if (boolSpelling(safeGet(raw, 'isDeleted')) || boolSpelling(safeGet(raw, 'deleted'))) return true;
+  for (const key of ['deletedAt', 'mergedInto', 'merged-into', 'merged_into']) {
+    const v = safeGet(raw, key);
+    if (typeof v === 'string' && cleanText(v) && !isPlaceholderText(v)
+        && !/^(not|no)\b/i.test(cleanText(v))) return true;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) return true;
+  }
+  return false;
+}
+
 function safeGet(obj, key) {
   try { return obj?.[key]; } catch { return undefined; }
 }
@@ -97,15 +129,23 @@ function normalizeId(value) {
   if (typeof value === 'number') {
     return Number.isSafeInteger(value) && value > 0 ? String(value) : '';
   }
+  if (typeof value === 'bigint') {
+    return value > 0n && value <= BigInt(Number.MAX_SAFE_INTEGER) ? String(value) : '';
+  }
   if (typeof value !== 'string') return '';
   const raw = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
   // Placeholder identity never matches a complaint or a summary row.
   const placeholder = raw.toLowerCase().replace(/^#+/, '')
     .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim();
   if (['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'customer'].includes(placeholder)
-      || /^-+$/.test(placeholder) || /^0+$/.test(placeholder)) return '';
-  // Canonical identity: '#C-01', 'c_1' and 'C1' are one customer.
-  return raw.toLowerCase().replace(/^#+/, '').replace(/[\s\-_/]+/g, '')
+      || /^-+$/.test(placeholder) || /^0+$/.test(placeholder)
+      || isCompoundPlaceholder(placeholder)) return '';
+  // Canonical identity only (display shape never changes): '#C-01',
+  // 'c_1', '(7)', '+007', '[C-008]' and 'c.8' are one customer.
+  return raw.toLowerCase()
+    .replace(/^[\s#+([\{<]+/, '')
+    .replace(/[\s)\]}>]+$/, '')
+    .replace(/[\s\-_/.+()\[\]{}]+/g, '')
     .replace(/(^|\D)0+(?=\d)/g, '$1');
 }
 
@@ -140,7 +180,7 @@ function validCalendarDay(year, month, day) {
 function normalizeDateField(value) {
   if (typeof value !== 'string') return value;
   const cleaned = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
-  const match = /^(\d{4})[-/](\d{2})[-/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(cleaned);
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(cleaned);
   if (!match) return value;
   const [, y, m, d, hh, mm, ss, tz] = match;
   if (!validCalendarDay(Number(y), Number(m), Number(d))) return value;
@@ -156,7 +196,7 @@ function normalizeDateField(value) {
 function isArchivedSpelling(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'archived', '1', 'on', 'disconnected', 'deleted'].includes(value.replace(INVISIBLE_RE, '').trim().toLowerCase());
+  return ['true', 'yes', 'archived', '1', 'on', 'disconnected', 'deleted', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(value.replace(INVISIBLE_RE, '').trim().toLowerCase());
 }
 
 /** Shallow copy with the date/archived fields the tenure reader consumes normalized. */
@@ -173,7 +213,7 @@ function normalizedCustomer(customer) {
 function normalizeMonthKey(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const cleaned = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
-  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(cleaned);
+  const match = /^(\d{4})[-/.](\d{2})(?:[-/.](\d{2}))?$/.exec(cleaned);
   if (!match) return '';
   const [, y, m, d] = match;
   if (Number(y) < 1 || Number(m) < 1 || Number(m) > 12) return '';
@@ -188,16 +228,22 @@ function normalizeMonthKey(value) {
 function wallMonthOf(value) {
   if (typeof value !== 'string') return null;
   const cleaned = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
-  const monthOnly = /^(\d{4})-(\d{2})$/.exec(cleaned);
+  const monthOnly = /^(\d{4})[-/.](\d{2})$/.exec(cleaned);
   if (monthOnly) {
     return Number(monthOnly[1]) >= 1 && Number(monthOnly[2]) >= 1 && Number(monthOnly[2]) <= 12
       ? `${monthOnly[1]}-${monthOnly[2]}` : null;
   }
-  const match = /^(\d{4})[-/](\d{2})[-/](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(cleaned);
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(cleaned);
   if (!match) return null;
-  const [, y, m, d, hh, mm, ss] = match;
+  const [, y, m, d, hh, mm, ss, tz] = match;
   if (!validCalendarDay(Number(y), Number(m), Number(d))) return null;
   if (hh !== undefined && (Number(hh) > 23 || Number(mm) > 59 || (ss !== undefined && Number(ss) > 59))) return null;
+  // Anchored: a garbage suffix or impossible offset (+99:99) is
+  // not a complaint month at all.
+  if (tz && tz !== 'Z') {
+    const digits = tz.slice(1).replace(':', '');
+    if (Number(digits.slice(0, 2)) > 14 || Number(digits.slice(2)) > 59) return null;
+  }
   return `${y}-${m}`;
 }
 
@@ -318,6 +364,7 @@ export function downtimeMinutesInMonth(customer, month, referenceDate = new Date
 }
 
 function customerNumberValue(value) {
+  if (typeof value === 'bigint') return value > 0n ? Number(value) : 0;
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
     const cleaned = normalizeDigits(value).replace(INVISIBLE_RE, '').trim();
@@ -329,6 +376,7 @@ function customerNumberValue(value) {
 function evaluateCustomer(customer, { complaints, tickets, month, referenceDate }) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
   if (isArchivedSpelling(customer.archived)) return null;
+  if (isGoneRecord(customer)) return null;
   const status = typeof customer.serviceStatus === 'string'
     ? customer.serviceStatus.replace(INVISIBLE_RE, '').trim().toLowerCase()
         .replace(/^[\s(\[{<"'.,:;!?-]+|[\s)\]}>"'.,:;!?-]+$/g, '').trim() : 'not-set';
@@ -343,10 +391,23 @@ function evaluateCustomer(customer, { complaints, tickets, month, referenceDate 
   if (downtimeMinutes >= AT_RISK_MIN_DOWNTIME_MINUTES) reasons.push('downtime');
   if (reasons.length === 0) return null;
   return {
-    customerId: typeof customer.id === 'string' ? cleanText(customer.id) : customer.id,
-    customerNumber: typeof customer.customerNumber === 'number' && Number.isFinite(customer.customerNumber)
-      ? customer.customerNumber
-      : typeof customer.customerNumber === 'string' && customer.customerNumber.trim() ? cleanText(customer.customerNumber) : null,
+    customerId: typeof customer.id === 'string' ? cleanText(customer.id)
+      : typeof customer.id === 'bigint' ? String(customer.id) : customer.id,
+    // Strict customer number like the win-back queue: bracket/plus/
+    // Urdu-digit/BigInt spellings read as the number, hex is forged.
+    customerNumber: (() => {
+      const raw = customer.customerNumber;
+      if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) return raw;
+      if (typeof raw === 'bigint' && raw > 0n && raw <= BigInt(Number.MAX_SAFE_INTEGER)) return Number(raw);
+      if (typeof raw === 'string') {
+        const m = /^[\s#+([\{<]*(\d+)[\s)\]}>.]*$/.exec(normalizeDigits(raw).replace(INVISIBLE_RE, '').trim());
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isSafeInteger(n) && n > 0) return n;
+        }
+      }
+      return null;
+    })(),
     customerName: text(customer.name),
     mohalla: text(customer.mohalla),
     tenureMonths: tenure.months,

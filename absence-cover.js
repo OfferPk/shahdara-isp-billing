@@ -34,7 +34,8 @@ const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 function asciiDigits(value) {
   return value
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 export function validCoverDate(value) {
@@ -60,17 +61,55 @@ function cleanText(value) {
 
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return cleanText(value);
+  if (typeof value !== 'string') return '';
+  // The displayed id keeps its entered shape (fullwidth/Urdu digits
+  // included); folding happens only in the matching key below.
+  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// Matching key only: fullwidth, tatweel and invisible marks fold, so
+// the same person/id typed in another shape is still the same one.
+function matchKey(value) {
+  return asciiDigits(cleanText(value).normalize('NFKC'))
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .toLowerCase();
 }
 
 function idKey(value) {
-  return cleanId(value).toLowerCase();
+  return matchKey(cleanId(value));
+}
+
+const PLACEHOLDER_WORDS = new Set(['unknown', 'unnamed', 'none', 'nil', 'null', 'tbd', 'tbc',
+  'na', 'n', 'a', 'no', 'name', 'person', 'staff', 'member', 'cover', 'covering', 'goal',
+  'task', 'step', 'x', 'xx', 'xxx', 'missing', 'vacant', 'unassigned', 'not', 'assigned',
+  'to', 'be', 'decided', 'yet']);
+// A placeholder ("Unknown", "N/A", "-", "Unknown Person") is not a real
+// name/goal/label: every word must be a placeholder word, so a real name
+// like "Noor Ahmed" or a real goal like "No balance due" never falls.
+function isPlaceholder(value) {
+  const clean = cleanText(value);
+  if (!clean) return false;
+  if (/^[-\u2013\u2014_?.\s]+$/.test(clean)) return true;
+  const words = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+  return words.length > 0 && words.every((word) => PLACEHOLDER_WORDS.has(word));
+}
+
+function truthyFlag(value) {
+  if (value === true || value === 1) return true;
+  return ['true', 'yes', '1', '\u06c1\u0627\u06ba'].includes(cleanText(value).toLowerCase());
+}
+
+function goneStamp(value) {
+  const stamp = cleanText(value).toLowerCase();
+  return Boolean(stamp) && !['no', 'false', 'none', 'not deleted', 'not archived', '-', 'n/a'].includes(stamp);
 }
 
 function isArchivedCover(raw) {
-  if (raw.archived === true || cleanText(raw.archived).toLowerCase() === 'true') return true;
-  const status = cleanText(raw.status ?? raw.state).toLowerCase();
-  return status === 'archived' || status === 'cancelled' || status === 'canceled';
+  if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
+    || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
+  if (goneStamp(raw.deletedAt) || goneStamp(raw.archivedAt)) return true;
+  const status = cleanText(raw.status ?? raw.state).toLowerCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
+  return ['archived', 'cancelled', 'canceled', 'deleted', 'voided', 'void', 'removed'].includes(status);
 }
 
 // Pure civil-date arithmetic (no clock, no timezone): day numbers count
@@ -105,13 +144,15 @@ function dateFromDayNumber(n) {
 }
 
 export function normalizeCoverPeriod(raw) {
+  try {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (isArchivedCover(raw)) return null;
   const id = cleanId(raw.id);
   const coverPerson = cleanText(raw.coverPerson);
   const fromDate = cleanText(raw.fromDate);
   const toDate = cleanText(raw.toDate);
-  if (!id || !coverPerson || !validCoverDate(fromDate) || !validCoverDate(toDate)) return null;
+  if (!id || !coverPerson || isPlaceholder(coverPerson)
+    || !validCoverDate(fromDate) || !validCoverDate(toDate)) return null;
   if (toDate < fromDate) return null;
   return {
     id,
@@ -121,6 +162,7 @@ export function normalizeCoverPeriod(raw) {
     scope: cleanText(raw.scope),
     handoverNoteRef: cleanText(raw.handoverNoteRef),
   };
+  } catch { return null; }
 }
 
 export function normalizeCoverList(list) {
@@ -168,10 +210,10 @@ export function coverPeriodsSorted(list) {
 }
 
 export function coverPeriodsForPerson(list, person) {
-  const want = cleanText(person).toLowerCase();
+  const want = matchKey(person);
   if (!want) return coverPeriodsSorted(list);
   return coverPeriodsSorted(list).filter((period) =>
-    period.coverPerson.toLowerCase().includes(want));
+    matchKey(period.coverPerson).includes(want));
 }
 
 export function coverPeriodsForDate(list, date) {
@@ -226,7 +268,7 @@ export function coverGaps(list, rangeStart, rangeEnd) {
 export function coverSummaryText(list) {
   const clean = normalizeCoverList(list);
   if (!clean.length) return 'No cover periods recorded.';
-  const people = new Set(clean.map((period) => cleanText(period.coverPerson).toLowerCase())).size;
+  const people = new Set(clean.map((period) => matchKey(period.coverPerson))).size;
   const overlaps = coverOverlaps(list).length;
   const personWord = people === 1 ? 'person' : 'people';
   const overlapWord = overlaps === 1 ? 'overlap' : 'overlaps';
@@ -278,7 +320,7 @@ export function coverOverlapText(pair) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[\s\u200b-\u200f\u2060\ufeff]*[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

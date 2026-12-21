@@ -36,10 +36,12 @@ function text(value) {
 
 /** Urdu/Arabic-Indic digits read as ASCII, so a year or date typed either way is the same. */
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-  });
+  return String(value)
+    .replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    })
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 /** One-line plain text: bidi controls dropped, newlines/spacing collapsed, so text cannot forge lines. */
@@ -57,9 +59,34 @@ function idText(value) {
   return cleanText(value);
 }
 
+// Matching key only: fullwidth, tatweel and invisible marks fold, so
+// the same goal/id typed in another shape is still the same one; the
+// stored words themselves are never rewritten.
 function goalKey(value) {
-  return cleanText(value).toLowerCase();
+  return foldDigits(cleanText(value).normalize('NFKC'))
+    .replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .toLowerCase();
 }
+
+function idKey(value) {
+  return goalKey(idText(value));
+}
+
+const PLACEHOLDER_WORDS = new Set(['unknown', 'unnamed', 'none', 'nil', 'null', 'tbd', 'tbc',
+  'na', 'n', 'a', 'no', 'name', 'person', 'staff', 'member', 'cover', 'covering', 'goal',
+  'task', 'step', 'x', 'xx', 'xxx', 'missing', 'vacant', 'unassigned', 'not', 'assigned',
+  'to', 'be', 'decided', 'yet']);
+// A placeholder ("Unknown", "N/A", "-", "Unknown Person") is not a real
+// name/goal/label: every word must be a placeholder word, so a real name
+// like "Noor Ahmed" or a real goal like "No balance due" never falls.
+function isPlaceholder(value) {
+  const clean = cleanText(value);
+  if (!clean) return false;
+  if (/^[-\u2013\u2014_?.\s]+$/.test(clean)) return true;
+  const words = clean.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+  return words.length > 0 && words.every((word) => PLACEHOLDER_WORDS.has(word));
+}
+
 
 function escapeHtml(value) {
   return String(value)
@@ -73,7 +100,7 @@ function escapeHtml(value) {
 function escapeCsv(value) {
   let cell = String(value).replace(/\r/g, ' ');
   // A leading formula marker is neutralised so a spreadsheet never runs it.
-  if (/^[=+\-@|%]/.test(cell.trimStart())) cell = `'${cell}`;
+  if (/^[\s\u200b-\u200f\u2060\ufeff]*[=+\-@|%]/.test(cell)) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 
@@ -84,15 +111,18 @@ function isLeapYear(year) {
 }
 
 function normalizeDate(value) {
-  const date = foldDigits(text(value));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
-  const year = Number(date.slice(0, 4));
-  const month = Number(date.slice(5, 7));
-  const day = Number(date.slice(8, 10));
-  if (month < 1 || month > 12) return null;
+  // Slash/dot/fullwidth shapes of the same day read as that day; the
+  // year keeps the same 1900-2100 bounds as a goal year.
+  const raw = foldDigits(text(value));
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(raw);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day < 1 || day > maxDay) return null;
-  return date;
+  return `${match[1]}-${match[2]}-${match[3]}`;
 }
 
 // A year is a whole calendar year, 1900-2100, entered as a number
@@ -114,14 +144,14 @@ function normalizeStatus(value) {
   // Spacing/underscore variants fold ("in progress" is in-progress,
   // never resurrected as not-started); an archived/cancelled goal
   // stays archived history instead of coming back as not-started.
-  const status = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
-  if (status === 'cancelled' || status === 'canceled') return 'archived';
+  const status = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
+  if (['cancelled', 'canceled', 'deleted', 'voided', 'void', 'removed'].includes(status)) return 'archived';
   return STATUSES.includes(status) ? status : 'not-started';
 }
 
 function foldStatusInput(value) {
-  const status = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
-  if (status === 'cancelled' || status === 'canceled') return 'archived';
+  const status = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
+  if (['cancelled', 'canceled', 'deleted', 'voided', 'void', 'removed'].includes(status)) return 'archived';
   return STATUSES.includes(status) ? status : null;
 }
 
@@ -134,11 +164,14 @@ function normalizeNote(entry) {
 }
 
 function normalizeAnnualGoal(entry) {
+  // A throwing getter on one record refuses that record alone; the
+  // rest of the list is never taken down with it.
+  try {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const id = idText(entry.id);
   const goal = cleanText(entry.goal);
   const year = normalizeYear(entry.year);
-  if (!id || !goal || year === null) return null;
+  if (!id || !goal || isPlaceholder(goal) || year === null) return null;
   const seenNotes = new Set();
   const notes = (Array.isArray(entry.progressNotes)
     ? entry.progressNotes.map(normalizeNote).filter(Boolean)
@@ -162,6 +195,7 @@ function normalizeAnnualGoal(entry) {
     reviewNote: cleanText(entry.reviewNote),
     progressNotes: notes,
   };
+  } catch { return null; }
 }
 
 function normalizeAnnualGoalList(list) {
@@ -170,12 +204,12 @@ function normalizeAnnualGoalList(list) {
   const out = [];
   for (const entry of list) {
     const goal = normalizeAnnualGoal(entry);
-    if (!goal || seen.has(goal.id.toLowerCase())) continue;
+    if (!goal || seen.has(idKey(goal.id))) continue;
     // The same live goal in the same year (case/spacing folded) is one
     // goal; an archived one is history and never blocks a live retry.
     if (goal.status !== 'archived' && out.some((item) => item.status !== 'archived'
       && item.year === goal.year && goalKey(item.goal) === goalKey(goal.goal))) continue;
-    seen.add(goal.id.toLowerCase());
+    seen.add(idKey(goal.id));
     out.push(goal);
   }
   return out;
@@ -185,14 +219,14 @@ function findAnnualGoal(list, id) {
   const goals = normalizeAnnualGoalList(list);
   const wanted = idText(id);
   if (!wanted) return null;
-  return goals.find((goal) => goal.id.toLowerCase() === wanted.toLowerCase()) || null;
+  return goals.find((goal) => idKey(goal.id) === idKey(wanted)) || null;
 }
 
 function recordAnnualGoal(list, entry) {
   const goals = normalizeAnnualGoalList(list);
   const goal = normalizeAnnualGoal(entry);
   if (!goal) return goals;
-  if (goals.some((item) => item.id.toLowerCase() === goal.id.toLowerCase())) return goals;
+  if (goals.some((item) => idKey(item.id) === idKey(goal.id))) return goals;
   if (goal.status !== 'archived' && goals.some((item) => item.status !== 'archived'
     && item.year === goal.year && goalKey(item.goal) === goalKey(goal.goal))) return goals;
   return [...goals, goal];
@@ -201,7 +235,7 @@ function recordAnnualGoal(list, entry) {
 function removeAnnualGoal(list, id) {
   const wanted = idText(id);
   if (!wanted) return normalizeAnnualGoalList(list);
-  return normalizeAnnualGoalList(list).filter((goal) => goal.id.toLowerCase() !== wanted.toLowerCase());
+  return normalizeAnnualGoalList(list).filter((goal) => idKey(goal.id) !== idKey(wanted));
 }
 
 // Setting a status changes only the status marker. An unknown
@@ -211,7 +245,7 @@ function setAnnualGoalStatus(list, id, status) {
   if (wanted === null) return normalizeAnnualGoalList(list);
   const wantedId = idText(id);
   return normalizeAnnualGoalList(list).map((goal) =>
-    goal.id.toLowerCase() === wantedId.toLowerCase() ? { ...goal, status: wanted } : goal,
+    idKey(goal.id) === idKey(wantedId) ? { ...goal, status: wanted } : goal,
   );
 }
 
@@ -222,7 +256,7 @@ function addAnnualGoalNote(list, id, date, note) {
   if (!dated) return normalizeAnnualGoalList(list);
   const wantedId = idText(id);
   return normalizeAnnualGoalList(list).map((goal) => {
-    if (goal.id.toLowerCase() !== wantedId.toLowerCase()) return goal;
+    if (idKey(goal.id) !== idKey(wantedId)) return goal;
     // Re-adding the same dated note changes nothing, and notes stay date-ordered.
     const notes = [...goal.progressNotes, dated]
       .filter((note, index, all) => all.findIndex(

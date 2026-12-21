@@ -61,7 +61,8 @@ function foldDigits(value) {
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/\u066b/g, '.')
-    .replace(/\u066c/g, ',');
+    .replace(/\u066c/g, ',')
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
 }
 
 function text(value) {
@@ -73,14 +74,19 @@ function text(value) {
 function truthyFlag(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', '1'].includes(value.trim().toLowerCase());
+  return ['true', 'yes', '1', '\u06c1\u0627\u06ba'].includes(value.trim().toLowerCase());
 }
 
 function archivedRow(raw) {
   if (truthyFlag(raw.archived) || truthyFlag(raw.isArchived)
     || truthyFlag(raw.deleted) || truthyFlag(raw.isDeleted)) return true;
-  const status = text(raw.status).toLowerCase();
-  return status === 'archived' || status === 'deleted';
+  const stamp = (value) => {
+    const clean = text(value).toLowerCase();
+    return Boolean(clean) && !['no', 'false', 'none', 'not deleted', 'not archived', '-', 'n/a'].includes(clean);
+  };
+  if (stamp(raw.deletedAt) || stamp(raw.archivedAt)) return true;
+  const status = text(raw.status).toLowerCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
+  return ['archived', 'deleted', 'cancelled', 'canceled', 'voided', 'void', 'removed'].includes(status);
 }
 
 function escapeHtml(value) {
@@ -94,7 +100,7 @@ function csvCell(value) {
   // Spreadsheet formula injection: a leading =, +, -, @, tab, or CR
   // cell is defused with a leading apostrophe, and CR quotes like LF
   // so a cell can never split into a second row.
-  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  if (/^[\s\u200b-\u200f\u2060\ufeff]*[=+\-@\t\r]/.test(str)) str = `'${str}`;
   return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
 
@@ -120,7 +126,13 @@ export function monthsOfYear(year) {
 function plainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const clean = foldDigits(value).trim().replace(/,/g, '');
+  const folded = foldDigits(value).trim();
+  // A comma figure must be honestly grouped (1,234 or 1,00,000);
+  // a malformed grouping like 1,,2 is unusable, never read as 12.
+  if (folded.includes(',')
+    && !/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded)
+    && !/^-?\d{1,2}(,\d{2})*,\d{3}(\.\d+)?$/.test(folded)) return null;
+  const clean = folded.replace(/,/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(clean)) return null;
   const n = Number(clean);
   return Number.isFinite(n) ? n : null;
@@ -228,6 +240,10 @@ export function buildAnnualSummary({ year, months = [] } = {}) {
     // later active row for the same month from counting.
     if (archivedRow(raw)) { ignored.push(`${row.month} (archived)`); continue; }
     if (byMonth.has(row.month)) {
+      // A frozen snapshot always wins: a later frozen row replaces an
+      // earlier live row for the same month, never the other way.
+      const existing = byMonth.get(row.month);
+      if (!existing.snapshotClosed && row.snapshotClosed) byMonth.set(row.month, row);
       ignored.push(row.month);
       if (!duplicateMonths.includes(row.month)) duplicateMonths.push(row.month);
       continue;
@@ -405,7 +421,7 @@ export function annualSummaryText(view) {
   if (chainBreaks.length) {
     lines.push(`Customer chain breaks at: ${chainBreaks.join(', ')} (month start differs from the previous month end).`);
   }
-  if (!view.complete) {
+  if (view.complete !== true) {
     lines.push(
       `Incomplete — not estimated: covers ${numOr(view.monthsCovered)} of 12 months` +
       (viewList(view, 'missingMonths').length ? `; missing months: ${viewList(view, 'missingMonths').join(', ')}` : '') +
@@ -444,7 +460,7 @@ export function annualSummaryHtml(view) {
     `<td>${num(row.newCustomers)}</td><td>${num(row.departed)}</td>` +
     `<td>${num(row.customersStart)} → ${num(row.customersEnd)}</td>` +
     `<td>${pct(row.churnRatePercent)}</td>` +
-    `<td>${row.snapshotClosed ? 'Frozen' : row.live ? 'Live' : 'No snapshot'}</td>` +
+    `<td>${row.snapshotClosed === true ? 'Frozen' : row.live === true ? 'Live' : 'No snapshot'}</td>` +
     `<td>${row.reconciles === null || row.reconciles === undefined ? '—' : row.reconciles ? 'Yes' : `No (${num(row.difference)})`}</td></tr>`).join('');
   // Annual Owner Summary cleanup (2026-11-13): the year view is one
   // KPI grid, one derived badge, and the table — all three read the
@@ -522,7 +538,7 @@ export function annualSummaryCsv(view) {
     lines.push([
       row.month, row.collections ?? '', row.expenses ?? '', row.net ?? '',
       row.newCustomers ?? '', row.departed ?? '', row.customersStart ?? '', row.customersEnd ?? '',
-      row.churnRatePercent ?? '', row.snapshotClosed ? 'yes' : 'no', row.live ? 'yes' : 'no',
+      row.churnRatePercent ?? '', row.snapshotClosed === true ? 'yes' : 'no', row.live === true ? 'yes' : 'no',
       row.reconciles === null || row.reconciles === undefined ? '' : row.reconciles ? 'yes' : 'no',
     ].map(csvCell).join(','));
   }

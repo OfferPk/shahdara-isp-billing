@@ -884,7 +884,7 @@ export function calculateFiberCleaveMetrics(records = []) {
     else if (code === 'GRADE_C') gradeC++;
     else if (code === 'GRADE_D') gradeD++;
 
-    if (qaBool(r.isPassing) && code && code !== 'GRADE_D') passing++;
+    if (qaBool(r.isPassing) && code !== 'GRADE_D' && (r.verdictCode == null || r.verdictCode === '' || code)) passing++;
     sumAngle += qaClamp(r.cleaveAngleDeg, 0, 20, 0);
     sumLoss += qaClamp(r.totalEstimatedLossDb, 0, 9.99, 0);
   });
@@ -909,7 +909,8 @@ export function generateFiberCleaveQualityCertHtml(record0, opts = {}) {
   const raw = qaSafeCopy((record0 && typeof record0 === 'object') ? record0 : {});
   const code = qaCanon(raw.verdictCode, ['GRADE_A', 'GRADE_B', 'GRADE_C', 'GRADE_D']);
   const angleClean = qaClamp(raw.cleaveAngleDeg, 0, 20, 20);
-  const passingClean = qaBool(raw.isPassing) && !!code && code !== 'GRADE_D' && angleClean <= 1.50;
+  const codeOk = (raw.verdictCode == null || raw.verdictCode === '') ? true : (!!code && code !== 'GRADE_D');
+  const passingClean = qaBool(raw.isPassing) && codeOk && angleClean <= 1.50;
   const record = {
     ...raw,
     id: qaText(raw.id, 'CLV-CERT'),
@@ -1196,7 +1197,8 @@ export function formatFiberCleaveQualityCertWhatsApp(record0) {
     verdictCode: code || 'GRADE_D',
     verdictLabel: qaText(raw.verdictLabel, 'NOT VERIFIED')
   };
-  const isPass = qaBool(raw.isPassing) && record.cleaveAngleDeg <= 1.50 && !!code && code !== 'GRADE_D';
+  const codeOk = (raw.verdictCode == null || raw.verdictCode === '') ? true : (!!code && code !== 'GRADE_D');
+  const isPass = qaBool(raw.isPassing) && record.cleaveAngleDeg <= 1.50 && codeOk;
   const statusEmoji = isPass ? '✅' : '❌';
 
   return `*SHAHDARA FIBER NETWORK — CLEAVE QA CERTIFICATE* 🪓

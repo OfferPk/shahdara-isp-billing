@@ -569,9 +569,12 @@ function stripCleanEval(evaluation0) {
   };
 }
 export function renderStripForceAnalysisSvg(evaluation0, opts = {}) {
-  const evaluation = stripCleanEval(evaluation0);
   const width = qaClamp(qaGet(opts, 'width'), 200, 2000, 760);
   const height = qaClamp(qaGet(opts, 'height'), 100, 2000, 360);
+  if (!evaluation0 || typeof evaluation0 !== 'object') {
+    return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#0f172a"/><text x="50%" y="50%" fill="#94a3b8" text-anchor="middle" font-family="sans-serif">No Strip Force QA Data</text></svg>`;
+  }
+  const evaluation = stripCleanEval(evaluation0);
   if (!evaluation) {
     return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#0f172a"/><text x="50%" y="50%" fill="#94a3b8" text-anchor="middle" font-family="sans-serif">No Strip Force QA Data</text></svg>`;
   }

@@ -111,14 +111,20 @@ function foldDigits(value) {
   });
 }
 function forgeText(value) {
-  return (typeof value === 'string' ? value : '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return (typeof value === 'string' ? value : '').replace(/\u0640/g, '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 function fieldText(value) {
   const out = forgeText(value);
-  return PLACEHOLDERS.has(out.toLocaleLowerCase()) ? '' : out;
+  return isCompoundPlaceholder(out) ? '' : out;
 }
+const PLACEHOLDER_EXTRA = new Set(['unknown','unknown id','unknown customer','unknown ticket','unknown complaint','unknown technician','unknown fault','unknown note','unknown name','not set','not recorded','not available','tbd','نامعلوم']);
+function placeholderKey(text){return text.replace(/\u0640/g,'').toLowerCase().replace(/[_-]+/g,' ').replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').replace(/\s+/g,' ').trim();}
+function isCompoundPlaceholder(text){const t=text.trim().toLowerCase();if(/^[\-–—_?.\s]+$/.test(t))return true;const k=placeholderKey(text);return PLACEHOLDERS.has(t)||PLACEHOLDERS.has(k)||PLACEHOLDER_EXTRA.has(k);}
+function canonIdKey(value){return String(value??'').replace(/\u0640/g,'').trim().toLowerCase().replace(/\s*-\s*/g,'-').replace(/\s+/g,'-').replace(/(^|-)0+(?=\d)/g,'$1');}
+function stripPunctEnds(text){return text.replace(/^[\s()[\]{}"'.,!?]+|[\s()[\]{}"'.,!?]+$/g,'').trim();}
+
 function canonPrefixedId(value, prefix) {
-  const m = foldDigits(forgeText(value)).match(new RegExp(`^${prefix}-(\\d+)$`, 'i'));
+  const m = foldDigits(stripPunctEnds(forgeText(value))).match(new RegExp(`^${prefix}\\s*-\\s*(\\d+)$`, 'i'));
   if (!m) return '';
   const n = Number(m[1]);
   return Number.isSafeInteger(n) && n > 0 ? `${prefix}-${n}` : '';
@@ -169,6 +175,8 @@ export function linkedTicketSummary(tickets, complaintId) {
  * already existed and was returned instead of a duplicate.
  */
 export function assignTicketForComplaint(complaints, tickets, complaintId, options = {}) {
+  let optTechnician; let optPriority; let optNote; let optReferenceDate;
+  try { optTechnician = options?.technician; optPriority = options?.priority; optNote = options?.note; optReferenceDate = options?.referenceDate; } catch { /* unreadable options: createTicket enforces technician */ }
   const cleanComplaints = sanitizeComplaints(complaints);
   const cleanTickets = sanitizeTickets(tickets);
   const complaint = cleanComplaints.find((entry) => entry.id === canonPrefixedId(complaintId, 'CMP'));
@@ -188,13 +196,13 @@ export function assignTicketForComplaint(complaints, tickets, complaintId, optio
     complaintId: complaint.id,
     faultPreset: preset,
     customFault: preset ? '' : complaint.issueCategory,
-    technician: options.technician,
+    technician: optTechnician,
     // SISP-84: an Urgent complaint (e.g. a commercial_vip customer's,
     // born Urgent in the register) passes its urgency to the ticket
     // unless the caller explicitly chose a priority.
-    priority: options.priority ?? (complaint.priority === 'Urgent' ? 'Urgent' : undefined),
-    note: options.note
-  }, cleanTickets, options.referenceDate);
+    priority: optPriority ?? (complaint.priority === 'Urgent' ? 'Urgent' : undefined),
+    note: optNote
+  }, cleanTickets, optReferenceDate);
   return {
     complaints: cleanComplaints,
     tickets: [...cleanTickets, ticket],
@@ -241,14 +249,16 @@ export function bulkAssignTicketsForComplaints(complaints, tickets, technician, 
   // stamp still ties its pair instead of being silently dropped.
   const rawComplaints = Array.isArray(complaints) ? complaints : [];
   for (const entry of nextComplaints) {
-    const raw = rawComplaints.find((r) => r && canonPrefixedId(r.id, 'CMP') === entry.id);
+   try {
+    const raw = rawComplaints.find((r) => { try { return r && canonPrefixedId(r.id, 'CMP') === entry.id; } catch { return false; } });
     if (!raw) continue;
     if (!entry.resolvedViaTicketId) entry.resolvedViaTicketId = canonPrefixedId(raw.resolvedViaTicketId, 'TKT');
     if (!entry.syncReopenGuard) {
       const g = foldDigits(forgeText(raw.syncReopenGuard));
-      const gm = g.match(/^tkt-(\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/i);
-      if (gm) entry.syncReopenGuard = `TKT-${Number(gm[1])}@${gm[2]}`;
+      const gm = g.match(/^\(?\s*tkt\s*-\s*(\d+)\s*@\s*(\d{4}[-\/](\d{2})[-\/](\d{2})T\d{2}:\d{2})\)?$/i);
+      if (gm && Number(gm[2].slice(0, 4)) <= 2100) entry.syncReopenGuard = `TKT-${Number(gm[1])}@${gm[2].replace(/\//g, '-')}`;
     }
+   } catch { continue; }
   }
   if (!targets.length) return { complaints: nextComplaints, tickets: nextTickets, assigned: [] };
   const name = fieldText(technician);
@@ -295,7 +305,7 @@ export function collectTechnicianNames(tickets) {
  * diagnostics. Running it on its own output yields zero actions.
  */
 export function syncComplaintTicketLinks(complaints, tickets, options = {}) {
-  const triggerRaw = forgeText(options?.trigger).toLocaleLowerCase();
+  let triggerRaw = ''; try { triggerRaw = stripPunctEnds(forgeText(options?.trigger)).toLocaleLowerCase(); } catch { triggerRaw = ''; }
   const trigger = ['ticket', 'complaint'].includes(triggerRaw) ? triggerRaw : 'both';
   const fromTicket = trigger !== 'complaint';
   const fromComplaint = trigger !== 'ticket';
@@ -306,14 +316,16 @@ export function syncComplaintTicketLinks(complaints, tickets, options = {}) {
   // stamp still ties its pair instead of being silently dropped.
   const rawComplaints = Array.isArray(complaints) ? complaints : [];
   for (const entry of nextComplaints) {
-    const raw = rawComplaints.find((r) => r && canonPrefixedId(r.id, 'CMP') === entry.id);
+   try {
+    const raw = rawComplaints.find((r) => { try { return r && canonPrefixedId(r.id, 'CMP') === entry.id; } catch { return false; } });
     if (!raw) continue;
     if (!entry.resolvedViaTicketId) entry.resolvedViaTicketId = canonPrefixedId(raw.resolvedViaTicketId, 'TKT');
     if (!entry.syncReopenGuard) {
       const g = foldDigits(forgeText(raw.syncReopenGuard));
-      const gm = g.match(/^tkt-(\d+)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})$/i);
-      if (gm) entry.syncReopenGuard = `TKT-${Number(gm[1])}@${gm[2]}`;
+      const gm = g.match(/^\(?\s*tkt\s*-\s*(\d+)\s*@\s*(\d{4}[-\/](\d{2})[-\/](\d{2})T\d{2}:\d{2})\)?$/i);
+      if (gm && Number(gm[2].slice(0, 4)) <= 2100) entry.syncReopenGuard = `TKT-${Number(gm[1])}@${gm[2].replace(/\//g, '-')}`;
     }
+   } catch { continue; }
   }
   const beforeComplaints = JSON.stringify(nextComplaints);
   const beforeTickets = JSON.stringify(nextTickets);

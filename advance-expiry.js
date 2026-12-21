@@ -46,14 +46,60 @@ const foldDigits = (value) => value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g,
   (d) => String(d.charCodeAt(0) % 16));
 // Collapse newlines/bidi/control so operator text cannot forge a
 // second review line; numeric ids/amounts typed as numbers survive.
+// Stored-form rescue (re-audit): fullwidth ASCII and tatweel fold
+// away, a compound placeholder ("N/A - name") is no value at all
+// while a pure Urdu name is real, and one throwing getter must
+// never hide the rest of the row or the list.
 function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? value.normalize('NFKC')
+      .replace(/[\u200b-\u200f\u0640\ufeff]/g, '')
+      .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+      .replace(/\s+/g, ' ').trim()
     : '';
 }
-const PLACEHOLDERS = new Set(['n/a', 'na', 'null', 'undefined', '-', '--', 'none', 'nil']);
-const isPlaceholder = (value) => PLACEHOLDERS.has(value.toLowerCase());
+const PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|undefined|نامعلوم)(?:$|[\s\-\/:.,|])/i;
+function isPlaceholder(value) {
+  if (!value) return true;
+  if (/^[-?._]+$/.test(value)) return true;
+  return PLACEHOLDER_RE.test(value);
+}
+function safeGet(obj, key) {
+  try { return obj[key]; } catch { return undefined; }
+}
+function pickText(raw, keys) {
+  for (const key of keys) {
+    const cleaned = cleanText(safeGet(raw, key));
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return '';
+}
+// Canonical identity: "#AE-001", "ae1", and "AE-1" are one note;
+// the stored spelling itself is never rewritten.
+function canonicalKey(value) {
+  const cleaned = foldDigits(cleanText(value)).toLowerCase().replace(/^#+/, '')
+    .replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+  return cleaned.replace(/\d+/g, (run) => String(Number(run)));
+}
+function isArchivedRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  const flag = safeGet(value, 'archived');
+  if (flag === true || flag === 1) return true;
+  const words = ['true', 'yes', 'archived', 'cancelled', 'canceled', 'haan', 'ji haan', 'ہاں', 'جی ہاں', 'منسوخ'];
+  if (typeof flag === 'string' && words.includes(cleanText(flag).toLowerCase().replace(/[.]+$/, ''))) return true;
+  const status = cleanText(safeGet(value, 'status')).toLowerCase().replace(/[.]+$/, '');
+  return words.includes(status);
+}
+// A stored dot/slash/datetime date is read as its calendar date;
+// the public validator above stays strict ISO only.
+function canonicalDate(value) {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ].*)?$/.exec(cleaned);
+  if (!m) return null;
+  const iso = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return validExpiryDate(iso) ? iso : null;
+}
 
 // Pure civil-date arithmetic (no clock, no timezone): day numbers count
 // days since 1970-01-01, converted with the standard era algorithm.
@@ -73,19 +119,18 @@ function dayNumber(value) {
 }
 
 export function normalizeExpiryNote(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = cleanText(raw.id);
-  const advanceRef = cleanText(raw.advanceRef);
-  const remainingAmount = cleanText(raw.remainingAmount);
-  const termDate = foldDigits(cleanText(raw.termDate));
-  if (!id || !advanceRef || !remainingAmount || !validExpiryDate(termDate)) return null;
-  if (isPlaceholder(id) || isPlaceholder(advanceRef) || isPlaceholder(remainingAmount)) return null;
+  if (!raw || typeof raw !== 'object' || isArchivedRecord(raw)) return null;
+  const id = pickText(raw, ['id', 'expiryId', 'noteId', 'recordId']);
+  const advanceRef = pickText(raw, ['advanceRef', 'advanceReference', 'reference', 'ref']);
+  const remainingAmount = pickText(raw, ['remainingAmount', 'remaining', 'balance', 'amount']);
+  const termDate = canonicalDate(pickText(raw, ['termDate', 'reviewDate', 'expiryDate', 'date']));
+  if (!id || !advanceRef || !remainingAmount || !termDate) return null;
   return {
     id,
     advanceRef,
     remainingAmount,
     termDate,
-    note: cleanText(raw.note),
+    note: pickText(raw, ['note', 'remarks']),
   };
 }
 
@@ -95,8 +140,8 @@ export function normalizeExpiryList(list) {
   const out = [];
   for (const raw of list) {
     const note = normalizeExpiryNote(raw);
-    if (!note || seen.has(note.id.toLowerCase())) continue;
-    seen.add(note.id.toLowerCase());
+    if (!note || seen.has(canonicalKey(note.id))) continue;
+    seen.add(canonicalKey(note.id));
     out.push(note);
   }
   return out;
@@ -104,22 +149,24 @@ export function normalizeExpiryList(list) {
 
 export function findExpiryNote(list, id) {
   const clean = cleanText(id);
-  if (!clean) return null;
-  return normalizeExpiryList(list).find((note) => note.id.toLowerCase() === clean.toLowerCase()) ?? null;
+  if (!clean || isPlaceholder(clean)) return null;
+  const wanted = canonicalKey(clean);
+  return normalizeExpiryList(list).find((note) => canonicalKey(note.id) === wanted) ?? null;
 }
 
 export function recordExpiryNote(list, note) {
   const clean = normalizeExpiryList(list);
   const next = normalizeExpiryNote(note);
   if (!next) return clean;
-  if (clean.some((item) => item.id.toLowerCase() === next.id.toLowerCase())) return clean;
+  if (clean.some((item) => canonicalKey(item.id) === canonicalKey(next.id))) return clean;
   return [...clean, next];
 }
 
 export function removeExpiryNote(list, id) {
   const clean = cleanText(id);
-  if (!clean) return normalizeExpiryList(list);
-  return normalizeExpiryList(list).filter((note) => note.id.toLowerCase() !== clean.toLowerCase());
+  if (!clean || isPlaceholder(clean)) return normalizeExpiryList(list);
+  const wanted = canonicalKey(clean);
+  return normalizeExpiryList(list).filter((note) => canonicalKey(note.id) !== wanted);
 }
 
 export function expiryNotesSorted(list) {
@@ -133,10 +180,12 @@ export function expiryNotesSorted(list) {
 }
 
 export function expiryNotesForAdvance(list, advanceRef) {
-  const want = cleanText(advanceRef).toLowerCase();
+  const want = cleanText(advanceRef);
   if (!want) return expiryNotesSorted(list);
+  if (isPlaceholder(want)) return [];
+  const wanted = canonicalKey(want);
   return expiryNotesSorted(list).filter((note) =>
-    note.advanceRef.toLowerCase().includes(want));
+    canonicalKey(note.advanceRef).includes(wanted));
 }
 
 // The review list: notes whose term falls within `withinDays` days
@@ -144,10 +193,10 @@ export function expiryNotesForAdvance(list, advanceRef) {
 // are not "nearing" — they are overdue, and expiryNotesOverdue lists
 // them separately so neither group hides inside the other.
 export function expiryNotesNearing(list, referenceDate, withinDays = 30) {
-  const ref = foldDigits(cleanText(referenceDate));
-  if (!validExpiryDate(ref)) return [];
+  const ref = canonicalDate(referenceDate);
+  if (!ref) return [];
   const spanRaw = typeof withinDays === 'string'
-    ? Number(foldDigits(withinDays).trim())
+    ? Number(foldDigits(cleanText(withinDays)))
     : (typeof withinDays === 'number' ? withinDays : NaN);
   const span = Number.isFinite(spanRaw)
     ? Math.max(1, Math.min(365, Math.trunc(spanRaw)))
@@ -161,8 +210,8 @@ export function expiryNotesNearing(list, referenceDate, withinDays = 30) {
 }
 
 export function expiryNotesOverdue(list, referenceDate) {
-  const ref = foldDigits(cleanText(referenceDate));
-  if (!validExpiryDate(ref)) return [];
+  const ref = canonicalDate(referenceDate);
+  if (!ref) return [];
   const refDay = dayNumber(ref);
   return expiryNotesSorted(list).filter((note) => dayNumber(note.termDate) < refDay);
 }
@@ -170,8 +219,8 @@ export function expiryNotesOverdue(list, referenceDate) {
 // Days from the reference date to the term: negative when overdue.
 export function expiryDaysLeft(note, referenceDate) {
   const clean = normalizeExpiryNote(note);
-  const ref = foldDigits(cleanText(referenceDate));
-  if (!clean || !validExpiryDate(ref)) return null;
+  const ref = canonicalDate(referenceDate);
+  if (!clean || !ref) return null;
   return dayNumber(clean.termDate) - dayNumber(ref);
 }
 
@@ -190,8 +239,8 @@ export function expirySummaryText(list) {
 }
 
 export function expiryReviewText(list, referenceDate, withinDays = 30) {
-  const ref = foldDigits(cleanText(referenceDate));
-  if (!validExpiryDate(ref)) return '';
+  const ref = canonicalDate(referenceDate);
+  if (!ref) return '';
   const nearing = expiryNotesNearing(list, ref, withinDays);
   const overdue = expiryNotesOverdue(list, ref);
   const parts = [];

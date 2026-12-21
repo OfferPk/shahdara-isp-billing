@@ -80,29 +80,161 @@ import { calculatePaymentAllocations, prepayTermsOf } from './core.js';
 import { arrearsAndAdvance, pakistanMonthKey, planCustomerCycleLine } from './billing-cycle.js';
 import { billKistTotal } from './installment-plan.js';
 
-const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 // Urdu/Arabic-Indic digits fold to ASCII so an operator-typed month
 // (۲۰۲۶-۱۰) is honoured instead of silently falling back to today.
+// Stored-form rescue (re-audit): fullwidth ASCII and tatweel fold
+// away, a compound placeholder ("N/A - 11") is no value at all
+// while a pure Urdu word is real, and one throwing getter must
+// never hide the rest of the record. The engines only ever see a
+// canonical clone; the stored record is never rewritten.
 const foldDigits = (value) => (typeof value === 'string'
   ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
   : value);
+const cleanText = (value) => (typeof value === 'string'
+  ? value.normalize('NFKC')
+    .replace(/[\u200b-\u200f\u0640\ufeff]/g, '')
+      .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, ' ')
+    .replace(/\s+/g, ' ').trim()
+  : '');
+const PLACEHOLDER_RE = /^(?:n\s*\/\s*a|na|none|null|nil|unknown|tbd|undefined|نامعلوم)(?:$|[\s\-\/:.,|])/i;
+const isPlaceholder = (value) => !value || /^[-?._]+$/.test(value) || PLACEHOLDER_RE.test(value);
+function safeGet(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+const canonicalKey = (value) => foldDigits(cleanText(
+  typeof value === 'number' && Number.isFinite(value) ? String(value) : value))
+  .toLowerCase().replace(/^#+/, '').replace(/[^a-z0-9\u0600-\u06ff]/g, '')
+  .replace(/\d+/g, (run) => String(Number(run)));
+// A stored slash/dot/datetime/fullwidth month is read as its
+// calendar month; an impossible month is still refused.
 const monthKeyOf = (value) => {
-  const folded = foldDigits(value);
-  return typeof folded === 'string' && MONTH_RE.test(folded.trim()) ? folded.trim() : null;
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{1,2})(?:[-\/.](\d{1,2}))?(?:[T ].*)?$/.exec(cleaned);
+  if (!m) return null;
+  const month = Number(m[2]);
+  if (month < 1 || month > 12) return null;
+  if (m[3] !== undefined && (Number(m[3]) < 1 || Number(m[3]) > 31)) return null;
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
 };
 const isMonthKey = (value) => monthKeyOf(value) !== null;
-// Archived spelling variants: "false"/0 must not refuse a projection,
-// "true" and a status of archived must.
-const isArchived = (customer) => customer?.archived === true
-  || (typeof customer?.archived === 'string' && customer.archived.trim().toLowerCase() === 'true')
-  || (typeof customer?.status === 'string' && customer.status.trim().toLowerCase() === 'archived');
+const canonicalDate = (value) => {
+  const cleaned = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ].*)?$/.exec(cleaned);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[3]) < 1 || Number(m[3]) > 31) return null;
+  return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+};
+// Archived spelling variants: "false"/"nahi"/0 must not refuse a
+// projection; "true"/"yes."/ہاں and a cancelled/archived/منسوخ
+// status must.
+const ARCHIVED_WORDS = ['true', 'yes', 'archived', 'cancelled', 'canceled', 'haan', 'ji haan', 'ہاں', 'جی ہاں', 'منسوخ'];
+const isArchived = (customer) => {
+  const flag = safeGet(customer, 'archived');
+  if (flag === true || flag === 1) return true;
+  if (typeof flag === 'string'
+    && ARCHIVED_WORDS.includes(cleanText(flag).toLowerCase().replace(/[.]+$/, ''))) return true;
+  const status = cleanText(safeGet(customer, 'status')).toLowerCase().replace(/[.]+$/, '');
+  return ARCHIVED_WORDS.includes(status);
+};
+// Strict stored money: plain decimal only (grouping, an Rs/PKR
+// prefix, Urdu/fullwidth digits honoured); exponent, hex, boolean,
+// and placeholder forms are refused, never guessed.
 const cleanNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
-    return Number.isFinite(parsed) ? parsed : null;
+  if (typeof value !== 'string') return null;
+  const text = foldDigits(cleanText(value))
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '').replace(/\s+/g, '');
+  if (!/^-?\d+(?:\.\d+)?$/.test(text)) return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+const pickNumber = (obj, keys) => {
+  for (const key of keys) {
+    const parsed = cleanNumber(safeGet(obj, key));
+    if (parsed !== null) return parsed;
   }
   return null;
+};
+const pickMonth = (obj, keys) => {
+  for (const key of keys) {
+    const month = monthKeyOf(safeGet(obj, key));
+    if (month) return month;
+  }
+  return null;
+};
+const customerIdOf = (customer) => {
+  for (const key of ['id', 'customerId', 'customer_id']) {
+    const value = safeGet(customer, key);
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    const cleaned = cleanText(value);
+    if (cleaned && !isPlaceholder(cleaned)) return cleaned;
+  }
+  return null;
+};
+const safeClone = (obj) => {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  for (const key of Object.keys(obj)) {
+    const value = safeGet(obj, key);
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+};
+const STAMPED_FIELDS = [
+  ['referralCreditAmount', ['referralCreditAmount', 'referralCredit']],
+  ['concessionAmount', ['concessionAmount', 'concession']],
+  ['feederHostCreditAmount', ['feederHostCreditAmount', 'feederHostCredit', 'feederCredit']],
+  ['depositOffsetAmount', ['depositOffsetAmount', 'depositOffset']],
+];
+const canonicalBill = (bill) => {
+  if (!bill || typeof bill !== 'object') return bill;
+  const clone = safeClone(bill);
+  const month = monthKeyOf(safeGet(bill, 'month'));
+  if (month) clone.month = month;
+  const dueDate = canonicalDate(safeGet(bill, 'dueDate'));
+  if (dueDate) clone.dueDate = dueDate;
+  const due = pickNumber(bill, ['dueAmount', 'amount', 'totalDue', 'billAmount']);
+  if (due !== null) clone.dueAmount = due;
+  for (const [field, keys] of STAMPED_FIELDS) {
+    const amount = pickNumber(bill, keys);
+    if (amount !== null) clone[field] = amount;
+  }
+  const payments = safeGet(bill, 'payments');
+  if (Array.isArray(payments)) {
+    clone.payments = payments.map((payment) => {
+      if (!payment || typeof payment !== 'object') return payment;
+      const p = safeClone(payment);
+      const date = canonicalDate(safeGet(payment, 'date'));
+      if (date) p.date = date;
+      const target = monthKeyOf(safeGet(payment, 'targetMonth'));
+      if (target) p.targetMonth = target;
+      return p;
+    });
+  }
+  return clone;
+};
+// The canonical clone the engines see: bill/schedule months and
+// fallback money fields normalised, identity resolved, throwing
+// getters dropped. The stored customer is never mutated.
+const canonicalCustomer = (customer) => {
+  const clone = safeClone(customer);
+  clone.id = customerIdOf(customer);
+  const bills = safeGet(customer, 'bills');
+  clone.bills = Array.isArray(bills) ? bills.map(canonicalBill) : [];
+  const schedule = safeGet(customer, 'monthlyPriceSchedule');
+  if (Array.isArray(schedule)) {
+    clone.monthlyPriceSchedule = schedule.map((entry) => {
+      if (!entry || typeof entry !== 'object') return entry;
+      const e = safeClone(entry);
+      const month = monthKeyOf(safeGet(entry, 'effectiveMonth'));
+      if (month) e.effectiveMonth = month;
+      const amount = pickNumber(entry, ['amount', 'price', 'monthlyPrice']);
+      if (amount !== null) e.amount = amount;
+      return e;
+    });
+  }
+  const start = monthKeyOf(safeGet(customer, 'billingStartMonth'));
+  if (start) clone.billingStartMonth = start;
+  return clone;
 };
 const cents = (value) => Math.round(Number(value) * 100);
 const rupees = (centsValue) => centsValue / 100;
@@ -131,33 +263,42 @@ export function nextMonthKey(month) {
 export function splitAdvanceCredit(customer, month) {
   month = monthKeyOf(month);
   if (!customer || typeof customer !== 'object' || !month) return { walletCents: 0, prepayCents: 0 };
-  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
-  const scoped = { ...customer, bills: bills.filter((bill) => bill && bill.month < month) };
+  const canonical = canonicalCustomer(customer);
+  const scoped = {
+    ...canonical,
+    bills: canonical.bills.filter((bill) => bill && typeof bill.month === 'string' && bill.month < month),
+  };
   const allocations = calculatePaymentAllocations({ customers: [scoped] });
   const paymentsById = new Map();
   for (const bill of scoped.bills) {
     for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
-      if (payment?.id) paymentsById.set(payment.id, payment);
+      const pid = safeGet(payment, 'id');
+      if (pid) paymentsById.set(canonicalKey(pid), payment);
     }
   }
   let walletCents = 0;
   let prepayCents = 0;
   for (const ledger of allocations.byPaymentId.values()) {
-    if (ledger.customerId !== customer.id) continue;
+    if (ledger.customerId !== canonical.id
+      && canonicalKey(ledger.customerId) !== canonicalKey(canonical.id)) continue;
     if (!(ledger.unappliedCreditCents > 0)) continue;
-    if (ledger.targetMonth && ledger.targetMonth > month) continue;
-    const payment = paymentsById.get(ledger.paymentId);
+    const ledgerTarget = monthKeyOf(ledger.targetMonth);
+    if (ledgerTarget && ledgerTarget > month) continue;
+    const payment = paymentsById.get(canonicalKey(ledger.paymentId));
     if (payment && prepayTermsOf(payment)) prepayCents += ledger.unappliedCreditCents;
     else walletCents += ledger.unappliedCreditCents;
   }
   return { walletCents, prepayCents };
 }
 
-const cleanCustomerNumber = (value) => (typeof value === 'number' && Number.isFinite(value))
-  || (typeof value === 'string' && value.trim() !== '') ? value : null;
+const cleanCustomerNumber = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const cleaned = cleanText(value);
+  return cleaned && !isPlaceholder(cleaned) ? cleaned : null;
+};
 const zeroProjection = (customer, targetMonth, currentMonth, status) => ({
-  customerId: customer?.id ?? null,
-  customerNumber: cleanCustomerNumber(customer?.customerNumber),
+  customerId: customerIdOf(customer),
+  customerNumber: cleanCustomerNumber(safeGet(customer, 'customerNumber')),
   status,
   currentMonth,
   targetMonth,
@@ -190,27 +331,34 @@ const zeroProjection = (customer, targetMonth, currentMonth, status) => ({
  */
 export function projectNextMonthInvoice(customer, context = {}) {
   if (!customer || typeof customer !== 'object' || isArchived(customer)) return null;
-  const today = context?.today instanceof Date && Number.isFinite(context.today.getTime())
-    ? context.today : new Date();
-  const currentMonth = monthKeyOf(context?.currentMonth) ?? pakistanMonthKey(today);
-  const targetMonth = monthKeyOf(context?.targetMonth) ?? nextMonthKey(currentMonth);
+  const ctx = context && typeof context === 'object' ? context : {};
+  const todayRaw = safeGet(ctx, 'today');
+  const todayMonth = todayRaw instanceof Date && Number.isFinite(todayRaw.getTime())
+    ? pakistanMonthKey(todayRaw)
+    : monthKeyOf(todayRaw);
+  const currentMonth = pickMonth(ctx, ['currentMonth', 'current', 'month'])
+    ?? todayMonth ?? pakistanMonthKey(new Date());
+  const targetMonth = pickMonth(ctx, ['targetMonth', 'target', 'projectMonth'])
+    ?? nextMonthKey(currentMonth);
   if (!isMonthKey(targetMonth)) return null;
-  const referralParsed = cleanNumber(context?.referralQueued);
+  const referralParsed = pickNumber(ctx,
+    ['referralQueued', 'referralCreditQueued', 'queuedReferral', 'referralAmount']);
   const referralQueued = referralParsed !== null && referralParsed > 0 ? referralParsed : 0;
 
-  const bills = Array.isArray(customer.bills) ? customer.bills : [];
+  const canonical = canonicalCustomer(customer);
+  const bills = canonical.bills;
   // A priced bill for the target month wins over an unpriced duplicate
   // sitting earlier in the list; a boolean dueAmount is not a price.
-  const existing = bills.find((bill) => monthKeyOf(bill?.month) === targetMonth
-    && moneyOrZero(bill?.dueAmount) > 0) ?? null;
+  const existing = bills.find((bill) => bill && monthKeyOf(bill.month) === targetMonth
+    && moneyOrZero(bill.dueAmount) > 0) ?? null;
 
   // Already-billed branch: a priced bill for the target month exists,
   // so report its live engine balance instead of a projection.
   if (existing) {
-    const allocations = calculatePaymentAllocations({ customers: [customer] });
-    const summary = allocations.forMonth(customer.id, targetMonth);
+    const allocations = calculatePaymentAllocations({ customers: [canonical] });
+    const summary = allocations.forMonth(canonical.id, targetMonth);
     if (!summary || summary.balanceDueCents === null || summary.balanceDueCents === undefined) return null;
-    const { previousArrears } = arrearsAndAdvance(customer, targetMonth);
+    const { previousArrears } = arrearsAndAdvance(canonical, targetMonth);
     const kist = billKistTotal(existing);
     const billBalanceDue = rupees(summary.balanceDueCents);
     const stampedCredits = rupees(
@@ -230,18 +378,18 @@ export function projectNextMonthInvoice(customer, context = {}) {
     };
   }
 
-  const line = planCustomerCycleLine(customer, targetMonth, referralQueued);
+  const line = planCustomerCycleLine(canonical, targetMonth, referralQueued);
   if (line.skipped) {
     if (line.reason === 'free-connection') return zeroProjection(customer, targetMonth, currentMonth, 'free');
     if (line.reason === 'paused') return zeroProjection(customer, targetMonth, currentMonth, 'paused');
     return null; // billing-not-started / no-price / unpriced-bill
   }
 
-  const { walletCents, prepayCents } = splitAdvanceCredit(customer, targetMonth);
+  const { walletCents, prepayCents } = splitAdvanceCredit(canonical, targetMonth);
   const referralCredit = line.referralCreditApplied;
   return {
-    customerId: customer.id ?? null,
-    customerNumber: cleanCustomerNumber(customer.customerNumber),
+    customerId: canonical.id ?? null,
+    customerNumber: cleanCustomerNumber(safeGet(customer, 'customerNumber')),
     status: 'projected',
     currentMonth,
     targetMonth,

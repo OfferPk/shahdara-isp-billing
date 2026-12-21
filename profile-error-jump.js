@@ -12,10 +12,25 @@
 //   plainly instead of faking a field link.
 import {
   canonicalProfileFieldId, foldProfileFullwidth, isPlainProfileControl,
-  safeProfileGet, stripProfileForge,
+  isProfilePlaceholderText, safeProfileGet, stripProfileForge,
 } from './profile-field-save.js';
 
 export function resolveProfileErrorTarget(fieldId) {
+  // A compound placeholder around one real target ('phoneInput -
+  // unknown', 'contributors / tbd') still jumps to that exact
+  // target; a placeholder-only error stays form-level, never a
+  // fake field link.
+  if (typeof fieldId === 'string') {
+    const segments = stripProfileForge(foldProfileFullwidth(fieldId))
+      .split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/)
+      .map((segment) => segment.trim()).filter(Boolean);
+    if (segments.length > 1) {
+      const real = segments.filter((segment) => !isProfilePlaceholderText(segment));
+      if (real.length === 1 && real.length !== segments.length) {
+        return resolveProfileErrorTarget(real[0]);
+      }
+    }
+  }
   if (typeof fieldId === 'string'
     && ['contributors', 'contributorseditor'].includes(
       foldProfileFullwidth(stripProfileForge(fieldId)).trim().toLowerCase().replace(/[^a-z]/g, ''))) {

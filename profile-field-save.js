@@ -100,7 +100,7 @@ export const PROFILE_FIELD_SAVE_MAP = Object.freeze({
 // forged id ('__proto__', 'constructor', an array that stringifies to
 // a real id) never maps: only an own map key, reached after stripping
 // bidi/invisible forge characters and trimming, or its case variant.
-const PROFILE_FORGE_RE = /[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u00ad\u061c]/g;
+const PROFILE_FORGE_RE = /[\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufe00-\ufe0f\ufeff\u0640\u00ad\u061c]/g;
 export function foldProfileFullwidth(text) {
   return typeof text === 'string'
     ? text.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
@@ -112,6 +112,21 @@ export function safeProfileGet(raw, key) {
 const PROFILE_PLACEHOLDER_KEYS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'nil', 'notset', 'notrecorded', 'نامعلوم']);
 function profilePlaceholderKey(text) {
   return foldProfileFullwidth(String(text ?? '')).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+}
+// A compound placeholder ('N/A - unknown', 'none / tbd') is still a
+// missing value; a real compound ('Dummy - Staff') never is. Only a
+// spaced separator splits, so 'N/A' itself stays one placeholder word.
+export function isProfileCompoundPlaceholderText(text) {
+  if (typeof text !== 'string') return false;
+  const parts = stripProfileForge(foldProfileFullwidth(text))
+    .split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/)
+    .map((part) => profilePlaceholderKey(part)).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PROFILE_PLACEHOLDER_KEYS.has(part));
+}
+export function isProfilePlaceholderText(text) {
+  return typeof text === 'string'
+    && (PROFILE_PLACEHOLDER_KEYS.has(profilePlaceholderKey(text))
+      || isProfileCompoundPlaceholderText(text));
 }
 export function stripProfileForge(text) {
   return typeof text === 'string' ? text.replace(PROFILE_FORGE_RE, '') : text;
@@ -178,6 +193,9 @@ export function profileFieldSaveEntry(inputId, control) {
   if (isProfileCheckbox(control)) return { key, value: safeProfileGet(control, 'checked') === true };
   const rawValue = safeProfileGet(control, 'value');
   if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
+    // An unsafe/absurd integer (1e21) is damaged data, never a saved
+    // figure; a safe figure saves exactly as before.
+    if (Number.isInteger(rawValue) && !Number.isSafeInteger(rawValue)) return { key, value: '' };
     return { key, value: String(rawValue) };
   }
   if (typeof rawValue !== 'string') return { key, value: '' };
@@ -186,6 +204,11 @@ export function profileFieldSaveEntry(inputId, control) {
   const value = profileControlType(control) === 'password'
     ? rawValue
     : stripProfileForge(rawValue);
+  // A compound placeholder typed/imported into a field is a missing
+  // value, not a name to store; a single placeholder word and a real
+  // compound save exactly as typed, a password byte for byte.
+  if (profileControlType(control) !== 'password'
+    && isProfileCompoundPlaceholderText(value)) return { key, value: '' };
   return { key, value };
 }
 
@@ -234,8 +257,8 @@ function profileFieldStoredValue(raw, isCheckbox) {
     try { entries = [...raw]; } catch { return ''; }
     return entries
       .filter((entry) => typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry)))
-      .map((entry) => String(entry).trim())
-      .filter((entry) => entry !== '')
+      .map((entry) => stripProfileForge(String(entry)).trim())
+      .filter((entry) => entry !== '' && !isProfilePlaceholderText(entry))
       .join(', ');
   }
   if (typeof raw === 'object') return '';
@@ -258,10 +281,43 @@ function profileFieldCompareText(text, isPassword) {
 function profileFieldNumericValue(text) {
   // Plain, western-grouped or lakh-grouped decimal only, and never a
   // leading-zero string (a phone number is not a figure: 0300… must
-  // not equal 300…).
-  if (!/^[+-]?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d?(,\d{2})*,\d{3}|[1-9]\d*)(\.\d+)?$/.test(text)) return null;
-  const value = Number(text.replace(/,/g, ''));
+  // not equal 300…). A currency mark the operator typed around the
+  // same figure ('PKR 2,000', 'Rs. 2000/-') is still that figure.
+  const bare = String(text).trim()
+    .replace(/^(?:pkr|rs\.?)\s*/i, '')
+    .replace(/\s*(?:\/-|pkr|rs\.?)\s*$/i, '');
+  if (!/^[+-]?(0|[1-9]\d{0,2}(,\d{3})+|[1-9]\d?(,\d{2})*,\d{3}|[1-9]\d*)(\.\d+)?$/.test(bare)) return null;
+  const value = Number(bare.replace(/,/g, ''));
   return Number.isFinite(value) ? value : null;
+}
+
+// One real calendar day in any hand-typed shape the stored record
+// carries (ISO, dot/slash year-first, month-name, or an ISO datetime
+// with a real clock and possible offset), as its ISO day; anything
+// impossible or damaged is null, never a guessed day.
+const PROFILE_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function profileFieldCanonicalDay(text) {
+  const value = String(text ?? '').trim();
+  const realDay = (y, m, d) => {
+    if (y < 1900 || y > 2199 || m < 1 || m > 12 || d < 1) return null;
+    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    if (d > [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]) return null;
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  };
+  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+    || /^(\d{4})[./](\d{1,2})[./](\d{1,2})$/.exec(value);
+  if (match) return realDay(Number(match[1]), Number(match[2]), Number(match[3]));
+  match = /^(\d{4})-(\d{2})-(\d{2})[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d)?$/.exec(value);
+  if (match) return realDay(Number(match[1]), Number(match[2]), Number(match[3]));
+  match = /^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/.exec(value);
+  if (match && PROFILE_MONTHS[match[2].slice(0, 3).toLowerCase()]) {
+    return realDay(Number(match[3]), PROFILE_MONTHS[match[2].slice(0, 3).toLowerCase()], Number(match[1]));
+  }
+  match = /^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/.exec(value);
+  if (match && PROFILE_MONTHS[match[1].slice(0, 3).toLowerCase()]) {
+    return realDay(Number(match[3]), PROFILE_MONTHS[match[1].slice(0, 3).toLowerCase()], Number(match[2]));
+  }
+  return null;
 }
 
 function profileFieldValuesEqual(a, b, isPassword = false) {
@@ -271,25 +327,19 @@ function profileFieldValuesEqual(a, b, isPassword = false) {
   // placeholder current value against an empty baseline stays dirty
   // (the derived 'not-set' pre-fill contract, Plan 499).
   if (!isPassword && String(b ?? '').trim() !== ''
-    && PROFILE_PLACEHOLDER_KEYS.has(profilePlaceholderKey(b))
-    && PROFILE_PLACEHOLDER_KEYS.has(profilePlaceholderKey(a))) return true;
+    && isProfilePlaceholderText(String(b))
+    && (String(a ?? '').trim() === '' || isProfilePlaceholderText(String(a)))) return true;
   const left = profileFieldCompareText(a, isPassword);
   const right = profileFieldCompareText(b, isPassword);
   if (left === right) return true;
   if (isPassword) return false;
-  // A date-only control against a stored ISO datetime of that date —
-  // only when that date is a real calendar date (2026-02-30 never
-  // equals its own datetime; the edit stays dirty, never hidden).
-  const dateOnly = /^\d{4}-\d{2}-\d{2}$/;
-  const isoDate = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):[0-5]\d/;
-  const realDay = (text) => {
-    const [y, m, d] = text.split('-').map(Number);
-    if (y < 1900 || y > 2199 || m < 1 || m > 12 || d < 1) return false;
-    const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-    return d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
-  };
-  if (dateOnly.test(left) && isoDate.test(right)) return realDay(left) && left === right.slice(0, 10);
-  if (dateOnly.test(right) && isoDate.test(left)) return realDay(right) && right === left.slice(0, 10);
+  // The same real calendar day in a hand-typed shape (dot/slash,
+  // month-name, or an ISO datetime with a real clock/offset) is not
+  // an unsaved edit; an impossible day or offset never equals, so
+  // the edit stays dirty, never hidden.
+  const leftDay = profileFieldCanonicalDay(left);
+  const rightDay = profileFieldCanonicalDay(right);
+  if (leftDay && rightDay) return leftDay === rightDay;
   // The same figure typed grouped or with trailing zeros: 2,000 and
   // 2000.00 are the stored 2000, not an unsaved edit.
   const leftNumber = profileFieldNumericValue(left);

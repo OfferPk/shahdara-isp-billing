@@ -21,11 +21,17 @@
  */
 
 /** Collapse whitespace and trim, so "  Bani  " and "Bani" compare equal. */
-const INVISIBLE_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const INVISIBLE_RE = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
 function cleanText(value) {
-  return String(value ?? '').replace(INVISIBLE_RE, '').normalize('NFKC')
+  // Damaged shapes (symbol, null-prototype object, NaN/Infinity)
+  // are blank text, never a crash and never the word "NaN".
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  if (typeof value === 'number' && !Number.isFinite(value)) return '';
+  return String(value).replace(INVISIBLE_RE, '').normalize('NFKC')
     .replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/gu, ' ').trim();
 }
+const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
 // Urdu/Arabic keyboard variants of one name fold together.
 const foldName = (value) => cleanText(value)
   .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
@@ -52,24 +58,35 @@ const truthyFlag = (value) => value === true || value === 1
       cleanText(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g,
         (ch) => String(ch.charCodeAt(0) & 0xF))
         .replace(/[.!]+$/g, '').trim().toLowerCase()));
-const isGoneRecord = (customer) => truthyFlag(customer.archived)
-  || truthyFlag(customer.deleted) || truthyFlag(customer.isDeleted)
-  || truthyFlag(customer.optedOut) || truthyFlag(customer.optOut)
-  || truthyFlag(customer.merged)
-  || (customer.mergedInto !== null && customer.mergedInto !== undefined
-    && customer.mergedInto !== 0 && !isPlaceholderText(customer.mergedInto))
+const isGoneRecord = (customer) => truthyFlag(safeGet(customer, 'archived'))
+  || truthyFlag(safeGet(customer, 'deleted')) || truthyFlag(safeGet(customer, 'isDeleted'))
+  || truthyFlag(safeGet(customer, 'optedOut')) || truthyFlag(safeGet(customer, 'optOut'))
+  || truthyFlag(safeGet(customer, 'merged'))
+  // A zero merged-into target ("0" string like numeric 0) is an
+  // imported blank, not a merge into a real customer.
+  || (() => {
+    const target = safeGet(customer, 'mergedInto');
+    return target !== null && target !== undefined && target !== 0
+      && !isPlaceholderText(target)
+      && !/^0+(\.0+)?$/.test(cleanText(target));
+  })()
   // Status spellings fold: "archived.", fullwidth, "opted out" and
-  // "merged" are the same gone states as their plain forms.
-  || ['deleted', 'cancelled', 'canceled', 'archived', 'merged', 'optedout']
-    .includes(cleanText(customer.status).toLocaleLowerCase()
+  // "merged" are the same gone states as their plain forms; imported
+  // inactive/disabled/suspended/closed states are gone too.
+  || ['deleted', 'cancelled', 'canceled', 'archived', 'merged', 'optedout',
+    'inactive', 'disabled', 'suspended', 'closed', 'deactivated']
+    .includes(cleanText(safeGet(customer, 'status')).toLocaleLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ''));
 const canonicalCustomerId = (raw) => {
   if (raw === null || raw === undefined || typeof raw === 'boolean') return '';
   if (isPlaceholderText(raw)) return '';
-  // "#005", "005" and 5 are one customer; placeholder ids are no-id.
-  const folded = cleanText(raw).toLocaleLowerCase().replace(/^#+/, '')
+  // "#005", "# 5", "+5", "005" and 5 are one customer; placeholder
+  // ids are no-id. Leading zeros on an alphanumeric id ("005A")
+  // fold the same way ("5A").
+  const folded = cleanText(raw).toLocaleLowerCase().replace(/^[#+\s]+/, '')
     .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
-  return /^\d+$/.test(folded) ? folded.replace(/^0+(?=\d)/, '') : folded;
+  if (/^\d+$/.test(folded)) return folded.replace(/^0+(?=\d)/, '');
+  return folded.replace(/^0+([1-9]\d*[a-z].*)$/, '$1');
 };
 
 /**
@@ -91,14 +108,24 @@ export function mohallaNameFilterKey(value) {
   if (isPlaceholderText(value)) return '';
   const text = cleanText(value)
     .replace(/['\u2019]/gu, '')
+    // Urdu/Arabic keyboard variants and tatweel/diacritics fold, so
+    // the same Urdu mohalla typed two ways is one mohalla.
+    .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+    .replace(/\u0629/g, '\u06c1').replace(/[\u0640\u064b-\u0652\u0670]/g, '')
     .replace(/[-_:;,.|/\\()\[\]{}"]+/gu, ' ')
     .replace(/\s+/gu, ' ').trim();
   if (!text) return '';
   // The generic word is stripped at either end, in English or Urdu
-  // script; a bare generic word keeps its own key.
-  const stripped = text
-    .replace(/^(?:mohalla|mohalaa|\u0645\u062d\u0644\u06c1)\s+/iu, '')
-    .replace(/\s+(?:mohalla|mohalaa|\u0645\u062d\u0644\u06c1)$/iu, '');
+  // script, repeated or with the "-e-" linker ("Mohalla-e-Bani",
+  // "Mohalla Mohalla Bani"); a bare generic word keeps its own key.
+  let stripped = text;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = stripped
+      .replace(/^(?:mohalla|mohalaa|\u0645\u062d\u0644\u06c1)(?:\s+e)?\s+/iu, '')
+      .replace(/\s+(?:mohalla|mohalaa|\u0645\u062d\u0644\u06c1)$/iu, '');
+    if (next === stripped) break;
+    stripped = next;
+  }
   const key = (stripped || text).toLocaleLowerCase();
   return MOHALLA_KEY_ALIASES[key] ?? key;
 }
@@ -113,7 +140,9 @@ export function resolveMohallaFilter(value, mohallaList) {
   const key = mohallaNameFilterKey(value);
   if (!key) return null;
   const list = Array.isArray(mohallaList) ? mohallaList : [];
-  for (const entry of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let entry;
+    try { entry = list[index]; } catch { continue; }
     if (typeof entry !== 'string') continue;
     if (mohallaNameFilterKey(entry) === key) return cleanText(entry);
   }
@@ -129,11 +158,13 @@ export function resolveMohallaFilter(value, mohallaList) {
 export function mohallaNameMatches(customer, mohalla) {
   const key = mohallaNameFilterKey(mohalla);
   if (!key) return true;
-  if (!customer || typeof customer !== 'object') return false;
-  const ownMohalla = typeof customer.mohalla === 'string' && !isPlaceholderText(customer.mohalla)
-    ? customer.mohalla.trim() : '';
+  if (!isRecord(customer)) return false;
+  const mohallaValue = safeGet(customer, 'mohalla');
+  const areaValue = safeGet(customer, 'area');
+  const ownMohalla = typeof mohallaValue === 'string' && !isPlaceholderText(mohallaValue)
+    ? mohallaValue.trim() : '';
   const stored = ownMohalla
-    || (typeof customer.area === 'string' && !isPlaceholderText(customer.area) ? customer.area : '');
+    || (typeof areaValue === 'string' && !isPlaceholderText(areaValue) ? areaValue : '');
   return mohallaNameFilterKey(stored) === key;
 }
 
@@ -145,10 +176,10 @@ export function mohallaNameMatches(customer, mohalla) {
 export function mohallaNameQueryMatches(customer, nameQuery) {
   const query = foldName(nameQuery);
   if (!query) return true;
-  if (!customer || typeof customer !== 'object') return false;
+  if (!isRecord(customer)) return false;
   // The Urdu-script name is searchable too, and typed words may come
   // in either order ('Raza Ali' finds 'Ali Raza').
-  return [customer.name, customer.nameUrdu].some((value) => {
+  return [safeGet(customer, 'name'), safeGet(customer, 'nameUrdu')].some((value) => {
     const stored = foldName(value);
     if (!stored) return false;
     if (stored.includes(query)) return true;
@@ -179,17 +210,17 @@ export function findCustomersByMohallaAndName(customers, mohalla, nameQuery) {
   const seen = new Set();
   return list
     .filter((customer) => {
-      if (!customer || typeof customer !== 'object' || isGoneRecord(customer)) return false;
+      if (!isRecord(customer) || isGoneRecord(customer)) return false;
       if (!mohallaAndNameMatches(customer, mohalla, nameQuery)) return false;
       // One row per customer id; no-id records are kept.
-      const id = canonicalCustomerId(customer.id);
+      const id = canonicalCustomerId(safeGet(customer, 'id'));
       if (!id) return true;
       if (seen.has(id)) return false;
       seen.add(id);
       return true;
     })
-    .sort((a, b) => foldName(a.name).localeCompare(foldName(b.name))
-      || String(a.id ?? '').localeCompare(String(b.id ?? ''), undefined, { numeric: true }));
+    .sort((a, b) => foldName(safeGet(a, 'name')).localeCompare(foldName(safeGet(b, 'name')))
+      || cleanText(safeGet(a, 'id')).localeCompare(cleanText(safeGet(b, 'id')), undefined, { numeric: true }));
 }
 
 /** Plain-words summary of a combined mohalla-plus-name search, for
@@ -230,7 +261,9 @@ export function mohallaFilterOptionsHtml(mohallaList, selected) {
   const selectedKey = mohallaNameFilterKey(selected);
   const options = ['<option value="">All mohallas</option>'];
   const seenKeys = new Set();
-  for (const entry of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let entry;
+    try { entry = list[index]; } catch { continue; }
     if (typeof entry !== 'string') continue;
     const value = cleanText(entry);
     if (!value) continue;

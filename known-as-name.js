@@ -37,7 +37,9 @@ export const KNOWN_AS_ALIAS_MAX_LENGTH = 40;
  */
 const stripControls = (value) => String(value)
   .replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ')
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g, '');
+  // Bidi isolates / arabic letter mark / word joiner variants too:
+  // invisible direction controls never belong in a display name.
+  .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/g, '');
 // Imported placeholder text is not a name: a father recorded as
 // "N/A" / "unknown" / Urdu "namaloom" must fall through to the
 // nickname instead of being shown beside the formal name.
@@ -45,18 +47,38 @@ const PLACEHOLDER_NAMES = new Set(['na', 'unknown', 'none', 'null',
   'undefined', 'notavailable', 'nofather', 'fatherunknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 const placeholderKey = (value) => value.normalize('NFKC').toLocaleLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, '');
+// Compound placeholders ("Unknown Father", "Mr. Unknown", Urdu
+// "namaloom walid") are the same imported blank with a label word.
+const isPlaceholderName = (value) => {
+  const key = placeholderKey(value);
+  return PLACEHOLDER_NAMES.has(key)
+    || /^(mr|father|name|person)?unknown(father|name|person)?$/.test(key)
+    || /^(\u0648\u0627\u0644\u062f)?\u0646\u0627\u0645\u0639\u0644\u0648\u0645(\u0648\u0627\u0644\u062f)?$/.test(key);
+};
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
 // Folded form for identity comparison (same-as-formal check).
+// Punctuation, tatweel/diacritics and Urdu/Arabic keyboard variants
+// (yeh/kaf/teh-marbuta) do not make a different name.
 const foldForCompare = (value) => stripControls(value).normalize('NFKC')
+  .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+  .replace(/\u0629/g, '\u06C1').replace(/[\u0640\u064B-\u0652\u0670]/g, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
   .replace(/\s+/g, ' ').trim().toLocaleLowerCase();
 // One cleaned display name, or '' when the value is not a name at all:
 // numbers/booleans/objects, a bare phone-like digit string, and
 // zero-width-only text are never shown beside the formal name.
 function cleanName(value, maxLength) {
   if (typeof value !== 'string') return '';
-  const cleaned = stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim();
-  if (!cleaned || PLACEHOLDER_NAMES.has(placeholderKey(cleaned))) return '';
+  // Wrapping quotes/brackets and stray edge punctuation from a
+  // brought-in record are not part of the display name.
+  const cleaned = stripControls(value).replace(/[\s\u00A0]+/g, ' ').trim()
+    .replace(/^[\s"'‘’“”«»()[\]{}<>,;:|/\\\-–—]+/, '')
+    .replace(/[\s"'‘’“”«»()[\]{}<>,;:|/\\\-–—]+$/, '').trim();
+  if (!cleaned || isPlaceholderName(cleaned)) return '';
+  // An email / web address typed into the father field is a contact,
+  // never a name to show beside the formal name.
+  if (/@|https?:|www\./i.test(cleaned)) return '';
   // Punctuation-only / combining-marks-only text renders as nothing
   // meaningful beside the formal name.
   if (!/\p{L}/u.test(cleaned)) return '';
@@ -66,6 +88,9 @@ function cleanName(value, maxLength) {
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0));
   if (/^[\d+\-()\s]+$/.test(digitFolded)) return '';
+  // A long digit run embedded with a label word is an id/phone-like
+  // value ("35202-1234567-1 Fake"), not a father name.
+  if (/\d[\d\s-]{8,}\d/.test(digitFolded)) return '';
   // Cap by code point so an emoji/combining pair is never split into
   // a lone surrogate at the boundary.
   return [...cleaned].slice(0, maxLength).join('').trim();
@@ -75,8 +100,12 @@ function firstNickname(customer, formalFold = '') {
   const raw = safeGet(customer, 'searchAliases');
   const list = Array.isArray(raw)
     ? raw
-    : (typeof raw === 'string' ? raw.split(/[,;،؛]/) : []);
-  for (const entry of list) {
+    : (typeof raw === 'string' ? raw.split(/[,;،؛\n\r\t/|•·]+/) : []);
+  for (let index = 0; index < list.length; index += 1) {
+    // A damaged entry (throwing index getter) is skipped, never
+    // allowed to break the whole list row.
+    let entry;
+    try { entry = list[index]; } catch { continue; }
     const cleaned = cleanName(entry, KNOWN_AS_ALIAS_MAX_LENGTH);
     // A nickname identical to the formal name adds nothing beside it.
     if (cleaned && foldForCompare(cleaned) !== formalFold) return cleaned;

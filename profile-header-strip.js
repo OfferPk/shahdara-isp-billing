@@ -51,6 +51,13 @@ const PLACEHOLDER_KEYS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknow
 function placeholderKeyText(value) {
   return foldFullwidthText(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
 }
+// A compound placeholder ('N/A - unknown', 'none / tbd') is still a
+// missing value; a real compound ('Fiber - 20') never is.
+function isCompoundPlaceholderText(cleaned) {
+  const parts = cleaned.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/)
+    .map((part) => placeholderKeyText(part)).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDER_KEYS.has(part));
+}
 function safeGet(raw, key) {
   try { return raw?.[key]; } catch { return undefined; }
 }
@@ -61,11 +68,11 @@ function cleanText(value) {
   if (typeof value !== 'string') return '';
   const cleaned = foldFullwidthText(value)
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, ' ')
-    .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640]/g, '')
+    .replace(/[\u200B-\u200D\u2060\uFE00-\uFE0F\uFEFF\u00AD\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return PLACEHOLDER_KEYS.has(placeholderKeyText(cleaned)) ? '' : cleaned;
+  return (PLACEHOLDER_KEYS.has(placeholderKeyText(cleaned)) || isCompoundPlaceholderText(cleaned)) ? '' : cleaned;
 }
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -76,10 +83,29 @@ function isLeapYear(year) {
 
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
+const HEADER_MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+function headerRealDay(year, month, day) {
+  if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
+  const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+  if (day > maxDay) return null;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
 export function validProfileHeaderStripDay(value) {
   const raw = typeof value === 'string'
-    ? foldDigits(foldFullwidthText(value).replace(/[\u200B-\u200D\uFEFF\u00AD\u0640\u061C]/g, '').trim()) : '';
+    ? foldDigits(foldFullwidthText(value).replace(/[\u200B-\u200D\u2060\uFE00-\uFE0F\uFEFF\u00AD\u0640\u061C]/g, '').trim()) : '';
   if (!raw) return null;
+  // A hand-typed dot/slash or month-name day reads as the same ISO
+  // day; an impossible one is not a date at all.
+  const dotted = /^(\d{4})[./](\d{1,2})[./](\d{1,2})$/.exec(raw);
+  if (dotted) return headerRealDay(Number(dotted[1]), Number(dotted[2]), Number(dotted[3]));
+  const named = /^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/.exec(raw);
+  if (named && HEADER_MONTHS[named[2].slice(0, 3).toLowerCase()]) {
+    return headerRealDay(Number(named[3]), HEADER_MONTHS[named[2].slice(0, 3).toLowerCase()], Number(named[1]));
+  }
+  const namedUs = /^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/.exec(raw);
+  if (namedUs && HEADER_MONTHS[namedUs[1].slice(0, 3).toLowerCase()]) {
+    return headerRealDay(Number(namedUs[3]), HEADER_MONTHS[namedUs[1].slice(0, 3).toLowerCase()], Number(namedUs[2]));
+  }
   const datePart = raw.slice(0, 10);
   const rest = raw.slice(10);
   // A datetime contributes its date part only when what follows is a
@@ -129,8 +155,13 @@ function toLedgerCents(amount) {
     // Plain decimal only, after digit/grouping fold: hex, exponent
     // and sub-cent strings are not ledger figures.
     const spaced = foldDigits(foldFullwidthText(amount)
-      .replace(/[\u200B-\u200D\uFEFF\u00AD\u0640\u061C]/g, '').trim())
-      .replace(/\u066b/g, '.').replace(/\s+/g, ' ');
+      .replace(/[\u200B-\u200D\u2060\uFE00-\uFE0F\uFEFF\u00AD\u0640\u061C]/g, '').trim())
+      .replace(/\u066b/g, '.').replace(/\s+/g, ' ')
+      // A currency mark around the same figure ('PKR 1,000',
+      // 'Rs. 1000/-') is still that figure; damaged grouping below
+      // stays refused.
+      .replace(/^(?:pkr|rs\.?)\s*/i, '')
+      .replace(/\s*(?:\/-|pkr|rs\.?)\s*$/i, '');
     // Grouping separators only in real thousands or lakh groups:
     // '1,000' / '1,00,000' / '1 000' are figures, '1,2,3' / '12,34' /
     // '1 2 3' is damaged text, never a dues figure.
@@ -156,8 +187,15 @@ function fromCents(cents) {
 // strict date are required. A payment with no amount or no date
 // is not shown as a last payment — the strip says plainly that
 // no payment is recorded yet, rather than printing half a payment.
+function isGoneLastPayment(raw) {
+  const status = cleanText(safeGet(raw, 'status')) || cleanText(safeGet(raw, 'state'));
+  return ['voided', 'deleted', 'refunded'].includes(status.toLowerCase().replace(/[^a-z]/g, ''));
+}
 function normalizeLastPayment(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  // A gone payment (voided/deleted/refunded) is not a last payment;
+  // the strip says no payment yet instead of printing a reversed one.
+  if (isGoneLastPayment(raw)) return null;
   const amountCents = toLedgerCents(safeGet(raw, 'amount'));
   const date = validProfileHeaderStripDay(safeGet(raw, 'date'));
   if (amountCents === null || amountCents <= 0 || !date) return null;
@@ -186,8 +224,10 @@ export function buildProfileHeaderStrip(input = {}) {
   const rawLabel = text(packageLabel);
   const label = !rawLabel ? 'Not set' : rawLabel;
   const priceCents = toLedgerCents(packagePrice);
+  const idText = text(customerId);
   return {
-    customerId: text(customerId),
+    // A zero id is damaged/missing, never a customer; 036 stays 036.
+    customerId: /^0+$/.test(idText) ? '' : idText,
     customerName: text(customerName),
     duesCents,
     dues: fromCents(duesCents),
@@ -261,6 +301,7 @@ function usableStrip(strip) {
   }
   if (lastPayment !== null && lastPayment !== undefined) {
     const lp = lastPayment;
+    if (lp && typeof lp === 'object' && isGoneLastPayment(lp)) return false;
     if (!lp || typeof lp !== 'object' || !Number.isSafeInteger(safeGet(lp, 'amountCents')) || safeGet(lp, 'amountCents') <= 0
       || typeof safeGet(lp, 'amount') !== 'number' || !Number.isFinite(safeGet(lp, 'amount'))
       || Math.round(safeGet(lp, 'amount') * 100) !== safeGet(lp, 'amountCents')

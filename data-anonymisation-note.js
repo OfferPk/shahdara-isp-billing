@@ -25,7 +25,7 @@ export function validAnonymisationNoteDay(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 1 || month < 1 || month > 12) return false;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return false;
   let lastDay = ANONYMISATION_NOTE_DAYS_IN_MONTH[month - 1];
   if (month === 2 && isAnonymisationNoteLeapYear(year)) lastDay = 29;
   return day >= 1 && day <= lastDay;
@@ -36,21 +36,29 @@ const ANONYMISATION_NOTE_PLACEHOLDERS = new Set(['-', '--', 'n/a', 'na', 'none',
 function cleanAnonymisationNoteText(value) {
   const raw = typeof value === 'string' ? value
     : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
-  return raw.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+  return raw.replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 function isAnonymisationNotePlaceholder(value) {
-  return ANONYMISATION_NOTE_PLACEHOLDERS.has(value.toLowerCase());
+  const lower = value.toLowerCase();
+  const stripped = lower.replace(/^[^a-z0-9]+/, '').replace(/[^a-z0-9]+$/, '');
+  return ANONYMISATION_NOTE_PLACEHOLDERS.has(lower) || ANONYMISATION_NOTE_PLACEHOLDERS.has(stripped);
+}
+
+function anonymisationNoteKey(value) {
+  return String(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 export function normalizeAnonymisationNoteFields(value) {
-  const parts = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  let parts;
+  try { parts = Array.isArray(value) ? [...value] : typeof value === 'string' ? value.split(',') : []; }
+  catch { return []; }
   const out = [];
   const seen = new Set();
   for (const part of parts) {
     const clean = cleanAnonymisationNoteText(part);
     if (!clean || isAnonymisationNotePlaceholder(clean)) continue;
-    const key = clean.toLowerCase();
+    const key = anonymisationNoteKey(clean);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
@@ -60,15 +68,17 @@ export function normalizeAnonymisationNoteFields(value) {
 
 export function normalizeAnonymisationNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
+  try {
   const id = cleanAnonymisationNoteText(raw.id);
   const copyRef = cleanAnonymisationNoteText(raw.copyRef);
   const fields = normalizeAnonymisationNoteFields(raw.fields);
   const method = cleanAnonymisationNoteText(raw.method);
-  const dateMade = foldAnonymisationNoteDigits(cleanAnonymisationNoteText(raw.dateMade));
+  const dateMade = foldAnonymisationNoteDigits(cleanAnonymisationNoteText(raw.dateMade)).replace(/[/.]/g, '-');
   const holder = cleanAnonymisationNoteText(raw.holder);
   if (!id || !copyRef || !fields.length || !method || !validAnonymisationNoteDay(dateMade) || !holder) return null;
   if ([id, copyRef, method, holder].some(isAnonymisationNotePlaceholder)) return null;
   return { id, copyRef, fields, method, dateMade, holder };
+  } catch { return null; }
 }
 
 export function normalizeAnonymisationNoteList(list) {
@@ -78,7 +88,7 @@ export function normalizeAnonymisationNoteList(list) {
   for (const raw of list) {
     const clean = normalizeAnonymisationNote(raw);
     if (!clean) continue;
-    const key = clean.id.toLowerCase();
+    const key = anonymisationNoteKey(clean.id);
     if (seenIds.has(key)) continue;
     seenIds.add(key);
     out.push(clean);
@@ -87,45 +97,47 @@ export function normalizeAnonymisationNoteList(list) {
 }
 
 export function recordAnonymisationNote(list, note) {
-  const clean = normalizeAnonymisationNote(note);
-  if (!clean) return list;
   const known = normalizeAnonymisationNoteList(list);
-  if (known.some((entry) => entry.id.toLowerCase() === clean.id.toLowerCase())) return list;
+  const clean = normalizeAnonymisationNote(note);
+  if (!clean) return known;
+  if (known.some((entry) => anonymisationNoteKey(entry.id) === anonymisationNoteKey(clean.id))) return known;
   return [...known, clean];
 }
 
 export function anonymisationNoteForCopy(list, copyRef) {
   const clean = normalizeAnonymisationNoteList(list);
-  const wanted = cleanAnonymisationNoteText(copyRef).toLowerCase();
+  const wanted = anonymisationNoteKey(cleanAnonymisationNoteText(copyRef));
   if (!wanted) return null;
-  return clean.find((note) => note.copyRef.toLowerCase() === wanted) ?? null;
+  return clean.find((note) => anonymisationNoteKey(note.copyRef) === wanted) ?? null;
 }
 
 function anonymisationNoteCompareDate(a, b) {
   if (a.dateMade !== b.dateMade) return a.dateMade < b.dateMade ? -1 : 1;
-  const aRef = a.copyRef.toLowerCase();
-  const bRef = b.copyRef.toLowerCase();
+  const aRef = anonymisationNoteKey(a.copyRef);
+  const bRef = anonymisationNoteKey(b.copyRef);
   if (aRef !== bRef) return aRef < bRef ? -1 : 1;
   return 0;
 }
 
 export function anonymisationNotesForHolder(list, holder) {
   const clean = normalizeAnonymisationNoteList(list);
-  const wanted = cleanAnonymisationNoteText(holder).toLowerCase();
+  const wanted = anonymisationNoteKey(cleanAnonymisationNoteText(holder));
   if (!wanted) return [];
   return clean
-    .filter((note) => note.holder.toLowerCase() === wanted)
+    .filter((note) => anonymisationNoteKey(note.holder) === wanted)
     .sort(anonymisationNoteCompareDate);
 }
 
 export function normalizeAnonymisationNoteCopyRefs(value) {
-  const parts = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
+  let parts;
+  try { parts = Array.isArray(value) ? [...value] : typeof value === 'string' ? value.split(',') : []; }
+  catch { return []; }
   const out = [];
   const seen = new Set();
   for (const part of parts) {
     const clean = cleanAnonymisationNoteText(part);
     if (!clean || isAnonymisationNotePlaceholder(clean)) continue;
-    const key = clean.toLowerCase();
+    const key = anonymisationNoteKey(clean);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(clean);
@@ -136,8 +148,8 @@ export function normalizeAnonymisationNoteCopyRefs(value) {
 export function unapprovedAnonymisationCopies(list, copyRefs) {
   const refs = normalizeAnonymisationNoteCopyRefs(copyRefs);
   const clean = normalizeAnonymisationNoteList(list);
-  const noted = new Set(clean.map((note) => note.copyRef.toLowerCase()));
-  return refs.filter((ref) => !noted.has(ref.toLowerCase()));
+  const noted = new Set(clean.map((note) => anonymisationNoteKey(note.copyRef)));
+  return refs.filter((ref) => !noted.has(anonymisationNoteKey(ref)));
 }
 
 export function anonymisationNoteCoverage(list, copyRefs) {
@@ -148,7 +160,7 @@ export function anonymisationNoteCoverage(list, copyRefs) {
 
 export function anonymisationNoteCounts(list) {
   const clean = normalizeAnonymisationNoteList(list);
-  const copies = new Set(clean.map((note) => note.copyRef.toLowerCase())).size;
+  const copies = new Set(clean.map((note) => anonymisationNoteKey(note.copyRef))).size;
   return { total: clean.length, copies };
 }
 
@@ -216,7 +228,7 @@ export function anonymisationNoteUnapprovedHtml(list, copyRefs) {
 
 function anonymisationNoteCsvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@]/.test(text.trim()) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
+  if (/^[=+\-@|%]/.test(text.trim()) && !/^-\d+(\.\d+)?$/.test(text.trim())) text = `'${text}`;
   if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

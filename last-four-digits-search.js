@@ -30,9 +30,15 @@ function archivedFlag(value) {
   if (typeof value === 'string') {
     // Fullwidth spellings, an Urdu-digit zero and a trailing full
     // stop are the same live mark older forms stored.
-    const word = value.normalize('NFKC').trim().toLowerCase()
-      .replace(/[\u0660\u06F0]/g, '0').replace(/[.\u06D4!]+$/, '');
+    const word = value.normalize('NFKC')
+      .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+      .trim().toLowerCase()
+      .replace(/[\u0660\u06F0]/g, '0').replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim()
+      .replace(/[.\u06D4!,;:]+$/, '');
     if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
+    // A compound live mark ('false / no') is still a live record.
+    const parts = word.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+    if (parts.length > 1 && parts.every((part) => ['false', 'no', 'n', '0'].includes(part))) return false;
     if (/^[+-]?0+(\.0+)?$/.test(word)) return false;
     if (['true', 'yes', 'y', '1', 'archived'].includes(word)) return true;
     return true;
@@ -78,9 +84,19 @@ function normalizeName(value) {
 // the legacy area field second, and the app's established placeholder
 // when neither is recorded — never a guessed mohalla.
 function isPlaceholderText(value) {
-  const word = textValue(value).normalize('NFKC').trim().toLowerCase()
+  const clean = (text) => textValue(text).normalize('NFKC')
+    .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+    .trim().toLowerCase()
+    .replace(/[.!?\u061F\u06D4,;:]+$/, '').replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim()
     .replace(/[.!?\u061F\u06D4,;:]+$/, '');
-  return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil'].includes(word);
+  const words = ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'];
+  const word = clean(value);
+  if (words.includes(word)) return true;
+  // A compound placeholder ('unknown / n/a', the Urdu pair) is
+  // still no name; a real compound stays a name. Only a spaced
+  // slash splits, so 'n/a' itself stays one placeholder word.
+  const parts = word.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => words.includes(clean(part)));
 }
 
 // A corrupt record whose field getter throws reads as absent.
@@ -105,7 +121,9 @@ function customerNumberOrZero(customer) {
   const folded = raw.normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => {
     const code = digit.codePointAt(0);
     return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
-  }).replace(/\u066B/g, '.').replace(/[,\u066C\s]/g, '')
+  }).replace(/\u066B/g, '.')
+    .replace(/^\s*(?:id|no\.?)(?:\s*[:#\-]\s*|\s+)/i, '')
+    .replace(/[,\u066C\s]/g, '')
     .replace(/^#+(?=[+-]?\d)/, '').replace(/\.$/, '');
   return /^[+-]?\d+(\.\d+)?$/.test(folded) ? Number(folded) : 0;
 }
@@ -143,7 +161,8 @@ export function findCustomersByLastFourDigits(customers, query) {
     if (archivedFlag(safeField(customer, 'archived'))) continue;
     const id = textValue(safeField(customer, 'id')).trim();
     const name = textValue(safeField(customer, 'name')).trim();
-    if (!id || !name || isPlaceholderText(name) || seenIds.has(canonicalIdKey(id))) continue;
+    // Customer zero names nobody: a zero-id row is never listed.
+    if (!id || canonicalIdKey(id) === '0' || !name || isPlaceholderText(name) || seenIds.has(canonicalIdKey(id))) continue;
     if (!lastFourDigitsMatches(customer, query)) continue;
     // Only a listed match claims the id: an earlier duplicate row
     // whose number does not match must not hide the matching row.
@@ -191,7 +210,13 @@ export function lastFourDigitsSummaryText(matches, query) {
 // The same record under a hash-prefixed or zero-padded numeric id
 // is one customer, never two rows.
 function canonicalIdKey(value) {
-  const id = textValue(value).trim().replace(/^#+\s*/, '')
+  // "# 001", "+001", "001.", an "ID:"/"No." label and fullwidth
+  // hash/digits are the same stored id written another way;
+  // matching only, the stored id is never rewritten.
+  const id = textValue(value).normalize('NFKC')
+    .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+    .trim().replace(/^#+\s*/, '')
+    .replace(/^(?:id|no\.?)(?:\s*[:#\-]\s*|\s+)/i, '').replace(/^#+\s*/, '')
     .replace(/^\+(?=\d)/, '').replace(/[.\s]+$/, '');
   const numeric = /^0*(\d+)$/.exec(id.replace(/\s+/g, ''));
   return numeric ? numeric[1] : id;
@@ -202,24 +227,35 @@ function lookupById(match, byId) {
   const id = textValue(safeField(match, 'id')).trim();
   if (!id) return undefined;
   const canonical = canonicalIdKey(id);
+  // A corrupt dues/status store whose getter throws reads as
+  // absent; the row itself still renders.
+  const safeGet = (read) => { try { return read(); } catch { return undefined; } };
   if (typeof byId.get !== 'function') {
-    if (byId[id] !== undefined) return byId[id];
-    if (byId[canonical] !== undefined) return byId[canonical];
+    const direct = safeGet(() => byId[id]);
+    if (direct !== undefined) return direct;
+    const byCanonical = safeGet(() => byId[canonical]);
+    if (byCanonical !== undefined) return byCanonical;
     // A key stored as "#001" or "001" is the same id as "1".
-    for (const [key, value] of Object.entries(byId)) {
-      if (canonicalIdKey(key) === canonical) return value;
+    for (const key of safeGet(() => Object.keys(byId)) || []) {
+      if (canonicalIdKey(key) === canonical) {
+        const value = safeGet(() => byId[key]);
+        if (value !== undefined) return value;
+      }
     }
     return undefined;
   }
-  const hit = byId.get(id) !== undefined ? byId.get(id) : byId.get(canonical);
+  const hit = safeGet(() => byId.get(id)) !== undefined
+    ? safeGet(() => byId.get(id)) : safeGet(() => byId.get(canonical));
   // A caller keying its map by a numeric id still finds the row,
   // even when the row id is hash-prefixed or zero-padded.
   if (hit !== undefined) return hit;
-  if (/^\d+$/.test(canonical) && byId.get(Number(canonical)) !== undefined) {
-    return byId.get(Number(canonical));
+  if (/^\d+$/.test(canonical)) {
+    const numericHit = safeGet(() => byId.get(Number(canonical)));
+    if (numericHit !== undefined) return numericHit;
   }
   if (typeof byId.entries === 'function') {
-    for (const [key, value] of byId.entries()) {
+    const entries = safeGet(() => [...byId.entries()]) || [];
+    for (const [key, value] of entries) {
       if (canonicalIdKey(key) === canonical) return value;
     }
   }
@@ -241,8 +277,11 @@ function lastFourDigitsDuesText(match, duesTextById) {
 function lastFourDigitsStatusLabels(match, statusLabelsById) {
   const labels = lookupById(match, statusLabelsById);
   const list = Array.isArray(labels) ? labels : [labels];
-  return list.map((label) => textValue(label).normalize('NFKC').trim().toLowerCase()
-    .replace(/[-_]+/g, ' ').replace(/[.\u06D4!]+$/, '').replace(/\s+/g, ' ')).filter(Boolean);
+  return list.map((label) => textValue(label).normalize('NFKC')
+    .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+    .trim().toLowerCase()
+    .replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim()
+    .replace(/[-_]+/g, ' ').replace(/[.\u06D4!,;:]+$/, '').replace(/\s+/g, ' ')).filter(Boolean);
 }
 
 // The live list markup: one row per match, each row carrying the
@@ -270,7 +309,7 @@ export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsByI
       const name = textValue(safeField(match, 'name')).trim();
       if (!textValue(safeField(match, 'id')).trim() || !name || isPlaceholderText(name)) return false;
       const key = canonicalIdKey(safeField(match, 'id'));
-      if (seenRowIds.has(key)) return false;
+      if (key === '0' || seenRowIds.has(key)) return false;
       seenRowIds.add(key);
       return true;
     })

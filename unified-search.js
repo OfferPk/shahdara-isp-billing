@@ -39,7 +39,7 @@ export const UNIFIED_SEARCH_MIN_CHARS = 3;
 const foldUnifiedText = (value) => {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
   return String(value).normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640\u00ad\u061c]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 };
 // Placeholder band by canonical key, so 'unknown', 'TBD', '--',
@@ -49,14 +49,30 @@ const UNIFIED_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'undefined',
   'nan', 'todo', 'tbd', 'xxx', 'objectobject']);
 const unifiedPlaceholderKey = (text) => text.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+// Compound placeholders ('Unknown Father', 'Mr. Unknown', 'Unknown
+// Method') are the same never-typed value with a filler word stuck
+// on: a core placeholder word plus only filler words reads empty,
+// while a real name carrying one of those words stays.
+const UNIFIED_PLACEHOLDER_CORE = new Set(['unknown', 'unnamed', 'noname',
+  'na', 'null', 'none', 'nil', 'tbd', 'todo', 'xxx', 'undefined', 'nan']);
+const UNIFIED_PLACEHOLDER_FILLER = new Set([...UNIFIED_PLACEHOLDER_CORE,
+  'mr', 'mrs', 'ms', 'father', 'mother', 'payer', 'method', 'area',
+  'number', 'customer', 'status', 'name', 'not', 'available', 'set',
+  'recorded', 'the', 'a', 'an']);
+const unifiedIsCompoundPlaceholder = (text) => {
+  const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length > 1 && words.some((w) => UNIFIED_PLACEHOLDER_CORE.has(w))
+    && words.every((w) => UNIFIED_PLACEHOLDER_FILLER.has(w));
+};
+
 function cleanUnifiedDisplay(value) {
   const text = foldUnifiedText(value).replace(/\s+/g, ' ').trim();
-  return UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text)) ? '' : text;
+  return UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text)) || unifiedIsCompoundPlaceholder(text) ? '' : text;
 }
 function cleanUnifiedQuery(query) {
   if (typeof query !== 'string') return '';
   const text = foldUnifiedText(query).replace(/\s+/g, ' ').trim();
-  return UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text)) ? '' : text;
+  return UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text)) || unifiedIsCompoundPlaceholder(text) ? '' : text;
 }
 // A damaged record whose field getter throws reads as that field
 // missing; the rest of the section still renders.
@@ -70,7 +86,11 @@ function unifiedAmountCents(value) {
     if (!Number.isFinite(value)) return null;
     rupees = value;
   } else if (typeof value === 'string') {
-    const text = foldUnifiedText(value).trim().replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+    let text = foldUnifiedText(value).trim().replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+    // Currency word, leading plus, trailing dot and space-grouped
+    // thousands are how the amount is typed at the counter.
+    text = text.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/^\+(?=\d)/, '').replace(/(\d)\.$/, '$1');
+    if (/^-?\d{1,3}(?: \d{3})+(?:\.\d{1,2})?$/.test(text) || /^-?\d{1,2}(?: \d{2})* \d{3}(?:\.\d{1,2})?$/.test(text)) text = text.replace(/ /g, ',');
     if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(text)) return null;
     rupees = Number(text.replace(/,/g, ''));
   } else return null;
@@ -79,7 +99,8 @@ function unifiedAmountCents(value) {
   return cents;
 }
 function unifiedCustomerNumberText(value) {
-  const text = foldUnifiedText(value).trim().replace(/^#\s*/, '');
+  const text = foldUnifiedText(value).trim().replace(/^#\s*/, '').replace(/^\+(?=\d)/, '')
+    .replace(/(\d)\.$/, '$1').replace(/^(\d[\d ]*\d)$/, (m) => m.replace(/ /g, ''));
   if (!/^\d+$/.test(text) || /^0+$/.test(text)) return '—';
   return text.replace(/^0+(?=\d)/, '');
 }
@@ -89,13 +110,23 @@ function unifiedMethodText(value) {
   if (!text) return 'Other';
   return UNIFIED_METHODS[text.toLowerCase().replace(/[^a-z]/g, '')] || text;
 }
-const UNIFIED_TAKEN_BACK = new Set(['true', 'yes', 'on', 'voided', 'void',
-  'cancelled', 'canceled', 'reversed', 'trashed', 'deleted', 'removed']);
+const UNIFIED_TAKEN_BACK = new Set(['true', 'yes', 'y', 'on', 'voided', 'void',
+  'cancelled', 'canceled', 'reversed', 'trashed', 'deleted', 'removed',
+  'refunded', 'returned', 'chargeback', 'optout', 'mergedinto', 'gone']);
 const unifiedWordKey = (value) => cleanUnifiedDisplay(value).toLowerCase().replace(/[^a-z]/g, '');
 function unifiedIsVoided(entry) {
   const flag = unifiedSafeGet(entry, 'voided');
   if (flag === true || flag === 1) return true;
   if (typeof flag === 'string' && UNIFIED_TAKEN_BACK.has(unifiedWordKey(flag))) return true;
+  const isVoided = unifiedSafeGet(entry, 'isVoided');
+  if (isVoided === true || isVoided === 1
+    || (typeof isVoided === 'string' && UNIFIED_TAKEN_BACK.has(unifiedWordKey(isVoided)))) return true;
+  // A stamped void/delete moment is taken back however it is spelt;
+  // a placeholder stamp is a migration artefact, not a void.
+  for (const key of ['voidedAt', 'deletedAt']) {
+    const stamp = cleanUnifiedDisplay(unifiedSafeGet(entry, key));
+    if (stamp) return true;
+  }
   // 'not voided' keys to 'notvoided', never a taken-back word.
   return UNIFIED_TAKEN_BACK.has(unifiedWordKey(unifiedSafeGet(entry, 'status')));
 }
@@ -103,11 +134,13 @@ function unifiedIsVoided(entry) {
 // fine; an impossible day, year zero or junk reads as no date.
 function unifiedDateText(value) {
   const text = foldUnifiedText(value).trim();
-  const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?.*)?$/.exec(text);
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(?:Z|([+-])(\d{1,2}):?(\d{2}))?)?$/.exec(text);
   if (!m) return '';
   const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
   if (year < 1900 || year > 2100 || month < 1 || month > 12) return '';
   if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || Number(m[6] || 0) > 59)) return '';
+  // An impossible zone offset is no recorded moment at all.
+  if (m[8] !== undefined && (Number(m[8]) > 14 || Number(m[9]) > 59)) return '';
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   const pad = (n) => String(n).padStart(2, '0');
@@ -120,8 +153,11 @@ function cleanUnifiedEntries(entries) {
   return (Array.isArray(entries) ? entries : []).filter((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
     const rawId = cleanUnifiedDisplay(unifiedSafeGet(entry, 'paymentId') ?? unifiedSafeGet(entry, 'id')).toLowerCase();
-    // Hash-zero ids are one id; placeholder ids never dedupe rows.
-    const id = /^0+$/.test(rawId) ? '0' : rawId;
+    // Canonical matching key only (stored id untouched): 'P-001',
+    // 'p001', 'p.001' and '#p 001' are one payment. Hash-zero ids
+    // are one id; placeholder ids never dedupe rows.
+    const canon = rawId.replace(/[^a-z0-9]/g, '');
+    const id = /^0+$/.test(canon) ? '0' : canon;
     if (!id) return true;
     if (seen.has(id)) return false;
     seen.add(id);

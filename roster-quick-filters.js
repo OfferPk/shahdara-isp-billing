@@ -81,14 +81,19 @@ export function normalizeRosterPill(pillId) {
 
 /** Fold Urdu/Arabic/fullwidth digits + grouping separators so a
  *  hand-typed amount ('۱٬۵۰۰', '1,500') parses like its ASCII form. */
-const foldDigits = (value) => String(value ?? '')
+const foldDigits = (value) => (typeof value === 'string' || typeof value === 'number'
+  ? String(value) : '')
   .replace(/[\u06F0-\u06F9]/gu, (d) => String(d.codePointAt(0) - 0x06F0))
   .replace(/[\u0660-\u0669]/gu, (d) => String(d.codePointAt(0) - 0x0660))
   .replace(/[\uFF10-\uFF19]/gu, (d) => String(d.codePointAt(0) - 0xFF10))
   .replace(/[\u066C,]/gu, '');
 
-const stripInvisible = (value) => String(value ?? '')
-  .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/gu, '');
+const stripInvisible = (value) => (typeof value === 'string' || typeof value === 'number'
+  ? String(value) : '')
+  // Bidi isolates / arabic letter mark too: an imported pill id,
+  // status or amount carrying direction controls still folds.
+  .replace(/[\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u00AD]/gu, '');
+const safeGet = (record, key) => { try { return record[key]; } catch { return undefined; } };
 
 /** Parse a PKR amount: plain decimal only (Urdu/grouped/fullwidth
  *  folded); bool/object/hex/exponent/absurd values are not money. */
@@ -97,8 +102,12 @@ const parseAmount = (value) => {
     return Number.isFinite(value) && Math.abs(value) <= 1e9 ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim()
-    .replace(/\u066B/g, '.').replace(/^\+/, '');
+  let text = foldDigits(stripInvisible(value)).normalize('NFKC').trim()
+    .replace(/\u066B/g, '.').replace(/^\+/, '')
+    // Hand-typed promise amounts carry a currency label / "/-" tail.
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\/-$/, '').trim();
+  // Space-grouped thousands ("1 500") parse like comma grouping.
+  if (/^-?\d{1,3}( \d{3})+(\.\d{1,2})?$/.test(text)) text = text.replace(/ /g, '');
   if (!/^-?\d+(\.\d{1,2})?$/.test(text)) return null;
   const parsed = Number(text);
   return Number.isFinite(parsed) && Math.abs(parsed) <= 1e9 ? parsed : null;
@@ -123,11 +132,14 @@ const PLACEHOLDER_IDS = new Set(['na', 'unknown', 'none', 'null',
   'undefined', 'notavailable', 'false', 'no']);
 const canonicalId = (value) => {
   if (value === null || value === undefined || typeof value === 'boolean') return null;
-  // Placeholder ids are not a customer; "#005", "005" and 5 are one.
-  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim().replace(/^#+/, '');
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  // Placeholder ids are not a customer; "#005", "# 5", "+5", "005"
+  // and 5 are one; leading zeros on "005A" fold to "5A" the same way.
+  const text = foldDigits(stripInvisible(value)).normalize('NFKC').trim().replace(/^[#+\s]+/, '');
   const idKey = text.toLowerCase().replace(/[^a-z0-9]+/g, '');
   if (text === '' || idKey === '' || PLACEHOLDER_IDS.has(idKey)) return null;
-  return /^\d+$/.test(text) ? text.replace(/^0+(?=\d)/, '') : text;
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text.replace(/^0+([1-9]\d*[a-zA-Z].*)$/, '$1');
 };
 
 const truthyFlag = (value) => value === true || value === 1
@@ -139,14 +151,25 @@ const truthyFlag = (value) => value === true || value === 1
 /** Archived-variant/deleted/merged/cancelled/opted-out rows are not
  *  on the active roster; archived:'false' still is. */
 const isInactiveCustomer = (customer) => {
-  if (truthyFlag(customer.archived) || truthyFlag(customer.deleted)
-    || truthyFlag(customer.merged) || truthyFlag(customer.optedOut)) return true;
+  if (truthyFlag(safeGet(customer, 'archived')) || truthyFlag(safeGet(customer, 'deleted'))
+    || truthyFlag(safeGet(customer, 'isDeleted'))
+    || truthyFlag(safeGet(customer, 'merged')) || truthyFlag(safeGet(customer, 'optedOut'))
+    || truthyFlag(safeGet(customer, 'optOut'))) return true;
+  // A recorded archive/delete timestamp is the same gone state.
+  for (const key of ['archivedAt', 'deletedAt']) {
+    const stamp = safeGet(customer, key);
+    if ((typeof stamp === 'string' && stamp.trim() !== ''
+      && canonicalId(stamp) !== null) || (typeof stamp === 'number' && stamp > 0)) return true;
+  }
   // Only a real merged-into target hides the row; a placeholder
-  // ("N/A", "false", 0) is an imported blank, not a merge.
-  if (customer.mergedInto && canonicalId(customer.mergedInto) !== null) return true;
-  const status = foldDigits(stripInvisible(customer.status)).normalize('NFKC')
+  // ("N/A", "false", 0, "0") is an imported blank, not a merge.
+  const mergedInto = safeGet(customer, 'mergedInto');
+  if (mergedInto && canonicalId(mergedInto) !== null
+    && !/^0+(\.0+)?$/.test(stripInvisible(mergedInto).trim())) return true;
+  const status = foldDigits(stripInvisible(safeGet(customer, 'status'))).normalize('NFKC')
     .trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
-  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'optedout'].includes(status);
+  return ['deleted', 'merged', 'cancelled', 'canceled', 'archived', 'optedout',
+    'inactive', 'disabled', 'suspended', 'closed', 'deactivated'].includes(status);
 };
 
 /** Canonical billing month 'YYYY-MM' (Urdu digits folded, real month
@@ -181,7 +204,11 @@ const safeForMonth = (allocations, id, month) => {
  * @returns {{month: string|null, pills: Object<string, {count: number,
  *   totalCents: number|null, memberIds: Set<string>}>}}
  */
-export function buildRosterPillSummary(customers, allocations, { month = null, todayStr = null } = {}) {
+export function buildRosterPillSummary(customers, allocations, options = {}) {
+  // A null/damaged options bag is the unfiltered summary, not a crash.
+  const opts = options && typeof options === 'object' ? options : {};
+  const month = safeGet(opts, 'month') ?? null;
+  const todayStr = safeGet(opts, 'todayStr') ?? null;
   const pills = {};
   for (const def of ROSTER_PILL_DEFS) {
     pills[def.id] = { count: 0, totalCents: def.hasTotal ? 0 : null, memberIds: new Set() };
@@ -189,7 +216,7 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
   const monthKey = canonicalMonth(month);
   const summary = { month: monthKey, pills };
   const list = Array.isArray(customers) ? customers : [];
-  if (!allocations || typeof allocations.forMonth !== 'function') return summary;
+  if (!allocations || typeof safeGet(allocations, 'forMonth') !== 'function') return summary;
   const todayText = foldDigits(stripInvisible(todayStr)).trim();
   const today = /^\d{4}-\d{2}-\d{2}$/.test(todayText) ? todayText : getWaadaTodayString();
 
@@ -204,10 +231,13 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
   // Unapplied credit per customer, from the engine's own payment
   // ledgers — the same source buildMonthlyReport reads for creditPending.
   const creditByCustomer = new Map();
-  if (allocations.byPaymentId instanceof Map) {
-    for (const ledger of allocations.byPaymentId.values()) {
-      const credit = ledger ? validCents(ledger.unappliedCreditCents) : null;
-      const owner = ledger ? canonicalId(ledger.customerId) : null;
+  const byPaymentId = safeGet(allocations, 'byPaymentId');
+  if (byPaymentId instanceof Map) {
+    for (const ledger of byPaymentId.values()) {
+      const credit = ledger && typeof ledger === 'object'
+        ? validCents(safeGet(ledger, 'unappliedCreditCents')) : null;
+      const owner = ledger && typeof ledger === 'object'
+        ? canonicalId(safeGet(ledger, 'customerId')) : null;
       if (owner && credit !== null && credit > 0) {
         creditByCustomer.set(owner, (creditByCustomer.get(owner) ?? 0) + credit);
       }
@@ -216,8 +246,10 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
 
   const seenIds = new Set();
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || isInactiveCustomer(customer)) continue;
-    const id = canonicalId(customer.id);
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+      || isInactiveCustomer(customer)) continue;
+    const rawId = safeGet(customer, 'id');
+    const id = canonicalId(rawId);
     if (!id || seenIds.has(id)) continue;
     seenIds.add(id);
     add('all', id);
@@ -225,11 +257,13 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
     // Distinct due months only: duplicate bill rows for one month
     // (incl. Urdu-digit spellings) are one month, never arrears.
     const dueByMonth = new Map();
-    for (const bill of Array.isArray(customer.bills) ? customer.bills : []) {
-      const billMonth = bill && typeof bill === 'object' ? canonicalMonth(bill.month) : null;
+    const bills = safeGet(customer, 'bills');
+    for (const bill of Array.isArray(bills) ? bills : []) {
+      const billMonth = bill && typeof bill === 'object'
+        ? canonicalMonth(safeGet(bill, 'month')) : null;
       if (!billMonth) continue;
-      const billSummary = safeForMonth(allocations, customer.id, billMonth);
-      const balance = billSummary ? validCents(billSummary.balanceDueCents) : null;
+      const billSummary = safeForMonth(allocations, rawId, billMonth);
+      const balance = billSummary ? validCents(safeGet(billSummary, 'balanceDueCents')) : null;
       if (balance === null) continue;
       if (balance > 0 && balance > (dueByMonth.get(billMonth) ?? 0)) {
         dueByMonth.set(billMonth, balance);
@@ -238,13 +272,13 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
     const totalOutstandingCents = [...dueByMonth.values()].reduce((sum, cents) => sum + cents, 0);
     const dueMonthCount = dueByMonth.size;
 
-    const monthSummary = monthKey ? safeForMonth(allocations, customer.id, monthKey) : null;
-    const billAmountCents = monthSummary ? validCents(monthSummary.billAmountCents) : null;
-    const balanceDueCents = monthSummary ? validCents(monthSummary.balanceDueCents) : null;
+    const monthSummary = monthKey ? safeForMonth(allocations, rawId, monthKey) : null;
+    const billAmountCents = monthSummary ? validCents(safeGet(monthSummary, 'billAmountCents')) : null;
+    const balanceDueCents = monthSummary ? validCents(safeGet(monthSummary, 'balanceDueCents')) : null;
     if (billAmountCents !== null && billAmountCents > 0 && balanceDueCents !== null) {
-      const appliedCents = Math.max(0, validCents(monthSummary.sameMonthAppliedCents) ?? 0)
-        + Math.max(0, validCents(monthSummary.creditAppliedCents) ?? 0)
-        + Math.max(0, validCents(monthSummary.discountAppliedCents) ?? 0);
+      const appliedCents = Math.max(0, validCents(safeGet(monthSummary, 'sameMonthAppliedCents')) ?? 0)
+        + Math.max(0, validCents(safeGet(monthSummary, 'creditAppliedCents')) ?? 0)
+        + Math.max(0, validCents(safeGet(monthSummary, 'discountAppliedCents')) ?? 0);
       if (balanceDueCents > 0 && appliedCents === 0) {
         add('unpaid', id, balanceDueCents);
       }
@@ -263,7 +297,7 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
       tier = null;
     }
     if (tier === WAADA_TIERS.PROMISED) {
-      const promised = parseAmount(customer.promiseAmount);
+      const promised = parseAmount(safeGet(customer, 'promiseAmount'));
       add('waada', id, promised !== null && promised > 0 ? centsOf(promised) : 0);
     }
 
@@ -286,9 +320,11 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
       const plans = progress && Array.isArray(progress.plans) ? progress.plans : [];
       kistRemainingCents = plans
         .filter((plan) => plan && typeof plan === 'object'
-          && stripInvisible(plan.status).trim().toLowerCase() === 'active'
-          && (parseAmount(plan.remainingAmount) ?? 0) > 0)
-        .reduce((sum, plan) => sum + centsOf(plan.remainingAmount), 0);
+          // "Active." / fullwidth ACTIVE are the same live plan.
+          && stripInvisible(safeGet(plan, 'status')).normalize('NFKC')
+            .trim().toLowerCase().replace(/[^a-z0-9]+/g, '') === 'active'
+          && (parseAmount(safeGet(plan, 'remainingAmount')) ?? 0) > 0)
+        .reduce((sum, plan) => sum + centsOf(safeGet(plan, 'remainingAmount')), 0);
     } catch {
       kistRemainingCents = 0;
     }
@@ -299,8 +335,11 @@ export function buildRosterPillSummary(customers, allocations, { month = null, t
 
 /** Member id set for one pill (empty set for an unknown pill/summary). */
 export function rosterPillMemberIds(summary, pillId) {
-  const pill = summary?.pills?.[normalizeRosterPill(pillId)];
-  return pill?.memberIds instanceof Set ? pill.memberIds : new Set();
+  const pills = summary && typeof summary === 'object' ? safeGet(summary, 'pills') : null;
+  const pill = pills && typeof pills === 'object'
+    ? safeGet(pills, normalizeRosterPill(pillId)) : null;
+  const memberIds = pill && typeof pill === 'object' ? safeGet(pill, 'memberIds') : null;
+  return memberIds instanceof Set ? memberIds : new Set();
 }
 
 /**
@@ -313,7 +352,8 @@ export function applyRosterPillFilter(customers, summary, pillId) {
   const memberIds = rosterPillMemberIds(summary, pillId);
   const seen = new Set();
   return list.filter((customer) => {
-    const id = customer && typeof customer === 'object' ? canonicalId(customer.id) : null;
+    const id = customer && typeof customer === 'object' && !Array.isArray(customer)
+      ? canonicalId(safeGet(customer, 'id')) : null;
     // A duplicated row lists once, exactly as the summary counted it.
     if (id === null || seen.has(id)) return false;
     seen.add(id);

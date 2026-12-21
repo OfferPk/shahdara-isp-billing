@@ -63,21 +63,39 @@ import { documentFooterHtml } from './document-branding.js';
 
 // Urdu/Arabic-Indic digits fold to ASCII; placeholder/blank text is
 // not zero and booleans/arrays are not money (moneyNumber -> null).
-const foldDigits = (value) => String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+const foldDigits = (value) => String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
   const code = ch.charCodeAt(0);
+  if (code >= 0xFF10) return String(code - 0xFF10);
   return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
 });
+const cleanText = (value) => foldDigits(typeof value === 'string' ? value.trim() : '')
+  .replace(/[\u0640\uFE0E\uFE0F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'undefined', 'unknown', 'notset', 'unassigned']);
+const isPlaceholder = (value) => { const cleaned = cleanText(value); const key = cleaned.toLowerCase().replace(/[^a-z0-9]/g, ''); return PLACEHOLDER_KEYS.has(key) && !/[\u0600-\u06FF]/.test(cleaned); };
+const isGonePayment = (payment) => {
+  try {
+    if (isVoidedPayment(payment)) return true;
+    const mark = (v) => v === true || v === 1 || (typeof v === 'string'
+      && ['true', 'yes', 'y', 'haan', 'voided', 'void', 'cancelled', 'canceled', 'deleted', 'removed']
+        .includes(v.trim().toLowerCase().replace(/[^a-z]/g, '')));
+    return mark(payment.voided) || mark(payment.status) || mark(payment.state)
+      || Boolean(cleanField(payment.deletedAt) || cleanField(payment.voidedAt));
+  } catch { return false; }
+};
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none', 'undefined', '?']);
 const cleanField = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  const cleaned = typeof value === 'string' ? foldDigits(value.trim()) : '';
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = typeof value === 'string' ? cleanText(value) : '';
+  return isPlaceholder(cleaned) ? '' : cleaned;
 };
 const moneyNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value).trim().replace(/,/g, '');
-  if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+  let cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (isPlaceholder(cleaned)) return null;
+  cleaned = cleaned.replace(/^(?:pkr|rs\.?|rupees?)\s*/i, '').replace(/\s*(?:pkr|rs\.?|rupees?)$/i, '')
+    .replace(/\/-$/, '').replace(/(\d)\s+(?=\d)/g, '$1').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 };
@@ -96,7 +114,10 @@ function isValidDateString(value) {
 }
 
 const normDateString = (value) => {
-  const date = typeof value === 'string' ? foldDigits(value.trim()).slice(0, 10) : '';
+  const raw = typeof value === 'string'
+    ? foldDigits(value.trim()).replace(/^(\d{4})[.\/](\d{2})[.\/](\d{2})/, '$1-$2-$3') : '';
+  const date = raw.slice(0, 10);
+  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
   return isValidDateString(date) ? date : null;
 };
 
@@ -142,7 +163,8 @@ export function clearanceNocFigures(customer = {}, tickets = []) {
   for (const bill of Array.isArray(source.bills) ? source.bills : []) {
     if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
     try {
-      const month = typeof bill.month === 'string' ? foldDigits(bill.month.trim()) : '';
+      const month = typeof bill.month === 'string'
+        ? foldDigits(bill.month.trim()).replace(/^(\d{4})[.\/](\d{2})$/, '$1-$2') : '';
       const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
       if (month && !countedMonths.has(month)) {
         countedMonths.add(month);
@@ -162,7 +184,7 @@ export function clearanceNocFigures(customer = {}, tickets = []) {
       for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
         try {
           const amount = payment && typeof payment === 'object' ? moneyNumber(payment.amount) : null;
-          if (amount !== null && amount > 0 && !isVoidedPayment(payment)) {
+          if (amount !== null && amount > 0 && !isGonePayment(payment)) {
             totalReceivedCents += Math.round(amount * 100);
           }
         } catch { /* a damaged payment row never sinks the figures */ }
@@ -326,13 +348,13 @@ export function generateClearanceNocSlipHtml(slip, {
   <dl class="receipt-fields">
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_customer'))}:</dt><dd>${escapeHtml(slip.customerName)}</dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_connection_no'))}:</dt><dd>#${escapeHtml(slip.customerNumber)}</dd></div>
-    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_mohalla'))}:</dt><dd>${escapeHtml(slip.mohalla || notRecorded)}</dd></div>
-    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_connected_on'))}:</dt><dd>${escapeHtml(slip.connectionDate || notRecorded)}</dd></div>
-    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_disconnected_on'))}:</dt><dd>${escapeHtml(slip.disconnectedDate || notRecorded)}</dd></div>
+    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_mohalla'))}:</dt><dd>${escapeHtml(cleanField(slip.mohalla) || notRecorded)}</dd></div>
+    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_connected_on'))}:</dt><dd>${escapeHtml(normDateString(slip.connectionDate) || notRecorded)}</dd></div>
+    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_disconnected_on'))}:</dt><dd>${escapeHtml(normDateString(slip.disconnectedDate) || notRecorded)}</dd></div>
     <div class="receipt-divider">--------------------------------</div>
     <div class="receipt-field"><dt><strong>${escapeHtml(biLabel('noc_account_heading'))}</strong></dt><dd></dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_bills_issued'))}:</dt><dd>${escapeHtml(cleanField(slip.billCount) || '0')}</dd></div>
-    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_last_bill'))}:</dt><dd>${escapeHtml(slip.lastBillMonth || notRecorded)}</dd></div>
+    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_last_bill'))}:</dt><dd>${escapeHtml(cleanField(slip.lastBillMonth) || notRecorded)}</dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_total_billed'))}:</dt><dd>${formatAmount(slip.totalBilled)}</dd></div>
     <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_total_paid'))}:</dt><dd>${formatAmount(slip.totalReceived)}</dd></div>
     <div class="receipt-field receipt-paid-field"><dt><strong>${escapeHtml(biLabel('noc_balance_due'))}:</strong></dt><dd><strong>${formatAmount(slip.balanceDue)}</strong></dd></div>
@@ -342,7 +364,7 @@ export function generateClearanceNocSlipHtml(slip, {
     <div class="receipt-divider">--------------------------------</div>
     <div class="receipt-field"><dt><strong>${escapeHtml(biLabel('noc_hardware_heading'))}</strong></dt><dd></dd></div>
     ${hardwareRows}
-    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_issue_date'))}:</dt><dd>${escapeHtml(slip.issueDate)}</dd></div>
+    <div class="receipt-field"><dt>${escapeHtml(biLabel('noc_issue_date'))}:</dt><dd>${escapeHtml(normDateString(slip.issueDate) || notRecorded)}</dd></div>
   </dl>
   <div class="receipt-divider">================================</div>
   <p>${escapeHtml(t('noc_declaration', 'en'))}</p>

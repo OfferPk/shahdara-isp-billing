@@ -57,10 +57,24 @@ function text(value) {
 // Urdu/Arabic-Indic digits fold to ASCII so a month, date or amount
 // typed on an Urdu keyboard reads the same as its English twin.
 function foldDigits(value) {
-  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
+    if (code >= 0xFF10) return String(code - 0xFF10);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
+}
+
+// Tatweel, variation selectors and bidi controls are decoration a
+// stored/imported name can carry; they never change who it names.
+function cleanText(value) {
+  return foldDigits(text(value)).replace(/[\u0640\uFE0E\uFE0F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+}
+
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'undefined', 'unknown', 'notset', 'unassigned']);
+function isPlaceholder(value) {
+  const cleaned = cleanText(value);
+  const key = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return PLACEHOLDER_KEYS.has(key) && !/[\u0600-\u06FF]/.test(cleaned);
 }
 
 const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none', 'undefined', '?']);
@@ -69,8 +83,11 @@ const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'none'
 // is its canonical string form, anything else non-text is empty.
 function cleanField(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  const cleaned = foldDigits(text(value));
-  return PLACEHOLDERS.has(cleaned.toLowerCase()) ? '' : cleaned;
+  const cleaned = cleanText(value);
+  if (isPlaceholder(cleaned)) return '';
+  // A purely numeric id is one id however many leading zeroes a
+  // stored/imported copy carries: 0101, fullwidth and 101 agree.
+  return /^\d+$/.test(cleaned) ? String(Number(cleaned)) : cleaned;
 }
 
 // A money value as a number, or null: blank/placeholder text is not
@@ -79,8 +96,11 @@ function cleanField(value) {
 function moneyNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const cleaned = foldDigits(value).trim().replace(/,/g, '');
-  if (PLACEHOLDERS.has(cleaned.toLowerCase())) return null;
+  let cleaned = foldDigits(value).trim().replace(/,/g, '');
+  if (isPlaceholder(cleaned)) return null;
+  cleaned = cleaned.replace(/^(?:pkr|rs\.?|rupees?)\s*/i, '').replace(/\s*(?:pkr|rs\.?|rupees?)$/i, '')
+    .replace(/\/-$/, '').replace(/(\d)\s+(?=\d)/g, '$1').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }
@@ -89,16 +109,28 @@ function moneyNumber(value) {
 function isVoidedMark(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
-  return ['true', 'yes', 'y', 'voided', 'void'].includes(value.trim().toLowerCase());
+  return ['true', 'yes', 'y', 'haan', 'voided', 'void', 'cancelled', 'canceled', 'deleted']
+    .includes(value.trim().toLowerCase().replace(/[^a-z]/g, ''));
+}
+
+// Gone in any field a stored/imported row can hide it in: the voided
+// flag, a status/state word, or a deleted/voided stamp. The written
+// 'nahi'/'false' and an 'active' status stay live.
+function isGoneRow(row) {
+  if (isVoidedMark(row.voided)) return true;
+  if (isVoidedMark(row.status) || isVoidedMark(row.state)) return true;
+  return Boolean(cleanField(row.deletedAt) || cleanField(row.voidedAt));
 }
 
 function normMonth(value) {
-  const month = foldDigits(text(value));
+  const month = foldDigits(text(value)).replace(/^(\d{4})[.\/](\d{2})$/, '$1-$2');
   return MONTH_RE.test(month) ? month : '';
 }
 
 function normDate(value) {
-  const date = foldDigits(text(value));
+  const raw = foldDigits(text(value)).replace(/^(\d{4})[.\/](\d{2})[.\/](\d{2})/, '$1-$2-$3');
+  const date = raw.slice(0, 10);
+  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return '';
   return isValidStatementDate(date) ? date : '';
 }
 
@@ -124,9 +156,16 @@ export function isValidStatementMonth(value) {
 }
 
 export function normalizeStatementVariant(value) {
-  return text(value).toLowerCase() === STATEMENT_DRAFT_VARIANTS.URDU
+  const key = cleanText(value).toLowerCase().replace(/[^a-z\u0600-\u06FF]/g, '');
+  return key === STATEMENT_DRAFT_VARIANTS.URDU || key === 'اردو'
     ? STATEMENT_DRAFT_VARIANTS.URDU
     : STATEMENT_DRAFT_VARIANTS.ROMAN;
+}
+
+function truthyMark(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', 'haan'].includes(value.trim().toLowerCase().replace(/[^a-z]/g, ''));
 }
 
 export function formatStatementAmount(value) {
@@ -169,6 +208,9 @@ function rupeesOf(centsValue) {
 // due amount plus its own late and shifting fees — the same figures
 // Plan P displays for that bill month.
 function normalizeStatementBill(bill) {
+  try { return normalizeStatementBillInner(bill); } catch { return null; }
+}
+function normalizeStatementBillInner(bill) {
   if (!bill || typeof bill !== 'object' || Array.isArray(bill)) return null;
   const month = normMonth(bill.month);
   if (!month) return null;
@@ -186,6 +228,9 @@ function normalizeStatementBill(bill) {
 // month at all (no valid date). Voided payments are kept, flagged,
 // and never counted toward any total — voided is history, not money.
 function normalizeStatementPayment(payment) {
+  try { return normalizeStatementPaymentInner(payment); } catch { return null; }
+}
+function normalizeStatementPaymentInner(payment) {
   if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
   const date = normDate(payment.date);
   if (!date) return null;
@@ -194,7 +239,7 @@ function normalizeStatementPayment(payment) {
     month: date.slice(0, 7),
     date,
     amountCents: amount !== null && amount > 0 ? Math.round(amount * 100) : 0,
-    voided: isVoidedMark(payment.voided),
+    voided: isGoneRow(payment),
     method: cleanField(payment.method),
   };
 }
@@ -212,7 +257,10 @@ function normalizeStatementPayment(payment) {
 // A month with no bill still gets a statement (charges 0, and the
 // draft says so) — a customer with only prior balance still deserves
 // one clear page; hasBill tells the caller whether a bill exists.
-export function buildMonthlyStatement({ customerId, customerName, month, bills, payments } = {}) {
+export function buildMonthlyStatement(args = {}) {
+  try { return buildMonthlyStatementInner(args); } catch { return null; }
+}
+function buildMonthlyStatementInner({ customerId, customerName, month, bills, payments } = {}) {
   const id = cleanField(customerId);
   month = normMonth(month);
   if (!id || !month) return null;
@@ -323,7 +371,7 @@ export function buildStatementDraftText(statement, variant = STATEMENT_DRAFT_VAR
       `ابتدائی بقایا: ${formatStatementAmount(statement.openingBalance)}۔`,
       `اس ماہ کے چارجز: ${formatStatementAmount(statement.charges)}۔`,
     ];
-    if (!statement.hasBill) parts.push('اس ماہ کا کوئی بل جاری نہیں ہوا۔');
+    if (!truthyMark(statement.hasBill)) parts.push('اس ماہ کا کوئی بل جاری نہیں ہوا۔');
     parts.push(`اس ماہ موصول ادائیگیاں: ${formatStatementAmount(statement.paymentsReceived)}۔`);
     parts.push(`اختتامی بقایا: ${formatStatementAmount(statement.closingBalance)}۔`);
     if (closing) parts.push(closing);
@@ -341,7 +389,7 @@ export function buildStatementDraftText(statement, variant = STATEMENT_DRAFT_VAR
     `Ibtedai baqaya: ${formatStatementAmount(statement.openingBalance)}.`,
     `Is mahine ke charges: ${formatStatementAmount(statement.charges)}.`,
   ];
-  if (!statement.hasBill) parts.push('Is mahine ka koi bill jari nahi hua.');
+  if (!truthyMark(statement.hasBill)) parts.push('Is mahine ka koi bill jari nahi hua.');
   parts.push(`Is mahine mein mili adaigiyan: ${formatStatementAmount(statement.paymentsReceived)}.`);
   parts.push(`Ikhtitami baqaya: ${formatStatementAmount(statement.closingBalance)}.`);
   if (closing) parts.push(closing);
@@ -372,7 +420,10 @@ const DEFAULT_STATEMENT_DRAFT_LABELS = {
   voidedCount: 'Voided payments this month (not counted): {count}',
 };
 function stmtLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_STATEMENT_DRAFT_LABELS[key];
+  try {
+    const value = labels && typeof labels[key] === 'string' ? cleanText(labels[key]) : '';
+    return value && !isPlaceholder(value) ? value : DEFAULT_STATEMENT_DRAFT_LABELS[key];
+  } catch { return DEFAULT_STATEMENT_DRAFT_LABELS[key]; }
 }
 function stmtFill(template, params) {
   let out = String(template);
@@ -394,12 +445,14 @@ export function logStatementSent(log, { customerId, month, sentAt, channel, vari
     customerId: id,
     month,
     sentAt: time,
-    channel: cleanField(channel) || 'whatsapp',
+    channel: (cleanField(channel).toLowerCase().replace(/[^a-z0-9]/g, '') || 'whatsapp'),
     variant: normalizeStatementVariant(variant),
   };
-  const duplicate = list.some((row) => row && cleanField(row.customerId) === id
-    && normMonth(row.month) === month && foldDigits(text(row.sentAt)) === time
-    && (cleanField(row.channel) || 'whatsapp') === entry.channel);
+  const duplicate = list.some((row) => { try {
+    return row && cleanField(row.customerId) === id
+      && normMonth(row.month) === month && foldDigits(text(row.sentAt)) === time
+      && (cleanField(row.channel).toLowerCase().replace(/[^a-z0-9]/g, '') || 'whatsapp') === entry.channel;
+  } catch { return false; } });
   if (!duplicate) list.push(entry);
   return list;
 }
@@ -408,12 +461,14 @@ export function findStatementSends(log, customerId, month) {
   const id = cleanField(customerId);
   month = normMonth(month);
   if (!id || !month || !Array.isArray(log)) return [];
-  return log.filter((entry) => entry && cleanField(entry.customerId) === id && normMonth(entry.month) === month);
+  return log.filter((entry) => { try {
+    return entry && cleanField(entry.customerId) === id && normMonth(entry.month) === month;
+  } catch { return false; } });
 }
 
 export function statementSentText(sends, labels = DEFAULT_STATEMENT_DRAFT_LABELS) {
   const list = (Array.isArray(sends) ? sends : [])
-    .filter((entry) => entry && normDate(foldDigits(text(entry.sentAt)).slice(0, 10)))
+    .filter((entry) => { try { return entry && normDate(foldDigits(text(entry.sentAt)).slice(0, 10)); } catch { return false; } })
     .sort((a, b) => foldDigits(text(a.sentAt)).localeCompare(foldDigits(text(b.sentAt))));
   if (list.length === 0) return stmtLabel(labels, 'notSent');
   const first = list[0];
@@ -425,7 +480,7 @@ export function statementSentText(sends, labels = DEFAULT_STATEMENT_DRAFT_LABELS
 }
 
 export function statementDraftHtml(statement, { draftText = '', sends = [], labels = DEFAULT_STATEMENT_DRAFT_LABELS } = {}) {
-  if (!statement || typeof statement !== 'object') return `<p class="empty-state">${escapeHtml(stmtLabel(labels, 'unavailable'))}</p>`;
+  if (!statement || typeof statement !== 'object' || Array.isArray(statement)) return `<p class="empty-state">${escapeHtml(stmtLabel(labels, 'unavailable'))}</p>`;
   // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the middle
   // summary <p> and the field pills are gone: the WhatsApp preview
   // below carries the same figures, so the section no longer repeats

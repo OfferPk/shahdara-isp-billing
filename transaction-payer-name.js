@@ -31,15 +31,30 @@ function escapeTransactionPayerHtml(value) {
  */
 const PAYER_PLACEHOLDERS = new Set(['n/a', 'na', 'not set', 'notset', 'none', 'null', 'unknown', '-', '--', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 
+function isPayerPlaceholder(text) {
+  const folded = text.toLowerCase().replace(/[.\u06d4,;:!]+$/, '');
+  if (PAYER_PLACEHOLDERS.has(folded)) return true;
+  // Compound placeholder ('n/a - unknown'): every token is a
+  // placeholder word. A pure Urdu name carrying one such word
+  // beside a real name is never a placeholder.
+  const tokens = folded.split(/[\s\-\u2013\u2014\/|,;:\u2022\u00b7]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((tok) => ['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'].includes(tok));
+}
+
 function cleanPayerText(value) {
   if (typeof value !== 'string') return '';
-  // Bidi overrides and zero-width marks never belong in a printed
-  // name; the Urdu joining marks stay, they shape the script.
+  // Bidi overrides, zero-width marks, and control marks never
+  // belong in a printed name; the Urdu joining marks stay, they
+  // shape the script.
   const text = value
-    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u00ad\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return PAYER_PLACEHOLDERS.has(text.toLowerCase()) ? '' : text;
+  return isPayerPlaceholder(text) ? '' : text;
+}
+
+function safePayerField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
 }
 
 export function normalizeTransactionPayerName(value) {
@@ -54,7 +69,13 @@ export function normalizeTransactionPayerName(value) {
 /** The payer name recorded on a payment, or '' when none was given. */
 export function transactionPayerNameOf(payment) {
   if (!payment || typeof payment !== 'object') return '';
-  return normalizeTransactionPayerName(payment.paidBy);
+  // A placeholder or a damaged getter in one field never hides
+  // the payer recorded in the next.
+  for (const key of ['paidBy', 'paidByName']) {
+    const name = normalizeTransactionPayerName(safePayerField(payment, key));
+    if (name) return name;
+  }
+  return '';
 }
 
 /**

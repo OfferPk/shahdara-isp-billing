@@ -6,12 +6,24 @@
  */
 
 export const SPLICE_MFD_OFFSET_STORAGE_KEY = 'shahdara_splice_mfd_offset_certs_v1';
-const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined)return NaN;if(typeof v==='string'){const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>'\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)).replace(/[\u0660-\u0669]/g,d=>'\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)).replace(/\u066B/g,'.').replace(/\u066C/g,'');return s===''?NaN:Number(s);}return Number(v);};
-const _txt=(v,fb)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(placeholder|test|dummy|n\/a|unknown|walk-in)/i.test(s)?s:fb;};
-const _phone=(v)=>{const s=typeof v==='string'?v.trim():'';const d=s.replace(/\D/g,'');return s&&d&&!/^0+$/.test(d)&&!/0{6,}/.test(d)?s:'Not recorded';};
-const _csv=(v)=>{const s=String(v??'');const g=/^[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s)?"'"+s:s;return /[",\n]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;};
-const _fmt=(v,d)=>Number.isFinite(_num(v))?_num(v).toFixed(d):'';
-const _rows=(records)=>{if(!Array.isArray(records))return[];const seen=new Set();return records.filter(r=>{if(!r||typeof r!=='object')return false;if(r.id){if(seen.has(r.id))return false;seen.add(r.id);}return true;});};
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;if(/^(placeholder|test|dummy|walk-in|walk in)\b/.test(s))return true;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+function _txt(v,fb){if(typeof v!=='string'&&typeof v!=='number')return fb;const s=_norm(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_isPlaceholder(s))?fb:s;}
+function _phone(v){if(typeof v!=='string'&&typeof v!=='number')return 'Not recorded';const s=_norm(v).trim();const d=s.replace(/\D/g,'');return s&&d&&!_isPlaceholder(s)&&!/^0+$/.test(d)&&!/0{6,}/.test(d)?s:'Not recorded';}
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';if(typeof v==='boolean')return v?'YES':'NO';let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return /[",\n]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;}
+function _fmt(v,d,hi){const n=_num(v);if(!Number.isFinite(n))return '';const c=Number.isFinite(hi)?Math.min(hi,Math.max(-hi,n)):n;return c.toFixed(d);}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _field(o,k,dflt){const v=_get(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v);}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clamp(v,lo,hi,fb){const n=_num(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):fb;}
+function _rows(records){if(!Array.isArray(records))return[];const seen=new Set();const out=[];for(const r0 of records){if(!r0||typeof r0!=='object'||Array.isArray(r0))continue;const r=_safe(r0);const id=_norm(r.id).trim();if(id){if(seen.has(id))continue;seen.add(id);}out.push(r);}return out;}
 
 
 export const FIBER_PROFILES = {
@@ -193,7 +205,7 @@ export const TELCORDIA_SPLICE_VERDICTS = {
 export function calculateMfdMismatchLoss(mfd1Um, mfd2Um) {
   const m1 = _num(mfd1Um);
   const m2 = _num(mfd2Um);
-  if (!Number.isFinite(m1) || !Number.isFinite(m2)) return 9.99;
+  if (!Number.isFinite(m1) || !Number.isFinite(m2) || m1 > 100 || m2 > 100) return 9.99;
   if (m1 <= 0 || m2 <= 0) return 0;
   if (Math.abs(m1 - m2) < 0.0001) return 0;
 
@@ -204,7 +216,7 @@ export function calculateMfdMismatchLoss(mfd1Um, mfd2Um) {
   if (transmissionFactor <= 0 || transmissionFactor >= 1) return 0;
 
   const lossDb = -10 * Math.log10(transmissionFactor);
-  return Math.max(0, Number(lossDb.toFixed(4)));
+  return Math.min(9.99, Math.max(0, Number(lossDb.toFixed(4))));
 }
 
 /**
@@ -219,19 +231,20 @@ export function calculateMfdMismatchLoss(mfd1Um, mfd2Um) {
 export function calculateLateralOffsetLoss(radialOffsetUm, mfd1Um, mfd2Um) {
   const _d = _num(radialOffsetUm);
   if (!Number.isFinite(_d)) return 9.99;
+  if (_d > 10) return 9.99;
   const d = Math.max(0, _d);
   if (d === 0) return 0;
 
   const m1 = _num(mfd1Um);
   const m2 = _num(mfd2Um);
-  if (!Number.isFinite(m1) || !Number.isFinite(m2) || m1 <= 0 || m2 <= 0) return 9.99;
+  if (!Number.isFinite(m1) || !Number.isFinite(m2) || m1 <= 0 || m2 <= 0 || m1 > 100 || m2 > 100) return 9.99;
   const w1 = m1 / 2;
   const w2 = m2 / 2;
   const w0 = Math.sqrt((w1 * w1 + w2 * w2) / 2);
   if (w0 <= 0) return 0;
 
   const lossDb = 4.3429448 * Math.pow(d / w0, 2);
-  return Math.max(0, Number(lossDb.toFixed(4)));
+  return Math.min(9.99, Math.max(0, Number(lossDb.toFixed(4))));
 }
 
 /**
@@ -247,6 +260,7 @@ export function calculateLateralOffsetLoss(radialOffsetUm, mfd1Um, mfd2Um) {
 export function calculateAngularTiltLoss(tiltDeg, mfd1Um, mfd2Um, wavelengthNm, refractiveIndex = 1.468) {
   const _theta = _num(tiltDeg);
   if (!Number.isFinite(_theta)) return 9.99;
+  if (_theta > 10) return 9.99;
   const thetaDeg = Math.max(0, _theta);
   if (thetaDeg === 0) return 0;
 
@@ -259,13 +273,13 @@ export function calculateAngularTiltLoss(tiltDeg, mfd1Um, mfd2Um, wavelengthNm, 
   const w0 = Math.sqrt((w1 * w1 + w2 * w2) / 2);
 
   const _wl = _num(wavelengthNm), _n = _num(refractiveIndex);
-  if (!Number.isFinite(_wl) || _wl <= 0 || !Number.isFinite(_n) || _n <= 0) return 9.99;
+  if (!Number.isFinite(_wl) || _wl <= 0 || _wl > 10000 || !Number.isFinite(_n) || _n <= 0 || _n > 10) return 9.99;
   const lambdaUm = _wl / 1000;
   const n2 = _n;
 
   const factor = (Math.PI * n2 * w0 * thetaRad) / lambdaUm;
   const lossDb = 4.3429448 * (factor * factor);
-  return Math.max(0, Number(lossDb.toFixed(4)));
+  return Math.min(9.99, Math.max(0, Number(lossDb.toFixed(4))));
 }
 
 /**
@@ -273,16 +287,16 @@ export function calculateAngularTiltLoss(tiltDeg, mfd1Um, mfd2Um, wavelengthNm, 
  * @param {object} params
  * @returns {number} Net radial offset d in µm
  */
-export function calculateNetCoreOffset({
-  leftEccentricityUm = 0.25,
-  rightEccentricityUm = 0.25,
-  splicerType = 'CORE_PAS',
-  residualOffsetUm = 0.10,
-  alignmentAngleDeg = 45
-}) {
+export function calculateNetCoreOffset(_opts = {}) {
+  const _o = _opts && typeof _opts === 'object' ? _opts : {};
+  const leftEccentricityUm = _field(_o, 'leftEccentricityUm', 0.25);
+  const rightEccentricityUm = _field(_o, 'rightEccentricityUm', 0.25);
+  const splicerType = _canon(_field(_o, 'splicerType', 'CORE_PAS'), Object.keys(SPLICER_ALIGNMENT_TYPES));
+  const residualOffsetUm = _field(_o, 'residualOffsetUm', 0.10);
+  const alignmentAngleDeg = _field(_o, 'alignmentAngleDeg', 45);
   const splicer = SPLICER_ALIGNMENT_TYPES[splicerType] || SPLICER_ALIGNMENT_TYPES.CORE_PAS;
   const _e1 = _num(leftEccentricityUm), _e2 = _num(rightEccentricityUm), _ang = _num(alignmentAngleDeg), _res = _num(residualOffsetUm);
-  if (!SPLICER_ALIGNMENT_TYPES[splicerType] || ![_e1, _e2, _ang, _res].every(Number.isFinite) || _e1 < 0 || _e2 < 0 || _res < 0) return 9.99;
+  if (!splicerType || ![_e1, _e2, _ang, _res].every(Number.isFinite) || _e1 < 0 || _e2 < 0 || _res < 0 || _e1 > 10 || _e2 > 10 || _res > 10 || Math.abs(_ang) > 3600) return 9.99;
   const e1 = Math.max(0, _e1);
   const e2 = Math.max(0, _e2);
   const angleRad = (_ang * Math.PI) / 180;
@@ -299,7 +313,7 @@ export function calculateNetCoreOffset({
   const baseOffset = Math.max(0, _res);
   const netOffset = Math.sqrt((baseOffset * baseOffset) + (uncompensatedEccentricity * uncompensatedEccentricity));
 
-  return Number(netOffset.toFixed(3));
+  return Math.min(10, Number(netOffset.toFixed(3)));
 }
 
 /**
@@ -327,23 +341,23 @@ export function determineSpliceQualityVerdict(totalLossDb) {
  * @param {object} params
  * @returns {object} Comprehensive analysis result object
  */
-export function evaluateSpliceLoss({
-  leftFiberType = 'ITU_G652D',
-  rightFiberType = 'ITU_G652D',
-  splicerType = 'CORE_PAS',
-  wavelength = '1310',
-  leftEccentricityUm = null,
-  rightEccentricityUm = null,
-  tiltAngleDeg = 0.25,
-  alignmentAngleDeg = 45,
-  residualOffsetUm = null,
-  customMfdLeftUm = null,
-  customMfdRightUm = null
-} = {}) {
+export function evaluateSpliceLoss(_opts = {}) {
+  const _o = _opts && typeof _opts === 'object' ? _opts : {};
+  const leftFiberType = _canon(_field(_o, 'leftFiberType', 'ITU_G652D'), Object.keys(FIBER_PROFILES));
+  const rightFiberType = _canon(_field(_o, 'rightFiberType', 'ITU_G652D'), Object.keys(FIBER_PROFILES));
+  const splicerType = _canon(_field(_o, 'splicerType', 'CORE_PAS'), Object.keys(SPLICER_ALIGNMENT_TYPES));
+  const wavelength = _canon(_field(_o, 'wavelength', '1310'), Object.keys(OPERATING_WAVELENGTHS));
+  const leftEccentricityUm = _field(_o, 'leftEccentricityUm', null);
+  const rightEccentricityUm = _field(_o, 'rightEccentricityUm', null);
+  const tiltAngleDeg = _field(_o, 'tiltAngleDeg', 0.25);
+  const alignmentAngleDeg = _field(_o, 'alignmentAngleDeg', 45);
+  const residualOffsetUm = _field(_o, 'residualOffsetUm', null);
+  const customMfdLeftUm = _field(_o, 'customMfdLeftUm', null);
+  const customMfdRightUm = _field(_o, 'customMfdRightUm', null);
   const leftProfile = FIBER_PROFILES[leftFiberType] || FIBER_PROFILES.ITU_G652D;
   const rightProfile = FIBER_PROFILES[rightFiberType] || FIBER_PROFILES.ITU_G652D;
   const splicer = SPLICER_ALIGNMENT_TYPES[splicerType] || SPLICER_ALIGNMENT_TYPES.CORE_PAS;
-  const wlConfig = OPERATING_WAVELENGTHS[String(wavelength)] || OPERATING_WAVELENGTHS['1310'];
+  const wlConfig = OPERATING_WAVELENGTHS[wavelength] || OPERATING_WAVELENGTHS['1310'];
 
   const _opt = (v, fb) => (v === null || v === undefined ? fb : _num(v));
   const mfd1 = _opt(customMfdLeftUm, leftProfile[wlConfig.mfdKey] || leftProfile.nominalMfd1310Um);
@@ -352,21 +366,20 @@ export function evaluateSpliceLoss({
   const e2 = _opt(rightEccentricityUm, rightProfile.typicalConcentricityErrorUm);
   const baseOffset = _opt(residualOffsetUm, splicer.baseOffsetToleranceUm);
   const _tilt = _num(tiltAngleDeg), _align = _num(alignmentAngleDeg);
-  const invalidInput = !FIBER_PROFILES[leftFiberType] || !FIBER_PROFILES[rightFiberType] || !SPLICER_ALIGNMENT_TYPES[splicerType]
-    || !OPERATING_WAVELENGTHS[String(wavelength)]
+  const invalidInput = !leftFiberType || !rightFiberType || !splicerType || !wavelength
     || ![mfd1, mfd2, e1, e2, baseOffset, _tilt, _align].every(Number.isFinite)
-    || mfd1 <= 0 || mfd2 <= 0 || e1 < 0 || e2 < 0 || baseOffset < 0 || _tilt < 0;
+    || mfd1 <= 0 || mfd2 <= 0 || mfd1 > 100 || mfd2 > 100 || e1 < 0 || e2 < 0 || e1 > 10 || e2 > 10 || baseOffset < 0 || baseOffset > 10 || _tilt < 0 || _tilt > 10 || Math.abs(_align) > 3600;
 
   // Net lateral core offset
   const netOffsetUm = calculateNetCoreOffset({
-    leftEccentricityUm: e1,
-    rightEccentricityUm: e2,
+    leftEccentricityUm: _clamp(e1, 0, 10, 0),
+    rightEccentricityUm: _clamp(e2, 0, 10, 0),
     splicerType,
     residualOffsetUm: baseOffset,
     alignmentAngleDeg
   });
 
-  const tilt = Number.isFinite(_tilt) && _tilt >= 0 ? _tilt : 0;
+  const tilt = _clamp(_tilt, 0, 10, 0);
   const refIndex = (leftProfile[wlConfig.refIndexKey] + rightProfile[wlConfig.refIndexKey]) / 2;
 
   // Losses
@@ -404,17 +417,17 @@ export function evaluateSpliceLoss({
     rightProfile,
     splicer,
     wavelength: wlConfig,
-    mfdLeftUm: mfd1,
-    mfdRightUm: mfd2,
-    mfdDeltaUm: Number(Math.abs(m1Delta(mfd1, mfd2)).toFixed(2)),
+    mfdLeftUm: _clamp(mfd1, 0, 100, 0),
+    mfdRightUm: _clamp(mfd2, 0, 100, 0),
+    mfdDeltaUm: _clamp(Number(Math.abs(m1Delta(_clamp(mfd1,0,100,0), _clamp(mfd2,0,100,0))).toFixed(2)), 0, 100, 0),
     leftEccentricityUm: e1,
     rightEccentricityUm: e2,
     tiltAngleDeg: tilt,
-    alignmentAngleDeg,
-    netOffsetUm,
-    lossMfdDb: lossMfd,
-    lossOffsetDb: Number(effectiveOffsetLoss.toFixed(4)),
-    lossTiltDb: lossTilt,
+    alignmentAngleDeg: _clamp(alignmentAngleDeg, -3600, 3600, 45),
+    netOffsetUm: _clamp(netOffsetUm, 0, 10, 9.99),
+    lossMfdDb: _clamp(lossMfd, 0, 9.99, 9.99),
+    lossOffsetDb: _clamp(Number(effectiveOffsetLoss.toFixed(4)), 0, 9.99, 9.99),
+    lossTiltDb: _clamp(lossTilt, 0, 9.99, 9.99),
     totalLossDb,
     totalLoss1550Db,
     verdict: invalidInput ? TELCORDIA_SPLICE_VERDICTS.REJECT_RESPLICE_MANDATED : verdict,
@@ -516,25 +529,23 @@ export const SHAH_SPLICE_PRESETS = {
  * @param {object} analysis
  * @returns {string} SVG HTML markup
  */
-export function renderSpliceMfdOffsetSvg(analysis) {
-  if (!analysis) return '';
-
-  const {
-    leftProfile,
-    rightProfile,
-    splicer,
-    wavelength,
-    mfdLeftUm,
-    mfdRightUm,
-    netOffsetUm,
-    tiltAngleDeg,
-    lossMfdDb,
-    lossOffsetDb,
-    lossTiltDb,
-    totalLossDb,
-    verdict,
-    dominantFactor
-  } = analysis;
+export function renderSpliceMfdOffsetSvg(analysis0) {
+  if (!analysis0) return '';
+  const analysis = _safe(analysis0);
+  const leftProfile = analysis.leftProfile || FIBER_PROFILES.ITU_G652D;
+  const rightProfile = analysis.rightProfile || FIBER_PROFILES.ITU_G652D;
+  const splicer = analysis.splicer || SPLICER_ALIGNMENT_TYPES.CORE_PAS;
+  const wavelength = analysis.wavelength || OPERATING_WAVELENGTHS['1310'];
+  const mfdLeftUm = _clamp(analysis.mfdLeftUm, 0, 100, 9.2);
+  const mfdRightUm = _clamp(analysis.mfdRightUm, 0, 100, 9.2);
+  const netOffsetUm = _clamp(analysis.netOffsetUm, 0, 10, 0);
+  const tiltAngleDeg = _clamp(analysis.tiltAngleDeg, 0, 10, 0);
+  const lossMfdDb = _clamp(analysis.lossMfdDb, 0, 9.99, 9.99);
+  const lossOffsetDb = _clamp(analysis.lossOffsetDb, 0, 9.99, 9.99);
+  const lossTiltDb = _clamp(analysis.lossTiltDb, 0, 9.99, 9.99);
+  const totalLossDb = _clamp(analysis.totalLossDb, 0, 9.99, 9.99);
+  const verdict = Object.values(TELCORDIA_SPLICE_VERDICTS).find(v => v.code === _canon(analysis.verdict?.code, Object.values(TELCORDIA_SPLICE_VERDICTS).map(v => v.code))) || TELCORDIA_SPLICE_VERDICTS.REJECT_RESPLICE_MANDATED;
+  const dominantFactor = _txt(analysis.dominantFactor, 'BALANCED');
 
   const width = 760;
   const height = 340;
@@ -692,7 +703,12 @@ export function renderSpliceMfdOffsetSvg(analysis) {
  * @param {object} formData
  * @returns {object} { isValid, errors }
  */
-export function validateSpliceMfdOffset(formData = {}) {
+export function validateSpliceMfdOffset(formData0 = {}) {
+  const formData = _safe(formData0 && typeof formData0 === 'object' ? formData0 : {});
+  formData.leftFiberType = _canon(formData.leftFiberType, Object.keys(FIBER_PROFILES));
+  formData.rightFiberType = _canon(formData.rightFiberType, Object.keys(FIBER_PROFILES));
+  formData.splicerType = _canon(formData.splicerType, Object.keys(SPLICER_ALIGNMENT_TYPES));
+  if (formData.wavelength !== undefined) formData.wavelength = _canon(formData.wavelength, Object.keys(OPERATING_WAVELENGTHS));
   const errors = {};
 
   if (!formData.leftFiberType || !FIBER_PROFILES[formData.leftFiberType]) {
@@ -705,7 +721,7 @@ export function validateSpliceMfdOffset(formData = {}) {
     errors.splicerType = 'Valid fusion splicer alignment technology is required.';
   }
 
-  if (formData.wavelength !== undefined && !OPERATING_WAVELENGTHS[String(formData.wavelength)]) {
+  if (formData.wavelength !== undefined && !formData.wavelength) {
     errors.wavelength = 'Valid operating wavelength is required.';
   }
   const tilt = _num(formData.tiltAngleDeg);
@@ -740,22 +756,22 @@ export function validateSpliceMfdOffset(formData = {}) {
  * @param {object} params
  * @returns {object} Certificate record object
  */
-export function buildSpliceMfdOffsetRecord({
-  customer = null,
-  leftFiberType = 'ITU_G652D',
-  rightFiberType = 'ITU_G652D',
-  splicerType = 'CORE_PAS',
-  wavelength = '1310',
-  leftEccentricityUm = null,
-  rightEccentricityUm = null,
-  tiltAngleDeg = 0.25,
-  alignmentAngleDeg = 45,
-  residualOffsetUm = null,
-  technicianName = 'Engr. Shahdara Field Tech',
-  location = 'Outside Plant Joint Closure',
-  notes = '',
-  status = 'CERTIFIED_PASS'
-} = {}) {
+export function buildSpliceMfdOffsetRecord(_opts = {}) {
+  const _o = _opts && typeof _opts === 'object' ? _opts : {};
+  const customer = _safe(_field(_o, 'customer', null));
+  const leftFiberType = _canon(_field(_o, 'leftFiberType', 'ITU_G652D'), Object.keys(FIBER_PROFILES)) || _field(_o, 'leftFiberType', 'ITU_G652D');
+  const rightFiberType = _canon(_field(_o, 'rightFiberType', 'ITU_G652D'), Object.keys(FIBER_PROFILES)) || _field(_o, 'rightFiberType', 'ITU_G652D');
+  const splicerType = _canon(_field(_o, 'splicerType', 'CORE_PAS'), Object.keys(SPLICER_ALIGNMENT_TYPES)) || _field(_o, 'splicerType', 'CORE_PAS');
+  const wavelength = _canon(_field(_o, 'wavelength', '1310'), Object.keys(OPERATING_WAVELENGTHS)) || _field(_o, 'wavelength', '1310');
+  const leftEccentricityUm = _field(_o, 'leftEccentricityUm', null);
+  const rightEccentricityUm = _field(_o, 'rightEccentricityUm', null);
+  const tiltAngleDeg = _field(_o, 'tiltAngleDeg', 0.25);
+  const alignmentAngleDeg = _field(_o, 'alignmentAngleDeg', 45);
+  const residualOffsetUm = _field(_o, 'residualOffsetUm', null);
+  const technicianName = _field(_o, 'technicianName', 'Engr. Shahdara Field Tech');
+  const location = _field(_o, 'location', 'Outside Plant Joint Closure');
+  const notes = _field(_o, 'notes', '');
+  const status = _field(_o, 'status', 'CERTIFIED_PASS');
   const analysis = evaluateSpliceLoss({
     leftFiberType,
     rightFiberType,
@@ -781,11 +797,11 @@ export function buildSpliceMfdOffsetRecord({
       name: _txt(customer.name, 'General Subscriber'),
       phone: _phone(customer.phone),
       address: _txt(customer.address, 'Shahdara Town'),
-      zone: _txt(customer.zone || customer.mohalla, 'General Zone')
+      zone: _txt(customer.zone, '') || _txt(customer.mohalla, 'General Zone')
     } : null,
     location: _txt(location, 'Outside Plant Joint Closure'),
     technicianName: _txt(technicianName, 'Shahdara Field Tech'),
-    notes: typeof notes === 'string' ? notes.trim() : '',
+    notes: typeof notes === 'string' ? _norm(notes).trim() : '',
     status: analysis.verdict.id === 'REJECT_RESPLICE_MANDATED' || analysis.invalidInput ? 'REJECTED' : 'CERTIFIED_PASS',
     leftFiberType,
     rightFiberType,
@@ -819,8 +835,15 @@ export function getSavedSpliceMfdOffsetCerts(storage = (typeof localStorage !== 
   }
 }
 
-export function saveSpliceMfdOffsetCert(record, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !record) return false;
+export function saveSpliceMfdOffsetCert(record0, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const record = _safe(record0);
+  if (!storage || !record || typeof record !== 'object') return false;
+  record.leftFiberType = _canon(record.leftFiberType, Object.keys(FIBER_PROFILES)) || record.leftFiberType;
+  record.rightFiberType = _canon(record.rightFiberType, Object.keys(FIBER_PROFILES)) || record.rightFiberType;
+  record.splicerType = _canon(record.splicerType, Object.keys(SPLICER_ALIGNMENT_TYPES)) || record.splicerType;
+  if (record.wavelength !== undefined) record.wavelength = _canon(record.wavelength, Object.keys(OPERATING_WAVELENGTHS)) || record.wavelength;
+  if (Number.isFinite(_num(record.tiltAngleDeg))) record.tiltAngleDeg = _num(record.tiltAngleDeg);
+  if (Number.isFinite(_num(record.totalLossDb))) record.totalLossDb = _num(record.totalLossDb);
   try {
     const records = getSavedSpliceMfdOffsetCerts(storage);
     records.unshift(record);
@@ -833,10 +856,11 @@ export function saveSpliceMfdOffsetCert(record, storage = (typeof localStorage !
 }
 
 export function updateSpliceMfdOffsetCertStatus(id, newStatus, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !id) return false;
+  if (!storage || !_norm(id).trim() || _isPlaceholder(newStatus)) return false;
+  newStatus = _norm(newStatus).trim();
   try {
     const records = getSavedSpliceMfdOffsetCerts(storage);
-    const item = records.find(r => r.id === id);
+    const item = records.find(r => _norm(r.id).trim() === _norm(id).trim());
     if (!item) return false;
     item.status = newStatus;
     item.updatedAt = new Date().toISOString();
@@ -893,16 +917,18 @@ export function calculateSpliceMfdOffsetMetrics(records = []) {
   let lossCount = 0;
   for (const r of records) {
     const _l = _num(r.totalLossDb);
-    if (Number.isFinite(_l) && _l >= 0) { sumLoss += _l; lossCount++; }
-    const v = determineSpliceQualityVerdict(r.totalLossDb).code;
+    if (Number.isFinite(_l) && _l >= 0) { sumLoss += _clamp(_l, 0, 9.99, 9.99); lossCount++; }
+    const _written = _boolWritten(r.isCompliant ?? r.isTelcordiaCompliant);
+    const _statusBad = _canon(r.status, ['CERTIFIED_PASS','REJECTED','ACTION_REQUIRED']) === 'REJECTED';
+    const v = (_written === false || _statusBad) ? 'REJECT' : determineSpliceQualityVerdict(r.totalLossDb).code;
     if (v === 'GRADE_A') gradeA++;
     else if (v === 'GRADE_B') gradeB++;
     else if (v === 'GRADE_C') gradeC++;
     else reject++;
 
-    if (r.dominantFactor === 'MFD_MISMATCH') domMfd++;
-    else if (r.dominantFactor === 'CORE_OFFSET') domOffset++;
-    else if (r.dominantFactor === 'ANGULAR_TILT') domTilt++;
+    if (_canon(r.dominantFactor, ['MFD_MISMATCH','CORE_OFFSET','ANGULAR_TILT','BALANCED']) === 'MFD_MISMATCH') domMfd++;
+    else if (_canon(r.dominantFactor, ['MFD_MISMATCH','CORE_OFFSET','ANGULAR_TILT','BALANCED']) === 'CORE_OFFSET') domOffset++;
+    else if (_canon(r.dominantFactor, ['MFD_MISMATCH','CORE_OFFSET','ANGULAR_TILT','BALANCED']) === 'ANGULAR_TILT') domTilt++;
   }
 
   const passCount = gradeA + gradeB + gradeC;
@@ -1183,12 +1209,14 @@ export function generateSpliceMfdOffsetCertHtml(record, { format = 'A4' } = {}) 
  * @param {object} record
  * @returns {string} Plain text WhatsApp message
  */
-export function formatSpliceMfdOffsetCertWhatsApp(record) {
+export function formatSpliceMfdOffsetCertWhatsApp(record0) {
+  const record = _safe(record0);
   if (!record || typeof record !== 'object') return '';
   const dateStr = record.createdAt && !isNaN(new Date(record.createdAt)) ? new Date(record.createdAt).toLocaleDateString('en-PK', { timeZone: 'Asia/Karachi' }) : 'Today';
-  const leftName = FIBER_PROFILES[record.leftFiberType]?.name || record.leftFiberType || '';
-  const rightName = FIBER_PROFILES[record.rightFiberType]?.name || record.rightFiberType || '';
-  const verdict = determineSpliceQualityVerdict(record.totalLossDb);
+  const leftName = FIBER_PROFILES[_canon(record.leftFiberType, Object.keys(FIBER_PROFILES))]?.name || _txt(record.leftFiberType, '');
+  const rightName = FIBER_PROFILES[_canon(record.rightFiberType, Object.keys(FIBER_PROFILES))]?.name || _txt(record.rightFiberType, '');
+  const _written = _boolWritten(record.isCompliant ?? record.isTelcordiaCompliant);
+  const verdict = _written === false ? TELCORDIA_SPLICE_VERDICTS.REJECT_RESPLICE_MANDATED : determineSpliceQualityVerdict(record.totalLossDb);
   const _loss = _num(record.totalLossDb);
   const _tail = verdict.code === 'REJECT'
     ? '\u26a0\ufe0f *Excessive Loss! Re-cleave and re-splice mandated under Telcordia GR-765-CORE.*'
@@ -1198,21 +1226,21 @@ export function formatSpliceMfdOffsetCertWhatsApp(record) {
   return `\ud83d\udd2c *SHAHDARA FIBER NET - FUSION SPLICE QA CERTIFICATE*
 \ud83d\udcdc *Cert No:* ${record.id || ''}
 \ud83d\udcc5 *Date:* ${dateStr}
-\ud83d\udccd *Location:* ${record.location || ''}
-\ud83d\udc77 *Technician:* ${record.technicianName || ''}
-${record.customer ? `\ud83d\udc64 *Subscriber:* ${record.customer.name || ''} (${record.customer.zone || ''})\n` : ''}
+\ud83d\udccd *Location:* ${_txt(record.location, 'Outside Plant Joint Closure')}
+\ud83d\udc77 *Technician:* ${_txt(record.technicianName, 'Shahdara Field Tech')}
+${record.customer ? `\ud83d\udc64 *Subscriber:* ${_txt(record.customer.name, 'General Subscriber')} (${_txt(record.customer.zone, 'General Zone')})\n` : ''}
 \ud83d\udd17 *Fiber Profiles:*
 \u2022 Left: ${leftName}
 \u2022 Right: ${rightName}
-\u2022 Alignment: ${record.splicerType || ''}
+\u2022 Alignment: ${_canon(record.splicerType, Object.keys(SPLICER_ALIGNMENT_TYPES)) || ''}
 
 \ud83d\udcca *Optical Joint Decomposition:*
-\u2022 Cleave Tilt: ${_fmt(record.tiltAngleDeg, 2)}\u00b0
-\u2022 Net Lateral Core Offset: ${_fmt(record.netOffsetUm, 2)} \u00b5m
-\u2022 MFD Loss (\u03b1_MFD): ${_fmt(record.lossMfdDb, 3)} dB
-\u2022 Offset Loss (\u03b1_Offset): ${_fmt(record.lossOffsetDb, 3)} dB
-\u2022 Tilt Loss (\u03b1_Tilt): ${_fmt(record.lossTiltDb, 3)} dB
-\u26a1 *TOTAL INSERTION LOSS:* ${_fmt(record.totalLossDb, 3)} dB (@ ${record.wavelength || ''}nm)
+\u2022 Cleave Tilt: ${_fmt(record.tiltAngleDeg, 2, 10)}\u00b0
+\u2022 Net Lateral Core Offset: ${_fmt(record.netOffsetUm, 2, 10)} \u00b5m
+\u2022 MFD Loss (\u03b1_MFD): ${_fmt(record.lossMfdDb, 3, 9.99)} dB
+\u2022 Offset Loss (\u03b1_Offset): ${_fmt(record.lossOffsetDb, 3, 9.99)} dB
+\u2022 Tilt Loss (\u03b1_Tilt): ${_fmt(record.lossTiltDb, 3, 9.99)} dB
+\u26a1 *TOTAL INSERTION LOSS:* ${_fmt(record.totalLossDb, 3, 9.99)} dB (@ ${_canon(record.wavelength, Object.keys(OPERATING_WAVELENGTHS)) || ''}nm)
 \ud83c\udfaf *Verdict:* ${verdict.code} - ${verdict.label}
 \ud83c\uddf5\ud83c\uddf0 *\u0627\u0631\u062f\u0648 \u0631\u0632\u0644\u0679:* ${verdict.labelUrdu}
 
@@ -1252,24 +1280,24 @@ export function generateSpliceMfdOffsetCertsCsv(records = []) {
   const rows = _rows(records).map(r => [
     r.id,
     typeof r.createdAt === 'string' ? r.createdAt.slice(0, 19).replace('T', ' ') : '',
-    r.customer?.name || 'N/A',
-    r.customer?.phone || '',
-    r.location || '',
-    r.technicianName || '',
-    r.leftFiberType,
-    r.rightFiberType,
-    r.splicerType,
-    r.wavelength,
-    _fmt(r.tiltAngleDeg, 2),
-    _fmt(r.netOffsetUm, 2),
-    _fmt(r.lossMfdDb, 3),
-    _fmt(r.lossOffsetDb, 3),
-    _fmt(r.lossTiltDb, 3),
-    _fmt(r.totalLossDb, 3),
-    _fmt(r.totalLoss1550Db, 3),
-    determineSpliceQualityVerdict(r.totalLossDb).code,
-    r.status || '',
-    r.dominantFactor || ''
+    _txt(r.customer?.name, ''),
+    _phone(r.customer?.phone) === 'Not recorded' ? '' : _phone(r.customer?.phone),
+    _txt(r.location, ''),
+    _txt(r.technicianName, ''),
+    _canon(r.leftFiberType, Object.keys(FIBER_PROFILES)) || r.leftFiberType || '',
+    _canon(r.rightFiberType, Object.keys(FIBER_PROFILES)) || r.rightFiberType || '',
+    _canon(r.splicerType, Object.keys(SPLICER_ALIGNMENT_TYPES)) || r.splicerType || '',
+    _canon(r.wavelength, Object.keys(OPERATING_WAVELENGTHS)) || r.wavelength || '',
+    _fmt(r.tiltAngleDeg, 2, 10),
+    _fmt(r.netOffsetUm, 2, 10),
+    _fmt(r.lossMfdDb, 3, 9.99),
+    _fmt(r.lossOffsetDb, 3, 9.99),
+    _fmt(r.lossTiltDb, 3, 9.99),
+    _fmt(r.totalLossDb, 3, 9.99),
+    _fmt(r.totalLoss1550Db, 3, 9.99),
+    _boolWritten(r.isCompliant ?? r.isTelcordiaCompliant) === false ? 'REJECT' : determineSpliceQualityVerdict(r.totalLossDb).code,
+    _canon(r.status, ['CERTIFIED_PASS','REJECTED','ACTION_REQUIRED']) || (r.status && !_isPlaceholder(r.status) ? _norm(r.status).trim() : ''),
+    _canon(r.dominantFactor, ['MFD_MISMATCH','CORE_OFFSET','ANGULAR_TILT','BALANCED']) || ''
   ]);
 
   const escapeCell = _csv;
@@ -1603,7 +1631,7 @@ export function setupSpliceMfdOffsetModal({
 }
 
 function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, c => ({
+  return _norm(str ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',

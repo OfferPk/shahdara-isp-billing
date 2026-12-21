@@ -6,12 +6,24 @@
  */
 
 export const FUSION_ARC_QA_STORAGE_KEY = 'shahdara_fusion_arc_qa_certs_v1';
-const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined)return NaN;if(typeof v==='string'){const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>'\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)).replace(/[\u0660-\u0669]/g,d=>'\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)).replace(/\u066B/g,'.').replace(/\u066C/g,'');return s===''?NaN:Number(s);}return Number(v);};
-const _txt=(v,fb)=>{const s=typeof v==='string'?v.trim():'';return s&&!/^(placeholder|test|dummy|n\/a|unknown|walk-in)/i.test(s)?s:fb;};
-const _phone=(v)=>{const s=typeof v==='string'?v.trim():'';const d=s.replace(/\D/g,'');return s&&d&&!/^0+$/.test(d)&&!/0{6,}/.test(d)?s:'Not recorded';};
-const _csv=(v)=>{const s=String(v??'');const g=/^[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s)?"'"+s:s;return /[",\n]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;};
-const _fmt=(v,d)=>Number.isFinite(_num(v))?_num(v).toFixed(d):'';
-const _rows=(records)=>{if(!Array.isArray(records))return[];const seen=new Set();return records.filter(r=>{if(!r||typeof r!=='object')return false;if(r.id){if(seen.has(r.id))return false;seen.add(r.id);}return true;});};
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape.
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;if(/^(placeholder|test|dummy|walk-in|walk in)\b/.test(s))return true;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded'].includes(x));}
+function _txt(v,fb){if(typeof v!=='string'&&typeof v!=='number')return fb;const s=_norm(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_isPlaceholder(s))?fb:s;}
+function _phone(v){if(typeof v!=='string'&&typeof v!=='number')return 'Not recorded';const s=_norm(v).trim();const d=s.replace(/\D/g,'');return s&&d&&!_isPlaceholder(s)&&!/^0+$/.test(d)&&!/0{6,}/.test(d)?s:'Not recorded';}
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';if(typeof v==='boolean')return v?'YES':'NO';let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return /[",\n]/.test(g)?'"'+g.replace(/"/g,'""')+'"':g;}
+function _fmt(v,d,hi){const n=_num(v);if(!Number.isFinite(n))return '';const c=Number.isFinite(hi)?Math.min(hi,Math.max(-hi,n)):n;return c.toFixed(d);}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _field(o,k,dflt){const v=_get(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v);}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clamp(v,lo,hi,fb){const n=_num(v);return Number.isFinite(n)?Math.min(hi,Math.max(lo,n)):fb;}
+function _rows(records){if(!Array.isArray(records))return[];const seen=new Set();const out=[];for(const r0 of records){if(!r0||typeof r0!=='object'||Array.isArray(r0))continue;const r=_safe(r0);const id=_norm(r.id).trim();if(id){if(seen.has(id))continue;seen.add(id);}out.push(r);}return out;}
 
 
 export const SPLICER_MODELS = {
@@ -316,7 +328,7 @@ export const FUSION_ARC_PRESETS = {
  */
 export function calculateElectrodeLife(dischargeCount = 0, maxCycles = 5000) {
   const _dc = _num(dischargeCount), _mc = _num(maxCycles);
-  const invalidInput = !Number.isFinite(_dc) || !Number.isFinite(_mc) || _dc < 0 || _mc <= 0;
+  const invalidInput = !Number.isFinite(_dc) || !Number.isFinite(_mc) || _dc < 0 || _mc <= 0 || _dc > 100000 || _mc > 100000;
   const safeCycles = invalidInput ? 5000 : Math.max(1, _mc);
   const count = invalidInput ? safeCycles + 1 : Math.max(0, _dc);
   const remainingDischarges = Math.max(0, safeCycles - count);
@@ -346,7 +358,7 @@ export function calculateElectrodeLife(dischargeCount = 0, maxCycles = 5000) {
   }
 
   // Tungsten tip erosion radius model: R_tip = R0 * (1 + 0.0006 * count) in µm
-  const estimatedTipRadiusUm = Math.round((20.0 * (1 + 0.0006 * count)) * 10) / 10;
+  const estimatedTipRadiusUm = Math.min(200, Math.round((20.0 * (1 + 0.0006 * count)) * 10) / 10);
 
   return {
     dischargeCount: count,
@@ -374,7 +386,7 @@ export function calculateElectrodeLife(dischargeCount = 0, maxCycles = 5000) {
  */
 export function calculateArcCompensation(ambientTempC = 20, pressureHpa = 1013.25, humidityRh = 50, baseArcPower = 100) {
   const _t = _num(ambientTempC), _p = _num(pressureHpa), _rh = _num(humidityRh), _b = _num(baseArcPower);
-  const invalidInput = ![_t, _p, _rh, _b].every(Number.isFinite) || _t < -60 || _t > 80 || _p <= 0 || _p > 1200 || _rh < 0 || _rh > 100 || _b <= 0;
+  const invalidInput = ![_t, _p, _rh, _b].every(Number.isFinite) || _t < -60 || _t > 80 || _p <= 0 || _p > 1200 || _rh < 0 || _rh > 100 || _b <= 0 || _b > 1000;
   const temp = invalidInput ? 20 : _t;
   const press = invalidInput ? 1013.25 : _p;
   const rh = invalidInput ? 50 : _rh;
@@ -425,22 +437,23 @@ export function calculateArcCompensation(ambientTempC = 20, pressureHpa = 1013.2
  * @param {Object} options
  * @returns {Object}
  */
-export function calculateSpliceLoss({
-  fiberTypeId = 'G652D',
-  coreOffsetXUm = 0.10,
-  coreOffsetYUm = 0.10,
-  cleaveAngleLeftDeg = 0.5,
-  cleaveAngleRightDeg = 0.5,
-  bubblePenaltyDb = 0.000
-} = {}) {
-  const fiber = FIBER_TYPES[fiberTypeId] || FIBER_TYPES.G652D;
-  const invalidInput = !FIBER_TYPES[fiberTypeId] || ![coreOffsetXUm, coreOffsetYUm, cleaveAngleLeftDeg, cleaveAngleRightDeg, bubblePenaltyDb].every(v => Number.isFinite(_num(v))) || _num(bubblePenaltyDb) < 0;
-  const offsetX = invalidInput ? 0 : Math.abs(_num(coreOffsetXUm));
-  const offsetY = invalidInput ? 0 : Math.abs(_num(coreOffsetYUm));
+export function calculateSpliceLoss(_opts = {}) {
+  const _o = _opts && typeof _opts === 'object' ? _opts : {};
+  const fiberTypeId = _field(_o, 'fiberTypeId', 'G652D');
+  const coreOffsetXUm = _field(_o, 'coreOffsetXUm', 0.10);
+  const coreOffsetYUm = _field(_o, 'coreOffsetYUm', 0.10);
+  const cleaveAngleLeftDeg = _field(_o, 'cleaveAngleLeftDeg', 0.5);
+  const cleaveAngleRightDeg = _field(_o, 'cleaveAngleRightDeg', 0.5);
+  const bubblePenaltyDb = _field(_o, 'bubblePenaltyDb', 0.000);
+  const _fiberId = _canon(fiberTypeId, Object.keys(FIBER_TYPES));
+  const fiber = FIBER_TYPES[_fiberId] || FIBER_TYPES.G652D;
+  const invalidInput = !_fiberId || ![coreOffsetXUm, coreOffsetYUm, cleaveAngleLeftDeg, cleaveAngleRightDeg, bubblePenaltyDb].every(v => Number.isFinite(_num(v))) || _num(bubblePenaltyDb) < 0 || _num(bubblePenaltyDb) > 5 || Math.abs(_num(coreOffsetXUm)) > 10 || Math.abs(_num(coreOffsetYUm)) > 10 || Math.abs(_num(cleaveAngleLeftDeg)) > 10 || Math.abs(_num(cleaveAngleRightDeg)) > 10;
+  const offsetX = _clamp(Math.abs(_num(coreOffsetXUm)), 0, 10, 0);
+  const offsetY = _clamp(Math.abs(_num(coreOffsetYUm)), 0, 10, 0);
   const netCoreOffsetUm = Math.round(Math.sqrt(offsetX * offsetX + offsetY * offsetY) * 1000) / 1000;
 
-  const cleaveLeft = invalidInput ? 0 : Math.abs(_num(cleaveAngleLeftDeg));
-  const cleaveRight = invalidInput ? 0 : Math.abs(_num(cleaveAngleRightDeg));
+  const cleaveLeft = _clamp(Math.abs(_num(cleaveAngleLeftDeg)), 0, 10, 0);
+  const cleaveRight = _clamp(Math.abs(_num(cleaveAngleRightDeg)), 0, 10, 0);
   // Net angular tilt across cleavage plane:
   const netTiltAngleDeg = Math.round(Math.abs(cleaveLeft - cleaveRight) * 100) / 100;
   const maxCleaveAngleDeg = Math.max(cleaveLeft, cleaveRight);
@@ -450,22 +463,22 @@ export function calculateSpliceLoss({
 
   // Lateral core eccentricity loss (dB):
   // alpha_offset = 4.343 * (netCoreOffset / w)^2
-  const offsetLossDb = Math.round((4.343 * Math.pow(netCoreOffsetUm / w, 2)) * 1000) / 1000;
+  const offsetLossDb = Math.min(9.99, Math.round((4.343 * Math.pow(netCoreOffsetUm / w, 2)) * 1000) / 1000);
 
   // Cleave tilt loss (Marcuse angular misalignment):
   // alpha_tilt = 4.343 * (pi * n2 * w * theta_rad / lambda)^2
   const thetaRad = (netTiltAngleDeg * Math.PI) / 180.0;
   const lambdaUm = 1.31; // 1310nm standard reference
   const tiltTerm = (Math.PI * fiber.refractiveIndex * w * thetaRad) / lambdaUm;
-  const tiltLossDb = Math.round((4.343 * tiltTerm * tiltTerm) * 1000) / 1000;
+  const tiltLossDb = Math.min(9.99, Math.round((4.343 * tiltTerm * tiltTerm) * 1000) / 1000);
 
   // Additional defect penalty (bubble, necking, core distortion)
-  const defectLossDb = invalidInput ? 0 : Math.max(0, Math.round(_num(bubblePenaltyDb) * 1000) / 1000);
+  const defectLossDb = _clamp(Math.max(0, Math.round((_num(bubblePenaltyDb) || 0) * 1000) / 1000), 0, 5, 0);
 
   // Baseline intrinsic fusion joint diffusion loss (typically 0.010 dB)
   const intrinsicLossDb = 0.010;
 
-  const totalSpliceLossDb = invalidInput ? 9.99 : Math.round((intrinsicLossDb + offsetLossDb + tiltLossDb + defectLossDb) * 1000) / 1000;
+  const totalSpliceLossDb = invalidInput ? 9.99 : Math.min(9.99, Math.round((intrinsicLossDb + offsetLossDb + tiltLossDb + defectLossDb) * 1000) / 1000);
 
   return {
     fiberTypeId: fiber.id,
@@ -492,25 +505,28 @@ export function calculateSpliceLoss({
  * @param {Object} options
  * @returns {Object}
  */
-export function evaluateFusionSpliceQa({
-  splicerModelId = 'FUJIKURA_90S',
-  fiberTypeId = 'G652D',
-  splicerSerialNumber = 'SPLICER-SN-001',
-  dischargeCount = 500,
-  ambientTempC = 20,
-  pressureHpa = 1013.25,
-  humidityRh = 50,
-  coreOffsetXUm = 0.15,
-  coreOffsetYUm = 0.12,
-  cleaveAngleLeftDeg = 0.5,
-  cleaveAngleRightDeg = 0.5,
-  proofTensionN = 2.0,
-  proofStatus = 'PASSED_TENSILE_VERIFIED',
-  bubblePenaltyDb = 0.000,
-  spliceLocation = 'Shahdara Network Joint'
-} = {}) {
-  const splicer = SPLICER_MODELS[splicerModelId] || SPLICER_MODELS.FUJIKURA_90S;
-  const fiber = FIBER_TYPES[fiberTypeId] || FIBER_TYPES.G652D;
+export function evaluateFusionSpliceQa(_opts = {}) {
+  const _o = _opts && typeof _opts === 'object' ? _opts : {};
+  const splicerModelId = _field(_o, 'splicerModelId', 'FUJIKURA_90S');
+  const fiberTypeId = _field(_o, 'fiberTypeId', 'G652D');
+  const splicerSerialNumber = _field(_o, 'splicerSerialNumber', 'SPLICER-SN-001');
+  const dischargeCount = _field(_o, 'dischargeCount', 500);
+  const ambientTempC = _field(_o, 'ambientTempC', 20);
+  const pressureHpa = _field(_o, 'pressureHpa', 1013.25);
+  const humidityRh = _field(_o, 'humidityRh', 50);
+  const coreOffsetXUm = _field(_o, 'coreOffsetXUm', 0.15);
+  const coreOffsetYUm = _field(_o, 'coreOffsetYUm', 0.12);
+  const cleaveAngleLeftDeg = _field(_o, 'cleaveAngleLeftDeg', 0.5);
+  const cleaveAngleRightDeg = _field(_o, 'cleaveAngleRightDeg', 0.5);
+  const proofTensionN = _field(_o, 'proofTensionN', 2.0);
+  const proofStatus = _field(_o, 'proofStatus', 'PASSED_TENSILE_VERIFIED');
+  const bubblePenaltyDb = _field(_o, 'bubblePenaltyDb', 0.000);
+  const spliceLocation = _field(_o, 'spliceLocation', 'Shahdara Network Joint');
+  const _splicerId = _canon(splicerModelId, Object.keys(SPLICER_MODELS));
+  const _fiberId = _canon(fiberTypeId, Object.keys(FIBER_TYPES));
+  const _proofId = _canon(proofStatus, Object.keys(PROOF_TEST_STATUSES));
+  const splicer = SPLICER_MODELS[_splicerId] || SPLICER_MODELS.FUJIKURA_90S;
+  const fiber = FIBER_TYPES[_fiberId] || FIBER_TYPES.G652D;
 
   const electrodeLife = calculateElectrodeLife(dischargeCount, splicer.maxElectrodeCycles);
   const arcComp = calculateArcCompensation(ambientTempC, pressureHpa, humidityRh, splicer.baseArcPower);
@@ -524,10 +540,10 @@ export function evaluateFusionSpliceQa({
   });
 
   const _tension = _num(proofTensionN);
-  const tensionN = Number.isFinite(_tension) && _tension >= 0 ? _tension : 0;
-  const pStatus = PROOF_TEST_STATUSES[proofStatus] || PROOF_TEST_STATUSES.SKIPPED_UNVERIFIED;
-  const invalidInput = !SPLICER_MODELS[splicerModelId] || !FIBER_TYPES[fiberTypeId] || !PROOF_TEST_STATUSES[proofStatus]
-    || !Number.isFinite(_tension) || _tension < 0 || electrodeLife.invalidInput || arcComp.invalidInput || spliceLoss.invalidInput;
+  const tensionN = _clamp(_tension, 0, 10, 0);
+  const pStatus = PROOF_TEST_STATUSES[_proofId] || PROOF_TEST_STATUSES.SKIPPED_UNVERIFIED;
+  const invalidInput = !_splicerId || !_fiberId || !_proofId
+    || !Number.isFinite(_tension) || _tension < 0 || _tension > 10 || electrodeLife.invalidInput || arcComp.invalidInput || spliceLoss.invalidInput;
   const proofOutOfBand = pStatus.id === 'PASSED_TENSILE_VERIFIED' && (tensionN < splicer.minProofTensionN || tensionN > splicer.maxProofTensionN);
 
   // Silica fiber tensile stress: Area = pi * (62.5um)^2 ~ 1.227e-8 m^2
@@ -582,7 +598,7 @@ export function renderFusionArcQaAnalysisSvg(evaluation, { width = 760, height =
     return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#0f172a"/><text x="50%" y="50%" fill="#94a3b8" text-anchor="middle" font-family="sans-serif">No Fusion QA Data</text></svg>`;
   }
 
-  const { splicer, fiber, electrodeLife, arcComp, spliceLoss, proofTensionN, proofStatus, verdict } = evaluation;
+  const _ev = _safe(evaluation); const splicer = _ev.splicer || SPLICER_MODELS.FUJIKURA_90S, fiber = _ev.fiber || FIBER_TYPES.G652D, electrodeLife = { ...(_ev.electrodeLife || {}), dischargeCount: _clamp(_ev.electrodeLife?.dischargeCount, 0, 100000, 0), remainingPercent: _clamp(_ev.electrodeLife?.remainingPercent, 0, 100, 0) }, arcComp = { ...(_ev.arcComp || {}), calibratedArcPower: _clamp(_ev.arcComp?.calibratedArcPower, 0, 1000, 0) }, spliceLoss = { ...(_ev.spliceLoss || {}), coreOffsetXUm: _clamp(_ev.spliceLoss?.coreOffsetXUm, 0, 10, 0), coreOffsetYUm: _clamp(_ev.spliceLoss?.coreOffsetYUm, 0, 10, 0), cleaveAngleLeftDeg: _clamp(_ev.spliceLoss?.cleaveAngleLeftDeg, 0, 10, 0), cleaveAngleRightDeg: _clamp(_ev.spliceLoss?.cleaveAngleRightDeg, 0, 10, 0), totalSpliceLossDb: _clamp(_ev.spliceLoss?.totalSpliceLossDb, 0, 9.99, 9.99) }, proofTensionN = _clamp(_ev.proofTensionN, 0, 10, 0), proofStatus = _ev.proofStatus || {}, verdict = QA_VERDICTS[_canon(_ev.verdict?.id, Object.keys(QA_VERDICTS))] || QA_VERDICTS.REJECT_RESPLICE_MANDATED;
 
   // Visual scaling of core offset: 1 um = 18 px for dramatic clarity
   const scale = 18;
@@ -753,28 +769,28 @@ function proofEvaluationLabel(status) {
  * @param {Object} options
  * @returns {Object}
  */
-export function buildFusionArcQaRecord({
-  customer = null,
-  splicerModelId = 'FUJIKURA_90S',
-  fiberTypeId = 'G652D',
-  splicerSerialNumber = 'F90S-PK-88241',
-  dischargeCount = 500,
-  ambientTempC = 20,
-  pressureHpa = 1013.25,
-  humidityRh = 50,
-  coreOffsetXUm = 0.15,
-  coreOffsetYUm = 0.12,
-  cleaveAngleLeftDeg = 0.5,
-  cleaveAngleRightDeg = 0.5,
-  proofTensionN = 2.0,
-  proofStatus = 'PASSED_TENSILE_VERIFIED',
-  bubblePenaltyDb = 0.000,
-  spliceLocation = 'Baradari Chowk ODF Enclosure #01',
-  technicianName = 'Umair / Field Splicing Team',
-  notes = '',
-  id = null,
-  createdAt = null
-} = {}) {
+export function buildFusionArcQaRecord(_opts = {}) {
+  const _o = _opts && typeof _opts === 'object' ? _opts : {};
+  const customer = _safe(_field(_o, 'customer', null));
+  const splicerModelId = _field(_o, 'splicerModelId', 'FUJIKURA_90S');
+  const fiberTypeId = _field(_o, 'fiberTypeId', 'G652D');
+  const splicerSerialNumber = _field(_o, 'splicerSerialNumber', 'F90S-PK-88241');
+  const dischargeCount = _field(_o, 'dischargeCount', 500);
+  const ambientTempC = _field(_o, 'ambientTempC', 20);
+  const pressureHpa = _field(_o, 'pressureHpa', 1013.25);
+  const humidityRh = _field(_o, 'humidityRh', 50);
+  const coreOffsetXUm = _field(_o, 'coreOffsetXUm', 0.15);
+  const coreOffsetYUm = _field(_o, 'coreOffsetYUm', 0.12);
+  const cleaveAngleLeftDeg = _field(_o, 'cleaveAngleLeftDeg', 0.5);
+  const cleaveAngleRightDeg = _field(_o, 'cleaveAngleRightDeg', 0.5);
+  const proofTensionN = _field(_o, 'proofTensionN', 2.0);
+  const proofStatus = _field(_o, 'proofStatus', 'PASSED_TENSILE_VERIFIED');
+  const bubblePenaltyDb = _field(_o, 'bubblePenaltyDb', 0.000);
+  const spliceLocation = _field(_o, 'spliceLocation', 'Baradari Chowk ODF Enclosure #01');
+  const technicianName = _field(_o, 'technicianName', 'Umair / Field Splicing Team');
+  const notes = _field(_o, 'notes', '');
+  const id = _field(_o, 'id', null);
+  const createdAt = _field(_o, 'createdAt', null);
   const evalResult = evaluateFusionSpliceQa({
     splicerModelId,
     fiberTypeId,
@@ -802,17 +818,17 @@ export function buildFusionArcQaRecord({
     customerId: customer && typeof customer === 'object' ? (customer.id || customer.customerNumber || null) : null,
     customerName: _txt(customer?.name, 'Shahdara Network Trunk / General Subscriber'),
     customerPhone: _phone(customer?.phone),
-    customerArea: [customer?.mohalla, customer?.zone].filter(v => typeof v === 'string' && v.trim()).join(', ') || 'Shahdara Sector',
+    customerArea: [customer?.mohalla, customer?.zone].map(v => _txt(v, '')).filter(Boolean).join(', ') || 'Shahdara Sector',
     evaluation: evalResult,
     technicianName: _txt(technicianName, 'Shahdara Fiber Lineman'),
-    notes: typeof notes === 'string' ? notes.trim() : '',
+    notes: typeof notes === 'string' ? _norm(notes).trim() : '',
     createdAt: timestamp,
     status: evalResult.verdict.isCompliant ? 'ACTIVE_CERTIFIED' : 'ACTION_REQUIRED'
   };
 }
 
 export function generateFusionArcQaCertId(isoString = new Date().toISOString()) {
-  const _d = new Date(isoString);
+  const _d = new Date(typeof isoString === 'string' ? _norm(isoString) : isoString);
   const date = isNaN(_d) ? new Date() : _d;
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -1061,13 +1077,16 @@ export function generateFusionArcQaCertHtml(record, { format = 'standard' } = {}
  * @param {Object} record
  * @returns {string}
  */
-export function formatFusionArcQaCertWhatsApp(record) {
+export function formatFusionArcQaCertWhatsApp(record0) {
+  const record = _safe(record0);
   if (!record || !record.evaluation || typeof record.evaluation !== 'object') return '';
   const { evaluation } = record;
   const splicer = evaluation.splicer || {}, electrodeLife = evaluation.electrodeLife || {}, arcComp = evaluation.arcComp || {}, spliceLoss = evaluation.spliceLoss || {}, proofStatus = evaluation.proofStatus || {};
   const _loss = _num(spliceLoss.totalSpliceLossDb);
-  const _bad = !Number.isFinite(_loss) || _loss > 0.150 || proofStatus.id !== 'PASSED_TENSILE_VERIFIED' || electrodeLife.status === 'EXPIRED_REPLACE_MANDATORY' || evaluation.invalidInput;
-  const verdict = _bad ? QA_VERDICTS.REJECT_RESPLICE_MANDATED : (QA_VERDICTS[evaluation.verdict?.id] || QA_VERDICTS.REJECT_RESPLICE_MANDATED);
+  const _proofId = _canon(proofStatus.id, Object.keys(PROOF_TEST_STATUSES));
+  const _written = _boolWritten(evaluation.verdict?.isCompliant ?? evaluation.isApproved ?? record.isCompliant);
+  const _bad = !Number.isFinite(_loss) || _loss > 0.150 || _proofId !== 'PASSED_TENSILE_VERIFIED' || _canon(electrodeLife.status, ['OPTIMAL_PRISTINE','NORMAL_WEAR','MAINTENANCE_DUE','EXPIRED_REPLACE_MANDATORY']) === 'EXPIRED_REPLACE_MANDATORY' || evaluation.invalidInput === true || _written === false;
+  const verdict = _bad ? QA_VERDICTS.REJECT_RESPLICE_MANDATED : (QA_VERDICTS[_canon(evaluation.verdict?.id, Object.keys(QA_VERDICTS))] || QA_VERDICTS.REJECT_RESPLICE_MANDATED);
   const _date = typeof record.createdAt === 'string' ? record.createdAt.slice(0, 10) : '';
   return [
     `*SHAHDARA ISP \u00b7 FUSION SPLICER ARC QA CERTIFICATE*`,
@@ -1075,18 +1094,18 @@ export function formatFusionArcQaCertWhatsApp(record) {
     `----------------------------------------`,
     `\ud83d\udcc4 *\u0633\u0631\u0679\u06cc\u0641\u06a9\u06cc\u0679 \u0646\u0645\u0628\u0631:* ${record.id || ''}`,
     `\ud83d\udcc5 *\u062a\u0627\u0631\u06cc\u062e:* ${_date}`,
-    `\ud83d\udccd *\u0645\u0642\u0627\u0645:* ${evaluation.spliceLocation || ''}`,
+    `\ud83d\udccd *\u0645\u0642\u0627\u0645:* ${_txt(evaluation.spliceLocation, 'Shahdara Network Joint')}`,
     `\ud83d\udd27 *\u0641\u06cc\u0648\u0698\u0646 \u0645\u0634\u06cc\u0646:* ${splicer.brand || ''} ${splicer.model || ''}`,
     `\ud83d\udd22 *\u0633\u0631\u06cc\u0644 \u0646\u0645\u0628\u0631:* ${evaluation.splicerSerialNumber || ''}`,
-    `\ud83d\udc68\u200d\ud83d\udd27 *\u0679\u06cc\u06a9\u0646\u06cc\u0634\u0646:* ${record.technicianName || ''}`,
+    `\ud83d\udc68\u200d\ud83d\udd27 *\u0679\u06cc\u06a9\u0646\u06cc\u0634\u0646:* ${_txt(record.technicianName, 'Shahdara Fiber Lineman')}`,
     `----------------------------------------`,
     `*\u06a9\u06cc\u0644\u06cc\u0628\u0631\u06cc\u0634\u0646 \u0648 \u0648\u06cc\u0644\u0688\u0646\u06af \u067e\u06cc\u0645\u0627\u0626\u0634 (Telemetry):*`,
-    `\u2022 \u062c\u0648\u0627\u0626\u0646\u0679 \u0644\u0627\u0633 (Insertion Loss): *${_fmt(spliceLoss.totalSpliceLossDb, 3)} dB*`,
-    `\u2022 \u06a9\u0644\u06cc\u0631\u0648 \u0627\u06cc\u0646\u06af\u0644\u0632: Left ${_fmt(spliceLoss.cleaveAngleLeftDeg, 2)}\u00b0 | Right ${_fmt(spliceLoss.cleaveAngleRightDeg, 2)}\u00b0`,
-    `\u2022 \u06a9\u0648\u0631 \u0622\u0641\u0633\u06cc\u0679 (Core Offset): ${_fmt(spliceLoss.netCoreOffsetUm, 3)} \u00b5m`,
-    `\u2022 \u0679\u06cc\u0646\u0633\u0627\u0626\u0644 \u0679\u06cc\u0633\u0679 (Proof Pull): *${_fmt(evaluation.proofTensionN, 2)} N (${proofEvaluationLabel(proofStatus)})*`,
-    `\u2022 \u0627\u0644\u06cc\u06a9\u0679\u0631\u0648\u0688 \u0633\u0627\u0626\u06cc\u06a9\u0644: ${electrodeLife.dischargeCount ?? ''} / ${electrodeLife.maxCycles ?? ''} (${_fmt(electrodeLife.remainingPercent, 1)}% \u0628\u0627\u0642\u06cc)`,
-    `\u2022 \u062e\u0648\u062f\u06a9\u0627\u0631 \u0622\u0631\u06a9 \u0627\u06cc\u0688\u062c\u0633\u0679\u0645\u0646\u0679: \u0627\u0646\u0688\u06cc\u06a9\u0633 ${arcComp.calibratedArcPower ?? ''} (step ${_num(arcComp.arcPowerStepAdjustment) >= 0 ? '+' : ''}${arcComp.arcPowerStepAdjustment ?? ''})`,
+    `\u2022 \u062c\u0648\u0627\u0626\u0646\u0679 \u0644\u0627\u0633 (Insertion Loss): *${_fmt(spliceLoss.totalSpliceLossDb, 3, 9.99)} dB*`,
+    `\u2022 \u06a9\u0644\u06cc\u0631\u0648 \u0627\u06cc\u0646\u06af\u0644\u0632: Left ${_fmt(spliceLoss.cleaveAngleLeftDeg, 2, 10)}\u00b0 | Right ${_fmt(spliceLoss.cleaveAngleRightDeg, 2, 10)}\u00b0`,
+    `\u2022 \u06a9\u0648\u0631 \u0622\u0641\u0633\u06cc\u0679 (Core Offset): ${_fmt(spliceLoss.netCoreOffsetUm, 3, 10)} \u00b5m`,
+    `\u2022 \u0679\u06cc\u0646\u0633\u0627\u0626\u0644 \u0679\u06cc\u0633\u0679 (Proof Pull): *${_fmt(evaluation.proofTensionN, 2, 10)} N (${proofEvaluationLabel({ id: _proofId })})*`,
+    `\u2022 \u0627\u0644\u06cc\u06a9\u0679\u0631\u0648\u0688 \u0633\u0627\u0626\u06cc\u06a9\u0644: ${_clamp(electrodeLife.dischargeCount, 0, 100000, 0)} / ${_clamp(electrodeLife.maxCycles, 0, 100000, 0)} (${_fmt(electrodeLife.remainingPercent, 1, 100)}% \u0628\u0627\u0642\u06cc)`,
+    `\u2022 \u062e\u0648\u062f\u06a9\u0627\u0631 \u0622\u0631\u06a9 \u0627\u06cc\u0688\u062c\u0633\u0679\u0645\u0646\u0679: \u0627\u0646\u0688\u06cc\u06a9\u0633 ${_clamp(arcComp.calibratedArcPower, 0, 1000, 0)} (step ${_num(arcComp.arcPowerStepAdjustment) >= 0 ? '+' : ''}${_clamp(arcComp.arcPowerStepAdjustment, -1000, 1000, 0)})`,
     `----------------------------------------`,
     `*\u062d\u062a\u0645\u06cc \u0646\u062a\u06cc\u062c\u06c1 (QA Verdict):*`,
     `${verdict.isCompliant ? '\u2705' : '\u274c'} *${verdict.label}*`,
@@ -1144,8 +1163,9 @@ export function generateFusionArcQaCertsCsv(records = []) {
     const sl = ev.spliceLoss || {};
     const ps = ev.proofStatus || {};
     const _loss = _num(sl.totalSpliceLossDb);
-    const _bad = !Number.isFinite(_loss) || _loss > 0.150 || ps.id !== 'PASSED_TENSILE_VERIFIED' || el.status === 'EXPIRED_REPLACE_MANDATORY' || ev.invalidInput;
-    const vd = _bad ? QA_VERDICTS.REJECT_RESPLICE_MANDATED : (QA_VERDICTS[ev.verdict?.id] || QA_VERDICTS.REJECT_RESPLICE_MANDATED);
+    const _written = _boolWritten(ev.verdict?.isCompliant ?? ev.isApproved ?? r.isCompliant);
+    const _bad = !Number.isFinite(_loss) || _loss > 0.150 || _canon(ps.id, Object.keys(PROOF_TEST_STATUSES)) !== 'PASSED_TENSILE_VERIFIED' || _canon(el.status, ['OPTIMAL_PRISTINE','NORMAL_WEAR','MAINTENANCE_DUE','EXPIRED_REPLACE_MANDATORY']) === 'EXPIRED_REPLACE_MANDATORY' || ev.invalidInput === true || _written === false;
+    const vd = _bad ? QA_VERDICTS.REJECT_RESPLICE_MANDATED : (QA_VERDICTS[_canon(ev.verdict?.id, Object.keys(QA_VERDICTS))] || QA_VERDICTS.REJECT_RESPLICE_MANDATED);
 
     return [
       escapeCsv(r.id),
@@ -1156,20 +1176,20 @@ export function generateFusionArcQaCertsCsv(records = []) {
       escapeCsv(sp.brand),
       escapeCsv(sp.model),
       escapeCsv(ev.splicerSerialNumber),
-      escapeCsv(fb.id),
-      escapeCsv(el.dischargeCount),
-      escapeCsv(el.remainingPercent),
-      escapeCsv(el.status),
+      escapeCsv(_canon(fb.id,Object.keys(FIBER_TYPES))||fb.id||''),
+      escapeCsv(_clamp(el.dischargeCount,0,100000,0)),
+      escapeCsv(_clamp(el.remainingPercent,0,100,0)),
+      escapeCsv(_canon(el.status,['OPTIMAL_PRISTINE','NORMAL_WEAR','MAINTENANCE_DUE','EXPIRED_REPLACE_MANDATORY'])||''),
       escapeCsv(ac.ambientTempC),
       escapeCsv(ac.pressureHpa),
-      escapeCsv(ac.calibratedArcPower),
-      escapeCsv(sl.cleaveAngleLeftDeg),
-      escapeCsv(sl.cleaveAngleRightDeg),
-      escapeCsv(sl.netCoreOffsetUm),
-      escapeCsv(sl.totalSpliceLossDb),
-      escapeCsv(ev.proofTensionN),
+      escapeCsv(_clamp(ac.calibratedArcPower,0,1000,0)),
+      escapeCsv(_clamp(sl.cleaveAngleLeftDeg,0,10,0)),
+      escapeCsv(_clamp(sl.cleaveAngleRightDeg,0,10,0)),
+      escapeCsv(_clamp(sl.netCoreOffsetUm,0,10,0)),
+      escapeCsv(_clamp(sl.totalSpliceLossDb,0,9.99,9.99)),
+      escapeCsv(_clamp(ev.proofTensionN,0,10,0)),
       escapeCsv(ev.proofStressMpa),
-      escapeCsv(ps.id),
+      escapeCsv(_canon(ps.id,Object.keys(PROOF_TEST_STATUSES))||''),
       escapeCsv(vd.id),
       escapeCsv(vd.label),
       escapeCsv(vd.isCompliant ? 'YES' : 'NO'),
@@ -1196,11 +1216,13 @@ export function getSavedFusionArcQaCerts(storage = (typeof localStorage !== 'und
   }
 }
 
-export function saveFusionArcQaCert(record, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !record || !record.id) return false;
+export function saveFusionArcQaCert(record0, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  const record = _safe(record0);
+  if (!storage || !record || !_norm(record.id).trim()) return false;
+  if (record.evaluation && typeof record.evaluation === 'object') { const ev = record.evaluation; if (ev.splicer) ev.splicer = { ...ev.splicer, id: _canon(ev.splicer.id, Object.keys(SPLICER_MODELS)) || ev.splicer.id }; if (ev.fiber) ev.fiber = { ...ev.fiber, id: _canon(ev.fiber.id, Object.keys(FIBER_TYPES)) || ev.fiber.id }; if (ev.proofStatus) ev.proofStatus = { ...ev.proofStatus, id: _canon(ev.proofStatus.id, Object.keys(PROOF_TEST_STATUSES)) || ev.proofStatus.id }; if (ev.verdict) ev.verdict = { ...ev.verdict, id: _canon(ev.verdict.id, Object.keys(QA_VERDICTS)) || ev.verdict.id }; if (Number.isFinite(_num(ev.proofTensionN))) ev.proofTensionN = _num(ev.proofTensionN); }
   try {
     const list = getSavedFusionArcQaCerts(storage);
-    const existingIndex = list.findIndex(r => r.id === record.id);
+    const existingIndex = list.findIndex(r => _norm(r.id).trim() === _norm(record.id).trim());
     if (existingIndex >= 0) {
       list[existingIndex] = record;
     } else {
@@ -1216,10 +1238,11 @@ export function saveFusionArcQaCert(record, storage = (typeof localStorage !== '
 }
 
 export function updateFusionArcQaCertStatus(certId, newStatus, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !certId) return false;
+  if (!storage || !_norm(certId).trim() || _isPlaceholder(newStatus)) return false;
+  newStatus = _norm(newStatus).trim();
   try {
     const list = getSavedFusionArcQaCerts(storage);
-    const item = list.find(r => r.id === certId);
+    const item = list.find(r => _norm(r.id).trim() === _norm(certId).trim());
     if (!item) return false;
     item.status = newStatus;
     item.updatedAt = new Date().toISOString();
@@ -1275,28 +1298,30 @@ export function calculateFusionArcQaMetrics(records = []) {
   records.forEach(r => {
     const ev = r.evaluation || {};
     const loss = _num(ev.spliceLoss?.totalSpliceLossDb);
-    if (Number.isFinite(loss)) { totalLoss += loss; lossCount++; }
-    const _bad = !Number.isFinite(loss) || loss > 0.150 || ev.proofStatus?.id !== 'PASSED_TENSILE_VERIFIED' || ev.electrodeLife?.status === 'EXPIRED_REPLACE_MANDATORY' || ev.invalidInput;
+    if (Number.isFinite(loss)) { totalLoss += _clamp(loss, 0, 9.99, 9.99); lossCount++; }
+    const _written = _boolWritten(ev.verdict?.isCompliant ?? ev.isApproved ?? r.isCompliant);
+    const _verdictId = _canon(ev.verdict?.id, Object.keys(QA_VERDICTS));
+    const _bad = !Number.isFinite(loss) || loss > 0.150 || _canon(ev.proofStatus?.id, Object.keys(PROOF_TEST_STATUSES)) !== 'PASSED_TENSILE_VERIFIED' || _canon(ev.electrodeLife?.status, ['OPTIMAL_PRISTINE','NORMAL_WEAR','MAINTENANCE_DUE','EXPIRED_REPLACE_MANDATORY']) === 'EXPIRED_REPLACE_MANDATORY' || ev.invalidInput === true || _written === false;
 
-    if (ev.proofStatus?.id === 'FAILED_TENSILE_FRACTURE') {
+    if (_canon(ev.proofStatus?.id, Object.keys(PROOF_TEST_STATUSES)) === 'FAILED_TENSILE_FRACTURE') {
       fractureCount++;
     }
 
-    if (ev.electrodeLife?.status === 'MAINTENANCE_DUE' || ev.electrodeLife?.status === 'EXPIRED_REPLACE_MANDATORY') {
+    if (['MAINTENANCE_DUE','EXPIRED_REPLACE_MANDATORY'].includes(_canon(ev.electrodeLife?.status, ['OPTIMAL_PRISTINE','NORMAL_WEAR','MAINTENANCE_DUE','EXPIRED_REPLACE_MANDATORY']))) {
       maintenanceDueCount++;
     }
 
-    if (!_bad && ev.verdict?.isCompliant) {
+    if (!_bad && (_written === true || QA_VERDICTS[_verdictId]?.isCompliant)) {
       compliantCount++;
     }
 
     if (_bad) {
       rejectedCount++;
-    } else if (ev.verdict?.id === 'TELCORDIA_GRADE_A') {
+    } else if (_verdictId === 'TELCORDIA_GRADE_A') {
       gradeACount++;
-    } else if (ev.verdict?.id === 'COMMERCIAL_PASS') {
+    } else if (_verdictId === 'COMMERCIAL_PASS') {
       commercialPassCount++;
-    } else if (ev.verdict?.id === 'CONDITIONAL_PASS') {
+    } else if (_verdictId === 'CONDITIONAL_PASS') {
       conditionalPassCount++;
     } else {
       rejectedCount++;
@@ -1635,7 +1660,7 @@ export function setupFusionArcQaModal({
 }
 
 function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, c => ({
+  return _norm(str ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',

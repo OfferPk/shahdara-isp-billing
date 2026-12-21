@@ -34,7 +34,7 @@ export {
   FIRST_MONTH_TAG_REMOVED_HISTORY_TYPE,
 };
 
-const TAG_INVISIBLE = /[\u0000-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const TAG_INVISIBLE = /[\u0000-\u001F\u007F\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 function foldTagWide(value) {
   return value.replace(/[\uFF01-\uFF5E\u3000]/g, (ch) =>
     ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
@@ -47,19 +47,37 @@ function cleanTagText(value) {
     ? value.replace(TAG_INVISIBLE, ' ').replace(/\s+/g, ' ').trim() : '';
   const key = foldTagWide(text).toLowerCase()
     .replace(/[\s./_()!\u060C\u061B\u061F\u06D4-]+/g, '');
+  // Compound placeholders ('Unknown Father', 'Mr. Unknown',
+  // 'نامعلوم شخص') read as missing too, not as a person.
+  if (/^(?:(?:mr|mrs|ms|miss)?unknown(?:father|mother|customer|person|name|mohalla|area|address|phone|package)?|(?:father|mother|customer|person)unknown|(?:mr|mrs|ms|miss)(?:unnamed|noname)|\u0646\u0627\u0645\u0639\u0644\u0648\u0645(?:\u0634\u062e\u0635|\u0646\u0627\u0645|\u0645\u062d\u0644\u06c1)?|\u0634\u062e\u0635\u0646\u0627\u0645\u0639\u0644\u0648\u0645)$/.test(key)) return '';
   return ['unknown', 'unnamed', 'noname', 'na', 'null', 'undefined',
     'notavailable', 'نامعلوم'].includes(key) ? '' : text;
 }
 function tagCanonicalId(value) {
   const id = foldTagDigits(cleanTagText(typeof value === 'number' ? String(value) : value));
-  return /^#?\d+$/.test(id) ? id.replace(/^#?0+(?=\d)/, '') : id.toLowerCase();
+  // Matching key only: '+007', '7.', '0 7' and 'CUST-007'/'cust 7'
+  // are one customer; the stored/displayed id is never rewritten.
+  const compact = id.replace(/\s+/g, '');
+  if (/^#?\+?\d+\.?$/.test(compact)) {
+    return compact.replace(/^#?\+?0+(?=\d)/, '').replace(/\.$/, '');
+  }
+  return compact.toLowerCase().replace(/[-_]+/g, '')
+    .replace(/^(\D*?)0+(?=\d)/, '$1');
+}
+// A damaged record whose getter throws reads that field as missing.
+function tagField(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
 }
 function tagGoneKind(customer) {
-  const status = foldTagWide(cleanTagText(customer?.status))
+  const status = foldTagWide(cleanTagText(tagField(customer, 'status')))
     .toLowerCase().replace(/[.!]+$/, '');
-  if (tagFlagOn(customer?.deleted) || status === 'deleted' || status === 'removed') return 'deleted';
-  if (tagFlagOn(customer?.archived) || status === 'archived') return 'archived';
-  const merged = customer?.mergedInto;
+  const stamp = (k) => cleanTagText(tagField(customer, k)) !== '';
+  if (tagFlagOn(tagField(customer, 'deleted')) || tagFlagOn(tagField(customer, 'isDeleted'))
+    || status === 'deleted' || status === 'removed' || stamp('deletedAt')) return 'deleted';
+  if (tagFlagOn(tagField(customer, 'archived')) || tagFlagOn(tagField(customer, 'isArchived'))
+    || status === 'archived' || status === 'inactive' || status === 'disabled'
+    || status === 'suspended' || stamp('archivedAt')) return 'archived';
+  const merged = tagField(customer, 'mergedInto');
   if (cleanTagText(merged) || (typeof merged === 'number' && merged > 0)) return 'merged';
   return '';
 }
@@ -70,14 +88,15 @@ function foldTagDigits(value) {
 function tagFlagOn(value) {
   return value === true || value === 1
     || (typeof value === 'string'
-      && /^(?:true|yes|on|1)[.!]?$/i.test(foldTagWide(value.trim())));
+      && /^(?:true|yes|on|1|archived|deleted|removed)[.!]?$/i.test(foldTagWide(value.trim())));
 }
 /** Amount from a bill field: Urdu/Arabic digits and thousand commas in a
  *  stored string still mean the same rupees; anything else is NaN. */
 function tagAmount(value) {
   if (typeof value === 'number') return value;
   if (typeof value !== 'string') return NaN;
-  const text = foldTagDigits(value).trim()
+  const text = foldTagWide(foldTagDigits(value)).trim()
+    .replace(/^\+/, '')
     .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*\/-$/, '')
     .replace(/,/g, '').replace(/^(\d{1,3}(?: \d{3})+)(\.\d+)?$/, (m, g, d) => g.replace(/ /g, '') + (d || ''));
   return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
@@ -95,10 +114,19 @@ function tagStampOk(value) {
 function tagMonthOk(month) {
   return typeof month === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month);
 }
+// Slash/dot/single-digit month spellings ('2026/11', '2026.1') are
+// the same bill month as '2026-11'/'2026-01', never a second month.
+function tagMonthCanon(value) {
+  const text = foldTagDigits(typeof value === 'string' ? value : '').trim();
+  const m = /^([1-9]\d{3})[-/.](\d{1,2})$/.exec(text);
+  if (!m || +m[2] < 1 || +m[2] > 12) return '';
+  return `${m[1]}-${String(+m[2]).padStart(2, '0')}`;
+}
 
 /** The waiver stamped on a bill, or null when the bill carries no tag. */
 export function firstMonthWaiverOf(bill) {
-  const amount = tagAmount(bill?.firstMonthWaivedAmount);
+  if (!bill || typeof bill !== 'object' || Array.isArray(bill)) return null;
+  const amount = tagAmount(tagField(bill, 'firstMonthWaivedAmount'));
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const rounded = Math.round(amount * 100) / 100;
   // A sub-paisa stamp (1500.555) is not an audited gross, and an
@@ -107,8 +135,8 @@ export function firstMonthWaiverOf(bill) {
     || !Number.isSafeInteger(Math.round(amount * 100))) return null;
   return {
     amount: rounded,
-    reason: cleanTagText(bill.firstMonthWaivedReason) || FIRST_MONTH_WAIVER_REASON_DEFAULT,
-    at: tagStampOk(bill.firstMonthWaivedAt) ? cleanTagText(bill.firstMonthWaivedAt) : null,
+    reason: cleanTagText(tagField(bill, 'firstMonthWaivedReason')) || FIRST_MONTH_WAIVER_REASON_DEFAULT,
+    at: tagStampOk(tagField(bill, 'firstMonthWaivedAt')) ? cleanTagText(tagField(bill, 'firstMonthWaivedAt')) : null,
   };
 }
 
@@ -119,11 +147,12 @@ export function isFirstMonthWaived(bill) {
 
 /** Every tagged month on a customer, newest first: { month, amount, reason }. */
 export function taggedFirstMonths(customer) {
-  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const rawBills = tagField(customer, 'bills');
+  const bills = Array.isArray(rawBills) ? rawBills : [];
   const seen = new Set();
   return bills
     .map(bill => ({
-      month: typeof bill?.month === 'string' ? foldTagDigits(bill.month).trim() : bill?.month,
+      month: tagMonthCanon(tagField(bill, 'month')),
       waiver: firstMonthWaiverOf(bill),
     }))
     .filter(entry => {
@@ -137,7 +166,7 @@ export function taggedFirstMonths(customer) {
 
 /** "2026-11" -> "Nov 2026" (the profile's month label, same shape as formatReceiptMonth). Null for a malformed month. */
 export function monthLabel(month) {
-  const text = foldTagDigits(month).trim();
+  const text = tagMonthCanon(month);
   if (!tagMonthOk(text)) return null;
   return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
     .format(new Date(`${text}-01T00:00:00Z`));
@@ -231,33 +260,40 @@ export function tagPickerRows(state, query = '', referenceDate = new Date()) {
 
 /** Customers tagged for one month (the sheet's Tagged view), by customer number. */
 export function taggedCustomersForMonth(state, month) {
-  month = foldTagDigits(month).trim();
+  month = tagMonthCanon(month);
+  if (!month) return [];
   const list = Array.isArray(state?.customers) ? state.customers : [];
   const rows = [];
   const seenCustomers = new Set();
   for (const customer of list) {
-    if (!customer || typeof customer !== 'object' || tagGoneKind(customer)) continue;
-    const key = tagCanonicalId(customer.id);
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)
+      || tagGoneKind(customer)) continue;
+    const key = tagCanonicalId(tagField(customer, 'id'));
     if (!key || seenCustomers.has(key)) continue;
     seenCustomers.add(key);
-    const bill = (Array.isArray(customer.bills) ? customer.bills : []).find(b => b?.month === month);
+    const rawBills = tagField(customer, 'bills');
+    const bill = (Array.isArray(rawBills) ? rawBills : [])
+      .find(b => tagMonthCanon(tagField(b, 'month')) === month);
     const waiver = firstMonthWaiverOf(bill);
     if (!waiver) continue;
     rows.push({
-      customerId: customer.id,
-      customerNumber: customer.customerNumber ?? null,
-      name: cleanTagText(customer.name),
-      phone: /^(?:\+?92|0)?3\d{2}0{7}$/.test(cleanTagText(customer.phone).replace(/[-\s()]/g, ''))
-        ? '' : cleanTagText(customer.phone),
-      area: cleanTagText(customer.mohalla) || cleanTagText(customer.area),
+      customerId: tagField(customer, 'id'),
+      customerNumber: tagField(customer, 'customerNumber') ?? null,
+      name: cleanTagText(tagField(customer, 'name')),
+      phone: /^(?:0092|\+?92|0)?3\d{2}0{7}$/.test(cleanTagText(tagField(customer, 'phone')).replace(/[-\s().]/g, ''))
+        ? '' : cleanTagText(tagField(customer, 'phone')),
+      area: cleanTagText(tagField(customer, 'mohalla')) || cleanTagText(tagField(customer, 'area')),
       month,
       monthLabel: monthLabel(month),
       waivedAmount: waiver.amount,
       reason: waiver.reason,
     });
   }
-  rows.sort((a, b) => (Number.isFinite(Number(a.customerNumber)) ? Number(a.customerNumber) : 0)
-    - (Number.isFinite(Number(b.customerNumber)) ? Number(b.customerNumber) : 0));
+  const numberOf = (row) => {
+    const n = Number(tagCanonicalId(row.customerNumber));
+    return Number.isFinite(n) ? n : 0;
+  };
+  rows.sort((a, b) => numberOf(a) - numberOf(b));
   return rows;
 }
 
@@ -286,7 +322,7 @@ export function applyTagBatch(state, customerIds, { reason = '' } = {}, referenc
     if (!customer) throw new Error(`Customer ${id} not found.`);
     const gone = tagGoneKind(customer);
     if (gone) {
-      const who = cleanTagText(customer.name) || 'Customer';
+      const who = cleanTagText(tagField(customer, 'name')) || 'Customer';
       throw new Error(`${who} (#${customer.customerNumber}) is ${gone} and cannot be tagged.`);
     }
     let target = earliestUnpaidMonthOf(next, id);
@@ -317,5 +353,5 @@ export function applyTagBatch(state, customerIds, { reason = '' } = {}, referenc
 
 /** Remove one customer's tag for one month (the profile + Tagged-view untag path). */
 export function untagTaggedMonth(state, customerId, month, { reason = 'Tag removed by owner' } = {}, referenceDate = new Date()) {
-  return removeFirstMonthWaiverFromBill(state, customerId, month, { reason }, referenceDate);
+  return removeFirstMonthWaiverFromBill(state, customerId, tagMonthCanon(month) || month, { reason }, referenceDate);
 }

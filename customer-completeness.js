@@ -58,7 +58,7 @@ const FIELD_LABELS = {
   package: 'Package',
 };
 
-const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 
 function text(value) {
   // Invisible/bidi characters never make a field or a name real, and
@@ -79,8 +79,17 @@ function asciiDigits(value) {
 function idText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   const id = asciiDigits(foldWide(text(value)));
-  // '#007', '007' and 7 are the same customer, never three records.
-  return /^#?\d+$/.test(id) ? id.replace(/^#?0+(?=\d)/, '') : id;
+  // '#007', '+007', '7.', '0 7' and 7 are the same customer, never
+  // several records; an alphanumeric id keeps its displayed shape.
+  const compact = id.replace(/\s+/g, '');
+  return /^#?\+?\d+\.?$/.test(compact)
+    ? compact.replace(/^#?\+?0+(?=\d)/, '').replace(/\.$/, '') : id;
+}
+// Matching key only (display id above is never rewritten): separator
+// and leading-zero spellings of one id match, 'CUST-007' with 'cust 7'.
+function idMatchKey(id) {
+  return String(id).toLowerCase().replace(/[-_\s]+/g, '')
+    .replace(/^(\D*?)0+(?=\d)/, '$1').replace(/^#?\+/, '').replace(/\.$/, '');
 }
 
 /** The fixed list of fields every customer record is expected to carry. */
@@ -90,7 +99,7 @@ export function customerCompletenessFields() {
 
 /** Plain-words label for one expected field. */
 export function customerCompletenessFieldLabel(field) {
-  const key = text(field).toLowerCase();
+  const key = foldWide(text(field)).toLowerCase().replace(/[.!]+$/, '');
   return Object.hasOwn(FIELD_LABELS, key) ? FIELD_LABELS[key] : text(field);
 }
 
@@ -111,10 +120,19 @@ export function customerCompletenessFieldPresent(value) {
     // 'N / A', '--', an invisible-wrapped 'unknown') are still missing.
     const key = asciiDigits(foldWide(text(value))).toLowerCase()
       .replace(/[\s./_()!\u060C\u061B\u061F\u06D4-]+/g, '');
-    // A zero-only string ('0', '+0', '۰', '０', '0.0') records no
-    // phone, package or address, exactly like the number zero below.
-    if (/^[+-]?0+$/.test(key.replace(/,/g, ''))) return false;
+    // A zero-only string ('0', '+0', '۰', '０', '0.0'), also with a
+    // currency label ('Rs 0', '0 PKR'), records no phone, package or
+    // address, exactly like the number zero below.
+    const bare = key.replace(/^(?:rs|pkr)/, '').replace(/(?:rs|pkr)$/, '');
+    if (/^[+-]?0+$/.test(bare.replace(/,/g, ''))) return false;
     if (/^\?+$/.test(key)) return false;
+    // A placeholder phone (0300-0000000 in any prefix spelling) is
+    // no recorded phone, however it is punctuated.
+    const digits = asciiDigits(foldWide(text(value))).replace(/[-\s().]/g, '');
+    if (/^(?:0092|\+?92|0)?3\d{2}0{7}$/.test(digits)) return false;
+    // Compound placeholders an import leaves ('Unknown Father',
+    // 'Mr. Unknown', 'نامعلوم شخص') are still missing, not a name.
+    if (/^(?:(?:mr|mrs|ms|miss)?unknown(?:father|mother|customer|person|name|mohalla|area|address|phone|package)?|(?:father|mother|customer|person)unknown|(?:mr|mrs|ms|miss)(?:unnamed|noname)|\u0646\u0627\u0645\u0639\u0644\u0648\u0645(?:\u0634\u062e\u0635|\u0646\u0627\u0645|\u0645\u062d\u0644\u06c1)?|\u0634\u062e\u0635\u0646\u0627\u0645\u0639\u0644\u0648\u0645)$/.test(key)) return false;
     return !PLACEHOLDER_VALUES.has(key);
   }
   // A boolean, zero or negative number records no name, phone,
@@ -143,6 +161,8 @@ export function scoreCustomerCompleteness(record) {
   const id = idText(rawId);
   // A placeholder, zero or negative id is no customer to score.
   if (!id || !customerCompletenessFieldPresent(id)) return null;
+  // A negative id spelling ('-7') is no customer, like number -7.
+  if (/^-\d/.test(id)) return null;
   if (typeof rawId === 'number' && (!Number.isInteger(rawId) || rawId <= 0)) return null;
   // The same fallbacks the rest of the app reads: a name kept in
   // customerName, a phone kept in the legacy customerPhone alias, a
@@ -200,16 +220,20 @@ export function scoreCustomerCompletenessList(records) {
           && /^(?:true|yes|on|1|archived|deleted|removed)[.!]?$/i.test(foldWide(text(v))));
       const status = foldWide(text(safeField(record, 'status')))
         .toLowerCase().replace(/[.!]+$/, '');
+      const goneStamp = ['archivedAt', 'deletedAt', 'removedAt']
+        .some((k) => customerCompletenessFieldPresent(safeField(record, k)));
       // A record merged into another is gone from the live list; a
       // placeholder mergedInto ('(unknown)') merges into nobody.
       const mergedInto = safeField(record, 'mergedInto');
       if (flag(safeField(record, 'archived')) || flag(safeField(record, 'deleted'))
-        || ['archived', 'deleted', 'removed'].includes(status)
+        || flag(safeField(record, 'isDeleted')) || flag(safeField(record, 'isArchived'))
+        || flag(safeField(record, 'optOut')) || goneStamp
+        || ['archived', 'deleted', 'removed', 'inactive', 'disabled', 'suspended'].includes(status)
         || customerCompletenessFieldPresent(mergedInto)) continue;
     }
     const scored = scoreCustomerCompleteness(record);
     if (scored === null) continue;
-    const key = scored.id.toLowerCase();
+    const key = idMatchKey(scored.id);
     const held = byId.get(key);
     if (!held || scored.score > held.score) byId.set(key, scored);
   }
@@ -251,7 +275,7 @@ function saneScored(scored) {
 function saneScoredRow(scored) {
   const expected = Math.max(0, Math.floor(finiteCount(scored.expected)));
   const missingSet = new Set(missingOf(scored)
-    .map((field) => text(field).toLowerCase())
+    .map((field) => foldWide(text(field)).toLowerCase().replace(/[.!]+$/, ''))
     .filter((field) => EXPECTED_FIELDS.includes(field)));
   // Missing fields always read in expected-field order, and a row
   // cannot claim every field present while naming one missing:
@@ -263,13 +287,16 @@ function saneScoredRow(scored) {
   }
   return {
     id: idText(scored.id),
-    name: text(scored.name),
+    // A placeholder name on a forged row names nobody in CSV/HTML.
+    name: customerCompletenessFieldPresent(scored.name) ? text(scored.name) : '',
     present,
     expected,
     missingFields,
     score: expected === 0 ? 0 : Math.round((present * 100) / expected),
+    // Complete only on the real five-field shape; a forged
+    // expected count can total, but never read complete.
     complete: scored.complete === true && missingFields.length === 0
-      && expected > 0 && present >= expected,
+      && expected === EXPECTED_FIELDS.length && present >= expected,
   };
 }
 
@@ -285,7 +312,7 @@ function cleanScores(scores) {
     const sane = saneScored(raw);
     if (sane === null) continue;
     if (!sane.id) { out.push(sane); continue; }
-    const key = sane.id.toLowerCase();
+    const key = idMatchKey(sane.id);
     const at = atById.get(key);
     if (at === undefined) { atById.set(key, out.length); out.push(sane); }
     else if (sane.score > out[at].score) out[at] = sane;

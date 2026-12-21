@@ -42,27 +42,38 @@ const cleanText = value => {
   const raw = typeof value === 'string' ? value
     : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
   const text = raw
-    .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '')
+    .replace(/[\u0000-\u0008\u000e-\u001f\u007f\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u00ad]/g, '')
     .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '')
     .replace(/\s+/g, ' ').trim();
   const key = text.replace(/[\uff01-\uff5e\u3000]/g, ch =>
     ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .toLowerCase().replace(/[\s./_()!\u060c\u061b\u061f\u06d4-]+/g, '');
+  // Compound placeholders ('Unknown Father', 'Mr. Unknown',
+  // 'نامعلوم شخص') name nobody on the sheet either.
+  if (/^(?:(?:mr|mrs|ms|miss)?unknown(?:father|mother|customer|person|name|mohalla|area|address|phone|package)?|(?:father|mother|customer|person)unknown|(?:mr|mrs|ms|miss)(?:unnamed|noname)|\u0646\u0627\u0645\u0639\u0644\u0648\u0645(?:\u0634\u062e\u0635|\u0646\u0627\u0645|\u0645\u062d\u0644\u06c1)?|\u0634\u062e\u0635\u0646\u0627\u0645\u0639\u0644\u0648\u0645)$/.test(key)) return '';
   return ['unknown', 'unnamed', 'noname', 'na', 'null', 'undefined',
     'notavailable', 'نامعلوم'].includes(key) ? '' : text;
 };
 // A damaged row whose getter throws reads that field as missing.
 const field = (row, key) => { try { return row[key]; } catch { return undefined; } };
-const cleanId = value => cleanText(value).replace(/\s+/g, '');
+const foldWideText = value => value.replace(/[\uff01-\uff5e\u3000]/g, ch =>
+  ch === '\u3000' ? ' ' : String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+// Fullwidth id spellings fold so selection matching finds the row;
+// the stored id itself is never rewritten.
+const cleanId = value => foldWideText(cleanText(value)).replace(/\s+/g, '');
 const cleanNumber = value => {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const text = foldDigits(value).trim().replace(/,/g, '').replace(/^#/, '');
+  const text = foldDigits(value).trim().replace(/,/g, '').replace(/^#/, '')
+    .replace(/^\+/, '').replace(/\.$/, '').replace(/\s+/g, '');
   return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) > 0
     ? text.replace(/^0+(?=\d)/, '') : '';
 };
 const cleanMonth = value => {
-  const month = foldDigits(value).trim();
-  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
+  // Slash/dot/single-digit months ('2026/1') are the same bill
+  // month; the untag button must carry the canonical month.
+  const m = /^([1-9]\d{3})[-/.](\d{1,2})$/.exec(foldDigits(value).trim());
+  return m && +m[2] >= 1 && +m[2] <= 12
+    ? `${m[1]}-${String(+m[2]).padStart(2, '0')}` : '';
 };
 // Plain decimal money only: Urdu/grouped folds in; bool/hex/exponent/
 // Infinity/negative/sub-paisa waived figures display as PKR 0.
@@ -72,8 +83,10 @@ const cleanAmount = value => {
       && Number.isSafeInteger(Math.round(value * 100)) ? value : 0;
   }
   if (typeof value !== 'string') return 0;
-  const text = foldDigits(value).trim()
-    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*\/-$/, '').replace(/,/g, '');
+  const text = foldWideText(foldDigits(value)).trim()
+    .replace(/^\+/, '')
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*\/-$/, '').replace(/,/g, '')
+    .replace(/^(\d{1,3}(?: \d{3})+)(\.\d+)?$/, (m, g, d) => g.replace(/ /g, '') + (d || ''));
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return 0;
   const amount = Number(text);
   return Number.isFinite(amount) && Number.isSafeInteger(Math.round(amount * 100)) ? amount : 0;
@@ -83,7 +96,7 @@ const rowOf = row => (row && typeof row === 'object' && !Array.isArray(row) ? ro
 const nameOf = row => cleanText(field(row, 'name')) || 'Customer';
 const numOf = row => { const n = cleanNumber(field(row, 'customerNumber')); return n ? `#${n}` : ''; };
 const metaOf = row => [cleanText(field(row, 'area')),
-  /^(?:\+?92|0)?3\d{2}0{7}$/.test(cleanText(field(row, 'phone')).replace(/[-\s()]/g, ''))
+  /^(?:0092|\+?92|0)?3\d{2}0{7}$/.test(cleanText(field(row, 'phone')).replace(/[-\s().]/g, ''))
     ? '' : cleanText(field(row, 'phone'))]
   .filter(Boolean).join(' · ');
 

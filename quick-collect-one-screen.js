@@ -47,52 +47,91 @@ function escapeHtml(text) {
 // archived spellings from imported data must never be read as real.
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '')
     .replace(/\s+/g, ' ').trim();
 }
-const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not recorded', 'none']);
+function foldKey(value) {
+  return cleanText(value).toLowerCase()
+    .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+    .replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
+    .replace(/[.!؟]+$/g, '').trim();
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a', 'null', 'undefined', 'unknown', 'not recorded', 'not set', 'none', 'نامعلوم', 'معلوم نہیں']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  return PLACEHOLDERS.has(foldKey(value));
+}
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
 }
 function isArchivedVariant(record) {
   const truthy = (v) => v === true || v === 1
-    || ['true', 'yes', 'archived', 'deleted'].includes(cleanText(v).toLowerCase());
-  return truthy(record?.archived) || truthy(record?.deleted)
-    || ['archived', 'deleted'].includes(cleanText(record?.status).toLowerCase());
+    || ['true', 'yes', 'archived', 'deleted', 'cancelled', 'cancel', 'ہاں', 'جی ہاں'].includes(foldKey(v));
+  return truthy(safeGet(record, 'archived')) || truthy(safeGet(record, 'deleted'))
+    || ['archived', 'deleted', 'cancelled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(record, 'status')));
 }
 function foldDigits(value) {
-  return String(value ?? '').normalize('NFKC')
+  return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/\u066c/g, ',');
+    .replace(/\u066c/g, ',').replace(/\u066b/g, '.');
+}
+function stripCurrency(text) {
+  let out = text.trim();
+  out = out.replace(/^(?:rs\.?|pkr|روپے|روپیہ)\s*/i, '');
+  out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
+  out = out.replace(/\s*(?:\/-)$/i, '');
+  return out.trim();
 }
 // Strict grouped money text (Urdu/fullwidth digits read as typed);
 // bad grouping, hex, or exponent text is never a typed figure.
 function strictMoneyText(value) {
-  const text = foldDigits(value).trim();
-  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return null;
+  if (typeof value !== 'string') return null;
+  const text = stripCurrency(foldDigits(value).trim());
+  if (!/^(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
   return Number(text.replace(/,/g, ''));
 }
 function strictCents(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
   if (typeof value !== 'string') return null;
   const text = foldDigits(value).trim();
-  if (!/^-?\d+$/.test(text)) return null;
-  const cents = Number(text);
+  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})$/.test(text)) return null;
+  const cents = Number(text.replace(/,/g, ''));
   return Number.isSafeInteger(cents) ? cents : null;
+}
+const METHOD_URDU_KEYS = new Map([
+  ['نقد', 'cash'], ['نقدی', 'cash'], ['ایزی پیسہ', 'easypaisa'], ['ایزیپیسہ', 'easypaisa'],
+  ['جاز کیش', 'jazzcash'], ['جازکیش', 'jazzcash'], ['نیا پے', 'nayapay'], ['راست', 'raast'],
+  ['بینک ٹرانسفر', 'bank transfer'],
+]);
+const METHOD_CANONICAL = new Map([
+  ['cash', 'Cash'], ['easypaisa', 'Easypaisa'], ['jazzcash', 'JazzCash'],
+  ['nayapay', 'NayaPay'], ['raast', 'Raast'], ['bank transfer', 'Bank Transfer'],
+]);
+function methodKey(value) {
+  const key = foldKey(value);
+  return METHOD_URDU_KEYS.get(key) ?? key;
+}
+function canonicalMethodName(value) {
+  const text = cleanText(value ?? '').replace(/[.!؟]+$/g, '').trim();
+  return METHOD_CANONICAL.get(methodKey(text)) ?? text;
 }
 
 function customerDisplayName(customer) {
   if (!customer || typeof customer !== 'object') return '';
-  const name = cleanText(customer.name ?? customer.customerName ?? '');
-  return isPlaceholder(name) ? '' : name;
+  for (const key of ['name', 'customerName']) {
+    const name = cleanText(safeGet(customer, key) ?? '');
+    if (name && !isPlaceholder(name)) return name;
+  }
+  return '';
 }
 
 function customerDisplayNumber(customer) {
   if (!customer || typeof customer !== 'object') return '';
-  const number = customer.customerNumber ?? customer.number ?? '';
-  const text = foldDigits(cleanText(number)).trim();
-  return isPlaceholder(text) ? '' : text;
+  for (const key of ['customerNumber', 'number']) {
+    const text = foldDigits(cleanText(safeGet(customer, key) ?? '')).replace(/^#+/, '').trim();
+    if (text && !isPlaceholder(text)) return text;
+  }
+  return '';
 }
 
 // The customer options for the one-screen picker, sorted by name so
@@ -107,13 +146,14 @@ export function quickCollectOneScreenCustomerOptions(customers) {
   const seenIds = new Set();
   for (const raw of list) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const customer = { ...raw, archived: isArchivedVariant(raw) };
+    const customer = { archived: isArchivedVariant(raw) };
     if (customer.archived) continue;
-    const id = cleanText(customer.id ?? '');
-    const name = customerDisplayName(customer);
-    if (isPlaceholder(id) || !name || seenIds.has(id.toLowerCase())) continue;
-    seenIds.add(id.toLowerCase());
-    const number = customerDisplayNumber(customer);
+    const id = cleanText(safeGet(raw, 'id') ?? '');
+    const name = customerDisplayName(raw);
+    const idKey = foldKey(foldDigits(id).replace(/^#+/, ''));
+    if (isPlaceholder(id) || !name || seenIds.has(idKey)) continue;
+    seenIds.add(idKey);
+    const number = customerDisplayNumber(raw);
     options.push({ value: id, label: number ? `${name} (#${number})` : name });
   }
   options.sort((a, b) => a.label.toLowerCase().localeCompare(b.label.toLowerCase()));
@@ -127,9 +167,12 @@ export function quickCollectOneScreenMethodOptions(methods) {
   const options = [];
   const seenMethods = new Set();
   for (const method of list) {
-    const value = cleanText(method ?? '');
-    if (isPlaceholder(value) || seenMethods.has(value.toLowerCase())) continue;
-    seenMethods.add(value.toLowerCase());
+    const rawValue = cleanText(method ?? '').replace(/[.!؟]+$/g, '').trim();
+    if (isPlaceholder(rawValue)) continue;
+    const key = methodKey(rawValue);
+    if (seenMethods.has(key)) continue;
+    seenMethods.add(key);
+    const value = canonicalMethodName(rawValue);
     options.push({ value, label: value });
   }
   return options;
@@ -198,7 +241,7 @@ function daysInMonth(year, month) {
 // (for example 2026-02-30) is not a date, never a guessed one.
 export function quickCollectOneScreenIsStrictDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value).trim());
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const year = Number(match[1]);
   const month = Number(match[2]);
@@ -211,7 +254,7 @@ export function quickCollectOneScreenIsStrictDate(value) {
 // A strict YYYY-MM bill month.
 export function quickCollectOneScreenIsStrictMonth(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})$/.exec(foldDigits(value).trim());
+  const match = /^(\d{4})[-/.](\d{2})$/.exec(foldDigits(value).trim());
   if (!match) return false;
   const month = Number(match[2]);
   return Number(match[1]) >= 1 && month >= 1 && month <= 12;
@@ -223,7 +266,13 @@ export function quickCollectOneScreenIsStrictMonth(value) {
 // caller at save time, exactly as the normal form defaults them. A
 // draft that fails validation names the field that needs fixing, so
 // the screen can point the operator straight at it.
-export function quickCollectOneScreenDraft({ customerId, amountText, method, methods, dateText, month } = {}) {
+export function quickCollectOneScreenDraft(input = {}) {
+  const customerId = safeGet(input, 'customerId');
+  const amountText = safeGet(input, 'amountText');
+  const method = safeGet(input, 'method');
+  const methods = safeGet(input, 'methods');
+  const dateText = safeGet(input, 'dateText');
+  const month = safeGet(input, 'month');
   const customer = cleanText(customerId ?? '');
   if (isPlaceholder(customer)) {
     return { ok: false, field: 'customer', reason: QUICK_COLLECT_ONE_SCREEN_NO_CUSTOMER_TEXT };
@@ -232,23 +281,23 @@ export function quickCollectOneScreenDraft({ customerId, amountText, method, met
   if (amountCents === null) {
     return { ok: false, field: 'amount', reason: QUICK_COLLECT_ONE_SCREEN_NO_AMOUNT_TEXT };
   }
-  let pickedMethod = cleanText(method ?? '');
+  let pickedMethod = cleanText(method ?? '').replace(/[.!؟]+$/g, '').trim();
   if (isPlaceholder(pickedMethod)) {
     return { ok: false, field: 'method', reason: QUICK_COLLECT_ONE_SCREEN_NO_METHOD_TEXT };
   }
   if (Array.isArray(methods) && methods.length > 0) {
-    const offered = methods.map((entry) => cleanText(entry ?? '')).filter((entry) => !isPlaceholder(entry));
-    const canonical = offered.find((entry) => entry.toLowerCase() === pickedMethod.toLowerCase());
+    const offered = methods.map((entry) => cleanText(entry ?? '').replace(/[.!؟]+$/g, '').trim()).filter((entry) => !isPlaceholder(entry));
+    const canonical = offered.find((entry) => methodKey(entry) === methodKey(pickedMethod));
     if (!canonical) {
       return { ok: false, field: 'method', reason: QUICK_COLLECT_ONE_SCREEN_NO_METHOD_TEXT };
     }
-    pickedMethod = canonical;
+    pickedMethod = canonicalMethodName(canonical);
   }
-  const date = foldDigits(dateText ?? '').trim();
+  const date = foldDigits(dateText ?? '').trim().replace(/[/.]/g, '-');
   if (date !== '' && !quickCollectOneScreenIsStrictDate(date)) {
     return { ok: false, field: 'date', reason: QUICK_COLLECT_ONE_SCREEN_BAD_DATE_TEXT };
   }
-  const billMonth = foldDigits(month ?? '').trim();
+  const billMonth = foldDigits(month ?? '').trim().replace(/[/.]/g, '-');
   if (billMonth !== '' && !quickCollectOneScreenIsStrictMonth(billMonth)) {
     return { ok: false, field: 'month', reason: QUICK_COLLECT_ONE_SCREEN_BAD_MONTH_TEXT };
   }
@@ -284,42 +333,48 @@ export function quickCollectOneScreenDraft({ customerId, amountText, method, met
 // "High ≥ 2k" filter uses, so the badge and the filter agree.
 
 function comboboxDues(entry) {
-  const value = entry?.totalDues;
+  const value = safeGet(entry, 'totalDues');
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0
-      && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : null;
+    if (Number.isFinite(value) && value >= 0
+      && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9) return value;
+  } else if (typeof value === 'string') {
+    const parsed = strictMoneyText(value);
+    if (parsed !== null) return parsed;
   }
-  if (typeof value !== 'string') return null;
-  return strictMoneyText(value);
+  const cents = strictCents(safeGet(entry, 'totalDuesCents') ?? safeGet(entry, 'duesCents'));
+  return cents !== null && cents >= 0 ? cents / 100 : null;
 }
 
 function comboboxMohalla(entry) {
-  const value = cleanText(entry?.mohalla ?? entry?.area ?? '');
-  return value && value !== 'Unassigned' && !isPlaceholder(value) ? value : 'Not recorded';
+  for (const key of ['mohalla', 'area']) {
+    const value = cleanText(safeGet(entry, key) ?? '');
+    if (value && foldKey(value) !== 'unassigned' && !isPlaceholder(value)) return value;
+  }
+  return 'Not recorded';
 }
 
 export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees = 2000) {
   const list = Array.isArray(entries) ? entries : [];
-  const threshold = Number(highDuesMinRupees);
+  const threshold = typeof highDuesMinRupees === 'string' ? strictMoneyText(highDuesMinRupees) : Number(highDuesMinRupees);
   const highAt = Number.isFinite(threshold) && threshold > 0 ? threshold : 2000;
   const choices = [];
   const seenChoiceIds = new Set();
   for (const rawEntry of list) {
     if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
-    const entry = { ...rawEntry, archived: isArchivedVariant(rawEntry) };
-    if (entry.archived) continue;
-    const id = cleanText(entry.id ?? '');
-    const name = customerDisplayName(entry);
-    if (isPlaceholder(id) || !name || seenChoiceIds.has(id.toLowerCase())) continue;
-    seenChoiceIds.add(id.toLowerCase());
-    const number = customerDisplayNumber(entry);
-    const totalDues = comboboxDues(entry);
+    if (isArchivedVariant(rawEntry)) continue;
+    const id = cleanText(safeGet(rawEntry, 'id') ?? '');
+    const name = customerDisplayName(rawEntry);
+    const idKey = foldKey(foldDigits(id).replace(/^#+/, ''));
+    if (isPlaceholder(id) || !name || seenChoiceIds.has(idKey)) continue;
+    seenChoiceIds.add(idKey);
+    const number = customerDisplayNumber(rawEntry);
+    const totalDues = comboboxDues(rawEntry);
     const dueTone = totalDues === null ? 'unknown' : totalDues <= 0 ? 'paid' : totalDues >= highAt ? 'high' : 'medium';
     choices.push({
       value: id,
       name,
       number,
-      mohalla: comboboxMohalla(entry),
+      mohalla: comboboxMohalla(rawEntry),
       totalDues,
       hasDues: totalDues !== null && totalDues > 0,
       dueTone,
@@ -345,23 +400,26 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
 // three the search box promises. An empty query matches everything.
 export function quickCollectOneScreenComboboxFilter(choices, query = '') {
   const list = Array.isArray(choices) ? choices : [];
-  const normalized = foldDigits(cleanText(query ?? '')).toLowerCase();
+  const normalized = foldKey(foldDigits(cleanText(query ?? '')));
   if (!normalized) return [...list];
   return list.filter((choice) => {
     if (!choice || typeof choice !== 'object') return false;
-    const number = foldDigits(cleanText(choice.number ?? ''));
-    return cleanText(choice.name ?? '').toLowerCase().includes(normalized)
+    const number = foldDigits(cleanText(safeGet(choice, 'number') ?? '')).replace(/^#+/, '');
+    return foldKey(safeGet(choice, 'name') ?? '').includes(normalized)
       || number.includes(normalized)
       || `#${number}`.includes(normalized)
-      || cleanText(choice.mohalla ?? '').toLowerCase().includes(normalized);
+      || foldKey(safeGet(choice, 'mohalla') ?? '').includes(normalized);
   });
 }
 
 function comboboxBadgeHtml(choice) {
-  if (!choice || typeof choice.totalDues !== 'number' || !Number.isFinite(choice.totalDues)) return '';
-  if (choice.totalDues <= 0) return '<span class="qos-due-badge qos-due-badge--paid">Paid</span>';
-  const amount = `PKR ${Number(choice.totalDues).toLocaleString('en-PK')}`;
-  const tone = choice.dueTone === 'high' ? 'qos-due-badge--high' : 'qos-due-badge--medium';
+  if (!choice || typeof choice !== 'object') return '';
+  const rawDues = safeGet(choice, 'totalDues');
+  const dues = typeof rawDues === 'number' ? rawDues : strictMoneyText(rawDues);
+  if (typeof dues !== 'number' || !Number.isFinite(dues)) return '';
+  if (dues <= 0) return '<span class="qos-due-badge qos-due-badge--paid">Paid</span>';
+  const amount = `PKR ${Number(dues).toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  const tone = safeGet(choice, 'dueTone') === 'high' ? 'qos-due-badge--high' : 'qos-due-badge--medium';
   return `<span class="qos-due-badge ${tone}">${escapeHtml(amount)} Due</span>`;
 }
 
@@ -373,8 +431,11 @@ function comboboxBadgeHtml(choice) {
 // escaped.
 export function quickCollectOneScreenComboboxOptionHtml(choice, selected = false) {
   if (!choice || typeof choice !== 'object') return '';
-  const label = choice.number ? `#${choice.number} · ${choice.name}` : choice.name;
-  return `<li class="qos-combobox-option" role="option" aria-selected="${selected ? 'true' : 'false'}" data-qos-customer-id="${escapeHtml(choice.value)}"><span class="qos-option-main"><span class="qos-option-name">${escapeHtml(label)}</span><span class="qos-option-mohalla">${escapeHtml(choice.mohalla)}</span></span>${comboboxBadgeHtml(choice)}</li>`;
+  const number = foldDigits(cleanText(safeGet(choice, 'number') ?? '')).replace(/^#+/, '');
+  const name = cleanText(safeGet(choice, 'name') ?? '');
+  if (!name || isPlaceholder(name)) return '';
+  const label = number ? `#${number} · ${name}` : name;
+  return `<li class="qos-combobox-option" role="option" aria-selected="${selected ? 'true' : 'false'}" data-qos-customer-id="${escapeHtml(safeGet(choice, 'value'))}"><span class="qos-option-main"><span class="qos-option-name">${escapeHtml(label)}</span><span class="qos-option-mohalla">${escapeHtml(safeGet(choice, 'mohalla'))}</span></span>${comboboxBadgeHtml(choice)}</li>`;
 }
 
 // The combobox itself: a text input the operator types into, a
@@ -386,9 +447,13 @@ export function quickCollectOneScreenComboboxOptionHtml(choice, selected = false
 export function quickCollectOneScreenComboboxHtml(choices, selectedId) {
   const list = Array.isArray(choices) ? choices : [];
   const selected = String(selectedId ?? '').trim();
-  const picked = list.find((choice) => choice.value === selected) || null;
-  const searchValue = picked ? (picked.number ? `#${picked.number} · ${picked.name}` : picked.name) : '';
-  const options = list.map((choice) => quickCollectOneScreenComboboxOptionHtml(choice, choice.value === selected)).join('');
+  const selectedKey = foldKey(foldDigits(selected).replace(/^#+/, ''));
+  const isPicked = (choice) => selected !== ''
+    && foldKey(foldDigits(cleanText(safeGet(choice, 'value') ?? '')).replace(/^#+/, '')) === selectedKey;
+  const picked = list.find(isPicked) || null;
+  const pickedNumber = picked ? foldDigits(cleanText(safeGet(picked, 'number') ?? '')).replace(/^#+/, '') : '';
+  const searchValue = picked ? (pickedNumber ? `#${pickedNumber} · ${cleanText(safeGet(picked, 'name') ?? '')}` : cleanText(safeGet(picked, 'name') ?? '')) : '';
+  const options = list.map((choice) => quickCollectOneScreenComboboxOptionHtml(choice, isPicked(choice))).join('');
   return `<div class="qos-combobox">` +
     `<input id="qosOneScreenCustomerSearch" type="text" class="qc-input qos-combobox-input" role="combobox" aria-expanded="false" aria-controls="qosOneScreenCustomerList" aria-autocomplete="list" placeholder="${escapeHtml(QUICK_COLLECT_ONE_SCREEN_CUSTOMER_SEARCH_PLACEHOLDER)}" autocomplete="off" value="${escapeHtml(searchValue)}">` +
     `<input id="qosOneScreenCustomer" type="hidden" value="${escapeHtml(selected)}">` +
@@ -409,7 +474,7 @@ export function quickCollectOneScreenComboboxHtml(choices, selectedId) {
 // its exact value — an offered method is never dropped.
 
 export function quickCollectOneScreenMethodKind(method) {
-  const value = cleanText(method ?? '').toLowerCase();
+  const value = methodKey(method ?? '');
   if (value === 'cash') return 'cash';
   if (value === 'easypaisa') return 'easypaisa';
   if (value === 'jazzcash') return 'jazzcash';
@@ -426,7 +491,7 @@ export function quickCollectOneScreenMethodKind(method) {
 // shop instead of falling back to Cash. The stored values are never
 // renamed — a new pick simply submits the canonical method.
 function canonicalShopMethod(value) {
-  const text = cleanText(value ?? '');
+  const text = cleanText(value ?? '').replace(/[.!؟]+$/g, '').trim();
   const lower = text.toLowerCase();
   if (lower === 'cash at hassan shop' || lower === 'cash at balla shop'
     || lower === 'cash at hassan balla shop') return 'Cash at Hassan Balla shop';
@@ -450,9 +515,11 @@ export function quickCollectOneScreenMethodPills(methods) {
   const pills = [];
   const shopMethods = [];
   for (const method of list) {
-    const value = canonicalShopMethod(method);
-    if (!value || seen.has(value)) continue;
-    seen.add(value);
+    if (isPlaceholder(method)) continue;
+    const value = canonicalMethodName(canonicalShopMethod(method));
+    const key = methodKey(value);
+    if (!value || seen.has(key)) continue;
+    seen.add(key);
     const kind = quickCollectOneScreenMethodKind(value);
     if (kind === 'shop') {
       shopMethods.push(value);
@@ -492,9 +559,11 @@ export function quickCollectOneScreenResolveMethod(method, methods) {
   // A remembered legacy shop method resolves to the unified shop
   // (canonicalShopMethod above) — it IS that shop, so it must not
   // fall back to Cash.
-  const picked = canonicalShopMethod(method);
-  if (picked && pills.some((pill) => pill.value === picked)) return picked;
-  if (picked && shopMethods.includes(picked)) return picked;
+  const picked = canonicalMethodName(canonicalShopMethod(method));
+  const pickedPill = picked ? pills.find((pill) => pill.value && methodKey(pill.value) === methodKey(picked)) : null;
+  if (pickedPill) return pickedPill.value;
+  const pickedShop = picked ? shopMethods.find((value) => methodKey(value) === methodKey(picked)) : null;
+  if (pickedShop) return pickedShop;
   if (pills.some((pill) => pill.value === 'Cash')) return 'Cash';
   return pills[0]?.value ?? '';
 }
@@ -536,7 +605,13 @@ export function quickCollectOneScreenMethodPillsHtml(methods, selectedMethod) {
 // is pinned in its own bar at the bottom and names the amount it
 // will save. `entries` are the picker pool entries (with dues);
 // `customers` is the legacy alias for the same list without dues.
-export function quickCollectOneScreenHtml({ entries, customers, methods, selectedCustomerId, amountText, method } = {}) {
+export function quickCollectOneScreenHtml(input = {}) {
+  const entries = safeGet(input, 'entries');
+  const customers = safeGet(input, 'customers');
+  const methods = safeGet(input, 'methods');
+  const selectedCustomerId = safeGet(input, 'selectedCustomerId');
+  const amountText = safeGet(input, 'amountText');
+  const method = safeGet(input, 'method');
   const choices = quickCollectOneScreenComboboxChoices(entries ?? customers ?? []);
   const selectedId = String(selectedCustomerId ?? '').trim();
   const amount = String(amountText ?? '').trim();

@@ -35,33 +35,57 @@
 // voided/archived spellings must never be read as a real taking.
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640]/g, '')
     .replace(/\s+/g, ' ').trim();
 }
-const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'not recorded', 'none']);
+function foldKey(value) {
+  return cleanText(value).toLowerCase()
+    .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+    .replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
+    .replace(/[.!؟]+$/g, '').trim();
+}
+const PLACEHOLDERS = new Set(['', '-', '—', '–', 'n/a', 'na', 'n.a', 'null', 'undefined', 'unknown', 'not recorded', 'not set', 'none', 'نامعلوم', 'معلوم نہیں']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  return PLACEHOLDERS.has(foldKey(value));
+}
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
 }
 function foldDigits(value) {
-  return String(value ?? '').normalize('NFKC')
+  return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/\u066c/g, ',');
+    .replace(/\u066c/g, ',').replace(/\u066b/g, '.');
+}
+function stripCurrency(text) {
+  let out = text.trim();
+  out = out.replace(/^(?:rs\.?|pkr|روپے|روپیہ)\s*/i, '');
+  out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
+  out = out.replace(/\s*(?:\/-)$/i, '');
+  return out.trim();
 }
 function strictMoney(value) {
   if (typeof value === 'number') {
     return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value : NaN;
   }
   if (typeof value !== 'string') return NaN;
-  const text = foldDigits(value).trim();
-  if (!/^-?(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(text)) return NaN;
+  const text = stripCurrency(foldDigits(value).trim());
+  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return NaN;
   return Number(text.replace(/,/g, ''));
+}
+function strictCentsFigure(value) {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : NaN;
+  if (typeof value !== 'string') return NaN;
+  const text = foldDigits(value).trim();
+  if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})$/.test(text)) return NaN;
+  const cents = Number(text.replace(/,/g, ''));
+  return Number.isSafeInteger(cents) ? cents : NaN;
 }
 function isVoidedRow(row) {
   const truthy = (v) => v === true || v === 1
-    || ['true', 'yes', 'voided', 'archived', 'deleted'].includes(cleanText(v).toLowerCase());
-  return truthy(row?.voided) || truthy(row?.archived) || truthy(row?.deleted)
-    || ['voided', 'archived', 'deleted'].includes(cleanText(row?.status).toLowerCase());
+    || ['true', 'yes', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'ہاں', 'جی ہاں'].includes(foldKey(v));
+  return truthy(safeGet(row, 'voided')) || truthy(safeGet(row, 'archived')) || truthy(safeGet(row, 'deleted'))
+    || ['voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(row, 'status')));
 }
 
 export function isFiniteRoundInstant(value) {
@@ -78,8 +102,9 @@ export function isFiniteRoundInstant(value) {
  * nothing is never guessed into a time.
  */
 export function roundStampMs(stamp) {
+  if (typeof stamp === 'number') return Number.isSafeInteger(stamp) && stamp > 0 ? stamp : null;
   if (typeof stamp !== 'string' || stamp.trim() === '') return null;
-  const text = foldDigits(cleanText(stamp));
+  const text = foldDigits(cleanText(stamp)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})/, '$1-$2-$3');
   // An impossible calendar day must not roll into the next month.
   const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (day) {
@@ -123,19 +148,25 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
     if (isVoidedRow(row)) continue;
-    const recordedMs = roundStampMs(row.recordedAt);
+    const recordedMs = roundStampMs(safeGet(row, 'recordedAt'));
     if (recordedMs === null || recordedMs < startedAtMs) continue;
     // The same payment projected twice counts once; a placeholder
     // id is no identity, so those rows are never merged together.
-    const id = cleanText(row.id ?? row.paymentId ?? '');
+    const rawId = safeGet(row, 'id') ?? safeGet(row, 'paymentId') ?? '';
+    const id = foldDigits(cleanText(rawId)).replace(/^#+/, '').trim();
     if (!isPlaceholder(id)) {
-      if (seenIds.has(id.toLowerCase())) continue;
-      seenIds.add(id.toLowerCase());
+      const idKey = foldKey(id);
+      if (seenIds.has(idKey)) continue;
+      seenIds.add(idKey);
     }
     count += 1;
     // A boolean/hex/exponent/sub-cent amount is not a recorded
     // figure: the row still counts, but it never moves the total.
-    const amount = strictMoney(row.amount);
+    let amount = strictMoney(safeGet(row, 'amount'));
+    if (!Number.isFinite(amount)) {
+      const cents = strictCentsFigure(safeGet(row, 'amountCents'));
+      if (Number.isFinite(cents)) amount = cents / 100;
+    }
     if (Number.isFinite(amount)) total += amount;
   }
   return { count, total, startedAtMs };
@@ -150,7 +181,7 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
  * figure is the round total, exactly as before, only shorter.
  */
 export function quickCollectRoundTotalsText(totals) {
-  const count = totals?.count;
+  const count = safeGet(totals, 'count');
   if (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0) return 'Round: 0';
-  return `Round: ${count} · ${formatRoundTotalsAmount(totals?.total)}`;
+  return `Round: ${count} · ${formatRoundTotalsAmount(safeGet(totals, 'total'))}`;
 }

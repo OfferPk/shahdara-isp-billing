@@ -83,13 +83,13 @@ function cleanText(value) {
 }
 function validSignalDate(value) {
   const text = typeof value === 'string' ? foldDigits(value).trim() : '';
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const match = /^(\d{4})[-\/](\d{2})[-\/](\d{2})$/.exec(text);
   if (!match) return null;
   const year = Number(match[1]); const month = Number(match[2]); const day = Number(match[3]);
   if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const dim = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= dim ? text : null;
+  return day <= dim ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 function canonicalSignalId(value) {
   const match = /^SR-(\d+)$/i.exec(foldDigits(cleanText(value)));
@@ -102,12 +102,36 @@ function canonicalRef(value) {
   const match = /^([A-Za-z]+)-(\d+)$/.exec(foldDigits(cleanText(value)));
   if (!match) return '';
   const num = Number(match[2]);
-  if (!Number.isSafeInteger(num) || num > 999999999) return '';
+  if (!Number.isSafeInteger(num) || num < 1 || num > 999999999) return '';
   return `${match[1].toUpperCase()}-${num}`;
 }
 function cleanSource(value) {
-  const key = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
-  return SIGNAL_READING_SOURCES.includes(key) ? key : 'manual';
+  const key = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!?]+$/, '');
+  if (SIGNAL_READING_SOURCES.includes(key)) return key;
+  const synonyms = {
+    'before-complaint': 'complaint-before',
+    'pre-complaint': 'complaint-before',
+    'complaint-pre': 'complaint-before',
+    'after-complaint': 'complaint-after',
+    'post-complaint': 'complaint-after',
+    'complaint-post': 'complaint-after',
+    installation: 'install',
+    installed: 'install',
+    'new-install': 'install',
+    'شکایت-سے-پہلے': 'complaint-before',
+    'شکایت-کے-بعد': 'complaint-after',
+    'انسٹالیشن': 'install',
+  };
+  return synonyms[key] ?? 'manual';
+}
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
+}
+function capSignalNote(value) {
+  const text = typeof value === 'string' ? stripControls(value).replace(/\r\n?/g, '\n').trim() : '';
+  let out = text.slice(0, SIGNAL_READING_NOTE_MAX);
+  if (out.length && /[\uD800-\uDBFF]/.test(out[out.length - 1])) out = out.slice(0, -1);
+  return out;
 }
 
 function escapeHtml(str) {
@@ -143,8 +167,8 @@ function round1(n) {
 export function validateSignalDbm(value) {
   if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
   const number = plainNumber(value);
-  if (number === null || number < -60 || number > 10) throw new Error('Optical RX signal must be between -60 and 10 dBm.');
-  const rounded = round1(number);
+  const rounded = number === null ? null : round1(number);
+  if (rounded === null || rounded < -60 || rounded > 10) throw new Error('Optical RX signal must be between -60 and 10 dBm.');
   return rounded === 0 ? 0 : rounded;
 }
 
@@ -152,8 +176,9 @@ export function validateSignalDbm(value) {
 export function sanitizeSignalDbm(value) {
   if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
   const number = plainNumber(value);
-  if (number === null || number < -60 || number > 10) return null;
+  if (number === null) return null;
   const rounded = round1(number);
+  if (rounded < -60 || rounded > 10) return null;
   return rounded === 0 ? 0 : rounded;
 }
 
@@ -174,7 +199,7 @@ export function nextSignalReadingId(existing) {
   let max = 100;
   for (const entry of (Array.isArray(existing) ? existing : [])) {
     if (!entry || typeof entry !== 'object') continue;
-    const canon = canonicalSignalId(entry.id);
+    const canon = canonicalSignalId(safeGet(entry, 'id'));
     if (canon) max = Math.max(max, Number(canon.slice(3)));
   }
   return `SR-${max + 1}`;
@@ -194,22 +219,22 @@ export function sanitizeSignalReadings(value) {
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const id = canonicalSignalId(entry.id);
+    const id = canonicalSignalId(safeGet(entry, 'id'));
     if (!id || seen.has(id)) continue;
-    const date = validSignalDate(entry.date);
+    const date = validSignalDate(safeGet(entry, 'date'));
     if (!date) continue;
-    const dbm = sanitizeSignalDbm(entry.dbm);
+    const dbm = sanitizeSignalDbm(safeGet(entry, 'dbm'));
     if (dbm === null) continue;
     seen.add(id);
-    const source = cleanSource(entry.source);
-    const ref = canonicalRef(entry.complaintId);
+    const source = cleanSource(safeGet(entry, 'source'));
+    const ref = canonicalRef(safeGet(entry, 'complaintId'));
     out.push({
       id,
       date,
       dbm,
       source,
       complaintId: (source === 'complaint-before' || source === 'complaint-after') ? ref : '',
-      note: (typeof entry.note === 'string' ? stripControls(entry.note).replace(/\r\n?/g, '\n').trim() : '').slice(0, SIGNAL_READING_NOTE_MAX)
+      note: capSignalNote(safeGet(entry, 'note'))
     });
   }
   return capReadings(out);
@@ -222,17 +247,19 @@ export function sanitizeSignalReadings(value) {
  * explicit valid YYYY-MM-DD date is honoured (backfilled field notes).
  */
 export function buildSignalReading(input, existing, referenceDate = new Date()) {
-  const dbm = validateSignalDbm(input?.dbm);
+  const dbm = validateSignalDbm(safeGet(input, 'dbm'));
   if (dbm === null) throw new Error('Enter the signal reading in dBm first.');
-  const source = cleanSource(input?.source);
-  const ref = canonicalRef(input?.complaintId);
+  const source = cleanSource(safeGet(input, 'source'));
+  const ref = canonicalRef(safeGet(input, 'complaintId'));
+  const today = pakistanSignalDate(referenceDate);
+  const wanted = validSignalDate(safeGet(input, 'date'));
   return {
     id: nextSignalReadingId(existing),
-    date: validSignalDate(input?.date) ?? pakistanSignalDate(referenceDate),
+    date: wanted && wanted <= today ? wanted : today,
     dbm,
     source,
     complaintId: (source === 'complaint-before' || source === 'complaint-after') ? ref : '',
-    note: (typeof input?.note === 'string' ? stripControls(input.note).replace(/\r\n?/g, '\n').trim() : '').slice(0, SIGNAL_READING_NOTE_MAX)
+    note: capSignalNote(safeGet(input, 'note'))
   };
 }
 

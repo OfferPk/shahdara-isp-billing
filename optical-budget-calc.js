@@ -79,12 +79,21 @@ function stripControls(value) {
 function plainNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim();
+  let text = foldDigits(value).trim();
+  if (/^[+-]?\d+,\d{1,2}$/.test(text)) text = text.replace(',', '.');
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
   const num = Number(text);
   return Number.isFinite(num) ? num : null;
 }
 
+function safeGet(record, key) {
+  try { return record?.[key]; } catch { return undefined; }
+}
+function isPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const key = stripControls(foldDigits(value)).trim().toLowerCase().replace(/[.!?]+$/, '').trim();
+  return ['n/a', 'na', 'n.a', '-', '--', 'unknown', 'none', 'null', 'nil', 'not set', 'not-set'].includes(key);
+}
 function finiteOrNull(value) {
   if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
   return plainNumber(value);
@@ -129,7 +138,13 @@ function escapeHtml(str) {
  * Results round to 1 decimal — the house dBm style of recorded readings.
  */
 export function computeOpticalBudget(inputs = {}) {
-  const ratio = typeof inputs?.ratio === 'string' ? foldDigits(inputs.ratio).replace(/[\uFF1A\s]/g, (ch) => ch === '\uFF1A' ? ':' : '').trim() : '';
+  const ratioRaw = safeGet(inputs, 'ratio');
+  const ratioText = typeof ratioRaw === 'string'
+    ? stripControls(foldDigits(ratioRaw)).replace(/\u0640/g, '').replace(/[\s]/g, '')
+      .replace(/[\uFF1A\/:xX\u00D7\-]/g, ':')
+    : '';
+  const ratioMatch = /^(\d+):(\d+)$/.exec(ratioText);
+  const ratio = ratioMatch ? `${Number(ratioMatch[1])}:${Number(ratioMatch[2])}` : ratioText;
   if (!Object.prototype.hasOwnProperty.call(SPLITTER_LOSS_DB, ratio)) {
     return {
       valid: false,
@@ -145,13 +160,28 @@ export function computeOpticalBudget(inputs = {}) {
       expectedRxDbm: null
     };
   }
-  const txInput = finiteOrNull(inputs?.txPowerDbm);
+  if (isPlaceholder(safeGet(inputs, 'txPowerDbm'))) {
+    return {
+      valid: false,
+      reason: 'unknown-tx',
+      ratio: null,
+      txPowerDbm: null,
+      splitterLossDb: null,
+      spliceLossDb: null,
+      couplerLossDb: null,
+      fiberLossDb: null,
+      safetyMarginDb: null,
+      totalLossDb: null,
+      expectedRxDbm: null
+    };
+  }
+  const txInput = finiteOrNull(safeGet(inputs, 'txPowerDbm'));
   const txPowerDbm = txInput === null ? DEFAULT_TX_POWER_DBM : Math.max(-60, Math.min(30, txInput));
   const splitterLossDb = SPLITTER_LOSS_DB[ratio];
-  const spliceLossDb = cleanCount(inputs?.spliceCount) * SPLICE_LOSS_DB;
-  const couplerLossDb = cleanCount(inputs?.couplerCount) * CONNECTOR_LOSS_DB;
-  const fiberLossDb = cleanNonNegative(inputs?.distanceKm) * FIBER_LOSS_DB_PER_KM;
-  const safetyMarginDb = cleanNonNegative(inputs?.safetyMarginDb, 100);
+  const spliceLossDb = cleanCount(safeGet(inputs, 'spliceCount')) * SPLICE_LOSS_DB;
+  const couplerLossDb = cleanCount(safeGet(inputs, 'couplerCount')) * CONNECTOR_LOSS_DB;
+  const fiberLossDb = cleanNonNegative(safeGet(inputs, 'distanceKm')) * FIBER_LOSS_DB_PER_KM;
+  const safetyMarginDb = cleanNonNegative(safeGet(inputs, 'safetyMarginDb'), 100);
   const totalLossRaw = splitterLossDb + spliceLossDb + couplerLossDb + fiberLossDb + safetyMarginDb;
   return {
     valid: true,
@@ -179,7 +209,9 @@ export function computeOpticalBudget(inputs = {}) {
 export function evaluateExcessLoss(expectedRxDbm, measuredRxDbm) {
   const expected = finiteOrNull(expectedRxDbm);
   const measured = finiteOrNull(measuredRxDbm);
-  if (expected === null || measured === null) {
+  const measuredRounded = measured === null ? null : round1(measured);
+  if (expected === null || measured === null || expected < -100 || expected > 30
+    || measuredRounded < -60 || measuredRounded > 10) {
     return { comparable: false, excessLossDb: null, flagged: false };
   }
   const excessLossDb = round1(expected - measured);
@@ -216,10 +248,15 @@ export function listRecordedOpticalPorts(customers) {
 }
 
 /** One recorded port by customer id (null when the id is not on any box). */
+function foldPortId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return stripControls(foldDigits(String(value))).replace(/\u0640/g, '').trim().toLowerCase()
+    .replace(/\d+/g, (run) => String(Number(run)));
+}
 export function recordedPortForCustomer(customers, customerId) {
-  const key = typeof customerId === 'string' || typeof customerId === 'number' ? String(customerId).trim() : '';
+  const key = foldPortId(customerId);
   if (!key) return null;
-  return listRecordedOpticalPorts(customers).find((entry) => String(entry.customerId ?? '').trim() === key) ?? null;
+  return listRecordedOpticalPorts(customers).find((entry) => foldPortId(entry.customerId) === key) ?? null;
 }
 
 const formatDb = (value) => `${round1(Number(value)).toFixed(1)} dB`;
@@ -233,7 +270,9 @@ const formatDbm = (value) => `${round1(Number(value)).toFixed(1)} dBm`;
  */
 export function buildOpticalBudgetResultHtml(budget, evaluation = null, measuredRxDbm = null) {
   const budgetNums = budget ? [budget.expectedRxDbm, budget.splitterLossDb, budget.spliceLossDb, budget.couplerLossDb, budget.fiberLossDb, budget.safetyMarginDb, budget.totalLossDb] : [];
-  if (!budget || budget.valid !== true || budgetNums.some((n) => finiteOrNull(n) === null)) {
+  const lossNums = budget ? [budget.splitterLossDb, budget.spliceLossDb, budget.couplerLossDb, budget.fiberLossDb, budget.safetyMarginDb, budget.totalLossDb] : [];
+  if (!budget || budget.valid !== true || budgetNums.some((n) => finiteOrNull(n) === null)
+    || lossNums.some((n) => finiteOrNull(n) < 0)) {
     return `<p class="optical-budget-empty">${escapeHtml(t('obcalc_no_budget'))}</p>`;
   }
   const rows = [

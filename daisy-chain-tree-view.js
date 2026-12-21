@@ -61,7 +61,26 @@ function foldDaisyDigits(value) {
     (ch) => String(ch.charCodeAt(0) % 16));
 }
 function stripDaisyForge(value) {
-  return String(value).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+  return String(value).replace(/[\u0640\u00AD\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+}
+// Re-audit guards: canonical matching key (display id/box untouched),
+// punctuated placeholders refused, customer numbers are positive
+// integers only, render cycles terminate, throwing getters and
+// throwing neighbour normalizers read as absent.
+function safeDaisyGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function daisyCanonKey(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  return foldDaisyDigits(daisyCleanText(String(value))).toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+function upstreamOf(customer) {
+  try {
+    const upstream = normalizeFeederFields(customer).upstreamCustomerId;
+    return upstream === null || upstream === undefined ? null : String(upstream);
+  } catch {
+    const raw = safeDaisyGet(customer, 'upstreamCustomerId');
+    const clean = daisyId(raw);
+    return clean ? clean : null;
+  }
 }
 const DAISY_PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set',
   'not recorded', 'none', 'null', 'undefined', '-', '--', '\u2014', 'unknown', 'tbd']);
@@ -69,7 +88,8 @@ function daisyCleanText(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   const clean = stripDaisyForge(String(value).normalize('NFKC'))
     .replace(/\s+/g, ' ').trim();
-  return DAISY_PLACEHOLDERS.has(clean.toLowerCase().replace(/\.+$/, '')) ? '' : clean;
+  const bare = clean.toLowerCase().replace(/^[\s"'`([{<]+|[\s"'`)\]}>.:;!]+$/g, '');
+  return DAISY_PLACEHOLDERS.has(bare) ? '' : clean;
 }
 function daisyId(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
@@ -95,22 +115,29 @@ function escapeHtml(str) {
 }
 
 function customerNumberOf(customer) {
-  const raw = customer?.customerNumber;
-  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+  const raw = safeDaisyGet(customer, 'customerNumber');
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw >= 1 && raw <= 999999 ? raw : 0;
+  }
   if (typeof raw !== 'string') return 0;
   const clean = foldDaisyDigits(stripDaisyForge(raw)).trim().replace(/,/g, '');
-  return /^-?\d+(\.\d+)?$/.test(clean) ? Number(clean) : 0;
+  if (!/^\d+$/.test(clean)) return 0;
+  const num = Number(clean);
+  return num >= 1 && num <= 999999 ? num : 0;
 }
 
 function byNumberThenName(a, b) {
   return customerNumberOf(a) - customerNumberOf(b)
-    || cleanText(a?.name).localeCompare(cleanText(b?.name))
-    || daisyId(a?.id).localeCompare(daisyId(b?.id));
+    || cleanText(safeDaisyGet(a, 'name')).localeCompare(cleanText(safeDaisyGet(b, 'name')))
+    || daisyId(safeDaisyGet(a, 'id')).localeCompare(daisyId(safeDaisyGet(b, 'id')));
 }
 
 /** Zone identity for one customer (Area Intelligence grouping rule). */
 function zoneOf(customer) {
-  const canon = canonicalMohalla(daisyCleanText(customer?.mohalla) || daisyCleanText(customer?.area) || '');
+  let canon = null;
+  try {
+    canon = canonicalMohalla(daisyCleanText(safeDaisyGet(customer, 'mohalla')) || daisyCleanText(safeDaisyGet(customer, 'area')) || '');
+  } catch { canon = null; }
   if (!canon) return { zoneKey: '', zoneLabel: '' };
   return { zoneKey: canon.key, zoneLabel: canon.label };
 }
@@ -136,7 +163,7 @@ export function buildDaisyChainTree(state, options = {}) {
   const byId = new Map();
   for (const customer of rawList) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
-    const key = daisyId(customer.id);
+    const key = daisyCanonKey(safeDaisyGet(customer, 'id'));
     if (!key || byId.has(key)) continue;
     byId.set(key, customer);
     list.push(customer);
@@ -146,9 +173,10 @@ export function buildDaisyChainTree(state, options = {}) {
   // the same adjacency buildDownstreamMap builds for outage tracing.
   const childrenOf = new Map();
   for (const customer of list) {
-    const upstream = normalizeFeederFields(customer).upstreamCustomerId;
+    const upstream = upstreamOf(customer);
     if (upstream === null) continue;
-    const key = String(upstream);
+    const key = daisyCanonKey(upstream);
+    if (!key) continue;
     if (!childrenOf.has(key)) childrenOf.set(key, []);
     childrenOf.get(key).push(customer);
   }
@@ -173,19 +201,20 @@ export function buildDaisyChainTree(state, options = {}) {
   }
 
   function boxGroup(zone, boxId) {
-    if (!zone.boxes.has(boxId)) zone.boxes.set(boxId, { boxId, roots: [] });
-    return zone.boxes.get(boxId);
+    const key = daisyCanonKey(boxId);
+    if (!zone.boxes.has(key)) zone.boxes.set(key, { boxId, roots: [] });
+    return zone.boxes.get(key);
   }
 
   function baseNode(customer, hop) {
     return {
-      id: daisyId(customer.id),
-      customerId: daisyId(customer.id),
-      name: cleanText(customer.name),
+      id: daisyId(safeDaisyGet(customer, 'id')),
+      customerId: daisyId(safeDaisyGet(customer, 'id')),
+      name: cleanText(safeDaisyGet(customer, 'name')),
       customerNumber: customerNumberOf(customer),
       hop,
       deepChain: hop >= DEEP_CHAIN_MIN_HOP,
-      archived: daisyArchived(customer?.archived),
+      archived: daisyArchived(safeDaisyGet(customer, 'archived')),
       cycle: false,
       cycleRoot: false,
       danglingUpstream: false,
@@ -195,15 +224,15 @@ export function buildDaisyChainTree(state, options = {}) {
 
   function buildNode(customer, hop, ancestors) {
     const node = baseNode(customer, hop);
-    placed.add(daisyId(customer.id));
+    placed.add(daisyCanonKey(safeDaisyGet(customer, 'id')));
     totals.placed += 1;
     if (node.deepChain) totals.deepChain += 1;
     if (node.archived) totals.archived += 1;
     if (hop > totals.maxHop) totals.maxHop = hop;
     const nextAncestors = new Set(ancestors);
-    nextAncestors.add(daisyId(customer.id));
-    for (const child of childrenOf.get(daisyId(customer.id)) ?? []) {
-      const childId = daisyId(child.id);
+    nextAncestors.add(daisyCanonKey(safeDaisyGet(customer, 'id')));
+    for (const child of childrenOf.get(daisyCanonKey(safeDaisyGet(customer, 'id'))) ?? []) {
+      const childId = daisyCanonKey(safeDaisyGet(child, 'id'));
       if (nextAncestors.has(childId)) {
         // Back-link to an ancestor (or a self-loop): render the
         // reference once, flagged circular, and stop the descent.
@@ -220,13 +249,17 @@ export function buildDaisyChainTree(state, options = {}) {
 
   function placeRoot(customer, { cycleRoot = false } = {}) {
     const zone = zoneGroup(customer);
-    const boxId = daisyCleanText(customer.splitterBoxId) ? daisyCleanText(normalizeOpticalFields(customer).splitterBoxId) : '';
+    let boxId = '';
+    if (daisyCleanText(safeDaisyGet(customer, 'splitterBoxId'))) {
+      try { boxId = daisyCleanText(normalizeOpticalFields(customer).splitterBoxId); }
+      catch { boxId = daisyCleanText(safeDaisyGet(customer, 'splitterBoxId')); }
+    }
     const box = boxGroup(zone, boxId);
     const node = buildNode(customer, 1, new Set());
     node.cycleRoot = cycleRoot;
     if (cycleRoot) totals.cycleRoots += 1;
-    const upstream = normalizeFeederFields(customer).upstreamCustomerId;
-    if (upstream !== null && !byId.has(String(upstream))) node.danglingUpstream = true;
+    const upstream = upstreamOf(customer);
+    if (upstream !== null && !byId.has(daisyCanonKey(upstream))) node.danglingUpstream = true;
     box.roots.push(node);
     totals.roots += 1;
     return node;
@@ -236,12 +269,12 @@ export function buildDaisyChainTree(state, options = {}) {
   // longer resolves (dangling). Sorted so root order is stable.
   const naturalRoots = list
     .filter((customer) => {
-      const upstream = normalizeFeederFields(customer).upstreamCustomerId;
-      return upstream === null || !byId.has(String(upstream));
+      const upstream = upstreamOf(customer);
+      return upstream === null || !byId.has(daisyCanonKey(upstream));
     })
     .sort(byNumberThenName);
   for (const root of naturalRoots) {
-    if (!placed.has(daisyId(root.id))) placeRoot(root);
+    if (!placed.has(daisyCanonKey(safeDaisyGet(root, 'id')))) placeRoot(root);
   }
 
   // Phase 2: rootless cycle components. Every leftover customer feeds
@@ -250,17 +283,17 @@ export function buildDaisyChainTree(state, options = {}) {
   // that member reaches the whole component (cycle members + every
   // in-feeding tree), so one synthetic root per component suffices.
   const leftovers = list
-    .filter((customer) => !placed.has(daisyId(customer.id)))
+    .filter((customer) => !placed.has(daisyCanonKey(safeDaisyGet(customer, 'id'))))
     .sort(byNumberThenName);
   for (const customer of leftovers) {
-    if (!placed.has(daisyId(customer.id))) placeRoot(customer, { cycleRoot: true });
+    if (!placed.has(daisyCanonKey(safeDaisyGet(customer, 'id')))) placeRoot(customer, { cycleRoot: true });
   }
 
   const zones = [...zoneMap.values()]
     // Mohalla Numbering: zones read in the numbered order (1 CHARYAA …
     // 12 HAWELI OR END POINT); a zone outside the list sorts after
     // #12, alphabetically; an unrecorded area sorts last.
-    .sort((a, b) => compareMohallaAreas(a.zoneKey, b.zoneKey))
+    .sort((a, b) => { try { return compareMohallaAreas(a.zoneKey, b.zoneKey); } catch { return String(a.zoneKey).localeCompare(String(b.zoneKey)); } })
     .map((zone) => ({
       zoneKey: zone.zoneKey,
       zoneLabel: zone.zoneLabel,
@@ -297,20 +330,23 @@ function nodeChipsHtml(node, lang) {
   return chips.join('');
 }
 
-function nodeRowsHtml(node, lang, rows) {
-  if (!node || typeof node !== 'object') return rows;
-  const hop = Number.isFinite(Number(node.hop)) && Number(node.hop) >= 1 ? Math.floor(Number(node.hop)) : 1;
+function nodeRowsHtml(node, lang, rows, seen = new Set()) {
+  if (!node || typeof node !== 'object' || seen.has(node)) return rows;
+  seen.add(node);
+  const rawHop = safeDaisyGet(node, 'hop');
+  const hop = Number.isFinite(Number(rawHop)) && Number(rawHop) >= 1 ? Math.floor(Number(rawHop)) : 1;
   const indentHop = Math.min(hop, DAISY_INDENT_CAP_HOP);
-  const name = escapeHtml(daisyCleanText(node.name) || t('dash_fallback_unknown', lang));
+  const name = escapeHtml(daisyCleanText(safeDaisyGet(node, 'name')) || t('dash_fallback_unknown', lang));
   rows.push(
-    `<button type="button" class="daisy-node${node.archived ? ' daisy-node-archived' : ''}" data-daisy-customer="${escapeHtml(daisyId(node.id))}" style="--hop:${indentHop}">`
+    `<button type="button" class="daisy-node${safeDaisyGet(node, 'archived') ? ' daisy-node-archived' : ''}" data-daisy-customer="${escapeHtml(daisyId(safeDaisyGet(node, 'id')))}" style="--hop:${indentHop}">`
     + `<span class="daisy-node-name">${name}</span>`
     + `<span class="daisy-node-num">#${escapeHtml(String(customerNumberOf(node)))}</span>`
     + `<span class="daisy-hop-badge">${escapeHtml(t('daisychain_hop', lang, { hop }))}</span>`
     + nodeChipsHtml(node, lang)
     + '</button>'
   );
-  for (const child of Array.isArray(node.children) ? node.children : []) nodeRowsHtml(child, lang, rows);
+  const children = safeDaisyGet(node, 'children');
+  for (const child of Array.isArray(children) ? children : []) nodeRowsHtml(child, lang, rows, seen);
   return rows;
 }
 

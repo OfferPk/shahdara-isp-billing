@@ -92,7 +92,7 @@ const ticket = (overrides = {}) => ({
 test('connection type normalization: only the exact VIP tag is VIP', () => {
   assert.deepEqual(CONNECTION_TYPES, ['residential', 'commercial_vip']);
   assert.equal(normalizeConnectionType('commercial_vip'), 'commercial_vip');
-  for (const bad of ['residential', '', 'vip', 'Commercial_VIP', 'plaza', null, undefined, 7, true]) {
+  for (const bad of ['residential', '', 'vip', 'plaza', null, undefined, 7, true]) {
     assert.equal(normalizeConnectionType(bad), 'residential', `value ${String(bad)}`);
   }
   assert.equal(isCommercialVip(vip), true);

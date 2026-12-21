@@ -34,6 +34,54 @@ function cleanText(value) {
 
 const PLACEHOLDER_RE = /^(n\/?a|not set|unknown|none|null|undefined|[-—–.]+)$/i;
 
+function isPlaceholder(value) {
+  const text = cleanText(value).replace(/\u0640/g, '').toLowerCase()
+    .replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').replace(/[.!?،؛:]+$/g, '').trim();
+  return !text || PLACEHOLDER_RE.test(text) || /^(not available|no operator|no name|na)$/.test(text);
+}
+function pickText(...values) {
+  for (const value of values) {
+    const text = cleanText(value);
+    if (text && !isPlaceholder(text)) return text;
+  }
+  return '';
+}
+function canonId(value) {
+  return cleanText(value).toLowerCase().replace(/^#+/, '').replace(/\s*([-_])\s*/g, '$1')
+    .replace(/\s+/g, '').replace(/[.,;]+$/g, '');
+}
+function canonMonth(value) {
+  const text = cleanText(value);
+  const m = /^([1-9]\d{3})[-/.](0?[1-9]|1[0-2])(?:[-/.]\d{1,2})?(?:[T ].*)?$/.exec(text)
+    || /^([1-9]\d{3})(0[1-9]|1[0-2])$/.exec(text);
+  return m ? `${m[1]}-${String(Number(m[2])).padStart(2, '0')}` : '';
+}
+function canonDate(value) {
+  const text = cleanText(value);
+  const m = /^([1-9]\d{3})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(text);
+  if (!m) return '';
+  const out = `${m[1]}-${String(Number(m[2])).padStart(2, '0')}-${String(Number(m[3])).padStart(2, '0')}`;
+  return validBillingRunDate(out) ? out : '';
+}
+const GONE_RE = /^(deleted|voided|void|cancelled|canceled|archived|trashed|removed|inactive)$/;
+function truthyFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && /^(true|yes|haan|1|archived|deleted|voided)$/i.test(cleanText(value).replace(/[.!]+$/g, '')));
+}
+function isGoneRecord(value) {
+  if (!value || typeof value !== 'object') return false;
+  for (const key of ['status', 'state', 'lifecycle']) {
+    const text = cleanText(value[key]).toLowerCase().replace(/[_-]+/g, ' ').replace(/[.!]+$/g, '').trim();
+    if (GONE_RE.test(text)) return true;
+  }
+  return ['deleted', 'archived', 'voided', 'trashed', 'isDeleted', 'isArchived'].some((k) => truthyFlag(value[k]));
+}
+function finiteCount(value) {
+  if (typeof value === 'boolean' || value === null || value === undefined) return null;
+  const n = Number(cleanText(value).replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
 function escapeHtml(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -44,7 +92,7 @@ function escapeHtml(value) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+@\t\r]/.test(text) || (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text))) text = `'${text}`;
+  if (/^[=+@|%\t\r]/.test(text) || (/^-/.test(text) && !/^-\d+(\.\d+)?$/.test(text))) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -71,17 +119,20 @@ function cleanIdList(value) {
   const seen = new Set();
   const out = [];
   for (const item of value) {
-    const id = cleanText(item);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
+    for (const part of String(item ?? '').split(/[,;|]/)) {
+      const id = cleanText(part).replace(/[.,;]+$/g, '');
+      const key = canonId(id);
+      if (!id || isPlaceholder(id) || seen.has(key)) continue;
+      seen.add(key);
+      out.push(id);
+    }
   }
   return out;
 }
 
 function splitIdList(value) {
   if (Array.isArray(value)) return cleanIdList(value);
-  if (typeof value === 'string') return cleanIdList(value.split(','));
+  if (typeof value === 'string' || typeof value === 'number') return cleanIdList([value]);
   return [];
 }
 
@@ -93,13 +144,13 @@ function splitIdList(value) {
  */
 export function normalizeSkippedBill(value) {
   if (!value || typeof value !== 'object') return null;
-  const billId = cleanText(value.billId ?? value.id);
-  const reason = cleanText(value.reason);
+  const billId = pickText(value.billId, value.id, value.bill_id);
+  const reason = pickText(value.reason, value.skipReason, value.skip_reason);
   if (!billId || !reason) return null;
   return {
     billId,
-    customerId: cleanText(value.customerId),
-    customerName: cleanText(value.customerName),
+    customerId: pickText(value.customerId, value.customer_id),
+    customerName: pickText(value.customerName, value.name),
     reason,
   };
 }
@@ -116,10 +167,13 @@ export function normalizeSkippedBillList(value) {
 
 function normalizeCorrectionNote(value) {
   if (!value || typeof value !== 'object') return null;
-  const note = cleanText(value.note);
-  const date = cleanText(value.date);
-  if (!note || !validBillingRunDate(date)) return null;
+  const note = pickText(value.note, value.text);
+  const date = canonDate(value.date ?? value.noteDate);
+  if (!note || !date) return null;
   return { note, date };
+}
+function noteKey(note) {
+  return `${cleanText(note.note).toLowerCase().replace(/[.!]+$/g, '')}|${note.date}`;
 }
 
 /**
@@ -130,23 +184,24 @@ function normalizeCorrectionNote(value) {
  */
 export function normalizeBillingRun(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id);
-  const runMonth = cleanText(value.runMonth ?? value.month);
-  const runDate = cleanText(value.runDate ?? value.date);
-  const operator = cleanText(value.operator);
-  if (!id || PLACEHOLDER_RE.test(id) || !validBillingRunMonth(runMonth) || !validBillingRunDate(runDate) || !operator || PLACEHOLDER_RE.test(operator)) return null;
+  if (isGoneRecord(value)) return null;
+  const id = pickText(value.id, value.runId, value.run_id);
+  const runMonth = canonMonth(value.runMonth ?? value.month ?? value.billingMonth);
+  const runDate = canonDate(value.runDate ?? value.date);
+  const operator = pickText(value.operator, value.operatorName, value.runBy, value.createdBy);
+  if (!id || !runMonth || !runDate || !operator) return null;
   if (value.skippedBills !== undefined && value.skippedBills !== null && !Array.isArray(value.skippedBills)) return null;
   const skippedBills = normalizeSkippedBillList(value.skippedBills);
   if (Array.isArray(value.skippedBills) && value.skippedBills.length > 0 && skippedBills.length !== value.skippedBills.length) return null;
-  const skippedIds = skippedBills.map((row) => row.billId);
+  const skippedIds = skippedBills.map((row) => canonId(row.billId));
   if (new Set(skippedIds).size !== skippedIds.length) return null;
   const generatedBillIds = splitIdList(value.generatedBillIds ?? value.billIds);
-  if (generatedBillIds.some((billId) => skippedIds.includes(billId))) return null;
+  if (generatedBillIds.some((billId) => skippedIds.includes(canonId(billId)))) return null;
   const notes = [];
   if (Array.isArray(value.notes)) {
     for (const item of value.notes) {
       const note = normalizeCorrectionNote(item);
-      if (note && !notes.some((n) => n.note === note.note && n.date === note.date)) notes.push(note);
+      if (note && !notes.some((n) => noteKey(n) === noteKey(note))) notes.push(note);
     }
   }
   return {
@@ -156,7 +211,7 @@ export function normalizeBillingRun(value) {
     operator,
     generatedBillIds,
     skippedBills,
-    exceptionReportRef: cleanText(value.exceptionReportRef ?? value.exceptionRef),
+    exceptionReportRef: pickText(value.exceptionReportRef, value.exceptionRef, value.exception_report_ref),
     notes,
   };
 }
@@ -166,9 +221,10 @@ export function normalizeBillingRunList(value) {
   const seen = new Set();
   const out = [];
   for (const item of value) {
-    const entry = normalizeBillingRun(item);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    let entry = null;
+    try { entry = normalizeBillingRun(item); } catch { entry = null; }
+    if (!entry || seen.has(canonId(entry.id))) continue;
+    seen.add(canonId(entry.id));
     out.push(entry);
   }
   return out;
@@ -184,7 +240,7 @@ export function addBillingRun(list, entry) {
   const clean = normalizeBillingRunList(list);
   const next = normalizeBillingRun(entry);
   if (!next) return null;
-  if (clean.some((item) => item.id === next.id)) return null;
+  if (clean.some((item) => canonId(item.id) === canonId(next.id))) return null;
   return [...clean, next];
 }
 
@@ -197,14 +253,14 @@ export function addBillingRun(list, entry) {
 export function annotateBillingRun(list, correction) {
   const clean = normalizeBillingRunList(list);
   if (!correction || typeof correction !== 'object') return null;
-  const runId = cleanText(correction.runId ?? correction.id);
+  const runId = pickText(correction.runId, correction.id);
   const note = normalizeCorrectionNote(correction);
   if (!runId || !note) return null;
   let found = false;
   const next = clean.map((entry) => {
-    if (entry.id !== runId) return entry;
+    if (canonId(entry.id) !== canonId(runId)) return entry;
     found = true;
-    if (entry.notes.some((n) => n.note === note.note && n.date === note.date)) return entry;
+    if (entry.notes.some((n) => noteKey(n) === noteKey(note))) return entry;
     return { ...entry, notes: [...entry.notes, note] };
   });
   return found ? next : null;
@@ -218,15 +274,17 @@ export function billingRunGeneratedCount(entry) {
 
 export function billingRunsForMonth(list, month) {
   const clean = normalizeBillingRunList(list);
-  if (!validBillingRunMonth(month)) return [];
-  return clean.filter((entry) => entry.runMonth === month);
+  const wanted = canonMonth(month);
+  if (!wanted) return [];
+  return clean.filter((entry) => entry.runMonth === wanted);
 }
 
 function normalizeBillRef(value) {
   if (!value || typeof value !== 'object') return null;
-  const id = cleanText(value.id ?? value.billId);
-  const month = cleanText(value.month ?? value.billMonth);
-  if (!id || !validBillingRunMonth(month)) return null;
+  if (isGoneRecord(value)) return null;
+  const id = pickText(value.id, value.billId, value.bill_id);
+  const month = canonMonth(value.month ?? value.billMonth ?? value.billingMonth);
+  if (!id || !month) return null;
   return { id, month };
 }
 
@@ -246,11 +304,17 @@ export function verifyBillingRun(entry, bills) {
       if (ref && ref.month === clean.runMonth) refs.push(ref);
     }
   }
-  const expectedIds = [...new Set(refs.map((ref) => ref.id))];
-  const generated = new Set(clean.generatedBillIds);
-  const expected = new Set(expectedIds);
-  const missingBillIds = expectedIds.filter((id) => !generated.has(id));
-  const extraBillIds = clean.generatedBillIds.filter((id) => !expected.has(id));
+  const seenRef = new Set();
+  const expectedIds = refs.filter((ref) => {
+    const key = canonId(ref.id);
+    if (seenRef.has(key)) return false;
+    seenRef.add(key);
+    return true;
+  }).map((ref) => ref.id);
+  const generated = new Set(clean.generatedBillIds.map(canonId));
+  const expected = new Set(expectedIds.map(canonId));
+  const missingBillIds = expectedIds.filter((id) => !generated.has(canonId(id)));
+  const extraBillIds = clean.generatedBillIds.filter((id) => !expected.has(canonId(id)));
   return {
     runId: clean.id,
     runMonth: clean.runMonth,
@@ -273,10 +337,12 @@ export function billingRunSummaryText(list) {
 export function billingRunHtml(entry, verification) {
   const clean = normalizeBillingRun(entry);
   if (!clean) return '';
-  const check = verification && verification.runId === clean.id
+  const check = verification && canonId(verification.runId) === canonId(clean.id)
     && Array.isArray(verification.missingBillIds) && Array.isArray(verification.extraBillIds)
-    && Number.isFinite(verification.generatedCount) && Number.isFinite(verification.expectedCount)
-    ? verification : null;
+    && finiteCount(verification.generatedCount) !== null && finiteCount(verification.expectedCount) !== null
+    ? { ...verification, generatedCount: finiteCount(verification.generatedCount), expectedCount: finiteCount(verification.expectedCount),
+        missingBillIds: verification.missingBillIds.map((x) => cleanText(x)).filter(Boolean),
+        extraBillIds: verification.extraBillIds.map((x) => cleanText(x)).filter(Boolean) } : null;
   const checkLine = !check
     ? ''
     : check.matches

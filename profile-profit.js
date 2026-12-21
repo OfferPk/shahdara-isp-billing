@@ -76,10 +76,15 @@ function moneyFigureOrNull(value) {
     // commas. Whitespace is missing (Number(' ') is 0 — an invented
     // free package), and '0x10' / '1e3' / sub-cent '10.005' were
     // never entered as amounts.
-    const folded = foldDigits(value.trim())
+    // A currency word around the figure ('PKR 3,000', 'Rs. 100',
+    // '3000/-') names the same amount; it is not part of it.
+    const folded = value.trim().replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+    const plain = foldDigits(folded)
+      .replace(/^pkr\s*/i, '').replace(/^rs\.?\s*/i, '')
+      .replace(/\s*\/-$/, '').replace(/\s*pkr$/i, '')
       .replace(/[\u066C\uff0c]/g, ',').replace(/[\u066B\uff0e]/g, '.');
-    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(folded)) return null;
-    number = Number(folded.replace(/,/g, ''));
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(plain)) return null;
+    number = Number(plain.replace(/,/g, ''));
   } else {
     return null;
   }
@@ -143,16 +148,35 @@ export function profileMonthlyProfit(customer = {}, state = {}, month) {
   // and year 0000 is not a month.
   const canonicalMonth = (value) => {
     if (typeof value !== 'string') return '';
-    return foldDigits(value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640\u00ad\u061c]/g, '').trim());
+    const folded = foldDigits(value
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u00ad\u061c\u180e\u034f\ufe00-\ufe0f]/g, '')
+      .replace(/[\uff0d\uff0f\uff0e]/g, (ch) => (ch === '\uff0d' ? '-' : ch === '\uff0f' ? '/' : '.'))
+      .trim());
+    // A dot/slash month names the same month as the dashed form.
+    const dotted = /^(\d{4})[./](\d{2})$/.exec(folded);
+    return dotted ? `${dotted[1]}-${dotted[2]}` : folded;
   };
   const foldedMonth = canonicalMonth(month);
   const monthYear = Number(foldedMonth.slice(0, 4));
   const validMonth = VALID_MONTH_RE.test(foldedMonth) && monthYear >= 1900 && monthYear <= 2199
     ? foldedMonth : null;
   const bills = safeGet(customer, 'bills');
+  // A voided/cancelled bill is not this month's bill; the next
+  // real bill for the month speaks instead.
+  const isGoneBill = (entry) => {
+    const status = safeGet(entry, 'status');
+    if (typeof status === 'string'
+      && ['voided', 'cancelled', 'canceled', 'removed', 'deleted', 'reversed']
+        .includes(status.trim().toLowerCase())) return true;
+    return ['voided', 'cancelled', 'deleted', 'isDeleted', 'archived'].some((key) => {
+      const flag = safeGet(entry, key);
+      return flag === true || flag === 1
+        || (typeof flag === 'string' && ['true', 'yes', '1', '01', '001'].includes(flag.trim().toLowerCase()));
+    });
+  };
   const bill = validMonth
     ? (Array.isArray(bills)
-      ? bills.find((entry) => canonicalMonth(safeGet(entry, 'month')) === validMonth)
+      ? bills.find((entry) => canonicalMonth(safeGet(entry, 'month')) === validMonth && !isGoneBill(entry))
       : undefined) ?? null
     : null;
   const hasBill = bill !== null;
@@ -234,16 +258,18 @@ export function fullMonthsSinceConnection(connectionDate, today) {
     // Urdu digits fold, a datetime contributes its date part, and
     // the day must exist in its month: 2026-02-30 and year 0000
     // are not connection dates.
-    const folded = foldDigits(value.trim());
-    const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(folded);
+    const folded = foldDigits(value.trim())
+      .replace(/[\uff0d\uff0f\uff0e]/g, (ch) => (ch === '\uff0d' ? '-' : ch === '\uff0f' ? '/' : '.'));
+    const match = /^(\d{4})([-/.])(\d{2})\2(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):?(\d{2}))?)?$/.exec(folded);
     if (!match) return null;
     const year = Number(match[1]);
-    const month = Number(match[2]);
-    const day = Number(match[3]);
+    const month = Number(match[3]);
+    const day = Number(match[4]);
     if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
-    if (match[4] !== undefined
-      && (Number(match[4]) > 23 || Number(match[5]) > 59
-        || (match[6] !== undefined && Number(match[6]) > 59))) return null;
+    if (match[5] !== undefined
+      && (Number(match[5]) > 23 || Number(match[6]) > 59
+        || (match[7] !== undefined && Number(match[7]) > 59))) return null;
+    if (match[9] !== undefined && (Number(match[9]) > 14 || Number(match[10]) > 59)) return null;
     const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
     const maxDay = month === 2 && leap ? 29 : DAYS_IN_MONTH[month - 1];
     if (day > maxDay) return null;

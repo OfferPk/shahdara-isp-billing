@@ -51,7 +51,7 @@
 //   - It is not a receipt: a receipt records a payment, while
 //     this card records no payment and carries no receipt number.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const DATE_RE = /^(\d{4})([-/.])(\d{2})\2(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):?(\d{2}))?)?$/;
 
 // Urdu, Arabic-Indic and fullwidth digits fold to ASCII so a date or
 // amount typed on an Urdu keyboard reads the same figure.
@@ -74,7 +74,7 @@ function isLeapYear(year) {
 // contributes only its date part; anything else is not a date.
 export function validProfilePrintCardDay(value) {
   if (typeof value !== 'string') return null;
-  const raw = foldDigits(value.trim());
+  const raw = foldDigits(value.trim()).replace(/[\uff0d\uff0f\uff0e]/g, (ch) => (ch === '\uff0d' ? '-' : ch === '\uff0f' ? '/' : '.'));
   if (!raw) return null;
   // Strict shape: a bare date, or a date with a real time after T or
   // a space. Trailing junk ('2026-11-06GARBAGE'), an impossible time
@@ -82,20 +82,34 @@ export function validProfilePrintCardDay(value) {
   const match = DATE_RE.exec(raw);
   if (!match) return null;
   const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
   if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
-  if (match[4] !== undefined
-    && (Number(match[4]) > 23 || Number(match[5]) > 59
-      || (match[6] !== undefined && Number(match[6]) > 59))) return null;
+  if (match[5] !== undefined
+    && (Number(match[5]) > 23 || Number(match[6]) > 59
+      || (match[7] !== undefined && Number(match[7]) > 59))) return null;
+  // A timezone offset past +14:00 or with impossible minutes is
+  // not a real time, however strict the date part looks.
+  if (match[9] !== undefined && (Number(match[9]) > 14 || Number(match[10]) > 59)) return null;
   const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
   if (day > maxDay) return null;
-  return raw.slice(0, 10);
+  return `${match[1]}-${match[3]}-${match[4]}`;
 }
 
 // Placeholder spellings a half-filled record carries are not values:
 // 'N/A', '-', 'null' and friends read as the row's own missing words.
-const PLACEHOLDERS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'notset', 'notrecorded']);
+const PLACEHOLDERS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'notset', 'notrecorded', 'notchosen']);
+// A compound placeholder ('Unknown / N/A', 'TBD - none') is still
+// no value; a real compound ('Not Set Records') is kept whole.
+function isCompoundPlaceholder(cleaned) {
+  const folded = foldFullwidth(cleaned).toLowerCase()
+    .replace(/\bn\s*\/\s*a\b/g, 'na')
+    .replace(/\bnot[\s-]+(set|recorded|chosen)\b/g, 'not$1');
+  const tokens = folded.split(/[^a-z0-9]+/).filter(Boolean);
+  if (tokens.length === 0) return cleaned.trim() !== '' && !/[\p{L}\p{N}]/u.test(cleaned);
+  return PLACEHOLDERS.has(tokens.join(''))
+    || tokens.every((token) => PLACEHOLDERS.has(token));
+}
 function foldFullwidth(value) {
   return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
@@ -120,7 +134,7 @@ function text(value) {
       && (!Number.isInteger(value) || Number.isSafeInteger(value)) ? String(value) : '');
   const cleaned = stripMarks(raw).replace(/\s+/g, ' ').trim();
   const key = foldFullwidth(cleaned).toLowerCase().replace(/[^a-z0-9]/g, '');
-  return PLACEHOLDERS.has(key) ? '' : cleaned;
+  return PLACEHOLDERS.has(key) || isCompoundPlaceholder(cleaned) ? '' : cleaned;
 }
 
 function escapeHtml(value) {
@@ -143,7 +157,11 @@ function toLedgerCents(amount) {
     // A plain decimal only, after folding Urdu digits and grouping
     // commas: '۳٬۰۰۰' and '3,000.50' are figures, '0x10', '1e3'
     // and '10.005' (sub-cent) are not.
-    const folded = foldDigits(amount.trim())
+    // A currency word around the figure ('PKR 4,500', 'Rs. 4500',
+    // '4500/-') names the same amount; it is not part of it.
+    const folded = foldFullwidth(foldDigits(amount.trim()))
+      .replace(/^pkr\s*/i, '').replace(/^rs\.?\s*/i, '')
+      .replace(/\s*\/-$/, '').replace(/\s*pkr$/i, '')
       .replace(/[\u066C\uff0c]/g, ',').replace(/[\u066B\uff0e]/g, '.');
     if (!/^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(folded)) return null;
     num = Number(folded.replace(/,/g, ''));
@@ -167,8 +185,20 @@ function fromCents(cents) {
 // strict date are required. A payment with no amount or no date
 // is not shown as a last payment — the card says plainly that
 // no payment is recorded yet, rather than printing half a payment.
+const GONE_PAYMENT_STATUSES = new Set(['voided', 'refunded', 'cancelled', 'canceled', 'removed', 'deleted', 'reversed']);
+function isGoneFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', '1', '01', '001'].includes(value.trim().toLowerCase()));
+}
 function normalizeLastPayment(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  // A voided/refunded/deleted payment is not a last payment,
+  // however usable its amount and date still look.
+  const status = text(safeGet(raw, 'status')).toLowerCase().replace(/[^a-z]+/g, '');
+  if (GONE_PAYMENT_STATUSES.has(status)) return null;
+  for (const key of ['voided', 'refunded', 'cancelled', 'deleted', 'isDeleted', 'archived']) {
+    if (isGoneFlag(safeGet(raw, key))) return null;
+  }
   const amountCents = toLedgerCents(safeGet(raw, 'amount'));
   const date = validProfilePrintCardDay(safeGet(raw, 'date'));
   if (amountCents === null || amountCents <= 0 || !date) return null;
@@ -193,7 +223,10 @@ export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultF
     try {
       const out = formatAmount(value);
       const cleanedOut = typeof out === 'string' ? stripMarks(out).replace(/\s+/g, ' ').trim() : '';
-      return cleanedOut !== '' ? cleanedOut : defaultFormatAmount(value);
+      // A placeholder formatter answer is no answer: the plain
+      // PKR figure speaks instead of printing 'N/A' as money.
+      return cleanedOut !== '' && !isCompoundPlaceholder(cleanedOut)
+        ? cleanedOut : defaultFormatAmount(value);
     } catch {
       return defaultFormatAmount(value);
     }
@@ -202,7 +235,10 @@ export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultF
   if (!printDate) return null;
   const businessName = text(safeGet(input, 'businessName')) || 'Shahdara ISP';
   const name = text(safeGet(input, 'customerName')) || 'Not set';
-  const number = text(safeGet(input, 'customerNumber'));
+  // A leading '#' is the card's own mark, never doubled, and a
+  // zero number is no number at all; '036' keeps its written form.
+  const rawNumber = text(safeGet(input, 'customerNumber')).replace(/^#+\s*/, '');
+  const number = /^0+$/.test(rawNumber) ? '' : rawNumber;
   const knownAs = text(safeGet(input, 'knownAs')) || 'Not set';
   // Plan 592: the Mohalla row carries the zone beside the mohalla,
   // joined with ' · ' — the card's own intra-row separator. Empties
@@ -211,7 +247,12 @@ export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultF
   // reads 'Not set'. (The receipts join with ', ' and the view shows
   // Area and Zone as separate rows — neither surface joins with ' · ';
   // the separator is the card's own, chosen by the acceptance.)
-  const mohalla = [text(safeGet(input, 'mohalla')), text(safeGet(input, 'zone'))].filter(Boolean).join(' · ') || 'Not set';
+  const mohallaText = text(safeGet(input, 'mohalla'));
+  const zoneText = text(safeGet(input, 'zone'));
+  const placeKey = (value) => foldFullwidth(value).toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+  const mohalla = [mohallaText,
+    zoneText && placeKey(zoneText) !== placeKey(mohallaText) ? zoneText : '']
+    .filter(Boolean).join(' · ') || 'Not set';
   const packageLabel = text(safeGet(input, 'packageLabel'));
   const packagePriceCents = toLedgerCents(safeGet(input, 'packagePrice'));
   const packageLine = !packageLabel
@@ -230,8 +271,9 @@ export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultF
   // caller passes; the default below mirrors it so a direct caller
   // renders the same row.
   const salesTaxLabel = text(safeGet(input, 'salesTaxLabel')) || 'Sales tax / سیلز ٹیکس (19.5%)';
-  const salesTaxCents = Number.isSafeInteger(safeGet(input, 'salesTaxCents')) && safeGet(input, 'salesTaxCents') > 0
-    ? safeGet(input, 'salesTaxCents')
+  const rawTaxCents = safeGet(input, 'salesTaxCents');
+  const salesTaxCents = Number.isSafeInteger(rawTaxCents) && rawTaxCents > 0
+    ? rawTaxCents
     : null;
   const duesCents = toLedgerCents(safeGet(input, 'outstanding'));
   const duesLine = duesCents === null
@@ -243,7 +285,8 @@ export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultF
   const lastPaymentLine = lastPayment
     ? `${format(lastPayment.amount)} · ${lastPayment.date}`
     : 'No payment yet';
-  const contactNumber = text(safeGet(input, 'contactNumber')) || 'Not set';
+  const rawContact = text(safeGet(input, 'contactNumber'));
+  const contactNumber = (/^0+$/.test(rawContact) ? '' : rawContact) || 'Not set';
   const handlingNote = text(safeGet(input, 'handlingNote')) || 'No handling note recorded';
   const rows = [
     ['Known as', knownAs],
@@ -259,6 +302,7 @@ export function buildProfilePrintCardHtml(rawInput = {}, formatAmount = defaultF
   // Plan 592: the footer shows the caller's human print date when
   // one is passed and falls back to the ISO print date; the refusal
   // rule still keys to the ISO date alone.
-  const printDateDisplay = text(safeGet(input, 'printDateDisplay')) || printDate;
+  const rawDisplay = text(safeGet(input, 'printDateDisplay'));
+  const printDateDisplay = validProfilePrintCardDay(rawDisplay) || rawDisplay || printDate;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Profile card — ${escapeHtml(name)}</title>\n<style>body{font-family:system-ui,sans-serif;color:#111;margin:0;padding:8px}@page{size:A4;margin:12mm}.ppc-card{max-width:170mm;margin:0 auto;border:2px solid #111;border-radius:10px;padding:16px}.ppc-card h1{font-size:20px;margin:0 0 2px}.ppc-card .ppc-sub{font-size:12px;color:#444;margin:0 0 12px}.ppc-card h2{font-size:17px;margin:0 0 10px}.ppc-card table{width:100%;border-collapse:collapse;font-size:14px}.ppc-card th{text-align:left;padding:6px 8px 6px 0;color:#444;font-weight:600;width:34%;vertical-align:top}.ppc-card td{padding:6px 0;vertical-align:top}.ppc-card .ppc-foot{font-size:11px;color:#444;margin-top:14px;border-top:1px solid #111;padding-top:8px}</style></head><body>\n<div class="ppc-card"><h1>${escapeHtml(businessName)}</h1><p class="ppc-sub">Customer profile card</p>\n<h2>${escapeHtml(name)}${number ? ` <span>#${escapeHtml(number)}</span>` : ''}</h2>\n<table>${rowsHtml}</table>\n<p class="ppc-foot">Printed on ${escapeHtml(printDateDisplay)} · Shop file copy — figures as recorded on the print date.</p>\n</div>\n</body></html>`;
 }

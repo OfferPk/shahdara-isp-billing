@@ -15,10 +15,23 @@ export const RIBBON_SEPARATOR_STORAGE_KEY = 'shahdara_ribbon_separator_audits_v1
 // Strict input helpers: explicit unknown/invalid never falls back to a
 // most-permissive default that could certify a verdict. Missing inputs
 // keep their documented defaults; Urdu/Arabic digits are parsed.
-function normDigits(v){return String(v).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
+function normDigits(v){return String(v).replace(/[\uFF10-\uFF19]/g,c=>String(c.charCodeAt(0)-0xFF10)).replace(/\uFF0D/g,'-').replace(/\uFF0E/g,'.').replace(/\uFF0B/g,'+').replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
 function strictNum(v){if(typeof v==='number')return v;if(typeof v!=='string')return NaN;const t=normDigits(v).trim();return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)?Number(t):NaN;}
-function keyNorm(v){return typeof v==='string'?normDigits(v).trim().toUpperCase().replace(/[\s-]+/g,'_'):'';}
-function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null?'':String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+function keyNorm(v){return typeof v==='string'?normDigits(v).replace(/[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g,'').trim().toUpperCase().replace(/[\s\-\/.]+/g,'_').replace(/^_+|_+$/g,''):'';}
+const PLACEHOLDERS=new Set(['unknown','n/a','na','null','none','not-set','-','--','tbd']);
+function isPlaceholder(v){if(v===undefined||v===null)return true;if(typeof v!=='string')return false;const t=v.replace(/[\u0640\u200B-\u200F\u202A-\u202E]/g,'').trim().toLowerCase().replace(/^[\[({]+/,'').replace(/[\])}.\u3002]+$/,'').trim();return t===''||PLACEHOLDERS.has(t);}
+function cleanText(v,fallback){if(isPlaceholder(v))return fallback;const t=String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g,'').replace(/[\r\n]+/g,' ').trim();return t||fallback;}
+const GETTER_BAD=Symbol('getterBad');
+function safeGet(o,k){try{return o===null||o===undefined?undefined:o[k];}catch(e){return GETTER_BAD;}}
+function safeCopy(o){const out={};if(!o||typeof o!=='object')return out;for(const k of Object.keys(o)){const v=safeGet(o,k);if(v!==GETTER_BAD)out[k]=v;}return out;}
+function clampNum(v,lo,hi){return Math.min(hi,Math.max(lo,v));}
+function lookupKey(v,dict){return canonFrom(v,Object.keys(dict));}
+const RIB_VERDICTS=['OPTIMAL_SEPARATION','CRITICAL_RISK_COATING_DAMAGE','MARGINAL_HIGH_FORCE','INVALID_INPUT'];
+function canonFrom(v,list){const k=keyNorm(v);if(list.includes(k))return k;const flat=k.replace(/_/g,'');return list.find(x=>x.replace(/_/g,'')===flat)||k;}
+function flagVal(v,def){if(v===undefined||v===null)return def;if(typeof v==='boolean')return v;if(v===1||v===0)return v===1;if(typeof v==='string'){const t=normDigits(v).replace(/[\u0640\u200B-\u200F\u202A-\u202E]/g,'').trim().toLowerCase().replace(/[.\u3002]+$/,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;}return null;}
+function escapeXml(v){return String(v===undefined||v===null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
+function cleanAudit(raw,dict,list,keyName,passKeys){const r=safeCopy(raw);if('technician'in r)r.technician=cleanText(r.technician,'Field Technician');if('area'in r)r.area=cleanText(r.area,'Shahdara Town');if(r.metrics&&typeof r.metrics==='object'){const m=safeCopy(r.metrics);if(m.method&&typeof m.method==='object'){const meth=safeCopy(m.method);const mk=lookupKey(meth.id,dict);if(mk in dict)meth.id=mk;m.method=meth;}const sk=canonFrom(m[keyName],list);if(list.includes(sk))m[keyName]=sk;for(const pk of passKeys)if(pk in m)m[pk]=flagVal(m[pk],false)===true;if(typeof m.targetCore==='string')m.targetCore=keyNorm(m.targetCore);r.metrics=m;}return r;}
+function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null||isPlaceholder(v)?'':String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g,'');if(/^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
 function dispNum(v,def=0){const n=strictNum(v);return Number.isFinite(n)?n:def;}
 
 export const RIBBON_COLOR_CODES = [
@@ -135,7 +148,16 @@ export const RIBBON_PRESETS = [
  */
 export function calculateRibbonSeparatorMetrics(params = {}) {
   if (!params || typeof params !== 'object') params = {};
-  const methodKey = params.deRibbonMethod === undefined ? 'MECHANICAL_COMB' : keyNorm(params.deRibbonMethod);
+  const rawMethod = safeGet(params, 'deRibbonMethod');
+  const rawRibbon = safeGet(params, 'ribbonNumber');
+  const rawCable = safeGet(params, 'cableFiberCount');
+  const rawTotal = safeGet(params, 'totalRibbonsInCable');
+  const rawPeel = safeGet(params, 'peelLengthMm');
+  const rawForce = safeGet(params, 'measuredPeelForceN');
+  const rawResidue = safeGet(params, 'matrixResidueUm');
+  const rawTargetInput = safeGet(params, 'targetCore');
+  const getterBad = [rawMethod, rawRibbon, rawCable, rawTotal, rawPeel, rawForce, rawResidue, rawTargetInput].includes(GETTER_BAD);
+  const methodKey = rawMethod === undefined ? 'MECHANICAL_COMB' : lookupKey(rawMethod, DE_RIBBON_METHODS);
   const methodValid = Object.prototype.hasOwnProperty.call(DE_RIBBON_METHODS, methodKey);
   const method = methodValid ? DE_RIBBON_METHODS[methodKey] : {
     id: methodKey || 'UNKNOWN_METHOD',
@@ -146,37 +168,37 @@ export function calculateRibbonSeparatorMetrics(params = {}) {
     thermalPreheat: false
   };
 
-  const ribbonNum = params.ribbonNumber === undefined ? 1 : strictNum(params.ribbonNumber);
-  const cableNum = params.cableFiberCount === undefined ? 144 : strictNum(params.cableFiberCount);
+  const ribbonNum = rawRibbon === undefined ? 1 : strictNum(rawRibbon);
+  const cableNum = rawCable === undefined ? 144 : strictNum(rawCable);
   const cableValid = Number.isInteger(cableNum) && cableNum >= 12 && cableNum <= 1152 && cableNum % 12 === 0;
   const derivedTotal = cableValid ? cableNum / 12 : 12;
-  const totalNum = params.totalRibbonsInCable === undefined ? derivedTotal : strictNum(params.totalRibbonsInCable);
+  const totalNum = rawTotal === undefined ? derivedTotal : strictNum(rawTotal);
   const totalValid = Number.isInteger(totalNum) && totalNum >= 1 && (!cableValid || totalNum === derivedTotal);
   const ribbonValid = Number.isInteger(ribbonNum) && ribbonNum >= 1 && (!totalValid || ribbonNum <= totalNum);
-  const ribbonNumber = Number.isFinite(ribbonNum) ? ribbonNum : 0;
-  const cableFiberCount = Number.isFinite(cableNum) ? cableNum : 0;
-  const totalRibbonsInCable = Number.isFinite(totalNum) ? totalNum : 0;
+  const ribbonNumber = Number.isFinite(ribbonNum) ? clampNum(ribbonNum, 0, 96) : 0;
+  const cableFiberCount = Number.isFinite(cableNum) ? clampNum(cableNum, 0, 1152) : 0;
+  const totalRibbonsInCable = Number.isFinite(totalNum) ? clampNum(totalNum, 0, 96) : 0;
 
-  const peelNum = params.peelLengthMm === undefined ? 75 : strictNum(params.peelLengthMm);
+  const peelNum = rawPeel === undefined ? 75 : strictNum(rawPeel);
   const peelValid = Number.isFinite(peelNum) && peelNum > 0 && peelNum <= 1000;
-  const peelLengthMm = Number.isFinite(peelNum) ? peelNum : 0;
-  const forceNum = params.measuredPeelForceN === undefined ? 1.8 : strictNum(params.measuredPeelForceN);
-  const forceValid = Number.isFinite(forceNum) && forceNum > 0;
-  const measuredPeelForceN = Number.isFinite(forceNum) ? forceNum : 0;
-  const residueNum = params.matrixResidueUm === undefined ? 12 : strictNum(params.matrixResidueUm);
-  const residueValid = Number.isFinite(residueNum) && residueNum >= 0;
-  const matrixResidueUm = Number.isFinite(residueNum) ? residueNum : 0;
+  const peelLengthMm = Number.isFinite(peelNum) ? clampNum(peelNum, 0, 1000) : 0;
+  const forceNum = rawForce === undefined ? 1.8 : strictNum(rawForce);
+  const forceValid = Number.isFinite(forceNum) && forceNum > 0 && forceNum <= 10;
+  const measuredPeelForceN = Number.isFinite(forceNum) ? clampNum(forceNum, 0, 10) : 0;
+  const residueNum = rawResidue === undefined ? 12 : strictNum(rawResidue);
+  const residueValid = Number.isFinite(residueNum) && residueNum >= 0 && residueNum <= 100;
+  const matrixResidueUm = Number.isFinite(residueNum) ? clampNum(residueNum, 0, 100) : 0;
 
   const fiberPitchUm = 250;
   const ribbonThicknessUm = 290;
   const ribbonWidthMm = 3.05;
   const standardStrippingAngleDeg = 45;
 
-  const isForcePass = forceValid && measuredPeelForceN <= method.recommendedPeelForceMaxN;
-  const isResiduePass = residueValid && matrixResidueUm <= method.matrixResidueMaxUm;
+  const isForcePass = !getterBad && forceValid && measuredPeelForceN <= method.recommendedPeelForceMaxN;
+  const isResiduePass = !getterBad && residueValid && matrixResidueUm <= method.matrixResidueMaxUm;
 
   // Target core: number or "5_SLATE" / "ALL_12_CORES"; colour must match index.
-  const rawTarget = params.targetCore === undefined ? 'ALL_12_CORES' : params.targetCore;
+  const rawTarget = rawTargetInput === undefined ? 'ALL_12_CORES' : rawTargetInput;
   const targetText = typeof rawTarget === 'number' ? String(rawTarget) : keyNorm(rawTarget);
   let targetCore = targetText;
   let targetValid = true;
@@ -193,7 +215,7 @@ export function calculateRibbonSeparatorMetrics(params = {}) {
     }
   }
 
-  const inputValid = methodValid && ribbonValid && cableValid && totalValid && peelValid && forceValid && residueValid && targetValid;
+  const inputValid = !getterBad && methodValid && ribbonValid && cableValid && totalValid && peelValid && forceValid && residueValid && targetValid;
   const isOverallPass = inputValid && isForcePass && isResiduePass;
 
   let integrityScore = 100;
@@ -248,21 +270,22 @@ export function calculateRibbonSeparatorMetrics(params = {}) {
  * Pure-vector SVG schematic depicting 12-fiber ribbon cross section, de-matrixing comb, and fan-out fibers.
  */
 export function renderRibbonSeparatorSvg(metrics, options = {}) {
-  const isDark = (options && options.isDark) ?? false;
-  const base = (metrics && typeof metrics === 'object') ? metrics : calculateRibbonSeparatorMetrics();
+  const isDark = flagVal(safeGet(options, 'isDark') === GETTER_BAD ? undefined : safeGet(options, 'isDark'), false) === true;
+  const base = (metrics && typeof metrics === 'object') ? safeCopy(metrics) : calculateRibbonSeparatorMetrics();
+  const methodObj = (base.method && typeof base.method === 'object') ? safeCopy(base.method) : {};
+  const verdictKey = canonFrom(base.verdict, RIB_VERDICTS);
   const m = {
-    ...base,
-    method: (base.method && typeof base.method === 'object') ? { name: 'Unknown method', recommendedPeelForceMaxN: 0, matrixResidueMaxUm: 0, ...base.method } : { name: 'Unknown method', recommendedPeelForceMaxN: 0, matrixResidueMaxUm: 0 },
-    ribbonNumber: dispNum(base.ribbonNumber),
-    peelLengthMm: dispNum(base.peelLengthMm),
-    measuredPeelForceN: dispNum(base.measuredPeelForceN),
-    matrixResidueUm: dispNum(base.matrixResidueUm),
-    integrityScore: dispNum(base.integrityScore),
-    targetCoreLabel: typeof base.targetCoreLabel === 'string' ? base.targetCoreLabel : 'Not verified',
-    verdict: typeof base.verdict === 'string' ? base.verdict : 'INVALID_INPUT',
-    isOverallPass: base.isOverallPass === true,
-    isForcePass: base.isForcePass === true,
-    isResiduePass: base.isResiduePass === true
+    method: { name: cleanText(methodObj.name, 'Unknown method'), recommendedPeelForceMaxN: clampNum(dispNum(methodObj.recommendedPeelForceMaxN), 0, 10), matrixResidueMaxUm: clampNum(dispNum(methodObj.matrixResidueMaxUm), 0, 100) },
+    ribbonNumber: clampNum(dispNum(base.ribbonNumber), 0, 96),
+    peelLengthMm: clampNum(dispNum(base.peelLengthMm), 0, 1000),
+    measuredPeelForceN: clampNum(dispNum(base.measuredPeelForceN), 0, 10),
+    matrixResidueUm: clampNum(dispNum(base.matrixResidueUm), 0, 100),
+    integrityScore: clampNum(dispNum(base.integrityScore), 0, 100),
+    targetCoreLabel: cleanText(base.targetCoreLabel, 'Not verified'),
+    verdict: RIB_VERDICTS.includes(verdictKey) ? verdictKey : 'INVALID_INPUT',
+    isOverallPass: flagVal(base.isOverallPass, false) === true,
+    isForcePass: flagVal(base.isForcePass, false) === true,
+    isResiduePass: flagVal(base.isResiduePass, false) === true
   };
 
   const width = 760;
@@ -301,10 +324,10 @@ export function renderRibbonSeparatorSvg(metrics, options = {}) {
     <!-- Header Section -->
     <g transform="translate(30, 24)">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="13" font-weight="700" fill="${textPrimary}">
-        Ribbon #${m.ribbonNumber} Breakout · ${String(m.method.name).split(' (')[0]}
+        Ribbon #${m.ribbonNumber} Breakout · ${escapeXml(String(m.method.name).split(' (')[0])}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="10.5" font-weight="500" fill="${textMuted}">
-        Peel Length: ${m.peelLengthMm} mm · Target: ${m.targetCoreLabel} · TIA-598-D 12-Color Sequence
+        Peel Length: ${m.peelLengthMm} mm · Target: ${escapeXml(m.targetCoreLabel)} · TIA-598-D 12-Color Sequence
       </text>
       <!-- Status Badge -->
       <g transform="translate(${width - 250}, -10)">
@@ -366,7 +389,7 @@ export function renderRibbonSeparatorSvg(metrics, options = {}) {
         Peel Force: <tspan fill="${m.isForcePass ? '#10b981' : '#ef4444'}">${m.measuredPeelForceN} N (Max: ${m.method.recommendedPeelForceMaxN} N)</tspan>
       </text>
       <text x="500" y="4" font-family="'DM Sans', system-ui, sans-serif" font-size="9" font-weight="700" fill="${textPrimary}">
-        Integrity: <tspan fill="${statusColor}">${m.integrityScore} / 100 (${m.verdict})</tspan>
+        Integrity: <tspan fill="${statusColor}">${m.integrityScore} / 100 (${escapeXml(m.verdict)})</tspan>
       </text>
     </g>
   </svg>`;
@@ -392,7 +415,8 @@ export function loadRibbonSeparatorAuditLog(storage = (typeof localStorage !== '
 export function saveRibbonSeparatorAuditLog(records = [], storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   if (!storage) return;
   try {
-    storage.setItem(RIBBON_SEPARATOR_STORAGE_KEY, JSON.stringify((Array.isArray(records) ? records : []).slice(0, 50)));
+    const clean = (Array.isArray(records) ? records : []).filter(r => r && typeof r === 'object').map(raw => cleanAudit(raw, DE_RIBBON_METHODS, RIB_VERDICTS, 'verdict', ['isOverallPass', 'isForcePass', 'isResiduePass']));
+    storage.setItem(RIBBON_SEPARATOR_STORAGE_KEY, JSON.stringify(clean.slice(0, 50)));
   } catch {}
 }
 
@@ -410,35 +434,40 @@ export function clearRibbonSeparatorAuditLog(storage = (typeof localStorage !== 
  * Generates bilingual WhatsApp text for technician field dispatch.
  */
 export function formatRibbonSeparatorWhatsAppText(record) {
-  if (!record || typeof record !== 'object' || !record.metrics || typeof record.metrics !== 'object' || !record.metrics.method) {
+  const rawMetrics = record && typeof record === 'object' ? safeGet(record, 'metrics') : undefined;
+  if (!record || typeof record !== 'object' || !rawMetrics || rawMetrics === GETTER_BAD || typeof rawMetrics !== 'object' || !safeGet(rawMetrics, 'method') || safeGet(rawMetrics, 'method') === GETTER_BAD) {
     return '*SHAHDARA ISP - RIBBON FIBER SEPARATOR AUDIT* ⚠️\nSeparation NOT VERIFIED: audit record is missing or damaged.';
   }
-  const m = record.metrics;
-  const statusEmoji = m.isOverallPass === true ? '✅' : '⚠️';
-
+  const m = safeCopy(rawMetrics);
+  const methodObj = (m.method && typeof m.method === 'object') ? safeCopy(m.method) : {};
+  const rawParams = safeGet(record, 'params');
+  const paramsObj = (rawParams && rawParams !== GETTER_BAD && typeof rawParams === 'object') ? safeCopy(rawParams) : {};
+  const overallPass = flagVal(m.isOverallPass, false) === true;
+  const statusEmoji = overallPass ? '✅' : '⚠️';
+  const field = (k, fb) => cleanText(safeGet(record, k) === GETTER_BAD ? undefined : safeGet(record, k), fb);
   return `*SHAHDARA ISP - RIBBON FIBER SEPARATOR AUDIT* ${statusEmoji}
 ----------------------------------------
-*Audit ID:* ${record.id}
-*Date:* ${record.date}
-*Technician:* ${record.technician}
-*Area / Node:* ${record.area}
-*Method:* ${m.method.name}
+*Audit ID:* ${field('id', 'RBN-RECORD')}
+*Date:* ${field('date', 'Not recorded')}
+*Technician:* ${field('technician', 'Field Technician')}
+*Area / Node:* ${field('area', 'Shahdara Town')}
+*Method:* ${cleanText(methodObj.name, 'Unknown method')}
 
 *RIBBON & BREAKOUT CONFIGURATION:*
-- Cable Fiber Count: ${m.cableFiberCount} Cores (${m.totalRibbonsInCable} Ribbons)
-- Active Ribbon: Ribbon #${m.ribbonNumber}
-- Target Core: ${m.targetCoreLabel}
-- Peel Length: ${m.peelLengthMm} mm
-- Furcation / Fan-out Kit: ${(record.params && record.params.fanOutKitType) || 'Standard 900µm Tubing'}
+- Cable Fiber Count: ${clampNum(dispNum(m.cableFiberCount), 0, 1152)} Cores (${clampNum(dispNum(m.totalRibbonsInCable), 0, 96)} Ribbons)
+- Active Ribbon: Ribbon #${clampNum(dispNum(m.ribbonNumber), 0, 96)}
+- Target Core: ${cleanText(m.targetCoreLabel, 'Not verified')}
+- Peel Length: ${clampNum(dispNum(m.peelLengthMm), 0, 1000)} mm
+- Furcation / Fan-out Kit: ${cleanText(paramsObj.fanOutKitType, 'Standard 900µm Tubing')}
 
 *SEPARATION METROLOGY & INTEGRITY:*
-- Measured Peel Force: ${m.measuredPeelForceN} N (Max Allowed: ${m.method.recommendedPeelForceMaxN} N) -> ${m.isForcePass === true ? 'PASS' : 'HIGH FORCE ALERT'}
-- Residual Matrix Coating: ${m.matrixResidueUm} µm (Max Allowed: ${m.method.matrixResidueMaxUm} µm) -> ${m.isResiduePass === true ? 'CLEAN' : 'RESIDUE CLUMPING'}
-- Core Integrity Score: ${m.integrityScore} / 100
-- Separation Verdict: ${m.ratingText}
+- Measured Peel Force: ${clampNum(dispNum(m.measuredPeelForceN), 0, 10)} N (Max Allowed: ${clampNum(dispNum(methodObj.recommendedPeelForceMaxN), 0, 10)} N) -> ${flagVal(m.isForcePass, false) === true ? 'PASS' : 'HIGH FORCE ALERT'}
+- Residual Matrix Coating: ${clampNum(dispNum(m.matrixResidueUm), 0, 100)} µm (Max Allowed: ${clampNum(dispNum(methodObj.matrixResidueMaxUm), 0, 100)} µm) -> ${flagVal(m.isResiduePass, false) === true ? 'CLEAN' : 'RESIDUE CLUMPING'}
+- Core Integrity Score: ${clampNum(dispNum(m.integrityScore), 0, 100)} / 100
+- Separation Verdict: ${cleanText(m.ratingText, overallPass ? 'Optimal Separation (Safe for Furcation & Splicing)' : 'Separation not verified')}
 
 *URDU SUMMARY / خلاصہ:*
-ربن فائبر ڈی-ربنائزر اور سنگل کور بریک آؤٹ مکمل ہوا۔ پیل فورس ${m.measuredPeelForceN} N ریکارڈ ہوئی اور کور انٹیگریٹی ${m.integrityScore}% ہے۔
+ربن فائبر ڈی-ربنائزر اور سنگل کور بریک آؤٹ مکمل ہوا۔ پیل فورس ${clampNum(dispNum(m.measuredPeelForceN), 0, 10)} N ریکارڈ ہوئی اور کور انٹیگریٹی ${clampNum(dispNum(m.integrityScore), 0, 100)}% ہے۔
 ----------------------------------------
 _Shahdara Optical Splice & Breakout Dispatch_`;
 }
@@ -467,30 +496,34 @@ export function generateRibbonSeparatorCsv(records = []) {
   ];
 
   const rows = (Array.isArray(records) ? records : [])
-    .filter(r => r && typeof r === 'object' && r.metrics && typeof r.metrics === 'object')
-    .map(r => {
-    const m = r.metrics;
+    .filter(r => r && typeof r === 'object' && safeGet(r, 'metrics') && safeGet(r, 'metrics') !== GETTER_BAD && typeof safeGet(r, 'metrics') === 'object')
+    .map(raw => {
+    const r = safeCopy(raw);
+    const m = safeCopy(r.metrics);
+    const methodObj = (m.method && typeof m.method === 'object') ? safeCopy(m.method) : {};
+    const mk = lookupKey(methodObj.id, DE_RIBBON_METHODS);
+    const vk = canonFrom(m.verdict, RIB_VERDICTS);
     return [
       csvCell(r.id),
       csvCell(r.date),
       csvCell(r.area),
       csvCell(r.technician),
-      csvCell(m.method && m.method.id),
+      csvCell(Object.prototype.hasOwnProperty.call(DE_RIBBON_METHODS, mk) ? mk : methodObj.id),
       csvCell(m.ribbonNumber),
       csvCell(m.cableFiberCount),
-      csvCell(m.targetCore),
+      csvCell(typeof m.targetCore === 'string' ? keyNorm(m.targetCore) : m.targetCore),
       csvCell(m.peelLengthMm),
       csvCell(m.measuredPeelForceN),
-      csvCell(m.isForcePass === true),
+      csvCell(flagVal(m.isForcePass, false) === true),
       csvCell(m.matrixResidueUm),
-      csvCell(m.isResiduePass === true),
+      csvCell(flagVal(m.isResiduePass, false) === true),
       csvCell(m.integrityScore),
-      csvCell(m.verdict),
+      csvCell(RIB_VERDICTS.includes(vk) ? vk : m.verdict),
       csvCell(r.notes)
     ].join(',');
   });
 
-  return [headers.join(','), ...rows].join('\r\n');
+  return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
 
 /**

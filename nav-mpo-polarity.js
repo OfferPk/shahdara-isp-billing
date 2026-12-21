@@ -15,11 +15,21 @@ export const MPO_POLARITY_STORAGE_KEY = 'shahdara_mpo_polarity_audits_v1';
 // Strict input helpers: explicit unknown/invalid never falls back to a
 // best-case default that could certify a safety verdict. Missing inputs
 // keep their documented defaults; Urdu/Arabic digits are parsed.
-function normDigits(v){return String(v).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
+function normDigits(v){return String(v).replace(/[\uFF10-\uFF19]/g,c=>String(c.charCodeAt(0)-0xFF10)).replace(/\uFF0D/g,'-').replace(/\uFF0E/g,'.').replace(/\uFF0B/g,'+').replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');}
 function strictNum(v){if(typeof v==='number')return v;if(typeof v!=='string')return NaN;const t=normDigits(v).trim();return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)?Number(t):NaN;}
-function keyNorm(v){return typeof v==='string'?normDigits(v).trim().toUpperCase().replace(/[\s-]+/g,'_'):'';}
-function flagVal(v,def){if(v===undefined||v===null)return def;if(typeof v==='boolean')return v;if(v===1||v===0)return v===1;if(typeof v==='string'){const t=v.trim().toLowerCase();if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;}return null;}
-function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null?'':String(v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+function keyNorm(v){return typeof v==='string'?normDigits(v).replace(/[\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g,'').trim().toUpperCase().replace(/[\s\-\/.]+/g,'_').replace(/^_+|_+$/g,''):'';}
+const PLACEHOLDERS=new Set(['unknown','n/a','na','null','none','not-set','-','--','tbd']);
+function isPlaceholder(v){if(v===undefined||v===null)return true;if(typeof v!=='string')return false;const t=v.replace(/[\u0640\u200B-\u200F\u202A-\u202E]/g,'').trim().toLowerCase().replace(/^[\[({]+/,'').replace(/[\])}.\u3002]+$/,'').trim();return t===''||PLACEHOLDERS.has(t);}
+function cleanText(v,fallback){if(isPlaceholder(v))return fallback;const t=String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g,'').replace(/[\r\n]+/g,' ').trim();return t||fallback;}
+const GETTER_BAD=Symbol('getterBad');
+function safeGet(o,k){try{return o===null||o===undefined?undefined:o[k];}catch(e){return GETTER_BAD;}}
+function safeCopy(o){const out={};if(!o||typeof o!=='object')return out;for(const k of Object.keys(o)){const v=safeGet(o,k);if(v!==GETTER_BAD)out[k]=v;}return out;}
+function clampNum(v,lo,hi){return Math.min(hi,Math.max(lo,v));}
+function lookupKey(v,dict){return canonFrom(v,Object.keys(dict));}
+const MPO_SAFETIES=['SAFE','DANGER_PIN_COLLISION','WARNING_UNPINNED'];
+function canonFrom(v,list){const k=keyNorm(v);if(list.includes(k))return k;const flat=k.replace(/_/g,'');return list.find(x=>x.replace(/_/g,'')===flat)||k;}
+function flagVal(v,def){if(v===undefined||v===null)return def;if(typeof v==='boolean')return v;if(v===1||v===0)return v===1;if(typeof v==='string'){const t=normDigits(v).replace(/[\u0640\u200B-\u200F\u202A-\u202E]/g,'').trim().toLowerCase().replace(/[.\u3002]+$/,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;}return null;}
+function csvCell(v){if(typeof v==='number'&&Number.isFinite(v))return String(v);if(typeof v==='boolean')return String(v);let t=v===undefined||v===null||isPlaceholder(v)?'':String(v).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g,'');if(/^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
 function safeHex(v,def){return typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v)?v:def;}
 
 export const TIA598_COLOR_CODES = [
@@ -131,18 +141,24 @@ export const MPO_PRESETS = {
 /**
  * Calculate MPO/MTP Ribbon Channel Mapping and Gender Mating Interlock
  */
-export function calculateMpoChannelMapping({
-  methodId = 'METHOD_B',
-  fiberCount = 12,
-  genderA = 'FEMALE_UNPINNED',
-  genderB = 'FEMALE_UNPINNED',
-  directMating = true
-} = {}) {
-  const methodKey = keyNorm(methodId);
+export function calculateMpoChannelMapping(params = {}) {
+  if (!params || typeof params !== 'object') params = {};
+  const rawMethod = safeGet(params, 'methodId');
+  const rawCount = safeGet(params, 'fiberCount');
+  const rawGenderA = safeGet(params, 'genderA');
+  const rawGenderB = safeGet(params, 'genderB');
+  const rawDirect = safeGet(params, 'directMating');
+  const getterBad = [rawMethod, rawCount, rawGenderA, rawGenderB, rawDirect].includes(GETTER_BAD);
+  const methodId = rawMethod === undefined || rawMethod === GETTER_BAD ? 'METHOD_B' : rawMethod;
+  const fiberCount = rawCount === undefined || rawCount === GETTER_BAD ? 12 : rawCount;
+  const genderA = rawGenderA === undefined || rawGenderA === GETTER_BAD ? 'FEMALE_UNPINNED' : rawGenderA;
+  const genderB = rawGenderB === undefined || rawGenderB === GETTER_BAD ? 'FEMALE_UNPINNED' : rawGenderB;
+  const directMating = rawDirect === undefined || rawDirect === GETTER_BAD ? true : rawDirect;
+  const methodKey = lookupKey(methodId, POLARITY_METHODS);
   const methodValid = Object.prototype.hasOwnProperty.call(POLARITY_METHODS, methodKey);
   const method = methodValid ? POLARITY_METHODS[methodKey] : POLARITY_METHODS.METHOD_B;
-  const gAKey = keyNorm(genderA);
-  const gBKey = keyNorm(genderB);
+  const gAKey = lookupKey(genderA, CONNECTOR_GENDERS);
+  const gBKey = lookupKey(genderB, CONNECTOR_GENDERS);
   const genderValid = Object.prototype.hasOwnProperty.call(CONNECTOR_GENDERS, gAKey)
     && Object.prototype.hasOwnProperty.call(CONNECTOR_GENDERS, gBKey);
   const gA = CONNECTOR_GENDERS[gAKey] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
@@ -153,7 +169,7 @@ export function calculateMpoChannelMapping({
   const directFlag = flagVal(directMating, true);
   const directValid = directFlag !== null;
   const direct = directValid ? directFlag : true;
-  const inputValid = methodValid && genderValid && countValid && directValid;
+  const inputValid = !getterBad && methodValid && genderValid && countValid && directValid;
 
   let matingSafety = 'SAFE';
   let matingMessage = 'Valid Male-to-Female mating pair. Alignment pins properly seated.';
@@ -235,26 +251,34 @@ export function calculateMpoChannelMapping({
 /**
  * Render Vector SVG MPO Connector Ferrules & Ribbon Traces
  */
-export function renderMpoPolaritySvg({
-  mapping = [],
-  methodId = 'METHOD_B',
-  fiberCount = 12,
-  genderA = 'FEMALE_UNPINNED',
-  genderB = 'FEMALE_UNPINNED',
-  matingSafety = 'SAFE',
-  trunkName = 'Shahdara MPO Trunk'
-} = {}) {
+export function renderMpoPolaritySvg(params = {}) {
+  if (!params || typeof params !== 'object') params = {};
+  const rawMapping = safeGet(params, 'mapping');
+  const rawMethodId = safeGet(params, 'methodId');
+  const rawFiberCount = safeGet(params, 'fiberCount');
+  const rawGenderA = safeGet(params, 'genderA');
+  const rawGenderB = safeGet(params, 'genderB');
+  const rawSafety = safeGet(params, 'matingSafety');
+  const getterBad = [rawMapping, rawMethodId, rawFiberCount, rawGenderA, rawGenderB, rawSafety].includes(GETTER_BAD);
+  const mapping = rawMapping === undefined || rawMapping === GETTER_BAD ? [] : rawMapping;
+  const methodId = rawMethodId === undefined || rawMethodId === GETTER_BAD ? 'METHOD_B' : rawMethodId;
+  const fiberCount = rawFiberCount === undefined || rawFiberCount === GETTER_BAD ? 12 : rawFiberCount;
+  const genderA = rawGenderA === undefined || rawGenderA === GETTER_BAD ? 'FEMALE_UNPINNED' : rawGenderA;
+  const genderB = rawGenderB === undefined || rawGenderB === GETTER_BAD ? 'FEMALE_UNPINNED' : rawGenderB;
+  const matingSafety = rawSafety === undefined ? 'SAFE' : rawSafety;
+  const trunkName = cleanText(safeGet(params, 'trunkName') === GETTER_BAD ? undefined : safeGet(params, 'trunkName'), 'Shahdara MPO Trunk');
   const rows = (Array.isArray(mapping) ? mapping : []).filter(ch => ch && typeof ch === 'object');
   const countNum = strictNum(fiberCount);
   const count = rows.length === 24 || countNum === 24 ? 24 : 12;
   const step = count === 24 ? 4.75 : 9.5;
   const portY = port => 70 + (Math.min(count, Math.max(1, Math.round(strictNum(port)) || 1)) - 1) * step;
-  const gA = CONNECTOR_GENDERS[keyNorm(genderA)] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
-  const gB = CONNECTOR_GENDERS[keyNorm(genderB)] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
-  const safety = ['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(matingSafety) ? matingSafety : 'INVALID_INPUT';
+  const gA = CONNECTOR_GENDERS[lookupKey(genderA, CONNECTOR_GENDERS)] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const gB = CONNECTOR_GENDERS[lookupKey(genderB, CONNECTOR_GENDERS)] || CONNECTOR_GENDERS.FEMALE_UNPINNED;
+  const safetyKey = canonFrom(matingSafety, MPO_SAFETIES);
+  const safety = !getterBad && MPO_SAFETIES.includes(safetyKey) ? safetyKey : 'INVALID_INPUT';
 
   const keyA = 'KEY-UP';
-  const keyB = keyNorm(methodId) === 'METHOD_B' ? 'KEY-UP' : 'KEY-DOWN';
+  const keyB = lookupKey(methodId, POLARITY_METHODS) === 'METHOD_B' ? 'KEY-UP' : 'KEY-DOWN';
 
   return `
     <svg viewBox="0 0 760 320" class="mpo-svg" role="img" aria-label="MPO Ribbon Polarity & Pinning Schematic" xmlns="http://www.w3.org/2000/svg">
@@ -305,7 +329,7 @@ export function renderMpoPolaritySvg({
           const cy = 70 + (idx * step);
           const ch = rows[idx] || {};
           return `
-            <circle cx="90" cy="${cy}" r="3.2" fill="${safeHex(ch.colorHex, '#38bdf8')}" stroke="#090d16" stroke-width="0.5" />
+            <circle cx="90" cy="${cy}" r="3.2" fill="${safeHex(safeGet(ch, 'colorHex'), '#38bdf8')}" stroke="#090d16" stroke-width="0.5" />
             <text x="60" y="${cy + 2.5}" fill="#94a3b8" font-size="7" font-weight="700">#${idx + 1}</text>
           `;
         }).join('')}
@@ -318,10 +342,10 @@ export function renderMpoPolaritySvg({
 
         <!-- Ribbon Wire Traces -->
         ${rows.slice(0, count).map((ch) => {
-          const y1 = portY(ch.endAPort);
-          const y2 = portY(ch.endBPort);
+          const y1 = portY(safeGet(ch, 'endAPort'));
+          const y2 = portY(safeGet(ch, 'endBPort'));
           return `
-            <path d="M 15 ${y1} C 120 ${y1}, 210 ${y2}, 315 ${y2}" fill="none" stroke="${safeHex(ch.colorHex, '#38bdf8')}" stroke-width="2.5" opacity="0.9" />
+            <path d="M 15 ${y1} C 120 ${y1}, 210 ${y2}, 315 ${y2}" fill="none" stroke="${safeHex(safeGet(ch, 'colorHex'), '#38bdf8')}" stroke-width="2.5" opacity="0.9" />
           `;
         }).join('')}
       </g>
@@ -356,9 +380,9 @@ export function renderMpoPolaritySvg({
         <!-- 12 Optical Fibers Array on End B -->
         ${Array.from({ length: count }).map((_, idx) => {
           const cy = 70 + (idx * step);
-          const found = rows.find(m => Math.round(strictNum(m.endBPort)) === idx + 1);
+          const found = rows.find(m => Math.round(strictNum(safeGet(m, 'endBPort'))) === idx + 1);
           return `
-            <circle cx="90" cy="${cy}" r="3.2" fill="${safeHex(found?.colorHex, '#fbbf24')}" stroke="#090d16" stroke-width="0.5" />
+            <circle cx="90" cy="${cy}" r="3.2" fill="${safeHex(found ? safeGet(found, 'colorHex') : undefined, '#fbbf24')}" stroke="#090d16" stroke-width="0.5" />
             <text x="110" y="${cy + 2.5}" fill="#94a3b8" font-size="7" font-weight="700">#${idx + 1}</text>
           `;
         }).join('')}
@@ -372,34 +396,43 @@ export function renderMpoPolaritySvg({
  */
 export function generateMpoPolarityReport(data = {}) {
   if (!data || typeof data !== 'object') data = {};
-  const safety = ['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(data.matingSafety) ? data.matingSafety : 'NOT_VERIFIED';
-  const dateStr = data.timestamp && !Number.isNaN(new Date(data.timestamp).getTime()) ? new Date(data.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
+  const rawSafety = safeGet(data, 'matingSafety');
+  const safetyKey = canonFrom(rawSafety, MPO_SAFETIES);
+  const safety = rawSafety !== GETTER_BAD && MPO_SAFETIES.includes(safetyKey) ? safetyKey : 'NOT_VERIFIED';
+  const rawTs = safeGet(data, 'timestamp');
+  const dateStr = rawTs && rawTs !== GETTER_BAD && !Number.isNaN(new Date(rawTs).getTime()) ? new Date(rawTs).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
+  const fiberNum = strictNum(safeGet(data, 'fiberCount'));
+  const fiberCount = fiberNum === 24 ? 24 : 12;
+  const rawChannels = safeGet(data, 'channels');
+  const channels = (Array.isArray(rawChannels) ? rawChannels : []).filter(ch => ch && typeof ch === 'object');
+  const direct = flagVal(safeGet(data, 'directMating') === GETTER_BAD ? undefined : safeGet(data, 'directMating'), false) === true;
+  const field = (k, fb) => cleanText(safeGet(data, k) === GETTER_BAD ? undefined : safeGet(data, k), fb);
   return `
 ======================================================================
 SHAHDARA ISP - MPO/MTP RIBBON TRUNK POLARITY & PINNING AUDIT
 Standard: TIA-568.3-D / IEC 61754-7
 ======================================================================
 Report Generated  : ${dateStr} PKT
-Trunk Identifier  : ${data.trunkName || 'Shahdara MPO Backbone'}
-Technician Name   : ${data.technician || 'Datacenter Specialist'}
-Location / Rack   : ${data.location || 'Shahdara Core POP'}
+Trunk Identifier  : ${field('trunkName', 'Shahdara MPO Backbone')}
+Technician Name   : ${field('technician', 'Datacenter Specialist')}
+Location / Rack   : ${field('location', 'Shahdara Core POP')}
 
 TRUNK CONFIGURATION:
-- Polarity Method : ${data.methodName || 'Method B (Inverted / Rollover)'}
-- Fiber Count     : ${data.fiberCount || 12}-Fiber Ribbon
-- End A Gender    : ${data.genderAName || 'Female (Unpinned)'}
-- End B Gender    : ${data.genderBName || 'Female (Unpinned)'}
-- Direct Mating?  : ${data.directMating ? 'Yes (Adapter Sleeve)' : 'No (Cassette/Panel)'}
+- Polarity Method : ${field('methodName', 'Method B (Inverted / Rollover)')}
+- Fiber Count     : ${fiberCount}-Fiber Ribbon
+- End A Gender    : ${field('genderAName', 'Female (Unpinned)')}
+- End B Gender    : ${field('genderBName', 'Female (Unpinned)')}
+- Direct Mating?  : ${direct ? 'Yes (Adapter Sleeve)' : 'No (Cassette/Panel)'}
 - Pinning Safety  : [ ${safety} ]
 
 SAFETY & MATING ADVISORY:
-${data.matingMessage || ''}
+${field('matingMessage', '')}
 
 CHANNEL MAPPING TABLE (End A -> End B):
-${(Array.isArray(data.channels) ? data.channels : []).filter(ch => ch && typeof ch === 'object').map(ch => `Port ${String(ch.endAPort ?? '?').padStart(2, ' ')} [${String(ch.colorName || '?').padEnd(6, ' ')}] ➔ Port ${String(ch.endBPort ?? '?').padStart(2, ' ')} (${ch.sr4Role || '?'})`).join('\n')}
+${channels.map(ch => `Port ${String(safeGet(ch, 'endAPort') ?? '?').padStart(2, ' ')} [${String(cleanText(safeGet(ch, 'colorName') === GETTER_BAD ? undefined : safeGet(ch, 'colorName'), '?')).padEnd(6, ' ')}] ➔ Port ${String(safeGet(ch, 'endBPort') ?? '?').padStart(2, ' ')} (${cleanText(safeGet(ch, 'sr4Role') === GETTER_BAD ? undefined : safeGet(ch, 'sr4Role'), '?')})`).join('\n')}
 
 Urdu Technician Advisory:
-${data.advisoryUrdu || ''}
+${field('advisoryUrdu', '')}
 ======================================================================
 `.trim();
 }
@@ -409,17 +442,23 @@ ${data.advisoryUrdu || ''}
  */
 export function generateMpoPolarityWhatsAppDispatch(data = {}) {
   if (!data || typeof data !== 'object') data = {};
-  const emoji = data.matingSafety === 'SAFE' ? '✅' : '🚨';
+  const rawSafety = safeGet(data, 'matingSafety');
+  const safetyKey = canonFrom(rawSafety, MPO_SAFETIES);
+  const safety = rawSafety !== GETTER_BAD && MPO_SAFETIES.includes(safetyKey) ? safetyKey : 'NOT_VERIFIED';
+  const emoji = safety === 'SAFE' ? '✅' : '🚨';
+  const fiberNum = strictNum(safeGet(data, 'fiberCount'));
+  const fiberCount = fiberNum === 24 ? 24 : 12;
+  const field = (k, fb) => cleanText(safeGet(data, k) === GETTER_BAD ? undefined : safeGet(data, k), fb);
   return `*SHAHDARA ISP - MPO TRUNK POLARITY AUDIT* ${emoji}
 ----------------------------------------
-📍 *Trunk:* ${data.trunkName || 'MPO Backbone'}
-👷 *Tech:* ${data.technician || 'Lineman'} (${data.location || 'Shahdara'})
-📐 *Method:* ${data.methodName || 'Method B'} | 🧵 *Fibers:* ${data.fiberCount || 12}F
-🔌 *Genders:* End A: ${data.genderAName || 'Female'} | End B: ${data.genderBName || 'Female'}
+📍 *Trunk:* ${field('trunkName', 'MPO Backbone')}
+👷 *Tech:* ${field('technician', 'Lineman')} (${field('location', 'Shahdara')})
+📐 *Method:* ${field('methodName', 'Method B')} | 🧵 *Fibers:* ${fiberCount}F
+🔌 *Genders:* End A: ${field('genderAName', 'Female')} | End B: ${field('genderBName', 'Female')}
 
-📊 *PINNING RESULT:* *${data.matingSafety === 'SAFE' ? 'PASSED (Compliant)' : (['DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(data.matingSafety) ? 'HAZARD / MISMATCH' : 'NOT VERIFIED')}*
+📊 *PINNING RESULT:* *${safety === 'SAFE' ? 'PASSED (Compliant)' : (['DANGER_PIN_COLLISION', 'WARNING_UNPINNED'].includes(safety) ? 'HAZARD / MISMATCH' : 'NOT VERIFIED')}*
 📋 *Advisory:*
-${data.advisoryUrdu || ''}
+${field('advisoryUrdu', '')}
 ----------------------------------------
 _Verified via Shahdara Mobile ISP Field Assistant (TIA-568.3-D)_`.trim();
 }
@@ -447,10 +486,24 @@ export function saveMpoPolarityAuditLog(record, storage = null) {
     if (!s) return [];
     const list = loadMpoPolarityAuditLog(s);
     if (!record || typeof record !== 'object') return list;
+    const cleanRecord = safeCopy(record);
+    const methodKey = lookupKey(cleanRecord.methodId, POLARITY_METHODS);
+    if (Object.prototype.hasOwnProperty.call(POLARITY_METHODS, methodKey)) cleanRecord.methodId = methodKey;
+    for (const gk of ['genderA', 'genderB']) {
+      const gKey = lookupKey(cleanRecord[gk], CONNECTOR_GENDERS);
+      if (Object.prototype.hasOwnProperty.call(CONNECTOR_GENDERS, gKey)) cleanRecord[gk] = gKey;
+    }
+    const safetyKey = canonFrom(cleanRecord.matingSafety, ['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED', 'INVALID_INPUT']);
+    if (['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED', 'INVALID_INPUT'].includes(safetyKey)) cleanRecord.matingSafety = safetyKey;
+    if ('trunkName' in cleanRecord) cleanRecord.trunkName = cleanText(cleanRecord.trunkName, 'Shahdara MPO Backbone');
+    if ('technician' in cleanRecord) cleanRecord.technician = cleanText(cleanRecord.technician, 'Datacenter Specialist');
+    if ('location' in cleanRecord) cleanRecord.location = cleanText(cleanRecord.location, 'Shahdara Core POP');
+    const savedFiber = strictNum(cleanRecord.fiberCount);
+    if (savedFiber === 12 || savedFiber === 24) cleanRecord.fiberCount = savedFiber;
     const newRecord = {
+      ...cleanRecord,
       id: 'MPO_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
-      timestamp: new Date().toISOString(),
-      ...record
+      timestamp: new Date().toISOString()
     };
     list.unshift(newRecord);
     const trimmed = list.slice(0, 50);
@@ -482,7 +535,7 @@ export function exportMpoPolarityAuditsCsv(records = []) {
     'Mating Safety'
   ];
 
-  const rows = (Array.isArray(records) ? records : []).filter(r => r && typeof r === 'object').map(r => [
+  const rows = (Array.isArray(records) ? records : []).filter(r => r && typeof r === 'object').map(raw => { const r = safeCopy(raw); return [
     csvCell(r.id),
     csvCell(r.timestamp),
     csvCell(r.trunkName),
@@ -492,8 +545,8 @@ export function exportMpoPolarityAuditsCsv(records = []) {
     csvCell(r.fiberCount),
     csvCell(r.genderAName),
     csvCell(r.genderBName),
-    csvCell(r.matingSafety)
-  ]);
+    csvCell(['SAFE', 'DANGER_PIN_COLLISION', 'WARNING_UNPINNED', 'INVALID_INPUT'].includes(keyNorm(r.matingSafety)) ? keyNorm(r.matingSafety) : r.matingSafety)
+  ]; });
 
   return [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');
 }

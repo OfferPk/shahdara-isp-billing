@@ -90,6 +90,7 @@ function foldDigits(value) {
 // second deposit: they fold to the plain value.
 function cleanDepositId(value) {
   return text(value)
+    .replace(/[\u00ad\u0640]/g, '')
     .replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .trim();
@@ -97,6 +98,7 @@ function cleanDepositId(value) {
 
 function cleanDepositText(value) {
   return text(value)
+    .replace(/[\u00ad\u0640]/g, '')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .trim();
 }
@@ -108,8 +110,21 @@ const DEPOSIT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
   'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isDepositPlaceholder(value) {
-  return DEPOSIT_PLACEHOLDERS.has(
-    cleanDepositText(value).toLowerCase().replace(/[\s./_-]+/g, ''));
+  // Punctuated placeholders ('(none)', 'unknown!', 'tbd:') are the
+  // same non-identity as the bare word.
+  const bare = cleanDepositText(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '')
+    .replace(/[\s./_-]+/g, '');
+  return DEPOSIT_PLACEHOLDERS.has(bare);
+}
+
+// Canonical matching key, separate from the stored spelling:
+// 'DEP-01', 'dep 01', 'DEP_01' and 'DEP-001' are one deposit,
+// never two held-money rows. The stored id keeps its spelling.
+function depositIdKey(value) {
+  return cleanDepositId(value).toLowerCase()
+    .replace(/[\s._-]+/g, '')
+    .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
 }
 
 function firstRealDepositText(...values) {
@@ -125,7 +140,7 @@ function firstRealDepositText(...values) {
 function normalizeDepositKey(value) {
   const key = cleanDepositId(value)
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .toLowerCase().replace(/[\s-]+/g, '_').replace(/_+/g, '_');
+    .toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   return key === 'other_device' || key === 'otherdevice' ? 'other' : key;
 }
 
@@ -144,7 +159,7 @@ function csvCell(value) {
   // A leading =, +, -, @, tab or CR is a spreadsheet formula when
   // the CSV is opened; the apostrophe keeps it inert text. A CR
   // inside a cell is quoted like a LF so it cannot split the row.
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  const safe = /^[=+\-@|%\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
   return safe;
 }
@@ -154,9 +169,15 @@ export function validDepositDate(value) {
   if (!raw) return null;
   // A plain date, or a real ISO datetime whose date part is kept.
   // Trailing junk after the date is refused, never sliced away.
-  const match = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
+  const match = raw.match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|([+-])(\d{2}):?(\d{2}))?)?$/);
   if (!match) return null;
   if (match[2] !== undefined && (Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4] ?? 0) > 59)) return null;
+  // A timezone offset beyond the real +14:00 / -12:00 range is a
+  // mistyped stamp, not a held-money date the register can trust.
+  if (match[5] !== undefined) {
+    const offH = Number(match[6]); const offM = Number(match[7]);
+    if (offM > 59 || offH > 14 || (offH === 14 && offM > 0) || (match[5] === '-' && offH > 12)) return null;
+  }
   const datePart = match[1];
   if (!DATE_RE.test(datePart)) return null;
   const [year, month, day] = datePart.split('-').map(Number);
@@ -166,6 +187,17 @@ export function validDepositDate(value) {
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
   return datePart;
+}
+
+// A slash/dot spelling typed at entry ('2026/01/05') folds to
+// the ISO date at normalize time only; validDepositDate itself
+// stays strict ISO, and an impossible slash date is refused.
+function depositDateValue(value) {
+  const direct = validDepositDate(value);
+  if (direct) return direct;
+  const raw = foldDigits(text(value));
+  const match = raw.match(/^(\d{4})[/.](\d{2})[/.](\d{2})$/);
+  return match ? validDepositDate(`${match[1]}-${match[2]}-${match[3]}`) : null;
 }
 
 // A deposit amount must be a positive figure. Blank strings,
@@ -180,7 +212,13 @@ export function validDepositDate(value) {
 function amountNumber(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const raw = foldDigits(value).trim();
+  // Typed shapes of the same figure: 'Rs. 3,000', '3000/-',
+  // '+3000' and '3000.' read as typed, never dropped as junk.
+  const raw = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\/-$/, '')
+    .replace(/^\+/, '')
+    .replace(/(\d)\.$/, '$1');
   if (!/^(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$|^\.\d+$/.test(raw)) return null;
   const num = Number(raw.replace(/,/g, ''));
   return Number.isFinite(num) ? num : null;
@@ -223,7 +261,8 @@ export function formatDepositAmount(cents) {
 export function depositMohallaKey(value) {
   const raw = cleanDepositText(value);
   if (!raw || isDepositPlaceholder(raw)) return null;
-  const stripped = raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
+  const stripped = raw.replace(/^mohalla(?:[\s:.-]+|$)/i, '')
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '').trim();
   if (!stripped) return null;
   const folded = stripped.toLowerCase().replace(/\s+/g, ' ');
   const aliased = MOHALLA_ALIASES[folded.replace(/\s+/g, '')] ?? MOHALLA_ALIASES[folded];
@@ -234,7 +273,8 @@ export function depositMohallaKey(value) {
 function depositMohallaLabel(value) {
   const raw = cleanDepositText(value);
   if (!raw || isDepositPlaceholder(raw)) return '';
-  return raw.replace(/^mohalla(?:\s+|$)/i, '').trim();
+  return raw.replace(/^mohalla(?:[\s:.-]+|$)/i, '')
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '').trim();
 }
 
 export function normalizeDeposit(raw) {
@@ -245,7 +285,7 @@ export function normalizeDeposit(raw) {
   const deviceType = normalizeDepositKey(raw.deviceType);
   const serial = cleanDepositId(raw.serial);
   const amountCents = toCents(raw);
-  const dateTaken = validDepositDate(raw.dateTaken);
+  const dateTaken = depositDateValue(raw.dateTaken);
   const status = normalizeDepositKey(raw.status);
   if (!id || !customerId || isDepositPlaceholder(id) || isDepositPlaceholder(customerId)) return null;
   if (!DEPOSIT_DEVICE_TYPES.includes(deviceType)) return null;
@@ -289,21 +329,21 @@ export function normalizeDepositList(list) {
   const byId = new Map();
   for (const row of list) {
     const entry = normalizeDeposit(row);
-    if (entry) byId.set(entry.id, entry);
+    if (entry) byId.set(depositIdKey(entry.id), entry);
   }
   return [...byId.values()];
 }
 
 export function findDeposit(list, id) {
   const entries = normalizeDepositList(list);
-  return entries.find((entry) => entry.id === cleanDepositId(id)) ?? null;
+  return entries.find((entry) => depositIdKey(entry.id) === depositIdKey(id)) ?? null;
 }
 
 export function upsertDeposit(list, record) {
   const entry = normalizeDeposit(record);
   if (!entry) return Array.isArray(list) ? normalizeDepositList(list) : [];
   const entries = normalizeDepositList(list);
-  const at = entries.findIndex((row) => row.id === entry.id);
+  const at = entries.findIndex((row) => depositIdKey(row.id) === depositIdKey(entry.id));
   if (at >= 0) entries[at] = entry;
   else entries.push(entry);
   return entries;
@@ -311,12 +351,12 @@ export function upsertDeposit(list, record) {
 
 export function removeDeposit(list, id) {
   const entries = normalizeDepositList(list);
-  return entries.filter((entry) => entry.id !== cleanDepositId(id));
+  return entries.filter((entry) => depositIdKey(entry.id) !== depositIdKey(id));
 }
 
 function moveDeposit(list, id, next) {
   const entries = normalizeDepositList(list);
-  const at = entries.findIndex((entry) => entry.id === cleanDepositId(id));
+  const at = entries.findIndex((entry) => depositIdKey(entry.id) === depositIdKey(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status !== 'held') return entries;
@@ -347,7 +387,7 @@ export function markDepositApplied(list, id, reason) {
 // cleared with it, so a reopened deposit carries no stale trail.
 export function reopenDeposit(list, id) {
   const entries = normalizeDepositList(list);
-  const at = entries.findIndex((entry) => entry.id === cleanDepositId(id));
+  const at = entries.findIndex((entry) => depositIdKey(entry.id) === depositIdKey(id));
   if (at < 0) return entries;
   const current = entries[at];
   if (current.status === 'held') return entries;
@@ -364,10 +404,13 @@ function byDateThenId(a, b) {
 
 export function depositsFiltered(list, filters = {}) {
   const safeFilters = filters && typeof filters === 'object' ? filters : {};
+  // A damaged filter object (throwing getter) reads as no filter,
+  // never a crash that takes the register down.
+  const readFilter = (key) => { try { return safeFilters[key]; } catch { return undefined; } };
   const entries = normalizeDepositList(list);
-  const status = normalizeDepositKey(safeFilters.status);
-  const deviceType = normalizeDepositKey(safeFilters.deviceType);
-  const mohalla = text(safeFilters.mohalla);
+  const status = normalizeDepositKey(readFilter('status'));
+  const deviceType = normalizeDepositKey(readFilter('deviceType'));
+  const mohalla = text(readFilter('mohalla'));
   // Annual Owner Summary cleanup (2026-11-13): the filter
   // placeholder now reads "Filter by mohalla (or Unassigned)", so
   // the folded word must match the same no-mohalla rows as the
@@ -418,11 +461,14 @@ function safeCount(value) {
 
 export function depositSummaryText(summary) {
   if (!summary || typeof summary !== 'object') return 'No deposits recorded.';
-  const total = safeCount(summary.total);
-  const held = safeCount(summary.held);
-  const refunded = safeCount(summary.refunded);
-  const applied = safeCount(summary.applied);
-  return `${total} deposit${total === 1 ? '' : 's'} recorded — ${held} held (${formatDepositAmount(summary.totalHeldCents)}), ${refunded} refunded, ${applied} applied.`;
+  const readCount = (key) => { try { return safeCount(summary[key]); } catch { return 0; } };
+  const total = readCount('total');
+  const held = readCount('held');
+  const refunded = readCount('refunded');
+  const applied = readCount('applied');
+  let totalHeldCents;
+  try { totalHeldCents = summary.totalHeldCents; } catch { totalHeldCents = undefined; }
+  return `${total} deposit${total === 1 ? '' : 's'} recorded — ${held} held (${formatDepositAmount(totalHeldCents)}), ${refunded} refunded, ${applied} applied.`;
 }
 
 export function depositHtml(rows) {

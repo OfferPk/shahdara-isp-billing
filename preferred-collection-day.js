@@ -44,9 +44,11 @@ const PREFERRED_COLLECTION_DAY_PLACEHOLDERS = new Set([
   'placeholder', 'tbd', '-', '--', '.', '?', 'نامعلوم', 'معلوم نہیں', 'معلومنہیں',
 ]);
 function isPreferredCollectionDayPlaceholder(value) {
-  const cleaned = cleanPreferredCollectionDayText(value).toLowerCase()
-    .replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
-  return PREFERRED_COLLECTION_DAY_PLACEHOLDERS.has(cleaned);
+  const raw = cleanPreferredCollectionDayText(value).toLowerCase();
+  const cleaned = raw.replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
+  return PREFERRED_COLLECTION_DAY_PLACEHOLDERS.has(raw)
+    || PREFERRED_COLLECTION_DAY_PLACEHOLDERS.has(cleaned)
+    || (raw !== '' && cleaned === '');
 }
 function cleanPreferredCollectionDayTextOrNumber(value) {
   return cleanPreferredCollectionDayText(typeof value === 'number' && Number.isFinite(value) ? String(value) : value);

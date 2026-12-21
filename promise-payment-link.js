@@ -36,8 +36,10 @@ function cleanPromiseLinkText(value) {
     : '';
 }
 function isPromiseLinkPlaceholder(value) {
-  const cleaned = cleanPromiseLinkText(value).toLowerCase().replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
-  return PROMISE_LINK_PLACEHOLDERS.has(cleaned);
+  const raw = cleanPromiseLinkText(value).toLowerCase();
+  const cleaned = raw.replace(/^[\s.:۔،-]+|[\s.:۔،-]+$/g, '');
+  return PROMISE_LINK_PLACEHOLDERS.has(raw) || PROMISE_LINK_PLACEHOLDERS.has(cleaned)
+    || (raw !== '' && cleaned === '');
 }
 function firstPromiseLinkText(record, keys) {
   for (const key of keys) {

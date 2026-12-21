@@ -71,7 +71,17 @@ function canonIdKey(value) {
 
 const PLACEHOLDERS = new Set(['', 'n/a', 'na', '-', '--', 'unknown', 'not set', 'none', 'null', 'undefined', 'tbd']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(foldWide(value).replace(/[\u200B-\u200D]/g, ' ').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim().toLowerCase());
+  const key = foldWide(value).replace(/[\u200B-\u200D]/g, ' ').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
+  if (PLACEHOLDERS.has(key)) return true;
+  // Re-audit 2: a compound placeholder ("Unknown / N/A") is still a
+  // placeholder when every part is one; a real compound name is kept.
+  const foldedKey = key.replace(/\bn\/a\b/g, 'na').replace(/\bn\.a\./g, 'na');
+  const parts = foldedKey.split(/\s*[/|,;&+]\s*|\s+-\s+/).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDERS.has(part))) return true;
+  const words = foldedKey.split(' ').filter(Boolean);
+  const placeholderWords = new Set(['unknown', 'none', 'null', 'undefined', 'tbd', 'missing', 'not', 'set', 'available', 'recorded', 'no', 'name', 'na', 'n/a']);
+  return words.length > 1 && words.every((word) => placeholderWords.has(word));
 }
 function isStrictDate(value) {
   if (typeof value !== 'string') return false;
@@ -121,7 +131,10 @@ function cleanKey(value) {
 
 function cleanDate(value) {
   const text = foldDigits(cleanText(value));
-  return isStrictDate(text) ? text : '';
+  const match = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(text);
+  if (!match) return '';
+  const canonical = `${match[1]}-${match[2]}-${match[3]}`;
+  return isStrictDate(canonical) ? canonical : '';
 }
 
 function escapeHtml(value) {
@@ -144,17 +157,23 @@ export const DEFAULT_DORMANT_SETTINGS = { silenceDays: 90 };
 function cleanSilenceDays(value, fallback) {
   let number = null;
   if (typeof value === 'number' && Number.isFinite(value)) number = value;
-  else if (typeof value === 'string' && /^\d+$/.test(foldDigits(value.trim()))) number = Number(foldDigits(value.trim()));
+  else if (typeof value === 'string') {
+    const folded = foldDigits(value.trim());
+    const match = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.0+)?\s*(?:days?|din)?\.?$/i.exec(folded);
+    if (match && !/^0[xX]/.test(folded)) number = Number(match[1].replace(/,/g, ''));
+  }
   if (number === null) return fallback;
   const days = Math.floor(number);
   return days >= 1 && days <= 3650 ? days : fallback;
 }
 
 export function normalizeDormantSettings(value) {
-  const input = value && typeof value === 'object' ? value : {};
-  return {
-    silenceDays: cleanSilenceDays(input.silenceDays, DEFAULT_DORMANT_SETTINGS.silenceDays),
-  };
+  try {
+    const input = value && typeof value === 'object' ? value : {};
+    return {
+      silenceDays: cleanSilenceDays(input.silenceDays, DEFAULT_DORMANT_SETTINGS.silenceDays),
+    };
+  } catch { return { silenceDays: DEFAULT_DORMANT_SETTINGS.silenceDays }; }
 }
 
 export function normalizeDormantCustomer(value) {
@@ -164,13 +183,14 @@ function normalizeDormantCustomerInner(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanText(value.id);
   const customerId = cleanText(value.customerId);
-  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId)) return null;
+  const zeroish = (text) => /^-?\d+(\.\d+)?$/.test(text) && Number(text) <= 0;
+  if (!id || !customerId || isPlaceholder(id) || isPlaceholder(customerId) || zeroish(id) || zeroish(customerId)) return null;
   return {
     id,
     customerId,
     mohalla: isPlaceholder(value.mohalla) ? '' : cleanText(value.mohalla),
     paidUp: value.paidUp === true || value.paidUp === 1
-      || (typeof value.paidUp === 'string' && ['true', 'yes', '1'].includes(foldWide(value.paidUp).replace(/[\u200B-\u200D]/g, '').trim().toLowerCase())),
+      || (typeof value.paidUp === 'string' && ['true', 'yes', 'y', '1', 'paid', 'paid-up', 'paid up'].includes(foldWide(value.paidUp).replace(/[\u200B-\u200D]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, ''))),
     contactDate: cleanDate(value.contactDate),
     visitDate: cleanDate(value.visitDate),
     feedbackDate: cleanDate(value.feedbackDate),
@@ -225,10 +245,11 @@ export function dormantLastContactDate(record) {
 
 export function dormantSilentDays(record, today) {
   const item = normalizeDormantCustomer(record);
-  if (!item || !isStrictDate(today)) return null;
+  const cleanToday = cleanDate(today);
+  if (!item || !cleanToday) return null;
   const last = dormantLastContactDate(item);
   if (!last) return null;
-  return daysBetween(last, today);
+  return daysBetween(last, cleanToday);
 }
 
 // A customer is dormant only when paid up and past the set silence
@@ -237,10 +258,11 @@ export function dormantSilentDays(record, today) {
 // date is today or in the future is never dormant.
 export function dormantIsDormant(record, settings, today) {
   const item = normalizeDormantCustomer(record);
-  if (!item || !item.paidUp || !isStrictDate(today)) return false;
+  const cleanToday = cleanDate(today);
+  if (!item || !item.paidUp || !cleanToday) return false;
   const last = dormantLastContactDate(item);
   if (!last) return true;
-  const days = daysBetween(last, today);
+  const days = daysBetween(last, cleanToday);
   const silence = normalizeDormantSettings(settings).silenceDays;
   return days > silence;
 }
@@ -256,7 +278,7 @@ function compareDormant(a, b) {
 
 export function dormantCheckinList(list, settings, today) {
   const records = normalizeDormantCustomerList(list);
-  if (!isStrictDate(today)) return [];
+  if (!cleanDate(today)) return [];
   return records
     .filter((record) => dormantIsDormant(record, settings, today))
     .sort(compareDormant);

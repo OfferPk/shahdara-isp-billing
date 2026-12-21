@@ -36,8 +36,6 @@
 //     not a date). Inputs are never mutated, and the module never
 //     reads storage, the clock, or the network.
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 export const DISPUTE_LETTER_VARIANTS = Object.freeze({
   ROMAN: 'roman',
@@ -77,8 +75,61 @@ export const DISPUTE_LETTER_PATH_LABELS_URDU = {
 };
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripMarks(value).trim() : '';
 }
+// Re-audit 2 stored shapes: marks carry no meaning, a compound
+// placeholder is no value (pure Urdu always kept), a throwing
+// getter never hides neighbouring fields, canonical matching
+// never rewrites the stored spelling.
+function stripMarks(value) {
+  return value.replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]/g, '');
+}
+const PLACEHOLDER_WORDS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'نامعلوم']);
+function isPlaceholder(value) {
+  const folded = stripMarks(String(value ?? '')).trim().toLowerCase().replace(/[.۔!؟]+$/, '');
+  if (!folded || /^[-–—_.\s]+$/.test(folded)) return true;
+  const tokens = folded.split(/[\s\-–—\/|,;:•·]+/).filter(Boolean)
+    .map((tok) => tok.replace(/[.۔!؟]+$/, ''));
+  return tokens.length > 0 && tokens.every((tok) => PLACEHOLDER_WORDS.has(tok));
+}
+function usableText(value) {
+  const cleaned = typeof value === 'string' ? stripMarks(value).trim() : '';
+  return isPlaceholder(cleaned) ? '' : cleaned;
+}
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
+}
+function firstUsable(obj, keys) {
+  for (const key of keys) {
+    const value = usableText(safeField(obj, key));
+    if (value) return value;
+  }
+  return '';
+}
+function idTextOf(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
+  return usableText(value);
+}
+function firstId(obj, keys) {
+  for (const key of keys) {
+    const value = idTextOf(safeField(obj, key));
+    if (value) return value;
+  }
+  return '';
+}
+function canonIdKey(value) {
+  return idTextOf(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+function enumKey(value) {
+  return (typeof value === 'string' ? stripMarks(value).trim() : '').toLowerCase()
+    .replace(/[.۔!؟,;:()]+/g, '').replace(/[\s\-–—]+/g, '_');
+}
+function enumValue(value, allowed, aliases) {
+  const key = enumKey(value);
+  if (allowed.includes(key)) return key;
+  return aliases[key] ?? null;
+}
+
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -105,12 +156,21 @@ function csvCell(value) {
 // Urdu/Arabic-Indic digits fold to ASCII so operator-typed figures
 // and dates (۵۰۰, ۲۰۲۶-۱۰-۱۲) are honoured instead of refused.
 const foldDigits = (value) => (typeof value === 'string'
-  ? value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+  ? value.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
   : value);
 const cleanNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value === 'string' && value.trim() !== '') {
-    const parsed = Number(foldDigits(value).replace(/,/g, '').trim());
+    // Currency-marked, plus-signed, fullwidth and '/-' stored
+    // spellings read as the figure they carry; a placeholder is
+    // no figure at all.
+    const cleaned = foldDigits(stripMarks(value)).trim().replace(/\uff0b/g, '+')
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+      .replace(/\/-$/, '').replace(/\u2212/g, '-').replace(/^\+/, '');
+    if (isPlaceholder(cleaned)) return null;
+    const parsed = Number(cleaned.replace(/[,\u066c\s]/g, ''));
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
@@ -129,20 +189,40 @@ function fromCents(cents) {
 }
 
 export function normalizeLetterVariant(value) {
-  const raw = text(value).toLowerCase();
-  return raw === DISPUTE_LETTER_VARIANTS.URDU ? DISPUTE_LETTER_VARIANTS.URDU : DISPUTE_LETTER_VARIANTS.ROMAN;
+  const raw = enumKey(value);
+  return raw === DISPUTE_LETTER_VARIANTS.URDU || raw === 'اردو'
+    ? DISPUTE_LETTER_VARIANTS.URDU : DISPUTE_LETTER_VARIANTS.ROMAN;
 }
+// Punctuated, label-form and Urdu stored spellings read as the
+// same reason/path/status; the stored spelling is not rewritten.
+const REASON_ALIASES = {
+  wrong_amount: 'wrong_amount', 'غلط_رقم': 'wrong_amount',
+  double_charge: 'double_charge', 'دوہری_چارج': 'double_charge',
+  payment_not_credited: 'payment_not_credited', 'ادائیگی_درج_نہیں_ہوئی': 'payment_not_credited',
+  package_change_timing: 'package_change_timing', 'پیکیج_تبدیلی_کا_وقت': 'package_change_timing',
+  fee_not_agreed: 'fee_not_agreed', 'فیس_پر_اتفاق_نہیں_ہوا': 'fee_not_agreed',
+  other: 'other', 'دیگر': 'other',
+};
+const PATH_ALIASES = {
+  correction: 'correction', correction_via_plan_k: 'correction', 'اصلاح': 'correction',
+  concession: 'concession', 'رعایت': 'concession',
+  matched_payment: 'matched_payment', 'ملنے_والی_ادائیگی': 'matched_payment',
+  none: 'none', no_adjustment: 'none', 'کوئی_تبدیلی_نہیں': 'none', 'کوئی_تبدیلی': 'none',
+};
+const reasonValue = (value) => REASON_ALIASES[enumKey(value)] ?? null;
+const pathValue = (value) => PATH_ALIASES[enumKey(value)] ?? null;
+const isResolvedStatus = (value) => ['resolved', 'حل_شدہ'].includes(enumKey(value));
 
 // A strict YYYY-MM-DD calendar date, or null. A datetime string
 // contributes only its date part; anything else is not a date.
 export function validLetterDate(value) {
   const raw = foldDigits(text(value));
   if (!raw) return null;
-  const datePart = raw.slice(0, 10);
-  // Only a real datetime separator may follow the date; junk glued
-  // to the date (2026-10-12XYZ) is not a date.
-  if (raw.length > 10 && !/^[T ]/.test(raw.slice(10))) return null;
-  if (!DATE_RE.test(datePart)) return null;
+  // Stored shapes: dot/slash separators and a datetime stamp read
+  // as the same calendar date; the stored spelling is not rewritten.
+  const match = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ][0-2]\d:[0-5]\d(?::[0-5]\d)?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(raw);
+  if (!match) return null;
+  const datePart = `${match[1]}-${match[2]}-${match[3]}`;
   const [year, month, day] = datePart.split('-').map(Number);
   const built = new Date(Date.UTC(year, month - 1, day));
   if (built.getUTCFullYear() !== year || built.getUTCMonth() !== month - 1 || built.getUTCDate() !== day) return null;
@@ -151,17 +231,20 @@ export function validLetterDate(value) {
 
 export function validLetterMonth(value) {
   const raw = foldDigits(text(value));
-  return MONTH_RE.test(raw) ? raw : null;
+  const ymd = /^(\d{4})[-\/.](0[1-9]|1[0-2])$/.exec(raw);
+  if (ymd) return `${ymd[1]}-${ymd[2]}`;
+  const my = /^(0[1-9]|1[0-2])[-\/.](\d{4})$/.exec(raw);
+  return my ? `${my[2]}-${my[1]}` : null;
 }
 
 function reasonLabel(reason, variant) {
-  const key = text(reason).toLowerCase().replace(/[\s-]+/g, '_');
+  const key = reasonValue(reason) ?? enumKey(reason);
   if (variant === DISPUTE_LETTER_VARIANTS.URDU) return DISPUTE_LETTER_REASON_LABELS_URDU[key] ?? key;
   return DISPUTE_LETTER_REASON_LABELS[key] ?? key;
 }
 
 function pathLabel(path, variant) {
-  const key = text(path).toLowerCase().replace(/[\s-]+/g, '_');
+  const key = pathValue(path) ?? enumKey(path);
   if (variant === DISPUTE_LETTER_VARIANTS.URDU) return DISPUTE_LETTER_PATH_LABELS_URDU[key] ?? key;
   return DISPUTE_LETTER_PATH_LABELS[key] ?? key;
 }
@@ -174,9 +257,10 @@ function pathLabel(path, variant) {
 function appliedAdjustmentCents(resolution, adjustmentApplied) {
   const supplied = toLedgerCents(adjustmentApplied);
   if (supplied !== null) return supplied;
-  const path = text(resolution?.path).toLowerCase().replace(/[\s-]+/g, '_');
+  const path = pathValue(safeField(resolution, 'path'));
   if (path === 'correction' || path === 'concession') {
-    const recorded = toLedgerCents(resolution?.adjustmentAmount);
+    const recorded = toLedgerCents(safeField(resolution, 'adjustmentAmount'))
+      ?? toLedgerCents(safeField(resolution, 'amount'));
     return recorded === null ? null : recorded;
   }
   if (path === 'matched_payment' || path === 'none') return 0;
@@ -189,12 +273,14 @@ function appliedAdjustmentCents(resolution, adjustmentApplied) {
 // finding. Not resolved: anything else, never offered a letter.
 export function letterStatus(caseRecord, resolution) {
   if (!caseRecord || typeof caseRecord !== 'object') return 'not_resolved';
-  if (text(caseRecord.status).toLowerCase() !== 'resolved') return 'not_resolved';
+  if (!isResolvedStatus(safeField(caseRecord, 'status'))) return 'not_resolved';
   if (!resolution || typeof resolution !== 'object') return 'awaiting';
-  // Another case's resolution is not this case's letter.
-  const resCase = text(resolution.caseId);
-  if (resCase && resCase !== text(caseRecord.id)) return 'awaiting';
-  if (!text(resolution.finding) || !text(resolution.outcome)) return 'awaiting';
+  // Another case's resolution is not this case's letter; the
+  // canonical id spelling of this case always is.
+  const resCase = canonIdKey(safeField(resolution, 'caseId'));
+  if (resCase && resCase !== canonIdKey(safeField(caseRecord, 'id'))) return 'awaiting';
+  if (!usableText(safeField(resolution, 'finding'))
+    || !usableText(safeField(resolution, 'outcome'))) return 'awaiting';
   return 'ready';
 }
 
@@ -215,25 +301,26 @@ export function buildOutcomeLetter({ caseRecord, resolution, billTotal, payments
   if (billTotalCents !== null && paymentsCents !== null && adjustmentCents !== null) {
     resultingCents = billTotalCents - paymentsCents - adjustmentCents;
   }
-  const path = text(resolution.path).toLowerCase().replace(/[\s-]+/g, '_');
+  const path = pathValue(safeField(resolution, 'path')) ?? enumKey(safeField(resolution, 'path'));
   const letter = {
-    caseId: text(caseRecord.id),
-    customerId: text(caseRecord.customerId),
-    customerName: text(caseRecord.customerName),
-    billId: text(caseRecord.billId),
-    billMonth: text(caseRecord.billMonth),
+    caseId: idTextOf(safeField(caseRecord, 'id')),
+    customerId: idTextOf(safeField(caseRecord, 'customerId')),
+    customerName: usableText(safeField(caseRecord, 'customerName')),
+    billId: idTextOf(safeField(caseRecord, 'billId')),
+    billMonth: validLetterMonth(safeField(caseRecord, 'billMonth')) ?? '',
     disputedAmount: (() => {
-      const cents = toLedgerCents(caseRecord.disputedAmount);
+      const cents = toLedgerCents(safeField(caseRecord, 'disputedAmount'))
+        ?? toLedgerCents(safeField(caseRecord, 'amount'));
       return cents === null || cents === 0 ? null : fromCents(cents);
     })(),
-    reason: text(caseRecord.reason).toLowerCase().replace(/[\s-]+/g, '_'),
-    reasonLabel: reasonLabel(caseRecord.reason, useVariant),
-    finding: text(resolution.finding),
-    outcome: text(resolution.outcome),
+    reason: reasonValue(safeField(caseRecord, 'reason')) ?? enumKey(safeField(caseRecord, 'reason')),
+    reasonLabel: reasonLabel(safeField(caseRecord, 'reason'), useVariant),
+    finding: usableText(safeField(resolution, 'finding')),
+    outcome: usableText(safeField(resolution, 'outcome')),
     path,
-    pathLabel: pathLabel(path, useVariant),
+    pathLabel: pathLabel(safeField(resolution, 'path'), useVariant),
     adjustmentAmount: adjustmentCents === null ? null : fromCents(adjustmentCents),
-    linkedId: text(resolution.linkedId),
+    linkedId: firstId(resolution, ['linkedId', 'appliedLinkId', 'linkId']),
     billTotal: billTotalCents === null ? null : fromCents(billTotalCents),
     paymentsReceived: paymentsCents === null ? null : fromCents(paymentsCents),
     resultingBalance: resultingCents === null ? null : fromCents(resultingCents),
@@ -312,7 +399,8 @@ export function buildMonthlyDisputeView(cases, resolutions, month) {
   const resolutionList = Array.isArray(resolutions) ? resolutions : [];
   const byId = new Map();
   for (const entry of resolutionList) {
-    const key = text(entry?.caseId);
+    if (!entry || typeof entry !== 'object') continue;
+    const key = canonIdKey(safeField(entry, 'caseId'));
     if (key) byId.set(key, entry);
   }
   const byReason = new Map();
@@ -324,29 +412,33 @@ export function buildMonthlyDisputeView(cases, resolutions, month) {
   const seenCaseIds = new Set();
   for (const entry of caseList) {
     if (!entry || typeof entry !== 'object') continue;
-    if (text(entry.status).toLowerCase() !== 'resolved') continue;
+    if (!isResolvedStatus(safeField(entry, 'status'))) continue;
     // The same case stored twice is one resolved dispute.
-    const caseKey = text(entry.id);
+    const caseKey = canonIdKey(safeField(entry, 'id'));
     if (caseKey) {
       if (seenCaseIds.has(caseKey)) continue;
       seenCaseIds.add(caseKey);
     }
     allResolved += 1;
-    const resolution = byId.get(text(entry.id));
-    if (!resolution || !text(resolution.finding) || !text(resolution.outcome)) {
+    const resolution = byId.get(caseKey);
+    if (!resolution || !usableText(safeField(resolution, 'finding'))
+      || !usableText(safeField(resolution, 'outcome'))) {
       awaiting.push(entry);
       continue;
     }
-    const resolvedDate = validLetterDate(resolution.dateResolved ?? resolution.date);
+    const resolvedDate = validLetterDate(safeField(resolution, 'dateResolved'))
+      ?? validLetterDate(safeField(resolution, 'date'));
     if (!resolvedDate) {
       undatedResolved += 1;
       continue;
     }
     if (monthKey && resolvedDate.slice(0, 7) !== monthKey) continue;
     resolvedInMonth += 1;
-    const reasonKey = text(entry.reason).toLowerCase().replace(/[\s-]+/g, '_') || 'other';
+    const reasonKey = reasonValue(safeField(entry, 'reason'))
+      ?? (enumKey(safeField(entry, 'reason')) || 'other');
     byReason.set(reasonKey, (byReason.get(reasonKey) ?? 0) + 1);
-    const outcomeKey = text(entry.outcome) || text(resolution.outcome);
+    const outcomeKey = usableText(safeField(entry, 'outcome'))
+      || usableText(safeField(resolution, 'outcome'));
     byOutcome.set(outcomeKey, (byOutcome.get(outcomeKey) ?? 0) + 1);
   }
   const byReasonRows = [...byReason.entries()]
@@ -363,11 +455,11 @@ export function buildMonthlyDisputeView(cases, resolutions, month) {
     byReason: byReasonRows,
     byOutcome: byOutcomeRows,
     awaiting: awaiting.map((entry) => ({
-      id: text(entry.id),
-      customerId: text(entry.customerId),
-      customerName: text(entry.customerName),
-      billId: text(entry.billId),
-      reason: text(entry.reason).toLowerCase().replace(/[\s-]+/g, '_'),
+      id: idTextOf(safeField(entry, 'id')),
+      customerId: idTextOf(safeField(entry, 'customerId')),
+      customerName: usableText(safeField(entry, 'customerName')),
+      billId: idTextOf(safeField(entry, 'billId')),
+      reason: reasonValue(safeField(entry, 'reason')) ?? enumKey(safeField(entry, 'reason')),
     })),
   };
 }
@@ -421,37 +513,46 @@ export function monthlyDisputeFilename(month) {
 // customer id, or a send time are ignored: a logged send always
 // carries a real send time. The log never touches a bill,
 // payment, case, or Waada record.
+function canonSentAt(value) {
+  const raw = foldDigits(text(value));
+  const date = validLetterDate(raw);
+  if (!date) return '';
+  return date + raw.slice(10);
+}
+
 export function logLetterSent(log, { caseId, customerId, sentAt, channel, variant } = {}) {
   const list = Array.isArray(log) ? [...log] : [];
-  const id = text(caseId);
-  const customer = text(customerId);
-  const time = foldDigits(text(sentAt));
-  if (!id || !customer || !validLetterDate(time)) return list;
+  const id = idTextOf(caseId);
+  const customer = idTextOf(customerId);
+  const time = canonSentAt(sentAt);
+  if (!id || !customer || !time) return list;
   const variantKey = normalizeLetterVariant(variant);
-  // A double-tap logs one send, not two.
-  if (list.some((entry) => text(entry?.caseId) === id && text(entry?.sentAt) === time
-    && normalizeLetterVariant(entry?.variant) === variantKey)) return list;
+  // A double-tap logs one send, not two — even when the second
+  // tap spells the id or the date the other stored way.
+  if (list.some((entry) => canonIdKey(safeField(entry, 'caseId')) === canonIdKey(id)
+    && canonSentAt(safeField(entry, 'sentAt')) === time
+    && normalizeLetterVariant(safeField(entry, 'variant')) === variantKey)) return list;
   list.push({
     caseId: id,
     customerId: customer,
     sentAt: time,
-    channel: text(channel) || 'whatsapp',
-    variant: normalizeLetterVariant(variant),
+    channel: enumKey(channel) || 'whatsapp',
+    variant: variantKey,
   });
   return list;
 }
 
 export function findLetterSends(log, caseId) {
-  const id = text(caseId);
+  const id = canonIdKey(caseId);
   if (!id || !Array.isArray(log)) return [];
-  return log.filter((entry) => text(entry?.caseId) === id);
+  return log.filter((entry) => canonIdKey(safeField(entry, 'caseId')) === id);
 }
 
 export function letterSentText(sends) {
   const list = Array.isArray(sends) ? sends : [];
   if (list.length === 0) return 'Outcome letter not sent yet — send it once for this resolved case.';
   const first = list[0];
-  const datePart = text(first?.sentAt).slice(0, 10);
+  const datePart = text(safeField(first, 'sentAt')).slice(0, 10);
   const shown = validLetterDate(datePart) || datePart;
   if (list.length === 1) return `Outcome letter sent on ${shown}.`;
   return `Outcome letter sent on ${shown} and ${list.length - 1} more time${list.length - 1 === 1 ? '' : 's'} — re-send anytime from here.`;

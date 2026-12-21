@@ -50,7 +50,12 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',');
+  // Currency words (Rs. 1,000 / 1000 PKR), a leading +, the Arabic
+  // decimal separator (١٠٠٫٥٠) and the unicode minus are the same
+  // money typed another way; grouping rules below still refuse
+  // malformed figures (Rs. 1,0,000) outright.
+  const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\u2212/g, '-')
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').replace(/^\+(?=\d)/, '');
   // Western (1,000,000) and lakh (10,00,000) grouping both read;
   // a malformed grouping (1,0,000) is corrupt, never guessed.
   const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
@@ -66,10 +71,11 @@ function plainCents(value, opts) {
 
 export function validBalanceConfirmationDate(value) {
   if (typeof value !== 'string') return null;
-  const raw = foldDigits(stripBidi(value.normalize('NFKC')).trim()).replace(/\//g, '-');
+  const rawFolded = foldDigits(stripBidi(value.normalize('NFKC')).trim());
+  const raw = rawFolded.slice(0, 10).replace(/[/.]/g, '-') + rawFolded.slice(10);
   const folded = raw.slice(0, 10);
   if (raw.length > 10) {
-    const time = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
     if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return null;
   }
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
@@ -104,7 +110,7 @@ function cleanMethod(value) {
   if (text === 'حاضری' || text === 'بالمشافہ') return 'in-person';
   if (text === 'کاغذ') return 'paper';
   if (text === 'inperson') return 'in-person';
-  if (text === 'by-message') return 'message';
+  if (text === 'by-message' || text === 'whatsapp' || text === 'sms' || text === 'text-message') return 'message';
   if (text === 'on-paper' || text === 'paper-kept-at-the-shop') return 'paper';
   return text;
 }
@@ -143,7 +149,16 @@ export function balanceConfirmationAmountCents(value) {
   return Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : null;
 }
 const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil', '?', 'not set', 'not recorded', 'نامعلوم', 'معلوم نہیں']);
-function isPlaceholderText(text) { return PLACEHOLDERS.has(text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/\.+$/, '')); }
+function isPlaceholderText(text) {
+  // Punctuated placeholders ((unknown), unknown!, [n/a], نامعلوم۔,
+  // not-set, n / a) are the same placeholder wearing punctuation;
+  // strip the wrapping before the set lookup so none slips through
+  // as a real name, reason or identity.
+  const cleaned = text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ');
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+}
 function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 // Matching key only: stored spelling is never rewritten, but case,
 // tatweel and a trailing dot cannot split one record into two.
@@ -164,6 +179,16 @@ function cleanDisplay(value) {
   return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
 
+const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف'];
+function isGoneRecord(record) {
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں', 'haan', '1'].includes(cleanText(v).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
+  if (flag(safeGet(record, 'deleted')) || flag(safeGet(record, 'cancelled')) || flag(safeGet(record, 'canceled')) || flag(safeGet(record, 'isDeleted'))) return true;
+  // Both fields: an active status never hides a deleted state.
+  return [safeGet(record, 'status'), safeGet(record, 'state')]
+    .some((v) => GONE_STATUSES.includes(cleanText(v).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '')));
+}
+
 // Only these keys ever survive normalisation. Anything else on the
 // input — including any payment, bill, or version field — is dropped,
 // so a confirmation can never grow into a payment or a version record.
@@ -171,6 +196,9 @@ const BALANCE_CONFIRMATION_KEYS = ['id', 'customer', 'customerName', 'balanceCen
 
 export function normalizeBalanceConfirmation(record) {
   if (!record || typeof record !== 'object') return null;
+  // A deleted/cancelled confirmation is withdrawn evidence; it
+  // must not keep proving a balance the record no longer stands by.
+  if (isGoneRecord(record)) return null;
   const id = cleanIdentity(safeGet(record, 'id'));
   const customer = cleanIdentity(safeGet(record, 'customer'));
   const balanceCents = balanceConfirmationAmountCents(record);
@@ -200,8 +228,11 @@ export function normalizeBalanceConfirmationList(list) {
   for (const item of list) {
     const record = normalizeBalanceConfirmation(item);
     if (!record) continue;
-    // Last record wins for one customer + one date, and for one id.
-    byKey.set(`${idKey(record.customer)}::${record.date}`, record);
+    // Last record wins for one customer + one date, and takes the
+    // last position too (delete-then-set), matching upsert order.
+    const key = `${idKey(record.customer)}::${record.date}`;
+    byKey.delete(key);
+    byKey.set(key, record);
   }
   const byId = new Map();
   for (const record of byKey.values()) {
@@ -286,7 +317,7 @@ export function balanceConfirmationHtml(list, customer) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (typeof value === 'string' && /^\s*[=+\-@]/.test(text)) text = `'${text}`;
+  if (typeof value === 'string' && /^\s*[=+\-@|%]/.test(text)) text = `'${text}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

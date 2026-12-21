@@ -66,7 +66,12 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',');
+  // Currency words (Rs. 1,000 / 1000 PKR), a leading +, the Arabic
+  // decimal separator (١٠٠٫٥٠) and the unicode minus are the same
+  // money typed another way; grouping rules below still refuse
+  // malformed figures (Rs. 1,0,000) outright.
+  const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\u2212/g, '-')
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').replace(/^\+(?=\d)/, '');
   // Western (1,000,000) and lakh (10,00,000) grouping both read;
   // a malformed grouping (1,0,000) is corrupt, never guessed.
   const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
@@ -79,10 +84,13 @@ function plainNumber(value, { negative = false } = {}) {
 
 function canonicalDateText(value) {
   if (typeof value !== 'string') return '';
-  const raw = foldDigits(stripBidi(value.normalize('NFKC')).trim()).replace(/\//g, '-');
+  const folded = foldDigits(stripBidi(value.normalize('NFKC')).trim());
+  // Dot dates (2026.12.01) are the same calendar date; only the
+  // date part's separators fold, never a fractional-seconds dot.
+  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
   const datePart = raw.slice(0, 10);
   if (raw.length > 10) {
-    const time = /^T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
     if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
   }
   const match = DATE_RE.exec(datePart);
@@ -110,7 +118,16 @@ function cleanText(value) {
 const MAX_IDENTITY = 128;
 const MAX_DISPLAY = 500;
 const PLACEHOLDERS = new Set(['n/a', 'na', 'n.a.', 'unknown', 'tbd', '-', '--', 'null', 'undefined', 'none', 'nil', '?', 'not set', 'not recorded', 'نامعلوم', 'معلوم نہیں']);
-function isPlaceholderText(text) { return PLACEHOLDERS.has(text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ').replace(/\.+$/, '')); }
+function isPlaceholderText(text) {
+  // Punctuated placeholders ((unknown), unknown!, [n/a], نامعلوم۔,
+  // not-set, n / a) are the same placeholder wearing punctuation;
+  // strip the wrapping before the set lookup so none slips through
+  // as a real name, reason or identity.
+  const cleaned = text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ');
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+}
 function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
 // Matching key only: stored spelling is never rewritten, but case,
 // tatweel and a trailing dot cannot split one record into two.
@@ -186,6 +203,9 @@ function normalizeWriteOffBill(line) {
 
 export function normalizeWriteOff(record) {
   if (!record || typeof record !== 'object') return null;
+  // A deleted/cancelled write-off record is not ledger evidence;
+  // counting it would clear live dues with a withdrawn entry.
+  if (isGoneRecord(record)) return null;
   const id = cleanIdentity(safeGet(record, 'id'));
   const customerId = cleanIdentity(safeGet(record, 'customerId'));
   const reason = cleanDisplay(safeGet(record, 'reason'));
@@ -301,16 +321,22 @@ export function upsertWriteOff(list, record) {
 
 function flagOn(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں'].includes(cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
+    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں', 'haan', '1'].includes(cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
+}
+const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف'];
+function goneStatusText(value) {
+  return GONE_STATUSES.includes(cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, ''));
+}
+// Both fields are read: a live-looking status must never hide a
+// deleted state behind it (and the other way round).
+function isGoneRecord(record) {
+  if (flagOn(safeGet(record, 'deleted')) || flagOn(safeGet(record, 'cancelled')) || flagOn(safeGet(record, 'canceled')) || flagOn(safeGet(record, 'isDeleted'))) return true;
+  return goneStatusText(safeGet(record, 'status')) || goneStatusText(safeGet(record, 'state'));
 }
 // A deleted/cancelled bill is not a live due: it never enters the
 // reconcile total or the collection list, and a write-off naming it
 // reports as unmatched instead of quietly clearing live money.
-function isGoneBill(bill) {
-  if (flagOn(safeGet(bill, 'deleted')) || flagOn(safeGet(bill, 'cancelled')) || flagOn(safeGet(bill, 'canceled')) || flagOn(safeGet(bill, 'isDeleted'))) return true;
-  const status = cleanText(safeGet(bill, 'status') ?? safeGet(bill, 'state')).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
-  return ['deleted', 'cancelled', 'canceled'].includes(status);
-}
+function isGoneBill(bill) { return isGoneRecord(bill); }
 function normalizeDueBill(bill) {
   if (!bill || typeof bill !== 'object' || isGoneBill(bill)) return null;
   const id = cleanIdentity(safeGet(bill, 'id'));
@@ -334,9 +360,29 @@ export function reconcileDues(bills, writeOffs) {
   const duplicateBills = [];
   if (Array.isArray(bills)) {
     const firstById = new Map();
+    const goneById = new Map();
     for (const bill of bills) {
+      if (bill && typeof bill === 'object' && isGoneBill(bill)) {
+        // A gone row naming a live bill with different figures, or
+        // a live row resurrecting a gone bill, is corrupt identity:
+        // name it and never reconcile over it.
+        const goneId = cleanIdentity(safeGet(bill, 'id'));
+        const goneCents = writeOffAmountCents(bill, 'amountCents', 'amount');
+        if (goneId) {
+          const live = firstById.get(idKey(goneId));
+          if (live && goneCents !== null && live.amountCents !== goneCents) {
+            duplicateBills.push({ billId: goneId, customerId: cleanIdentity(safeGet(bill, 'customerId')), amountCents: goneCents });
+          }
+          if (!goneById.has(idKey(goneId))) goneById.set(idKey(goneId), goneCents);
+        }
+        continue;
+      }
       const normalized = normalizeDueBill(bill);
       if (!normalized) continue;
+      if (goneById.has(idKey(normalized.id))) {
+        duplicateBills.push({ billId: normalized.id, customerId: normalized.customerId, amountCents: normalized.amountCents });
+        continue;
+      }
       const first = firstById.get(idKey(normalized.id));
       if (first) {
         // An identical repeat row counts once (pinned). A repeat
@@ -390,7 +436,10 @@ export function reconcileDues(bills, writeOffs) {
     excessCents,
     unmatchedCents,
     recordedCents,
-    reconciles: totalCents === liveCents + writtenOffCents && excessCents === 0 && unmatchedCents === 0 && duplicateBills.length === 0,
+    // Totals past exact integer cents cannot prove equality: the
+    // arithmetic itself has rounded, so never claim reconciles.
+    reconciles: [totalCents, writtenOffCents, liveCents, excessCents, unmatchedCents, recordedCents].every((v) => Number.isSafeInteger(v))
+      && totalCents === liveCents + writtenOffCents && excessCents === 0 && unmatchedCents === 0 && duplicateBills.length === 0,
     perBill,
     unmatched,
     duplicateBills,
@@ -413,7 +462,9 @@ export function liveCollectionList(bills, writeOffs) {
 function formatRs(cents) {
   // Summary totals are integer cents and may pass the plain-money
   // input cap; a safe-integer cent total still prints exactly.
-  const value = typeof cents === 'number' && Number.isSafeInteger(cents) ? cents : plainNumber(cents, { negative: true });
+  const parsed = typeof cents === 'number' && Number.isSafeInteger(cents) ? cents : plainNumber(cents, { negative: true });
+  // Fractional cents have no exact rupee figure; dash, never round.
+  const value = parsed !== null && Number.isInteger(parsed) ? parsed : null;
   if (value === null) return 'Rs. —';
   const sign = value < 0 ? '-' : '';
   return `${sign}Rs. ${(Math.abs(value) / 100).toFixed(2)}`;
@@ -429,6 +480,13 @@ export function writeOffSummaryText(list) {
 
 export function reconcileDuesText(reconciled) {
   if (!reconciled || typeof reconciled !== 'object') return 'Dues not reconciled: no bills supplied.';
+  // Getter-safe: a throwing accessor renders dashes, never crashes.
+  reconciled = {
+    totalCents: safeGet(reconciled, 'totalCents'), liveCents: safeGet(reconciled, 'liveCents'),
+    writtenOffCents: safeGet(reconciled, 'writtenOffCents'), unmatchedCents: safeGet(reconciled, 'unmatchedCents'),
+    excessCents: safeGet(reconciled, 'excessCents'), duplicateBills: safeGet(reconciled, 'duplicateBills'),
+    reconciles: safeGet(reconciled, 'reconciles'),
+  };
   const base = `Bills ${formatRs(reconciled.totalCents)} = live ${formatRs(reconciled.liveCents)} + written off ${formatRs(reconciled.writtenOffCents)}.`;
   // The sentence is recomputed from the figures, never trusted from
   // a stored flag: a corrupt object claiming reconciles:true while

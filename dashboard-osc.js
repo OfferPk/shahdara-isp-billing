@@ -1,16 +1,32 @@
 import { formatPKR } from './core.js';
 
-// --- Installation JS hardening helpers (next38): invalid never healthy ---
-function _foldDigits(s){return String(s).replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,c=>{const n=c.charCodeAt(0);return String(n>=0xFF10?n-0xFF10:n>=0x06F0?n-0x06F0:n-0x0660);});}
+// --- Installation JS hardening helpers (reaudit): fullwidth/tatweel canonical,
+// compound-placeholder, getter isolation, absurd-value guards. Stored shapes
+// are never rewritten; canonical forms are only used for matching/reading. ---
+function _foldText(v){return String(v??'').replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/\u0640/g,'').replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/[\u2212\u2010-\u2015]/g,'-');}
+function _foldDigits(s){return _foldText(s).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n>=0x06F0?n-0x06F0:n-0x0660);});}
 function _strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();if(!/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null;}
-function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0?null:n;}
-function _flag(v){if(v===true||v===1)return true;if(typeof v==='string')return ['true','yes','1','void','voided','cancelled','canceled','archived'].includes(v.trim().toLowerCase());return false;}
+function _money(v){if(typeof v==='string')v=_foldDigits(v).replace(/,/g,'');const n=_strictNum(v);return n===null||n<0||n>100000000?null:n;}
+function _flagKind(v){if(v===true||v===1)return 'true';if(v===false||v===0)return 'false';if(typeof v!=='string')return 'unknown';const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['true','yes','1','void','voided','cancelled','canceled','archived'].includes(s))return 'true';if(['false','no','0','active','live'].includes(s))return 'false';const t=s.split(/[^a-z0-9]+/).filter(Boolean);const hasT=t.some(x=>['true','yes','void','voided','archived'].includes(x));const hasF=t.some(x=>['false','no'].includes(x));if(hasT&&hasF)return 'ambiguous';return 'unknown';}
+function _flag(v){return _flagKind(v)==='true';}
 function _own(o,k){return !!o&&typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);}
+function _get(o,k){return o==null?undefined:o[k];}
+function _safe(fn,fb){try{return fn();}catch(e){return fb;}}
 function _fin(v,f=0){const n=_strictNum(v);return n===null?f:n;}
+function _clamp(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 function _esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function _areaMatch(area,aliases){if(typeof area!=='string')return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','-','--','unknown','none','null','tbd','placeholder'].includes(a))return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+x+'([^a-z0-9]|$)').test(a);});}
-function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;const id=r.id;if(id===undefined||id===null||String(id).trim()==='')return true;const k=String(id);if(seen.has(k))return false;seen.add(k);return true;});}
-function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>!_flag(c.archived)&&_areaMatch(c.area,aliases));let revenue=0,dues=0;linked.forEach(cust=>{_dedupe(cust.bills).forEach(bill=>{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=Array.isArray(bill.payments)?bill.payments:null;const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+(_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0)),0):(_money(bill.paidAmount)??0);revenue+=due;dues+=Math.max(0,due-paid);});});return{linked,revenue,dues};}
+function _canonKey(v){if(v===undefined||v===null)return '';return _foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'').replace(/\s*-\s*/g,'-').replace(/\s+/g,' ').trim();}
+function _canonArea(v){return _foldText(v).trim().toLowerCase().replace(/[.,;:!?()\[\]{}'"]/g,' ').replace(/\s+/g,' ').trim();}
+function _isPlaceholderArea(area){if(typeof area!=='string')return true;if(/[\u0600-\u06FF]/.test(area.replace(/\u0640/g,'')))return false;const a=_canonArea(area);if(!a)return true;const words=new Set(['n','a','na','unknown','none','null','tbd','placeholder','missing','empty','nil','dash','no','not','available','area']);const toks=a.split(/[\s\/\-_]+/).filter(Boolean);if(toks.length===1)return words.has(toks[0])&&toks[0]!=='a'&&toks[0]!=='n';return toks.length>0&&toks.every(t=>words.has(t));}
+function _areaOf(c){const area=_get(c,'area');if(!_isPlaceholderArea(area))return area;for(const k of ['mohalla','locality','sector','town']){const v=_safe(()=>_get(c,k),undefined);if(typeof v==='string'&&!_isPlaceholderArea(v))return v;}return area;}
+function _areaMatch(area,aliases){if(typeof area!=='string'||_isPlaceholderArea(area))return false;const a=_canonArea(area);if(!a)return false;return (aliases||[]).some(al=>{if(typeof al!=='string'||!al.trim())return false;const x=_canonArea(al);if(!x)return false;if(a===x)return true;const esc=x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});}
+function _dedupe(rows){const seen=new Set();return (Array.isArray(rows)?rows:[]).filter(r=>{if(!r||typeof r!=='object')return false;let id;try{id=r.id;}catch(e){return false;}if(id===undefined||id===null||String(id).trim()==='')return true;const k=_canonKey(id);if(!k)return true;if(seen.has(k))return false;seen.add(k);return true;});}
+function _statusKind(c){let raw;for(const k of ['manualStatus','serviceStatus','status']){const v=_get(c,k);if(v!==undefined&&v!==null&&String(v).trim()!==''){raw=v;break;}}if(raw===undefined)return 'unknown';const s=_foldText(raw).trim().toLowerCase().replace(/[.!。]+$/,'').trim();if(['archived','deleted','removed','gone'].includes(s))return 'archived';const toks=s.split(/[^a-z0-9]+/).filter(Boolean);const act=toks.some(t=>['active','online','connected','live'].includes(t));const off=toks.some(t=>['offline','inactive','disconnected','suspended'].includes(t));if(act&&off)return 'ambiguous';if(['active','online','connected','live'].includes(s))return 'active';if(['offline','inactive','disconnected','suspended'].includes(s))return 'offline';return 'unknown';}
+function _isArchived(c){return _flag(_get(c,'archived'))||_statusKind(c)==='archived';}
+function _ledger(customers,aliases){const linked=_dedupe(customers).filter(c=>_safe(()=>!_isArchived(c)&&_areaMatch(_areaOf(c),aliases),false));let revenue=0,dues=0;linked.forEach(cust=>{const bills=_safe(()=>cust.bills,[]);_dedupe(bills).forEach(bill=>{try{if(_flag(bill.voided)||_flag(bill.cancelled))return;const due=_money(bill.dueAmount)??0;const pays=_safe(()=>Array.isArray(bill.payments)?bill.payments:null,null);const paid=pays&&pays.length?_dedupe(pays).reduce((s,p)=>s+_safe(()=>_flag(p.voided)||_flag(p.cancelled)?0:(_money(p.amount)??0),0),0):(_money(_safe(()=>bill.paidAmount,undefined))??0);revenue+=due;dues+=Math.max(0,due-paid);}catch(e){}});});return{linked,revenue,dues};}
+function _canonEnum(obj,v){if(_own(obj,v))return v;if(typeof v!=='string')return null;const want=_foldText(v).trim().toUpperCase().replace(/[.!。]+$/,'').replace(/[\s-]+/g,'_');const hits=Object.keys(obj||{}).filter(k=>_foldText(k).trim().toUpperCase().replace(/[\s-]+/g,'_')===want);return hits.length===1?hits[0]:null;}
+function _canonId(list,v){const rows=Array.isArray(list)?list:[];const exact=rows.find(r=>_safe(()=>r.id,undefined)===v);if(exact)return exact.id;const want=_canonKey(v);if(!want)return null;const hits=rows.filter(r=>_canonKey(_safe(()=>r.id,''))===want);return hits.length===1?hits[0].id:null;}
+function _canonStatus(v,map){if(typeof v!=='string')return null;const s=_foldText(v).trim().toLowerCase().replace(/[.!。]+$/,'');for(const [k,val] of Object.entries(map)){if(s===k.toLowerCase()||s===String(val).toLowerCase())return val;}return null;}
 
 /**
  * Optical Supervisory Channel (OSC) Telemetry, Out-of-Band Remote Loopback Testing & Amplified Line Health Matrix
@@ -165,9 +181,8 @@ export function getOscSelectedLink() {
 }
 
 export function setOscSelectedLink(id) {
-  if (SHAHDARA_OSC_LINKS.some(link => link.id === id)) {
-    currentSelectedLinkId = id;
-  }
+  const canonId = _canonId(SHAHDARA_OSC_LINKS, id);
+  if (canonId) currentSelectedLinkId = canonId;
 }
 
 export function getOscFiberLossDelta() {
@@ -197,9 +212,8 @@ export function getOscLoopbackMode() {
 }
 
 export function setOscLoopbackMode(mode) {
-  if (Object.values(OSC_CONSTANTS.LOOPBACK_MODES).includes(mode)) {
-    currentLoopbackMode = mode;
-  }
+  const canon = _canonEnum(OSC_CONSTANTS.LOOPBACK_MODES, mode);
+  if (canon) currentLoopbackMode = OSC_CONSTANTS.LOOPBACK_MODES[canon];
 }
 
 export function resetOscSimState() {
@@ -213,8 +227,9 @@ export function resetOscSimState() {
  * Calculates optical propagation delay (round trip) in microseconds
  */
 export function calculateOpticalRttMicroseconds(spanLengthKm) {
-  const km = _strictNum(spanLengthKm);
-  if (km === null || km < 0) return 0;
+  const kmRaw = _strictNum(spanLengthKm);
+  if (kmRaw === null || kmRaw < 0) return 0;
+  const km = Math.min(1000, kmRaw);
   const speedInMedium = OSC_CONSTANTS.SPEED_OF_LIGHT_KM_S / OSC_CONSTANTS.SILICA_REFRACTIVE_INDEX;
   const oneWaySeconds = km / speedInMedium;
   return Number((oneWaySeconds * 2 * 1e6).toFixed(2));
@@ -225,32 +240,37 @@ export function calculateOpticalRttMicroseconds(spanLengthKm) {
  */
 export function calculateOscLinkBudget(link, overrides = {}) {
   const safeLink = (link && typeof link === 'object') ? link : {};
-  const fiberDeltaIn = _strictNum(overrides.fiberLossDelta ?? currentFiberLossDelta);
-  const spliceDeltaIn = _strictNum(overrides.spliceLossDelta ?? currentSpliceLossDelta);
+  const ov = (overrides && typeof overrides === 'object') ? overrides : {};
+  const fiberDeltaIn = _strictNum(_safe(() => ov.fiberLossDelta, undefined) ?? currentFiberLossDelta);
+  const spliceDeltaIn = _strictNum(_safe(() => ov.spliceLossDelta, undefined) ?? currentSpliceLossDelta);
   const fiberLossDelta = Math.max(-0.10, Math.min(0.50, fiberDeltaIn ?? 0));
   const spliceLossDelta = Math.max(0, Math.min(10.0, spliceDeltaIn ?? 0));
-  const rawLoopback = overrides.loopbackMode ?? (safeLink.id === currentSelectedLinkId ? currentLoopbackMode : OSC_CONSTANTS.LOOPBACK_MODES.NORMAL);
-  const loopbackKnown = Object.values(OSC_CONSTANTS.LOOPBACK_MODES).includes(rawLoopback);
-  const loopbackMode = loopbackKnown ? rawLoopback : 'UNKNOWN';
-  const spanKmIn = _strictNum(safeLink.spanLengthKm);
-  const coeffIn = _strictNum(safeLink.baseFiberLossCoeffDbPerKm);
-  const spliceIn = _strictNum(safeLink.baseSpliceLossDb);
-  const filterIn = _strictNum(safeLink.filterLossDb);
-  const connIn = _strictNum(safeLink.connectorLossDb);
-  const txIn = _strictNum(safeLink.baseTxPowerDbm);
-  const sensIn = _strictNum(safeLink.baseRxSensitivityDbm);
-  const invalid = !loopbackKnown || fiberDeltaIn === null || spliceDeltaIn === null || spanKmIn === null || spanKmIn < 0 || coeffIn === null || coeffIn < 0 || spliceIn === null || spliceIn < 0 || filterIn === null || filterIn < 0 || connIn === null || connIn < 0 || txIn === null || sensIn === null;
-  link = { ...safeLink, spanLengthKm: Math.max(0, spanKmIn ?? 0), baseFiberLossCoeffDbPerKm: Math.max(0, coeffIn ?? 0), baseSpliceLossDb: Math.max(0, spliceIn ?? 0), filterLossDb: Math.max(0, filterIn ?? 0), connectorLossDb: Math.max(0, connIn ?? 0), baseTxPowerDbm: txIn ?? 0, baseRxSensitivityDbm: sensIn ?? 0 };
+  const safeLinkId = _safe(() => safeLink.id, undefined);
+  const rawLoopback = _safe(() => ov.loopbackMode, undefined) ?? (safeLinkId === currentSelectedLinkId ? currentLoopbackMode : OSC_CONSTANTS.LOOPBACK_MODES.NORMAL);
+  const canonLoop = _canonEnum(OSC_CONSTANTS.LOOPBACK_MODES, rawLoopback);
+  const loopbackKnown = !!canonLoop;
+  const loopbackMode = loopbackKnown ? OSC_CONSTANTS.LOOPBACK_MODES[canonLoop] : 'UNKNOWN';
+  let spanKmIn=null, coeffIn=null, spliceIn=null, filterIn=null, connIn=null, txIn=null, sensIn=null, getterBad=false;
+  try {
+    spanKmIn = _strictNum(safeLink.spanLengthKm); coeffIn = _strictNum(safeLink.baseFiberLossCoeffDbPerKm);
+    spliceIn = _strictNum(safeLink.baseSpliceLossDb); filterIn = _strictNum(safeLink.filterLossDb);
+    connIn = _strictNum(safeLink.connectorLossDb); txIn = _strictNum(safeLink.baseTxPowerDbm);
+    sensIn = _strictNum(safeLink.baseRxSensitivityDbm);
+  } catch (e) { getterBad = true; }
+  const invalid = getterBad || !loopbackKnown || fiberDeltaIn === null || fiberDeltaIn < -0.10 || fiberDeltaIn > 0.50 || spliceDeltaIn === null || spliceDeltaIn < 0 || spliceDeltaIn > 10 || spanKmIn === null || spanKmIn < 0 || spanKmIn > 1000 || coeffIn === null || coeffIn < 0 || coeffIn > 2 || spliceIn === null || spliceIn < 0 || spliceIn > 50 || filterIn === null || filterIn < 0 || filterIn > 50 || connIn === null || connIn < 0 || connIn > 50 || txIn === null || txIn < -30 || txIn > 30 || sensIn === null || sensIn < -60 || sensIn > 0;
+  const baseLink = {};
+  for (const k of ['id','name','wavelengthNm','transponderModel','feederRoute','primaryArea','aliasAreas','baseSpliceCount','normalBitrateMbps']) baseLink[k] = _safe(() => safeLink[k], undefined);
+  link = { ...baseLink, spanLengthKm: _clamp(spanKmIn ?? 0, 0, 1000), baseFiberLossCoeffDbPerKm: _clamp(coeffIn ?? 0, 0, 2), baseSpliceLossDb: _clamp(spliceIn ?? 0, 0, 50), filterLossDb: _clamp(filterIn ?? 0, 0, 50), connectorLossDb: _clamp(connIn ?? 0, 0, 50), baseTxPowerDbm: _clamp(txIn ?? 0, -30, 30), baseRxSensitivityDbm: _clamp(sensIn ?? 0, -60, 0) };
 
-  const effectiveFiberLossCoeff = Number(Math.max(0.15, link.baseFiberLossCoeffDbPerKm + fiberLossDelta).toFixed(3));
-  const fiberLossTotalDb = Number((link.spanLengthKm * effectiveFiberLossCoeff).toFixed(2));
-  const effectiveSpliceLossDb = Number((link.baseSpliceLossDb + spliceLossDelta).toFixed(2));
-  const totalAttenuationDb = Number((fiberLossTotalDb + effectiveSpliceLossDb + link.filterLossDb + link.connectorLossDb).toFixed(2));
+  const effectiveFiberLossCoeff = Number(_clamp(Math.max(0.15, link.baseFiberLossCoeffDbPerKm + fiberLossDelta), 0, 2.5).toFixed(3));
+  const fiberLossTotalDb = Number(Math.min(200, link.spanLengthKm * effectiveFiberLossCoeff).toFixed(2));
+  const effectiveSpliceLossDb = Number(Math.min(60, link.baseSpliceLossDb + spliceLossDelta).toFixed(2));
+  const totalAttenuationDb = Number(Math.min(250, fiberLossTotalDb + effectiveSpliceLossDb + link.filterLossDb + link.connectorLossDb).toFixed(2));
 
   const txPowerDbm = link.baseTxPowerDbm;
-  const rxPowerDbm = Number((txPowerDbm - totalAttenuationDb).toFixed(2));
+  const rxPowerDbm = Number(_clamp(txPowerDbm - totalAttenuationDb, -100, 30).toFixed(2));
   const rxSensitivityDbm = link.baseRxSensitivityDbm;
-  const linkMarginDb = Number((rxPowerDbm - rxSensitivityDbm).toFixed(2));
+  const linkMarginDb = Number(_clamp(rxPowerDbm - rxSensitivityDbm, -100, 100).toFixed(2));
 
   // Determine Bit Error Rate (BER) based on link margin
   let ber;
@@ -333,10 +353,14 @@ export function calculateOscLinkBudget(link, overrides = {}) {
  * Calculates aggregate OSC metrics combined with Shahdara subscriber state
  */
 export function calculateOscMetrics(state, options = {}) {
-  const selectedId = options.selectedLinkId || currentSelectedLinkId;
-  const customers = (state && Array.isArray(state.customers)) ? state.customers : [];
-  const bills = (state && Array.isArray(state.bills)) ? state.bills : [];
-  const payments = (state && Array.isArray(state.payments)) ? state.payments : [];
+  const opts = (options && typeof options === 'object') ? options : {};
+  const selectedId = _canonId(SHAHDARA_OSC_LINKS, _safe(() => opts.selectedLinkId, undefined) || currentSelectedLinkId) || currentSelectedLinkId;
+  const customersRaw = _safe(() => state?.customers, []);
+  const billsRaw = _safe(() => state?.bills, []);
+  const paymentsRaw = _safe(() => state?.payments, []);
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
+  const bills = Array.isArray(billsRaw) ? billsRaw : [];
+  const payments = Array.isArray(paymentsRaw) ? paymentsRaw : [];
 
   // Map subscriber finances per primary and alias areas
   const allLinks = SHAHDARA_OSC_LINKS.map(link => {
@@ -344,19 +368,21 @@ export function calculateOscMetrics(state, options = {}) {
       loopbackMode: link.id === selectedId ? currentLoopbackMode : OSC_CONSTANTS.LOOPBACK_MODES.NORMAL
     });
 
-    const matchingCustomers = _dedupe(customers).filter(c => _areaMatch(c.area, link.aliasAreas));
-    const liveCustomers = matchingCustomers.filter(c => !_flag(c.archived));
-    const activeCustomers = liveCustomers.filter(c => !['inactive','offline','archived','disconnected'].includes(String(c.status || c.serviceStatus || '').trim().toLowerCase()));
-    const offlineCustomers = liveCustomers.filter(c => String(c.status || c.serviceStatus || '').trim().toLowerCase() === 'offline');
+    const matchingCustomers = _dedupe(customers).filter(c => _safe(() => _areaMatch(_areaOf(c), link.aliasAreas), false));
+    const liveCustomers = matchingCustomers.filter(c => _safe(() => !_isArchived(c), false));
+    const activeCustomers = liveCustomers.filter(c => { const k = _safe(() => _statusKind(c), 'unknown'); return k === 'active' || k === 'unknown'; });
+    const offlineCustomers = liveCustomers.filter(c => _safe(() => _statusKind(c), 'unknown') === 'offline');
     let totalBilledRevenue = 0;
     let totalOutstandingDues = 0;
     liveCustomers.forEach(cust => {
-      const ownBills = Array.isArray(cust.bills) && cust.bills.length > 0 ? cust.bills : null;
-      const custBills = _dedupe(ownBills || bills.filter(b => b && b.customerId === cust.id));
-      const custPayments = _dedupe(payments.filter(pay => pay && pay.customerId === cust.id));
-      const billedSum = custBills.reduce((sum, b) => sum + (_flag(b.voided) || _flag(b.cancelled) ? 0 : ((_money(b.dueAmount) ?? _money(b.amount)) ?? 0)), 0);
-      const paidSum = custPayments.reduce((sum, pay) => sum + (_flag(pay.voided) || _flag(pay.cancelled) ? 0 : (_money(pay.amount) ?? 0)), 0);
-      const pkgPrice = (_money(cust.packagePrice) ?? _money(cust.monthlyFee) ?? _money(cust.monthlySellingAmount)) ?? 0;
+      const custKey = _canonKey(_safe(() => cust.id, ''));
+      const ownBillsRaw = _safe(() => cust.bills, null);
+      const ownBills = Array.isArray(ownBillsRaw) && ownBillsRaw.length > 0 ? ownBillsRaw : null;
+      const custBills = _dedupe(ownBills || bills.filter(b => b && typeof b === 'object' && custKey && _canonKey(_safe(() => b.customerId, '')) === custKey));
+      const custPayments = _dedupe(payments.filter(pay => pay && typeof pay === 'object' && custKey && _canonKey(_safe(() => pay.customerId, '')) === custKey));
+      const billedSum = custBills.reduce((sum, b) => sum + _safe(() => _flag(b.voided) || _flag(b.cancelled) ? 0 : ((_money(b.dueAmount) ?? _money(b.amount)) ?? 0), 0), 0);
+      const paidSum = custPayments.reduce((sum, pay) => sum + _safe(() => _flag(pay.voided) || _flag(pay.cancelled) ? 0 : (_money(pay.amount) ?? 0), 0), 0);
+      const pkgPrice = _safe(() => (_money(cust.packagePrice) ?? _money(cust.monthlyFee) ?? _money(cust.monthlySellingAmount)) ?? 0, 0);
       totalBilledRevenue += pkgPrice;
       totalOutstandingDues += Math.max(0, billedSum - paidSum);
     });
@@ -426,13 +452,13 @@ export function renderOscTelemetrySvg(metrics, options = {}) {
   const rawLink = (metrics && typeof metrics === 'object') ? metrics.selectedLink : null;
   const link = rawLink ? { ...rawLink,
     name: _esc(rawLink.name || 'OSC link'), transponderModel: _esc(rawLink.transponderModel || ''), feederRoute: _esc(rawLink.feederRoute || ''), primaryArea: _esc(rawLink.primaryArea || ''), loopbackDesc: _esc(rawLink.loopbackDesc || ''),
-    status: ['OPTIMAL','ADEQUATE','MARGINAL','CRITICAL'].includes(rawLink.status) ? rawLink.status : 'CRITICAL',
-    loopbackMode: Object.values(OSC_CONSTANTS.LOOPBACK_MODES).includes(rawLink.loopbackMode) ? rawLink.loopbackMode : 'UNKNOWN',
-    spanLengthKm: _fin(rawLink.spanLengthKm), propagationDelayUs: _fin(rawLink.propagationDelayUs), rxPowerDbm: _fin(rawLink.rxPowerDbm), linkMarginDb: _fin(rawLink.linkMarginDb), berExponent: _fin(rawLink.berExponent, -1), activeCount: Math.max(0,_fin(rawLink.activeCount)),
-    filterLossDb: Math.max(0,_fin(rawLink.filterLossDb)), connectorLossDb: Math.max(0,_fin(rawLink.connectorLossDb)), effectiveSpliceLossDb: Math.max(0,_fin(rawLink.effectiveSpliceLossDb)),
-    wavelengthNm: _fin(rawLink.wavelengthNm), txPowerDbm: _fin(rawLink.txPowerDbm), normalBitrateMbps: _fin(rawLink.normalBitrateMbps), totalAttenuationDb: _fin(rawLink.totalAttenuationDb),
-    baseSpliceCount: Math.max(0,_fin(rawLink.baseSpliceCount)), effectiveFiberLossCoeff: _fin(rawLink.effectiveFiberLossCoeff), fiberLossTotalDb: _fin(rawLink.fiberLossTotalDb),
-    rxSensitivityDbm: _fin(rawLink.rxSensitivityDbm), matchingCount: Math.max(0,_fin(rawLink.matchingCount)), revenueAtRisk: _fin(rawLink.revenueAtRisk)
+    status: (_fin(rawLink.spanLengthKm) > 1000 || Math.abs(_fin(rawLink.linkMarginDb)) > 100) ? 'CRITICAL' : ((_canonStatus(rawLink.status, {OPTIMAL:'OPTIMAL',ADEQUATE:'ADEQUATE',MARGINAL:'MARGINAL',CRITICAL:'CRITICAL'})) || 'CRITICAL'),
+    loopbackMode: (_canonEnum(OSC_CONSTANTS.LOOPBACK_MODES, rawLink.loopbackMode) ? OSC_CONSTANTS.LOOPBACK_MODES[_canonEnum(OSC_CONSTANTS.LOOPBACK_MODES, rawLink.loopbackMode)] : 'UNKNOWN'),
+    spanLengthKm: _clamp(_fin(rawLink.spanLengthKm),0,1000), propagationDelayUs: _clamp(_fin(rawLink.propagationDelayUs),0,10000), rxPowerDbm: _clamp(_fin(rawLink.rxPowerDbm),-100,30), linkMarginDb: _clamp(_fin(rawLink.linkMarginDb),-100,100), berExponent: _clamp(_fin(rawLink.berExponent, -1),-20,0), activeCount: _clamp(_fin(rawLink.activeCount),0,1000000),
+    filterLossDb: _clamp(_fin(rawLink.filterLossDb),0,50), connectorLossDb: _clamp(_fin(rawLink.connectorLossDb),0,50), effectiveSpliceLossDb: _clamp(_fin(rawLink.effectiveSpliceLossDb),0,60),
+    wavelengthNm: _clamp(_fin(rawLink.wavelengthNm),0,10000), txPowerDbm: _clamp(_fin(rawLink.txPowerDbm),-30,30), normalBitrateMbps: _clamp(_fin(rawLink.normalBitrateMbps),0,100000), totalAttenuationDb: _clamp(_fin(rawLink.totalAttenuationDb),0,250),
+    baseSpliceCount: _clamp(_fin(rawLink.baseSpliceCount),0,10000), effectiveFiberLossCoeff: _clamp(_fin(rawLink.effectiveFiberLossCoeff),0,2.5), fiberLossTotalDb: _clamp(_fin(rawLink.fiberLossTotalDb),0,200),
+    rxSensitivityDbm: _clamp(_fin(rawLink.rxSensitivityDbm),-60,0), matchingCount: _clamp(_fin(rawLink.matchingCount),0,1000000), revenueAtRisk: _clamp(_fin(rawLink.revenueAtRisk),0,100000000)
   } : null;
   if (!link) {
     return `<svg class="${isCompact ? 'osc-compact-svg' : 'osc-expanded-svg'}" viewBox="0 0 600 200"><text x="300" y="100" text-anchor="middle" fill="currentColor">No OSC Telemetry Data Available</text></svg>`;
@@ -686,7 +712,24 @@ export function generateOscReport(metrics, options = {}) {
   const m = (metrics && typeof metrics === 'object') ? metrics : {};
   metrics = { totalLinks: 0, totalSpanKm: 0, overallHealth: 'CRITICAL', optimalCount: 0, adequateCount: 0, marginalCount: 0, criticalCount: 0, activeLoopbackCount: 0, totalSubscribersMonitored: 0, totalRevenueAtRisk: 0, totalDuesAtRisk: 0, ...m };
   const link = { name: 'Unknown OSC link', wavelengthNm: 0, transponderModel: '', feederRoute: '', primaryArea: '', spanLengthKm: 0, propagationDelayUs: 0, normalBitrateMbps: 0, txPowerDbm: 0, effectiveFiberLossCoeff: 0, fiberLossTotalDb: 0, effectiveSpliceLossDb: 0, baseSpliceCount: 0, connectorLossDb: 0, filterLossDb: 0, totalAttenuationDb: 0, rxPowerDbm: 0, rxSensitivityDbm: 0, linkMarginDb: 0, berExponent: -1, status: 'CRITICAL', loopbackMode: 'UNKNOWN', loopbackDesc: 'Telemetry unavailable; treated as critical.', loopbackActive: true, matchingCount: 0, activeCount: 0, offlineCount: 0, totalBilledRevenue: 0, totalOutstandingDues: 0, revenueAtRisk: 0, ...(m.selectedLink || {}) };
-  const refDate = options.referenceDate ? new Date(options.referenceDate).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
+  const refRaw = _safe(() => options?.referenceDate, undefined);
+  const refFolded = typeof refRaw === 'string' ? _foldDigits(refRaw).trim() : '';
+  const refMatch = refFolded.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})$/);
+  let refDate;
+  if (refMatch) {
+    const y = Number(refMatch[1]), mo = Number(refMatch[2]), da = Number(refMatch[3]);
+    const dt = new Date(Date.UTC(y, mo - 1, da));
+    refDate = (dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === da)
+      ? `${y}-${String(mo).padStart(2,'0')}-${String(da).padStart(2,'0')}`
+      : new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
+  } else {
+    refDate = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
+  }
+  link.spanLengthKm=_clamp(_fin(link.spanLengthKm),0,1000); link.propagationDelayUs=_clamp(_fin(link.propagationDelayUs),0,10000);
+  link.linkMarginDb=_clamp(_fin(link.linkMarginDb),-100,100); link.rxPowerDbm=_clamp(_fin(link.rxPowerDbm),-100,30);
+  link.totalAttenuationDb=_clamp(_fin(link.totalAttenuationDb),0,250); link.fiberLossTotalDb=_clamp(_fin(link.fiberLossTotalDb),0,200);
+  link.status = (_canonStatus(link.status, {OPTIMAL:'OPTIMAL',ADEQUATE:'ADEQUATE',MARGINAL:'MARGINAL',CRITICAL:'CRITICAL'}) || 'CRITICAL');
+  if (link.linkMarginDb < 1 && link.status === 'OPTIMAL') link.status = 'CRITICAL';
 
   return `======================================================================
 SHAHDARA OPTICAL SUPERVISORY CHANNEL (OSC) & LOOPBACK AUDIT BRIEFING

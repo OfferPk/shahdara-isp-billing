@@ -36,14 +36,22 @@ export const RECEIPT_CHANNELS = Object.freeze(['wa_text', 'wa_png', 'sms', 'ther
 
 // A stored value may carry stray spaces or invisible bidi/zero-width
 // marks from an import or a paste; those are not part of the choice.
-// Case is NOT folded: 'URDU' stays corrupt, exactly as pinned.
+// Tatweel (U+0640), the Arabic letter mark (U+061C) and bidi isolates
+// (U+2066-U+2069) are decoration too, and fullwidth spellings fold to
+// ASCII. Case is NOT folded: 'URDU' stays corrupt, exactly as pinned.
 function cleanStored(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
+  return value
+    .replace(/[\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .trim();
 }
 
 // Short language codes an imported record may carry.
-const LANG_CODES = Object.freeze({ ur: 'urdu', en: 'english' });
+const LANG_CODES = Object.freeze({
+  ur: 'urdu', urd: 'urdu', 'ur-pk': 'urdu', nastaliq: 'urdu',
+  'urdu-script': 'urdu', urdu_script: 'urdu', en: 'english', eng: 'english',
+});
 
 /** Stored language preference, or null when unset/corrupt. */
 export function sanitizeReceiptLang(value) {
@@ -54,9 +62,14 @@ export function sanitizeReceiptLang(value) {
 
 /** Stored channel preference, or null when unset/corrupt. */
 export function sanitizeReceiptChannel(value) {
-  // Separator spellings ('wa-png', 'wa text', 'thermal-58', 'thermal58')
-  // name the same channel; anything else stays corrupt.
-  const clean = cleanStored(value).replace(/[\s.-]+/g, '_').replace(/^thermal58$/, 'thermal_58');
+  // Separator spellings ('wa-png', 'wa text', 'wa/png', 'wa__png',
+  // '_wa_png', 'thermal-58', 'thermal58', 'thermal 58mm') name the same
+  // channel; anything else stays corrupt ('thermal-80' included).
+  const clean = cleanStored(value)
+    .replace(/[\s./-]+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .replace(/^thermal_?58(?:mm)?$/, 'thermal_58');
   return RECEIPT_CHANNELS.includes(clean) ? clean : null;
 }
 
@@ -70,11 +83,13 @@ function readField(customer, field) {
   }
 }
 
-// Legacy flag spellings from imports: true, 1, 'true', 'yes' mean yes;
-// a written 'false'/'no'/0 never does.
+// Legacy flag spellings from imports: true, 1, 'true', 'yes', '1', 'y'
+// and 'on' mean yes (invisible marks around the word are decoration);
+// a written 'false'/'no'/'off'/0 never does.
 function flagIsYes(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes'].includes(value.trim().toLowerCase());
+  return typeof value === 'string'
+    && ['true', 'yes', '1', 'y', 'on'].includes(cleanStored(value).toLowerCase());
 }
 
 /** The customer's saved receipt language ('urdu'|'roman'|'english'|null). */

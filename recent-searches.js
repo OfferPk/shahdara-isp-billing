@@ -33,7 +33,8 @@ const RECENT_SEARCH_MOHALLA_MAX = 80;
 function stripRecentSearchInvisible(value) {
   return value
     .replace(/[\u200B\uFEFF]/g, ' ')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u061C\u0640\u180E\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F]/g, '');
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u0640\u115F\u1160\u17B4\u17B5\u180E\u200E\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFFA0]/g, '')
+    .replace(/\uDB40[\uDC00-\uDDEF]/g, '');
 }
 
 // Urdu and Arabic-Indic digits fold to ASCII, so a phone number
@@ -57,6 +58,7 @@ function cleanRecentSearchText(value, max = RECENT_SEARCH_TEXT_MAX) {
   // A customer number stored as a plain integer is still that search;
   // a flag or a list is not text.
   if (typeof value === 'number') value = Number.isSafeInteger(value) ? String(value) : '';
+  if (typeof value === 'bigint') value = value.toString();
   if (typeof value !== 'string') return '';
   const cleaned = foldRecentSearchDigits(stripRecentSearchInvisible(value.normalize('NFKC')))
     .replace(/\s+/g, ' ')
@@ -68,11 +70,15 @@ function cleanRecentSearchText(value, max = RECENT_SEARCH_TEXT_MAX) {
 // A placeholder word is no search text or mohalla: left in, it makes
 // a chip that searches for the word itself. A real word like pending
 // is not a placeholder and stays.
-const RECENT_SEARCH_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', 'unknown', 'tbd', '{name}', '{text}', '__proto__']);
+const RECENT_SEARCH_PLACEHOLDERS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', 'unknown', 'tbd', '{name}', '{text}', '__proto__', 'untitled', 'untitled filter', 'untitled search',
+  'no name', 'not available', 'not known', 'unknown name', 'unknown mohalla',
+  'unknown filter', 'unknown text', 'unknown search', 'unknown customer',
+  'name unknown', 'mr unknown', 'mrs unknown', 'miss unknown', 'no mohalla', 'no filter']);
 function cleanRecentSearchField(value, max) {
   const cleaned = cleanRecentSearchText(value, max);
-  const bare = cleaned.toLowerCase().replace(/^[.!?]+|[.!?]+$/g, '');
-  return RECENT_SEARCH_PLACEHOLDERS.has(bare) || /^[-\u2013\u2014_]+$/.test(cleaned) ? '' : cleaned;
+  const bare = cleaned.toLowerCase().replace(/^[-.!?()\[\]{}'"`]+|[-.!?()\[\]{}'"`]+$/g, '')
+    .replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return RECENT_SEARCH_PLACEHOLDERS.has(bare) || (bare.includes(' ') && bare.split(' ').every(word => RECENT_SEARCH_PLACEHOLDERS.has(word))) || /^[-\u2013\u2014_]+$/.test(cleaned) ? '' : cleaned;
 }
 
 // A stored spelling of a known filter (paid_up, "paid up", fullwidth
@@ -90,6 +96,11 @@ const RECENT_SEARCH_ALIASES = {
   unpaid: 'due',
   disconnected: 'suspended',
   inactive: 'suspended',
+  arrears: 'due',
+  'balance-due': 'due',
+  'cut-off': 'suspended',
+  cutoff: 'suspended',
+  'new-connection': 'new',
   recent: 'new',
   paidup: 'paid-up',
 };
@@ -97,8 +108,8 @@ const RECENT_SEARCH_ALIASES = {
 function foldRecentSearchFilter(value, allowed) {
   if (typeof value !== 'string') return 'all';
   let text = stripRecentSearchInvisible(value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, ''))
-    .trim().toLowerCase().replace(/[_\s]+/g, '-').replace(/-+/g, '-')
-    .replace(/^[.!?()\[\]{}]+|[.!?()\[\]{}]+$/g, '').replace(/^-|-$/g, '');
+    .trim().toLowerCase().replace(/[_\s/\\]+/g, '-').replace(/-+/g, '-')
+    .replace(/^[.!?()\[\]{}'\"`«»*#:;,]+|[.!?()\[\]{}'\"`«»*#:;,]+$/g, '').replace(/^-|-$/g, '');
   if (RECENT_SEARCH_ALIASES[text]) text = RECENT_SEARCH_ALIASES[text];
   // A known filter stored in the other field still names its list,
   // never the full list (same reading as the saved list).
@@ -133,9 +144,11 @@ export function normalizeRecentSearch(raw) {
 
 export function normalizeRecentSearchList(list) {
   if (!Array.isArray(list)) return [];
+  let listLength;
+  try { listLength = list.length; } catch { return []; }
   const seen = new Set();
   const out = [];
-  for (let index = 0; index < list.length; index += 1) {
+  for (let index = 0; index < listLength; index += 1) {
     let raw;
     try { raw = list[index]; } catch { continue; }
     const entry = normalizeRecentSearch(raw);
@@ -155,7 +168,16 @@ export function recentSearchKey(entry) {
   // A tuple, never a joined string: search text or a mohalla that
   // itself carries the separator could otherwise spell the same
   // key as a different search and swallow it from the list.
-  const bare = value => value.toLowerCase().replace(/[.!?,;:]+$/, '');
+  const bare = value => {
+    const folded = value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036F]/g, '')
+      .replace(/^[.!?,;:()\[\]{}'"`]+|[.!?,;:()\[\]{}'"`]+$/g, '')
+      .replace(/[-_/]+/g, ' ').replace(/\s+/g, ' ').trim();
+    // A customer number typed +102, 102. or 1 02 is the same search;
+    // a leading zero (a phone start) is kept, and the shown text is
+    // never rewritten — only this matching key is canonical.
+    if (/^[+#]?[1-9][\d .]*$/.test(folded)) return folded.replace(/^[+#]/, '').replace(/[ .]/g, '');
+    return folded;
+  };
   return JSON.stringify([
     bare(normalized.text),
     normalized.statusFilter,
@@ -186,7 +208,8 @@ export function recentSearchFilterLabel(entry) {
   if (normalized.mohalla) parts.push(normalized.mohalla);
   const seen = new Set();
   return parts.filter(part => {
-    const key = part.toLowerCase().replace(/[.!?]+$/, '');
+    const key = part.toLowerCase().normalize('NFD').replace(/[\u0300-\u036F]/g, '')
+      .replace(/^[.!?,;:()\[\]{}'"`]+|[.!?,;:()\[\]{}'"`]+$/g, '').replace(/[-_/]+/g, ' ');
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -204,6 +227,9 @@ export function recentSearchRowText(entry) {
 export function recentSearchHtml(rows) {
   const list = normalizeRecentSearchList(rows);
   if (list.length === 0) return '<p>No recent searches yet.</p>';
-  const items = list.map((row, index) => `<button type="button" class="fcs-status-chip" data-recent-search-index="${index}" title="Run this search again">${escapeRecentSearchHtml(recentSearchRowText(row))}</button>`).join('');
+  const items = list.map((row, index) => {
+    const label = escapeRecentSearchHtml(recentSearchRowText(row));
+    return `<button type="button" class="fcs-status-chip" data-recent-search-index="${index}" title="Run this search again" aria-label="Run recent search ${label}">${label}</button>`;
+  }).join('');
   return items;
 }

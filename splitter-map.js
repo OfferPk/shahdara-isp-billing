@@ -58,23 +58,50 @@ export const WEAK_RX_DBM_THRESHOLD = -26.0;
 
 export const SPLITTER_PORT_COUNTS = Object.freeze([8, 16]);
 
+// Fullwidth phone-keyboard shapes read as plain ASCII.
+function foldFullwidth(value) {
+  return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ');
+}
+
 function cleanText(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? foldFullwidth(value).replace(/[\u0640\u200b\ufeff]/g, '').trim() : '';
+}
+
+// A throwing getter drops only its own field, never the whole map.
+function safeField(obj, key) {
+  try { return obj?.[key]; } catch { return undefined; }
 }
 
 const PLACEHOLDER_TEXT = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+const PLACEHOLDER_TOKENS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'nil', 'missing', 'yet', 'recorded', 'available']);
+
+// A compound placeholder ("unknown / n/a", "(not set).") names nothing.
+function isCompoundPlaceholder(text) {
+  const tokens = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
+}
 
 // Placeholder words are not a box, a PON port, a customer or a lineman.
 function cleanRealText(value) {
   const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : cleanText(value);
-  return PLACEHOLDER_TEXT.has(text.toLowerCase()) ? '' : text;
+  return PLACEHOLDER_TEXT.has(text.toLowerCase()) || isCompoundPlaceholder(text) ? '' : text;
+}
+
+// One canonical key per box: case and tatweel never split one box in two.
+// The displayed box id keeps the first recorded shape.
+function boxKey(value) {
+  return cleanRealText(value).toLowerCase();
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII digits.
 function foldDigits(text) {
-  return text
+  return foldFullwidth(text)
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
-    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/\u066b/g, '.')
+    .replace(/\u066c/g, '');
 }
 
 // Strict decimal only: booleans, arrays, blank strings and hex never
@@ -90,6 +117,14 @@ function parseDecimal(value) {
 // A real RX reading lives in the same -60..10 dBm range core.js enforces;
 // outside it the reading is damaged data, not a weak/healthy signal.
 function parseRxDbm(value) {
+  // A reading copied with its unit ("-28.5 dBm") still reads; a bogus
+  // suffix is damaged data and stays unknown.
+  if (typeof value === 'string') {
+    const match = /^([+-]?\d+(?:\.\d+)?)\s*(?:dbm|db)?$/i.exec(foldDigits(value.trim()));
+    if (!match) return null;
+    const n = Number(match[1]);
+    return n >= -60 && n <= 10 ? n : null;
+  }
   const n = parseDecimal(value);
   return n !== null && n >= -60 && n <= 10 ? n : null;
 }
@@ -110,14 +145,14 @@ function escapeHtml(str) {
  * SISP-24 existed.
  */
 export function normalizeOpticalFields(customer) {
-  const portNumber = parseDecimal(customer?.splitterPort);
-  const dbmNumber = parseRxDbm(customer?.lastRxDbm);
+  const portNumber = parseDecimal(safeField(customer, 'splitterPort'));
+  const dbmNumber = parseRxDbm(safeField(customer, 'lastRxDbm'));
   return {
-    splitterBoxId: cleanRealText(customer?.splitterBoxId),
+    splitterBoxId: cleanRealText(safeField(customer, 'splitterBoxId')),
     splitterPort: Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 16
       ? portNumber
       : null,
-    oltPonPort: cleanRealText(customer?.oltPonPort),
+    oltPonPort: cleanRealText(safeField(customer, 'oltPonPort')),
     lastRxDbm: dbmNumber !== null ? Math.round(dbmNumber * 10) / 10 : null
   };
 }
@@ -148,9 +183,13 @@ export function formatRxDbm(lastRxDbm) {
  */
 function deadEntryFor(deadPorts, boxId, port) {
   if (!Array.isArray(deadPorts)) return null;
-  for (const entry of deadPorts) {
+  const wanted = boxKey(boxId);
+  if (!wanted) return null;
+  for (let index = 0; index < deadPorts.length; index += 1) {
+    let entry;
+    try { entry = deadPorts[index]; } catch { continue; }
     if (!entry || typeof entry !== 'object') continue;
-    if (String(entry.boxId ?? '').trim() === boxId && Number(entry.port) === port) return entry;
+    if (boxKey(safeField(entry, 'boxId')) === wanted && parseDecimal(safeField(entry, 'port')) === port) return entry;
   }
   return null;
 }
@@ -173,6 +212,7 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
   // feature's original calling convention), normalized here.
   if (polishMap === null && deadPorts && !Array.isArray(deadPorts) && typeof deadPorts === 'object') { polishMap = deadPorts; deadPorts = []; }
   const cleanBoxId = cleanText(boxId);
+  const wantedBoxKey = boxKey(boxId);
   const countValue = parseDecimal(portCount);
   const count = SPLITTER_PORT_COUNTS.includes(countValue) ? countValue : 8;
   const ports = [];
@@ -181,17 +221,25 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
   }
   const outOfRange = [];
   const occupyingCustomerIds = new Set();
-  for (const customer of Array.isArray(customers) ? customers : []) {
+  const customerList = Array.isArray(customers) ? customers : [];
+  for (let index = 0; index < customerList.length; index += 1) {
+    let customer;
+    try { customer = customerList[index]; } catch { continue; }
     const optical = normalizeOpticalFields(customer);
-    if (!optical.splitterBoxId || optical.splitterBoxId !== cleanBoxId) continue;
+    if (!wantedBoxKey || boxKey(optical.splitterBoxId) !== wantedBoxKey) continue;
     if (optical.splitterPort === null) continue;
+    const customerId = safeField(customer, 'id') ?? null;
+    const customerName = safeField(customer, 'name') ?? '';
     // SISP-167: connector polish pair for this assignment (only evaluated
     // when the caller supplies the box-polish map; otherwise 'unknown').
-    const polishStatus = polishMap ? evaluateConnectorMismatch(customer, polishMap).status : 'unknown';
+    let polishStatus = 'unknown';
+    if (polishMap) {
+      try { polishStatus = evaluateConnectorMismatch(customer, polishMap).status; } catch { polishStatus = 'unknown'; }
+    }
     if (optical.splitterPort < 1 || optical.splitterPort > count) {
       outOfRange.push({
-        customerId: customer?.id ?? null,
-        customerName: customer?.name ?? '',
+        customerId,
+        customerName,
         splitterPort: optical.splitterPort,
         lastRxDbm: optical.lastRxDbm,
         signalStatus: rxSignalStatus(optical.lastRxDbm),
@@ -199,12 +247,12 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
       });
       continue;
     }
-    const customerKey = (typeof customer?.id === 'string' || typeof customer?.id === 'number')
-      ? String(customer.id).trim() : '';
+    const customerKey = (typeof customerId === 'string' || typeof customerId === 'number')
+      ? foldFullwidth(String(customerId)).trim().toLowerCase() : '';
     if (customerKey && occupyingCustomerIds.has(customerKey)) {
       outOfRange.push({
-        customerId: customer?.id ?? null,
-        customerName: customer?.name ?? '',
+        customerId,
+        customerName,
         splitterPort: optical.splitterPort,
         lastRxDbm: optical.lastRxDbm,
         signalStatus: rxSignalStatus(optical.lastRxDbm),
@@ -218,8 +266,8 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
     // outOfRange-style visibility in the weak/duplicate list below.
     if (slot.status === 'occupied') {
       outOfRange.push({
-        customerId: customer?.id ?? null,
-        customerName: customer?.name ?? '',
+        customerId,
+        customerName,
         splitterPort: optical.splitterPort,
         lastRxDbm: optical.lastRxDbm,
         signalStatus: rxSignalStatus(optical.lastRxDbm),
@@ -230,8 +278,8 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
     }
     if (customerKey) occupyingCustomerIds.add(customerKey);
     slot.status = 'occupied';
-    slot.customerId = customer?.id ?? null;
-    slot.customerName = customer?.name ?? '';
+    slot.customerId = customerId;
+    slot.customerName = customerName;
     slot.lastRxDbm = optical.lastRxDbm;
     slot.signalStatus = rxSignalStatus(optical.lastRxDbm);
     slot.polishStatus = polishStatus;
@@ -243,8 +291,9 @@ export function buildSplitterPortMap(customers, boxId, portCount = 8, deadPorts 
     const dead = deadEntryFor(deadPorts, cleanBoxId, slot.port);
     if (dead) {
       slot.status = 'dead';
-      slot.deadNote = cleanText(dead.note);
-      slot.deadLockedAt = typeof dead.lockedAt === 'string' ? dead.lockedAt : '';
+      slot.deadNote = cleanRealText(safeField(dead, 'note'));
+      const lockedAt = safeField(dead, 'lockedAt');
+      slot.deadLockedAt = typeof lockedAt === 'string' ? lockedAt : '';
     }
   }
   const occupied = ports.filter((slot) => slot.status === 'occupied');
@@ -280,16 +329,24 @@ export function buildSplitterBoxes(customers, deadPorts = [], polishMap = null) 
   // an array is the dead-port list, a plain object is the polish map.
   if (polishMap === null && deadPorts && !Array.isArray(deadPorts) && typeof deadPorts === 'object') { polishMap = deadPorts; deadPorts = []; }
   const list = Array.isArray(customers) ? customers : [];
-  const boxIds = [...new Set(list.map((c) => normalizeOpticalFields(c).splitterBoxId).filter(Boolean))].sort();
-  return boxIds.map((boxId) => {
-    const maxPort = list.reduce((max, c) => {
-      const optical = normalizeOpticalFields(c);
-      return optical.splitterBoxId === boxId && optical.splitterPort !== null
-        ? Math.max(max, optical.splitterPort)
-        : max;
-    }, 0);
-    return buildSplitterPortMap(list, boxId, maxPort > 8 ? 16 : 8, deadPorts, polishMap);
-  });
+  // Case/tatweel variants of one box id are one box; the first recorded
+  // shape stays the displayed id.
+  const boxesByKey = new Map();
+  for (let index = 0; index < list.length; index += 1) {
+    let customer;
+    try { customer = list[index]; } catch { continue; }
+    const optical = normalizeOpticalFields(customer);
+    const key = boxKey(optical.splitterBoxId);
+    if (!key) continue;
+    if (!boxesByKey.has(key)) boxesByKey.set(key, { boxId: optical.splitterBoxId, maxPort: 0 });
+    if (optical.splitterPort !== null) {
+      const entry = boxesByKey.get(key);
+      entry.maxPort = Math.max(entry.maxPort, optical.splitterPort);
+    }
+  }
+  return [...boxesByKey.values()]
+    .sort((a, b) => (a.boxId < b.boxId ? -1 : a.boxId > b.boxId ? 1 : 0))
+    .map((entry) => buildSplitterPortMap(list, entry.boxId, entry.maxPort > 8 ? 16 : 8, deadPorts, polishMap));
 }
 
 /** Network-wide optical headline for the dashboard card. */
@@ -327,37 +384,44 @@ export function buildSplitterOverview(customers, polishMap = null) {
  */
 export function renderSplitterPortCell(slot, { actions = false } = {}) {
   if (!slot || typeof slot !== 'object') return '';
-  const safePort = Number.isInteger(slot.port) && slot.port >= 1 && slot.port <= 16 ? slot.port : '?';
-  if (slot.status === 'dead') {
+  const rawPort = safeField(slot, 'port');
+  const safePort = Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 16 ? rawPort : '?';
+  const status = cleanText(safeField(slot, 'status')).toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
+  const signalStatus = cleanText(safeField(slot, 'signalStatus')).toLowerCase();
+  const polishStatus = cleanText(safeField(slot, 'polishStatus')).toLowerCase();
+  const lastRxDbm = safeField(slot, 'lastRxDbm');
+  if (status === 'dead') {
     const unlock = actions
       ? `<button type="button" class="splitter-port-action" data-pswap-unlock="${safePort}">${escapeHtml(t('pswap_action_unlock'))}</button>`
       : '';
-    const note = slot.deadNote ? `<span class="splitter-port-state">${escapeHtml(slot.deadNote)}</span>` : '';
+    const deadNote = cleanRealText(safeField(slot, 'deadNote'));
+    const note = deadNote ? `<span class="splitter-port-state">${escapeHtml(deadNote)}</span>` : '';
     return `<div class="splitter-port splitter-port-dead"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-state splitter-port-dead-label">${escapeHtml(t('pswap_dead_label'))}</span>${note}${unlock}</div>`;
   }
-  if (slot.status === 'spare') {
+  if (status === 'spare') {
     const lock = actions
       ? `<button type="button" class="splitter-port-action" data-pswap-lock="${safePort}">${escapeHtml(t('pswap_action_lock'))}</button>`
       : '';
     return `<div class="splitter-port splitter-port-spare"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-state">Spare</span>${lock}</div>`;
   }
-  const badge = slot.signalStatus === 'weak'
+  const badge = signalStatus === 'weak'
     ? '<span class="safety-badge badge-danger splitter-weak-badge">High-loss · weak signal</span>'
-    : slot.signalStatus === 'healthy'
+    : signalStatus === 'healthy'
       ? '<span class="safety-badge badge-healthy splitter-weak-badge">Signal OK</span>'
       : '';
   // SISP-167: a known box↔ONU polish mismatch earns its own badge; a
   // match or an unknown pair renders nothing extra.
-  const polishBadge = slot.polishStatus === 'mismatch'
+  const polishBadge = polishStatus === 'mismatch'
     ? `<span class="safety-badge polish-mismatch-badge">${escapeHtml(t('polish_cell_badge'))}</span>`
     : '';
-  const swap = actions && cleanRealText(slot.customerId)
-    ? `<button type="button" class="splitter-port-action" data-pswap-swap="${escapeHtml(String(slot.customerId))}">🔀 ${escapeHtml(t('pswap_action_swap'))}</button>`
+  const swapId = cleanRealText(safeField(slot, 'customerId'));
+  const swap = actions && swapId
+    ? `<button type="button" class="splitter-port-action" data-pswap-swap="${escapeHtml(swapId)}">🔀 ${escapeHtml(t('pswap_action_swap'))}</button>`
     : '';
-  const attBadge = isAttenuationTicketRx(slot.lastRxDbm)
+  const attBadge = isAttenuationTicketRx(lastRxDbm)
     ? '<span class="safety-badge badge-danger splitter-weak-badge">Attenuation ticket advised</span>'
     : '';
-  return `<div class="splitter-port splitter-port-occupied${slot.signalStatus === 'weak' ? ' splitter-port-weak' : ''}${slot.polishStatus === 'mismatch' ? ' splitter-port-polish-mismatch' : ''}"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-customer">${escapeHtml(slot.customerName || 'Unnamed')}</span><span class="splitter-port-rx">${escapeHtml(formatRxDbm(slot.lastRxDbm))}</span>${badge}${polishBadge}${attBadge}${swap}</div>`;
+  return `<div class="splitter-port splitter-port-occupied${signalStatus === 'weak' ? ' splitter-port-weak' : ''}${polishStatus === 'mismatch' ? ' splitter-port-polish-mismatch' : ''}"><span class="splitter-port-number">${safePort}</span><span class="splitter-port-customer">${escapeHtml(cleanRealText(safeField(slot, 'customerName')) || 'Unnamed')}</span><span class="splitter-port-rx">${escapeHtml(formatRxDbm(lastRxDbm))}</span>${badge}${polishBadge}${attBadge}${swap}</div>`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -407,19 +471,25 @@ function attenuationTicketMarker(boxId, port) {
 export function buildSplitterCutSimulation(customers, boxId, { urdu = false } = {}) {
   const list = Array.isArray(customers) ? customers : [];
   const cleanBoxId = cleanText(boxId);
-  if (!cleanBoxId) return null;
-  const box = buildSplitterBoxes(list).find((item) => item.boxId === cleanBoxId) ?? null;
+  if (!boxKey(boxId)) return null;
+  const box = buildSplitterBoxes(list).find((item) => boxKey(item.boxId) === boxKey(cleanBoxId)) ?? null;
   if (!box) return null;
-  const byId = new Map(list.map((c) => [String(c?.id), c]));
+  const byId = new Map();
+  for (let index = 0; index < list.length; index += 1) {
+    let customer;
+    try { customer = list[index]; } catch { continue; }
+    const id = safeField(customer, 'id');
+    if (typeof id === 'string' || typeof id === 'number') byId.set(String(id), customer);
+  }
   const message = buildOutageMessage({ urdu });
   const seen = new Set();
   const affected = [];
   const pushAffected = (customer, entry) => {
-    if (!customer || customer.archived) return;
-    const key = String(customer.id);
+    if (!customer || safeField(customer, 'archived')) return;
+    const key = String(safeField(customer, 'id'));
     if (seen.has(key)) return;
     seen.add(key);
-    const wa = formatWhatsAppUrl(customer.phone || '', message);
+    const wa = formatWhatsAppUrl(safeField(customer, 'phone') || '', message);
     affected.push({ customer, message, whatsappUrl: wa.validPhone ? wa.url : '', ...entry });
   };
   const direct = [];
@@ -437,11 +507,13 @@ export function buildSplitterCutSimulation(customers, boxId, { urdu = false } = 
   }
   for (const item of direct) {
     if (!item.customer) continue;
-    for (const downstream of traceDownstreamImpact(list, item.customer.id)) {
+    let downstreamList = [];
+    try { downstreamList = traceDownstreamImpact(list, safeField(item.customer, 'id')); } catch { downstreamList = []; }
+    for (const downstream of Array.isArray(downstreamList) ? downstreamList : []) {
       pushAffected(downstream, {
         kind: 'downstream',
-        viaCustomerId: String(item.customer.id),
-        viaCustomerName: cleanText(item.customer.name)
+        viaCustomerId: String(safeField(item.customer, 'id')),
+        viaCustomerName: cleanText(safeField(item.customer, 'name'))
       });
     }
   }
@@ -460,12 +532,13 @@ export function buildSplitterCutSimulation(customers, boxId, { urdu = false } = 
 export function buildSplitterCutQueueText(simulation, { urdu = false } = {}) {
   if (!simulation) return '';
   const message = buildOutageMessage({ urdu });
-  const header = `Splitter cut alert — box ${simulation.boxId}`;
-  if (simulation.affected.length === 0) return `${header}\nNo subscribers affected.`;
+  const header = `Splitter cut alert — box ${cleanText(safeField(simulation, 'boxId'))}`;
+  if (!Array.isArray(safeField(simulation, 'affected')) || simulation.affected.length === 0) return `${header}\nNo subscribers affected.`;
+  const affected = Array.isArray(safeField(simulation, 'affected')) ? simulation.affected : [];
   return [
     header,
     '',
-    ...simulation.affected.map((entry) => `${cleanText(entry.customer.name) || 'Unknown'}: ${message}`)
+    ...affected.map((entry) => `${cleanRealText(safeField(safeField(entry, 'customer'), 'name')) || 'Unknown'}: ${message}`)
   ].join('\n');
 }
 
@@ -483,29 +556,35 @@ export function buildSplitterCutQueueText(simulation, { urdu = false } = {}) {
  */
 export function createAttenuationTicket(existingTickets, input, referenceDate = new Date()) {
   const list = Array.isArray(existingTickets) ? existingTickets : [];
-  const customer = input?.customer ?? null;
-  const customerId = cleanRealText(customer?.id ?? input?.customerId ?? '');
+  const customer = safeField(input, 'customer') ?? null;
+  const customerId = cleanRealText(safeField(customer, 'id') ?? safeField(input, 'customerId') ?? '');
   if (!customerId) throw new Error('Select a customer first.');
-  const technician = cleanRealText(input?.technician);
+  const technician = cleanRealText(safeField(input, 'technician'));
   if (!technician) throw new Error('Assign a lineman / technician first.');
-  if (!isAttenuationTicketRx(input?.lastRxDbm)) {
+  if (!isAttenuationTicketRx(safeField(input, 'lastRxDbm'))) {
     throw new Error(`Attenuation ticket needs an RX reading below ${ATTENUATION_TICKET_DBM_THRESHOLD} dBm.`);
   }
-  const boxId = cleanRealText(input?.boxId);
+  const boxId = cleanRealText(safeField(input, 'boxId'));
   if (!boxId) throw new Error('Select a splitter box first.');
-  const portNumber = parseDecimal(input?.port);
+  const portNumber = parseDecimal(safeField(input, 'port'));
   const port = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 16 ? portNumber : null;
   if (port === null) throw new Error('Select a splitter port first.');
   const marker = attenuationTicketMarker(boxId, port);
-  const existing = list.find((ticket) => ticket
-    && String(ticket.customerId) === customerId
-    && !['resolved', 'closed', 'done', 'cancelled', 'canceled'].includes(cleanText(ticket.status).toLowerCase())
-    && cleanText(ticket.note).includes(marker));
+  // Dedupe reads the same ticket through case, tatweel and punctuation
+  // shapes, and a resolved spelling variant never blocks a fresh ticket.
+  const existing = list.find((ticket) => {
+    if (!ticket || typeof ticket !== 'object') return false;
+    const ticketCustomer = cleanRealText(safeField(ticket, 'customerId'));
+    const ticketStatus = cleanText(safeField(ticket, 'status')).toLowerCase().replace(/[^a-z]/g, '');
+    return ticketCustomer.toLowerCase() === customerId.toLowerCase()
+      && !['resolved', 'closed', 'done', 'cancelled', 'canceled'].includes(ticketStatus)
+      && cleanText(safeField(ticket, 'note')).toLowerCase().includes(marker.toLowerCase());
+  });
   if (existing) return { tickets: list, ticket: existing, created: false };
-  const dbm = Math.round(parseRxDbm(input.lastRxDbm) * 10) / 10;
+  const dbm = Math.round(parseRxDbm(safeField(input, 'lastRxDbm')) * 10) / 10;
   const ticket = createTicket({
     customerId,
-    customerName: cleanText(customer?.name ?? input?.customerName ?? ''),
+    customerName: cleanText(safeField(customer, 'name') ?? safeField(input, 'customerName') ?? ''),
     faultPreset: 'Slow Speed / High Attenuation',
     technician,
     priority: 'Normal',
@@ -515,8 +594,15 @@ export function createAttenuationTicket(existingTickets, input, referenceDate = 
 }
 
 export function renderSplitterPortGrid(box, { actions = false } = {}) {
-  if (!box || !Array.isArray(box.ports)) return '<p class="splitter-map-empty">No splitter box selected.</p>';
-  return `<div class="splitter-port-grid" aria-label="Splitter ${escapeHtml(box.boxId)} port map">${box.ports.map((slot) => renderSplitterPortCell(slot, { actions })).join('')}</div>`;
+  const ports = safeField(box, 'ports');
+  if (!box || !Array.isArray(ports)) return '<p class="splitter-map-empty">No splitter box selected.</p>';
+  const cells = [];
+  for (let index = 0; index < ports.length; index += 1) {
+    let slot;
+    try { slot = ports[index]; } catch { continue; }
+    cells.push(renderSplitterPortCell(slot, { actions }));
+  }
+  return `<div class="splitter-port-grid" aria-label="Splitter ${escapeHtml(cleanText(safeField(box, 'boxId')))} port map">${cells.join('')}</div>`;
 }
 
 /**
@@ -527,9 +613,10 @@ export function renderSplitterPortGrid(box, { actions = false } = {}) {
  * [data-splitter-gps] actions.
  */
 export function renderSplitterBoxGpsRow(boxId, pin) {
-  const cleanBoxId = cleanText(boxId);
+  const cleanBoxId = cleanRealText(boxId);
   if (!cleanBoxId) return '';
-  const normalized = pin ? normalizeGpsPin(pin) : null;
+  let normalized = null;
+  try { normalized = pin ? normalizeGpsPin(pin) : null; } catch { normalized = null; }
   const mapsUrl = normalized ? googleMapsUrl(normalized) : null;
   return `<p class="splitter-map-gps-title"><strong>${escapeHtml(t('gpspin_box_title'))}</strong></p>`
     + `<p class="splitter-map-gps-line">${normalized ? escapeHtml(formatGpsCoords(normalized)) : escapeHtml(t('gpspin_not_recorded'))}</p>`
@@ -574,10 +661,11 @@ export function setupSplitterMapModal(getState, { onToast, onCreateAttenuationTi
       select.innerHTML = boxes.length === 0
         ? '<option value="">No splitter boxes recorded yet</option>'
         : boxes.map((box) => `<option value="${escapeHtml(box.boxId)}">${escapeHtml(box.boxId)} · 1:${box.portCount} · ${box.occupiedCount} used · ${box.freeCount} spare${box.weakCount ? ` · ${box.weakCount} weak` : ''}</option>`).join('');
-      selectedBoxId = boxes.some((box) => box.boxId === previous) ? previous : (boxes[0]?.boxId ?? '');
+      selectedBoxId = boxes.find((box) => boxKey(box.boxId) === boxKey(previous))?.boxId ?? (boxes[0]?.boxId ?? '');
       select.value = selectedBoxId;
     }
-    const box = boxes.find((item) => item.boxId === selectedBoxId) ?? null;
+    const box = boxes.find((item) => boxKey(item.boxId) === boxKey(selectedBoxId)) ?? null;
+    if (box) selectedBoxId = box.boxId;
     // SISP-167: the per-box polish picker reflects the recorded polish
     // for the selected box ('' = not recorded); it is disabled when no
     // box exists or the host gave no save callback.

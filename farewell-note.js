@@ -52,7 +52,15 @@ function cleanText(value) {
 function isPlaceholder(value) {
   const key = foldWide(cleanText(value)).toLowerCase()
     .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
-  return PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key);
+  if (PLACEHOLDERS.has(key) || /^[-\u2014\u2013?.\s]+$/.test(key)) return true;
+  // Re-audit 2: compound placeholder parts are still placeholders;
+  // a real compound name is kept.
+  const foldedKey = key.replace(/\bn\/a\b/g, 'na').replace(/\bn\.a\./g, 'na');
+  const parts = foldedKey.split(/\s*[/|,;&+]\s*|\s+-\s+/).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => PLACEHOLDERS.has(part) || /^[-\u2014\u2013?.\s]+$/.test(part))) return true;
+  const words = foldedKey.split(' ').filter(Boolean);
+  const placeholderWords = new Set(['unknown', 'none', 'null', 'undefined', 'tbd', 'missing', 'not', 'set', 'available', 'recorded', 'no', 'name', 'na', 'n/a']);
+  return words.length > 1 && words.every((word) => placeholderWords.has(word));
 }
 function foldDigits(value) {
   return typeof value === 'string'
@@ -73,8 +81,9 @@ function idText(value) {
 function idKey(value) { return canonIdKey(value); }
 function flagOn(value) {
   if (value === true || value === 1) return true;
-  const key = cleanText(value).toLowerCase();
-  return key === 'true' || key === 'yes' || key === '1';
+  const key = cleanText(value).toLowerCase()
+    .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
+  return key === 'true' || key === 'yes' || key === 'y' || key === '1' || key === '1.0';
 }
 // Re-audit fold (Slot 7, 2026-12-20): fullwidth forms, tatweel and
 // soft-hyphen disguises read as their plain form for matching only;
@@ -117,7 +126,7 @@ export function validFarewellNoteDate(value) {
 }
 
 const RETURN_YES = new Set(['yes', 'y', 'invited', 'true', '1']);
-const RETURN_NO = new Set(['no', 'n', 'not invited', 'not-invited', 'false', '0']);
+const RETURN_NO = new Set(['no', 'n', 'not invited', 'not-invited', 'false', '0', '0.0', 'do not invite', 'never invite', 'no return']);
 
 export function foldReturnInvited(value) {
   if (value === true) return true;
@@ -127,6 +136,7 @@ export function foldReturnInvited(value) {
     .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
   if (RETURN_YES.has(folded)) return true;
   if (RETURN_NO.has(folded)) return false;
+  if (/^-?\d+(\.\d+)?$/.test(folded)) return Number(folded) > 0;
   return true;
 }
 
@@ -137,13 +147,16 @@ function normalizeFarewellNoteInner(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const id = idText(raw.id);
   const customer = text(raw.customer);
-  const date = foldDigits(text(raw.date)).replace(/[/.]/g, '-');
+  const dateText = foldDigits(text(raw.date));
+  const dateMatch = /^(\d{4})[-/.](\d{2})[-/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(dateText);
+  const date = dateMatch ? `${dateMatch[1]}-${dateMatch[2]}-${dateMatch[3]}` : dateText.replace(/[/.]/g, '-');
   if (flagOn(raw.deleted) || flagOn(raw.archived) || flagOn(raw.cancelled)) return null;
   const statusKey = foldWide(text(raw.status)).toLowerCase()
     .replace(/^[\s()[\]{}<>.,;:!?'"-]+|[\s()[\]{}<>.,;:!?'"-]+$/g, '');
-  if (['archived', 'deleted', 'cancelled', 'canceled', 'void', 'voided'].includes(statusKey)) return null;
+  if (['archived', 'deleted', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'trashed', 'discarded'].includes(statusKey)) return null;
   const message = text(raw.message);
   if (!id || !customer || isPlaceholder(customer)) return null;
+  if (/^-?\d+(\.\d+)?$/.test(customer) && Number(customer) <= 0) return null;
   if (!validFarewellNoteDate(date)) return null;
   if (!message || isPlaceholder(message)) return null;
   return {

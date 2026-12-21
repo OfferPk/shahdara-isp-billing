@@ -11,11 +11,14 @@
 
 
 // --- Input hardening helpers (pattern-fake safe): Urdu-digit parse, invalid vs measured-zero ---
-function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
-function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c||fallback;}
+function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/\u0640/g,'').replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\uFF10-\uFF19]/g,c=>String(c.charCodeAt(0)-0xFF10)).replace(/\uFF0B/g,'+').replace(/[\uFF0D\u2212]/g,'-').replace(/\uFF0E/g,'.').replace(/\u066B/g,'.').replace(/\u066C/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
+function isPlaceholderText(c){const k=c.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g,'');return ['unknown','na','notset','none','null','undefined','tbd',''].includes(k);}
+function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/\u0640/g,'').replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c&&!isPlaceholderText(c)?c:fallback;}
 function escHtml(v){return cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function normKey(v){return typeof v==='string'?v.trim().toLowerCase().replace(/[\s_]+/g,'-'):'';}
+function normKey(v){return typeof v==='string'?v.replace(/\u0640/g,'').trim().toLowerCase().replace(/[\s_\/.]+/g,'-').replace(/^-+|-+$/g,''):'';}
 function isObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+function safeCopy(o){const out={};if(!isObj(o))return out;for(const k of Object.keys(o)){try{out[k]=o[k];}catch(e){}}return out;}
+function clampNum(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 
 export const OPM_TEST_LOGS_STORAGE_KEY = 'shahdara_opm_test_logs_v1';
 
@@ -239,7 +242,7 @@ export function calculateFiberAttenuation(wavelengthNm = 1490, lengthKm = 1.0) {
  * Estimates maximum allowable fiber drop distance before signal drops below ONT sensitivity.
  */
 export function estimateMaxAllowableDropDistanceKm(params = {}) {
-  const opts = isObj(params) ? params : {};
+  const opts = safeCopy(params);
   const pick = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
   const launch = pick(opts.launchPowerDbm, 3.0);
   const sens = pick(opts.minReceiverSensitivityDbm, -27.0);
@@ -321,20 +324,21 @@ export function saveOpmTestLogsStore(store, storage = typeof localStorage !== 'u
  */
 export function recordOpmTestLog(logData, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   if (!isObj(logData)) return null;
+  const src = safeCopy(logData);
   const store = getOpmTestLogsStore(storage);
-  const parsedPower = parseNum(logData.measuredPowerDbm);
-  const measuredPowerDbm = Number.isNaN(parsedPower) ? -50.0 : parsedPower;
-  const parsedWave = parseNum(logData.wavelengthNm);
+  const parsedPower = parseNum(src.measuredPowerDbm);
+  const measuredPowerDbm = Number.isNaN(parsedPower) ? -50.0 : clampNum(parsedPower, -70.0, 15.0);
+  const parsedWave = parseNum(src.wavelengthNm);
   const entry = {
     id: 'opm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     timestamp: new Date().toISOString(),
-    wavelengthNm: Number.isNaN(parsedWave) ? 1490 : parsedWave,
-    testPointId: OPM_TEST_POINTS.some(pt => pt.id === normKey(logData.testPointId)) ? normKey(logData.testPointId) : 'point-rosette-onu',
+    wavelengthNm: OPM_CALIBRATED_WAVELENGTHS.some(w => w.wavelengthNm === parsedWave) ? parsedWave : 1490,
+    testPointId: OPM_TEST_POINTS.some(pt => pt.id === normKey(src.testPointId)) ? normKey(src.testPointId) : 'point-rosette-onu',
     measuredPowerDbm,
     powerMilliwatts: dBmToMilliwatts(measuredPowerDbm),
-    connectorType: CONNECTOR_POLISH_TYPES[normKey(logData.connectorType)] ? normKey(logData.connectorType) : 'sc-apc',
-    contamination: CONTAMINATION_LEVELS[normKey(logData.contamination)] ? normKey(logData.contamination) : 'clean',
-    notes: cleanText(logData.notes)
+    connectorType: CONNECTOR_POLISH_TYPES[normKey(src.connectorType)] ? normKey(src.connectorType) : 'sc-apc',
+    contamination: CONTAMINATION_LEVELS[normKey(src.contamination)] ? normKey(src.contamination) : 'clean',
+    notes: cleanText(src.notes)
   };
 
   const evalResult = evaluateOpmSignalGrade(entry.measuredPowerDbm, entry.testPointId);
@@ -368,11 +372,11 @@ export function clearOpmTestLogsStore(storage = typeof localStorage !== 'undefin
  * Generates an executive WhatsApp dispatch message for field linemen.
  */
 export function generateOpmFieldReport(reading, options = {}) {
-  const r = isObj(reading) ? reading : {};
+  const r = safeCopy(reading);
   const parsedPower = parseNum(r.measuredPowerDbm);
-  const powerDbm = Number.isNaN(parsedPower) ? -50.0 : parsedPower;
+  const powerDbm = Number.isNaN(parsedPower) ? -50.0 : clampNum(parsedPower, -70.0, 15.0);
   const parsedWave = parseNum(r.wavelengthNm);
-  const waveNm = Number.isNaN(parsedWave) ? 1490 : parsedWave;
+  const waveNm = OPM_CALIBRATED_WAVELENGTHS.some(w => w.wavelengthNm === parsedWave) ? parsedWave : 1490;
   const evalResult = evaluateOpmSignalGrade(powerDbm, r.testPointId);
   const pMw = dBmToMilliwatts(powerDbm);
   const pUw = pMw * 1000;
@@ -402,11 +406,11 @@ export function generateOpmFieldReport(reading, options = {}) {
  * Renders an accessible, responsive digital LCD optical power meter SVG gauge.
  */
 export function renderMobileOpmGaugeSvg(reading, options = {}) {
-  const r = isObj(reading) ? reading : {};
+  const r = safeCopy(reading);
   const parsedP = parseNum(r.measuredPowerDbm);
-  const p = Number.isNaN(parsedP) ? -50.0 : parsedP;
+  const p = Number.isNaN(parsedP) ? -50.0 : clampNum(parsedP, -70.0, 15.0);
   const parsedWave = parseNum(r.wavelengthNm);
-  const wave = Number.isNaN(parsedWave) ? 1490 : parsedWave;
+  const wave = OPM_CALIBRATED_WAVELENGTHS.some(w => w.wavelengthNm === parsedWave) ? parsedWave : 1490;
   const point = OPM_TEST_POINTS.find(tp => tp.id === normKey(r.testPointId)) || OPM_TEST_POINTS[3];
   const evalResult = evaluateOpmSignalGrade(p, r.testPointId);
 

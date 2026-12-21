@@ -13,11 +13,14 @@
 
 
 // --- Input hardening helpers (pattern-fake safe): Urdu-digit parse, invalid vs measured-zero ---
-function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
-function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c||fallback;}
+function parseNum(v){if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v!=='string')return NaN;const s=v.trim().replace(/\u0640/g,'').replace(/[\u06F0-\u06F9\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\uFF10-\uFF19]/g,c=>String(c.charCodeAt(0)-0xFF10)).replace(/\uFF0B/g,'+').replace(/[\uFF0D\u2212]/g,'-').replace(/\uFF0E/g,'.').replace(/\u066B/g,'.').replace(/\u066C/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}
+function isPlaceholderText(c){const k=c.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g,'');return ['unknown','na','notset','none','null','undefined','tbd',''].includes(k);}
+function cleanText(v,fallback=''){const s=(typeof v==='string'||typeof v==='number')?String(v):'';const c=s.replace(/\u0640/g,'').replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g,' ').replace(/[\r\n]+/g,' ').replace(/\s+/g,' ').trim();return c&&!isPlaceholderText(c)?c:fallback;}
 function escHtml(v){return cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
-function normKey(v){return typeof v==='string'?v.trim().toLowerCase().replace(/[\s_]+/g,'-'):'';}
+function normKey(v){return typeof v==='string'?v.replace(/\u0640/g,'').trim().toLowerCase().replace(/[\s_\/.]+/g,'-').replace(/^-+|-+$/g,''):'';}
 function isObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+function safeCopy(o){const out={};if(!isObj(o))return out;for(const k of Object.keys(o)){try{out[k]=o[k];}catch(e){}}return out;}
+function clampNum(v,lo,hi){return Math.max(lo,Math.min(hi,v));}
 
 export const OPTICAL_ATTENUATOR_STORAGE_KEY = 'shahdara_attenuator_audits_v1';
 
@@ -326,14 +329,14 @@ export function calculateAttenuationLoss(inputPowerDbm, onuClassKey = 'GPON_CLAS
  * Pure offline SVG visualization of Optical Power Ingress, Attenuator Pad, and Receiver Dynamic Range Gauge.
  */
 export function renderMobileAttenuatorSvg(calcResult, options = {}) {
-  const opts = isObj(options) ? options : {};
+  const opts = safeCopy(options);
   const parsedW = parseNum(opts.width);
   const parsedH = parseNum(opts.height);
   const width = Number.isNaN(parsedW) || parsedW < 200 ? 720 : Math.min(1200, parsedW);
   const height = Number.isNaN(parsedH) || parsedH < 120 ? 260 : Math.min(600, parsedH);
 
-  const raw = isObj(calcResult) ? calcResult : {};
-  const rawOnu = isObj(raw.onuClass) ? raw.onuClass : {};
+  const raw = safeCopy(calcResult);
+  const rawOnu = safeCopy(raw.onuClass);
   const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
   const onu = {
     name: escHtml(rawOnu.name) || 'GPON Class B+',
@@ -342,14 +345,14 @@ export function renderMobileAttenuatorSvg(calcResult, options = {}) {
     optimalTargetDbm: numOr(rawOnu.optimalTargetDbm, -18.0)
   };
   const res = {
-    status: cleanText(raw.status, 'INVALID_READING'),
+    status: normKey(raw.status).replace(/-/g, '_').toUpperCase() || 'INVALID_READING',
     statusLabel: escHtml(raw.statusLabel) || 'INVALID READING',
     inputPowerDbm: numOr(raw.inputPowerDbm, 0),
-    appliedAttenuationDb: Math.max(0, numOr(raw.appliedAttenuationDb, 0)),
+    appliedAttenuationDb: clampNum(numOr(raw.appliedAttenuationDb, 0), 0, 30),
     rxPowerDbm: numOr(raw.rxPowerDbm, 0),
     overloadMarginDb: numOr(raw.overloadMarginDb, 0),
     sensitivityMarginDb: numOr(raw.sensitivityMarginDb, 0),
-    bestPadRecommendation: { name: escHtml(isObj(raw.bestPadRecommendation) ? raw.bestPadRecommendation.name : '') || 'No Attenuator' }
+    bestPadRecommendation: { name: escHtml(safeCopy(raw.bestPadRecommendation).name) || 'No Attenuator' }
   };
   const statusColor = res.status === 'OPTIMAL' ? '#10b981'
     : (res.status === 'NEAR_OVERLOAD' || res.status === 'NEAR_SENSITIVITY') ? '#f59e0b' : '#ef4444';
@@ -522,7 +525,7 @@ export function recordAttenuatorAudit(entry, storage) {
   const current = getAttenuatorStore(storage);
   if (!isObj(entry)) return current;
   const newAudit = {
-    ...entry,
+    ...safeCopy(entry),
     id: `att-audit-${Date.now()}`,
     timestamp: new Date().toISOString()
   };
@@ -539,7 +542,7 @@ export function clearAttenuatorStore(storage) {
  * Generates formatted WhatsApp dispatch report for field technicians.
  */
 export function generateAttenuatorWhatsAppReport(audit) {
-  const a = isObj(audit) ? audit : {};
+  const a = safeCopy(audit);
   const numOr = (v, dflt) => { const n = parseNum(v); return Number.isNaN(n) ? dflt : n; };
   const ts = typeof a.timestamp === 'string' ? new Date(a.timestamp) : null;
   const dateText = ts && !Number.isNaN(ts.getTime()) ? ts.toLocaleString() : new Date().toLocaleString();
@@ -550,11 +553,11 @@ export function generateAttenuatorWhatsAppReport(audit) {
 *Date:* ${dateText}
 
 *OPTICAL POWER READINGS*
-- *Input Power (Drop In):* ${numOr(a.inputPowerDbm, 0).toFixed(1)} dBm
-- *Attenuator Applied:* ${numOr(a.appliedAttenuationDb, 0).toFixed(1)} dB (${cleanText(a.attenuatorName, 'Pad')})
-- *Receiver Power (Rx):* ${numOr(a.rxPowerDbm, 0).toFixed(1)} dBm
+- *Input Power (Drop In):* ${clampNum(numOr(a.inputPowerDbm, 0), -50, 15).toFixed(1)} dBm
+- *Attenuator Applied:* ${clampNum(numOr(a.appliedAttenuationDb, 0), 0, 30).toFixed(1)} dB (${cleanText(a.attenuatorName, 'Pad')})
+- *Receiver Power (Rx):* ${clampNum(numOr(a.rxPowerDbm, 0), -50, 15).toFixed(1)} dBm
 - *Receiver Class:* ${cleanText(a.onuClassName, 'GPON Class B+')}
-- *Verdict:* ${a.status === 'OPTIMAL' ? 'PASS - OPTIMAL' : cleanText(a.status, 'INVALID_READING')}
+- *Verdict:* ${normKey(a.status).replace(/-/g, '_').toUpperCase() === 'OPTIMAL' ? 'PASS - OPTIMAL' : (normKey(a.status).replace(/-/g, '_').toUpperCase() || 'INVALID_READING')}
 
 *TECH OBSERVATIONS:*
 ${cleanText(a.notes, 'Optical receiver levels calibrated within linear dynamic range.')}

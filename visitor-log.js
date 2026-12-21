@@ -38,26 +38,58 @@
 
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
+// Fullwidth phone-keyboard shapes read as plain ASCII.
+function foldFullwidth(value) {
+  return value
+    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ');
+}
+
 function text(value) {
   if (typeof value !== 'string') return '';
-  return value
-    .replace(/[\u200b\ufeff]/g, ' ')
+  return foldFullwidth(value)
+    .replace(/[\u0640\u200b\ufeff]/g, '')
     .replace(/[\u202a-\u202e\u2066-\u2069]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-const PLACEHOLDER_TEXT = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+// A numeric id from a stored list is still the same visit id.
+function idText(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? String(value) : text(value);
+}
 
+// One canonical key per visit id: case and surrounding punctuation
+// never make a second visit out of the same id.
+function idKey(value) {
+  return idText(value).toLowerCase().replace(/^[\s()[\]{}.,;:'"_-]+|[\s()[\]{}.,;:'"_-]+$/g, '');
+}
+
+// A throwing getter drops only its own field, never the whole log.
+function safeField(raw, key) {
+  try { return raw?.[key]; } catch { return undefined; }
+}
+
+const PLACEHOLDER_TEXT = new Set(['n/a', 'na', 'not set', 'not-set', 'none', 'null', '-', '--', 'unknown']);
+const PLACEHOLDER_TOKENS = new Set(['n', 'a', 'na', 'not', 'set', 'none', 'null', 'unknown', 'nil', 'missing', 'yet', 'recorded', 'available']);
+
+// A compound placeholder ("unknown / n/a", "(not set).") names nobody.
 function isPlaceholder(value) {
-  return PLACEHOLDER_TEXT.has(value.toLowerCase());
+  if (PLACEHOLDER_TEXT.has(value.toLowerCase())) return true;
+  const tokens = value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 1 && tokens.every((token) => PLACEHOLDER_TOKENS.has(token));
 }
 
 // Urdu/Arabic-Indic digits typed on a phone keypad read as ASCII digits.
 function foldDigits(value) {
-  return value
+  return foldFullwidth(value)
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0));
+}
+
+// Slash and dotted year-first dates read as the stored ISO shape.
+function canonicalDate(value) {
+  return foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
 }
 
 function isLeapYear(year) {
@@ -67,9 +99,11 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or false. */
 export function validVisitorLogDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalDate(value));
   if (!match) return false;
   const year = Number(match[1]);
+  // A year past 2100 is damaged data, not a shop visit.
+  if (year > 2100) return false;
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) return false;
@@ -80,7 +114,7 @@ export function validVisitorLogDate(value) {
 /** Strict 24-hour time: HH:MM, or false. */
 export function validVisitorLogTime(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{2}):(\d{2})$/.exec(foldDigits(value));
+  const match = /^(\d{2}):(\d{2})$/.exec(foldDigits(text(value)));
   if (!match) return false;
   const hours = Number(match[1]);
   const minutes = Number(match[2]);
@@ -102,13 +136,13 @@ function minutesOf(time) {
  */
 export function normalizeVisitorLog(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = text(raw.id);
-  const date = foldDigits(text(raw.date));
-  const visitorName = text(raw.visitorName);
-  const purpose = text(raw.purpose);
-  const personMet = text(raw.personMet);
-  const timeIn = foldDigits(text(raw.timeIn));
-  const timeOut = foldDigits(text(raw.timeOut));
+  const id = idText(safeField(raw, 'id'));
+  const date = canonicalDate(safeField(raw, 'date'));
+  const visitorName = text(safeField(raw, 'visitorName'));
+  const purpose = text(safeField(raw, 'purpose'));
+  const personMet = text(safeField(raw, 'personMet'));
+  const timeIn = foldDigits(text(safeField(raw, 'timeIn')));
+  const timeOut = foldDigits(text(safeField(raw, 'timeOut')));
   if (!id || isPlaceholder(id)) return null;
   if (!validVisitorLogDate(date)) return null;
   if (!visitorName || isPlaceholder(visitorName)) return null;
@@ -124,10 +158,12 @@ export function normalizeVisitorLogList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let index = 0; index < list.length; index += 1) {
+    let raw;
+    try { raw = list[index]; } catch { continue; }
     const visit = normalizeVisitorLog(raw);
-    if (!visit || seen.has(visit.id)) continue;
-    seen.add(visit.id);
+    if (!visit || seen.has(idKey(visit.id))) continue;
+    seen.add(idKey(visit.id));
     out.push(visit);
   }
   return out;
@@ -135,9 +171,9 @@ export function normalizeVisitorLogList(list) {
 
 export function findVisitorLog(list, id) {
   const clean = normalizeVisitorLogList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return null;
-  return clean.find((visit) => visit.id === wanted) ?? null;
+  return clean.find((visit) => idKey(visit.id) === wanted) ?? null;
 }
 
 /**
@@ -148,15 +184,15 @@ export function recordVisitorLog(list, raw) {
   const clean = normalizeVisitorLogList(list);
   const visit = normalizeVisitorLog(raw);
   if (!visit) return clean;
-  if (clean.some((item) => item.id === visit.id)) return clean;
+  if (clean.some((item) => idKey(item.id) === idKey(visit.id))) return clean;
   return [...clean, visit];
 }
 
 export function removeVisitorLog(list, id) {
   const clean = normalizeVisitorLogList(list);
-  const wanted = text(id);
+  const wanted = idKey(id);
   if (!wanted) return clean;
-  return clean.filter((visit) => visit.id !== wanted);
+  return clean.filter((visit) => idKey(visit.id) !== wanted);
 }
 
 /** Visit length in whole minutes, or null when either time is missing. */
@@ -184,8 +220,9 @@ export function visitorLogSorted(list) {
 /** Visits on one date, in time order. */
 export function visitorLogForDate(list, date) {
   const clean = normalizeVisitorLogList(list);
-  if (!validVisitorLogDate(text(date))) return [];
-  return visitorLogSorted(clean.filter((visit) => visit.date === text(date)));
+  const wanted = canonicalDate(date);
+  if (!validVisitorLogDate(wanted)) return [];
+  return visitorLogSorted(clean.filter((visit) => visit.date === wanted));
 }
 
 /** Visits whose visitor name contains the query, case-insensitive, in date order. */
@@ -268,7 +305,7 @@ export function visitorLogSearchHtml(list, query) {
 
 function csvCell(value) {
   const textValue = String(value);
-  const safe = /^[=+\-@\t\r]/.test(textValue) ? `'${textValue}` : textValue;
+  const safe = /^[=+\-@|\t\r]/.test(textValue) ? `'${textValue}` : textValue;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

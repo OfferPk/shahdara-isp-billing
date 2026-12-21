@@ -52,7 +52,13 @@ function isPlaceholderText(value) {
   const clean = cleanText(value);
   if (!clean) return true;
   const key = identityKey(clean);
-  if (['na', 'null', 'undefined', 'none', 'nil', 'unknown', 'notset', 'notrecorded', 'نامعلوم'].includes(key)) return true;
+  if (key === '0') return true;
+  if (['na', 'null', 'undefined', 'none', 'nil', 'unknown', 'notset', 'notrecorded', 'unassigned', 'نامعلوم'].includes(key)) return true;
+  // Compound placeholder: every word is placeholder filler. A real
+  // compound name keeps a real word and is never caught here.
+  const tokens = clean.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const filler = new Set(['n', 'a', 'na', 'null', 'none', 'nil', 'not', 'set', 'recorded', 'undefined', 'unassigned', 'unknown', 'نامعلوم']);
+  if (tokens.length > 1 && tokens.every((token) => filler.has(token))) return true;
   return /^[\s\p{P}\p{S}]+$/u.test(clean);
 }
 function isArchivedFlag(value) {
@@ -64,14 +70,18 @@ function isGoneCustomer(customer) {
   if (isArchivedFlag(customer.archived)) return true;
   const flag = customer.deleted;
   if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'deleted'].includes(identityKey(flag))) return true;
-  return ['archived', 'deleted', 'merged'].includes(identityKey(customer.status));
+  if (typeof flag === 'string' && ['true', 'yes', 'deleted', 'removed', 'trashed'].includes(identityKey(flag))) return true;
+  return ['archived', 'deleted', 'merged', 'removed', 'trashed', 'void', 'cancelled', 'canceled'].includes(identityKey(customer.status));
 }
 
 function normalizeName(value) {
   return foldDigits(stripInvisible(value)).normalize('NFKC')
     .replace(/\u064A|\u0649/g, '\u06CC').replace(/\u0643/g, '\u06A9')
-    .trim().replace(/\s+/g, ' ').toLowerCase();
+    // Latin accents fold, and punctuation separates words: the second
+    // part of a hyphenated name is a word start like any other.
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim().replace(/\s+/g, ' ');
 }
 
 // The mohalla shown beside a name: the record's own mohalla first,
@@ -92,8 +102,11 @@ function customerNumberOrZero(customer) {
   if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw >= 0 ? raw : 0;
   if (typeof raw === 'string') {
     const folded = foldDigits(cleanText(raw));
-    if (/^\d+$/.test(folded)) {
-      const number = Number(folded);
+    // Decorated numbers keep their number for ordering only; a
+    // negative or fractional shape still falls back to 0.
+    const decorated = /^[^0-9+-]*(\d[\d,]*)$/.exec(folded);
+    if (decorated) {
+      const number = Number(decorated[1].replace(/,/g, ''));
       return Number.isSafeInteger(number) ? number : 0;
     }
   }
@@ -108,7 +121,7 @@ function customerNumberOrZero(customer) {
 // fresh object.
 export function namePrefixLookupMatches(customers, prefix) {
   const needle = normalizeName(prefix);
-  if (needle.length < NAME_PREFIX_LOOKUP_MIN_LETTERS) return [];
+  if (needle.replace(/ /g, '').length < NAME_PREFIX_LOOKUP_MIN_LETTERS) return [];
   const tokens = needle.split(' ');
   const matches = [];
   const seenIds = new Set();
@@ -145,6 +158,7 @@ export function namePrefixLookupMatches(customers, prefix) {
 export function namePrefixLookupLineText(match) {
   let name = ''; let mohalla = '';
   try { name = cleanText(match?.name); mohalla = cleanText(match?.mohalla); } catch { /* damaged match */ }
+  if (!name || isPlaceholderText(name)) return '';
   return `${name} — ${mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT}`;
 }
 
@@ -154,12 +168,14 @@ export function namePrefixLookupLineText(match) {
 // only renders it, escaped, beside the mohalla. Without it the row
 // renders exactly as before.
 function lookupByCanonicalId(map, id) {
-  const direct = typeof map.get === 'function' ? map.get(id) : map[id];
-  if (direct !== undefined) return direct;
-  const key = identityKey(id);
-  if (!key) return undefined;
-  const entries = typeof map.entries === 'function' ? map.entries() : Object.entries(map);
-  for (const [k, v] of entries) if (identityKey(k) === key) return v;
+  try {
+    const direct = typeof map.get === 'function' ? map.get(id) : map[id];
+    if (direct !== undefined) return direct;
+    const key = identityKey(id);
+    if (!key) return undefined;
+    const entries = typeof map.entries === 'function' ? map.entries() : Object.entries(map);
+    for (const [k, v] of entries) if (identityKey(k) === key) return v;
+  } catch { /* damaged dues/status map: row renders without it */ }
   return undefined;
 }
 function namePrefixLookupDuesText(match, duesTextById) {
@@ -188,7 +204,7 @@ function namePrefixLookupStatusLabels(match, statusLabelsById) {
   const labels = lookupByCanonicalId(statusLabelsById, id);
   const list = Array.isArray(labels) ? labels : (typeof labels === 'string' ? [labels] : []);
   return list
-    .map((label) => cleanText(label).normalize('NFKC').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' '))
+    .map((label) => cleanText(label).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' '))
     .filter(Boolean);
 }
 
@@ -211,6 +227,7 @@ export function namePrefixLookupHtml(matches, duesTextById, statusLabelsById) {
     if (!raw || typeof raw !== 'object') continue;
     let id; let name; let mohallaRaw;
     try {
+      if (isGoneCustomer(raw)) continue;
       id = cleanText(raw.id);
       name = cleanText(raw.name);
       mohallaRaw = cleanText(raw.mohalla);

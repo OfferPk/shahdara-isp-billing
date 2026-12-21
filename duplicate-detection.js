@@ -6,8 +6,13 @@ function normalizeText(value) {
     .normalize('NFKC')
     // Arabic-keyboard spellings are the same Urdu name: ي/ى -> ی, ك -> ک.
     .replace(/\u064A|\u0649/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    // Latin accents fold (pattern-fake accented spelling is the same
+    // name); Urdu letters carry no Latin combining marks to lose.
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    // House/mohalla numbers: a leading-zero run is the same number.
+    .replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''))
     .trim()
     .replace(/\s+/g, ' ');
 }
@@ -29,9 +34,15 @@ function normalizeCnic(value) {
     }).replace(/\D/g, '');
 }
 
-const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'نامعلوم']);
+const PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil', 'notset', 'notrecorded', 'undefined', 'unassigned', 'unknown', 'نامعلوم']);
+const PLACEHOLDER_TOKENS = new Set(['n', 'a', 'na', 'null', 'none', 'nil', 'not', 'set', 'recorded', 'undefined', 'unassigned', 'unknown', 'نامعلوم']);
 function isPlaceholderText(normalized) {
-  return PLACEHOLDER_KEYS.has(normalized.replace(/[\s./_-]+/g, ''));
+  if (PLACEHOLDER_KEYS.has(normalized.replace(/[\s./_-]+/g, ''))) return true;
+  // Compound placeholder: every word is placeholder filler, so the
+  // joined shape is still no name/address/mohalla at all. A real
+  // compound name keeps a real word and is never caught here.
+  const tokens = normalized.split(' ').filter(Boolean);
+  return tokens.length > 1 && tokens.every(token => PLACEHOLDER_TOKENS.has(token));
 }
 function normalizeId(value) {
   return String(value ?? '').normalize('NFKC')
@@ -43,13 +54,14 @@ function normalizeId(value) {
     .replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''));
 }
 function isPlaceholderId(value) {
-  return isPlaceholderText(normalizeText(value)) || !normalizeId(value);
+  const key = normalizeId(value);
+  return isPlaceholderText(normalizeText(value)) || !key || key === '0';
 }
 function isGoneRecord(customer) {
   const flag = customer.deleted;
   if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'deleted'].includes(normalizeId(flag))) return true;
-  return ['deleted', 'merged'].includes(normalizeId(customer.status));
+  if (typeof flag === 'string' && ['true', 'yes', 'deleted', 'removed', 'trashed'].includes(normalizeId(flag))) return true;
+  return ['deleted', 'merged', 'removed', 'trashed', 'void', 'cancelled', 'canceled'].includes(normalizeId(customer.status));
 }
 
 function valuesOf(record, fields, normalizer) {
@@ -98,7 +110,8 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
   const zoneRaw = normalizeText(safeField(draft, 'zone'));
   const zone = zoneRaw && !isPlaceholderText(zoneRaw) ? zoneRaw : '';
   const draftCustomerId = safeField(draft, 'customerId');
-  const excludeId = normalizeId(!isPlaceholderId(draftCustomerId) ? draftCustomerId : safeField(draft, 'id'));
+  const excludeRaw = !isPlaceholderId(draftCustomerId) ? draftCustomerId : safeField(draft, 'id');
+  const excludeId = isPlaceholderId(excludeRaw) ? '' : normalizeId(excludeRaw);
   const sameDigit = value => /^(\d)\1+$/.test(value);
   const usablePhone = phone.length >= 7 && !sameDigit(phone) ? phone : '';
   const usableCnic = cnic.length === 13 && !sameDigit(cnic) ? cnic : '';
@@ -108,6 +121,7 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
 
   const matches = [];
   const seenIds = new Set();
+  const seenFingerprints = new Set();
   for (const customer of Array.isArray(customers) ? customers : []) {
     if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
     // A deleted or merged-away record is not a duplicate to warn
@@ -115,7 +129,7 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
     let customerKey;
     try {
       if (isGoneRecord(customer)) continue;
-      customerKey = normalizeId(customer.id);
+      customerKey = isPlaceholderId(customer.id) ? '' : normalizeId(customer.id);
     } catch { continue; }
     if (excludeId && customerKey && customerKey === excludeId) continue;
     if (customerKey) {
@@ -129,6 +143,14 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
     const savedAddresses = valuesOf(customer, ['address', 'customerAddress'], normalizeText);
     const savedMohallas = valuesOf(customer, ['mohalla', 'area'], normalizeText).filter(v => !isPlaceholderText(v));
     const savedZones = valuesOf(customer, ['zone'], normalizeText).filter(v => !isPlaceholderText(v));
+    // A row with no usable id repeated exactly (same name plus the
+    // same phone/CNIC/address) is one warning, not two; a same-name
+    // row with a different phone stays a separate warning.
+    if (!customerKey && (savedPhones.length || savedCnics.length || savedAddresses.length)) {
+      const fingerprint = [savedNames.join('|'), savedPhones.join('|'), savedCnics.join('|'), savedAddresses.join('|')].join('::');
+      if (seenFingerprints.has(fingerprint)) continue;
+      seenFingerprints.add(fingerprint);
+    }
 
     if (usableCnic && savedCnics.includes(usableCnic)) {
       reasons.push({ field: 'cnic', type: 'exact', label: 'CNIC / National Identity Card matches an existing customer.' });
@@ -160,7 +182,10 @@ export function findPossibleDuplicateCustomers(customers, draft = {}) {
   return matches.sort((left, right) => {
     const weight = match => match.reasons.reduce((sum, reason) => sum + ({ exact: 10, partial: 4, context: 1 }[reason.type] ?? 0), 0);
     const numberOf = match => {
-      const value = Number(normalizeId(safeField(match.customer, 'customerNumber')));
+      // Decorated numbers keep their number for ordering only; the
+      // stored customerNumber is never rewritten.
+      const digits = normalizeId(safeField(match.customer, 'customerNumber')).match(/\d+/);
+      const value = digits ? Number(digits[0]) : 0;
       return Number.isFinite(value) ? value : 0;
     };
     return weight(right) - weight(left) || numberOf(left) - numberOf(right);

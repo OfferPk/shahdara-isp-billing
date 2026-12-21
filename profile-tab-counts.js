@@ -39,11 +39,18 @@ function cleanTabCountKey(value) {
     .replace(/[\u0640\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
     .trim().toLowerCase();
 }
-const TAB_COUNT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', 'نامعلوم']);
+const TAB_COUNT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil', 'unknown', 'notset', 'notrecorded', 'undefined', 'unassigned', 'نامعلوم']);
 function tabCountIdentityKey(value) {
-  const key = cleanTabCountKey(value).replace(/[^\p{L}\p{N}]+/gu, '')
+  const clean = cleanTabCountKey(value);
+  const key = clean.replace(/[^\p{L}\p{N}]+/gu, '')
     .replace(/\d+/g, run => run.replace(/^0+(?=\d)/, ''));
-  return TAB_COUNT_PLACEHOLDERS.has(key) ? '' : key;
+  if (TAB_COUNT_PLACEHOLDERS.has(key) || key === '0') return '';
+  // Compound placeholder: every word is placeholder filler, so it
+  // owns nothing and dedupes nothing. Real ids keep a real word.
+  const tokens = clean.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const filler = new Set(['n', 'a', 'na', 'null', 'none', 'nil', 'not', 'set', 'recorded', 'undefined', 'unassigned', 'unknown', 'نامعلوم']);
+  if (tokens.length > 1 && tokens.every(token => filler.has(token))) return '';
+  return key;
 }
 
 /** A real YYYY-MM month key, or '' — hand-typed Urdu-digit, padded or
@@ -53,19 +60,22 @@ function cleanTabCountMonth(value) {
   if (typeof value !== 'string') return '';
   const folded = foldTabCountDigits(value.normalize('NFKC'))
     .replace(/[\u200B\uFEFF]/g, '').trim();
-  const match = /^(\d{4})-(\d{2})$/.exec(folded);
+  // Slash/dot separators and a full date all
+  // name the same billing month; the stored shape is never rewritten.
+  const match = /^(\d{4})[-/.](\d{2})(?:[-/.](\d{2})(?:[T ].*)?)?$/.exec(folded);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);
-  if (year < 2000 || year > 2100 || month < 1 || month > 12) return '';
-  return folded;
+  const day = match[3] === undefined ? 1 : Number(match[3]);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return '';
+  return `${match[1]}-${String(month).padStart(2, '0')}`;
 }
 
 function isTabCountDeadRecord(record) {
   const status = tabCountIdentityKey(record.status);
-  if (['void', 'cancelled', 'canceled', 'deleted', 'merged'].includes(status)) return true;
+  if (['void', 'cancelled', 'canceled', 'deleted', 'merged', 'removed', 'trashed'].includes(status)) return true;
   const flag = record.deleted;
-  return flag === true || flag === 1 || ['true', 'yes', 'deleted'].includes(tabCountIdentityKey(flag));
+  return flag === true || flag === 1 || ['true', 'yes', 'deleted', 'removed', 'trashed'].includes(tabCountIdentityKey(flag));
 }
 
 /** Strict whole cents: Urdu-digit and grouped text parses; booleans,
@@ -76,7 +86,7 @@ function cleanTabCountCents(value) {
   }
   if (typeof value !== 'string') return 0;
   const folded = foldTabCountDigits(value.normalize('NFKC')).trim().replace(/,/g, '');
-  if (!/^-?\d+$/.test(folded)) return 0;
+  if (!/^[+-]?\d+$/.test(folded)) return 0;
   const parsed = Number(folded);
   return Number.isSafeInteger(parsed) ? parsed : 0;
 }
@@ -107,7 +117,7 @@ export function profileTabCounts(customer, complaints, baqayaEntries = []) {
       if (isTabCountDeadRecord(complaint)) continue;
       // Missing status still counts as open (pinned); an explicitly
       // closed register row never does.
-      if (['resolved', 'closed', 'rejected', 'duplicate'].includes(tabCountIdentityKey(complaint.status))) continue;
+      if (['resolved', 'closed', 'rejected', 'duplicate', 'done', 'completed', 'complete', 'solved', 'fixed', 'withdrawn', 'invalid', 'spam'].includes(tabCountIdentityKey(complaint.status))) continue;
       const complaintKey = tabCountIdentityKey(complaint.id);
       if (complaintKey) {
         if (seenComplaints.has(complaintKey)) continue;
@@ -123,9 +133,11 @@ export function profileTabCounts(customer, complaints, baqayaEntries = []) {
     try {
       if (cleanTabCountCents(entry.remainingCents) <= 0) continue;
       if (isTabCountDeadRecord(entry)) continue;
-      if (['paid', 'settled', 'closed'].includes(tabCountIdentityKey(entry.status))) continue;
+      if (['paid', 'settled', 'closed', 'cleared', 'writtenoff', 'completed', 'done'].includes(tabCountIdentityKey(entry.status))) continue;
+      // A placeholder/zero owner is an unrecorded owner (counts like a
+      // missing one); a real other owner never counts on this tab.
       const ownerKey = tabCountIdentityKey(entry.customerId);
-      if (ownerKey && idKey && ownerKey !== idKey) continue;
+      if (ownerKey && ownerKey !== idKey) continue;
       const entryKey = tabCountIdentityKey(entry.id);
       if (entryKey) {
         if (seenBaqaya.has(entryKey)) continue;

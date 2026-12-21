@@ -55,16 +55,66 @@ import { isDisconnected, normalizeCustodyFields, sanitizeDepositSettlement } fro
 export const ACTIVE_DEPOSIT_OFFSET_REASON = 'Security deposit offset — applied against bill (connection active)';
 export const DEPOSIT_OFFSET_METHOD_LABEL = 'Security Deposit Offset';
 
+function safeGet(value, key) {
+  try { return value?.[key]; } catch { return undefined; }
+}
+function cleanText(value) {
+  return typeof value === 'string'
+    ? value.replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]+/g, ' ').trim()
+    : '';
+}
+function foldDigits(text) {
+  return text
+    .replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+    .replace(/\u066b/g, '.');
+}
+function isPlaceholder(value) {
+  const text = cleanText(value);
+  if (!text) return true;
+  const folded = text.toLowerCase().replace(/[\s._\-\/]+/g, '');
+  return ['na', 'unknown', 'notset', 'none', 'null', 'nil'].includes(folded)
+    || /^[\-\u2013\u2014*]+$/.test(text);
+}
 // Money as a plain decimal only: booleans and hex/scientific strings
-// never become rupees; Urdu/Arabic digits read as typed.
+// never become rupees; Urdu/Arabic/fullwidth digits and a
+// currency/grouped spelling read as typed.
 const moneyNumber = (value) => {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   if (typeof value !== 'string') return NaN;
-  const text = value.trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) % 16));
-  return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : NaN;
+  const text = foldDigits(value.trim()).replace(/\u066c/g, ',')
+    .replace(/^(?:rs\.?|pkr\.?)\s*:?\s*/i, '').replace(/\s*\/-$/, '').trim();
+  if (/^-?\d+(\.\d+)?$/.test(text)) return Number(text);
+  if (/^-?\d{1,3}(?:[,\u00a0 ]\d{3})+(\.\d+)?$/.test(text)) return Number(text.replace(/[,\u00a0 ]/g, ''));
+  return NaN;
 };
+// Damaged-flag canonical form: true/'true'/'yes'/'haan'/1 mean yes, so
+// a stored 'false'/'nahi' can never pose as archived/free (or hide one).
 const flagOn = (value) => value === true || value === 1
-  || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+  || (typeof value === 'string'
+    && ['true', 'yes', 'haan', '1'].includes(value.trim().toLowerCase().replace(/[.!]+$/, '')));
+// Gone in either field: archived/deleted in status or state, or by flag.
+function isGoneCustomer(customer) {
+  if (isDisconnected(customer) || flagOn(safeGet(customer, 'archived'))
+    || flagOn(safeGet(customer, 'isDeleted')) || flagOn(safeGet(customer, 'deleted'))
+    || flagOn(safeGet(customer, 'isArchived'))) return true;
+  for (const key of ['status', 'state']) {
+    const text = cleanText(safeGet(customer, key)).toLowerCase().replace(/[.!]+$/, '');
+    if (['archived', 'deleted', 'removed', 'voided'].includes(text)) return true;
+  }
+  return Boolean(cleanText(safeGet(customer, 'deletedAt')));
+}
+function isFreeCustomer(customer) {
+  if (flagOn(safeGet(customer, 'isFreeConnection')) || flagOn(safeGet(customer, 'freeConnection'))) return true;
+  return cleanText(safeGet(customer, 'connectionType')).toLowerCase().replace(/[.!]+$/, '') === 'free';
+}
+// A stored offset id in any case, with leading zeros or a trailing dot,
+// is the same DOF record — its id is never reused for a second offset.
+function canonicalOffsetId(value) {
+  const m = /^DOF-(\d+)\.?$/i.exec(cleanText(value));
+  if (!m || !Number.isSafeInteger(Number(m[1]))) return '';
+  return `DOF-${Number(m[1])}`;
+}
 const depCents = (value) => {
   const amount = moneyNumber(value);
   return Number.isFinite(amount) && Math.abs(amount) <= Number.MAX_SAFE_INTEGER / 100 ? Math.round(amount * 100) : 0;
@@ -84,6 +134,23 @@ function isValidDateString(value) {
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
+// Stored dates/months may arrive dot/slash/datetime shaped from a
+// backup; they canonicalise, and an impossible day is still refused.
+// A datetime reversedAt still means reversed — never active again.
+function canonicalDateString(value) {
+  const text = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(text);
+  if (!m) return '';
+  const day = `${m[1]}-${m[2]}-${m[3]}`;
+  return isValidDateString(day) ? day : '';
+}
+function canonicalMonthKey(value) {
+  const text = foldDigits(cleanText(value));
+  const m = /^(\d{4})[-\/.](\d{2})(?:[-\/.]\d{2})?$/.exec(text);
+  if (!m) return '';
+  const month = `${m[1]}-${m[2]}`;
+  return isValidMonthKey(month) ? month : '';
+}
 
 // The stored per-application record, normalized. Entries too malformed
 // to trust (no valid id/date, non-positive amount) are dropped — a
@@ -94,44 +161,56 @@ export function sanitizeDepositOffsets(raw) {
   const out = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object') continue;
-    const id = typeof entry.id === 'string' ? entry.id.trim().slice(0, 32) : '';
-    if (!id || seen.has(id)) continue;
-    if (!isValidDateString(entry.date)) continue;
-    const amount = sanitizeMoney(entry.amount);
-    if (!(amount > 0)) continue;
-    const bills = [];
-    const billByMonth = new Map();
-    for (const row of Array.isArray(entry.bills) ? entry.bills : []) {
-      if (!row || !isValidMonthKey(row.month)) continue;
-      const share = sanitizeMoney(row.amount);
-      if (!(share > 0)) continue;
-      const existing = billByMonth.get(row.month);
-      if (existing) existing.amount = Math.round((existing.amount + share) * 100) / 100;
-      else { const merged = { month: row.month, amount: share }; billByMonth.set(row.month, merged); bills.push(merged); }
-    }
-    const billsCents = bills.reduce((sum, row) => sum + depCents(row.amount), 0);
-    if (!(billsCents > 0)) continue;
-    const reconciledAmount = depRupees(billsCents);
-    seen.add(id);
-    out.push({
-      id,
-      date: entry.date,
-      amount: reconciledAmount,
-      bills,
-      depositBefore: sanitizeMoneyOrZero(entry.depositBefore),
-      depositAfter: sanitizeMoneyOrZero(entry.depositAfter),
-      reversedAt: isValidDateString(entry.reversedAt) ? entry.reversedAt : null
-    });
+    try {
+      const rawId = safeGet(entry, 'id');
+      if (isPlaceholder(rawId)) continue;
+      const id = canonicalOffsetId(rawId)
+        || (typeof rawId === 'string' ? cleanText(rawId).slice(0, 32) : '');
+      if (!id || seen.has(id)) continue;
+      const date = canonicalDateString(safeGet(entry, 'date'));
+      if (!date) continue;
+      const amount = sanitizeMoney(safeGet(entry, 'amount'));
+      if (!(amount > 0)) continue;
+      const bills = [];
+      const billByMonth = new Map();
+      for (const row of Array.isArray(safeGet(entry, 'bills')) ? safeGet(entry, 'bills') : []) {
+        if (!row || typeof row !== 'object') continue;
+        try {
+          const month = canonicalMonthKey(safeGet(row, 'month'));
+          if (!month) continue;
+          const share = sanitizeMoney(safeGet(row, 'amount'));
+          if (!(share > 0)) continue;
+          const existing = billByMonth.get(month);
+          if (existing) existing.amount = Math.round((existing.amount + share) * 100) / 100;
+          else { const merged = { month, amount: share }; billByMonth.set(month, merged); bills.push(merged); }
+        } catch { continue; }
+      }
+      const billsCents = bills.reduce((sum, row) => sum + depCents(row.amount), 0);
+      if (!(billsCents > 0)) continue;
+      const reconciledAmount = depRupees(billsCents);
+      seen.add(id);
+      out.push({
+        id,
+        date,
+        amount: reconciledAmount,
+        bills,
+        depositBefore: sanitizeMoneyOrZero(safeGet(entry, 'depositBefore')),
+        depositAfter: sanitizeMoneyOrZero(safeGet(entry, 'depositAfter')),
+        reversedAt: canonicalDateString(safeGet(entry, 'reversedAt')) || null
+      });
+    } catch { continue; }
   }
   return out;
 }
 
 export function depositOffsetsOf(customer = {}) {
-  return sanitizeDepositOffsets(customer?.depositOffsets);
+  return sanitizeDepositOffsets(safeGet(customer, 'depositOffsets'));
 }
 
 export function depositOffsetEntryOf(customer = {}, offsetId = '') {
-  return depositOffsetsOf(customer).find((entry) => entry.id === offsetId) ?? null;
+  const wanted = canonicalOffsetId(offsetId) || cleanText(offsetId);
+  if (!wanted || isPlaceholder(wanted)) return null;
+  return depositOffsetsOf(customer).find((entry) => entry.id === wanted) ?? null;
 }
 
 // Sequential ids DOF-101, DOF-102, ... continuing past the highest id
@@ -144,6 +223,8 @@ export function nextDepositOffsetId(customer = {}) {
   }
   return `DOF-${max + 1}`;
 }
+// (sanitize canonicalises stored ids first, so a lowercase/leading-zero
+// DOF id still holds its number and is never handed out again.)
 
 // The eligibility quote. pendingBalance is the caller's engine total
 // (rupees); non-finite or negative input counts as 0.
@@ -151,9 +232,9 @@ export function activeDepositOffsetQuote(customer = {}, pendingBalance = 0) {
   const fields = normalizeCustodyFields(customer);
   const securityDeposit = fields.securityDeposit ?? 0;
   const pending = sanitizeMoney(pendingBalance);
-  const alreadySettled = sanitizeDepositSettlement(customer?.depositSettlement) !== null;
-  const reason = isDisconnected(customer) || flagOn(customer?.archived) ? 'archived'
-    : flagOn(customer?.isFreeConnection) ? 'free-connection'
+  const alreadySettled = sanitizeDepositSettlement(safeGet(customer, 'depositSettlement')) !== null;
+  const reason = isGoneCustomer(customer) ? 'archived'
+    : isFreeCustomer(customer) ? 'free-connection'
       : alreadySettled ? 'already-settled'
         : !(securityDeposit > 0) ? 'no-deposit'
           : !(pending > 0) ? 'no-dues'
@@ -177,7 +258,8 @@ export function activeDepositOffsetQuote(customer = {}, pendingBalance = 0) {
 // the input is never mutated. Throws on every guard so the UI can
 // never record a meaningless offset.
 export function applyActiveDepositOffset(customer = {}, pendingBalance = 0, { date, amount, billBalances = [] } = {}) {
-  if (!isValidDateString(date)) throw new Error('Enter a valid offset date.');
+  date = canonicalDateString(date);
+  if (!date) throw new Error('Enter a valid offset date.');
   const quote = activeDepositOffsetQuote(customer, pendingBalance);
   if (!quote.eligible) {
     throw new Error(quote.reason === 'archived'
@@ -200,17 +282,23 @@ export function applyActiveDepositOffset(customer = {}, pendingBalance = 0, { da
   }
   let remainingC = requestedC;
   const offsets = [];
-  const bills = (Array.isArray(customer?.bills) ? customer.bills : []).map((bill) => ({ ...bill }));
+  const bills = (Array.isArray(safeGet(customer, 'bills')) ? safeGet(customer, 'bills') : [])
+    .map((bill) => (bill && typeof bill === 'object' ? { ...bill } : bill));
   const balanceByMonth = new Map();
   for (const row of Array.isArray(billBalances) ? billBalances : []) {
-    if (!row || !isValidMonthKey(row.month) || !(sanitizeMoney(row.balanceDue) > 0)) continue;
-    if (!balanceByMonth.has(row.month)) balanceByMonth.set(row.month, { month: row.month, balanceDue: sanitizeMoney(row.balanceDue) });
+    if (!row || typeof row !== 'object') continue;
+    try {
+      const month = canonicalMonthKey(safeGet(row, 'month'));
+      const balanceDue = sanitizeMoney(safeGet(row, 'balanceDue'));
+      if (!month || !(balanceDue > 0)) continue;
+      if (!balanceByMonth.has(month)) balanceByMonth.set(month, { month, balanceDue });
+    } catch { continue; }
   }
   const ordered = [...balanceByMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
   const offsetId = nextDepositOffsetId(customer);
   for (const row of ordered) {
     if (remainingC <= 0) break;
-    const index = bills.findIndex((bill) => bill && bill.month === row.month);
+    const index = bills.findIndex((bill) => bill && canonicalMonthKey(safeGet(bill, 'month')) === row.month);
     if (index < 0) continue;
     const shareC = Math.min(remainingC, depCents(row.balanceDue));
     if (shareC <= 0) continue;
@@ -265,21 +353,24 @@ export function applyActiveDepositOffset(customer = {}, pendingBalance = 0, { da
 // archived or clearance has run: from then on the deposit story is
 // closed by SISP-50 and this flow must not reach into it.
 export function reverseActiveDepositOffset(customer = {}, offsetId = '', { date } = {}) {
-  if (!isValidDateString(date)) throw new Error('Enter a valid reversal date.');
-  if (isDisconnected(customer) || flagOn(customer?.archived)) {
+  date = canonicalDateString(date);
+  if (!date) throw new Error('Enter a valid reversal date.');
+  if (isGoneCustomer(customer)) {
     throw new Error('This customer is archived — their deposit is closed by the disconnection clearance and cannot be reversed here.');
   }
-  if (sanitizeDepositSettlement(customer?.depositSettlement) !== null) {
+  if (sanitizeDepositSettlement(safeGet(customer, 'depositSettlement')) !== null) {
     throw new Error('This security deposit was already settled at disconnection.');
   }
   const entries = depositOffsetsOf(customer);
-  const entry = entries.find((row) => row.id === offsetId);
+  const wanted = canonicalOffsetId(offsetId) || cleanText(offsetId);
+  const entry = entries.find((row) => row.id === wanted);
   if (!entry) throw new Error('That deposit offset record was not found.');
   if (entry.reversedAt) throw new Error('That deposit offset was already reversed.');
   if (date < entry.date) throw new Error('The reversal date cannot be before the offset date.');
-  const bills = (Array.isArray(customer?.bills) ? customer.bills : []).map((bill) => ({ ...bill }));
+  const bills = (Array.isArray(safeGet(customer, 'bills')) ? safeGet(customer, 'bills') : [])
+    .map((bill) => (bill && typeof bill === 'object' ? { ...bill } : bill));
   for (const share of entry.bills) {
-    const index = bills.findIndex((bill) => bill && bill.month === share.month);
+    const index = bills.findIndex((bill) => bill && canonicalMonthKey(safeGet(bill, 'month')) === share.month);
     if (index < 0) continue; // bill no longer exists: nothing stamped to restore; the deposit still returns in full below.
     const bill = bills[index];
     const previousOffset = sanitizeMoney(bill.depositOffsetAmount);

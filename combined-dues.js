@@ -49,7 +49,7 @@ function isNonNegativeIntegerCents(value) {
 /** Billing month key: YYYY-MM, real year, any digit script. */
 export function validCombinedMonth(value) {
   if (typeof value !== 'string') return false;
-  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(foldDigits(cleanText(value)));
+  const m = /^(\d{4})[-/.](0[1-9]|1[0-2])$/.exec(foldDigits(cleanText(value)));
   return Boolean(m) && Number(m[1]) >= 1;
 }
 
@@ -57,8 +57,8 @@ export function validCombinedMonth(value) {
 export function validCombinedDate(value) {
   if (typeof value !== 'string') return false;
   const folded = foldDigits(cleanText(value));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(folded)) return false;
-  const [year, month, day] = folded.split('-').map(Number);
+  if (!/^\d{4}[-/.]\d{2}[-/.]\d{2}$/.test(folded)) return false;
+  const [year, month, day] = folded.split(/[-/.]/).map(Number);
   if (year < 1) return false;
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
@@ -80,8 +80,9 @@ export function combinedDuesAmountCents(value) {
     return Number.isSafeInteger(cents) ? cents : null;
   }
   if (typeof amount === 'string') {
-    const s = foldDigits(cleanText(amount)).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/,/g, '');
-    if (/^-?\d+(\.\d{1,2})?$/.test(s)) {
+    const s = foldDigits(cleanText(amount)).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/,/g, '')
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\/-)$/i, '');
+    if (/^[+-]?(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(s)) {
       const cents = Math.round(Number(s) * 100);
       return Number.isSafeInteger(cents) ? cents : null;
     }
@@ -116,26 +117,28 @@ function outstandingFrom(value, amountCents) {
  * '', so the connection sorts last, never first. Unknown fields are
  * dropped, so a row can never grow a bill, payment, or total field.
  */
-const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
+const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled'].includes(cleanText(v).toLowerCase()));
 const isGone = (o) => {
   if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeGet(o, key)))) return true;
-  const status = cleanText(safeGet(o, 'status') || safeGet(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout'].includes(status);
+  const goneWords = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout', 'حذف-شدہ', 'منسوخ-شدہ'];
+  return ['status', 'state'].some((key) => goneWords.includes(cleanText(safeGet(o, key)).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،]+$/g, '')));
 };
 
+const PLACEHOLDER_WORDS = new Set(['null', 'undefined', 'unknown', 'none', 'n/a', 'na', '-', '--', '—', '–', '...']);
+const isPlaceholder = (s) => PLACEHOLDER_WORDS.has(cleanText(s).toLowerCase().replace(/[.!,،]+$/g, ''));
 export function normalizeConnectionDues(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isGone(value)) return null;
   const id = cleanText(safeGet(value, 'id'));
   const customer = cleanText(safeGet(value, 'customer'));
-  if (!id || !customer) return null;
+  if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer)) return null;
   const amountCents = combinedDuesAmountCents(value);
   if (amountCents === null || !isNonNegativeIntegerCents(amountCents)) return null;
   const rawMonth = foldDigits(cleanText(safeGet(value, 'month')));
-  const month = validCombinedMonth(rawMonth) ? rawMonth : '';
+  const month = validCombinedMonth(rawMonth) ? rawMonth.replace(/[/.]/g, '-') : '';
   return {
     id,
     customer,
-    label: cleanText(safeGet(value, 'label')),
+    label: isPlaceholder(safeGet(value, 'label')) ? '' : cleanText(safeGet(value, 'label')),
     month,
     amountCents,
     outstandingCents: outstandingFrom(value, amountCents),
@@ -163,12 +166,22 @@ export function connectionsForCustomer(list, customer) {
   return normalizeConnectionDuesList(list).filter((row) => canonKey(row.customer) === wanted);
 }
 
+function compareIdsNatural(a, b) {
+  const pa = String(a).split(/(\d+)/); const pb = String(b).split(/(\d+)/);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
+    if (pa[i] === undefined) return -1;
+    if (pb[i] === undefined) return 1;
+    if (/^\d+$/.test(pa[i]) && /^\d+$/.test(pb[i])) { const d = Number(pa[i]) - Number(pb[i]); if (d) return d; }
+    else if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
+  }
+  return 0;
+}
 function compareConnectionOrder(a, b) {
-  if (a.month === '' && b.month === '') return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  if (a.month === '' && b.month === '') return compareIdsNatural(a.id, b.id);
   if (a.month === '') return 1;
   if (b.month === '') return -1;
   if (a.month !== b.month) return a.month < b.month ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return compareIdsNatural(a.id, b.id);
 }
 
 /**
@@ -238,6 +251,7 @@ export function allocateCombinedPayment(payment, connections, options = {}) {
   const customOrder = splitOrderInput(safeGet(opts, 'order'));
   const orderReason = cleanText(safeGet(opts, 'orderReason'));
   let order;
+  let customUsed = 0;
   if (customOrder.length > 0) {
     if (!orderReason) return null;
     const seen = new Set();
@@ -246,6 +260,7 @@ export function allocateCombinedPayment(payment, connections, options = {}) {
       const target = byId.get(canonKey(id));
       if (target && target.outstandingCents > 0 && !seen.has(target.id)) {
         seen.add(target.id);
+        customUsed += 1;
         order.push(target.id);
       }
     });
@@ -301,7 +316,7 @@ export function allocateCombinedPayment(payment, connections, options = {}) {
     customer,
     amountCents,
     orderUsed: order,
-    orderReason: customOrder.length > 0 ? orderReason : '',
+    orderReason: customUsed > 0 ? orderReason : '',
     lines,
     allocatedTotalCents,
     unallocatedCents: amountCents - allocatedTotalCents,
@@ -312,16 +327,27 @@ export function formatCombinedCents(cents) {
   if (!Number.isSafeInteger(cents)) return '—';
   const sign = cents < 0 ? '-' : '';
   const abs = Math.abs(cents);
-  return `${sign}Rs. ${(abs / 100).toFixed(2)}`;
+  const rawWhole = String(Math.trunc(abs / 100));
+  const whole = rawWhole.length > 5 ? rawWhole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : rawWhole;
+  return `${sign}Rs. ${whole}.${String(abs % 100).padStart(2, '0')}`;
 }
 
 const viewRows = (view) => (view && Array.isArray(view.connections) ? view.connections.filter((row) => row && typeof row === 'object') : []);
 const allocLines = (allocation) => (allocation && Array.isArray(allocation.lines) ? allocation.lines : []);
+// A forged view total never outranks its own rows: with rows present
+// the printed total is the rows' sum, exactly as built views agree.
+const viewTotals = (view) => {
+  const rows = viewRows(view);
+  if (!rows.length) return { amount: view?.totalAmountCents, outstanding: view?.totalOutstandingCents };
+  const sum = (key) => rows.reduce((s, r) => s + (Number.isSafeInteger(r?.[key]) ? r[key] : 0), 0);
+  return { amount: sum('amountCents'), outstanding: sum('outstandingCents') };
+};
 
 export function combinedDuesSummaryText(view) {
   if (!view || typeof view !== 'object') return 'No combined dues view.';
   const count = viewRows(view).length;
-  return `${cleanText(view.customer)}: ${count} connection${count === 1 ? '' : 's'}, combined dues ${formatCombinedCents(view.totalOutstandingCents)} (of ${formatCombinedCents(view.totalAmountCents)} billed).`;
+  const totals = viewTotals(view);
+  return `${cleanText(view.customer)}: ${count} connection${count === 1 ? '' : 's'}, combined dues ${formatCombinedCents(totals.outstanding)} (of ${formatCombinedCents(totals.amount)} billed).`;
 }
 
 function escapeHtml(value) {
@@ -345,14 +371,14 @@ export function combinedDuesHtml(view, allocation = null) {
   const foot = allocation
     ? `<p>Payment ${formatCombinedCents(allocation.amountCents)}: allocated ${formatCombinedCents(allocation.allocatedTotalCents)}, unallocated ${formatCombinedCents(allocation.unallocatedCents)}.</p>`
     : '';
-  return `<table><thead><tr><th>Connection</th><th>Oldest month</th><th>Billed</th><th>Dues</th><th>Allocated</th><th>Remaining</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">Combined total</th><th>${formatCombinedCents(view.totalOutstandingCents)}</th><th colspan="2"></th></tr></tfoot></table>${foot}`;
+  return `<table><thead><tr><th>Connection</th><th>Oldest month</th><th>Billed</th><th>Dues</th><th>Allocated</th><th>Remaining</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th colspan="3">Combined total</th><th>${formatCombinedCents(viewTotals(view).outstanding)}</th><th colspan="2"></th></tr></tfoot></table>${foot}`;
 }
 
 function csvCell(value) {
-  let text = String(value ?? '');
+  let text = String(value ?? '').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\u00ad]/g, '');
   // A label starting with = + - @ or a tab is a spreadsheet formula,
   // never a name: quote it inert. CR quotes like LF.
-  if (/^[=+@\t]/.test(text) || /^[-+][^\d.]/.test(text)) text = `'${text}`;
+  if (/^\s*[=+@\t|]/.test(text) || /^\s*[-+][^\d.]/.test(text)) text = `'${text.trimStart()}`;
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -362,7 +388,8 @@ export function combinedDuesCsv(view, allocation = null) {
     const line = allocLines(allocation).find((item) => item && item.connectionId === row.connectionId) || null;
     return [view.customer, row.label || row.connectionId, row.month, row.amountCents, row.outstandingCents, line ? line.allocatedCents : '', line ? line.remainingCents : ''].map(csvCell).join(',');
   });
-  lines.push([view.customer, 'COMBINED TOTAL', '', view.totalAmountCents, view.totalOutstandingCents, allocation ? allocation.allocatedTotalCents : '', allocation ? allocation.unallocatedCents : ''].map(csvCell).join(','));
+  const totals = viewTotals(view);
+  lines.push([view.customer, 'COMBINED TOTAL', '', totals.amount, totals.outstanding, allocation ? allocation.allocatedTotalCents : '', allocation ? allocation.unallocatedCents : ''].map(csvCell).join(','));
   return `customer,connection,month,billed_cents,dues_cents,allocated_cents,remaining_cents\n${lines.join('\n')}\n`;
 }
 

@@ -76,13 +76,13 @@ function text(value) {
   if (typeof value !== 'string') return '';
   return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
-const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(text(v).toLowerCase()));
+const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled'].includes(text(v).toLowerCase()));
 const safeField = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 const isGone = (o) => {
   if (!o || typeof o !== 'object') return false;
   if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeField(o, key)))) return true;
-  const status = text(safeField(o, 'status') || safeField(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout'].includes(status);
+  const goneWords = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout', 'حذف-شدہ', 'منسوخ-شدہ'];
+  return ['status', 'state'].some((key) => goneWords.includes(text(safeField(o, key)).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،]+$/g, '')));
 };
 
 function fromCents(cents) {
@@ -94,7 +94,7 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // and zero-width marks; year 0000 and impossible days are refused.
 function validMonthKey(value) {
   const raw = foldDigits(text(value));
-  const m = /^(\d{4})-(0[1-9]|1[0-2])(?:-(\d{2}))?$/.exec(raw);
+  const m = /^(\d{4})[-/.](0[1-9]|1[0-2])(?:[-/.](\d{2}))?$/.exec(raw);
   if (!m || Number(m[1]) < 1) return null;
   const year = Number(m[1]);
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -108,7 +108,14 @@ function validMonthKey(value) {
 function parseCents(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/,/g, ''); if (/^-?\d+$/.test(s)) n = Number(s); }
+  else if (typeof value === 'string') {
+    let s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/,/g, '');
+    // A currency-marked figure is rupees (Rs 1,500 = 150000 cents);
+    // a plain figure stays cents, with + sign or a .00 tail allowed.
+    const currency = /^(?:rs\.?|pkr)\s*/i.test(s) || /\s*(?:rs\.?|pkr|\/-)$/i.test(s);
+    s = s.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\/-)$/i, '');
+    if (/^[+-]?\d+(\.\d{1,2})?$/.test(s)) n = currency ? Math.round(Number(s) * 100) : (/\.0{1,2}$/.test(s) || !s.includes('.') ? Number(s.replace(/\.0{1,2}$/, '')) : null);
+  }
   if (n === null || !Number.isInteger(n) || !Number.isSafeInteger(n)) return null;
   return n;
 }
@@ -225,7 +232,7 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
     if (typeof formatAmount !== 'function') return defaultFormatAmount(value);
     try {
       const out = formatAmount(value);
-      if (out === null || out === undefined || String(out).trim() === '' || ['null', 'undefined', 'nan'].includes(String(out).trim().toLowerCase())) return defaultFormatAmount(value);
+      if ((typeof out !== 'string' && !(typeof out === 'number' && Number.isFinite(out))) || String(out).trim() === '' || ['null', 'undefined', 'nan', '—', 'unknown'].includes(String(out).trim().toLowerCase())) return defaultFormatAmount(value);
       return String(out);
     } catch { return defaultFormatAmount(value); }
   };
@@ -234,7 +241,7 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
     let raw;
     try { raw = texts?.[key]; } catch { raw = undefined; }
     const value = text(raw);
-    return value || fallback;
+    return value && !['null', 'undefined', 'nan', 'unknown', 'none', 'n/a', '-', '--', '—', '–'].includes(value.toLowerCase().replace(/[.!,،]+$/g, '')) ? value : fallback;
   };
   const heading = label('heading', 'Dues by month');
   const rows = breakdown.rows.map((row) => {
@@ -256,8 +263,8 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
   const total = `<p class="dmb-total">${escapeHtml(label('total', 'Total still owed'))} ${escapeHtml(format(breakdown.profileTotal))}</p>`;
   const projectionMonth = projection ? validMonthKey(safeGet(projection, 'targetMonth')) : null;
   const projectionDue = projection ? parseRupees(safeGet(projection, 'projectedDue')) : null;
-  const projectionState = projection ? text(safeGet(projection, 'status') || safeGet(projection, 'state')).toLowerCase() : '';
-  const projectionHeld = /(^|[\s_-])(paused|pause|free)([\s_-]|$)/.test(projectionState);
+  const projectionStates = projection ? [text(safeGet(projection, 'status')).toLowerCase(), text(safeGet(projection, 'state')).toLowerCase()] : [];
+  const projectionHeld = projectionStates.some((s) => /(^|[\s_.-])(paused|pause|free)([\s_.-]|$)/.test(s));
   const projectionFooter = projectionMonth && projectionDue !== null && projectionDue >= 0 && !projectionHeld
     ? `<p class="dmb-projection">${escapeHtml(formatDuesMonth(projectionMonth))} Projected: ${escapeHtml(formatPkrGrouped(projectionDue))}</p>`
     : '';

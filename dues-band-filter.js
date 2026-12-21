@@ -53,8 +53,8 @@ const UP_TO_1000_MAX_CENTS = 100000;
 const BAND_2000_MAX_CENTS = 200000;
 
 const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
-const cleanText = (v) => (typeof v === 'string' ? v.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
-const flagOn = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on'].includes(cleanText(v).toLowerCase()));
+const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
+const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled'].includes(cleanText(v).toLowerCase()));
 // A damaged row whose fields throw on read is skipped, never a crash.
 const safeGet = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 // Deleted/cancelled/archived/opt-out customers are never listed or
@@ -62,8 +62,8 @@ const safeGet = (o, key) => { try { return o?.[key]; } catch { return undefined;
 const isGone = (o) => {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return true;
   if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeGet(o, key)))) return true;
-  const status = cleanText(safeGet(o, 'status') || safeGet(o, 'state')).toLowerCase().replace(/[\s_]+/g, '-');
-  return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout'].includes(status);
+  const goneWords = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout', 'حذف-شدہ', 'منسوخ-شدہ'];
+  return ['status', 'state'].some((key) => goneWords.includes(cleanText(safeGet(o, key)).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،]+$/g, '')));
 };
 // The cents figure is a number (Plan 469 pin: a string figure is
 // unusable and reads as nothing owed); booleans are never money. A
@@ -77,12 +77,12 @@ const safeDuesCents = (customer, allocations) => {
 };
 // The same customer stored twice under a case/zero-width/Urdu-digit
 // id variant is one customer, listed and totalled once.
-const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'n/a', 'na', '-', '--', 'unknown', 'none']);
+const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'n/a', 'na', '-', '--', '—', '–', '...', 'unknown', 'none']);
 const idKey = (customer) => {
   const raw = safeGet(customer, 'id');
   const s = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : cleanText(raw);
   const folded = foldDigits(s).toLowerCase();
-  if (PLACEHOLDER_IDS.has(folded)) return '';
+  if (PLACEHOLDER_IDS.has(folded.replace(/[.!,،]+$/g, ''))) return '';
   // 7, 007 and 7.0 are the same stored customer, listed once.
   const numeric = /^(\d+)(?:\.0+)?$/.exec(folded);
   return numeric ? numeric[1].replace(/^0+(?=\d)/, '') : folded;
@@ -91,7 +91,8 @@ const idKey = (customer) => {
 /** Unknown, blank, or missing values fall back to the full list. */
 export function normalizeDuesBandFilter(value) {
   const id = foldDigits(cleanText(typeof value === 'string' ? value.normalize('NFKC') : ''))
-    .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/[\s_]+/g, '-').replace(/-+/g, '-');
+    .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/,/g, '')
+    .replace(/(^|[\s-])(rs\.?|pkr|rupees?)(?=[\s-]|$)/g, ' ').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   if (id === 'zero' || id === 'no-dues' || id === 'nothing' || id === 'owes-nothing') return 'none';
   if (id === 'under-1000' || id === 'below-1000') return 'up-to-1000';
   if (id === 'above-2000') return 'over-2000';

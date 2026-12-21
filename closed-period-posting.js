@@ -29,30 +29,57 @@
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
 
-const PLACEHOLDERS = new Set(['', '-', '--', '—', '–', 'n/a', 'na', 'unknown', 'none', 'null', 'undefined', 'not recorded', 'unassigned']);
+const PLACEHOLDER_WORDS = new Set(['na', 'unknown', 'none', 'null', 'undefined', 'not', 'recorded', 'unassigned', 'set', 'available', 'dash', 'blank', 'empty']);
+function cleanInvisible(value) {
+  return String(value).replace(/[\u0640\uFE00-\uFE0F\u202A-\u202E\u2066-\u2069]/g, '');
+}
+// Urdu/Arabic-Indic and fullwidth digits fold to ASCII, so a date or
+// amount typed on an Urdu or fullwidth keyboard reads the same.
 function foldDigits(value) {
-  return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => {
-    const code = ch.codePointAt(0);
-    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  });
+  return cleanInvisible(value).normalize('NFKC')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      return String(code >= 0xFF10 ? code - 0xFF10 : code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+    })
+    .replace(/\uFF0D/g, '-');
+}
+// A placeholder is not a name, an id, or a note: '-', 'N/A',
+// '(none / not recorded)' and friends read as empty. Urdu-script
+// words are never placeholders.
+function isPlaceholder(value) {
+  const clean = cleanInvisible(value).normalize('NFKC').trim();
+  if (/[\u0627-\u064A\u066E-\u06D3]/.test(clean)) return false;
+  if (['', '-', '--', '\u2014', '\u2013', '.', '...'].includes(clean)) return true;
+  const tokens = clean.toLowerCase().replace(/n\s*\/\s*a/g, 'na').split(/[^a-z0-9]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => PLACEHOLDER_WORDS.has(token));
+}
+function canonicalIdKey(value) {
+  return foldDigits(value).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+    .map((part) => (/^\d+$/.test(part) ? String(Number(part)) : part)).join('');
+}
+function canonicalWord(value) {
+  return foldDigits(value).toLowerCase().replace(/[^a-z]/g, '');
 }
 function text(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  const clean = value.normalize('NFKC').trim();
-  return PLACEHOLDERS.has(clean.toLowerCase()) ? '' : clean;
+  const clean = cleanInvisible(value).normalize('NFKC').replace(/[ \t]+/g, ' ').trim();
+  return isPlaceholder(clean) ? '' : clean;
 }
 function parseMoney(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const clean = foldDigits(value).normalize('NFKC').trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/,/g, '');
-  if (!clean) return null;
-  if (!/^-?\d+(?:\.\d+)?$/.test(clean)) return null;
+  let clean = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|\/-)$/i, '')
+    .replace(/,/g, '')
+    .replace(/(?<=\d)[ \u00A0](?=\d)/g, '');
+  if (!clean || !/^-?\d+(?:\.\d+)?$/.test(clean)) return null;
   const num = Number(clean);
   return Number.isFinite(num) ? num : null;
 }
 function isBlankMoney(value) {
-  return value == null || (typeof value === 'string' && !foldDigits(value).trim());
+  return value == null || (typeof value === 'string' && isPlaceholder(value));
 }
 
 function isLeapYear(year) {
@@ -87,21 +114,41 @@ export function validGuardMonth(value) {
 
 /** The YYYY-MM month an intended date falls in, or null. */
 export function monthOfDate(value) {
-  const date = validGuardDate(value);
+  const date = storedGuardDate(value);
   return date ? date.slice(0, 7) : null;
+}
+
+// Stored/imported spellings (2026.09, 2026/09, 09/2026, a datetime
+// stamp) read as the one canonical month/date when a record is
+// read; the strict validators above stay strict, and the stored
+// spelling itself is never rewritten anywhere else.
+function storedGuardMonth(value) {
+  if (typeof value !== 'string') return null;
+  const clean = foldDigits(value).trim();
+  let m = /^(\d{4})[-/.](\d{1,2})$/.exec(clean);
+  if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return `${m[1]}-${m[2].padStart(2, '0')}`;
+  m = /^(\d{1,2})[-/](\d{4})$/.exec(clean);
+  if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  return null;
+}
+function storedGuardDate(value) {
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T ].*)?$/.exec(foldDigits(value).trim());
+  if (!m) return null;
+  return validGuardDate(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`);
 }
 
 // Money is integer cents throughout. A plain rupees figure
 // converts exactly once; a *Cents figure passes through as-is,
 // so re-normalising never inflates an amount.
-function moneyCents(raw, key) {
-  const centsValue = raw[`${key}Cents`];
+function moneyCents(centsValue, plainValue) {
+  // The two amount fields are read separately: one damaged field
+  // never drops a usable figure in the other.
   if (!isBlankMoney(centsValue)) {
     const cents = parseMoney(centsValue);
     if (cents !== null) return Math.round(cents);
-    if (!isBlankMoney(raw[key])) return null;
   }
-  const plain = parseMoney(raw[key]);
+  const plain = parseMoney(plainValue);
   return plain === null ? null : Math.round(plain * 100);
 }
 
@@ -119,28 +166,47 @@ function escapeHtml(value) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function csvCell(value) {
   let s = String(value ?? '');
-  if (typeof value === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (typeof value === 'string' && /^[ \t]*[=+\-@|%\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 const ENTRY_KINDS = ['payment', 'correction', 'other'];
+function canonicalKind(value) {
+  const word = canonicalWord(text(value));
+  if (word === 'payment' || word === 'payments') return 'payment';
+  if (word === 'correction' || word === 'corrections' || word === 'correctionentry') return 'correction';
+  if (word === 'other' || word === 'others') return 'other';
+  return '';
+}
+function canonicalStatus(raw) {
+  const word = canonicalWord(text(raw.status)) || canonicalWord(text(raw.state));
+  if (!word) return '';
+  if (['held', 'heldforreview', 'onhold', 'hold'].includes(word)) return 'held';
+  if (['posted', 'approvedposted', 'postedtocurrentperiod'].includes(word)) return 'posted';
+  return null;
+}
 
 /** One closed period, or null when half-formed. Unknown fields are dropped. */
 export function normalizeClosedPeriod(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const month = validGuardMonth(raw.month);
-  const closedDate = validGuardDate(raw.closedDate);
-  if (!month || !closedDate) return null;
-  return {
-    month,
-    closedDate,
-    closedBy: text(raw.closedBy),
-  };
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const month = storedGuardMonth(raw.month);
+    const closedDate = storedGuardDate(raw.closedDate);
+    if (!month || !closedDate) return null;
+    return {
+      month,
+      closedDate,
+      closedBy: text(raw.closedBy),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeClosedPeriodList(list) {
@@ -157,7 +223,7 @@ export function normalizeClosedPeriodList(list) {
 }
 
 export function findClosedPeriod(list, month) {
-  const cleanMonth = validGuardMonth(month);
+  const cleanMonth = storedGuardMonth(month);
   if (!cleanMonth) return null;
   return normalizeClosedPeriodList(list).find((item) => item.month === cleanMonth) || null;
 }
@@ -178,48 +244,54 @@ export function recordClosedPeriod(list, raw) {
 
 /** One held or posted entry, or null when half-formed. Unknown fields are dropped. */
 export function normalizeHeldEntry(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const id = text(raw.id);
-  const customer = text(raw.customer);
-  const kind = text(raw.kind).toLowerCase();
-  const intendedDate = validGuardDate(raw.intendedDate);
-  if (!id || !customer || !ENTRY_KINDS.includes(kind) || !intendedDate) return null;
-  const status = text(raw.status).toLowerCase();
-  if (status !== '' && status !== 'held' && status !== 'posted') return null;
-  const hasAmount = !isBlankMoney(raw.amountCents) || !isBlankMoney(raw.amount);
-  const amountCents = hasAmount ? moneyCents(raw, 'amount') : null;
-  if (hasAmount && amountCents === null) return null;
-  const approvalDate = raw.approvalDate != null && raw.approvalDate !== ''
-    ? validGuardDate(raw.approvalDate)
-    : null;
-  if (raw.approvalDate != null && raw.approvalDate !== '' && !approvalDate) return null;
-  const postedToMonth = raw.postedToMonth != null && raw.postedToMonth !== ''
-    ? validGuardMonth(raw.postedToMonth)
-    : null;
-  if (raw.postedToMonth != null && raw.postedToMonth !== '' && !postedToMonth) return null;
-  const approvalId = text(raw.approvalId);
-  const approver = text(raw.approver);
-  const approvalNote = text(raw.approvalNote);
-  // A stored 'posted' row without the full approval trail is tampered
-  // or half-written: it demotes back to held, never posts on trust.
-  const posted = status === 'posted' && postedToMonth && approvalId && approver && approvalDate && approvalNote
-    && approvalDate >= intendedDate && postedToMonth >= intendedDate.slice(0, 7);
-  return {
-    id,
-    customer,
-    kind,
-    intendedDate,
-    intendedMonth: intendedDate.slice(0, 7),
-    amountCents,
-    reason: text(raw.reason),
-    status: posted ? 'posted' : 'held',
-    postedToMonth: posted ? postedToMonth : null,
-    originalDateNoted: intendedDate,
-    approvalId: posted ? approvalId : '',
-    approver: posted ? approver : '',
-    approvalDate: posted ? approvalDate : null,
-    approvalNote: posted ? approvalNote : '',
-  };
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = text(raw.id);
+    const customer = text(raw.customer);
+    const kind = canonicalKind(raw.kind);
+    const intendedDate = storedGuardDate(raw.intendedDate);
+    if (!id || !customer || !ENTRY_KINDS.includes(kind) || !intendedDate) return null;
+    const status = canonicalStatus(raw);
+    if (status === null) return null;
+    const amountValue = raw.amount;
+    const amountCentsValue = raw.amountCents;
+    const hasAmount = !isBlankMoney(amountCentsValue) || !isBlankMoney(amountValue);
+    const amountCents = hasAmount ? moneyCents(amountCentsValue, amountValue) : null;
+    if (hasAmount && amountCents === null) return null;
+    const rawApprovalDate = raw.approvalDate;
+    const approvalDateGiven = rawApprovalDate != null && !(typeof rawApprovalDate === 'string' && isPlaceholder(rawApprovalDate));
+    const approvalDate = approvalDateGiven ? storedGuardDate(rawApprovalDate) : null;
+    if (approvalDateGiven && !approvalDate) return null;
+    const rawPostedToMonth = raw.postedToMonth;
+    const postedToMonthGiven = rawPostedToMonth != null && !(typeof rawPostedToMonth === 'string' && isPlaceholder(rawPostedToMonth));
+    const postedToMonth = postedToMonthGiven ? storedGuardMonth(rawPostedToMonth) : null;
+    if (postedToMonthGiven && !postedToMonth) return null;
+    const approvalId = text(raw.approvalId);
+    const approver = text(raw.approver);
+    const approvalNote = text(raw.approvalNote);
+    // A stored 'posted' row without the full approval trail is tampered
+    // or half-written: it demotes back to held, never posts on trust.
+    const posted = status === 'posted' && postedToMonth && approvalId && approver && approvalDate && approvalNote
+      && approvalDate >= intendedDate && postedToMonth >= intendedDate.slice(0, 7);
+    return {
+      id,
+      customer,
+      kind,
+      intendedDate,
+      intendedMonth: intendedDate.slice(0, 7),
+      amountCents,
+      reason: text(raw.reason),
+      status: posted ? 'posted' : 'held',
+      postedToMonth: posted ? postedToMonth : null,
+      originalDateNoted: intendedDate,
+      approvalId: posted ? approvalId : '',
+      approver: posted ? approver : '',
+      approvalDate: posted ? approvalDate : null,
+      approvalNote: posted ? approvalNote : '',
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function normalizeHeldEntryList(list) {
@@ -228,8 +300,8 @@ export function normalizeHeldEntryList(list) {
   const seen = new Set();
   for (const item of list) {
     const entry = normalizeHeldEntry(item);
-    if (!entry || seen.has(entry.id)) continue;
-    seen.add(entry.id);
+    if (!entry || seen.has(canonicalIdKey(entry.id))) continue;
+    seen.add(canonicalIdKey(entry.id));
     out.push(entry);
   }
   return out;
@@ -238,7 +310,7 @@ export function normalizeHeldEntryList(list) {
 export function findHeldEntry(list, id) {
   const cleanId = text(id);
   if (!cleanId) return null;
-  return normalizeHeldEntryList(list).find((item) => item.id === cleanId) || null;
+  return normalizeHeldEntryList(list).find((item) => canonicalIdKey(item.id) === canonicalIdKey(cleanId)) || null;
 }
 
 /**
@@ -264,7 +336,7 @@ export function holdEntry(list, closedPeriods, raw) {
   const clean = normalizeHeldEntryList(list);
   const entry = normalizeHeldEntry(raw);
   if (!entry) return clean;
-  if (clean.some((item) => item.id === entry.id)) return clean;
+  if (clean.some((item) => canonicalIdKey(item.id) === canonicalIdKey(entry.id))) return clean;
   const check = checkGuardPosting(closedPeriods, entry.intendedDate);
   if (!check.blocked) return clean;
   return [...clean, {
@@ -290,28 +362,32 @@ export function holdEntry(list, closedPeriods, raw) {
  */
 export function approveHeldEntry(list, closedPeriods, id, approval) {
   const clean = normalizeHeldEntryList(list);
-  const cleanId = text(id);
-  if (!cleanId || !approval || typeof approval !== 'object') return clean;
-  const target = clean.find((item) => item.id === cleanId);
-  if (!target || target.status !== 'held') return clean;
-  const approvalId = text(approval.approvalId);
-  const approver = text(approval.approver);
-  const approvalDate = validGuardDate(approval.approvalDate);
-  const approvalNote = text(approval.approvalNote);
-  const postedToMonth = validGuardMonth(approval.postedToMonth);
-  if (!approvalId || !approver || !approvalDate || !approvalNote || !postedToMonth) return clean;
-  if (approvalDate < target.intendedDate || postedToMonth < target.intendedMonth) return clean;
-  if (findClosedPeriod(closedPeriods, postedToMonth)) return clean;
-  return clean.map((item) => item.id === cleanId ? {
-    ...item,
-    status: 'posted',
-    postedToMonth,
-    approvalId,
-    approver,
-    approvalDate,
-    approvalNote,
-    originalDateNoted: item.intendedDate,
-  } : item);
+  try {
+    const cleanId = text(id);
+    if (!cleanId || !approval || typeof approval !== 'object') return clean;
+    const target = clean.find((item) => canonicalIdKey(item.id) === canonicalIdKey(cleanId));
+    if (!target || target.status !== 'held') return clean;
+    const approvalId = text(approval.approvalId);
+    const approver = text(approval.approver);
+    const approvalDate = storedGuardDate(approval.approvalDate);
+    const approvalNote = text(approval.approvalNote);
+    const postedToMonth = storedGuardMonth(approval.postedToMonth);
+    if (!approvalId || !approver || !approvalDate || !approvalNote || !postedToMonth) return clean;
+    if (approvalDate < target.intendedDate || postedToMonth < target.intendedMonth) return clean;
+    if (findClosedPeriod(closedPeriods, postedToMonth)) return clean;
+    return clean.map((item) => canonicalIdKey(item.id) === canonicalIdKey(cleanId) ? {
+      ...item,
+      status: 'posted',
+      postedToMonth,
+      approvalId,
+      approver,
+      approvalDate,
+      approvalNote,
+      originalDateNoted: item.intendedDate,
+    } : item);
+  } catch {
+    return clean;
+  }
 }
 
 /** Held entries only, oldest intended date first. */

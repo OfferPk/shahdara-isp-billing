@@ -72,7 +72,7 @@ const normalizedQuery = (query) => {
   if (query === null || query === undefined) return '';
   if (typeof query !== 'string' && !(typeof query === 'number' && Number.isFinite(query))) return null;
   return String(query).normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640\u00ad\u061c]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
     .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
     .replace(/\s+/g, ' ').trim();
@@ -84,16 +84,35 @@ const UNIFIED_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'undefined',
   'nan', 'todo', 'tbd', 'xxx', 'objectobject']);
 const unifiedPlaceholderKey = (text) => String(text ?? '').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+const UNIFIED_PLACEHOLDER_CORE = new Set(['unknown', 'unnamed', 'noname',
+  'na', 'null', 'none', 'nil', 'tbd', 'todo', 'xxx', 'undefined', 'nan']);
+const UNIFIED_PLACEHOLDER_FILLER = new Set([...UNIFIED_PLACEHOLDER_CORE,
+  'mr', 'mrs', 'ms', 'father', 'mother', 'payer', 'method', 'area',
+  'number', 'customer', 'status', 'name', 'not', 'available', 'set',
+  'recorded', 'the', 'a', 'an']);
+const unifiedIsCompoundPlaceholder = (text) => {
+  const words = String(text ?? '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length > 1 && words.some((w) => UNIFIED_PLACEHOLDER_CORE.has(w))
+    && words.every((w) => UNIFIED_PLACEHOLDER_FILLER.has(w));
+};
 const unifiedIsPlaceholder = (value) => {
   const text = normalizedQuery(value);
-  return text === null || UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text));
+  return text === null || UNIFIED_PLACEHOLDER_KEYS.has(unifiedPlaceholderKey(text))
+    || unifiedIsCompoundPlaceholder(text);
 };
-const UNIFIED_GONE_WORDS = new Set(['deleted', 'trashed', 'removed', 'merged', 'gone']);
+const UNIFIED_GONE_WORDS = new Set(['deleted', 'trashed', 'removed', 'merged', 'gone', 'optout', 'mergedinto']);
 const unifiedWordKey = (value) => String(value ?? '').trim().toLowerCase().replace(/[^a-z]/g, '');
 const unifiedIsDeleted = (customer) => {
   const flag = unifiedSafeGet(customer, 'deleted');
   if (flag === true || flag === 1) return true;
-  if (typeof flag === 'string' && ['true', 'yes', 'on', 'deleted'].includes(unifiedWordKey(flag))) return true;
+  if (typeof flag === 'string' && ['true', 'yes', 'y', 'on', 'deleted'].includes(unifiedWordKey(flag))) return true;
+  const isDeleted = unifiedSafeGet(customer, 'isDeleted');
+  if (isDeleted === true || isDeleted === 1
+    || (typeof isDeleted === 'string' && ['true', 'yes', 'y', 'on', 'deleted'].includes(unifiedWordKey(isDeleted)))) return true;
+  // A stamped delete moment is gone; archivedAt is not — archived
+  // customers stay for the caller's own archived filter.
+  const deletedAt = normalizedQuery(unifiedSafeGet(customer, 'deletedAt'));
+  if (deletedAt && !unifiedIsPlaceholder(deletedAt)) return true;
   if (UNIFIED_GONE_WORDS.has(unifiedWordKey(unifiedSafeGet(customer, 'status')))) return true;
   // Merged into a real record: gone. A placeholder target is an
   // migration artefact, not a merge, so the customer stays.
@@ -103,7 +122,9 @@ const unifiedIsDeleted = (customer) => {
 const unifiedRecordKey = (customer) => {
   const id = normalizedQuery(unifiedSafeGet(customer, 'id'));
   if (!id || unifiedIsPlaceholder(id)) return '';
-  const bare = id.replace(/^#\s*/, '').toLowerCase();
+  // Canonical matching key only (stored id untouched): '+1007',
+  // '1007.', '1 007', 'C-007' and 'c.007' are one record.
+  const bare = id.toLowerCase().replace(/[^a-z0-9]/g, '');
   return /^0+$/.test(bare) ? '0' : bare;
 };
 
@@ -125,7 +146,7 @@ export function unifiedIdentifierIsExplicitId(query) {
   // Dot ids ('seed.001') and spaced-dash ids ('seed - 001') are the
   // same explicit id typed with its separator spaced out.
   const joined = needle.replace(/\s*-\s*/g, '-');
-  return joined.length >= 4 && /[-_.]/.test(joined) && /\d/.test(joined) && /[a-z]/i.test(joined) && /^[0-9a-z_.-]+$/i.test(joined);
+  return joined.length >= 4 && /[-_./]/.test(joined) && /\d/.test(joined) && /[a-z]/i.test(joined) && /^[0-9a-z_.\/-]+$/i.test(joined);
 }
 
 /**
@@ -150,12 +171,14 @@ export function unifiedIdentifierMatches(customer, query) {
   // An explicit ID is answered by the exact match alone — the box
   // never guesses a phone number for a query the operator marked
   // as an ID.
-  if (unifiedIdentifierIsExplicitId(needle)) return customerIdLookupMatches(customer, needle);
+  const idForm = needle.replace(/^\+(?=\d)/, '');
+  if (unifiedIdentifierIsExplicitId(needle)) return customerIdLookupMatches(customer, idForm);
   // A bare query is checked against the exact ID first, so #102
   // matches "102" even when its phone does not contain 102. (The
   // list filter returns an exact hit alone; this predicate only
   // answers for one customer at a time.)
-  if (customerIdLookupIsIdQuery(needle) && customerIdLookupMatches(customer, needle)) return true;
+  if ((customerIdLookupIsIdQuery(needle) || customerIdLookupIsIdQuery(idForm))
+    && customerIdLookupMatches(customer, idForm)) return true;
   // Plan 352: digit-normalized partial phone — the typed digits
   // match any substring of the stored number, whatever the stored
   // or typed formatting. The landlord/guarantor phone is not
@@ -182,16 +205,17 @@ export function filterCustomersByUnifiedIdentifier(customers, query) {
   if (unifiedIsPlaceholder(needle)) return [];
   // An explicit ID answers exactly or not at all — the box never
   // guesses a phone number for a query the operator marked as an ID.
+  const idForm = needle.replace(/^\+(?=\d)/, '');
   if (unifiedIdentifierIsExplicitId(needle)) {
-    const hit = findCustomerById(list, needle);
+    const hit = findCustomerById(list, idForm);
     return hit && !unifiedIsDeleted(hit) ? [hit] : [];
   }
   // A bare query is tried as a full ID first (Plan 451): "102"
   // returns #102 alone and never drags in #1021. With no exact hit
   // it falls through, exactly as the fast sheet does, so phone
   // digits and names still find their customer from the same box.
-  if (customerIdLookupIsIdQuery(needle)) {
-    const hit = findCustomerById(list, needle);
+  if (customerIdLookupIsIdQuery(needle) || customerIdLookupIsIdQuery(idForm)) {
+    const hit = findCustomerById(list, idForm);
     if (hit && !unifiedIsDeleted(hit)) return [hit];
     if (hit) return [];
   }
@@ -215,6 +239,9 @@ export function filterCustomersByUnifiedIdentifier(customers, query) {
  */
 export function unifiedIdentifierEmptyText(query) {
   const needle = normalizedQuery(query);
-  if (!needle) return '';
-  return customerIdLookupIsIdQuery(needle) ? customerIdLookupUnknownText(needle) : '';
+  if (!needle || unifiedIsPlaceholder(needle)) return '';
+  const idForm = needle.replace(/^\+(?=\d)/, '');
+  return (customerIdLookupIsIdQuery(needle) || customerIdLookupIsIdQuery(idForm)
+    || unifiedIdentifierIsExplicitId(needle))
+    ? customerIdLookupUnknownText(idForm) : '';
 }

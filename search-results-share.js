@@ -43,13 +43,29 @@ const SEARCH_SHARE_PLACEHOLDER_KEYS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'notavailable', 'unknown', 'unnamed', 'noname', 'undefined',
   'nan', 'todo', 'tbd', 'xxx', 'objectobject']);
 const searchSharePlaceholderKey = (text) => text.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '');
+// Compound placeholders ('Unknown Father', 'Mr. Unknown', 'Unknown
+// Method') are the same never-typed value with a filler word stuck
+// on: a core placeholder word plus only filler words reads empty,
+// while a real name carrying one of those words stays.
+const SEARCH_SHARE_PLACEHOLDER_CORE = new Set(['unknown', 'unnamed', 'noname',
+  'na', 'null', 'none', 'nil', 'tbd', 'todo', 'xxx', 'undefined', 'nan']);
+const SEARCH_SHARE_PLACEHOLDER_FILLER = new Set([...SEARCH_SHARE_PLACEHOLDER_CORE,
+  'mr', 'mrs', 'ms', 'father', 'mother', 'payer', 'method', 'area',
+  'number', 'customer', 'status', 'name', 'not', 'available', 'set',
+  'recorded', 'the', 'a', 'an']);
+const searchShareIsCompoundPlaceholder = (text) => {
+  const words = text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+  return words.length > 1 && words.some((w) => SEARCH_SHARE_PLACEHOLDER_CORE.has(w))
+    && words.every((w) => SEARCH_SHARE_PLACEHOLDER_FILLER.has(w));
+};
+
 function cleanSearchResultsShareText(value) {
   if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) return '';
   const text = String(value).normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640\u00ad\u061c]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF))
     .replace(/\s+/g, ' ').trim();
-  return SEARCH_SHARE_PLACEHOLDER_KEYS.has(searchSharePlaceholderKey(text)) ? '' : text;
+  return SEARCH_SHARE_PLACEHOLDER_KEYS.has(searchSharePlaceholderKey(text)) || searchShareIsCompoundPlaceholder(text) ? '' : text;
 }
 // A damaged row whose field getter throws reads as that field
 // missing; the rest of the shared list still renders.
@@ -61,7 +77,9 @@ function searchShareMoneyCents(value) {
     if (!Number.isFinite(value)) return null;
     rupees = value;
   } else if (typeof value === 'string') {
-    const text = cleanSearchResultsShareText(value).replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+    let text = cleanSearchResultsShareText(value).replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+    text = text.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/^\+(?=\d)/, '').replace(/(\d)\.$/, '$1');
+    if (/^-?\d{1,3}(?: \d{3})+(?:\.\d{1,2})?$/.test(text) || /^-?\d{1,2}(?: \d{2})* \d{3}(?:\.\d{1,2})?$/.test(text)) text = text.replace(/ /g, ',');
     if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})(?:\.\d{1,2})?$/.test(text)) return null;
     rupees = Number(text.replace(/,/g, ''));
   } else return null;
@@ -94,7 +112,9 @@ export function formatSearchResultsShareAmount(cents) {
   let value = null;
   if (typeof cents === 'number' && Number.isSafeInteger(cents)) value = cents;
   else if (typeof cents === 'string') {
-    const text = cleanSearchResultsShareText(cents).replace(/\u066C/g, ',');
+    let text = cleanSearchResultsShareText(cents).replace(/\u066C/g, ',');
+    text = text.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/^\+(?=\d)/, '');
+    if (/^-?\d{1,3}(?: \d{3})+$/.test(text) || /^-?\d{1,2}(?: \d{2})* \d{3}$/.test(text)) text = text.replace(/ /g, ',');
     if (/^-?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3})$/.test(text)) {
       const parsed = Number(text.replace(/,/g, ''));
       if (Number.isSafeInteger(parsed)) value = parsed;
@@ -112,7 +132,15 @@ export function formatSearchResultsShareAmount(cents) {
 function searchResultsShareStatusText(row) {
   const seen = new Set();
   const rawLabels = searchShareSafeGet(row, 'accountStatusLabels');
-  const labels = (Array.isArray(rawLabels) ? rawLabels : [])
+  const rawList = [];
+  if (Array.isArray(rawLabels)) {
+    let len = 0;
+    try { len = Math.min(rawLabels.length || 0, 50); } catch { len = 0; }
+    for (let i = 0; i < len; i += 1) {
+      try { rawList.push(rawLabels[i]); } catch { /* one damaged label drops */ }
+    }
+  }
+  const labels = rawList
     .map((label) => cleanSearchResultsShareText(label).replace(/[.!]+$/, '').trim())
     .filter((label) => {
       const key = label.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -175,9 +203,9 @@ export function searchResultsShareText(results) {
 export function searchResultsShareDraftHtml(text) {
   if (!text || typeof text !== 'string') return '';
   text = text.normalize('NFKC')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u0640\u00ad\u061c]/g, '')
     .replace(/\r\n?/g, '\n').trim();
-  if (text === '' || SEARCH_SHARE_PLACEHOLDER_KEYS.has(searchSharePlaceholderKey(text))) return '';
+  if (text === '' || SEARCH_SHARE_PLACEHOLDER_KEYS.has(searchSharePlaceholderKey(text)) || searchShareIsCompoundPlaceholder(text)) return '';
   return `<div class="srs-share-draft" role="region" aria-label="${escapeSearchResultsShareHtml(SEARCH_RESULTS_SHARE_DRAFT_HEADING_TEXT)}">`
     + `<p class="srs-share-draft-heading">${escapeSearchResultsShareHtml(SEARCH_RESULTS_SHARE_DRAFT_HEADING_TEXT)}</p>`
     + `<pre class="srs-share-draft-text">${escapeSearchResultsShareHtml(text)}</pre>`

@@ -6,35 +6,84 @@
  */
 
 
-// QA guard helpers: invalid/unknown never certifies; Urdu digits parse, booleans are not numbers.
+// QA guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel join ignored); stored keys keep canonical shape.
+function qaNorm(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v)
+    .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+    .replace(/　/g, ' ')
+    .replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16))
+    .replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16))
+    .replace(/٫/g, '.').replace(/−/g, '-').replace(/\u0640/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '');
+}
 function qaNum(v) {
   if (typeof v === 'boolean' || v == null) return NaN;
   if (typeof v === 'number') return v;
   if (typeof v === 'string') {
-    const s = v.trim().replace(/[٠-٩]/g, c => String(c.charCodeAt(0) % 16)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) % 16)).replace(/,/g, '');
+    const s = qaNorm(v).trim().replace(/,/g, '');
     return s ? Number(s) : NaN;
   }
   return NaN;
 }
-function qaBool(v) { return v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1'].includes(v.trim().toLowerCase())); }
-function qaKey(v) { return String(v ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaBool(v) {
+  if (v === true || v === 1) return true;
+  if (typeof v !== 'string' && typeof v !== 'number') return false;
+  const t = qaNorm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+  return ['true', 'yes', '1'].includes(t);
+}
+function qaKey(v) { return qaNorm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function qaCanon(v, allowed) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const flat = qaKey(v);
+  if (!flat) return null;
+  return allowed.find(a => qaKey(a) === flat) || null;
+}
+function qaIsPlaceholder(v) {
+  if (v == null) return true;
+  if (typeof v !== 'string' && typeof v !== 'number') return false;
+  const s = qaNorm(v).trim().toLowerCase();
+  if (!s) return true;
+  if (/[\u0600-\u06FF]/.test(s)) return false;
+  const t = s.split(/[^a-z0-9]+/).filter(Boolean);
+  if (!t.length) return true;
+  if (t.length === 1 && (t[0] === 'a' || t[0] === 'n')) return false;
+  return t.every(x => ['unknown', 'na', 'n', 'a', 'not', 'set', 'none', 'null', 'undefined', 'tbd', 'missing', 'available', 'recorded'].includes(x));
+}
 function qaText(v, fallback) {
-  const s = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
-  return (!s || /^(n\/?a|not set|none|null|undefined|-+|—+)$/i.test(s)) ? fallback : s;
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = qaNorm(v).replace(/[\r\n*`]+/g, ' ').trim();
+  return (!s || qaIsPlaceholder(s)) ? fallback : s;
 }
 function qaCsv(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '""';
-  let s = String(v ?? '');
+  if (typeof v === 'boolean') return v ? 'YES' : 'NO';
+  let s = (typeof v === 'string' || typeof v === 'number') ? qaNorm(v) : '';
+  if (qaIsPlaceholder(s)) s = '';
   if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
-function qaEsc(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function qaEsc(v) { return qaNorm(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+const QA_THROW = Symbol('qa-throw');
+function qaGet(o, k) { try { return o ? o[k] : undefined; } catch { return QA_THROW; } }
+function qaField(o, k, dflt) { const v = qaGet(o, k); return v === QA_THROW ? QA_THROW : (v === undefined ? dflt : v); }
+function qaSafeCopy(o, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 4) return o;
+  if (Array.isArray(o)) return o.map(x => qaSafeCopy(x, depth + 1));
+  const out = {}; let keys = [];
+  try { keys = Object.keys(o); } catch { return out; }
+  for (const k of keys) { const v = qaGet(o, k); if (v !== QA_THROW) out[k] = qaSafeCopy(v, depth + 1); }
+  return out;
+}
+function qaClamp(v, lo, hi, fb) { const n = qaNum(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fb; }
 function qaRows(records) {
   if (!Array.isArray(records)) return [];
   const seen = new Set(); const out = [];
-  for (const r of records) {
-    if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
-    const id = String(r.id ?? '').trim();
+  for (const r0 of records) {
+    if (!r0 || typeof r0 !== 'object' || Array.isArray(r0)) continue;
+    const r = qaSafeCopy(r0);
+    const id = qaNorm(r.id).trim();
     if (id) { if (seen.has(id)) continue; seen.add(id); }
     out.push(r);
   }
@@ -306,8 +355,8 @@ export const STRIP_FORCE_PRESETS = {
  */
 export function calculateGriffithFractureStrength(flawDepthNm = 0) {
   const depthRaw = qaNum(flawDepthNm);
-  if (!Number.isFinite(depthRaw) || depthRaw < 0) {
-    return { flawDepthNm: 0, invalidInput: true, breakingStressMpa: 0, breakingStressGpa: 0, breakingStressKpsi: 0, strengthRetentionPercent: 0, severity: 'CRITICAL_FRACTURE_HAZARD', severityLabel: 'CRITICAL - Invalid Flaw Reading (Re-inspect Before Certifying)' };
+  if (!Number.isFinite(depthRaw) || depthRaw < 0 || depthRaw > 100000) {
+    return { flawDepthNm: Number.isFinite(depthRaw) && depthRaw > 100000 ? 100000 : 0, invalidInput: true, breakingStressMpa: 0, breakingStressGpa: 0, breakingStressKpsi: 0, strengthRetentionPercent: 0, severity: 'CRITICAL_FRACTURE_HAZARD', severityLabel: 'CRITICAL - Invalid Flaw Reading (Re-inspect Before Certifying)' };
   }
   const depthNm = depthRaw;
   const kIc = 0.75; // MPa * m^0.5
@@ -363,20 +412,33 @@ export function calculateGriffithFractureStrength(flawDepthNm = 0) {
  * @param {Object} options
  * @returns {Object}
  */
-export function evaluateStripForceQa({
-  toolId = 'MILLER_CFS3',
-  coatingTypeId = 'DUAL_ACRYLATE_250',
-  stripperSerialNumber = 'CFS3-22810',
-  measuredNotchUm = 140.0,
-  peakForceN = 3.2,
-  stripLengthMm = 35.0,
-  strippingSpeedMmS = 25.0,
-  strippingTemperatureC = 22.0,
-  residueScore = 5,
-  hasVisibleScratches = false,
-  estimatedFlawDepthNm = 0,
-  location = 'Shahdara Network Joint'
-} = {}) {
+export function evaluateStripForceQa(opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  let toolId = qaField(o, 'toolId', 'MILLER_CFS3');
+  let coatingTypeId = qaField(o, 'coatingTypeId', 'DUAL_ACRYLATE_250');
+  let stripperSerialNumber = qaField(o, 'stripperSerialNumber', 'CFS3-22810');
+  let measuredNotchUm = qaField(o, 'measuredNotchUm', 140.0);
+  let peakForceN = qaField(o, 'peakForceN', 3.2);
+  let stripLengthMm = qaField(o, 'stripLengthMm', 35.0);
+  let strippingSpeedMmS = qaField(o, 'strippingSpeedMmS', 25.0);
+  let strippingTemperatureC = qaField(o, 'strippingTemperatureC', 22.0);
+  let residueScore = qaField(o, 'residueScore', 5);
+  let hasVisibleScratches = qaField(o, 'hasVisibleScratches', false);
+  let estimatedFlawDepthNm = qaField(o, 'estimatedFlawDepthNm', 0);
+  let location = qaField(o, 'location', 'Shahdara Network Joint');
+  const getterBad = [toolId, coatingTypeId, stripperSerialNumber, measuredNotchUm, peakForceN, stripLengthMm, strippingSpeedMmS, strippingTemperatureC, residueScore, hasVisibleScratches, estimatedFlawDepthNm, location].includes(QA_THROW);
+  if (toolId === QA_THROW) toolId = null;
+  if (coatingTypeId === QA_THROW) coatingTypeId = null;
+  if (stripperSerialNumber === QA_THROW) stripperSerialNumber = null;
+  if (measuredNotchUm === QA_THROW) measuredNotchUm = null;
+  if (peakForceN === QA_THROW) peakForceN = null;
+  if (stripLengthMm === QA_THROW) stripLengthMm = null;
+  if (strippingSpeedMmS === QA_THROW) strippingSpeedMmS = null;
+  if (strippingTemperatureC === QA_THROW) strippingTemperatureC = null;
+  if (residueScore === QA_THROW) residueScore = null;
+  if (hasVisibleScratches === QA_THROW) hasVisibleScratches = true;
+  if (estimatedFlawDepthNm === QA_THROW) estimatedFlawDepthNm = null;
+  if (location === QA_THROW) location = null;
   const toolKey = Object.keys(STRIPPER_TOOLS).find(k => qaKey(k) === qaKey(toolId));
   const coatingKey = Object.keys(FIBER_COATING_TYPES).find(k => qaKey(k) === qaKey(coatingTypeId));
   const tool = STRIPPER_TOOLS[toolKey] || STRIPPER_TOOLS.MILLER_CFS3;
@@ -384,18 +446,19 @@ export function evaluateStripForceQa({
   const forceRaw = qaNum(peakForceN);
   const notchRaw = qaNum(measuredNotchUm);
   const residueRaw = qaNum(residueScore);
-  const invalidInput = !toolKey || !coatingKey
-    || !Number.isFinite(forceRaw) || forceRaw < 0
-    || !Number.isFinite(notchRaw) || notchRaw <= 0
-    || !Number.isFinite(residueRaw) || residueRaw < 1 || residueRaw > 5;
-  const force = Number.isFinite(forceRaw) && forceRaw >= 0 ? forceRaw : 999;
-  const notch = Number.isFinite(notchRaw) && notchRaw > 0 ? Math.max(100, notchRaw) : 100;
-  const length = Number.isFinite(qaNum(stripLengthMm)) && qaNum(stripLengthMm) > 0 ? Math.max(5, qaNum(stripLengthMm)) : 5;
-  const speed = Number.isFinite(qaNum(strippingSpeedMmS)) && qaNum(strippingSpeedMmS) > 0 ? Math.max(1, qaNum(strippingSpeedMmS)) : 1;
-  const temp = Number.isFinite(qaNum(strippingTemperatureC)) ? qaNum(strippingTemperatureC) : 22.0;
-  const residue = Number.isFinite(residueRaw) ? Math.max(1, Math.min(5, residueRaw)) : 1;
+  const invalidInput = getterBad || !toolKey || !coatingKey
+    || !Number.isFinite(forceRaw) || forceRaw < 0 || forceRaw > 30
+    || !Number.isFinite(notchRaw) || notchRaw <= 0 || notchRaw > 200
+    || !Number.isFinite(residueRaw) || residueRaw < 1 || residueRaw > 5
+    || (Number.isFinite(qaNum(estimatedFlawDepthNm)) && qaNum(estimatedFlawDepthNm) > 100000);
+  const force = qaClamp(forceRaw, 0, 30, 30);
+  const notch = qaClamp(notchRaw, 100, 200, 100);
+  const length = qaClamp(stripLengthMm, 5, 1000, 5);
+  const speed = qaClamp(strippingSpeedMmS, 1, 1000, 1);
+  const temp = qaClamp(strippingTemperatureC, -50, 200, 22.0);
+  const residue = qaClamp(residueRaw, 1, 5, 1);
   const scratched = qaBool(hasVisibleScratches);
-  const flawDepth = scratched ? Math.max(50, Number.isFinite(qaNum(estimatedFlawDepthNm)) && qaNum(estimatedFlawDepthNm) > 0 ? qaNum(estimatedFlawDepthNm) : 200) : 0;
+  const flawDepth = scratched ? qaClamp(estimatedFlawDepthNm, 50, 100000, 200) : 0;
 
   // Blade clearance over 125µm cladding
   const radialClearanceUm = Math.round(((notch - 125.0) / 2.0) * 10) / 10;
@@ -439,8 +502,8 @@ export function evaluateStripForceQa({
     invalidInput,
     tool,
     coating,
-    stripperSerialNumber: String(stripperSerialNumber || 'UNSPECIFIED').trim(),
-    location: String(location || 'Shahdara Network Joint').trim(),
+    stripperSerialNumber: qaText(stripperSerialNumber, 'UNSPECIFIED'),
+    location: qaText(location, 'Shahdara Network Joint'),
     peakForceN: force,
     measuredNotchUm: notch,
     radialClearanceUm,
@@ -467,7 +530,48 @@ export function evaluateStripForceQa({
  * @param {Object} [options]
  * @returns {string}
  */
-export function renderStripForceAnalysisSvg(evaluation, { width = 760, height = 360 } = {}) {
+function stripCleanEval(evaluation0) {
+  const ev = qaSafeCopy((evaluation0 && typeof evaluation0 === 'object') ? evaluation0 : {});
+  const toolId = qaCanon(ev.tool && ev.tool.id, Object.keys(STRIPPER_TOOLS)) || 'MILLER_CFS3';
+  const coatingId = qaCanon(ev.coating && ev.coating.id, Object.keys(FIBER_COATING_TYPES)) || 'DUAL_ACRYLATE_250';
+  const verdictId = qaCanon(ev.verdict && ev.verdict.id, Object.keys(STRIP_QA_VERDICTS)) || 'FAILED_HIGH_FORCE_GOUGE';
+  const force = qaClamp(ev.peakForceN, 0, 30, 30);
+  const scratched = qaBool(ev.hasVisibleScratches);
+  const compliantWritten = ev.verdict && ('isCompliant' in ev.verdict) ? qaBool(ev.verdict.isCompliant) : STRIP_QA_VERDICTS[verdictId].isCompliant;
+  const ok = compliantWritten && STRIP_QA_VERDICTS[verdictId].isCompliant && !scratched && force >= 1.3 && force <= 12.0
+    && Number.isFinite(qaNum(ev.peakForceN)) && qaNum(ev.peakForceN) <= 30;
+  const fr = (ev.fracture && typeof ev.fracture === 'object') ? ev.fracture : {};
+  return {
+    ...ev,
+    tool: STRIPPER_TOOLS[toolId],
+    coating: FIBER_COATING_TYPES[coatingId],
+    stripperSerialNumber: qaText(ev.stripperSerialNumber, 'UNSPECIFIED'),
+    location: qaText(ev.location, 'Shahdara Network Joint'),
+    peakForceN: force,
+    measuredNotchUm: qaClamp(ev.measuredNotchUm, 100, 200, 100),
+    radialClearanceUm: qaClamp(ev.radialClearanceUm, -50, 50, 0),
+    notchStatus: qaCanon(ev.notchStatus, ['OPTIMAL_CLEARANCE', 'COLLISION_HAZARD', 'EXCESSIVE_GAP']) || 'COLLISION_HAZARD',
+    stripLengthMm: qaClamp(ev.stripLengthMm, 5, 1000, 5),
+    strippingSpeedMmS: qaClamp(ev.strippingSpeedMmS, 1, 1000, 1),
+    strippingTemperatureC: qaClamp(ev.strippingTemperatureC, -50, 200, 22),
+    residueScore: qaClamp(ev.residueScore, 1, 5, 1),
+    hasVisibleScratches: scratched,
+    fracture: {
+      ...fr,
+      flawDepthNm: qaClamp(fr.flawDepthNm, 0, 100000, 0),
+      breakingStressMpa: qaClamp(fr.breakingStressMpa, 0, 4800, 0),
+      breakingStressGpa: qaClamp(fr.breakingStressGpa, 0, 4.8, 0),
+      strengthRetentionPercent: qaClamp(fr.strengthRetentionPercent, 0, 100, 0),
+      severity: qaText(fr.severity, 'CRITICAL_FRACTURE_HAZARD')
+    },
+    verdict: { ...STRIP_QA_VERDICTS[verdictId], isCompliant: ok },
+    isApproved: ok
+  };
+}
+export function renderStripForceAnalysisSvg(evaluation0, opts = {}) {
+  const evaluation = stripCleanEval(evaluation0);
+  const width = qaClamp(qaGet(opts, 'width'), 200, 2000, 760);
+  const height = qaClamp(qaGet(opts, 'height'), 100, 2000, 360);
   if (!evaluation) {
     return `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#0f172a"/><text x="50%" y="50%" fill="#94a3b8" text-anchor="middle" font-family="sans-serif">No Strip Force QA Data</text></svg>`;
   }
@@ -622,25 +726,42 @@ function cleanlinessLabel(score) {
  * @param {Object} options
  * @returns {Object}
  */
-export function buildStripForceRecord({
-  customer = null,
-  toolId = 'MILLER_CFS3',
-  coatingTypeId = 'DUAL_ACRYLATE_250',
-  stripperSerialNumber = 'CFS3-22810',
-  measuredNotchUm = 140.0,
-  peakForceN = 3.2,
-  stripLengthMm = 35.0,
-  strippingSpeedMmS = 25.0,
-  strippingTemperatureC = 22.0,
-  residueScore = 5,
-  hasVisibleScratches = false,
-  estimatedFlawDepthNm = 0,
-  location = 'Baradari Feeder FAT Closure #02',
-  technicianName = 'Umair / Optical Field Crew',
-  notes = '',
-  id = null,
-  createdAt = null
-} = {}) {
+export function buildStripForceRecord(opts = {}) {
+  const o = (opts && typeof opts === 'object') ? opts : {};
+  const customerRaw = qaField(o, 'customer', null);
+  const customer = qaSafeCopy((customerRaw && typeof customerRaw === 'object') ? customerRaw : {});
+  let toolId = qaField(o, 'toolId', 'MILLER_CFS3');
+  let coatingTypeId = qaField(o, 'coatingTypeId', 'DUAL_ACRYLATE_250');
+  let stripperSerialNumber = qaField(o, 'stripperSerialNumber', 'CFS3-22810');
+  let measuredNotchUm = qaField(o, 'measuredNotchUm', 140.0);
+  let peakForceN = qaField(o, 'peakForceN', 3.2);
+  let stripLengthMm = qaField(o, 'stripLengthMm', 35.0);
+  let strippingSpeedMmS = qaField(o, 'strippingSpeedMmS', 25.0);
+  let strippingTemperatureC = qaField(o, 'strippingTemperatureC', 22.0);
+  let residueScore = qaField(o, 'residueScore', 5);
+  let hasVisibleScratches = qaField(o, 'hasVisibleScratches', false);
+  let estimatedFlawDepthNm = qaField(o, 'estimatedFlawDepthNm', 0);
+  let location = qaField(o, 'location', 'Baradari Feeder FAT Closure #02');
+  let technicianName = qaField(o, 'technicianName', 'Umair / Optical Field Crew');
+  let notes = qaField(o, 'notes', '');
+  let id = qaField(o, 'id', null);
+  let createdAt = qaField(o, 'createdAt', null);
+  if (toolId === QA_THROW) toolId = null;
+  if (coatingTypeId === QA_THROW) coatingTypeId = null;
+  if (stripperSerialNumber === QA_THROW) stripperSerialNumber = null;
+  if (measuredNotchUm === QA_THROW) measuredNotchUm = null;
+  if (peakForceN === QA_THROW) peakForceN = null;
+  if (stripLengthMm === QA_THROW) stripLengthMm = null;
+  if (strippingSpeedMmS === QA_THROW) strippingSpeedMmS = null;
+  if (strippingTemperatureC === QA_THROW) strippingTemperatureC = null;
+  if (residueScore === QA_THROW) residueScore = null;
+  if (hasVisibleScratches === QA_THROW) hasVisibleScratches = true;
+  if (estimatedFlawDepthNm === QA_THROW) estimatedFlawDepthNm = null;
+  if (location === QA_THROW) location = null;
+  if (technicianName === QA_THROW) technicianName = null;
+  if (notes === QA_THROW) notes = '';
+  if (id === QA_THROW) id = null;
+  if (createdAt === QA_THROW) createdAt = null;
   const evalResult = evaluateStripForceQa({
     toolId,
     coatingTypeId,
@@ -662,13 +783,13 @@ export function buildStripForceRecord({
 
   return {
     id: certId,
-    customerId: customer ? (customer.id || customer.customerNumber) : null,
-    customerName: qaText(customer?.name, 'Shahdara Network Subscriber / Distribution Run'),
-    customerPhone: customer?.phone || 'Not recorded',
-    customerArea: [customer?.mohalla, customer?.zone].filter(Boolean).join(', ') || 'Shahdara Area',
+    customerId: qaText(customer.id, '') || qaText(customer.customerNumber, '') || null,
+    customerName: qaText(customer.name, 'Shahdara Network Subscriber / Distribution Run'),
+    customerPhone: qaText(customer.phone, 'Not recorded'),
+    customerArea: [qaText(customer.mohalla, ''), qaText(customer.zone, '')].filter(Boolean).join(', ') || 'Shahdara Area',
     evaluation: evalResult,
     technicianName: qaText(technicianName, 'Shahdara Fiber Lineman'),
-    notes: String(notes || '').trim(),
+    notes: qaText(notes, ''),
     createdAt: timestamp,
     status: evalResult.verdict.isCompliant ? 'ACTIVE_CERTIFIED' : 'ACTION_REQUIRED'
   };
@@ -690,11 +811,22 @@ export function generateStripForceCertId(isoString = new Date().toISOString()) {
  * @param {Object} [options]
  * @returns {string}
  */
-export function generateStripForceCertHtml(record, { format = 'standard' } = {}) {
-  if (!record || !record.evaluation) {
+export function generateStripForceCertHtml(record0, opts = {}) {
+  const raw = qaSafeCopy((record0 && typeof record0 === 'object') ? record0 : {});
+  if (!raw.evaluation) {
     return `<div class="empty-state">No Strip Force QA certification data available.</div>`;
   }
-
+  const format = qaNorm(qaGet(opts, 'format')).trim().toLowerCase() || 'standard';
+  const record = {
+    ...raw,
+    id: qaText(raw.id, 'STR-CERT'),
+    createdAt: qaText(raw.createdAt, new Date().toISOString()),
+    customerName: qaText(raw.customerName, 'Shahdara Network Subscriber / Distribution Run'),
+    customerArea: qaText(raw.customerArea, 'Shahdara Area'),
+    technicianName: qaText(raw.technicianName, 'Shahdara Fiber Lineman'),
+    notes: qaText(raw.notes, ''),
+    evaluation: stripCleanEval(raw.evaluation)
+  };
   const { evaluation } = record;
   const { tool, coating, peakForceN, measuredNotchUm, radialClearanceUm, residueScore, hasVisibleScratches, fracture, verdict } = evaluation;
 
@@ -915,12 +1047,19 @@ export function generateStripForceCertHtml(record, { format = 'standard' } = {})
  * @param {Object} record
  * @returns {string}
  */
-export function formatStripForceCertWhatsApp(record) {
-  if (!record || !record.evaluation) return '';
+export function formatStripForceCertWhatsApp(record0) {
+  const raw = qaSafeCopy((record0 && typeof record0 === 'object') ? record0 : {});
+  if (!raw.evaluation) return '';
+  const record = {
+    ...raw,
+    id: qaText(raw.id, 'STR-CERT'),
+    createdAt: qaText(raw.createdAt, new Date().toISOString()),
+    technicianName: qaText(raw.technicianName, 'Shahdara Fiber Lineman'),
+    evaluation: stripCleanEval(raw.evaluation)
+  };
   const { evaluation } = record;
   const { tool, coating, peakForceN, measuredNotchUm, residueScore, hasVisibleScratches, fracture, verdict } = evaluation;
-  const stripOk = qaBool(verdict && verdict.isCompliant) && !qaBool(hasVisibleScratches)
-    && Number.isFinite(qaNum(peakForceN)) && qaNum(peakForceN) >= 1.3 && qaNum(peakForceN) <= 12.0;
+  const stripOk = verdict.isCompliant === true;
 
   return [
     `*SHAHDARA ISP · FIBER STRIP FORCE QA CERTIFICATE*`,
@@ -988,7 +1127,7 @@ export function generateStripForceCertsCsv(records = []) {
   const escapeCsv = qaCsv;
 
   const rows = qaRows(records).map(r => {
-    const ev = r.evaluation || {};
+    const ev = stripCleanEval(r.evaluation || {});
     const tl = ev.tool || {};
     const ct = ev.coating || {};
     const fr = ev.fracture || {};
@@ -997,8 +1136,8 @@ export function generateStripForceCertsCsv(records = []) {
     return [
       escapeCsv(r.id),
       escapeCsv(r.createdAt),
-      escapeCsv(r.customerName),
-      escapeCsv(r.customerArea),
+      escapeCsv(qaIsPlaceholder(r.customerName) ? '' : r.customerName),
+      escapeCsv(qaIsPlaceholder(r.customerArea) ? '' : r.customerArea),
       escapeCsv(ev.location),
       escapeCsv(tl.brand),
       escapeCsv(tl.model),
@@ -1012,15 +1151,15 @@ export function generateStripForceCertsCsv(records = []) {
       escapeCsv(ev.strippingSpeedMmS),
       escapeCsv(ev.strippingTemperatureC),
       escapeCsv(ev.residueScore),
-      escapeCsv(ev.hasVisibleScratches ? 'YES' : 'NO'),
+      escapeCsv(qaBool(ev.hasVisibleScratches) ? 'YES' : 'NO'),
       escapeCsv(fr.flawDepthNm),
       escapeCsv(fr.breakingStressGpa),
       escapeCsv(fr.strengthRetentionPercent),
       escapeCsv(vd.id),
       escapeCsv(vd.label),
-      escapeCsv(vd.isCompliant ? 'YES' : 'NO'),
-      escapeCsv(r.technicianName),
-      escapeCsv(r.notes)
+      escapeCsv(qaBool(vd.isCompliant) ? 'YES' : 'NO'),
+      escapeCsv(qaIsPlaceholder(r.technicianName) ? '' : r.technicianName),
+      escapeCsv(qaIsPlaceholder(r.notes) ? '' : r.notes)
     ].join(',');
   });
 
@@ -1043,14 +1182,16 @@ export function getSavedStripForceCerts(storage = (typeof localStorage !== 'unde
 }
 
 export function saveStripForceCert(record, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
-  if (!storage || !record || !record.id) return false;
+  if (!storage || !record || typeof record !== 'object') return false;
   try {
+    const safeRecord = qaSafeCopy(record);
+    if (!safeRecord.id) return false;
     const list = getSavedStripForceCerts(storage);
-    const existingIndex = list.findIndex(r => r.id === record.id);
+    const existingIndex = list.findIndex(r => r.id === safeRecord.id);
     if (existingIndex >= 0) {
-      list[existingIndex] = record;
+      list[existingIndex] = safeRecord;
     } else {
-      list.unshift(record);
+      list.unshift(safeRecord);
       if (list.length > 150) list.length = 150;
     }
     storage.setItem(STRIP_FORCE_QA_STORAGE_KEY, JSON.stringify(list));
@@ -1066,7 +1207,7 @@ export function updateStripForceCertStatus(certId, newStatus, storage = (typeof 
     const list = getSavedStripForceCerts(storage);
     const item = list.find(r => r.id === certId);
     if (!item) return false;
-    item.status = newStatus;
+    item.status = qaCanon(newStatus, ['ACTIVE_CERTIFIED', 'ACTION_REQUIRED']) || qaText(newStatus, 'ACTION_REQUIRED');
     item.updatedAt = new Date().toISOString();
     storage.setItem(STRIP_FORCE_QA_STORAGE_KEY, JSON.stringify(list));
     return true;
@@ -1115,23 +1256,24 @@ export function calculateStripForceMetrics(records = []) {
   let scratchedCount = 0;
 
   records.forEach(r => {
-    const ev = r.evaluation || {};
-    const force = Number.isFinite(qaNum(ev.peakForceN)) ? qaNum(ev.peakForceN) : 0;
+    const ev = (r.evaluation && typeof r.evaluation === 'object') ? r.evaluation : {};
+    const force = qaClamp(ev.peakForceN, 0, 30, 0);
     totalForce += force;
 
     if (qaBool(ev.hasVisibleScratches)) {
       scratchedCount++;
     }
 
-    if (qaBool(ev.verdict?.isCompliant) && ev.verdict?.id !== 'FAILED_HIGH_FORCE_GOUGE' && ev.verdict?.id !== 'FAILED_LOW_ADHESION_DELAMINATION') {
+    const verdictId = qaCanon(ev.verdict && ev.verdict.id, Object.keys(STRIP_QA_VERDICTS));
+    if (qaBool(ev.verdict && ev.verdict.isCompliant) && verdictId && verdictId !== 'FAILED_HIGH_FORCE_GOUGE' && verdictId !== 'FAILED_LOW_ADHESION_DELAMINATION') {
       compliantCount++;
     }
 
-    if (ev.verdict?.id === 'GRADE_A_PRISTINE') {
+    if (verdictId === 'GRADE_A_PRISTINE') {
       gradeACount++;
-    } else if (ev.verdict?.id === 'COMMERCIAL_PASS') {
+    } else if (verdictId === 'COMMERCIAL_PASS') {
       commercialPassCount++;
-    } else if (ev.verdict?.id === 'CONDITIONAL_PASS') {
+    } else if (verdictId === 'CONDITIONAL_PASS') {
       conditionalPassCount++;
     } else {
       rejectedCount++;

@@ -42,7 +42,7 @@ function normalizeUrduLetters(text) {
     .replace(/\u064A/g, '\u06CC')
     .replace(/\u0643/g, '\u06A9')
     .replace(/\u0629/g, '\u06C1')
-    .replace(/[\u0640\u064B-\u065F\u0670\u200C\u200D\u00AD\u061C\u200B\u2060\u180E\uFEFF]/g, '');
+    .replace(/[\u0640\u064B-\u065F\u0670\u200C\u200D\u00AD\u061C\u200B\u2060\u180E\uFE00-\uFE0F\uFEFF]/g, '');
 }
 
 function normalizeUrduText(text) {
@@ -62,15 +62,23 @@ function normalizeUrduText(text) {
 // A placeholder somebody typed instead of a real name is not a
 // name: it must never be stored or searched as one.
 function isPlaceholderName(text) {
-  const word = stripInvisibleControls(text.normalize('NFKC')).trim().toLocaleLowerCase()
+  const clean = (value) => stripInvisibleControls(value.normalize('NFKC')).trim().toLocaleLowerCase()
+    .replace(/[.!?\u061F\u06D4,;:]+$/, '').replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim()
     .replace(/[.!?\u061F\u06D4,;:]+$/, '');
-  return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'].includes(word);
+  const words = ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'];
+  const word = clean(text);
+  if (words.includes(word)) return true;
+  // A compound placeholder ('unknown / n/a', the Urdu pair) is
+  // still no name; a real compound ('Aslam / Raza') stays a name.
+  // Only a spaced slash splits, so 'n/a' itself stays one word.
+  const parts = word.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => words.includes(clean(part)));
 }
 
 // Bidi overrides and other invisible controls in a stored name can
 // reorder what the list shows; they are never part of a name.
 function stripInvisibleControls(text) {
-  return text.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, '');
+  return text.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200C\u200D\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFE00-\uFE0F\uFEFF]/g, '');
 }
 
 /** Lenient load-path sanitizer: trimmed text, capped, '' when absent. */
@@ -92,17 +100,23 @@ export function sanitizeFatherOrReferenceName(value) {
 export function sanitizeSearchAliases(value) {
   // The Arabic comma and semicolon an Urdu keyboard offers, and
   // the fullwidth comma, separate aliases exactly like ',' does.
-  const splitAliases = (text) => text.split(/[,\u060C\u061B;\uFF0C|]/);
-  const rawItems = Array.isArray(value)
-    ? value
-    : typeof value === 'string'
-      ? splitAliases(value)
-      : [];
+  const splitAliases = (text) => text.split(/[,\u060C\u061B;\uFF0C\uFF1B|\uFF5C]/);
   const seen = new Set();
   const aliases = [];
   // A stored list item carrying a comma is two aliases, exactly as
   // the profile form reads it back, so the round trip is stable.
-  const items = rawItems.flatMap((item) => (typeof item === 'string' ? splitAliases(item) : [item]));
+  // A corrupt entry whose getter throws is skipped, never a crash.
+  const items = [];
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      let item;
+      try { item = value[index]; } catch { continue; }
+      if (typeof item === 'string') items.push(...splitAliases(item));
+      else items.push(item);
+    }
+  } else if (typeof value === 'string') {
+    items.push(...splitAliases(value));
+  }
   for (const item of items) {
     if (typeof item !== 'string') continue;
     const cleaned = capText(stripInvisibleControls(item).trim().replace(/\s+/g, ' '), SEARCH_ALIAS_MAX_LENGTH);

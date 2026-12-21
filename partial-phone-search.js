@@ -84,9 +84,15 @@ function archivedFlag(value) {
   if (typeof value === 'string') {
     // Fullwidth spellings, an Urdu-digit zero and a trailing full
     // stop are the same live mark older forms stored.
-    const word = value.normalize('NFKC').trim().toLowerCase()
-      .replace(/[\u0660\u06F0]/g, '0').replace(/[.\u06D4!]+$/, '');
+    const word = value.normalize('NFKC')
+      .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+      .trim().toLowerCase()
+      .replace(/[\u0660\u06F0]/g, '0').replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim()
+      .replace(/[.\u06D4!,;:]+$/, '');
     if (['', 'false', 'no', 'n', '0'].includes(word)) return false;
+    // A compound live mark ('false / no') is still a live record.
+    const parts = word.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+    if (parts.length > 1 && parts.every((part) => ['false', 'no', 'n', '0'].includes(part))) return false;
     // A zero written with padding or a decimal tail is still zero.
     if (/^[+-]?0+(\.0+)?$/.test(word)) return false;
     return true;
@@ -97,17 +103,31 @@ function archivedFlag(value) {
 // A placeholder typed instead of a name is not a customer the
 // finder may list.
 function isPlaceholderName(value) {
-  const word = textValue(value).normalize('NFKC').trim().toLowerCase()
+  const clean = (text) => textValue(text).normalize('NFKC')
+    .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+    .trim().toLowerCase()
+    .replace(/[.!?\u061F\u06D4,;:]+$/, '').replace(/^[\[({]+/, '').replace(/[\])}]+$/, '').trim()
     .replace(/[.!?\u061F\u06D4,;:]+$/, '');
-  return ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil'].includes(word);
+  const words = ['-', '--', '\u2013', '\u2014', 'n/a', 'na', 'n.a', 'none', 'unknown', 'null', 'nil', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645'];
+  const word = clean(value);
+  if (words.includes(word)) return true;
+  // A compound placeholder ('unknown / n/a', the Urdu pair) is
+  // still no name; a real compound stays a name. Only a spaced
+  // slash splits, so 'n/a' itself stays one placeholder word.
+  const parts = word.split(/\s*[-\u2013\u2014|,:;]\s*|\s+\/\s+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => words.includes(clean(part)));
 }
 
 // The same record under a hash-prefixed or zero-padded numeric id
 // is one customer, never two rows.
 function canonicalIdKey(value) {
-  // "# 001", "+001" and "001." are the same stored id written
-  // another way; matching only, the stored id is never rewritten.
-  const id = textValue(value).trim().replace(/^#+\s*/, '')
+  // "# 001", "+001", "001.", an "ID:"/"No." label and fullwidth
+  // hash/digits are the same stored id written another way;
+  // matching only, the stored id is never rewritten.
+  const id = textValue(value).normalize('NFKC')
+    .replace(/[\u00AD\u061C\u200B\u200C\u200D\u2060\uFE00-\uFE0F\uFEFF]/g, '')
+    .trim().replace(/^#+\s*/, '')
+    .replace(/^(?:id|no\.?)(?:\s*[:#\-]\s*|\s+)/i, '').replace(/^#+\s*/, '')
     .replace(/^\+(?=\d)/, '').replace(/[.\s]+$/, '');
   const numeric = /^0*(\d+)$/.exec(id.replace(/\s+/g, ''));
   return numeric ? numeric[1] : id;
@@ -172,7 +192,8 @@ export function findCustomersByPartialPhone(customers, query) {
       if (archivedFlag(safeField(customer, 'archived'))) return false;
       const id = canonicalIdKey(safeField(customer, 'id'));
       const name = safeField(customer, 'name');
-      if (!id || !textValue(name).trim() || isPlaceholderName(name) || seenIds.has(id)) return false;
+      // Customer zero names nobody: a zero-id row is never listed.
+      if (!id || id === '0' || !textValue(name).trim() || isPlaceholderName(name) || seenIds.has(id)) return false;
       if (!partialPhoneMatches(customer, query)) return false;
       seenIds.add(id);
       return true;
@@ -187,10 +208,16 @@ export function findCustomersByPartialPhone(customers, query) {
 export function partialPhoneSearchSummaryText(matches, query) {
   const digits = partialPhoneQueryDigits(query);
   if (!digits) return 'Type at least 3 digits to search by phone.';
+  // A zero-id or placeholder row is not a usable match; usable
+  // rows count as passed, exactly as the finder listed them.
   const count = Array.isArray(matches)
-    ? matches.filter((match) => match && typeof match === 'object' && !Array.isArray(match)
-      && textValue(safeField(match, 'id')).trim() && textValue(safeField(match, 'name')).trim()
-      && !isPlaceholderName(safeField(match, 'name'))).length
+    ? matches.filter((match) => {
+      if (!match || typeof match !== 'object' || Array.isArray(match)) return false;
+      const id = canonicalIdKey(safeField(match, 'id'));
+      if (!id || id === '0') return false;
+      return Boolean(textValue(safeField(match, 'name')).trim())
+        && !isPlaceholderName(safeField(match, 'name'));
+    }).length
     : 0;
   if (count === 0) return `No customer found for phone digits ${digits} — no phone number contains those digits.`;
   if (count === 1) return `1 customer found for phone digits ${digits}.`;

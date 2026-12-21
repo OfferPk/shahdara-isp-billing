@@ -45,21 +45,43 @@ function text(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 function safeGet(obj, key) { try { return obj ? obj[key] : undefined; } catch { return undefined; } }
-const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available']);
-function isPlaceholder(text) { return PLACEHOLDERS.has(String(text).toLowerCase()); }
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'null', 'undefined', 'unknown', 'tbd', 'none', 'nil', '?', 'not recorded', 'not available', 'not set', 'نامعلوم', 'معلوم نہیں']);
+function isPlaceholder(text) {
+  // Punctuated placeholders ((unknown), [n/a], unknown!, نامعلوم۔)
+  // are the same placeholder wearing punctuation; strip the wrapping
+  // before the set lookup so none slips through as a real identity.
+  const raw = String(text).toLowerCase().trim();
+  if (PLACEHOLDERS.has(raw)) return true;
+  const cleaned = raw.replace(/\u0640/g, '').replace(/\s+/g, ' ')
+    .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
+    .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ').trim();
+  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+}
 function foldAllDigits(value) {
   return foldDigits(String(value).normalize('NFKC'));
 }
 function canonicalKey(text) {
-  return foldAllDigits(text).toLowerCase().replace(/\s+/g, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
+  // Tatweel and a trailing dot cannot split one note into two.
+  return foldAllDigits(text).toLowerCase().replace(/\u0640/g, '').replace(/\s+/g, '').replace(/\.+$/, '').replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
 }
-function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.trim().toLowerCase())); }
+function flagOn(value) { return value === true || value === 1 || (typeof value === 'string' && ['true', 'yes', 'on', '1', 'haan', 'ہاں', 'جی ہاں'].includes(value.trim().toLowerCase().replace(/[.!,]+$/, ''))); }
 function statusWord(value) {
   return typeof value === 'string' ? foldAllDigits(value).toLowerCase().replace(/[^a-z]+/g, ' ').trim() : '';
 }
 function isGone(raw) {
   for (const key of ['deleted', 'archived', 'voided', 'cancelled', 'canceled', 'removed']) if (flagOn(safeGet(raw, key))) return true;
-  return ['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'opted out', 'inactive'].includes(statusWord(safeGet(raw, 'status')));
+  // Both fields are read: a live-looking status must never hide a
+  // deleted state behind it (and the other way round).
+  for (const key of ['status', 'state']) {
+    if (['deleted', 'cancelled', 'canceled', 'void', 'voided', 'archived', 'removed', 'trashed', 'opted out', 'inactive'].includes(statusWord(safeGet(raw, key)))) return true;
+    if (text(safeGet(raw, key)) === 'حذف') return true;
+  }
+  return false;
+}
+// A placeholder in the first field must not hide a real fallback.
+function pickDisplay(raw, keys) {
+  const texts = keys.map((key) => displayText(safeGet(raw, key)));
+  return texts.find((t) => t !== '' && !isPlaceholder(t)) ?? texts.find((t) => t !== '') ?? '';
 }
 
 
@@ -93,28 +115,43 @@ function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
-/** Strict calendar date: YYYY-MM-DD that really exists, or false. */
-export function validVendorPaymentDueDate(value) {
-  if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldAllDigits(value).trim());
-  if (!match) return false;
+// Dot/slash dates and a space/lower-t datetime are the same
+// calendar date; canonical form is YYYY-MM-DD.
+function canonicalVendorDate(value) {
+  if (typeof value !== 'string') return '';
+  const folded = foldAllDigits(value).trim();
+  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
+  if (raw.length > 10) {
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.slice(0, 10));
+  if (!match) return '';
   const year = Number(match[1]);
-  if (year < 1000) return false;
+  if (year < 1000) return '';
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
+  if (month < 1 || month > 12) return '';
   const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
-  return day >= 1 && day <= limit;
+  return day >= 1 && day <= limit ? raw.slice(0, 10) : '';
+}
+/** Strict calendar date that really exists (dot/slash spellings read). */
+export function validVendorPaymentDueDate(value) {
+  return canonicalVendorDate(value) !== '';
 }
 
 /** Whole rupees only: a number that is an integer, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
+  // Absurd figures never become money (same 1e12 cap as the other
+  // Dues modules); currency words and a leading + are the same
+  // whole rupees, grouped commas stay refused (pinned).
+  if (typeof value === 'number') return Number.isSafeInteger(value) && Math.abs(value) <= 1e12 ? value : null;
   if (typeof value === 'string') {
-    const folded = foldAllDigits(value).trim();
+    const folded = foldAllDigits(value).trim()
+      .replace(/^(?:rs\.?|pkr|روپے)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '').replace(/^\+(?=\d)/, '');
     if (!/^\d+$/.test(folded)) return null;
     const num = Number(folded);
-    return Number.isSafeInteger(num) ? num : null;
+    return Number.isSafeInteger(num) && num <= 1e12 ? num : null;
   }
   return null;
 }
@@ -126,8 +163,8 @@ function wholeRupees(value) {
  */
 export function foldVendorPaymentDueStatus(value) {
   const word = statusWord(value);
-  if (['seen', 'noted', 'acknowledged', 'read', 'reviewed'].includes(word)) return 'seen';
-  if (['settled', 'paid', 'done', 'closed', 'cleared', 'paid in full', 'fully paid', 'payment done'].includes(word)) return 'settled';
+  if (['seen', 'noted', 'acknowledged', 'acknowledge', 'read', 'reviewed'].includes(word)) return 'seen';
+  if (['settled', 'paid', 'done', 'closed', 'cleared', 'paid in full', 'fully paid', 'payment done', 'payment received'].includes(word)) return 'settled';
   return 'due';
 }
 
@@ -143,29 +180,32 @@ export function normalizeVendorPaymentDue(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const rawId = safeGet(raw, 'id');
   const id = typeof rawId === 'number' && Number.isSafeInteger(rawId) ? String(rawId) : foldAllDigits(text(rawId));
-  const vendor = displayText(safeGet(raw, 'vendor'));
+  const vendor = pickDisplay(raw, ['vendor', 'name']);
   const amount = wholeRupees(safeGet(raw, 'amount'));
-  const dueDate = foldAllDigits(text(safeGet(raw, 'dueDate')));
-  const scheduleRef = displayText(safeGet(raw, 'scheduleRef'));
+  const dueDate = canonicalVendorDate(text(safeGet(raw, 'dueDate')));
+  const scheduleRef = pickDisplay(raw, ['scheduleRef', 'ref', 'reference']);
   if (!validIdentity(id, 100) || isPlaceholder(id)) return null;
   if (!vendor || vendor.length > 200 || isPlaceholder(vendor)) return null;
   if (scheduleRef.length > 200 || (scheduleRef !== '' && isPlaceholder(scheduleRef))) return null;
   // A deleted/cancelled note never resurrects as due, and a
   // present non-word status is corrupt, not a plain spelling.
-  const rawStatus = safeGet(raw, 'status');
-  if (rawStatus !== undefined && rawStatus !== null && rawStatus !== '') {
-    if (typeof rawStatus !== 'string') return null;
+  for (const key of ['status', 'state']) {
+    const rawWord = safeGet(raw, key);
+    if (rawWord !== undefined && rawWord !== null && rawWord !== '' && typeof rawWord !== 'string') return null;
   }
   if (isGone(raw)) return null;
   if (amount === null || amount < 1) return null;
   if (!validVendorPaymentDueDate(dueDate)) return null;
+  // Both fields are read: settled in either field is settled, seen
+  // in either is seen; a due-looking status cannot hide the state.
+  const folded = [foldVendorPaymentDueStatus(safeGet(raw, 'status')), foldVendorPaymentDueStatus(safeGet(raw, 'state'))];
   return {
     id,
     vendor,
     amount,
     dueDate,
     scheduleRef,
-    status: foldVendorPaymentDueStatus(rawStatus),
+    status: folded.includes('settled') ? 'settled' : folded.includes('seen') ? 'seen' : 'due',
   };
 }
 
@@ -292,7 +332,7 @@ export function vendorPaymentDueVendors(list) {
  */
 export function vendorPaymentDuesOverdue(list, asOfDate) {
   if (!validVendorPaymentDueDate(asOfDate)) return [];
-  const asOf = foldAllDigits(text(asOfDate));
+  const asOf = canonicalVendorDate(text(asOfDate));
   return vendorPaymentDuesSorted(list).filter(
     (note) => note.status !== 'settled' && note.dueDate < asOf,
   );

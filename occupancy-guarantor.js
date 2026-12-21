@@ -32,6 +32,7 @@ export const LANDLORD_PHONE_MAX_LENGTH = 40;
 // never split a surrogate pair. Urdu ZWNJ/ZWJ are kept.
 const singleLine = (value, maxLength) => Array.from(
   String(value ?? '')
+    .replace(/[\u00ad\u0640]/g, '')
     .replace(/[\r\n\u2028\u2029\t]+/g, ' ')
     .replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .trim()
@@ -42,7 +43,10 @@ const foldDigits = (value) => value.replace(/[٠-٩۰-۹０-９]/g, (ch) => {
   const code = ch.codePointAt(0);
   if (code >= 0xff10) return String(code - 0xff10);
   return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
-}).replace(/，/g, ',').replace(/．/g, '.');
+}).replace(/，/g, ',').replace(/．/g, '.')
+  // Fullwidth punctuation in a phone ('０３００－…', '＋９２（…）')
+  // dials as the plain ASCII sign it was typed as.
+  .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 
 // A placeholder spelling is not a guarantor name or phone; it
 // reads as not recorded, never as a person to call.
@@ -50,7 +54,11 @@ const GUARANTOR_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd',
   'notrecorded', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 const isGuarantorPlaceholder = (value) => GUARANTOR_PLACEHOLDERS.has(
-  value.toLowerCase().replace(/[\s./_-]+/g, ''));
+  // Punctuated placeholders ('(unknown)', 'tbd:') are the same
+  // non-person as the bare word.
+  value.toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '')
+    .replace(/[\s./_-]+/g, ''));
 
 /** Enum reader: only the exact stored values count; anything else is absent. */
 export function sanitizeResidenceType(value) {
@@ -111,7 +119,13 @@ function recordedDeposit(customer) {
   catch { return 0; }
   if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
   if (typeof value !== 'string') return 0;
-  const raw = foldDigits(value).trim();
+  // Typed shapes of the same figure: 'Rs. 3,000', '3000/-',
+  // '+3000' and '3000.' are a recorded deposit, not no deposit.
+  const raw = foldDigits(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\/-$/, '')
+    .replace(/^\+/, '')
+    .replace(/(\d)\.$/, '$1');
   if (!/^(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$|^\.\d+$/.test(raw)) return 0;
   const num = Number(raw.replace(/,/g, ''));
   return Number.isFinite(num) && num > 0 ? num : 0;

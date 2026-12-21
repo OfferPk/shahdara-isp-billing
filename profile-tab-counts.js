@@ -60,9 +60,9 @@ function cleanTabCountMonth(value) {
   if (typeof value !== 'string') return '';
   const folded = foldTabCountDigits(value.normalize('NFKC'))
     .replace(/[\u200B\uFEFF]/g, '').trim();
-  // Slash/dot separators, a single-digit month, and a full date all
+  // Slash/dot separators and a full date all
   // name the same billing month; the stored shape is never rewritten.
-  const match = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2})(?:[T ].*)?)?$/.exec(folded);
+  const match = /^(\d{4})[-/.](\d{2})(?:[-/.](\d{2})(?:[T ].*)?)?$/.exec(folded);
   if (!match) return '';
   const year = Number(match[1]);
   const month = Number(match[2]);

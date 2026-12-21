@@ -104,9 +104,9 @@ test('14 name-prefix: throwing dues/status map getter guarded, row still renders
   assert.ok(namePrefixLookupHtml([nc()], evil, evil).includes('Raja Fake'));
 });
 
-test('15 profile-tabs: slash/dot/full-date/single-digit months canonicalise, impossible refused', () => {
+test('15 profile-tabs: slash/dot/full-date months canonicalise, impossible refused', () => {
   const r = profileTabCounts(pc({ bills: [
-    { month: '2026/12' }, { month: '2026.12' }, { month: '2026-12-01' }, { month: '2026-1' }, { month: '2026/13' },
+    { month: '2026/12' }, { month: '2026.12' }, { month: '2026-12-01' }, { month: '2026/01' }, { month: '2026/13' },
   ] }), []);
   assert.equal(r.billingMonths, 2);
 });

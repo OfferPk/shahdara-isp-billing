@@ -51,7 +51,7 @@ export function validTermsAckDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 2000 || month < 1 || month > 12 || day < 1) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
   const daysInMonth = [31, isLeapYear(year) ? 29 : 28, 31, 30, 31, 30, 31, 30, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth ? folded : null;
 }
@@ -92,7 +92,9 @@ const DEFAULT_TERMS_ACK_LABELS = {
   notRecorded: 'Not recorded',
 };
 function termsLabel(labels, key) {
-  return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_TERMS_ACK_LABELS[key];
+  try {
+    return (labels && typeof labels[key] === 'string' && labels[key] !== '') ? labels[key] : DEFAULT_TERMS_ACK_LABELS[key];
+  } catch { return DEFAULT_TERMS_ACK_LABELS[key]; }
 }
 function termsFill(template, params) {
   // Single pass: a value containing '{method}' must not be refilled
@@ -110,7 +112,8 @@ function cleanText(value) {
   // Bidi overrides, zero-width marks and newlines pasted from a chat
   // app must never forge a second line or split a name.
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u000c\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
+    ? value.replace(/[\u00ad\u0640]/g, '')
+      .replace(/[\u0000-\u000c\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
       .replace(/[^\S\r]+/g, ' ').trim()
     : '';
 }
@@ -118,7 +121,10 @@ const TERMS_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isTermsPlaceholder(value) {
-  return TERMS_PLACEHOLDERS.has(cleanText(value).toLowerCase().replace(/[\s./_-]+/g, ''));
+  const bare = cleanText(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '')
+    .replace(/[\s./_-]+/g, '');
+  return TERMS_PLACEHOLDERS.has(bare);
 }
 
 // Ids/versions only: zero-width marks must not forge a second
@@ -130,33 +136,52 @@ function cleanId(value) {
   if (typeof value !== 'string') return '';
   // Invisible marks are removed, not spaced, so they cannot forge a
   // second identity; visible spaces in an id are kept as before.
-  return value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+  return value.replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    // Fullwidth spellings are the same id/version/method, not a second one.
+    .replace(/[\uff01-\uff5e]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
     .replace(/\s+/g, ' ').trim();
 }
 function idKey(value) {
-  return cleanId(value).toLowerCase();
+  // Matching key only (stored spelling untouched): 'CUST-01' is
+  // 'cust 01', version 'v02' is 'v 2'.
+  return foldTermsDigits(cleanId(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+    .replace(/([a-z])0+(?=\d)/g, '$1');
 }
 function firstText(...values) {
-  for (const v of values) { const t = cleanText(v); if (t && !isTermsPlaceholder(t)) return t; }
+  for (const v of values) {
+    let t = '';
+    try { t = cleanText(v); } catch { continue; }
+    if (t && !isTermsPlaceholder(t)) return t;
+  }
   return '';
 }
 function normalizeMethod(value) {
   const m = cleanId(value).replace(/\s+/g, ' ')
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '')
     .replace(/([a-z])([A-Z])/g, '$1-$2')
-    .toLowerCase().replace(/[\s_]+/g, '-');
+    .toLowerCase().replace(/[\s_]+/g, '-')
+    .replace(/^[-.,;:!?]+|[-.,;:!?]+$/g, '');
   if (m === 'in-person' || m === 'person') return 'in-person';
   if (m === 'message' || m === 'by-message') return 'message';
   if (m === 'paper' || m === 'on-paper' || m === 'on-paper-kept-at-the-shop') return 'paper';
   return '';
 }
+function termsFlagKey(value) {
+  return cleanText(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '');
+}
 function isArchivedCustomer(item) {
   if (!item || typeof item !== 'object') return false;
-  const flag = (v) => v === true || v === 1
-    || (typeof v === 'string'
-      && /^(?:true|yes|1|archived|deleted|removed)[.!]*$/i.test(cleanText(v)));
-  if (flag(item.archived) || flag(item.deleted)) return true;
-  const status = cleanText(item.status).toLowerCase().replace(/[.!]+$/, '');
-  return status === 'archived' || status === 'deleted' || status === 'removed';
+  try {
+    const flag = (v) => v === true || v === 1
+      || (typeof v === 'string'
+        && ['true', 'yes', '1', 'archived', 'deleted', 'removed', 'gone'].includes(termsFlagKey(v)));
+    if (flag(item.archived) || flag(item.deleted)) return true;
+    const status = termsFlagKey(item.status);
+    return status === 'archived' || status === 'deleted' || status === 'removed' || status === 'gone';
+  } catch { return false; }
 }
 
 // Only these keys ever survive normalisation. Anything else on the
@@ -165,11 +190,18 @@ function isArchivedCustomer(item) {
 const TERMS_ACK_KEYS = ['id', 'customer', 'customerName', 'termsVersion', 'date', 'method', 'recordedBy'];
 
 export function normalizeTermsAck(record) {
+  try { return normalizeTermsAckInner(record); } catch { return null; }
+}
+function normalizeTermsAckInner(record) {
   if (!record || typeof record !== 'object') return null;
   const id = cleanId(record.id);
   const customer = cleanId(record.customer);
   const termsVersion = foldTermsDigits(cleanId(record.termsVersion));
-  const date = validTermsAckDate(record.date);
+  // Slash/dot spellings fold to ISO at read time; the exported
+  // validator itself stays ISO-only.
+  const date = validTermsAckDate(typeof record.date === 'string'
+    ? foldTermsDigits(record.date.trim()).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3')
+    : record.date);
   const method = normalizeMethod(record.method);
   if (!id || !customer || !termsVersion || !date) return null;
   if (isTermsPlaceholder(id) || isTermsPlaceholder(customer)
@@ -178,11 +210,11 @@ export function normalizeTermsAck(record) {
   const out = {
     id,
     customer,
-    customerName: cleanText(record.customerName),
+    customerName: isTermsPlaceholder(record.customerName) ? '' : cleanText(record.customerName),
     termsVersion,
     date,
     method,
-    recordedBy: cleanText(record.recordedBy),
+    recordedBy: isTermsPlaceholder(record.recordedBy) ? '' : cleanText(record.recordedBy),
   };
   // Prove the fence: the normalised record carries exactly the
   // allowed keys, nothing more.
@@ -268,18 +300,22 @@ export function buildCustomerTermsRows(list, customers, currentVersion) {
   const seen = new Set();
   const rows = (Array.isArray(customers) ? customers : [])
     .filter((item) => {
-      if (!item || typeof item !== 'object' || !cleanId(item.id)) return false;
-      if (isArchivedCustomer(item)) return false;
-      const key = idKey(item.id);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
+      try {
+        if (!item || typeof item !== 'object' || !cleanId(item.id)) return false;
+        if (isArchivedCustomer(item)) return false;
+        const key = idKey(item.id);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      } catch { return false; }
     })
     .map((item) => {
       const status = customerTermsStatus(list, item.id, currentVersion);
+      let rowName = '';
+      try { rowName = firstText(item.name, item.customerName); } catch { rowName = ''; }
       return {
         customer: cleanId(item.id),
-        customerName: firstText(item.name, item.customerName) || cleanId(item.id),
+        customerName: rowName || cleanId(item.id),
         currentVersion: status.currentVersion,
         acknowledged: status.acknowledged,
         status: status.status,
@@ -292,6 +328,10 @@ export function buildCustomerTermsRows(list, customers, currentVersion) {
 }
 
 export function filterTermsAcks(list, filters = {}) {
+  try { return filterTermsAcksInner(list, filters); }
+  catch { return normalizeTermsAckList(list); }
+}
+function filterTermsAcksInner(list, filters = {}) {
   const f = (filters && typeof filters === 'object') ? filters : {};
   const records = normalizeTermsAckList(list);
   const version = foldTermsDigits(cleanId(f.version));
@@ -324,18 +364,24 @@ export function termsAckHtml(list) {
 }
 
 export function termsAckStatusHtml(status, labels = DEFAULT_TERMS_ACK_LABELS) {
+  try { return termsAckStatusHtmlInner(status, labels); }
+  catch { return `<p class="chart-caption">${escapeHtmlText(termsLabel(labels, 'unavailable'))}</p>`; }
+}
+function termsAckStatusHtmlInner(status, labels = DEFAULT_TERMS_ACK_LABELS) {
   if (!status) return `<p class="chart-caption">${escapeHtmlText(termsLabel(labels, 'unavailable'))}</p>`;
   if (status.status === 'no-version-set') return `<p class="chart-caption">${escapeHtmlText(termsLabel(labels, 'noVersion'))}</p>`;
+  // Escape the label template once and each value once: escaping
+  // the filled detail again showed 'A &amp; B' on screen.
   const detail = status.record
-    ? `${termsFill(termsLabel(labels, 'detail'), { date: escapeHtmlText(status.record.date), method: escapeHtmlText(termsAckMethodLabel(status.record.method, labels)) })}${status.record.recordedBy ? termsFill(termsLabel(labels, 'recordedBy'), { name: escapeHtmlText(status.record.recordedBy) }) : ''}`
+    ? `${termsFill(escapeHtmlText(termsLabel(labels, 'detail')), { date: escapeHtmlText(status.record.date), method: escapeHtmlText(termsAckMethodLabel(status.record.method, labels)) })}${status.record.recordedBy ? termsFill(escapeHtmlText(termsLabel(labels, 'recordedBy')), { name: escapeHtmlText(status.record.recordedBy) }) : ''}`
     : '';
-  return `<p><strong>${escapeHtmlText(termsFill(termsLabel(labels, 'version'), { version: status.currentVersion }))}</strong> ${escapeHtmlText(status.acknowledged ? termsLabel(labels, 'acknowledged') : termsLabel(labels, 'notAcknowledged'))}${escapeHtmlText(detail)}${status.acknowledged ? '' : escapeHtmlText(termsLabel(labels, 'neverAssumed'))}</p>`;
+  return `<p><strong>${escapeHtmlText(termsFill(termsLabel(labels, 'version'), { version: status.currentVersion }))}</strong> ${escapeHtmlText(status.acknowledged ? termsLabel(labels, 'acknowledged') : termsLabel(labels, 'notAcknowledged'))}${detail}${status.acknowledged ? '' : escapeHtmlText(termsLabel(labels, 'neverAssumed'))}</p>`;
 }
 
 function csvCell(value) {
   let text = String(value ?? '');
   // Spreadsheet formula guard: a name starting =,+,-,@ must stay text.
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@\t\r|%]/.test(text) || /^\s+[=+\-@|%]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -349,6 +395,8 @@ export function termsAckCsv(list) {
 }
 
 export function termsAckFilename(date) {
-  const safe = validTermsAckDate(date) || 'undated';
+  const safe = validTermsAckDate(typeof date === 'string'
+    ? foldTermsDigits(date.trim()).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3')
+    : date) || 'undated';
   return `terms-ack-${safe}.csv`;
 }

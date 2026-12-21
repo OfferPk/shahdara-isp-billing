@@ -33,7 +33,8 @@ function text(value) {
   // Bidi overrides, zero-width marks and newlines pasted from a chat
   // app must never forge a second line in the customer's words.
   return typeof value === 'string'
-    ? value.replace(/[\u0000-\u000c\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
+    ? value.replace(/[\u00ad\u0640]/g, '')
+      .replace(/[\u0000-\u000c\u000e-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, ' ')
       .replace(/[^\S\r]+/g, ' ').trim()
     : '';
 }
@@ -41,7 +42,10 @@ const CONSENT_PLACEHOLDERS = new Set(['', 'na', 'null', 'none', 'nil',
   'notset', 'unknown', 'false', 'undefined', 'nan', 'todo', 'tbd', 'pending',
   '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
 function isConsentPlaceholder(value) {
-  return CONSENT_PLACEHOLDERS.has(text(value).toLowerCase().replace(/[\s./_-]+/g, ''));
+  const bare = text(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '')
+    .replace(/[\s./_-]+/g, '');
+  return CONSENT_PLACEHOLDERS.has(bare);
 }
 
 // Ids only: zero-width marks must not forge a second customer/id.
@@ -49,11 +53,17 @@ function cleanId(value) {
   // A numeric id is the same customer as its string form.
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u0000-\u001f\u007f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+  return value.replace(/[\u0000-\u001f\u007f\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/[\uff01-\uff5e]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ')
     .replace(/\s+/g, ' ').trim();
 }
 function idKey(value) {
-  return cleanId(value).toLowerCase();
+  // Matching key only (stored spelling untouched): 'TC-01' is
+  // 'tc 01', 'CUST-01' is 'cust 01'.
+  return foldDigits(cleanId(value)).toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, '')
+    .replace(/([a-z])0+(?=\d)/g, '$1');
 }
 function foldDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, ch =>
@@ -77,7 +87,7 @@ function parseStrictDate(value) {
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (year < 2000 || month < 1 || month > 12) return null;
+  if (year < 2000 || year > 2100 || month < 1 || month > 12) return null;
   if (day < 1 || day > daysInMonth(year, month)) return null;
   return { year, month, day };
 }
@@ -87,7 +97,10 @@ export function isStrictDate(value) {
 }
 
 function normalizeForm(value) {
-  const form = text(value).toLowerCase().replace(/[\s_]+/g, '-')
+  const form = text(value).toLowerCase()
+    .replace(/^[\s()\[\]{}<>"'.,;:!?]+|[\s()\[\]{}<>"'.,;:!?]+$/g, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/^[-.,;:!?]+|[-.,;:!?]+$/g, '')
     .replace(/^with-/, '').replace(/-only$/, '');
   return FORMS.includes(form) ? form : 'anonymous';
 }
@@ -104,7 +117,7 @@ function escapeHtml(value) {
 function csvCell(value) {
   let cell = String(value);
   // Spreadsheet formula guard: words starting =,+,-,@ must stay text.
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^[=+\-@\t\r|%]/.test(cell) || /^\s+[=+\-@|%]/.test(cell)) cell = `'${cell}`;
   return `"${cell.replace(/"/g, '""')}"`;
 }
 
@@ -115,17 +128,23 @@ function csvCell(value) {
 // agreed keeps no form and no agreement date, so it can never be
 // mistaken for a usable testimonial. Unknown fields are dropped.
 export function normalizeTestimonialConsent(value) {
+  try { return normalizeTestimonialConsentInner(value); } catch { return null; }
+}
+function normalizeTestimonialConsentInner(value) {
   if (!value || typeof value !== 'object') return null;
   const id = cleanId(value.id);
   const customerId = cleanId(value.customerId);
   if (!id || !customerId) return null;
   if (isConsentPlaceholder(id) || isConsentPlaceholder(customerId)) return null;
   const agreed = value.agreed === true;
-  const words = text(value.words);
+  // Placeholder words are no words: consent stays, the fake
+  // 'unknown.' text never shows as the customer's own words.
+  const words = isConsentPlaceholder(value.words) ? '' : text(value.words);
   if (!agreed) {
     return { id, customerId, agreed: false, form: '', agreementDate: '', words };
   }
-  const agreementDate = foldDigits(text(value.agreementDate));
+  const agreementDate = foldDigits(text(value.agreementDate))
+    .replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
   if (!isStrictDate(agreementDate)) return null;
   return { id, customerId, agreed: true, form: normalizeForm(value.form), agreementDate, words };
 }

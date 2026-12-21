@@ -46,23 +46,70 @@ function foldLedgerDayDigits(text) {
 function ledgerDayEntryAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const text = foldLedgerDayDigits(value.trim()).replace(/,/g, '');
+  const text = ledgerDayAmountText(value);
   if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
   const amount = Number(text);
   return Number.isFinite(amount) ? amount : null;
 }
+/** Throwing-getter safe field read: damaged rows never crash a search. */
+const ledgerDayThrow = Symbol('throw');
+function ledgerDaySafe(entry, key) {
+  try { return entry?.[key]; } catch { return ledgerDayThrow; }
+}
 
-/** Voided in any stored spelling ('true'/1), never 'false'. */
+/** Gone in any stored spelling: voided/deleted/archived flags, status
+ * or state ('voided.'/'cancelled'), 'haan'/'1' — never 'false'/'nahi',
+ * and a live status ('paid'/'partial') is never gone. */
+function ledgerDayEntryGone(entry) {
+  const truthy = (v) => v === true || v === 1 ||
+    (typeof v === 'string' && /^(true|yes|haan|1|void|voided|cancelled|canceled|deleted|archived)[.!]?$/i.test(v.trim()));
+  for (const k of ['voided', 'isVoided', 'deleted', 'isDeleted', 'archived', 'isArchived']) {
+    const fv = ledgerDaySafe(entry, k);
+    if (fv === ledgerDayThrow || truthy(fv)) return true;
+  }
+  for (const k of ['deletedAt', 'archivedAt', 'voidedAt']) {
+    const v = ledgerDaySafe(entry, k);
+    if (v === ledgerDayThrow) return true;
+    if (typeof v === 'string' && v.trim() !== '') return true;
+  }
+  for (const k of ['status', 'state']) {
+    const v = ledgerDaySafe(entry, k);
+    if (v === ledgerDayThrow) return true;
+    if (typeof v === 'string' && /^(void|voided|cancel|cancelled|canceled|deleted|archived|gone|reversed)[.!]?$/i.test(v.trim())) return true;
+  }
+  return false;
+}
+
+/** Canonical payment id: case/trailing-dot/leading-zero variants are
+ * one row; a placeholder id is no id, so those rows are never merged. */
+function ledgerDayEntryKey2(entry) {
+  const id = ledgerDaySafe(entry, 'paymentId') ?? ledgerDaySafe(entry, 'id');
+  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
+  if (typeof id !== 'string') return '';
+  const text = id.replace(/[\u200b-\u200f\u0640\u00ad]/g, '').trim().toLowerCase().replace(/\.+$/, '');
+  if (['', '-', '--', '—', '–', 'n/a', 'na', 'n.a', 'none', 'null', 'unknown', 'not set', 'not-set'].includes(text)) return '';
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  return text.replace(/\s+/g, ' ');
+}
+
+/** Stored amount text cleaned: currency prefix/suffix, Arabic
+ * thousands separator, spaces and tatweel/zero-width stripped. */
+function ledgerDayAmountText(value) {
+  let text = foldLedgerDayDigits(value.trim()).replace(/[\u200b-\u200f\u0640\u00ad]/g, '');
+  text = text.replace(/\u066c/g, '').replace(/\u066b/g, '.');
+  text = text.replace(/^(rs|pkr)[.:]?\s*/i, '').replace(/\s*\/-$/, '');
+  return text.replace(/[,\s\u00a0]/g, '');
+}
+
+
+/** Voided/gone in any stored spelling or field, never 'false'. */
 function ledgerDayEntryVoided(entry) {
-  const v = entry?.voided;
-  return v === true || v === 1 || (typeof v === 'string' && /^(true|yes)$/i.test(v.trim()));
+  return ledgerDayEntryGone(entry);
 }
 
 /** Canonical payment id for duplicate rows, '' when none recorded. */
 function ledgerDayEntryKey(entry) {
-  const id = entry?.paymentId ?? entry?.id;
-  if (typeof id === 'number') return Number.isFinite(id) ? String(id) : '';
-  return typeof id === 'string' ? id.trim() : '';
+  return ledgerDayEntryKey2(entry);
 }
 
 export function formatLedgerDayRupees(rupees) {
@@ -134,7 +181,11 @@ export function formatLedgerDay(value) {
 export function ledgerDayMatches(entry, date) {
   const day = normalizeLedgerDay(date);
   if (!day) return false;
-  return typeof entry?.date === 'string' && foldLedgerDayDigits(entry.date.trim()) === day;
+  const raw = ledgerDaySafe(entry, 'date');
+  if (typeof raw !== 'string') return false;
+  const m = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2})?)?$/.exec(foldLedgerDayDigits(raw.trim()));
+  if (!m) return false;
+  return normalizeLedgerDay(`${m[1]}-${m[2]}-${m[3]}`) === day;
 }
 
 /**
@@ -144,12 +195,13 @@ export function ledgerDayMatches(entry, date) {
  * shapes sort in time order; anything else reads as unstamped.
  */
 function ledgerDayRecordedAt(entry) {
-  const stamp = typeof entry?.recordedAt === 'string' ? entry.recordedAt.trim() : '';
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(stamp);
+  const raw = ledgerDaySafe(entry, 'recordedAt');
+  const stamp = typeof raw === 'string' ? foldLedgerDayDigits(raw.trim()) : '';
+  const m = /^(\d{4})[-\/.](\d{2})[-\/.](\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(stamp);
   if (!m) return null;
   if (!normalizeLedgerDay(`${m[1]}-${m[2]}-${m[3]}`)) return null;
   if (Number(m[4]) > 23 || Number(m[5]) > 59 || (m[6] !== undefined && Number(m[6]) > 59)) return null;
-  return stamp;
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? '00'}`;
 }
 
 /**
@@ -179,8 +231,14 @@ export function searchLedgerByDay(transactions, date) {
     } else if (timeB !== null) {
       return 1;
     }
-    const nameA = (typeof a.entry?.customerName === 'string' ? a.entry.customerName.trim() : '').toLowerCase();
-    const nameB = (typeof b.entry?.customerName === 'string' ? b.entry.customerName.trim() : '').toLowerCase();
+    const foldName = (entry) => {
+      const raw = ledgerDaySafe(entry, 'customerName');
+      return (typeof raw === 'string' ? raw : '')
+        .normalize('NFD').replace(/[\u0300-\u036f\u200b-\u200f\u0640\u00ad]/g, '')
+        .trim().replace(/\s+/g, ' ').toLowerCase();
+    };
+    const nameA = foldName(a.entry);
+    const nameB = foldName(b.entry);
     if (nameA !== nameB) return nameA < nameB ? -1 : 1;
     const idA = ledgerDayEntryKey(a.entry);
     const idB = ledgerDayEntryKey(b.entry);
@@ -212,7 +270,7 @@ export function ledgerDaySummary(entries) {
       seen.add(key);
     }
     count += 1;
-    total += ledgerDayEntryAmount(entry?.amount) ?? 0;
+    total += ledgerDayEntryAmount(ledgerDaySafe(entry, 'amount')) ?? 0;
   }
   return { count, total };
 }
@@ -252,10 +310,10 @@ function normalizeLedgerDayRangeBound(value) {
     return value;
   }
   if (typeof value !== 'string') return null;
-  let text = foldLedgerDayDigits(value.trim()).toLowerCase();
+  let text = foldLedgerDayDigits(value.trim()).replace(/[\u200b-\u200f\u0640\u00ad]/g, '').toLowerCase();
   if (text === '') return null;
-  text = text.replace(/^(rs\.?|pkr)\s*/, '');
-  text = text.replace(/[,\s]/g, '');
+  text = text.replace(/^(rs|pkr)[.:]?\s*/, '').replace(/\s*\/-$/, '');
+  text = text.replace(/[,\s\u00a0]/g, '');
   if (!/^\d+$/.test(text)) return null;
   const rupees = Number(text);
   if (!Number.isSafeInteger(rupees) || rupees <= 0) return null;

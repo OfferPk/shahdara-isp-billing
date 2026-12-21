@@ -7,16 +7,33 @@
 
 export const ADSS_SAG_TENSION_STORAGE_KEY = 'shahdara_adss_sag_tension_certs_v1';
 
+// Guard helpers: invalid/unknown never certifies; Urdu/fullwidth digits parse, booleans are not numbers.
+// Canonical matching is for matching only (underscore/tatweel/slash join ignored); stored keys keep canonical shape,
+// and an already-stored hyphen status shape (RE-AUDITED) is never rewritten.
+const _isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const _miss=v=>v===undefined||v===null||v==='';
-const _num=v=>{if(typeof v==='boolean'||v===null||typeof v==='object')return NaN;const s=String(v).trim().replace(/[\u06F0-\u06F9]/g,d=>'0123456789'['\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(d)]).replace(/[\u0660-\u0669]/g,d=>'0123456789'['\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(d)]).replace(/,/g,'');return s===''?NaN:Number(s)};
-const _ph=v=>typeof v!=='string'||!v.trim()||/^(sample( customer)?|test|demo|placeholder|unknown|n\/?a|subscriber|customer|technician|tbd|-+)$/i.test(v.trim());
-const _str=(v,f)=>_ph(v)?f:v.trim();
-const _bool=v=>v===true||v===1||v==='true'||v==='1';
-const _csv=v=>{const s=String(v??'');return '"'+(/^[=+\-@\t\r]/.test(s)&&!/^-\d/.test(s)?"'"+s:s).replace(/"/g,'""')+'"'};
-const _clean=(list,id)=>{const seen=new Set(),out=[];for(const r of Array.isArray(list)?list:[]){if(!r||typeof r!=='object')continue;const k=r[id];if(k!=null){if(seen.has(k))continue;seen.add(k)}out.push(r)}return out};
-const _badNum=(v,lo,hi)=>!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi);
-const _adssBad=a=>!!a&&(a.invalidInput||(_num(a.edsPercent)>20)||(_num(a.mwtPercent)>50)||(Number.isFinite(_num(a.netGroundClearanceM))&&Number.isFinite(_num(a.crossingClass?.minClearanceM))&&_num(a.netGroundClearanceM)<_num(a.crossingClass.minClearanceM))||['spanLengthM','edsPercent','mwtPercent','netGroundClearanceM'].some(k=>a[k]!==undefined&&!Number.isFinite(_num(a[k]))));
-
+function _norm(v){if(typeof v!=='string'&&typeof v!=='number')return '';return String(v).replace(/[\uFF01-\uFF5E]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ').replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)%16)).replace(/[\u06F0-\u06F9]/g,c=>String(c.charCodeAt(0)%16)).replace(/\u066B/g,'.').replace(/\u066C/g,'').replace(/\u2212/g,'-').replace(/\u0640/g,'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');}
+function _num(v){if(typeof v==='boolean'||v==null)return NaN;if(typeof v==='number')return Number.isFinite(v)?v:NaN;if(typeof v==='string'){const s=_norm(v).trim().replace(/,/g,'');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return NaN;const n=Number(s);return Number.isFinite(n)?n:NaN;}return NaN;}
+const _fin=(v,f=0)=>{const n=_num(v);return Number.isFinite(n)?n:f;};
+const _clamp=(v,a,b,f=a)=>Math.max(a,Math.min(b,_fin(v,f)));
+function _boolWritten(v){if(v===true||v===false||v===1||v===0)return v===true||v===1;if(typeof v!=='string'&&typeof v!=='number')return null;const t=_norm(v).trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(['true','yes','1'].includes(t))return true;if(['false','no','0'].includes(t))return false;return null;}
+const _bool=v=>_boolWritten(v)===true;
+function _key(v){return _norm(v).trim().toUpperCase().replace(/[^A-Z0-9]/g,'');}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_key(v);if(!flat)return null;return allowed.find(a=>_key(a)===flat)||null;}
+function _canonShape(v){const s=_norm(v).trim().toUpperCase().replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');return s||null;}
+function _statusShape(v){const s=_norm(v).trim();if(!s)return null;if(/^[A-Z0-9][A-Z0-9_-]*$/.test(s))return s;return _canonShape(s);}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string'&&typeof v!=='number')return false;const s=_norm(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['sample','test','demo','placeholder','unknown','na','n','a','not','set','none','null','undefined','tbd','missing','available','recorded','customer','subscriber','technician'].includes(x));}
+const _ph=_isPlaceholder;
+const _str=(v,f='')=>{if(typeof v!=='string'&&typeof v!=='number')return f;const s=_norm(v).trim();return s&&!_isPlaceholder(s)?s:f;};
+const _esc=(v,f='')=>_str(v,f).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+function _csv(v){let s=(typeof v==='string'||typeof v==='number')?_norm(v):'';if(typeof v==='number'&&!Number.isFinite(v))s='';if(_isPlaceholder(s))s='';const g=/^\s*[=+\-@\t\r]/.test(s)&&!/^-\d+(\.\d+)?$/.test(s.trim())?"'"+s.trimStart():s;return '"'+g.replace(/"/g,'""')+'"';}
+const _THROW=Symbol('qa-throw');
+function _get(o,k){try{return o?o[k]:undefined;}catch{return _THROW;}}
+function _safe(o,depth=0){if(!o||typeof o!=='object'||depth>5)return o;if(Array.isArray(o))return o.map(x=>_safe(x,depth+1));const out={};let keys=[];try{keys=Object.keys(o);}catch{return out;}for(const k of keys){const v=_get(o,k);if(v!==_THROW)out[k]=_safe(v,depth+1);}return out;}
+function _clean(list,idKey){if(!Array.isArray(list))return[];const seen=new Set(),out=[];for(const r0 of list){if(!_isObj(r0))continue;const r=_safe(r0);const id=_norm(r[idKey]).trim();if(id){if(seen.has(id))continue;seen.add(id);}out.push(r);}return out;}
+const _id=(v,cat)=>_canon(v,Object.keys(cat));
+const _dateStr=v=>{const d=new Date(typeof v==='string'?_norm(v):v);return Number.isNaN(d.getTime())?new Date().toISOString():d.toISOString();};
+const _badNum=(v,lo,hi)=>v===_THROW||(!_miss(v)&&(!Number.isFinite(_num(v))||_num(v)<lo||_num(v)>hi));
 
 export const ADSS_CABLE_TYPES = {
   'ADSS_24F_100M': {
@@ -276,6 +293,69 @@ export const SHAH_ADSS_PRESETS = {
   }
 };
 
+function _adssVerdictKey(a){
+  const eds=_num(a.edsPercent),mwt=_num(a.mwtPercent),clr=_num(a.netGroundClearanceM);
+  const cross=(_isObj(a.crossingClass)?a.crossingClass:{});
+  const minClr=Number.isFinite(_num(cross.minClearanceM))?_num(cross.minClearanceM):4.5;
+  const written=_canon(_isObj(a.verdict)?(_get(a.verdict,'id')!==undefined?_get(a.verdict,'id'):_get(a.verdict,'code')):a.verdict,Object.keys(ADSS_VERDICTS))
+    ||_canon(a.verdictId,Object.keys(ADSS_VERDICTS))||_canon(a.status,Object.keys(ADSS_VERDICTS));
+  const passW=_boolWritten(a.pass!==undefined?a.pass:a.isPass);
+  const clrW=_boolWritten(a.clearancePass);
+  const span=_num(a.spanLengthM);
+  const absurd=(a.spanLengthM!==undefined&&!(span>=5&&span<=500))||(a.edsPercent!==undefined&&!(eds>=0&&eds<=100))||(a.mwtPercent!==undefined&&!(mwt>=0&&mwt<=100))||(a.netGroundClearanceM!==undefined&&!(clr>=-10&&clr<=40));
+  const clearanceBad=clrW===false||(Number.isFinite(clr)&&clr<minClr);
+  const tensionBad=(Number.isFinite(eds)&&eds>20)||(Number.isFinite(mwt)&&mwt>50);
+  if(written&&written.startsWith('FAILED'))return written;
+  if(a.invalidInput===true||_boolWritten(a.invalidInput)===true||absurd||passW===false)return clearanceBad&&!tensionBad?'FAILED_CLEARANCE_HAZARD':'FAILED_OVERTENSION_FATIGUE';
+  if(clearanceBad)return 'FAILED_CLEARANCE_HAZARD';
+  if(tensionBad)return 'FAILED_OVERTENSION_FATIGUE';
+  const hasCalc=Number.isFinite(eds)||Number.isFinite(clr);
+  if(written==='CERTIFIED_OPTIMAL'||written==='CONDITIONAL_PASS'){
+    if(Number.isFinite(eds)&&eds>18)return 'CONDITIONAL_PASS';
+    return written;
+  }
+  if(!hasCalc&&passW!==true)return 'FAILED_OVERTENSION_FATIGUE';
+  if(Number.isFinite(eds)&&eds>18)return 'CONDITIONAL_PASS';
+  return 'CERTIFIED_OPTIMAL';
+}
+function _normAdssAnalysis(a0){
+  const a=_isObj(a0)?_safe(a0):{};
+  const cableType=ADSS_CABLE_TYPES[_id(_isObj(a.cableType)?a.cableType.id:a.cableTypeId,ADSS_CABLE_TYPES)||_id(a.cableTypeId,ADSS_CABLE_TYPES)||'ADSS_24F_100M'];
+  const envCondition=ADSS_ENV_CONDITIONS[_id(_isObj(a.envCondition)?a.envCondition.id:a.envConditionId,ADSS_ENV_CONDITIONS)||_id(a.envConditionId,ADSS_ENV_CONDITIONS)||'SPRING_EDS_NOMINAL'];
+  const crossingClass=CROSSING_CLASSES[_id(_isObj(a.crossingClass)?a.crossingClass.id:a.crossingClassId,CROSSING_CLASSES)||_id(a.crossingClassId,CROSSING_CLASSES)||'RESIDENTIAL_STREET'];
+  const vk=_adssVerdictKey({...a,crossingClass});
+  const sag=_isObj(a.sagProfile)?a.sagProfile:{};
+  const load=_isObj(a.loadVector)?a.loadVector:{};
+  const vib=_isObj(a.vibration)?a.vibration:{};
+  const span=_clamp(a.spanLengthM,0,500,0);
+  return {...a,cableType,envCondition,crossingClass,
+    cableTypeId:cableType.id,envConditionId:envCondition.id,crossingClassId:crossingClass.id,
+    spanLengthM:span,poleAttachmentHeightM:_clamp(a.poleAttachmentHeightM,0,40,0),
+    initialTensionN:_clamp(a.initialTensionN,0,25000,0),
+    maxSupportTensionN:_clamp(a.maxSupportTensionN,0,99999,0),
+    edsPercent:_clamp(a.edsPercent,0,100,100),mwtPercent:_clamp(a.mwtPercent,0,100,100),
+    netGroundClearanceM:_clamp(a.netGroundClearanceM,-10,40,0),
+    clearanceMarginM:_clamp(a.clearanceMarginM,-40,40,0),
+    clearancePass:vk!=='FAILED_CLEARANCE_HAZARD'&&_boolWritten(a.clearancePass)!==false&&_clamp(a.netGroundClearanceM,-10,40,0)>=crossingClass.minClearanceM,
+    hasVibrationDamperInstalled:_boolWritten(a.hasVibrationDamperInstalled)===true,
+    sagProfile:{...sag,resultantSagM:_clamp(sag.resultantSagM,0,99,0),verticalSagM:_clamp(sag.verticalSagM,0,99,0),horizontalBlowoutSagM:_clamp(sag.horizontalBlowoutSagM,0,99,0),sagPercentOfSpan:_clamp(sag.sagPercentOfSpan,0,99,0)},
+    loadVector:{...load,unitGravityWeightN:_clamp(load.unitGravityWeightN,0,99,0),unitWindForceN:_clamp(load.unitWindForceN,0,99,0),resultantUnitLoadN:_clamp(load.resultantUnitLoadN,0,99,0),blowoutAngleDeg:_clamp(load.blowoutAngleDeg,0,90,0)},
+    vibration:{...vib,vortexFrequencyHz:_clamp(vib.vortexFrequencyHz,0,999,0),dampersRequired:_boolWritten(vib.dampersRequired)===true,recommendedDamperCount:_clamp(vib.recommendedDamperCount,0,8,0),damperType:_str(vib.damperType,'None Required'),rationale:_str(vib.rationale,'')},
+    deficiencyList:Array.isArray(a.deficiencyList)?a.deficiencyList.filter(x=>typeof x==='string').map(x=>_norm(x)):[ ],
+    invalidInput:vk.startsWith('FAILED')&&(a.invalidInput===true||_boolWritten(a.invalidInput)===true),
+    verdict:ADSS_VERDICTS[vk]};
+}
+function _normAdssCert(c0){
+  const c=_isObj(c0)?_safe(c0):{};
+  const hasA=_isObj(c.analysis);
+  const a=hasA?_normAdssAnalysis({...c.analysis,status:c.analysis.status!==undefined?c.analysis.status:c.status}):c.analysis;
+  return {...c,certId:_str(c.certId,''),timestamp:c.timestamp?_dateStr(c.timestamp):new Date().toISOString(),
+    customer:_str(c.customer,'Shahdara Network Subscriber'),route:_str(c.route,'Baradari Central Feeder Span'),
+    technicianName:_str(c.technicianName,'Shahdara OSP Aerial Lineworker'),analysis:a,
+    status:_canon(c.status,['VERIFIED','RESOLVED','ACTION_REQUIRED'])||_statusShape(c.status)||(hasA?(a.verdict.id.startsWith('FAILED')?'ACTION_REQUIRED':'VERIFIED'):'ACTION_REQUIRED')};
+}
+const _adssBad=a=>_adssVerdictKey(_isObj(a)?_safe(a):{}).startsWith('FAILED');
+
 /**
  * Calculates dynamic aerodynamic wind pressure (N/m²) based on wind velocity.
  * Formula: P = 0.613 * v^2 where v is in m/s (NESC Rule 250 / IEC 60794-4-20)
@@ -283,7 +363,7 @@ export const SHAH_ADSS_PRESETS = {
  * @returns {number} wind pressure in Pascals (N/m²)
  */
 export function calculateWindPressure(windSpeedKmh) {
-  const _w=_num(windSpeedKmh); const speed = Number.isFinite(_w)&&_w>=0?_w:120.0; // invalid wind = storm fail-side, measured zero stays zero
+  const _w=_num(windSpeedKmh); const speed = Number.isFinite(_w)&&_w>=0&&_w<=200?_w:120.0; // invalid wind = storm fail-side, measured zero stays zero
   const vMps = (speed * 1000.0) / 3600.0;
   return 0.613 * Math.pow(vMps, 2);
 }
@@ -298,8 +378,8 @@ export function calculateWindPressure(windSpeedKmh) {
  */
 export function calculateAerodynamicWindForce(windSpeedKmh, cableOdMm, dragCoeff = 1.0) {
   const pressure = calculateWindPressure(windSpeedKmh);
-  const _od=_num(cableOdMm); const odM = Math.max(0.001, (Number.isFinite(_od)&&_od>0?_od:20.0) / 1000.0);
-  const _dc=_num(dragCoeff); return pressure * odM * (Number.isFinite(_dc)&&_dc>0?_dc:1.5);
+  const _od=_num(cableOdMm); const odM = Math.max(0.001, (Number.isFinite(_od)&&_od>0&&_od<=100?_od:20.0) / 1000.0);
+  const _dc=_num(dragCoeff); return Math.min(99,pressure * odM * (Number.isFinite(_dc)&&_dc>0&&_dc<=5?_dc:1.5));
 }
 
 /**
@@ -312,8 +392,8 @@ export function calculateAerodynamicWindForce(windSpeedKmh, cableOdMm, dragCoeff
  */
 export function calculateResultantUnitLoad(cableWeightKgPerM, windForcePerM, gravity = 9.80665) {
   const _cw=_num(cableWeightKgPerM),_g=_num(gravity),_wf=_num(windForcePerM);
-  const wGrav = Math.max(0.001, (Number.isFinite(_cw)&&_cw>0?_cw:0.165) * (Number.isFinite(_g)&&_g>0?_g:9.80665));
-  const wWind = Number.isFinite(_wf)&&_wf>=0?_wf:5.0;
+  const wGrav = Math.max(0.001, (Number.isFinite(_cw)&&_cw>0&&_cw<=5?_cw:0.165) * (Number.isFinite(_g)&&_g>0&&_g<=20?_g:9.80665));
+  const wWind = Number.isFinite(_wf)&&_wf>=0&&_wf<=99?_wf:5.0;
   const wRes = Math.sqrt(Math.pow(wGrav, 2) + Math.pow(wWind, 2));
   const blowoutRad = Math.atan2(wWind, wGrav);
   const blowoutDeg = (blowoutRad * 180.0) / Math.PI;
@@ -337,7 +417,7 @@ export function calculateResultantUnitLoad(cableWeightKgPerM, windForcePerM, gra
  */
 export function calculateMidspanSag(resultantUnitLoadN, spanLengthM, horizontalTensionN, blowoutAngleDeg = 0.0) {
   const _w=_num(resultantUnitLoadN),_l=_num(spanLengthM),_h=_num(horizontalTensionN);
-  if(!(_w>0)||!(_l>0)||!(_h>0)) return { resultantSagM: 99, verticalSagM: 99, horizontalBlowoutSagM: 0, sagPercentOfSpan: 99 };
+  if(!(_w>0&&_w<=99)||!(_l>0&&_l<=500)||!(_h>0&&_h<=25000)) return { resultantSagM: 99, verticalSagM: 99, horizontalBlowoutSagM: 0, sagPercentOfSpan: 99 };
   const w=_w, l=_l, h=_h;
 
   const sagRes = (w * Math.pow(l, 2)) / (8.0 * h);
@@ -347,10 +427,10 @@ export function calculateMidspanSag(resultantUnitLoadN, spanLengthM, horizontalT
   const sagPct = (sagRes / l) * 100.0;
 
   return {
-    resultantSagM: Number(sagRes.toFixed(3)),
-    verticalSagM: Number(sagVert.toFixed(3)),
-    horizontalBlowoutSagM: Number(sagHoriz.toFixed(3)),
-    sagPercentOfSpan: Number(sagPct.toFixed(2))
+    resultantSagM: Number(Math.min(99,sagRes).toFixed(3)),
+    verticalSagM: Number(Math.min(99,sagVert).toFixed(3)),
+    horizontalBlowoutSagM: Number(Math.min(99,sagHoriz).toFixed(3)),
+    sagPercentOfSpan: Number(Math.min(99,sagPct).toFixed(2))
   };
 }
 
@@ -364,9 +444,9 @@ export function calculateMidspanSag(resultantUnitLoadN, spanLengthM, horizontalT
  */
 export function calculateMaxCableTension(horizontalTensionN, resultantUnitLoadN, resultantSagM) {
   const _h=_num(horizontalTensionN),_w=_num(resultantUnitLoadN),_s=_num(resultantSagM);
-  if(!(_h>0)||!(_w>0)||!(_s>=0)) return 99999;
+  if(!(_h>0&&_h<=25000)||!(_w>0&&_w<=99)||!(_s>=0&&_s<=99)) return 99999;
   const h=_h, w=_w, s=_s;
-  return Number((h + (w * s)).toFixed(2));
+  return Number(Math.min(99999,h + (w * s)).toFixed(2));
 }
 
 /**
@@ -378,9 +458,9 @@ export function calculateMaxCableTension(horizontalTensionN, resultantUnitLoadN,
  */
 export function calculateEverydayStressPercent(baselineTensionN, ratedTensileStrengthN) {
   const _t=_num(baselineTensionN),_r=_num(ratedTensileStrengthN);
-  if(!(_t>=0)||!(_r>0)) return 99.99;
+  if(!(_t>=0&&_t<=99999)||!(_r>0&&_r<=99999)) return 99.99;
   const t=_t, rts=_r;
-  return Number(((t / rts) * 100.0).toFixed(2));
+  return Number(Math.min(99.99,(t / rts) * 100.0).toFixed(2));
 }
 
 /**
@@ -392,9 +472,9 @@ export function calculateEverydayStressPercent(baselineTensionN, ratedTensileStr
  */
 export function calculateMaxWorkingTensionPercent(maxSupportTensionN, ratedTensileStrengthN) {
   const _t=_num(maxSupportTensionN),_r=_num(ratedTensileStrengthN);
-  if(!(_t>=0)||!(_r>0)) return 99.99;
+  if(!(_t>=0&&_t<=99999)||!(_r>0&&_r<=99999)) return 99.99;
   const t=_t, rts=_r;
-  return Number(((t / rts) * 100.0).toFixed(2));
+  return Number(Math.min(99.99,(t / rts) * 100.0).toFixed(2));
 }
 
 /**
@@ -407,7 +487,7 @@ export function calculateMaxWorkingTensionPercent(maxSupportTensionN, ratedTensi
  */
 export function calculateAeolianFrequencyAndDampers(spanLengthM, cableOdMm, edsPercent) {
   const _sp=_num(spanLengthM),_od=_num(cableOdMm),_ed=_num(edsPercent);
-  const _invalid=!(_sp>0)||!(_od>0)||!(_ed>=0);
+  const _invalid=!(_sp>0&&_sp<=500)||!(_od>0&&_od<=100)||!(_ed>=0&&_ed<=100);
   const span = _invalid?200.0:_sp;
   const odM = Math.max(0.001, (Number.isFinite(_od)&&_od>0?_od:10.0) / 1000.0);
   const eds = _invalid?25.0:_ed;
@@ -456,98 +536,55 @@ export function calculateAeolianFrequencyAndDampers(spanLengthM, cableOdMm, edsP
  * @returns {Object} detailed metrology analysis report
  */
 export function evaluateAdssSagTension(input = {}) {
-  if(!input||typeof input!=='object') input={};
-  const invalidInput = (! _miss(input.cableTypeId)&&!ADSS_CABLE_TYPES[input.cableTypeId])||(!_miss(input.envConditionId)&&!ADSS_ENV_CONDITIONS[input.envConditionId])||(!_miss(input.crossingClassId)&&!CROSSING_CLASSES[input.crossingClassId])||_badNum(input.spanLengthM,5,500)||_badNum(input.poleAttachmentHeightM,3,40)||_badNum(input.initialTensionN,50,25000);
-  const cableType = ADSS_CABLE_TYPES[input.cableTypeId] || ADSS_CABLE_TYPES['ADSS_24F_100M'];
-  const envCondition = ADSS_ENV_CONDITIONS[input.envConditionId] || ADSS_ENV_CONDITIONS['SPRING_EDS_NOMINAL'];
-  const crossingClass = CROSSING_CLASSES[input.crossingClassId] || CROSSING_CLASSES['RESIDENTIAL_STREET'];
-  const spanLengthM = _miss(input.spanLengthM)?50.0:_num(input.spanLengthM);
-  const poleAttachmentHeightM = _miss(input.poleAttachmentHeightM)?8.0:_num(input.poleAttachmentHeightM);
-  const initialTensionN = _miss(input.initialTensionN)?800.0:_num(input.initialTensionN);
-  const hasVibrationDamperInstalled = _bool(input.hasVibrationDamperInstalled);
-
-  // Aerodynamic wind and resultant loads
+  if(!_isObj(input)) input={};
+  const pick=(raw,table,dflt)=>{ if(raw===_THROW)return{obj:table[dflt],bad:true}; if(_miss(raw))return{obj:table[dflt],bad:false}; const k=_id(raw,table); return k?{obj:table[k],bad:false}:{obj:table[dflt],bad:true}; };
+  const _c=pick(_get(input,'cableTypeId'),ADSS_CABLE_TYPES,'ADSS_24F_100M');
+  const _e=pick(_get(input,'envConditionId'),ADSS_ENV_CONDITIONS,'SPRING_EDS_NOMINAL');
+  const _x=pick(_get(input,'crossingClassId'),CROSSING_CLASSES,'RESIDENTIAL_STREET');
+  const cableType=_c.obj, envCondition=_e.obj, crossingClass=_x.obj;
+  const meas=(raw,dflt,lo,hi)=>{ if(raw===_THROW)return{val:dflt,bad:true}; if(_miss(raw))return{val:dflt,bad:false}; const n=_num(raw); if(!Number.isFinite(n))return{val:dflt,bad:true}; if(n<lo||n>hi)return{val:Math.max(lo,Math.min(hi,n)),bad:true}; return{val:n,bad:false}; };
+  const _span=meas(_get(input,'spanLengthM'),50.0,5,500);
+  const _pole=meas(_get(input,'poleAttachmentHeightM'),8.0,3,40);
+  const _ten=meas(_get(input,'initialTensionN'),800.0,50,25000);
+  const _damp=_get(input,'hasVibrationDamperInstalled');
+  const invalidInput=_c.bad||_e.bad||_x.bad||_span.bad||_pole.bad||_ten.bad||_damp===_THROW;
+  const spanLengthM=_span.val, poleAttachmentHeightM=_pole.val, initialTensionN=_ten.val;
+  const hasVibrationDamperInstalled=_boolWritten(_damp)===true;
   const windForcePerM = calculateAerodynamicWindForce(envCondition.windGustKmh, cableType.cableOdMm);
   const loadVector = calculateResultantUnitLoad(cableType.weightKgPerM, windForcePerM);
-
-  // Sag and geometric deflection
-  const sagProfile = calculateMidspanSag(
-    loadVector.resultantUnitLoadN,
-    Number.isFinite(spanLengthM)&&spanLengthM>0?spanLengthM:50.0,
-    Number.isFinite(initialTensionN)&&initialTensionN>0?initialTensionN:800.0,
-    loadVector.blowoutAngleDeg
-  );
-
-  // Support tensions and stress limits
-  const maxSupportTensionN = calculateMaxCableTension(
-    Number.isFinite(initialTensionN)&&initialTensionN>0?initialTensionN:800.0,
-    loadVector.resultantUnitLoadN,
-    sagProfile.resultantSagM
-  );
-
+  const sagProfile = calculateMidspanSag(loadVector.resultantUnitLoadN, spanLengthM, initialTensionN, loadVector.blowoutAngleDeg);
+  const maxSupportTensionN = calculateMaxCableTension(initialTensionN, loadVector.resultantUnitLoadN, sagProfile.resultantSagM);
   const edsPercent = calculateEverydayStressPercent(initialTensionN, cableType.ratedTensileStrengthN);
   const mwtPercent = calculateMaxWorkingTensionPercent(maxSupportTensionN, cableType.ratedTensileStrengthN);
-
-  // Ground and Right-of-Way clearance
-  const netGroundClearanceM = Number(((Number.isFinite(poleAttachmentHeightM)?poleAttachmentHeightM:0) - sagProfile.verticalSagM).toFixed(3));
+  const netGroundClearanceM = Number((poleAttachmentHeightM - sagProfile.verticalSagM).toFixed(3));
   const clearanceMarginM = Number((netGroundClearanceM - crossingClass.minClearanceM).toFixed(3));
   const clearancePass = netGroundClearanceM >= crossingClass.minClearanceM;
-
-  // Aeolian vibration & dampers
-  const vibration = calculateAeolianFrequencyAndDampers(Number.isFinite(spanLengthM)?spanLengthM:NaN, cableType.cableOdMm, edsPercent);
-
-  // Overall verdict synthesis
+  const vibration = calculateAeolianFrequencyAndDampers(spanLengthM, cableType.cableOdMm, edsPercent);
   let verdictKey = 'CERTIFIED_OPTIMAL';
   const deficiencyList = [];
   if (invalidInput) { verdictKey='FAILED_OVERTENSION_FATIGUE'; deficiencyList.push('Invalid or unknown input: span cannot be certified until cable, environment, crossing and measurements are corrected.'); }
-
   if (!clearancePass) {
-    verdictKey = 'FAILED_CLEARANCE_HAZARD';
+    if(!invalidInput) verdictKey = 'FAILED_CLEARANCE_HAZARD';
     deficiencyList.push(`Ground clearance (${netGroundClearanceM}m) drops below mandatory ${crossingClass.minClearanceM}m limit for ${crossingClass.name}.`);
   }
-
   if (edsPercent > 20.0 || mwtPercent > 50.0) {
     verdictKey = 'FAILED_OVERTENSION_FATIGUE';
-    if (edsPercent > 20.0) {
-      deficiencyList.push(`Everyday stress (${edsPercent}% RTS) exceeds 20% aramid fatigue snap limit.`);
-    }
-    if (mwtPercent > 50.0) {
-      deficiencyList.push(`Maximum working storm tension (${mwtPercent}% RTS) exceeds 50% elastic proof rating.`);
-    }
+    if (edsPercent > 20.0) deficiencyList.push(`Everyday stress (${edsPercent}% RTS) exceeds 20% aramid fatigue snap limit.`);
+    if (mwtPercent > 50.0) deficiencyList.push(`Maximum working storm tension (${mwtPercent}% RTS) exceeds 50% elastic proof rating.`);
   } else if (!invalidInput && verdictKey === 'CERTIFIED_OPTIMAL') {
     if (edsPercent > 18.0 || (vibration.dampersRequired && !hasVibrationDamperInstalled)) {
       verdictKey = 'CONDITIONAL_PASS';
-      if (edsPercent > 18.0) {
-        deficiencyList.push(`Everyday stress (${edsPercent}% RTS) is elevated (>18%); vibration dampers required to safeguard long-term life.`);
-      }
-      if (vibration.dampersRequired && !hasVibrationDamperInstalled) {
-        deficiencyList.push(`Span length (${spanLengthM}m) requires ${vibration.recommendedDamperCount} spiral vibration dampers, which are currently uninstalled.`);
-      }
+      if (edsPercent > 18.0) deficiencyList.push(`Everyday stress (${edsPercent}% RTS) is elevated (>18%); vibration dampers required to safeguard long-term life.`);
+      if (vibration.dampersRequired && !hasVibrationDamperInstalled) deficiencyList.push(`Span length (${spanLengthM}m) requires ${vibration.recommendedDamperCount} spiral vibration dampers, which are currently uninstalled.`);
     }
   }
-
-  const verdict = ADSS_VERDICTS[verdictKey];
-
   return {
-    cableType,
-    envCondition,
-    crossingClass,
-    spanLengthM,
-    poleAttachmentHeightM,
-    initialTensionN,
-    hasVibrationDamperInstalled,
-    loadVector,
-    sagProfile,
-    maxSupportTensionN,
-    edsPercent,
-    mwtPercent,
-    netGroundClearanceM,
-    clearanceMarginM,
-    clearancePass,
-    vibration,
-    verdict,
-    invalidInput: !!invalidInput,
-    deficiencyList,
+    cableType, envCondition, crossingClass,
+    cableTypeId:cableType.id, envConditionId:envCondition.id, crossingClassId:crossingClass.id,
+    spanLengthM, poleAttachmentHeightM, initialTensionN, hasVibrationDamperInstalled,
+    loadVector, sagProfile, maxSupportTensionN, edsPercent, mwtPercent,
+    netGroundClearanceM, clearanceMarginM, clearancePass, vibration,
+    verdict: ADSS_VERDICTS[verdictKey], invalidInput: !!invalidInput, deficiencyList,
     testedAt: new Date().toISOString()
   };
 }
@@ -559,37 +596,20 @@ export function evaluateAdssSagTension(input = {}) {
  */
 export function validateAdssSagTensionInput(input = {}) {
   const errors = [];
-  if(!input||typeof input!=='object') return { valid:false, errors:['Input is required.'] };
-  if (_ph(input.customer)) {
-    errors.push('Subscriber name or network span owner is required.');
-  }
-
-  if (_ph(input.route)) {
-    errors.push('Route, pole IDs, and span location are required.');
-  }
-
-  const span = _num(input.spanLengthM);
-  if (!Number.isFinite(span) || span < 5.0 || span > 500.0) {
-    errors.push('Span length must be between 5 and 500 meters.');
-  }
-
-  const poleHeight = _num(input.poleAttachmentHeightM);
-  if (!Number.isFinite(poleHeight) || poleHeight < 3.0 || poleHeight > 40.0) {
-    errors.push('Pole attachment height must be between 3.0 and 40.0 meters.');
-  }
-
-  const tension = _num(input.initialTensionN);
-  if (!Number.isFinite(tension) || tension < 50.0 || tension > 25000.0) {
-    errors.push('Stringing tension must be between 50 and 25,000 Newtons.');
-  }
-
-  if(!_miss(input.cableTypeId)&&!ADSS_CABLE_TYPES[input.cableTypeId]) errors.push('Unknown cable type.');
-  if(!_miss(input.envConditionId)&&!ADSS_ENV_CONDITIONS[input.envConditionId]) errors.push('Unknown environment condition.');
-  if(!_miss(input.crossingClassId)&&!CROSSING_CLASSES[input.crossingClassId]) errors.push('Unknown crossing class.');
-  return {
-    valid: errors.length === 0,
-    errors
-  };
+  if(!_isObj(input)) return { valid:false, errors:['Input is required.'] };
+  if (_ph(_get(input,'customer')) || _norm(_get(input,'customer')).trim().length < 1) errors.push('Subscriber name or network span owner is required.');
+  if (_ph(_get(input,'route')) || _norm(_get(input,'route')).trim().length < 1) errors.push('Route, pole IDs, and span location are required.');
+  const span = _num(_get(input,'spanLengthM'));
+  if (!Number.isFinite(span) || span < 5.0 || span > 500.0) errors.push('Span length must be between 5 and 500 meters.');
+  const poleHeight = _num(_get(input,'poleAttachmentHeightM'));
+  if (!Number.isFinite(poleHeight) || poleHeight < 3.0 || poleHeight > 40.0) errors.push('Pole attachment height must be between 3.0 and 40.0 meters.');
+  const tension = _num(_get(input,'initialTensionN'));
+  if (!Number.isFinite(tension) || tension < 50.0 || tension > 25000.0) errors.push('Stringing tension must be between 50 and 25,000 Newtons.');
+  const idCheck=(k,table,msg)=>{const raw=_get(input,k); if(raw===_THROW||(!_miss(raw)&&!_id(raw,table)))errors.push(msg);};
+  idCheck('cableTypeId',ADSS_CABLE_TYPES,'Unknown cable type.');
+  idCheck('envConditionId',ADSS_ENV_CONDITIONS,'Unknown environment condition.');
+  idCheck('crossingClassId',CROSSING_CLASSES,'Unknown crossing class.');
+  return { valid: errors.length === 0, errors };
 }
 
 /**
@@ -600,22 +620,22 @@ export function validateAdssSagTensionInput(input = {}) {
  * @returns {Object} complete certificate record
  */
 export function buildAdssSagTensionRecord(input = {}, analysisResult = null) {
-  if(!input||typeof input!=='object') input={};
-  let analysis = analysisResult || evaluateAdssSagTension(input);
-  if(!analysis||typeof analysis!=='object'||!ADSS_VERDICTS[analysis.verdict?.id]) analysis={...(analysis&&typeof analysis==='object'?analysis:{}),verdict:ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE'],invalidInput:true};
+  if(!_isObj(input)) input={};
+  let analysis = analysisResult ? _normAdssAnalysis(analysisResult) : evaluateAdssSagTension(input);
+  if(analysisResult && (!_isObj(analysisResult) || !_canon(_isObj(analysisResult.verdict)?_get(analysisResult.verdict,'id'):analysisResult.verdict,Object.keys(ADSS_VERDICTS)) && analysisResult.status===undefined && analysisResult.pass===undefined && analysisResult.isPass===undefined && analysisResult.edsPercent===undefined && analysisResult.netGroundClearanceM===undefined))
+    analysis={...analysis,verdict:ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE'],invalidInput:true};
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const rand = Math.floor(1000 + Math.random() * 9000);
-  const certId = `ADSS-${year}${month}-${rand}`;
-
+  const certId = _str(_get(input,'certId'),'') || `ADSS-${year}${month}-${rand}`;
   return {
     certId,
     timestamp: now.toISOString(),
-    customer: _str(input.customer,'Shahdara Network Subscriber'),
-    route: _str(input.route,'Baradari Central Feeder Span'),
-    technicianName: _str(input.technicianName,'Shahdara OSP Aerial Lineworker'),
-    status: _adssBad(analysis) || analysis.verdict.id.startsWith('FAILED') ? 'ACTION_REQUIRED' : 'VERIFIED',
+    customer: _str(_get(input,'customer'),'Shahdara Network Subscriber'),
+    route: _str(_get(input,'route'),'Baradari Central Feeder Span'),
+    technicianName: _str(_get(input,'technicianName'),'Shahdara OSP Aerial Lineworker'),
+    status: analysis.verdict.id.startsWith('FAILED') ? 'ACTION_REQUIRED' : 'VERIFIED',
     analysis
   };
 }
@@ -628,94 +648,40 @@ let inMemoryAdssCerts = [];
  * @returns {Array} list of certificate records
  */
 export function getSavedAdssSagTensionCerts(state = {}) {
-  if (state && typeof state === 'object' && Array.isArray(state.adssCerts)) {
-    return state.adssCerts;
+  let list=null;
+  if (state && typeof state === 'object' && Array.isArray(state.adssCerts)) list=state.adssCerts;
+  else if (typeof localStorage !== 'undefined') {
+    try { const raw = localStorage.getItem(ADSS_SAG_TENSION_STORAGE_KEY); if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) list=parsed; } } catch (e) {}
   }
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const raw = localStorage.getItem(ADSS_SAG_TENSION_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch (e) {
-      // storage fallback
-    }
-  }
-  return inMemoryAdssCerts;
+  if(!list) list=inMemoryAdssCerts;
+  return _clean(list,'certId').map(c=>_normAdssCert(c));
 }
-
-/**
- * Saves an ADSS certificate record to LocalStorage (FIFO capacity: 100 records).
- * @param {Object} record
- * @param {Object} [state]
- * @returns {Array} updated certificates list
- */
+function _persistAdss(list,state){
+  inMemoryAdssCerts=list;
+  if (state && typeof state === 'object') state.adssCerts=list;
+  if (typeof localStorage !== 'undefined') { try { localStorage.setItem(ADSS_SAG_TENSION_STORAGE_KEY, JSON.stringify(list)); } catch (e) {} }
+}
 export function saveAdssSagTensionCert(record, state = {}) {
+  const rec=_normAdssCert(record);
   const current = getSavedAdssSagTensionCerts(state);
-  const filtered = current.filter(c => c.certId !== record.certId);
-  filtered.unshift(record);
-  if (filtered.length > 100) {
-    filtered.pop();
-  }
-  inMemoryAdssCerts = filtered;
-  if (state && typeof state === 'object') {
-    state.adssCerts = filtered;
-  }
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(ADSS_SAG_TENSION_STORAGE_KEY, JSON.stringify(filtered));
-    } catch (e) {
-      // storage fallback
-    }
-  }
+  const filtered = current.filter(c => c.certId !== rec.certId);
+  filtered.unshift(rec);
+  if (filtered.length > 100) filtered.pop();
+  _persistAdss(filtered,state);
   return filtered;
 }
-
-/**
- * Updates status of an existing certificate (VERIFIED, RESOLVED, ACTION_REQUIRED).
- * @param {string} certId
- * @param {string} newStatus
- * @param {Object} [state]
- * @returns {Array} updated certificates list
- */
 export function updateAdssSagTensionCertStatus(certId, newStatus, state = {}) {
   const current = getSavedAdssSagTensionCerts(state);
-  const item = current.find(c => c.certId === certId);
-  if (item) {
-    item.status = newStatus;
-    item.updatedAt = new Date().toISOString();
-  }
-  inMemoryAdssCerts = current;
-  if (state && typeof state === 'object') {
-    state.adssCerts = current;
-  }
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(ADSS_SAG_TENSION_STORAGE_KEY, JSON.stringify(current));
-    } catch (e) {
-      // storage fallback
-    }
-  }
+  const id=_norm(certId).trim();
+  const item = current.find(c => c.certId === id);
+  if (item) { item.status = _canon(newStatus,['VERIFIED','RESOLVED','ACTION_REQUIRED'])||_statusShape(newStatus)||item.status; item.updatedAt = new Date().toISOString(); }
+  _persistAdss(current,state);
   return current;
 }
-
-/**
- * Clears all saved ADSS certificates from LocalStorage and in-memory.
- * @param {Object} [state]
- */
 export function clearAdssSagTensionCerts(state = {}) {
   inMemoryAdssCerts = [];
-  if (state && typeof state === 'object') {
-    state.adssCerts = [];
-  }
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.removeItem(ADSS_SAG_TENSION_STORAGE_KEY);
-    } catch (e) {
-      // storage fallback
-    }
-  }
+  if (state && typeof state === 'object') state.adssCerts = [];
+  if (typeof localStorage !== 'undefined') { try { localStorage.removeItem(ADSS_SAG_TENSION_STORAGE_KEY); } catch (e) {} }
   return [];
 }
 
@@ -725,52 +691,25 @@ export function clearAdssSagTensionCerts(state = {}) {
  * @returns {Object} aggregate metrics
  */
 export function calculateAdssSagTensionMetrics(certs = null) {
-  const list = _miss(certs)?_clean(getSavedAdssSagTensionCerts(),'certId'):_clean(certs,'certId');
+  const raw = _miss(certs)?getSavedAdssSagTensionCerts():_clean(certs,'certId');
+  const list = raw.map(c=>_normAdssCert(c));
   const total = list.length;
-  if (total === 0) {
-    return {
-      totalInspections: 0,
-      optimalCount: 0,
-      conditionalCount: 0,
-      failedClearanceCount: 0,
-      failedTensionCount: 0,
-      passRatePercent: 0,
-      avgSpanLengthM: 0,
-      dampersRequiredCount: 0
-    };
-  }
-
-  let optimal = 0;
-  let conditional = 0;
-  let failClearance = 0;
-  let failTension = 0;
-  let spanSum = 0;
-  let dampersReq = 0;
-
-  list.forEach(c => {
-    let vId = c.analysis?.verdict?.id;
-    if(_adssBad(c.analysis)&&(vId==='CERTIFIED_OPTIMAL'||vId==='CONDITIONAL_PASS')) vId='FAILED_OVERTENSION_FATIGUE';
-    if (vId === 'CERTIFIED_OPTIMAL') optimal++;
-    else if (vId === 'CONDITIONAL_PASS') conditional++;
-    else if (vId === 'FAILED_CLEARANCE_HAZARD') failClearance++;
-    else if (vId === 'FAILED_OVERTENSION_FATIGUE') failTension++;
-    const _sp=_num(c.analysis?.spanLengthM); if(Number.isFinite(_sp)&&_sp>0) spanSum += _sp;
-    if (c.analysis?.vibration?.dampersRequired) dampersReq++;
+  if (total === 0) return { totalInspections:0, optimalCount:0, conditionalCount:0, failedClearanceCount:0, failedTensionCount:0, passRatePercent:0, avgSpanLengthM:0, dampersRequiredCount:0 };
+  let optimal=0,conditional=0,failClearance=0,failTension=0,spanSum=0,dampersReq=0;
+  list.forEach(c=>{
+    const vId=c.analysis&&c.analysis.verdict?c.analysis.verdict.id:'FAILED_OVERTENSION_FATIGUE';
+    if (vId==='CERTIFIED_OPTIMAL') optimal++;
+    else if (vId==='CONDITIONAL_PASS') conditional++;
+    else if (vId==='FAILED_CLEARANCE_HAZARD') failClearance++;
+    else failTension++;
+    spanSum += _clamp(c.analysis?c.analysis.spanLengthM:0,0,500,0);
+    if (c.analysis&&c.analysis.vibration&&c.analysis.vibration.dampersRequired) dampersReq++;
   });
-
-  const passingTotal = optimal + conditional;
-  const passRate = Number(((passingTotal / total) * 100.0).toFixed(1));
-  const avgSpan = Number((spanSum / total).toFixed(1));
-
   return {
-    totalInspections: total,
-    optimalCount: optimal,
-    conditionalCount: conditional,
-    failedClearanceCount: failClearance,
-    failedTensionCount: failTension,
-    passRatePercent: passRate,
-    avgSpanLengthM: avgSpan,
-    dampersRequiredCount: dampersReq
+    totalInspections: total, optimalCount: optimal, conditionalCount: conditional,
+    failedClearanceCount: failClearance, failedTensionCount: failTension,
+    passRatePercent: Number((((optimal+conditional)/total)*100.0).toFixed(1)),
+    avgSpanLengthM: Number((spanSum/total).toFixed(1)), dampersRequiredCount: dampersReq
   };
 }
 
@@ -781,7 +720,8 @@ export function calculateAdssSagTensionMetrics(certs = null) {
  * @returns {string} pure SVG markup
  */
 export function renderAdssSagTensionSvg(analysis) {
-  if (!analysis) return '';
+  if (!_isObj(analysis)) return '';
+  analysis=_normAdssAnalysis(analysis);
 
   const {
     spanLengthM,
@@ -808,24 +748,25 @@ export function renderAdssSagTensionSvg(analysis) {
 
   // Scale pole height to pixels: max pole height range ~15m -> ~180px
   const scaleY = 180.0 / Math.max(12.0, poleAttachmentHeightM * 1.15);
-  const attachmentY = groundY - (poleAttachmentHeightM * scaleY);
+  const _r2=v=>Math.round(v*100)/100;
+  const attachmentY = _r2(groundY - (poleAttachmentHeightM * scaleY));
 
   // Sag in pixels
-  const sagVertPx = Math.min(120, sagProfile.verticalSagM * scaleY);
+  const sagVertPx = _r2(Math.min(120, sagProfile.verticalSagM * scaleY));
   const midX = (poleLeftX + poleRightX) / 2;
-  const midY = attachmentY + sagVertPx;
+  const midY = _r2(attachmentY + sagVertPx);
 
   // Clearance boundary line in pixels
   const minClearancePx = crossingClass.minClearanceM * scaleY;
-  const clearanceLineY = groundY - minClearancePx;
+  const clearanceLineY = _r2(groundY - minClearancePx);
 
   // Path for parabolic catenary sag curve (calm / vertical)
   // Bezier curve approximation: Q midX (attachmentY + 2 * sagVertPx)
-  const catenaryPath = `M ${poleLeftX} ${attachmentY} Q ${midX} ${attachmentY + (2.0 * sagVertPx)} ${poleRightX} ${attachmentY}`;
+  const catenaryPath = `M ${poleLeftX} ${attachmentY} Q ${midX} ${_r2(attachmentY + (2.0 * sagVertPx))} ${poleRightX} ${attachmentY}`;
 
   // Wind-deflected curve (dashed amber/magenta blowout curve)
-  const blowoutShiftPx = Math.min(25, loadVector.blowoutAngleDeg * 0.4);
-  const windCatenaryPath = `M ${poleLeftX} ${attachmentY} Q ${midX + blowoutShiftPx} ${attachmentY + (2.0 * sagVertPx) - (blowoutShiftPx * 0.2)} ${poleRightX} ${attachmentY}`;
+  const blowoutShiftPx = _r2(Math.min(25, loadVector.blowoutAngleDeg * 0.4));
+  const windCatenaryPath = `M ${poleLeftX} ${attachmentY} Q ${_r2(midX + blowoutShiftPx)} ${_r2(attachmentY + (2.0 * sagVertPx) - (blowoutShiftPx * 0.2))} ${poleRightX} ${attachmentY}`;
 
   // Verdict status color
   const statusColor = verdict.color || '#10b981';
@@ -982,7 +923,8 @@ export function renderAdssSagTensionSvg(analysis) {
  * @returns {string} full HTML document
  */
 export function generateAdssSagTensionCertHtml(certRecord, options = { format: 'a4' }) {
-  if (!certRecord || !certRecord.analysis) return '';
+  if (!_isObj(certRecord) || !_isObj(_get(certRecord,'analysis'))) return '';
+  certRecord=_normAdssCert(certRecord); certRecord={...certRecord,certId:_esc(certRecord.certId),customer:_esc(certRecord.customer),route:_esc(certRecord.route),technicianName:_esc(certRecord.technicianName)}; if(!_isObj(options))options={};
 
   const { certId, timestamp, customer, route, technicianName, analysis } = certRecord;
   const {
@@ -1210,108 +1152,49 @@ export function generateAdssSagTensionCertHtml(certRecord, options = { format: '
  * @returns {string} WhatsApp formatted text
  */
 export function formatAdssSagTensionCertWhatsApp(certRecord) {
-  if (!certRecord || !certRecord.analysis) return '';
-
-  const { certId, customer, route, technicianName, analysis } = certRecord;
-  const spanLengthM=analysis.spanLengthM??'-', poleAttachmentHeightM=analysis.poleAttachmentHeightM??'-',
-    initialTensionN=analysis.initialTensionN??'-', sagProfile=analysis.sagProfile||{},
-    netGroundClearanceM=analysis.netGroundClearanceM??'-',
-    crossingClass=analysis.crossingClass||{name:'-',minClearanceM:'-'},
-    edsPercent=analysis.edsPercent??'-', mwtPercent=analysis.mwtPercent??'-',
-    vibration=analysis.vibration||{}, hasVibrationDamperInstalled=analysis.hasVibrationDamperInstalled;
-  const verdict = _adssBad(analysis)?ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE']:(ADSS_VERDICTS[analysis.verdict?.id]||ADSS_VERDICTS['FAILED_OVERTENSION_FATIGUE']);
+  if (!_isObj(certRecord) || !_isObj(_get(certRecord,'analysis'))) return '';
+  const rec=_normAdssCert(certRecord); const analysis=rec.analysis;
+  const verdict=analysis.verdict;
   const isPass = verdict.id === 'CERTIFIED_OPTIMAL';
   const icon = isPass ? '✅' : verdict.id === 'CONDITIONAL_PASS' ? '⚠️' : '🚨';
-
   return `*${icon} SHAHDARA ISP · AERIAL ADSS SAG & TENSION QA*
 *سرٹیفکیٹ برائے فضائی فائبر آپٹک تناؤ اور کلیئرنس*
 ---------------------------------------
-📋 *Certificate:* ${certId}
-👤 *Subscriber / Node:* ${customer}
-📍 *Route:* ${route}
-👷 *Lineworker:* ${technicianName}
+📋 *Certificate:* ${rec.certId}
+👤 *Subscriber / Node:* ${rec.customer}
+📍 *Route:* ${rec.route}
+👷 *Lineworker:* ${rec.technicianName}
 
 📏 *Span Metrology / پیمائش:*
-• Span Length (فاصلہ): *${spanLengthM} m*
-• Pole Height (کھمبے کی اونچائی): *${poleAttachmentHeightM} m*
-• Crossing: *${crossingClass.name}*
+• Span Length (فاصلہ): *${analysis.spanLengthM} m*
+• Pole Height (کھمبے کی اونچائی): *${analysis.poleAttachmentHeightM} m*
+• Crossing: *${analysis.crossingClass.name}*
 
 ⚡ *Tension & Sag / تناؤ اور جھول:*
-• Initial Stringing Tension: *${initialTensionN} N*
-• Vertical Sag (درمیانی جھول): *${sagProfile.verticalSagM??'-'} m* (${sagProfile.sagPercentOfSpan??'-'}%)
-• Ground Clearance (زمین سے اونچائی): *${netGroundClearanceM} m* (Limit: ≥ ${crossingClass.minClearanceM}m)
-• Everyday Stress (EDS): *${edsPercent}% RTS* (Max Safe: 18%)
-• Storm Max Tension (MWT): *${mwtPercent}% RTS*
-• Vibration Dampers: *${hasVibrationDamperInstalled ? 'Installed ✓' : vibration.dampersRequired ? 'Mandatory Required ⚠️' : 'Not Required'}*
+• Initial Stringing Tension: *${analysis.initialTensionN} N*
+• Vertical Sag (درمیانی جھول): *${analysis.sagProfile.verticalSagM} m* (${analysis.sagProfile.sagPercentOfSpan}%)
+• Ground Clearance (زمین سے اونچائی): *${analysis.netGroundClearanceM} m* (Limit: ≥ ${analysis.crossingClass.minClearanceM}m)
+• Everyday Stress (EDS): *${analysis.edsPercent}% RTS* (Max Safe: 18%)
+• Storm Max Tension (MWT): *${analysis.mwtPercent}% RTS*
+• Vibration Dampers: *${analysis.hasVibrationDamperInstalled ? 'Installed ✓' : analysis.vibration.dampersRequired ? 'Mandatory Required ⚠️' : 'Not Required'}*
 
 ⚖️ *QA Verdict:* *${verdict.name}*
 ${isPass ? '✓ All WAPDA/NESC clearance and IEEE 1222 fatigue stress limits verified.' : '⚠️ Immediate lineman action required: check sag, re-tension, or fit spiral vibration dampers.'}
 
 _Shahdara Outside Plant & Civil Safety Division_`;
 }
-
-/**
- * Generates RFC-4180 compliant CSV export with UTF-8 BOM.
- * @param {Array} certs
- * @returns {string} CSV text
- */
 export function generateAdssSagTensionCertsCsv(certs = null) {
-  const list = _miss(certs)?_clean(getSavedAdssSagTensionCerts(),'certId'):_clean(certs,'certId');
-  const headers = [
-    'Certificate ID',
-    'Date',
-    'Customer',
-    'Route / Location',
-    'Technician',
-    'Cable Type',
-    'Environmental State',
-    'Crossing Authority',
-    'Span Length (m)',
-    'Pole Height (m)',
-    'Initial Tension (N)',
-    'Vertical Sag (m)',
-    'Sag Percent (%)',
-    'Net Clearance (m)',
-    'Required Clearance (m)',
-    'Clearance Margin (m)',
-    'EDS (% RTS)',
-    'MWT (% RTS)',
-    'Dampers Required',
-    'Dampers Installed',
-    'Verdict ID',
-    'Status'
-  ];
-
-  const escape = _csv;
-
-  const rows = list.map(c => {
-    const a = c.analysis || {};
-    return [
-      escape(c.certId),
-      escape(c.timestamp),
-      escape(c.customer),
-      escape(c.route),
-      escape(c.technicianName),
-      escape(a.cableType?.id),
-      escape(a.envCondition?.id),
-      escape(a.crossingClass?.id),
-      escape(a.spanLengthM),
-      escape(a.poleAttachmentHeightM),
-      escape(a.initialTensionN),
-      escape(a.sagProfile?.verticalSagM),
-      escape(a.sagProfile?.sagPercentOfSpan),
-      escape(a.netGroundClearanceM),
-      escape(a.crossingClass?.minClearanceM),
-      escape(a.clearanceMarginM),
-      escape(a.edsPercent),
-      escape(a.mwtPercent),
-      escape(a.vibration?.dampersRequired ? 'YES' : 'NO'),
-      escape(a.hasVibrationDamperInstalled ? 'YES' : 'NO'),
-      escape(_adssBad(a)?'FAILED_OVERTENSION_FATIGUE':a.verdict?.id),
-      escape(c.status)
-    ].join(',');
+  const raw = _miss(certs)?getSavedAdssSagTensionCerts():_clean(certs,'certId');
+  const headers = ['Certificate ID','Date','Customer','Route / Location','Technician','Cable Type','Environmental State','Crossing Authority','Span Length (m)','Pole Height (m)','Initial Tension (N)','Vertical Sag (m)','Sag Percent (%)','Net Clearance (m)','Required Clearance (m)','Clearance Margin (m)','EDS (% RTS)','MWT (% RTS)','Dampers Required','Dampers Installed','Verdict ID','Status'];
+  const rows = raw.map(c0=>{
+    const c=_normAdssCert(c0); const a=c.analysis||{};
+    return [_csv(c0&&c0.certId!==undefined?c0.certId:c.certId),_csv(c.timestamp),_csv(_isPlaceholder(c0&&c0.customer)?'':c.customer),_csv(_isPlaceholder(c0&&c0.route)?'':c.route),_csv(_isPlaceholder(c0&&c0.technicianName)?'':c.technicianName),
+      _csv(a.cableType?a.cableType.id:''),_csv(a.envCondition?a.envCondition.id:''),_csv(a.crossingClass?a.crossingClass.id:''),
+      _csv(a.spanLengthM),_csv(a.poleAttachmentHeightM),_csv(a.initialTensionN),_csv(a.sagProfile?a.sagProfile.verticalSagM:0),_csv(a.sagProfile?a.sagProfile.sagPercentOfSpan:0),
+      _csv(a.netGroundClearanceM),_csv(a.crossingClass?a.crossingClass.minClearanceM:0),_csv(a.clearanceMarginM),_csv(a.edsPercent),_csv(a.mwtPercent),
+      _csv(a.vibration&&a.vibration.dampersRequired?'YES':'NO'),_csv(a.hasVibrationDamperInstalled?'YES':'NO'),
+      _csv(a.verdict?a.verdict.id:''),_csv(c.status)].join(',');
   });
-
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
 

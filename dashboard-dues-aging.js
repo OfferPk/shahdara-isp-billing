@@ -23,17 +23,25 @@ import { DEFAULT_BILL_DUE_DAY } from './billing-cycle-choice.js';
 import { canonicalMohalla } from './phase3.js';
 
 const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660).replace(/[０-９]/g,(d)=>d.charCodeAt(0)-0xff10);
-const flagOn=(v)=>v===true||v===1||(typeof v==='string'&&/^(true|1|on|yes)$/i.test(v.trim()));
-const idKey=(v)=>{const s=textVal(v).trim().toLowerCase();return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
+const flagOn=(v)=>v===true||v===1||(typeof v==='string'&&/^(true|0*1|on|yes|y|enabled)$/i.test(v.trim()));
+const idKey=(v)=>{const s=cleanText(v).normalize('NFC').trim().toLowerCase();return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
 const safeList=(fn)=>{try{const v=fn();return Array.isArray(v)?v:[];}catch{return[];}};
 const safeCustomersOf=(state)=>safeList(()=>state?.customers).filter((c)=>c&&typeof c==='object').map((c)=>{try{return {...c,bills:safeList(()=>c.bills).filter((b)=>b&&typeof b==='object')};}catch{return null;}}).filter(Boolean);
 const pctVal=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.min(100,Math.max(0,v)):0);
-const oneLine=(v)=>textVal(v).replace(/[\r\n]+/g,' ').trim();
+const oneLine=(v)=>cleanText(v).replace(/[\r\n\v\f\u0085\u2028\u2029]+/g,' ').trim();
 const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
-const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim().replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim().replace(/^(?:rs\.?|pkr|₨|rupees?)\s*/i,'').replace(/\s*(?:rs\.?|pkr|₨|rupees?|\/-)$/i,'').replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
 const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
 const safeCount=(v)=>{const n=typeof v==='number'&&Number.isFinite(v)?Math.trunc(v):0;return Math.max(0,n);};
 const safeMoney=(v)=>{const n=typeof v==='number'&&Number.isFinite(v)?Math.round(v):0;return Math.max(0,n);};
+const cleanText=(v)=>textVal(v).replace(/[\u0640\u00ad\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'');
+const isPlaceholder=(v)=>{const s=cleanText(v).trim().toLowerCase();return !s||/^(?:[-—–_.?]+|n\/?a|na|null|none|nil)$/.test(s);};
+const displayText=(v)=>isPlaceholder(v)?'':cleanText(v).trim();
+const normDateText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{2})[-/.／](\d{2})$/.exec(s);return m?`${m[1]}-${m[2]}-${m[3]}`:s;};
+const normMonthText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{2})$/.exec(s);return m?`${m[1]}-${m[2]}`:s;};
+const safeVal=(fn,fb)=>{try{return fn();}catch{return fb;}};
+const allocFor=(allocations,id,monthKey,rawMonth)=>safeVal(()=>allocations.forMonth?.(id,monthKey),undefined)??safeVal(()=>allocations.forMonth?.(id,rawMonth),undefined);
+
 
 export const DUES_AGING_BUCKETS = [
   {
@@ -84,7 +92,9 @@ export const DUES_AGING_BUCKETS = [
 
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
-  return String(str)
+  let text;
+  try { text = String(str); } catch { return ''; }
+  return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -125,14 +135,14 @@ export function formatDateYmd(date) {
  */
 export function parseBillDueDate(bill) {
   if (!bill || typeof bill !== 'object') return null;
-  const dueText = typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : '';
+  const dueText = normDateText(safeVal(() => bill.dueDate, ''));
   const dueMatch = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(dueText);
   if (dueMatch) {
     const y = Number(dueMatch[1]); const m = Number(dueMatch[2]) - 1; const d = Number(dueMatch[3]);
     const date = new Date(Date.UTC(y, m, d, 7, 0, 0));
     if (date.getUTCFullYear() === y && date.getUTCMonth() === m && date.getUTCDate() === d) return date;
   }
-  const monthText = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
+  const monthText = normMonthText(safeVal(() => bill.month, ''));
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(monthText)) {
     const [y, m] = monthText.split('-');
     // Sharafat 37: house rule is the 5th (DEFAULT_BILL_DUE_DAY), not the 10th.
@@ -152,8 +162,14 @@ export function parseBillDueDate(bill) {
  * @returns {number}
  */
 export function calculateDaysOverdue(dueDate, referenceDate = new Date()) {
+  const toDate = (v) => {
+    if (v instanceof Date) return v;
+    const text = normDateText(typeof v === 'string' ? v : '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return new Date(`${text}T12:00:00+05:00`);
+    return new Date(v);
+  };
   if (!(dueDate instanceof Date) || isNaN(dueDate.getTime())) return 0;
-  const ref = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const ref = toDate(referenceDate);
   if (isNaN(ref.getTime())) return 0;
 
   const dueYmd = formatDateYmd(dueDate);
@@ -176,7 +192,8 @@ export function calculateDaysOverdue(dueDate, referenceDate = new Date()) {
  * @returns {string} 'b0_30' | 'b31_60' | 'b61_90' | 'b90_plus'
  */
 export function resolveAgingBucketKey(daysOverdue) {
-  const days = typeof daysOverdue === 'number' && Number.isFinite(daysOverdue) ? Math.max(0, Math.trunc(daysOverdue)) : 0;
+  const rawDays = typeof daysOverdue === 'string' ? Number(foldDigits(daysOverdue).trim()) : daysOverdue;
+  const days = typeof rawDays === 'number' && Number.isFinite(rawDays) ? Math.max(0, Math.trunc(rawDays)) : 0;
   if (days <= 30) return 'b0_30';
   if (days <= 60) return 'b31_60';
   if (days <= 90) return 'b61_90';
@@ -244,7 +261,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
     const seenMonths = new Set();
     for (const bill of (Array.isArray(c.bills) ? c.bills : [])) {
       if (!bill || typeof bill !== 'object') continue;
-      const monthKey = typeof bill.month === 'string' ? foldDigits(bill.month).trim() : '';
+      const monthKey = normMonthText(bill.month);
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
       seenMonths.add(monthKey);
       if (!retainedMonths.has(monthKey)) {
@@ -252,7 +269,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
         // exactly 24 months back is OUT. Accumulate its remaining balance
         // (the allocation when present, else the house fallback below) so the
         // exclusion line can name it; a fully-paid old bill is not dues.
-        const oldAlloc = allocations.forMonth?.(c.id, monthKey);
+        const oldAlloc = allocFor(allocations, c.id, monthKey, bill.month);
         const oldBalanceCents = balanceCents(oldAlloc?.balanceDueCents) ?? (typeof oldAlloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
         if (oldBalanceCents) {
           excludedBillsCount++;
@@ -260,7 +277,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
         }
         continue;
       }
-      const alloc = allocations.forMonth?.(c.id, monthKey);
+      const alloc = allocFor(allocations, c.id, monthKey, bill.month);
       // Sharafat 42: house pattern — dueAmount first, legacy amount kept. A
       // bare bill.dueAmount swap would make a legacy amount-only bill age at
       // 0; the fallback fires only for unpriced bills, where dueAmount is
@@ -303,10 +320,29 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
     const totalDue = Math.round(customerDueCents / 100);
     if (totalDue <= 0) continue;
 
-    const b0_30 = Math.round(customerBucketCents.b0_30 / 100);
-    const b31_60 = Math.round(customerBucketCents.b31_60 / 100);
-    const b61_90 = Math.round(customerBucketCents.b61_90 / 100);
-    const b90_plus = Math.round(customerBucketCents.b90_plus / 100);
+    // Largest-remainder rounding: the four bucket PKR figures must
+    // always add up to totalDue (50c + 50c in two buckets is PKR 1
+    // total, never PKR 1 + PKR 1). Remainder ties go to the oldest
+    // bucket first.
+    const bucketKeys = ['b90_plus', 'b61_90', 'b31_60', 'b0_30'];
+    const bucketPkr = {};
+    let floorSum = 0;
+    for (const key of bucketKeys) {
+      bucketPkr[key] = Math.floor(customerBucketCents[key] / 100);
+      floorSum += bucketPkr[key];
+    }
+    let remainderUnits = totalDue - floorSum;
+    const byRemainder = [...bucketKeys].sort((a, b) =>
+      (customerBucketCents[b] % 100) - (customerBucketCents[a] % 100) ||
+      bucketKeys.indexOf(a) - bucketKeys.indexOf(b));
+    for (const key of byRemainder) {
+      if (remainderUnits <= 0) break;
+      if (customerBucketCents[key] > 0) { bucketPkr[key] += 1; remainderUnits -= 1; }
+    }
+    const b0_30 = bucketPkr.b0_30;
+    const b31_60 = bucketPkr.b31_60;
+    const b61_90 = bucketPkr.b61_90;
+    const b90_plus = bucketPkr.b90_plus;
 
     // Primary bucket is determined by the oldest bucket containing an unpaid balance
     let primaryBucket = 'b0_30';
@@ -316,8 +352,8 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
 
     const customerSummary = {
       id: c.id,
-      customerNumber: textVal(c.customerNumber),
-      name: textVal(c.name) || 'Unnamed',
+      customerNumber: displayText(c.customerNumber),
+      name: displayText(c.name) || 'Unnamed',
       // Sharafat 41: group ageing areas through canonicalMohalla (label-only,
       // area-first) so spelling variants of one mohalla fold to one row —
       // 'Charyaa' / 'Mohalla Charyaa' / 'CHARYAA' all become 'Charyaa'. Every
@@ -325,11 +361,11 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
       // reads customerSummary.area, so this one line fixes them all. THALI /
       // THALII and HAWELI / END POINT still split (no alias; documented by
       // test, follow-up candidate) — see the Sharafat 41 PR body.
-      area: textVal(canonicalMohalla(textVal(c.area) || textVal(c.mohalla))?.label) || 'Unassigned',
-      mohalla: textVal(c.mohalla),
-      phone: textVal(c.phone),
-      package: textVal(c.packageSpeed) || 'Unassigned',
-      serviceStatus: textVal(c.serviceStatus) || 'active',
+      area: displayText(canonicalMohalla(displayText(c.area) || displayText(c.mohalla))?.label) || 'Unassigned',
+      mohalla: displayText(c.mohalla),
+      phone: displayText(c.phone),
+      package: displayText(c.packageSpeed) || 'Unassigned',
+      serviceStatus: displayText(c.serviceStatus) || 'active',
       totalDue,
       oldestOverdueDays: customerMaxOverdueDays,
       oldestDueDate: customerOldestDueDate ? formatDateYmd(customerOldestDueDate) : '',
@@ -420,10 +456,10 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
   }
 
   // Sort customers descending by totalDue, then oldestOverdueDays
-  customers.sort((a, b) => b.totalDue - a.totalDue || b.oldestOverdueDays - a.oldestOverdueDays);
+  customers.sort((a, b) => b.totalDue - a.totalDue || b.oldestOverdueDays - a.oldestOverdueDays || a.name.localeCompare(b.name) || textVal(a.id).localeCompare(textVal(b.id)));
 
   const areas = Array.from(areaAggregationMap.values())
-    .sort((a, b) => b.totalDue - a.totalDue || b.customerCount - a.customerCount);
+    .sort((a, b) => b.totalDue - a.totalDue || b.customerCount - a.customerCount || a.areaName.localeCompare(b.areaName));
 
   // Sharafat 43: the as-of date is a PKT date, not a UTC one — formatDateYmd
   // (Asia/Karachi) instead of toISOString().slice(0, 10), which lags a day
@@ -458,16 +494,18 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
  */
 export function renderDuesAgingSvg(agingData, options = {}) {
   const dim = (v, fallback) => (typeof v === 'number' && Number.isFinite(v) && v >= 200 && v <= 2000 ? Math.round(v) : fallback);
-  const width = dim(options?.width, 640);
-  const height = dim(options?.height, 260);
-  const bucketsIn = (Array.isArray(agingData?.buckets) ? agingData.buckets : []).filter((b) => b && typeof b === 'object').map((b) => ({
-    ...b, key: textVal(b.key), label: textVal(b.label), color: /^#[0-9a-fA-F]{3,8}$/.test(textVal(b.color)) ? textVal(b.color) : 'currentColor',
-    totalOverdue: safeMoney(b.totalOverdue), customerCount: safeCount(b.customerCount),
-    percentOfTotal: typeof b.percentOfTotal === 'number' && Number.isFinite(b.percentOfTotal) ? Math.min(100, Math.max(0, b.percentOfTotal)) : 0,
+  const width = dim(safeVal(() => options?.width, undefined), 640);
+  const height = dim(safeVal(() => options?.height, undefined), 260);
+  const bucketsRaw = safeVal(() => agingData?.buckets, null);
+  const bucketsIn = (Array.isArray(bucketsRaw) ? bucketsRaw : []).filter((b) => b && typeof b === 'object').map((b) => ({
+    key: displayText(safeVal(() => b.key, '')), label: displayText(safeVal(() => b.label, '')),
+    color: /^#[0-9a-fA-F]{3,8}$/.test(textVal(safeVal(() => b.color, ''))) ? textVal(safeVal(() => b.color, '')) : 'currentColor',
+    totalOverdue: safeMoney(safeVal(() => b.totalOverdue, 0)), customerCount: safeCount(safeVal(() => b.customerCount, 0)),
+    percentOfTotal: pctVal(typeof safeVal(() => b.percentOfTotal, 0) === 'string' ? Number(foldDigits(safeVal(() => b.percentOfTotal, '')).trim()) : safeVal(() => b.percentOfTotal, 0)),
   }));
   const padding = { top: 30, right: 30, bottom: 50, left: 60 };
 
-  if (!agingData || safeMoney(agingData.totalOutstanding) === 0 || bucketsIn.length === 0) {
+  if (!agingData || safeMoney(safeVal(() => agingData.totalOutstanding, 0)) === 0 || bucketsIn.length === 0) {
     return `<svg class="chart-svg dues-aging-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Dues Aging Report: Clean Ledger">
       <rect width="100%" height="100%" rx="8" fill="var(--surface, #1e2624)" fill-opacity="0.2"/>
       <g transform="translate(${width / 2}, ${height / 2})">
@@ -525,7 +563,7 @@ export function renderDuesAgingSvg(agingData, options = {}) {
     `;
   });
 
-  return `<svg class="chart-svg dues-aging-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Dues Aging Breakdown Chart: Total Outstanding ${escapeXml(formatPKR(safeMoney(agingData.totalOutstanding)))} across ${safeCount(agingData.totalAccounts)} accounts">
+  return `<svg class="chart-svg dues-aging-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Dues Aging Breakdown Chart: Total Outstanding ${escapeXml(formatPKR(safeMoney(safeVal(() => agingData.totalOutstanding, 0))))} across ${safeCount(safeVal(() => agingData.totalAccounts, 0))} accounts">
     <rect width="100%" height="100%" rx="8" fill="var(--surface, #1e2624)" fill-opacity="0.1"/>
     ${gridMarkup}
     <!-- Base axis line -->
@@ -546,9 +584,9 @@ export function renderDuesAgingSvg(agingData, options = {}) {
  * @returns {string} '' when the retention window dropped nothing
  */
 function excludedBillsNote(agingData) {
-  if (!agingData || !(agingData.excludedBillsCount > 0)) return '';
-  const count = safeCount(agingData.excludedBillsCount);
-  return `Excluded: ${count} bill${count === 1 ? '' : 's'} outside the 24-month window (${formatPKR(safeMoney(agingData.excludedAmountPkr))})`;
+  if (!agingData || !(safeVal(() => agingData.excludedBillsCount, 0) > 0)) return '';
+  const count = safeCount(safeVal(() => agingData.excludedBillsCount, 0));
+  return `Excluded: ${count} bill${count === 1 ? '' : 's'} outside the 24-month window (${formatPKR(safeMoney(safeVal(() => agingData.excludedAmountPkr, 0)))})`;
 }
 
 /**
@@ -567,12 +605,16 @@ export function generateDuesAgingCsv(agingData, referenceDate = new Date()) {
   const dateStr = formatDateYmd(ref);
 
   const data = agingData && typeof agingData === 'object' ? agingData : {};
-  const bucketsCsv = (Array.isArray(data.buckets) ? data.buckets : []).filter((b) => b && typeof b === 'object');
-  const customersCsv = (Array.isArray(data.customers) ? data.customers : []).filter((c) => c && typeof c === 'object');
+  const bucketsRawCsv = safeVal(() => data.buckets, null);
+  const customersRawCsv = safeVal(() => data.customers, null);
+  const bucketsCsv = (Array.isArray(bucketsRawCsv) ? bucketsRawCsv : []).filter((b) => b && typeof b === 'object')
+    .map((b) => ({ label: safeVal(() => b.label, ''), rangeLabel: safeVal(() => b.rangeLabel, ''), customerCount: safeVal(() => b.customerCount, 0), unpaidBillsCount: safeVal(() => b.unpaidBillsCount, 0), totalOverdue: safeVal(() => b.totalOverdue, 0), percentOfTotal: safeVal(() => b.percentOfTotal, 0) }));
+  const customersCsv = (Array.isArray(customersRawCsv) ? customersRawCsv : []).filter((c) => c && typeof c === 'object')
+    .map((c) => ({ id: safeVal(() => c.id, ''), customerNumber: safeVal(() => c.customerNumber, ''), name: safeVal(() => c.name, ''), area: safeVal(() => c.area, ''), mohalla: safeVal(() => c.mohalla, ''), phone: safeVal(() => c.phone, ''), package: safeVal(() => c.package, ''), serviceStatus: safeVal(() => c.serviceStatus, ''), b0_30: safeVal(() => c.b0_30, 0), b31_60: safeVal(() => c.b31_60, 0), b61_90: safeVal(() => c.b61_90, 0), b90_plus: safeVal(() => c.b90_plus, 0), totalDue: safeVal(() => c.totalDue, 0), oldestOverdueDays: safeVal(() => c.oldestOverdueDays, 0), oldestDueDate: safeVal(() => c.oldestDueDate, ''), unpaidBills: safeVal(() => c.unpaidBills, null) }));
   function csvEscape(val) {
     if (val === null || val === undefined) return '""';
-    let s = String(val);
-    if (typeof val === 'string' && /^\s*[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    let s = cleanText(val);
+    if (typeof val === 'string' && /^\s*[=+\-@\t\r＝＋－＠]/.test(s)) s = `'${s}`;
     if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
       return `"${s.replace(/"/g, '""')}"`;
     }
@@ -581,8 +623,8 @@ export function generateDuesAgingCsv(agingData, referenceDate = new Date()) {
 
   const rows = [];
   rows.push(['SHAHDARA ISP - DUES AGING & RECEIVABLES REPORT', `As of ${dateStr} PKT`].map(csvEscape).join(','));
-  rows.push(['Portfolio Status', textVal(data.portfolioRiskStatus), 'Total Accounts', safeCount(data.totalAccounts), 'Total Receivables (PKR)', safeMoney(data.totalOutstanding)].map(csvEscape).join(','));
-  rows.push(['Critical Overdue 61+ Days (PKR)', safeMoney(data.criticalOverduePkr), 'Critical Overdue %', `${pctVal(data.criticalOverduePercent)}%`, 'Weighted Avg Overdue Days', safeCount(data.weightedAverageDays)].map(csvEscape).join(','));
+  rows.push(['Portfolio Status', textVal(safeVal(() => safeVal(() => data.portfolioRiskStatus, ''), '')), 'Total Accounts', safeCount(safeVal(() => safeVal(() => data.totalAccounts, ''), '')), 'Total Receivables (PKR)', safeMoney(safeVal(() => safeVal(() => data.totalOutstanding, ''), ''))].map(csvEscape).join(','));
+  rows.push(['Critical Overdue 61+ Days (PKR)', safeMoney(safeVal(() => safeVal(() => data.criticalOverduePkr, ''), '')), 'Critical Overdue %', `${pctVal(safeVal(() => safeVal(() => data.criticalOverduePercent, ''), ''))}%`, 'Weighted Avg Overdue Days', safeCount(safeVal(() => safeVal(() => data.weightedAverageDays, ''), ''))].map(csvEscape).join(','));
   rows.push('');
 
   rows.push(['--- AGING BUCKETS EXECUTIVE SUMMARY ---'].map(csvEscape).join(','));
@@ -602,9 +644,9 @@ export function generateDuesAgingCsv(agingData, referenceDate = new Date()) {
   rows.push([
     'TOTAL OVERDUE',
     'All Aging Periods',
-    safeCount(data.totalAccounts),
+    safeCount(safeVal(() => safeVal(() => data.totalAccounts, ''), '')),
     bucketsCsv.reduce((acc, b) => acc + safeCount(b.unpaidBillsCount), 0),
-    safeMoney(data.totalOutstanding),
+    safeMoney(safeVal(() => safeVal(() => data.totalOutstanding, ''), '')),
     '100.0%'
   ].map(csvEscape).join(','));
   // Sharafat 42: the retention window's excluded bills, listed right under the
@@ -675,9 +717,15 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
   // Sharafat 42: the exclusion line sits after the overview block, before the
   // buckets — the same count + PKR the CSV and the modal note carry.
   const data = agingData && typeof agingData === 'object' ? agingData : {};
-  const bucketsB = (Array.isArray(data.buckets) ? data.buckets : []).filter((b) => b && typeof b === 'object');
-  const customersB = (Array.isArray(data.customers) ? data.customers : []).filter((c) => c && typeof c === 'object');
-  const areasB = (Array.isArray(data.areas) ? data.areas : []).filter((a) => a && typeof a === 'object');
+  const bucketsRawB = safeVal(() => data.buckets, null);
+  const customersRawB = safeVal(() => data.customers, null);
+  const areasRawB = safeVal(() => data.areas, null);
+  const bucketsB = (Array.isArray(bucketsRawB) ? bucketsRawB : []).filter((b) => b && typeof b === 'object')
+    .map((b) => ({ label: safeVal(() => b.label, ''), rangeLabel: safeVal(() => b.rangeLabel, ''), customerCount: safeVal(() => b.customerCount, 0), totalOverdue: safeVal(() => b.totalOverdue, 0), percentOfTotal: safeVal(() => b.percentOfTotal, 0) }));
+  const customersB = (Array.isArray(customersRawB) ? customersRawB : []).filter((c) => c && typeof c === 'object')
+    .map((c) => ({ name: safeVal(() => c.name, ''), area: safeVal(() => c.area, ''), totalDue: safeVal(() => c.totalDue, 0), oldestOverdueDays: safeVal(() => c.oldestOverdueDays, 0), phone: safeVal(() => c.phone, '') }));
+  const areasB = (Array.isArray(areasRawB) ? areasRawB : []).filter((a) => a && typeof a === 'object')
+    .map((a) => ({ areaName: safeVal(() => a.areaName, ''), totalDue: safeVal(() => a.totalDue, 0), customerCount: safeVal(() => a.customerCount, 0) }));
   const excludedNote = excludedBillsNote(data);
 
   const lines = [
@@ -685,11 +733,11 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     `As of: ${dateStr} PKT`,
     `--------------------------------------------------`,
     `[ RECEIVABLES OVERVIEW ]`,
-    `  Portfolio Risk Status: ${oneLine(data.portfolioRiskStatus)}`,
-    `  Total Overdue Receivables: ${formatPKR(safeMoney(data.totalOutstanding))}`,
-    `  Delinquent Accounts: ${safeCount(data.totalAccounts)}`,
-    `  Critical Dues (61+ Days): ${formatPKR(safeMoney(data.criticalOverduePkr))} (${pctVal(data.criticalOverduePercent)}%)`,
-    `  Weighted Average Aging: ${safeCount(data.weightedAverageDays)} days overdue`,
+    `  Portfolio Risk Status: ${oneLine(safeVal(() => safeVal(() => data.portfolioRiskStatus, ''), ''))}`,
+    `  Total Overdue Receivables: ${formatPKR(safeMoney(safeVal(() => safeVal(() => data.totalOutstanding, ''), '')))}`,
+    `  Delinquent Accounts: ${safeCount(safeVal(() => safeVal(() => data.totalAccounts, ''), ''))}`,
+    `  Critical Dues (61+ Days): ${formatPKR(safeMoney(safeVal(() => safeVal(() => data.criticalOverduePkr, ''), '')))} (${pctVal(safeVal(() => safeVal(() => data.criticalOverduePercent, ''), ''))}%)`,
+    `  Weighted Average Aging: ${safeCount(safeVal(() => safeVal(() => data.weightedAverageDays, ''), ''))} days overdue`,
     ``,
     ...(excludedNote ? [excludedNote, ``] : []),
     `[ AGING BUCKETS BREAKDOWN ]`
@@ -706,7 +754,7 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     lines.push(`  No delinquent accounts recorded`);
   } else {
     customersB.slice(0, 10).forEach((c, idx) => {
-      lines.push(`  ${idx + 1}. ${oneLine(c.name)} (${oneLine(c.area)}) - ${formatPKR(safeMoney(c.totalDue))} [${safeCount(c.oldestOverdueDays)}d overdue, ${oneLine(c.phone) || 'No phone'}]`);
+      lines.push(`  ${idx + 1}. ${oneLine(c.name)} (${oneLine(c.area)}) - ${formatPKR(safeMoney(c.totalDue))} [${safeCount(c.oldestOverdueDays)}d overdue, ${oneLine(displayText(c.phone)) || 'No phone'}]`);
     });
   }
 
@@ -811,8 +859,8 @@ export function setupDuesAgingModal(state, options = {}) {
     filtered.sort((a, b) => {
       let valA = a[activeSortField];
       let valB = b[activeSortField];
-      if (typeof valA === 'string') {
-        const cmp = valA.localeCompare(valB);
+      if (typeof valA === 'string' || typeof valB === 'string') {
+        const cmp = textVal(valA).localeCompare(textVal(valB));
         return activeSortDirection === 'asc' ? cmp : -cmp;
       }
       valA = Number(valA || 0);
@@ -842,7 +890,7 @@ export function setupDuesAgingModal(state, options = {}) {
           </td>
           <td>${escapeHtml(c.area)}</td>
           <td>
-            ${c.phone ? `<a href="tel:${escapeHtml(c.phone)}" class="table-link">${escapeHtml(c.phone)}</a>` : '<span class="text-muted">—</span>'}
+            ${c.phone ? `<a href="tel:${escapeHtml(textVal(c.phone).replace(/[^+\d]/g, ''))}" class="table-link">${escapeHtml(c.phone)}</a>` : '<span class="text-muted">—</span>'}
           </td>
           <td class="num-cell ${c.b0_30 > 0 ? 'dash-cell-good dash-semibold' : 'dash-cell-muted'}">
             ${c.b0_30 > 0 ? formatPKR(c.b0_30) : '—'}
@@ -887,17 +935,17 @@ export function setupDuesAgingModal(state, options = {}) {
   function populateModal() {
     const data = getLatestData();
 
-    if (totalOutstandingEl) totalOutstandingEl.textContent = formatPKR(data.totalOutstanding);
-    if (totalAccountsEl) totalAccountsEl.textContent = String(data.totalAccounts);
+    if (totalOutstandingEl) totalOutstandingEl.textContent = formatPKR(safeVal(() => safeVal(() => data.totalOutstanding, ''), ''));
+    if (totalAccountsEl) totalAccountsEl.textContent = String(safeVal(() => safeVal(() => data.totalAccounts, ''), ''));
     if (criticalDuesEl) {
-      criticalDuesEl.textContent = formatPKR(data.criticalOverduePkr);
+      criticalDuesEl.textContent = formatPKR(safeVal(() => safeVal(() => data.criticalOverduePkr, ''), ''));
       const sub = document.getElementById('duesAgingCriticalSub');
-      if (sub) sub.textContent = `${data.criticalOverduePercent}% of total receivables`;
+      if (sub) sub.textContent = `${safeVal(() => safeVal(() => data.criticalOverduePercent, ''), '')}% of total receivables`;
     }
-    if (weightedDaysEl) weightedDaysEl.textContent = `${data.weightedAverageDays} days`;
+    if (weightedDaysEl) weightedDaysEl.textContent = `${safeVal(() => safeVal(() => data.weightedAverageDays, ''), '')} days`;
 
     if (riskStatusBadge) {
-      riskStatusBadge.textContent = data.portfolioRiskStatus;
+      riskStatusBadge.textContent = safeVal(() => safeVal(() => data.portfolioRiskStatus, ''), '');
       riskStatusBadge.className = `sim-delta-badge ${data.portfolioRiskBadgeClass}`;
     }
 
@@ -915,21 +963,31 @@ export function setupDuesAgingModal(state, options = {}) {
       chartEl.innerHTML = renderDuesAgingSvg(data);
     }
 
-    // Populate Area dropdown if needed
-    if (areaSelect && areaSelect.options && areaSelect.options.length <= 1 && typeof document.createElement === 'function') {
+    // Rebuild the Area dropdown on every refresh so areas that no
+    // longer have dues never linger as stale filter options, while
+    // a still-valid selection is preserved.
+    if (areaSelect && areaSelect.options && typeof document.createElement === 'function') {
       const existingAreas = data.areas.map(a => a.areaName);
+      const previous = safeVal(() => areaSelect.value, 'all');
+      if (typeof areaSelect.remove === 'function') {
+        while (areaSelect.options.length > 1) areaSelect.remove(1);
+      } else if (typeof areaSelect.replaceChildren === 'function' && areaSelect.options[0]) {
+        areaSelect.replaceChildren(areaSelect.options[0]);
+      }
       existingAreas.forEach(aName => {
         const opt = document.createElement('option');
         opt.value = aName;
         opt.textContent = aName;
         areaSelect.appendChild(opt);
       });
+      activeAreaFilter = existingAreas.includes(previous) ? previous : 'all';
+      safeVal(() => { areaSelect.value = activeAreaFilter; }, null);
     }
 
     // Update bucket tabs count badges
     if (bucketFilterContainer) {
       const tabAllBadge = bucketFilterContainer.querySelector('[data-bucket-filter="all"] .bucket-count-badge');
-      if (tabAllBadge) tabAllBadge.textContent = String(data.totalAccounts);
+      if (tabAllBadge) tabAllBadge.textContent = String(safeVal(() => safeVal(() => data.totalAccounts, ''), ''));
 
       data.buckets.forEach(b => {
         const badge = bucketFilterContainer.querySelector(`[data-bucket-filter="${b.key}"] .bucket-count-badge`);
@@ -942,19 +1000,17 @@ export function setupDuesAgingModal(state, options = {}) {
 
   function openModal() {
     populateModal();
-    if (typeof modal.showModal === 'function') {
-      modal.showModal();
-    } else {
-      modal.setAttribute('open', '');
-    }
+    try {
+      if (typeof modal.showModal === 'function') modal.showModal();
+      else modal.setAttribute('open', '');
+    } catch { safeVal(() => modal.setAttribute('open', ''), null); }
   }
 
   function closeModal() {
-    if (typeof modal.close === 'function') {
-      modal.close();
-    } else {
-      modal.removeAttribute('open');
-    }
+    try {
+      if (typeof modal.close === 'function') modal.close();
+      else modal.removeAttribute('open');
+    } catch { safeVal(() => modal.removeAttribute('open'), null); }
   }
 
   // Event wiring for open buttons
@@ -986,7 +1042,7 @@ export function setupDuesAgingModal(state, options = {}) {
   if (bucketFilterContainer && !bucketFilterContainer.dataset?.wired) {
     if (bucketFilterContainer.dataset) bucketFilterContainer.dataset.wired = 'true';
     bucketFilterContainer.addEventListener('click', (e) => {
-      const tab = e.target.closest('[data-bucket-filter]');
+      const tab = safeVal(() => e.target.closest?.('[data-bucket-filter]'), null);
       if (!tab) return;
       bucketFilterContainer.querySelectorAll('[data-bucket-filter]').forEach(t => t.classList.remove('active'));
       tab.classList.add('active');

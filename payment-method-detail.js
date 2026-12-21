@@ -32,9 +32,9 @@ function cleanPaymentMethodDetailText(value) {
 }
 function isPlaceholderDetailText(text) {
   const key = text.toLowerCase().replace(/[^a-z0-9]+/g, '');
-  return key === '' || key === 'na' || key === 'none' || key === 'null'
+  return key === 'na' || key === 'none' || key === 'null'
     || key === 'undefined' || key === 'notrecorded'
-    || /^[-—–]+$/.test(text);
+    || /^[-—–.·]+$/.test(text);
 }
 function capDetailText(text, max) {
   const capped = text.slice(0, max);

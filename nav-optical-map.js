@@ -10,16 +10,29 @@ import { triggerHaptic } from './nav.js';
 
 export const OPTICAL_STORAGE_KEY = 'shahdara_optical_measurements_v1';
 
-function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
+function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/－/g,'-').replace(/．/g,'.').replace(/＋/g,'+');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
 function _key(v){return typeof v==='string'?v.trim().toUpperCase().replace(/[\s/-]+/g,'_'):''}
-function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
-function _csvQ(v){let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':_normTxt(v);if(_isPlaceholder(s))s='';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function _csvQ(v){let s=v==null?'':_normTxt(v);if(_isPlaceholder(s))s='';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function _plain(v){return v&&typeof v==='object'&&!Array.isArray(v)}
+function _normTxt(v){return String(v??'').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/－/g,'-').replace(/．/g,'.').replace(/／/g,'/').replace(/＋/g,'+').replace(/＝/g,'=').replace(/＠/g,'@').replace(/\u0640/g,'')}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const raw=_normTxt(v).trim().toUpperCase().replace(/\+/g,'_PLUS_').replace(/[^A-Z0-9]+/g,'_').replace(/_+/g,'_').replace(/^_+|_+$/g,'');if(allowed.includes(raw))return raw;const flat=raw.replace(/_/g,'');return allowed.find(a=>a.replace(/_/g,'')===flat)||null}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string')return false;const s=_normTxt(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing'].includes(x))}
+function _clean(v,fb=''){if(typeof v!=='string'&&typeof v!=='number')return fb;const s=_normTxt(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_isPlaceholder(s))?fb:s}
+const _THROW=Symbol('throw');
+function _get(o,k){try{return o?o[k]:undefined}catch{return undefined}}
+function _getS(o,k){try{return o?o[k]:undefined}catch{return _THROW}}
+function _field(o,k,dflt){const v=_getS(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v)}
+function _safeCopy(o){if(!_plain(o))return o;const out={};let keys=[];try{keys=Object.keys(o)}catch{return out}for(const k of keys){const v=_getS(o,k);if(v!==_THROW)out[k]=v}return out}
+function _clampN(v,lo,hi){const n=_num(v);return n===null?null:Math.min(hi,Math.max(lo,n))}
+function _disp(v,lo,hi,fb=0){const n=_clampN(v,lo,hi);return n===null?fb:n}
 
-function _sanitizeMeasurements(obj){const out={};if(!_plain(obj))return out;for(const [k,v] of Object.entries(obj)){if(!_plain(v))continue;const rx=_num(v.rxDbm);if(rx!==null&&rx>=-60&&rx<=10)out[k]={rxDbm:Number(rx.toFixed(1)),measuredAt:typeof v.measuredAt==='string'?v.measuredAt:null};else out[k]={rxDbm:null,invalid:true,measuredAt:typeof v.measuredAt==='string'?v.measuredAt:null}}return out}
+
+function _nodeCanonId(v){if(typeof v!=='string'&&typeof v!=='number')return null;const flat=_normTxt(v).toLowerCase().replace(/[^a-z0-9]/g,'');const hit=SHAHDARA_OPTICAL_NODES.find(n=>n.id.replace(/[^a-z0-9]/g,'')===flat);return hit?hit.id:null}
+function _sanitizeMeasurements(obj){const out={};if(!_plain(obj))return out;let keys=[];try{keys=Object.keys(obj)}catch{return out}for(const k of keys){const v=_getS(obj,k);if(v===_THROW||!_plain(v))continue;const key=_nodeCanonId(k)||k;const rx=_num(_get(v,'rxDbm'));const at=_clean(_get(v,'measuredAt'),'');if(rx!==null&&rx>=-60&&rx<=10)out[key]={rxDbm:Number(rx.toFixed(1)),measuredAt:at||null};else out[key]={rxDbm:null,invalid:true,measuredAt:at||null}}return out}
 function _fin(v){const n=_num(v);return n===null?0:n}
-function _archived(v){return v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(v.trim().toLowerCase()))}
-function _areaKey(v){return String(v??'').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().toLowerCase().replace(/\s+/g,' ')}
+function _archived(v){return v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(_normTxt(v).trim().toLowerCase().replace(/[.\s]+$/g,'')))}
+function _areaKey(v){if(_isPlaceholder(v))return '';return _normTxt(v).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().toLowerCase().replace(/\s+/g,' ')}
 
 
 export const SHAHDARA_OPTICAL_NODES = [
@@ -147,8 +160,9 @@ export function saveOpticalMeasurements(measurements, storage = (typeof localSto
 export function recordOpticalMeasurement(nodeId, readingDbm, storage = (typeof localStorage !== 'undefined' ? localStorage : null)) {
   const current = getOpticalMeasurements(storage);
   const num = _num(readingDbm);
-  if (num !== null && num >= -60 && num <= 10 && typeof nodeId === 'string' && nodeId.trim()) {
-    current[nodeId] = {
+  const canonId = _nodeCanonId(nodeId);
+  if (num !== null && num >= -60 && num <= 10 && (canonId || (typeof nodeId === 'string' && nodeId.trim() && !_isPlaceholder(nodeId)))) {
+    current[canonId || nodeId.trim()] = {
       rxDbm: Number(num.toFixed(1)),
       measuredAt: new Date().toISOString()
     };
@@ -179,12 +193,13 @@ function escapeXml(str) {
  * subscriber counts, and revenue at risk for each node in the network.
  */
 export function calculateOpticalSignalMapMetrics(state, options = {}) {
-  const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!_plain(options)) options = {};
+  const storage = _get(options, 'storage') || (typeof localStorage !== 'undefined' ? localStorage : null);
   const customMeasurements = getOpticalMeasurements(storage);
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-
-  const filter = options.filter || 'all'; // 'all', 'critical', 'warning', 'optimal'
-  const searchQuery = String(options.search || '').toLowerCase().trim();
+  const _cust = _get(state, 'customers');
+  const customers = Array.isArray(_cust) ? _cust : [];
+  const filter = (_canon(_get(options, 'filter'), ['ALL','CRITICAL','WARNING','OPTIMAL']) || 'ALL').toLowerCase();
+  const searchQuery = _clean(_get(options, 'search'), '').toLowerCase();
 
   let totalNodes = SHAHDARA_OPTICAL_NODES.length;
   let optimalNodesCount = 0;
@@ -234,14 +249,17 @@ export function calculateOpticalSignalMapMetrics(state, options = {}) {
     let monthlyRevenuePkr = 0;
 
     for (const c of customers) {
-      if (!_plain(c) || _archived(c.archived)) continue;
-      const cid = (typeof c.id === 'string' || typeof c.id === 'number') ? String(c.id).trim() : '';
+      if (!_plain(c) || _archived(_get(c, 'archived'))) continue;
+      const _id = _get(c, 'id');
+      const cid = (typeof _id === 'string' || typeof _id === 'number') ? _normTxt(_id).toLowerCase().replace(/[^a-z0-9]/g,'') : '';
       if (cid) { if (seenIds.has(cid)) continue; seenIds.add(cid); }
-      if (areaSet.has(_areaKey(c.area))) {
-        const rateN = _num(c.monthlyRate ?? c.packageRate ?? 0);
+      if (areaSet.has(_areaKey(_get(c, 'area')))) {
+        const _mr = _getS(c, 'monthlyRate');
+        const rateN = _num(_mr === _THROW || _mr == null ? _get(c, 'packageRate') : _mr);
         const rate = (rateN === null || rateN < 0) ? 0 : rateN;
-        const svc = typeof c.serviceStatus === 'string' && c.serviceStatus.trim() ? c.serviceStatus.trim().toLowerCase() : 'active';
-        connectedCustomers.push({ id: c.id, name: c.name, phone: c.phone, serviceStatus: svc, monthlyRate: rate, area: c.area });
+        const _svcC = _canon(_get(c, 'serviceStatus'), ['OFFLINE','ACTIVE','SUSPENDED','DISCONNECTED']);
+        const svc = _svcC ? _svcC.toLowerCase() : (_clean(_get(c, 'serviceStatus'), 'active').toLowerCase());
+        connectedCustomers.push({ id: _id, name: _clean(_get(c, 'name'), ''), phone: _clean(_get(c, 'phone'), ''), serviceStatus: svc, monthlyRate: rate, area: _get(c, 'area') });
         if (svc === 'offline') offlineSubscribers++; else activeSubscribers++;
         monthlyRevenuePkr += rate;
       }
@@ -316,7 +334,8 @@ export function calculateOpticalSignalMapMetrics(state, options = {}) {
  * central OLT transmitter, feeder trunk attenuation lines, and pulsing status rings.
  */
 export function renderOpticalSignalMapSvg(metrics, selectedNodeId = null) {
-  if (!metrics || !Array.isArray(metrics.nodes)) {
+  const _nodes = _plain(metrics) ? _get(metrics, 'nodes') : null;
+  if (!Array.isArray(_nodes)) {
     return `<div class="work-order-empty-state"><p>No optical topology data available.</p></div>`;
   }
 
@@ -328,43 +347,40 @@ export function renderOpticalSignalMapSvg(metrics, selectedNodeId = null) {
   // Feeder lines from OLT (300, 180) to each node
   const _coord = (v, max) => { const n = _num(v); return n === null ? 0 : Math.min(max, Math.max(0, n)); };
   let linesSvg = '';
-  for (const n of metrics.nodes) {
+  const _tier = n => { const t = (_canon(_get(n, 'statusTier'), ['OPTIMAL','WARNING','CRITICAL']) || '').toLowerCase(); const rx = _num(_get(n, 'measuredRxDbm')); return (rx !== null && (rx < -60 || rx > 10)) ? 'critical' : t; };
+  for (const n of _nodes) {
     if (!_plain(n)) continue;
+    const tier = _tier(n);
     let strokeColor = '#ef4444';
-    if (n.statusTier === 'optimal') strokeColor = '#10b981';
-    else if (n.statusTier === 'warning') strokeColor = '#f59e0b';
-
-    const isSelected = n.id === selectedNodeId;
+    if (tier === 'optimal') strokeColor = '#10b981';
+    else if (tier === 'warning') strokeColor = '#f59e0b';
+    const isSelected = _get(n, 'id') === selectedNodeId;
     const strokeWidth = isSelected ? 3.5 : 2.0;
-
     linesSvg += `
-      <line x1="${oltX}" y1="${oltY}" x2="${_coord(n.x, width)}" y2="${_coord(n.y, height)}"
-            stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${n.statusTier === 'critical' ? '4,3' : 'none'}" opacity="0.85" />
+      <line x1="${oltX}" y1="${oltY}" x2="${_coord(_get(n, 'x'), width)}" y2="${_coord(_get(n, 'y'), height)}"
+            stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${tier === 'critical' ? '4,3' : 'none'}" opacity="0.85" />
     `;
   }
 
   // Node markers
   let nodesSvg = '';
-  for (const n of metrics.nodes) {
+  for (const n of _nodes) {
     if (!_plain(n)) continue;
-    const nx = _coord(n.x, width), ny = _coord(n.y, height);
-    const rxTxt = _num(n.measuredRxDbm) === null ? '—' : _num(n.measuredRxDbm);
+    const tier = _tier(n);
+    const nx = _coord(_get(n, 'x'), width), ny = _coord(_get(n, 'y'), height);
+    const rxTxt = _clampN(_get(n, 'measuredRxDbm'), -60, 10) === null ? '—' : _clampN(_get(n, 'measuredRxDbm'), -60, 10);
     let circleColor = '#ef4444';
     let haloColor = 'rgba(239, 68, 68, 0.35)';
-    if (n.statusTier === 'optimal') { circleColor = '#10b981'; haloColor = 'rgba(16, 185, 129, 0.25)'; }
-    else if (n.statusTier === 'critical') {
-      circleColor = '#ef4444';
-      haloColor = 'rgba(239, 68, 68, 0.35)';
-    } else if (n.statusTier === 'warning') {
+    if (tier === 'optimal') { circleColor = '#10b981'; haloColor = 'rgba(16, 185, 129, 0.25)'; }
+    else if (tier === 'warning') {
       circleColor = '#f59e0b';
       haloColor = 'rgba(245, 158, 11, 0.3)';
     }
-
-    const isSelected = n.id === selectedNodeId;
+    const isSelected = _get(n, 'id') === selectedNodeId;
     const radius = isSelected ? 12 : 9;
 
     nodesSvg += `
-      <g class="map-node-group" data-node-id="${escapeXml(n.id)}">
+      <g class="map-node-group" data-node-id="${escapeXml(_clean(_get(n, 'id'), 'node'))}">
         <!-- Pulsing Halo -->
         <circle cx="${nx}" cy="${ny}" r="${radius + 7}" fill="${haloColor}" />
         <!-- Main Node Circle -->
@@ -375,7 +391,7 @@ export function renderOpticalSignalMapSvg(metrics, selectedNodeId = null) {
         <!-- Node Label Tag -->
         <g transform="translate(${nx}, ${ny + (ny > 180 ? 18 : -14)})">
           <rect x="-48" y="-10" width="96" height="18" fill="#0f172a" rx="4" opacity="0.92" stroke="${isSelected ? '#38bdf8' : '#334155'}" stroke-width="1" />
-          <text x="0" y="3" fill="#ffffff" font-size="9.5" font-weight="700" text-anchor="middle">${escapeXml(n.code)}: ${rxTxt}dBm</text>
+          <text x="0" y="3" fill="#ffffff" font-size="9.5" font-weight="700" text-anchor="middle">${escapeXml(_clean(_get(n, 'code'), 'NODE'))}: ${rxTxt}dBm</text>
         </g>
       </g>
     `;
@@ -439,51 +455,49 @@ export function renderOpticalSignalMapSvg(metrics, selectedNodeId = null) {
  * Formats a field diagnostic optical dispatch briefing report for WhatsApp lineworkers.
  */
 export function generateOpticalSignalMapReport(metrics, options = {}) {
-  if (!metrics || !Array.isArray(metrics.nodes)) {
+  const _nodes = _plain(metrics) ? _get(metrics, 'nodes') : null;
+  if (!Array.isArray(_nodes)) {
     return 'No optical signal map data available.';
   }
-
+  const g = k => _get(metrics, k);
+  const _tier = n => { const t = (_canon(_get(n, 'statusTier'), ['OPTIMAL','WARNING','CRITICAL']) || '').toLowerCase(); const rx = _num(_get(n, 'measuredRxDbm')); return (rx !== null && (rx < -60 || rx > 10)) ? 'critical' : t; };
   const dateStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-  const _cell = v => String(v ?? '—').replace(/\|/g, '/');
-
+  const _cell = (v, fb = '—') => _clean(v, fb).replace(/\|/g, '/');
   let out = `# SHAHDARA ISP OSP FIELD BRIEFING: OPTICAL SIGNAL LOSS MAP & SPLITTER HEALTH\n`;
   out += `Generated: ${dateStr} PKT | Fiber Outside-Plant Maintenance Division\n\n`;
-
   out += `## 1. OPTICAL NETWORK SUMMARY\n`;
-  out += `- Total Monitored PON Nodes: ${_fin(metrics.totalNodes)}\n`;
-  out += `- Optimal Signal (>= -23 dBm): ${_fin(metrics.optimalNodesCount)} nodes\n`;
-  out += `- Marginal Warning (-24 to -27 dBm): ${_fin(metrics.warningNodesCount)} nodes\n`;
-  out += `- Critical High Loss / LOS (< -27 dBm): ${_fin(metrics.criticalNodesCount)} nodes\n`;
-  out += `- Average Optical Path Loss: ${_fin(metrics.averageLossDb)} dB | Avg Customer Rx: ${_fin(metrics.averageRxDbm)} dBm\n`;
-  out += `- At-Risk Subscribers (Degraded/Offline): ${_fin(metrics.criticalSubscribersCount)} subscribers\n`;
-  out += `- Estimated Monthly Revenue at Risk: ${formatPKR(_fin(metrics.revenueAtRiskPkr))}\n\n`;
-
+  out += `- Total Monitored PON Nodes: ${_disp(g('totalNodes'), 0, 10000)}\n`;
+  out += `- Optimal Signal (>= -23 dBm): ${_disp(g('optimalNodesCount'), 0, 10000)} nodes\n`;
+  out += `- Marginal Warning (-24 to -27 dBm): ${_disp(g('warningNodesCount'), 0, 10000)} nodes\n`;
+  out += `- Critical High Loss / LOS (< -27 dBm): ${_disp(g('criticalNodesCount'), 0, 10000)} nodes\n`;
+  out += `- Average Optical Path Loss: ${_disp(g('averageLossDb'), 0, 100)} dB | Avg Customer Rx: ${_disp(g('averageRxDbm'), -60, 10)} dBm\n`;
+  out += `- At-Risk Subscribers (Degraded/Offline): ${_disp(g('criticalSubscribersCount'), 0, 100000)} subscribers\n`;
+  out += `- Estimated Monthly Revenue at Risk: ${formatPKR(_fin(g('revenueAtRiskPkr')))}\n\n`;
   out += `## 2. DISTRIBUTION NODES ATTENUATION REGISTER\n`;
   out += `| Node Code | Node Name | Area | Feeder | Splitter | Rx Power | Path Loss | Status |\n`;
   out += `|---|---|---|---|---|---|---|---|\n`;
-  for (const n of metrics.nodes) {
+  for (const n of _nodes) {
     if (!_plain(n)) continue;
-    const stat = n.statusTier === 'critical' ? '🔴 CRITICAL' : n.statusTier === 'warning' ? '🟡 WARNING' : n.statusTier === 'optimal' ? '🟢 OPTIMAL' : '🔴 NOT VERIFIED';
-    out += `| ${_cell(n.code)} | ${_cell(n.name)} | ${_cell(n.area)} | ${_fin(n.feederKm)}km | ${_cell(n.splitterType)} | ${_num(n.measuredRxDbm) === null ? '—' : _num(n.measuredRxDbm)} dBm | ${_num(n.measuredLossDb) === null ? '—' : _num(n.measuredLossDb)} dB | ${stat} |\n`;
+    const tier = _tier(n);
+    const stat = tier === 'critical' ? '🔴 CRITICAL' : tier === 'warning' ? '🟡 WARNING' : tier === 'optimal' ? '🟢 OPTIMAL' : '🔴 NOT VERIFIED';
+    out += `| ${_cell(_get(n, 'code'), 'NODE')} | ${_cell(_get(n, 'name'), 'Optical Node')} | ${_cell(_get(n, 'area'), 'Shahdara')} | ${_disp(_get(n, 'feederKm'), 0, 100)}km | ${_cell(_get(n, 'splitterType'), 'Splitter')} | ${_clampN(_get(n, 'measuredRxDbm'), -60, 10) === null ? '—' : _clampN(_get(n, 'measuredRxDbm'), -60, 10)} dBm | ${_clampN(_get(n, 'measuredLossDb'), 0, 100) === null ? '—' : _clampN(_get(n, 'measuredLossDb'), 0, 100)} dB | ${stat} |\n`;
   }
-
   out += `\n## 3. PRIORITY FIELD DISPATCH ACTIONS\n`;
-  const criticalList = metrics.nodes.filter(n => n.statusTier === 'critical');
+  const criticalList = _nodes.filter(n => _plain(n) && _tier(n) === 'critical');
   if (criticalList.length > 0) {
     for (const cn of criticalList) {
-      out += `- [URGENT DISPATCH] Node ${cn.code} (${cn.name}) in ${cn.area}:\n`;
-      out += `  Location: ${cn.poleLocation}\n`;
-      out += `  Current Rx: ${cn.measuredRxDbm} dBm (Severe Attenuation Loss: ${cn.measuredLossDb} dB)\n`;
+      out += `- [URGENT DISPATCH] Node ${_clean(_get(cn, 'code'), 'NODE')} (${_clean(_get(cn, 'name'), 'Optical Node')}) in ${_clean(_get(cn, 'area'), 'Shahdara')}:\n`;
+      out += `  Location: ${_clean(_get(cn, 'poleLocation'), 'Shahdara, Islamabad')}\n`;
+      out += `  Current Rx: ${_disp(_get(cn, 'measuredRxDbm'), -60, 10)} dBm (Severe Attenuation Loss: ${_disp(_get(cn, 'measuredLossDb'), 0, 100)} dB)\n`;
       out += `  Action: Inspect SC/APC connector cleanliness with fiber scope, re-splice dirty drop splices, check aerial river span for cable bend radius pinch.\n`;
     }
-  } else if (metrics.nodes.some(n => _plain(n) && n.statusTier === 'warning')) {
+  } else if (_nodes.some(n => _plain(n) && _tier(n) === 'warning')) {
     out += `No critical nodes, but marginal warning nodes need inspection: check connector cleanliness and bend radius before they degrade to LOS.\n`;
-  } else if (metrics.nodes.some(n => !_plain(n) || !['optimal','warning','critical'].includes(n.statusTier))) {
+  } else if (_nodes.some(n => !_plain(n) || !_tier(n))) {
     out += `NOT VERIFIED: one or more nodes have an unknown status; re-measure before declaring the plant healthy.\n`;
   } else {
     out += `All Shahdara optical nodes are operating within allowable GPON optical budgets. Routine maintenance of FDH dust seals advised.\n`;
   }
-
   return out;
 }
 

@@ -13,11 +13,23 @@
 
 export const OLTS_CERT_STORAGE_KEY = 'shahdara_olts_cert_audits_v1';
 
-function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
+function _num(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/−/g,'-').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/－/g,'-').replace(/．/g,'.').replace(/＋/g,'+');if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s))return null;const n=Number(s);return Number.isFinite(n)?n:null}return null}
 function _key(v){return typeof v==='string'?v.trim().toUpperCase().replace(/[\s/-]+/g,'_'):''}
-function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
-function _csvQ(v){let s=v==null?'':String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
+function _csv(v){if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=v==null?'':_normTxt(v);if(_isPlaceholder(s))s='';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function _csvQ(v){let s=v==null?'':_normTxt(v);if(_isPlaceholder(s))s='';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 function _plain(v){return v&&typeof v==='object'&&!Array.isArray(v)}
+function _normTxt(v){return String(v??'').replace(/[０-９]/g,c=>'０１２３４５６７８９'.indexOf(c)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/－/g,'-').replace(/．/g,'.').replace(/／/g,'/').replace(/＋/g,'+').replace(/＝/g,'=').replace(/＠/g,'@').replace(/\u0640/g,'')}
+function _canon(v,allowed){if(typeof v!=='string'&&typeof v!=='number')return null;const raw=_normTxt(v).trim().toUpperCase().replace(/\+/g,'_PLUS_').replace(/[^A-Z0-9]+/g,'_').replace(/_+/g,'_').replace(/^_+|_+$/g,'');if(allowed.includes(raw))return raw;const flat=raw.replace(/_/g,'');return allowed.find(a=>a.replace(/_/g,'')===flat)||null}
+function _isPlaceholder(v){if(v==null)return true;if(typeof v!=='string')return false;const s=_normTxt(v).trim().toLowerCase();if(!s)return true;if(/[\u0600-\u06FF]/.test(s))return false;const t=s.split(/[^a-z0-9]+/).filter(Boolean);if(!t.length)return true;if(t.length===1&&(t[0]==='a'||t[0]==='n'))return false;return t.every(x=>['unknown','na','n','a','not','set','none','null','undefined','tbd','missing'].includes(x))}
+function _clean(v,fb=''){if(typeof v!=='string'&&typeof v!=='number')return fb;const s=_normTxt(v).replace(/[\r\n*`]+/g,' ').trim();return(!s||_isPlaceholder(s))?fb:s}
+const _THROW=Symbol('throw');
+function _get(o,k){try{return o?o[k]:undefined}catch{return undefined}}
+function _getS(o,k){try{return o?o[k]:undefined}catch{return _THROW}}
+function _field(o,k,dflt){const v=_getS(o,k);return v===_THROW?_THROW:(v===undefined?dflt:v)}
+function _safeCopy(o){if(!_plain(o))return o;const out={};let keys=[];try{keys=Object.keys(o)}catch{return out}for(const k of keys){const v=_getS(o,k);if(v!==_THROW)out[k]=v}return out}
+function _clampN(v,lo,hi){const n=_num(v);return n===null?null:Math.min(hi,Math.max(lo,n))}
+function _disp(v,lo,hi,fb=0){const n=_clampN(v,lo,hi);return n===null?fb:n}
+
 
 
 export const OLTS_WAVELENGTHS = {
@@ -232,28 +244,25 @@ export const OLTS_PRESETS = {
 /**
  * Calculate Tier-1 Optical Insertion Loss Budget according to TIA-568.3-D & ISO/IEC 14763-3
  */
-export function calculateTier1LossBudget({
-  lengthKm = 1.0,
-  wavelengthId = 'SM_1310',
-  splicesCount = 2,
-  spliceType = 'FUSION',
-  connectorsCount = 2,
-  connectorType = 'SC_APC',
-  customFiberLossPerKm = null,
-  customSpliceLoss = null,
-  customConnectorLoss = null
-} = {}) {
-  let invalidInput = false;
-  const wlConfig = OLTS_WAVELENGTHS[_key(wavelengthId)] || (invalidInput = true, OLTS_WAVELENGTHS.SM_1550);
-  const connConfig = CONNECTOR_TYPES[_key(connectorType)] || (invalidInput = true, CONNECTOR_TYPES.SC_APC);
-  const spliceConfig = SPLICE_TYPES[_key(spliceType)] || (invalidInput = true, SPLICE_TYPES.FUSION);
-  const lenN = _num(lengthKm); if (lenN === null || lenN < 0) invalidInput = true;
-  const validLength = (lenN === null || lenN < 0) ? 0 : lenN;
-  const spN = _num(splicesCount); if (spN === null || spN < 0) invalidInput = true;
-  const validSplices = (spN === null || spN < 0) ? 0 : Math.ceil(spN);
-  const cnN = _num(connectorsCount); if (cnN === null || cnN < 0) invalidInput = true;
-  const validConnectors = (cnN === null || cnN < 0) ? 0 : Math.ceil(cnN);
-  const cust = (v, dflt) => { if (v == null) return dflt; const n = _num(v); if (n === null || n < 0) { invalidInput = true; return 0; } return n; };
+export function calculateTier1LossBudget(input = {}) {
+  if (!_plain(input)) input = {};
+  const lengthKm = _field(input, 'lengthKm', 1.0), wavelengthId = _field(input, 'wavelengthId', 'SM_1310');
+  const splicesCount = _field(input, 'splicesCount', 2), spliceType = _field(input, 'spliceType', 'FUSION');
+  const connectorsCount = _field(input, 'connectorsCount', 2), connectorType = _field(input, 'connectorType', 'SC_APC');
+  const customFiberLossPerKm = _field(input, 'customFiberLossPerKm', null);
+  const customSpliceLoss = _field(input, 'customSpliceLoss', null);
+  const customConnectorLoss = _field(input, 'customConnectorLoss', null);
+  let invalidInput = [lengthKm,wavelengthId,splicesCount,spliceType,connectorsCount,connectorType,customFiberLossPerKm,customSpliceLoss,customConnectorLoss].includes(_THROW);
+  const wlConfig = OLTS_WAVELENGTHS[_canon(wavelengthId, Object.keys(OLTS_WAVELENGTHS))] || (invalidInput = true, OLTS_WAVELENGTHS.SM_1550);
+  const connConfig = CONNECTOR_TYPES[_canon(connectorType, Object.keys(CONNECTOR_TYPES))] || (invalidInput = true, CONNECTOR_TYPES.SC_APC);
+  const spliceConfig = SPLICE_TYPES[_canon(spliceType, Object.keys(SPLICE_TYPES))] || (invalidInput = true, SPLICE_TYPES.FUSION);
+  const lenN = _num(lengthKm); if (lenN === null || lenN < 0 || lenN > 500) invalidInput = true;
+  const validLength = (lenN === null || lenN < 0) ? 0 : Math.min(lenN, 500);
+  const spN = _num(splicesCount); if (spN === null || spN < 0 || spN > 1000) invalidInput = true;
+  const validSplices = (spN === null || spN < 0) ? 0 : Math.min(Math.ceil(spN), 1000);
+  const cnN = _num(connectorsCount); if (cnN === null || cnN < 0 || cnN > 1000) invalidInput = true;
+  const validConnectors = (cnN === null || cnN < 0) ? 0 : Math.min(Math.ceil(cnN), 1000);
+  const cust = (v, dflt) => { if (v == null) return dflt; const n = _num(v); if (n === null || n < 0) { invalidInput = true; return 0; } if (n > 5) { invalidInput = true; return 5; } return n; };
   const fiberLossPerKm = cust(customFiberLossPerKm, wlConfig.defaultLossPerKm);
   const spliceLoss = cust(customSpliceLoss, spliceConfig.typicalLossDb);
   const connectorLoss = cust(customConnectorLoss, connConfig.typicalLossDb);
@@ -290,17 +299,15 @@ export function calculateTier1LossBudget({
 /**
  * Calculate bi-directional loss averaging, margin headroom, and Pass/Marginal/Fail status
  */
-export function calculateBidirectionalCertification({
-  lossAtoB = 1.0,
-  lossBtoA = 1.0,
-  budgetDb = 2.0,
-  lengthKm = 1.0
-} = {}) {
+export function calculateBidirectionalCertification(input = {}) {
+  if (!_plain(input)) input = {};
+  const lossAtoB = _field(input, 'lossAtoB', 1.0), lossBtoA = _field(input, 'lossBtoA', 1.0);
+  const budgetDb = _field(input, 'budgetDb', 2.0), lengthKm = _field(input, 'lengthKm', 1.0);
   const aN = _num(lossAtoB), bN = _num(lossBtoA), budN = _num(budgetDb), lenN = _num(lengthKm);
-  const invalidInput = aN === null || bN === null || budN === null || budN <= 0 || lenN === null || lenN < 0 || (aN !== null && bN !== null && aN < 0 && bN < 0);
-  const aToB = aN === null ? 0 : aN;
-  const bToA = bN === null ? 0 : bN;
-  const budget = (budN === null || budN <= 0) ? 0 : budN;
+  const invalidInput = [lossAtoB,lossBtoA,budgetDb,lengthKm].includes(_THROW) || aN === null || bN === null || budN === null || budN <= 0 || budN > 60 || Math.abs(aN ?? 0) > 60 || Math.abs(bN ?? 0) > 60 || lenN === null || lenN < 0 || lenN > 500 || (aN !== null && bN !== null && aN < 0 && bN < 0);
+  const aToB = aN === null ? 0 : Math.min(60, Math.max(-60, aN));
+  const bToA = bN === null ? 0 : Math.min(60, Math.max(-60, bN));
+  const budget = (budN === null || budN <= 0) ? 0 : Math.min(budN, 60);
 
   // True bi-directional average
   const avgLossDb = Number(((aToB + bToA) / 2).toFixed(2));
@@ -347,7 +354,7 @@ export function calculateBidirectionalCertification({
     diagnostics.push(`Link exceeds allocated budget by ${Math.abs(marginDb)} dB. High insertion loss requires field troubleshooting.`);
   }
 
-  const attenuationPerKm = (lenN !== null && lenN > 0) ? Number((avgLossDb / lenN).toFixed(3)) : 0;
+  const attenuationPerKm = (lenN !== null && lenN > 0) ? Number((avgLossDb / Math.min(lenN, 500)).toFixed(3)) : 0;
 
   return {
     lossAtoB: aToB,
@@ -372,22 +379,21 @@ export function calculateBidirectionalCertification({
 /**
  * Render Vector SVG Bi-Directional Lightwave & Compliance Speedometer Gauge
  */
-export function renderOltsCertificationSvg({
-  lossAtoB = 1.85,
-  lossBtoA = 1.91,
-  avgLossDb = 1.88,
-  budgetDb = 2.45,
-  marginDb = 0.57,
-  status = 'PASS',
-  wavelengthNm = 1310,
-  linkName = 'Shahdara Optical Link'
-} = {}) {
-  const avgN = _num(avgLossDb), budN = _num(budgetDb), marN = _num(marginDb);
-  const aN = _num(lossAtoB), bN = _num(lossBtoA), wlN = _num(wavelengthNm);
+export function renderOltsCertificationSvg(input = {}) {
+  if (!_plain(input)) input = {};
+  const lossAtoB = _field(input, 'lossAtoB', 1.85), lossBtoA = _field(input, 'lossBtoA', 1.91);
+  const avgLossDb = _field(input, 'avgLossDb', 1.88), budgetDb = _field(input, 'budgetDb', 2.45);
+  const marginDb = _field(input, 'marginDb', 0.57), status = _field(input, 'status', 'PASS');
+  const wavelengthNm = _field(input, 'wavelengthNm', 1310);
+  const linkName = _clean(_field(input, 'linkName', 'Shahdara Optical Link'), 'Shahdara Optical Link');
+  const avgRaw = _num(avgLossDb), budRaw = _num(budgetDb);
+  const avgN = _clampN(avgLossDb, -60, 60), budN = _clampN(budgetDb, -60, 60), marN = _clampN(marginDb, -60, 60);
+  const aN = _clampN(lossAtoB, -60, 60), bN = _clampN(lossBtoA, -60, 60), wlN = _clampN(wavelengthNm, 0, 2000);
   const safeAvg = avgN === null ? 0 : Math.max(0, avgN);
   const safeBudget = (budN === null || budN <= 0) ? 0.1 : budN;
   const safeMargin = marN === null ? Number((safeBudget - safeAvg).toFixed(2)) : marN;
-  const effStatus = (avgN === null || budN === null || budN <= 0 || avgN > budN) ? 'FAIL' : (['PASS','MARGINAL','FAIL'].includes(_key(status)) ? _key(status) : 'FAIL');
+  const _st = _canon(status, ['PASS','MARGINAL','FAIL']);
+  const effStatus = (avgRaw === null || budRaw === null || budRaw <= 0 || avgRaw > 60 || budRaw > 60 || avgRaw > budRaw) ? 'FAIL' : (_st || 'FAIL');
   const fmt = n => n === null ? '—' : n.toFixed(2);
   const maxScale = Math.max(safeBudget * 1.5, safeAvg * 1.25, 4.0);
 
@@ -531,8 +537,9 @@ export function renderOltsCertificationSvg({
 /**
  * Render Vector SVG Reference Method Calibration Diagram (1-cord, 2-cord, 3-cord)
  */
-export function renderOltsReferenceDiagramSvg({ methodId = 'METHOD_1_CORD' } = {}) {
-  const methodKey = _key(methodId);
+export function renderOltsReferenceDiagramSvg(input = {}) {
+  if (!_plain(input)) input = {};
+  const methodKey = _canon(_field(input, 'methodId', 'METHOD_1_CORD'), Object.keys(REFERENCE_METHODS));
   const method = REFERENCE_METHODS[methodKey];
   if (!method) return `<svg viewBox="0 0 680 180" class="olts-ref-svg" role="img" aria-label="OLTS Reference Method NOT VERIFIED" xmlns="http://www.w3.org/2000/svg"><rect width="680" height="180" rx="10" fill="#090d16" stroke="#ef4444" stroke-width="1" /><text x="24" y="60" fill="#ef4444" font-size="14" font-weight="700">NOT VERIFIED: unknown reference method</text><text x="24" y="84" fill="#94a3b8" font-size="11">Select 1-cord, 2-cord or 3-cord reference before certifying.</text></svg>`;
   const is1Cord = methodKey === 'METHOD_1_CORD';
@@ -594,45 +601,52 @@ export function renderOltsReferenceDiagramSvg({ methodId = 'METHOD_1_CORD' } = {
  */
 export function generateOltsAuditReport(data = {}) {
   if (!_plain(data)) data = {};
-  const _avg = _num(data.avgLossDb), _bud = _num(data.budgetDb), _st = _key(data.status);
-  const effStatus = (_avg === null || _bud === null || _bud <= 0 || !['PASS','MARGINAL','FAIL'].includes(_st)) ? 'NOT VERIFIED' : (_avg > _bud ? 'FAIL' : _st);
-  const dateStr = data.timestamp ? new Date(data.timestamp).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : new Date().toLocaleString();
+  const g = k => _get(data, k);
+  const _avg = _num(g('avgLossDb')), _bud = _num(g('budgetDb')), _st = _canon(g('status'), ['PASS','MARGINAL','FAIL']);
+  const effStatus = (_avg === null || _bud === null || _bud <= 0 || _avg > 60 || _bud > 60 || !_st) ? 'NOT VERIFIED' : (_avg > _bud ? 'FAIL' : _st);
+  const _ts = _clean(g('timestamp'), '');
+  const _d = _ts ? new Date(_ts) : new Date();
+  const dateStr = (isNaN(_d) ? new Date() : _d).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
+  const conn = _canon(g('connectorType'), Object.keys(CONNECTOR_TYPES));
+  const spl = _canon(g('spliceType'), Object.keys(SPLICE_TYPES));
+  const ref = _canon(g('referenceMethod'), Object.keys(REFERENCE_METHODS));
+  const diag = Array.isArray(g('diagnostics')) ? g('diagnostics').map(d => _clean(d, '')).filter(Boolean) : [];
   return `
 ======================================================================
 SHAHDARA ISP - TIER-1 OPTICAL LOSS TEST SET (OLTS) CERTIFICATION
 Standard: TIA-568.3-D / ISO/IEC 14763-3 / ITU-T G.652.D
 ======================================================================
 Report Generated : ${dateStr} PKT
-Link Identifier  : ${data.linkName || 'Shahdara Optical Link'}
-Technician Name  : ${data.technician || 'Field Splicer Crew'}
-Location / Area  : ${data.location || 'Shahdara, Islamabad'}
-Reference Method : ${data.referenceMethod || '1-Cord Reference (Method B)'}
+Link Identifier  : ${_clean(g('linkName'), 'Shahdara Optical Link')}
+Technician Name  : ${_clean(g('technician'), 'Field Splicer Crew')}
+Location / Area  : ${_clean(g('location'), 'Shahdara, Islamabad')}
+Reference Method : ${ref ? REFERENCE_METHODS[ref].name : _clean(g('referenceMethod'), '1-Cord Reference (Method B)')}
 
 LINK SPECIFICATIONS:
-- Physical Length      : ${data.lengthKm || 0} km
-- Test Wavelength      : ${data.wavelengthNm || 1310} nm (${data.band || 'Single-Mode'})
-- Connector Interface  : ${data.connectorType || 'SC/APC'} (${data.connectorsCount || 2} mated pairs)
-- Splice Joints        : ${data.spliceType || 'Core Fusion'} (${data.splicesCount || 0} joints)
+- Physical Length      : ${_disp(g('lengthKm'), 0, 500)} km
+- Test Wavelength      : ${_disp(g('wavelengthNm'), 0, 2000, 1310)} nm (${_clean(g('band'), 'Single-Mode')})
+- Connector Interface  : ${conn ? CONNECTOR_TYPES[conn].name : _clean(g('connectorType'), 'SC/APC')} (${_disp(g('connectorsCount'), 0, 1000, 2)} mated pairs)
+- Splice Joints        : ${spl ? SPLICE_TYPES[spl].name : _clean(g('spliceType'), 'Core Fusion')} (${_disp(g('splicesCount'), 0, 1000)} joints)
 
 BUDGET BREAKDOWN (TIA-568.3-D):
-- Fiber Cable Loss     : ${data.fiberLossDb || 0} dB (${data.fiberLossPerKm || 0} dB/km)
-- Connector Loss       : ${data.connectorLossDb || 0} dB
-- Splice Loss          : ${data.spliceLossDb || 0} dB
-- Total Allowed Budget : ${data.budgetDb || 0} dB
+- Fiber Cable Loss     : ${_disp(g('fiberLossDb'), 0, 60)} dB (${_disp(g('fiberLossPerKm'), 0, 5)} dB/km)
+- Connector Loss       : ${_disp(g('connectorLossDb'), 0, 60)} dB
+- Splice Loss          : ${_disp(g('spliceLossDb'), 0, 60)} dB
+- Total Allowed Budget : ${_disp(g('budgetDb'), 0, 60)} dB
 
 BI-DIRECTIONAL MEASUREMENTS:
-- Forward Loss (A -> B): ${data.lossAtoB || 0} dB
-- Reverse Loss (B -> A): ${data.lossBtoA || 0} dB
-- Directional Delta    : ${data.deltaDb || 0} dB
-- Bi-directional Avg   : ${data.avgLossDb || 0} dB
-- Headroom Margin      : ${data.marginDb >= 0 ? '+' : ''}${data.marginDb || 0} dB
+- Forward Loss (A -> B): ${_disp(g('lossAtoB'), -60, 60)} dB
+- Reverse Loss (B -> A): ${_disp(g('lossBtoA'), -60, 60)} dB
+- Directional Delta    : ${_disp(g('deltaDb'), 0, 60)} dB
+- Bi-directional Avg   : ${_disp(g('avgLossDb'), -60, 60)} dB
+- Headroom Margin      : ${_disp(g('marginDb'), -60, 60) >= 0 ? '+' : ''}${_disp(g('marginDb'), -60, 60)} dB
 - Certification Status : [ ${effStatus} ]
 
 DIAGNOSTIC ADVISORY:
-${(data.diagnostics || []).map(d => `* ${d}`).join('\n')}
+${diag.map(d => `* ${d}`).join('\n')}
 
 Urdu Technician Summary:
-${data.advisoryUrdu || ''}
+${_clean(g('advisoryUrdu'), '')}
 ======================================================================
 `.trim();
 }
@@ -642,27 +656,29 @@ ${data.advisoryUrdu || ''}
  */
 export function generateOltsWhatsAppDispatch(data = {}) {
   if (!_plain(data)) data = {};
-  const _avg = _num(data.avgLossDb), _bud = _num(data.budgetDb), _st = _key(data.status);
-  const effStatus = (_avg === null || _bud === null || _bud <= 0 || !['PASS','MARGINAL','FAIL'].includes(_st)) ? 'NOT VERIFIED' : (_avg > _bud ? 'FAIL' : _st);
+  const g = k => _get(data, k);
+  const _avg = _num(g('avgLossDb')), _bud = _num(g('budgetDb')), _st = _canon(g('status'), ['PASS','MARGINAL','FAIL']);
+  const effStatus = (_avg === null || _bud === null || _bud <= 0 || _avg > 60 || _bud > 60 || !_st) ? 'NOT VERIFIED' : (_avg > _bud ? 'FAIL' : _st);
   const statusEmoji = effStatus === 'PASS' ? '✅' : (effStatus === 'MARGINAL' ? '⚠️' : '❌');
+  const conn = _canon(g('connectorType'), Object.keys(CONNECTOR_TYPES));
   return `*SHAHDARA ISP - OPTICAL LOSS (OLTS) TIER-1 CERTIFICATION* ${statusEmoji}
 ----------------------------------------
-📍 *Link:* ${data.linkName || 'Shahdara Fiber Span'}
-👷 *Tech:* ${data.technician || 'Lineman'} (${data.location || 'Shahdara'})
-📏 *Span Length:* ${data.lengthKm || 0} km | 🌊 *Wave:* ${data.wavelengthNm || 1310}nm
-🔌 *Connectors:* ${data.connectorsCount || 2}x ${data.connectorType || 'SC/APC'}
-⚡ *Splices:* ${data.splicesCount || 0}x Fusion Splices
+📍 *Link:* ${_clean(g('linkName'), 'Shahdara Fiber Span')}
+👷 *Tech:* ${_clean(g('technician'), 'Lineman')} (${_clean(g('location'), 'Shahdara')})
+📏 *Span Length:* ${_disp(g('lengthKm'), 0, 500)} km | 🌊 *Wave:* ${_disp(g('wavelengthNm'), 0, 2000, 1310)}nm
+🔌 *Connectors:* ${_disp(g('connectorsCount'), 0, 1000, 2)}x ${conn || _clean(g('connectorType'), 'SC/APC')}
+⚡ *Splices:* ${_disp(g('splicesCount'), 0, 1000)}x Fusion Splices
 
 📊 *MEASUREMENTS (Bi-directional):*
-• End A ➔ End B: *${data.lossAtoB || 0} dB*
-• End B ➔ End A: *${data.lossBtoA || 0} dB*
-• Directional &Delta;: *${data.deltaDb || 0} dB*
-• *True Bi-dir Avg:* *${data.avgLossDb || 0} dB*
-• *Allowed Budget:* *${data.budgetDb || 0} dB*
-• *Headroom Margin:* *${data.marginDb >= 0 ? '+' : ''}${data.marginDb || 0} dB*
+• End A ➔ End B: *${_disp(g('lossAtoB'), -60, 60)} dB*
+• End B ➔ End A: *${_disp(g('lossBtoA'), -60, 60)} dB*
+• Directional &Delta;: *${_disp(g('deltaDb'), 0, 60)} dB*
+• *True Bi-dir Avg:* *${_disp(g('avgLossDb'), -60, 60)} dB*
+• *Allowed Budget:* *${_disp(g('budgetDb'), 0, 60)} dB*
+• *Headroom Margin:* *${_disp(g('marginDb'), -60, 60) >= 0 ? '+' : ''}${_disp(g('marginDb'), -60, 60)} dB*
 
 🎯 *RESULT:* *${effStatus}*
-📋 *Advisory:* ${data.advisoryUrdu || ''}
+📋 *Advisory:* ${_clean(g('advisoryUrdu'), '')}
 ----------------------------------------
 _Verified via Shahdara Mobile ISP Field Assistant (TIA-568.3-D)_`.trim();
 }
@@ -689,13 +705,22 @@ export function saveOltsAuditLog(record, storage = null) {
     const s = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
     if (!s) return [];
     const list = loadOltsAuditLog(s);
+    const base = _plain(record) ? _safeCopy(record) : {};
+    const st = _canon(base.status, ['PASS','MARGINAL','FAIL']); if (st) base.status = st;
+    const wl = _canon(base.wavelengthId, Object.keys(OLTS_WAVELENGTHS)); if (wl) base.wavelengthId = wl;
+    const conn = _canon(base.connectorType, Object.keys(CONNECTOR_TYPES)); if (conn) base.connectorType = conn;
+    const spl = _canon(base.spliceType, Object.keys(SPLICE_TYPES)); if (spl) base.spliceType = spl;
+    const ref = _canon(base.referenceMethod, Object.keys(REFERENCE_METHODS)); if (ref) base.referenceMethod = ref;
+    for (const k of ['linkName','technician','location']) if (k in base) base[k] = _clean(base[k], '');
+    for (const [k, lo, hi] of [['lengthKm',0,500],['wavelengthNm',0,2000],['lossAtoB',-60,60],['lossBtoA',-60,60],['avgLossDb',-60,60],['budgetDb',0,60],['marginDb',-60,60],['connectorsCount',0,1000],['splicesCount',0,1000]]) {
+      if (k in base) { const n = _clampN(base[k], lo, hi); if (n !== null) base[k] = n; }
+    }
     const newRecord = {
-      ...(_plain(record) ? record : {}),
+      ...base,
       id: 'OLTS_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
       timestamp: new Date().toISOString()
     };
     list.unshift(newRecord);
-    // Keep max 50 records
     const trimmed = list.slice(0, 50);
     s.setItem(OLTS_CERT_STORAGE_KEY, JSON.stringify(trimmed));
     return trimmed;
@@ -725,13 +750,15 @@ export function exportOltsAuditsCsv(records = []) {
     'Loss A->B (dB)', 'Loss B->A (dB)', 'Avg Loss (dB)', 'Budget (dB)',
     'Margin (dB)', 'Status'
   ];
-
-  const rows = (Array.isArray(records) ? records.filter(_plain) : []).map(r => [
-    _csv(r.id), _csv(r.timestamp), _csvQ(r.linkName || ''), _csvQ(r.technician || ''), _csvQ(r.location || ''),
-    _csv(r.lengthKm), _csv(r.wavelengthNm), _csv(r.connectorsCount), _csv(r.splicesCount),
-    _csv(r.lossAtoB), _csv(r.lossBtoA), _csv(r.avgLossDb), _csv(r.budgetDb), _csv(r.marginDb), _csv(r.status)
-  ]);
-
+  const rows = (Array.isArray(records) ? records.filter(_plain) : []).map(r => {
+    const g = k => _get(r, k);
+    const st = _canon(g('status'), ['PASS','MARGINAL','FAIL']);
+    return [
+      _csv(g('id')), _csv(g('timestamp')), _csvQ(_clean(g('linkName'), '')), _csvQ(_clean(g('technician'), '')), _csvQ(_clean(g('location'), '')),
+      _csv(_clampN(g('lengthKm'), 0, 500) ?? ''), _csv(_clampN(g('wavelengthNm'), 0, 2000) ?? ''), _csv(_clampN(g('connectorsCount'), 0, 1000) ?? ''), _csv(_clampN(g('splicesCount'), 0, 1000) ?? ''),
+      _csv(_clampN(g('lossAtoB'), -60, 60) ?? ''), _csv(_clampN(g('lossBtoA'), -60, 60) ?? ''), _csv(_clampN(g('avgLossDb'), -60, 60) ?? ''), _csv(_clampN(g('budgetDb'), 0, 60) ?? ''), _csv(_clampN(g('marginDb'), -60, 60) ?? ''), _csv(st || _clean(g('status'), ''))
+    ];
+  });
   return [headers.join(','), ...rows.map(row => row.join(','))].join('\r\n');
 }
 

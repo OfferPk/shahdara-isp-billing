@@ -49,14 +49,36 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    ? value.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+      .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ').trim()
     : '';
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = foldFullwidth(cleanText(value)).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
 }
 function csvFormulaGuard(cell) {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^[=+\-@|%\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(cleanText(v)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(cleanText(raw.status)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(cleanText(value)).toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
 }
 
 function optionalText(value) {
@@ -81,7 +103,7 @@ function escapeCsv(value) {
 const STATUSES = ['not-started', 'in-progress', 'done'];
 
 function canonicalStatus(value) {
-  const folded = text(value).toLowerCase().replace(/[\s_]+/g, '-');
+  const folded = foldFullwidth(text(value)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '').replace(/[\s_]+/g, '-');
   return STATUSES.includes(folded) ? folded : null;
 }
 
@@ -98,7 +120,10 @@ function normalizeOrder(value) {
 }
 
 function normalizeMilestone(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  try { return normalizeMilestoneInner(raw); } catch { return null; }
+}
+function normalizeMilestoneInner(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || isDeadRow(raw)) return null;
   const id = text(raw.id);
   const milestone = text(raw.milestone);
   const target = text(raw.target);
@@ -123,8 +148,9 @@ function normalizeMilestoneList(raw) {
   for (const entry of raw) {
     const milestone = normalizeMilestone(entry);
     if (!milestone) continue;
-    if (seen.has(milestone.id)) continue;
-    seen.add(milestone.id);
+    const key = canonicalIdKey(milestone.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
     out.push(milestone);
   }
   return out;
@@ -133,21 +159,21 @@ function normalizeMilestoneList(raw) {
 function findMilestone(list, id) {
   const wanted = text(id);
   if (!wanted) return null;
-  return normalizeMilestoneList(list).find((entry) => entry.id === wanted) || null;
+  return normalizeMilestoneList(list).find((entry) => canonicalIdKey(entry.id) === canonicalIdKey(wanted)) || null;
 }
 
 function recordMilestone(list, raw) {
   const entries = normalizeMilestoneList(list);
   const milestone = normalizeMilestone(raw);
   if (!milestone) return entries;
-  if (entries.some((entry) => entry.id === milestone.id)) return entries;
+  if (entries.some((entry) => canonicalIdKey(entry.id) === canonicalIdKey(milestone.id))) return entries;
   return [...entries, milestone];
 }
 
 function removeMilestone(list, id) {
   const wanted = text(id);
   if (!wanted) return normalizeMilestoneList(list);
-  return normalizeMilestoneList(list).filter((entry) => entry.id !== wanted);
+  return normalizeMilestoneList(list).filter((entry) => canonicalIdKey(entry.id) !== canonicalIdKey(wanted));
 }
 
 function setMilestoneStatus(list, id, status) {
@@ -155,7 +181,7 @@ function setMilestoneStatus(list, id, status) {
   const next = canonicalStatus(status);
   if (!wanted || !next) return normalizeMilestoneList(list);
   return normalizeMilestoneList(list).map((entry) =>
-    entry.id === wanted ? { ...entry, status: next } : entry
+    canonicalIdKey(entry.id) === canonicalIdKey(wanted) ? { ...entry, status: next } : entry
   );
 }
 

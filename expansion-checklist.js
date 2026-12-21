@@ -61,32 +61,56 @@ function foldDigits(value) {
 }
 function cleanText(value) {
   return typeof value === 'string'
-    ? value.replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
+    ? value.replace(/[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
+      .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g, ' ').trim()
     : '';
 }
+function foldFullwidth(value) {
+  return String(value).replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+}
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(cleanText(value).toLowerCase());
+  const folded = foldFullwidth(cleanText(value)).toLowerCase()
+    .replace(/^[\s()\[\]{}<>.,!?:;'"]+|[\s()\[\]{}<>.,!?:;'"]+$/g, '').replace(/[\s_-]+/g, ' ');
+  return PLACEHOLDERS.has(folded) || PLACEHOLDERS.has(folded.replace(/ /g, '-'));
 }
 function csvFormulaGuard(cell) {
-  return /^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell;
+  return /^[=+\-@|%\t\r]/.test(cell) ? `'${cell}` : cell;
+}
+function isDeadRow(raw) {
+  try {
+    const truthy = (v) => v === true || v === 1
+      || (typeof v === 'string' && ['true', 'yes', '1', 'deleted', 'archived'].includes(
+        foldFullwidth(cleanText(v)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '')));
+    if (truthy(raw?.deleted) || truthy(raw?.archived)) return true;
+    const status = typeof raw?.status === 'string'
+      ? foldFullwidth(cleanText(raw.status)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '') : '';
+    return status === 'deleted' || status === 'archived';
+  } catch { return true; }
+}
+function canonicalIdKey(value) {
+  const folded = foldFullwidth(cleanText(value)).toLowerCase().replace(/\s+/g, '');
+  const m = /^([a-z]+)-?0*(\d+)$/.exec(folded);
+  return m ? `${m[1]}-${m[2]}` : folded;
 }
 
 
 function isCompleted(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', 'done', '1'].includes(cleanText(value).toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', 'done', '1'].includes(foldFullwidth(cleanText(value)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, ''));
 }
 
 function canonicalStepId(value) {
-  const folded = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-');
+  const folded = foldFullwidth(cleanText(value)).toLowerCase().replace(/^[\s()\[\].,!]+|[\s()\[\].,!]+$/g, '').replace(/[\s_]+/g, '-');
   return EXPANSION_STEP_IDS.includes(folded) ? folded : null;
 }
 
 // A real calendar date in YYYY-MM-DD form, or null. 2026-02-30 is
 // rejected: the Date round-trip must reproduce the same string.
 function validDate(value) {
-  const str = foldDigits(text(value));
-  if (!DATE_RE.test(str) || str.startsWith('0000-')) return null;
+  const str = foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})$/, '$1-$2-$3');
+  if (!DATE_RE.test(str)) return null;
+  const year = Number(str.slice(0, 4));
+  if (year < 2000 || year > 2100) return null;
   const parsed = new Date(`${str}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toISOString().slice(0, 10) === str ? str : null;
@@ -113,6 +137,9 @@ export function expansionAreaKey(area) {
 // A tick may carry completed=false: that is a real, recorded
 // unticked state, kept so an explicit untick is not lost.
 export function normalizeExpansionTick(tick) {
+  try { return normalizeExpansionTickInner(tick); } catch { return null; }
+}
+function normalizeExpansionTickInner(tick) {
   const stepId = canonicalStepId(tick?.stepId ?? tick?.step ?? tick?.id);
   if (!stepId) return null;
   const completed = isCompleted(tick?.completed ?? tick?.done ?? tick?.ticked);
@@ -182,7 +209,10 @@ export function buildExpansionChecklist(area, ticks, note) {
 // The row's own ticks are re-normalised, so a stored row with a bad
 // step or a bad date still renders honestly.
 export function normalizeExpansionChecklist(row) {
-  if (!row || typeof row !== 'object') return null;
+  try { return normalizeExpansionChecklistInner(row); } catch { return null; }
+}
+function normalizeExpansionChecklistInner(row) {
+  if (!row || typeof row !== 'object' || isDeadRow(row)) return null;
   const ticks = Array.isArray(row.steps) ? row.steps : (row.ticks ?? []);
   const note = row.goNoGoNote ?? row.note ?? row.decision ?? null;
   return buildExpansionChecklist(row.area ?? row.name, ticks, note);

@@ -58,6 +58,23 @@ function foldDigits(value) {
 function stripBidi(value) {
   return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
+
+// Bracket/quoted wrapper around a whole identity, date or label
+// ([C1]., "(2026-12-01)") is paste wrapping, not part of the
+// record; unwrap paired wrappers only, never a bracket amount.
+function unwrapBracket(text) {
+  let t = String(text ?? '').trim();
+  for (let i = 0; i < 3; i++) {
+    const u = t.replace(/([)\]}"'\u201d\u2019])\.+$/, '$1');
+    const m = /^([([{"'\u201c\u2018])([\s\S]*)([)\]}"'\u201d\u2019])$/.exec(u);
+    if (!m) break;
+    const pairs = { '[': ']', '(': ')', '{': '}', '"': '"', "'": "'", '\u201c': '\u201d', '\u2018': '\u2019' };
+    if (pairs[m[1]] !== m[3]) break;
+    t = m[2].trim();
+  }
+  return t;
+}
+function labelView(value) { return unwrapBracket(value); }
 // Plain-decimal only: Urdu/Arabic digits and grouped commas read;
 // boolean, hex, exponent, array and absurd figures never become money.
 function plainNumber(value, { negative = false } = {}) {
@@ -70,7 +87,9 @@ function plainNumber(value, { negative = false } = {}) {
   // money typed another way; grouping rules below still refuse
   // malformed figures (Rs. 1,0,000) outright.
   const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\u2212/g, '-')
-    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').replace(/^\+(?=\d)/, '');
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*$/i, '').replace(/\s*\/-\s*$/, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*$/i, '')
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*[:\uff1a]?\s*/i, '').replace(/^\+(?=\d)/, '');
   // Western (1,000,000) and lakh (10,00,000) grouping both read;
   // a malformed grouping (1,0,000) is corrupt, never guessed.
   const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
@@ -99,19 +118,37 @@ function isPlaceholderText(text) {
   const cleaned = text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ')
     .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
     .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ');
-  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+  if (PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'))) return true;
+  // Compound placeholder (null/unknown, n/a - none, نامعلوم / معلوم نہیں):
+  // every part is a placeholder, so the whole is one too. A real
+  // Urdu reason has real words and never matches.
+  const parts = cleaned.replace(/n\/a/g, '\u0001').split(/[\s\/|,;]+/).filter(Boolean);
+  const singles = new Set(['\u0001', 'na', 'unknown', 'tbd', 'null', 'undefined', 'none', 'nil', '?', 'not', 'set', 'recorded', 'نامعلوم', 'معلوم', 'نہیں']);
+  return parts.length > 1 && parts.every((p) => singles.has(p));
 }
 function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function firstClean(record, keys, cleaner) {
+  for (const k of keys) { const v = cleaner(safeGet(record, k)); if (v) return v; }
+  return '';
+}
+function firstPresentKey(record, keys) {
+  return keys.find((k) => { const v = safeGet(record, k); return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === ''); });
+}
+function firstAmount(record, keys) {
+  const k = firstPresentKey(record, keys);
+  return k ? cleanAmount(safeGet(record, k)) : 0;
+}
+
 // Matching key only: stored spelling is never rewritten, but case,
 // tatweel and a trailing dot cannot split one record into two.
 function idKey(text) { return text.replace(/\u0640/g, '').replace(/\.+$/, '').toLowerCase(); }
 function cleanId(value) {
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
-  const raw = cleanText(value, 100000);
+  const raw = unwrapBracket(cleanText(value, 100000));
   // Overlong identities refuse outright: truncating at 128 made
   // two different customers collide into one register identity.
   if (/[\u0000-\u001F\u007F]/.test(raw) || raw.length > 128) return '';
-  const text = foldDigits(raw).replace(/ {2,}/g, ' ');
+  const text = foldDigits(raw).replace(/\u0640/g, '').replace(/ {2,}/g, ' ');
   if (!text || isPlaceholderText(text)) return '';
   // Purely numeric customer identity is canonical (01 = 1, Urdu
   // digits fold), so the one-active-entry guard cannot be dodged.
@@ -122,20 +159,31 @@ function cleanReason(value) {
   const text = cleanText(value);
   return isPlaceholderText(text) ? '' : text;
 }
+const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف', 'حذف-شدہ', 'منسوخ', 'منسوخ-شدہ'];
 function cleanStatus(value) {
-  const text = cleanText(value, 32).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
-  if (text === 'writtenoff' || text === 'write-off' || text === 'writeoff') return 'written-off';
-  if (text === 'restore') return 'restored';
-  return text;
+  // Bracket/compound/Urdu status ([written-off], معاف, بحال شدہ,
+  // deleted/archived): gone in any part wins, then restored.
+  const parts = unwrapBracket(cleanText(value, 64)).replace(/\u0640/g, '').toLowerCase()
+    .split(/\s*[/|,;]\s*|\s+-\s+/)
+    .map((p) => p.trim().replace(/[\s_]+/g, '-').replace(/[.!,\u06d4]+$/, '')).filter(Boolean);
+  const gone = parts.find((p) => GONE_STATUSES.includes(p));
+  if (gone) return gone;
+  if (parts.some((p) => ['restored', 'restore', 'بحال', 'بحال-شدہ'].includes(p))) return 'restored';
+  if (parts.some((p) => ['written-off', 'writtenoff', 'write-off', 'writeoff', 'معاف', 'معاف-شدہ'].includes(p))) return 'written-off';
+  return parts[0] ?? '';
 }
-const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف'];
 function cleanMonth(value) {
   // Dot months and a full date naming its month (2026-11-01) are
   // the same bill month; the day must still be a real day.
-  let text = foldDigits(cleanText(value, 16)).replace(/[/.]/g, '-');
-  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+  let text = unwrapBracket(foldDigits(cleanText(value, 32)));
+  const full = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text);
+  if (full) {
+    text = `${full[1]}-${full[2].padStart(2, '0')}-${full[3].padStart(2, '0')}`;
     if (!cleanDate(text)) return '';
     text = text.slice(0, 7);
+  } else {
+    const mm = /^(\d{4})[-/.](\d{1,2})$/.exec(text);
+    if (mm) text = `${mm[1]}-${mm[2].padStart(2, '0')}`;
   }
   if (!MONTH_RE.test(text)) return '';
   const year = Number(text.slice(0, 4));
@@ -156,11 +204,12 @@ function cleanAmount(value) {
 }
 
 function cleanDate(value) {
-  const folded = foldDigits(cleanText(value, 32));
-  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
-  const text = raw.slice(0, 10);
-  if (raw.length > 10) {
-    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+  const folded = unwrapBracket(foldDigits(cleanText(value, 48)));
+  const dm = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})([\s\S]*)$/.exec(folded);
+  if (!dm) return '';
+  const text = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`;
+  if (dm[4]) {
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(dm[4]);
     if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
   }
   if (!DATE_RE.test(text) || Number(text.slice(0, 4)) < 1000 || Number(text.slice(0, 4)) > 2099) return '';
@@ -173,14 +222,14 @@ function isValidDateString(value) { return cleanDate(value) !== ''; }
 function parseBadDebtId(value) {
   // BD-0101, bd-101, BD-101., BD 101 and BD_101 are one register
   // number; every reader parses it the same canonical way.
-  const text = foldDigits(cleanText(value, 32)).toUpperCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
+  const text = unwrapBracket(foldDigits(cleanText(value, 48))).toUpperCase().replace(/[\s_]+/g, '-').replace(/\.+$/, '');
   const match = ID_RE.exec(text);
   return match && Number.isSafeInteger(Number(match[1])) ? Number(match[1]) : null;
 }
 export function nextBadDebtId(entries) {
   let max = 100;
   for (const entry of Array.isArray(entries) ? entries : []) {
-    const parsed = parseBadDebtId(safeGet(entry, 'badDebtId'));
+    const parsed = parseBadDebtId(safeGet(entry, 'badDebtId')) ?? parseBadDebtId(safeGet(entry, 'id'));
     const match = parsed === null ? null : [null, String(parsed)];
     if (match && Number.isSafeInteger(Number(match[1])) && Number(match[1]) <= 1e9) {
       max = Math.max(max, Number(match[1]));
@@ -195,9 +244,9 @@ function sanitizeBillShares(value) {
   const seenMonths = new Set();
   for (const row of value) {
     if (!row || typeof row !== 'object') continue;
-    const month = cleanMonth(safeGet(row, 'month'));
+    const month = firstClean(row, ['month', 'billMonth', 'billingMonth'], cleanMonth);
     if (!month) continue;
-    const amount = cleanAmount(safeGet(row, 'amount'));
+    const amount = firstAmount(row, ['amount', 'balanceDue', 'balance']);
     if (!(amount > 0)) continue;
     // One share per month; a duplicated stored row keeps the larger
     // share (same rule as a duplicated snapshot row), never whichever
@@ -227,19 +276,19 @@ export function sanitizeBadDebts(value) {
   const activeCustomers = new Set();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') continue;
-    const parsedId = parseBadDebtId(safeGet(entry, 'badDebtId'));
+    const parsedId = parseBadDebtId(safeGet(entry, 'badDebtId')) ?? parseBadDebtId(safeGet(entry, 'id'));
     // Canonical numeric id: BD-0101 and BD-101 are the same entry,
     // and BD-0 was never issued. Without this both spellings could
     // sit active for two customers under one register number.
     if (parsedId === null || parsedId < 1 || parsedId > 1e9) continue;
     const badDebtId = `BD-${parsedId}`;
     if (seenIds.has(badDebtId)) continue;
-    const customerId = cleanId(safeGet(entry, 'customerId'));
+    const customerId = firstClean(entry, ['customerId', 'customer', 'customer_id'], cleanId);
     if (!customerId) continue;
     const bills = sanitizeBillShares(safeGet(entry, 'bills'));
     const amount = bills.length
       ? rupees(bills.reduce((sum, row) => sum + cents(row.amount), 0))
-      : cleanAmount(safeGet(entry, 'amount'));
+      : firstAmount(entry, ['amount', 'balanceDue', 'balance']);
     if (!(amount > 0)) continue;
     // Both fields are read: a written-off status must never hide a
     // restored (or deleted) state behind it, and the other way
@@ -268,12 +317,12 @@ export function sanitizeBadDebts(value) {
       customerNumber: cleanCustomerNumber(safeGet(entry, 'customerNumber')),
       amount,
       bills,
-      writeOffDate: cleanDate(safeGet(entry, 'writeOffDate')),
-      writeOffReason: cleanReason(safeGet(entry, 'writeOffReason')),
+      writeOffDate: firstClean(entry, ['writeOffDate', 'date'], cleanDate),
+      writeOffReason: firstClean(entry, ['writeOffReason', 'reason'], cleanReason),
       status,
       // A restore dated before the write-off is corrupt audit
       // text; clear it rather than print an impossible history.
-      restoredAt: status === 'restored' && !(cleanDate(safeGet(entry, 'writeOffDate')) && cleanDate(safeGet(entry, 'restoredAt')) && cleanDate(safeGet(entry, 'restoredAt')) < cleanDate(safeGet(entry, 'writeOffDate'))) ? cleanDate(safeGet(entry, 'restoredAt')) : ''
+      restoredAt: status === 'restored' && !(firstClean(entry, ['writeOffDate', 'date'], cleanDate) && firstClean(entry, ['restoredAt', 'restoreDate'], cleanDate) && firstClean(entry, ['restoredAt', 'restoreDate'], cleanDate) < firstClean(entry, ['writeOffDate', 'date'], cleanDate)) ? firstClean(entry, ['restoredAt', 'restoreDate'], cleanDate) : ''
     });
   }
   return out;
@@ -352,7 +401,7 @@ export function badDebtSummary(entries) {
  */
 function flagOn(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں', 'haan', '1'].includes(cleanText(value, 32).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
+    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی', 'جی ہاں', 'haan', '1'].includes(unwrapBracket(cleanText(value, 48)).replace(/\u0640/g, '').toLowerCase().replace(/[.!,\u06d4]+$/, '')));
 }
 // Archived is the write-off path; deleted/cancelled is not. A record
 // carrying both flags is gone, not churned, and must not be written
@@ -361,16 +410,16 @@ function isDeletedCustomer(customer) {
   if (flagOn(safeGet(customer, 'deleted')) || flagOn(safeGet(customer, 'cancelled')) || flagOn(safeGet(customer, 'canceled')) || flagOn(safeGet(customer, 'isDeleted'))) return true;
   // Both fields: an active status never hides a deleted state.
   return [safeGet(customer, 'status'), safeGet(customer, 'state')]
-    .some((v) => GONE_STATUSES.includes(cleanText(v, 32).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '')));
+    .some((v) => GONE_STATUSES.includes(cleanStatus(v)));
 }
 
 export function badDebtWriteOffQuote(customer, entries, unpaidArrears = 0) {
   const arrears = cleanAmount(unpaidArrears);
-  const active = customer ? activeBadDebtFor(entries, safeGet(customer, 'id')) : null;
+  const active = customer ? activeBadDebtFor(entries, firstClean(customer, ['id', 'customerId'], cleanId)) : null;
   // No customer id, no write-off: stamping bills for a nameless
   // record would create an entry sanitize drops, leaving stamped
   // bills with no register row and no way back.
-  const reason = !customer || typeof customer !== 'object' || !cleanId(safeGet(customer, 'id')) ? 'no-customer'
+  const reason = !customer || typeof customer !== 'object' || !firstClean(customer, ['id', 'customerId'], cleanId) ? 'no-customer'
     : isDeletedCustomer(customer) ? 'deleted'
     : !flagOn(safeGet(customer, 'archived')) ? 'not-archived'
       : active ? 'already-written-off'
@@ -403,8 +452,8 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
   const byMonth = new Map();
   for (const row of Array.isArray(billBalances) ? billBalances : []) {
     if (!row || typeof row !== 'object') continue;
-    const month = cleanMonth(safeGet(row, 'month'));
-    const balanceDue = cleanAmount(safeGet(row, 'balanceDue'));
+    const month = firstClean(row, ['month', 'billMonth', 'billingMonth'], cleanMonth);
+    const balanceDue = firstAmount(row, ['balanceDue', 'amount', 'balance']);
     if (!month || !(balanceDue > 0)) continue;
     if (!byMonth.has(month) || balanceDue > byMonth.get(month).balanceDue) {
       byMonth.set(month, { month, balanceDue });
@@ -427,7 +476,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
   // Audit order: a write-off cannot predate the archiving, and it
   // cannot waive a bill month that has not arrived yet. Both mean
   // the snapshot or the clock is wrong; refuse before stamping.
-  const archivedDate = cleanDate(safeGet(customer, 'archivedAt'));
+  const archivedDate = firstClean(customer, ['archivedAt', 'archivedDate'], cleanDate);
   if (archivedDate && date < archivedDate) throw new Error('Write-off date is before the customer was archived.');
   if (ordered.some((row) => row.month > date.slice(0, 7))) throw new Error('A future bill month cannot be written off yet.');
   const cleanReasonText = cleanReason(reason) || DEFAULT_BAD_DEBT_REASON;
@@ -444,7 +493,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
     if (remainingC <= 0) break;
     // A deleted/cancelled bill row is never stamped; with no live
     // bill for the month the partial-stamp fence below refuses.
-    const index = bills.findIndex((bill) => bill && cleanMonth(safeGet(bill, 'month')) === row.month && !isDeletedCustomer(bill));
+    const index = bills.findIndex((bill) => bill && firstClean(bill, ['month', 'billMonth', 'billingMonth'], cleanMonth) === row.month && !isDeletedCustomer(bill));
     if (index < 0) continue;
     const shareC = Math.min(remainingC, cents(row.balanceDue));
     if (shareC <= 0) continue;
@@ -481,7 +530,7 @@ export function writeOffBadDebt(entries, customer, billBalances, { date: rawDate
   if (appliedCents !== totalCents) throw new Error('Bill list changed since the balance was read. Refresh and try again.');
   const entry = {
     badDebtId,
-    customerId: cleanId(safeGet(customer, 'id')),
+    customerId: firstClean(customer, ['id', 'customerId'], cleanId),
     customerNumber: cleanCustomerNumber(safeGet(customer, 'customerNumber')),
     amount: rupees(appliedCents),
     bills: shares,
@@ -510,7 +559,7 @@ export function restoreBadDebt(entries, customer, { date: rawDate } = {}) {
   const date = cleanDate(rawDate);
   if (!date) throw new Error('Enter a valid restore date.');
   if (!customer || typeof customer !== 'object') throw new Error('Customer not found.');
-  const active = activeBadDebtFor(entries, safeGet(customer, 'id'));
+  const active = activeBadDebtFor(entries, firstClean(customer, ['id', 'customerId'], cleanId));
   if (!active) throw new Error('This customer has no active bad-debt write-off to restore.');
   if (active.writeOffDate && date < active.writeOffDate) throw new Error('Restore date is before the write-off date.');
   // An amount-only entry has no recorded bill shares: flipping it to
@@ -524,7 +573,7 @@ export function restoreBadDebt(entries, customer, { date: rawDate } = {}) {
   let restoredCents = 0;
   const rawRestoreBills = safeGet(customer, 'bills');
   const bills = (Array.isArray(rawRestoreBills) ? rawRestoreBills : []).map((bill) => {
-    const month = bill ? cleanMonth(safeGet(bill, 'month')) : '';
+    const month = bill ? firstClean(bill, ['month', 'billMonth', 'billingMonth'], cleanMonth) : '';
     if (!bill || !month || !shareByMonth.has(month)) return bill;
     const stampedC = cents(cleanAmount(safeGet(bill, 'badDebtWriteOffAmount')));
     // The recorded share is consumed once, even if the customer
@@ -558,7 +607,7 @@ export function restoreBadDebt(entries, customer, { date: rawDate } = {}) {
   const nextEntries = sanitizeBadDebts((Array.isArray(entries) ? entries : []).map((entry) =>
     // Canonical id compare: BD-0101 / bd-101 must flip too, or the
     // stamps come off while the register stays active forever.
-    entry && parseBadDebtId(safeGet(entry, 'badDebtId')) === parseBadDebtId(active.badDebtId)
+    entry && (parseBadDebtId(safeGet(entry, 'badDebtId')) ?? parseBadDebtId(safeGet(entry, 'id'))) === parseBadDebtId(active.badDebtId)
       ? { ...entry, status: 'restored', state: 'restored', restoredAt: date } : entry));
   return {
     entries: nextEntries,

@@ -106,7 +106,10 @@ function reversalFoldKey(value) {
     .replace(/[.!؟?،,؛;:۔]+$/u, '').trim();
 }
 function reversalIsPlaceholder(value) {
-  return REVERSAL_PLACEHOLDERS.has(reversalFoldKey(value));
+  const key = reversalFoldKey(value);
+  if (REVERSAL_PLACEHOLDERS.has(key)) return true;
+  const parts = key.split(/\s+\/\s+|\s*\|\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => REVERSAL_PLACEHOLDERS.has(part));
 }
 function reversalFlagTrue(value) {
   if (value === true || value === 1) return true;
@@ -150,9 +153,11 @@ function reversalCapText(text, cap) {
 export function quickCollectReversalUndoIsPlainPayment(facts = {}) {
   if (facts === null || facts === undefined) facts = {};
   if (typeof facts !== 'object' || Array.isArray(facts)) return false;
-  const ticketCharges = reversalSafeGet(facts, 'ticketCharges').value;
-  const addonCharges = reversalSafeGet(facts, 'addonCharges').value;
-  for (const key of ['hasWaiver', 'hasWaadaStamp']) {
+  const ticketCharges = reversalSafeGet(facts, 'ticketCharges').value
+    ?? reversalSafeGet(facts, 'ticket_charges').value;
+  const addonCharges = reversalSafeGet(facts, 'addonCharges').value
+    ?? reversalSafeGet(facts, 'addon_charges').value;
+  for (const key of ['hasWaiver', 'has_waiver', 'hasWaadaStamp', 'has_waada_stamp']) {
     const got = reversalSafeGet(facts, key);
     if (!got.ok) return false;
     const flag = got.value;
@@ -164,7 +169,8 @@ export function quickCollectReversalUndoIsPlainPayment(facts = {}) {
     if (list === undefined || list === null) continue;
     if (!Array.isArray(list)) return false;
     const real = list.filter((entry) => entry !== null && entry !== undefined && entry !== false
-      && !(typeof entry === 'string' && reversalIsPlaceholder(entry)));
+      && entry !== 0 && !(typeof entry === 'string'
+        && (reversalIsPlaceholder(entry) || entry.trim() === '0')));
     if (real.length > 0) return false;
   }
   return true;
@@ -191,7 +197,8 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   // Never reverse a voided/archived row or a row that is itself a
   // reversal — that would double-reverse money already undone. An
   // unreadable gone-state is unknown, never guessed live.
-  for (const key of ['voided', 'deleted', 'archived', 'isReversal', 'cancelled', 'canceled']) {
+  for (const key of ['voided', 'deleted', 'archived', 'isReversal', 'cancelled', 'canceled',
+    'isVoided', 'void', 'isDeleted', 'isArchived', 'isCancelled', 'isCanceled', 'is_reversal']) {
     const got = reversalSafeGet(payment, key);
     if (!got.ok || reversalFlagTrue(got.value)) return null;
   }
@@ -206,17 +213,20 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   if (linkGot.value && typeof linkGot.value === 'object') {
     // A placeholder link names no original, so it is no link at all;
     // a stored reference is read as stored, never invented.
-    const linkedId = cleanQuickCollectReversalUndoText(reversalSafeGet(linkGot.value, 'reversesPaymentId').value);
+    const linkedId = cleanQuickCollectReversalUndoText(reversalSafeGet(linkGot.value, 'reversesPaymentId').value)
+      || cleanQuickCollectReversalUndoText(reversalSafeGet(linkGot.value, 'reverses_payment_id').value);
     if (linkedId && !reversalIsPlaceholder(linkedId)) return null;
     if (!linkedId && Object.keys(linkGot.value).length > 0
       && reversalSafeGet(linkGot.value, 'reversesPaymentId').ok
       && reversalSafeGet(linkGot.value, 'reversesPaymentId').value !== undefined) return null;
   }
-  const reversesId = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'reversesPaymentId').value);
+  const reversesId = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'reversesPaymentId').value)
+    || cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'reverses_payment_id').value);
   if (reversesId && !reversalIsPlaceholder(reversesId)) return null;
-  let id = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'id').value);
-  if (!id || reversalIsPlaceholder(id)) {
-    id = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'payment_id').value);
+  let id = '';
+  for (const idKey of ['id', 'payment_id', 'paymentId']) {
+    id = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, idKey).value);
+    if (id && !reversalIsPlaceholder(id)) break;
   }
   if (!id || reversalIsPlaceholder(id)) return null;
   // Money fields are read separately: a damaged rupee amount falls
@@ -240,20 +250,21 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
     }
   }
   if (cents === null) return null;
-  let methodGot = reversalSafeGet(payment, 'method');
-  let method = methodGot.ok
-    ? reversalCapText(cleanQuickCollectReversalUndoText(methodGot.value), 80) : '';
-  if (!method || reversalIsPlaceholder(method)) {
-    methodGot = reversalSafeGet(payment, 'payment_method');
+  let method = '';
+  for (const methodKey of ['method', 'payment_method', 'paymentMethod']) {
+    const methodGot = reversalSafeGet(payment, methodKey);
     method = methodGot.ok
       ? reversalCapText(cleanQuickCollectReversalUndoText(methodGot.value), 80) : '';
+    if (method && !reversalIsPlaceholder(method)) break;
   }
   if (!method || reversalIsPlaceholder(method)) return null;
   const methodKey = reversalFoldKey(method);
   if (methodKey === 'نقد' || methodKey === 'نقدی' || methodKey === 'cash') method = 'Cash';
   else if (methodKey === 'ایزی پیسہ' || methodKey === 'easypaisa') method = 'Easypaisa';
   else if (methodKey === 'جاز کیش' || methodKey === 'jazzcash') method = 'JazzCash';
-  const date = reversalNormaliseDate(reversalSafeGet(options, 'date').value);
+  const date = reversalNormaliseDate(reversalSafeGet(options, 'date').value)
+    || reversalNormaliseDate(reversalSafeGet(options, 'reversalDate').value)
+    || reversalNormaliseDate(reversalSafeGet(options, 'reversal_date').value);
   if (!date) return null;
   // Sharafat 3: a payment that cleared a waada is never reversed —
   // only a stamp with a usable (strict) promise date counts, so a
@@ -262,6 +273,9 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   // inline here, mirroring voidPayment's own stamp check.
   let clearedValue;
   try { clearedValue = payment.clearedWaada; } catch { clearedValue = undefined; }
+  if (!clearedValue || typeof clearedValue !== 'object') {
+    try { clearedValue = payment.cleared_waada; } catch { clearedValue = undefined; }
+  }
   const clearedStamp = clearedValue && typeof clearedValue === 'object'
     ? clearedValue
     : null;
@@ -269,7 +283,9 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
     && quickCollectReversalUndoIsStrictDate(clearedStamp.promiseDate.trim())) return null;
   if (clearedStamp && reversalNormaliseDate(reversalSafeGet(clearedStamp, 'promiseDate').value)) return null;
   if (clearedStamp && reversalNormaliseDate(reversalSafeGet(clearedStamp, 'promise_date').value)) return null;
-  const rawReason = cleanQuickCollectReversalUndoText(reversalSafeGet(options, 'reason').value);
+  const rawReason = cleanQuickCollectReversalUndoText(reversalSafeGet(options, 'reason').value)
+    || cleanQuickCollectReversalUndoText(reversalSafeGet(options, 'reversalReason').value)
+    || cleanQuickCollectReversalUndoText(reversalSafeGet(options, 'note').value);
   const reason = (reversalIsPlaceholder(rawReason)
     ? '' : reversalCapText(rawReason, 200)) || QUICK_COLLECT_REVERSAL_UNDO_REASON;
   return {

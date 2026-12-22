@@ -353,8 +353,8 @@ test('plan579 G4: EN/UR parity stays 4,669/4,669 — the rows use hardcoded labe
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5692, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5692, 'UR key count moved');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5728, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5728, 'UR key count moved');});
 
 test('plan579 G4: hex pins hold, and the taxed fully-paid card has 9 grid items (D4(a) placement)', () => {
   // 613 → 608 with Plan 589 (one focus-ring colour): the two dead

@@ -315,17 +315,15 @@
       <!-- Phase 3 weekly off-device backup banner: 8 complete days /
            never / corrupt / future; dismiss = this PKT day only;
            Download + Share reuse the existing export handlers. -->
-      <div id="weeklyBackupBanner" class="weekly-backup-banner" role="status" hidden>
-        <div class="weekly-backup-banner-text">
-          <p id="weeklyBackupBannerState" class="weekly-backup-banner-state"></p>
-          <p id="weeklyBackupBannerTitle" class="weekly-backup-banner-title"></p>
-          <p id="weeklyBackupBannerBody" class="weekly-backup-banner-body"></p>
+      <div id="weeklyBackupBanner" class="backup-preaction-banner" role="status" hidden>
+        <div class="backup-preaction-text">
+          <p id="weeklyBackupBannerState"></p>
+          <p id="weeklyBackupBannerTitle"></p>
+          <p id="weeklyBackupBannerBody"></p>
         </div>
-        <div class="weekly-backup-banner-actions">
-          <button type="button" id="weeklyBackupDownloadBtn" class="primary-button" data-i18n="bkup_download_json_btn">Download JSON backup</button>
-          <button type="button" id="weeklyBackupShareBtn" class="secondary-button" data-i18n="bkup_share_json_btn">Share Backup (WhatsApp/Drive)</button>
-        </div>
-        <button type="button" id="weeklyBackupBannerDismiss" class="weekly-backup-banner-dismiss" aria-label="Dismiss this reminder for today">×</button>
+        <button type="button" id="weeklyBackupDownloadBtn" class="primary-button quick-payment-button" data-i18n="dash_backup_now">Backup now</button>
+        <button type="button" id="weeklyBackupShareBtn" class="secondary-button" data-i18n="bkup_share_json_btn">Share Backup (WhatsApp/Drive)</button>
+        <button type="button" id="weeklyBackupBannerDismiss" class="secondary-button add-button" aria-label="Dismiss this reminder for today">×</button>
       </div>
       <div class="dashboard-heading">
         <div><p class="eyebrow" data-i18n="dash_eyebrow_live">LIVE SUMMARY</p><h2 id="dashboardTitle" data-i18n="dash_title">Billing dashboard</h2></div>
@@ -15216,15 +15214,15 @@
         </div>
       </div>
       <div id="plainBackupRestoreSection">
-        <div class="backup-totals" role="status">
-          <p id="jsonBackupTotalsTitle" class="backup-totals-title"></p>
-          <p id="jsonBackupTotalsDate" class="backup-totals-line"></p>
-          <p id="jsonBackupTotalsCounts" class="backup-totals-line"></p>
-          <p id="jsonBackupTotalsSource" class="backup-totals-line"></p>
+        <div class="backup-preview-summary" role="status">
+          <p id="jsonBackupTotalsTitle" class="backup-merge-rule"></p>
+          <p id="jsonBackupTotalsDate" class="backup-checksum-note"></p>
+          <p id="jsonBackupTotalsCounts" class="backup-checksum-note"></p>
+          <p id="jsonBackupTotalsSource" class="backup-checksum-note"></p>
         </div>
-        <p id="jsonBackupChangeTitle" class="backup-totals-title"></p>
+        <p id="jsonBackupChangeTitle" class="backup-merge-rule"></p>
         <p id="jsonBackupPreviewSummary" class="backup-preview-summary" role="status" aria-live="polite"></p>
-        <p id="jsonBackupDryRunNote" class="backup-dryrun-note" role="status"></p>
+        <p id="jsonBackupDryRunNote" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupChecksumNote" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupBranchGuardNote" class="backup-checksum-note" role="alert" hidden></p>
         <div id="branchGuardDeltaSummary" class="branch-guard-delta" hidden>

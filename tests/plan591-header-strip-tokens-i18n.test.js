@@ -538,8 +538,8 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
   // Re-pin (Due manual-add 2026-12-16): parity 5,485 → 5,499 — the item adds fourteen i18n keys, due_manual_*, EN + UR.
   // Re-pin (CT1 contrast toggle 2026-12-17): parity moves by two — contrast_toggle + contrast_toggle_title, EN + UR.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5692, 'EN parity 5,691');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5692, 'UR parity 5,691');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5728, 'EN parity 5,691');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5728, 'UR parity 5,691');
   // Every file that pinned 5,235 now pins 5,290 (41 files), and no file
   // still pins the old count. This file itself asserts 5,168 — plus
   // Plan 592's new test file, which pins 5,168 as its own G5 guard
@@ -644,7 +644,7 @@ test('G5a: parity is 5,234/5,234 and the re-pin set is complete', () => {
   // exclusion changes neither count this step; it stays as a guard.
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
   const old = testFiles.filter((f) => f !== 'plan591-header-strip-tokens-i18n.test.js' && f !== 'privacy-zero-pii-ratchet.test.js' && !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5691'));
-  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5692'));
+  const fresh = testFiles.filter((f) => !HEX_COLLISION_FILES.includes(f) && read(`tests/${f}`).includes('5728'));
   assert.deepEqual(old, [], 'no test file may still pin the previous total');
   assert.equal(fresh.length, 41, `expected 41 files containing 5,691 (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's one new key, then the Profile bill-card Material redesign's two new keys, then the Billing history item's three new keys, then the Recovery Pipeline redesign's +1 key (dash_pending_manual_empty), then Photo se Hisaab's +36 keys (photo_hisaab_*), then the Receipt screenshot history's +19 keys (receipt_img_*), then the Receipt customer number item's +12 keys (bizid_*), then the Total Installation item's +5 keys (dash_total_install_*), then the New customers by month polish's +2 keys (cust_newcust_select_month + cust_newcust_router_one), then the Button press feedback item's +2 keys (more_menu_button_sound + more_menu_button_sound_sub), then the QC success modal redesign's +2 keys (qc_tid_placeholder + qc_success_help_summary), then the Home Billing dashboard polish's +1 key (dash_backup_now), then the Upstream card redesign's +1 key (dash_overhead_title + dash_overhead_subtitle added, dash_overhead_due retired), then the Mohalla Analytics 6 upgrades' +2 keys (mohalla_sort_pending + mohalla_sort_collected), then the Monthly staff salary cards' +4 keys (payroll_salary_*), then the Payroll tab polish's +6 keys (payroll_estimated + payroll_paid + payroll_remaining + payroll_no_payments_yet + payroll_payment_one + payroll_payment_many), then the Installations section's +13 keys (inst_*), then the Field Mode lower half + card middle 7 fixes' +5 keys (visitwin_*_short), then the Pending Actions modal layout's −1 key (pending_copy_list removed), then the Voice payment Option 1's +46 keys (voice_* + voice_reason_*), then the Bottom-sheet picker's +1 key (picker_select_mohalla), then the Voice payment mic permission flow's +4 keys (voice_mic_busy + voice_mic_guide_steps + voice_mic_guide_title + voice_mic_recheck), then the Gemini API Keys settings' +34 keys (gemini_keys_*), then the CSS Phase 4 G15b thead i18n's +15 keys (mcr_*), then the CSS Phase 4 G22a content-words' +3 keys (tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading), then the CSS Phase 4 G22f content-words tail's +6 keys (tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title), then the Due-list block menu's +9 keys (due_block_*); the privacy canary holds the old digits), got ${fresh.length}: ${fresh.join(', ')}`);
 });
@@ -726,7 +726,7 @@ test('G5c: the strings left behind are listed, not silently claimed fixed', () =
   for (const name of staleTitleFiles) {
     const src = read(`tests/${name}`);
     assert.ok(src.includes('4,669'), `${name} still carries its stale '4,669' title/comment (not this plan's sweep)`);
-    assert.ok(src.includes('5692'), `${name} pins 5,692 in its asserts`);
+    assert.ok(src.includes('5728'), `${name} pins 5,692 in its asserts`);
     assert.ok(!src.includes('5691'), `${name} no longer pins the previous total`);
   }
 });

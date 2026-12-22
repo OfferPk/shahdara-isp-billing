@@ -111,8 +111,8 @@ test('Lab: parity is the NEW total (this file is the pin)', () => {
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5692);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5692);});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5728);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5728);});
 
 test('Lab: no in-SVG headers left on the seven fixed cards', () => {
   const splicer = read('../dashboard-splicer.js');

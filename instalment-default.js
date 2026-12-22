@@ -50,6 +50,41 @@ function isLeapYear(year) {
 }
 
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit months and dates, tatweel/bracket canonical text,
+// compound placeholders, fallback fields and Rs/PKR amounts read
+// plainly. Canonical exact values win first, ambiguous text
+// refuses, pure Urdu is never a placeholder, a stored spelling is
+// never rewritten, and strict public validators stay strict.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks2(value) {
+  return String(value).replace(/\u0640/g, '');
+}
+function unwrapText(value) {
+  if (!/[\u0640\uff01-\uff5e\[\({]/.test(value) && !/[.\u06d4]\s*$/.test(value)) return String(value).trim();
+  const raw = stripMarks2(foldFullwidthAscii(value)).trim();
+  const hadLead = /^[\[\({]/.test(raw);
+  const noLead = raw.replace(/^[\[\({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\]\)\}\s.\u06d4]+$/, '') : noLead.replace(/[.\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  if (!/[\s\/\-–—|,;:]/.test(cleaned)) return bad.has(cleaned);
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function stripCurrency(value) {
+  return String(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').trim();
+}
+
 function foldDigits(value) {
   return String(value).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) & 0xF));
 }
@@ -63,16 +98,16 @@ const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefine
 function cleanLine(value, fold = false) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  let out = stripBidi(String(value).normalize('NFKC'));
+  let out = stripMarks2(stripBidi(String(value).normalize('NFKC')));
   if (fold) out = foldDigits(out);
   return out.replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 const PLACEHOLDERS = new Set(['-', '--', '—', '–', 'n/a', 'na', 'null', 'undefined', 'none', 'nil', 'unknown', 'not set', 'not-set', '.']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(value.toLowerCase());
+  return PLACEHOLDERS.has(value.toLowerCase()) || isCompoundPlaceholder(value);
 }
 function idKey(value) {
-  return cleanLine(value, true).toLowerCase();
+  return unwrapText(cleanLine(value, true)).toLowerCase();
 }
 
 // Plain-decimal money only: Urdu/Arabic digits and grouped commas
@@ -83,7 +118,7 @@ function plainAmount(value) {
   if (typeof value === 'number') {
     n = Number.isFinite(value) ? value : null;
   } else if (typeof value === 'string') {
-    const text = foldDigits(value.normalize('NFKC')).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+    const text = stripCurrency(foldDigits(foldFullwidthAscii(unwrapText(value.normalize('NFKC'))))).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
     if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d+(\.\d+)?$/.test(text)) {
       n = Number(text.replace(/,/g, ''));
     }
@@ -92,9 +127,19 @@ function plainAmount(value) {
   return Number.isInteger(Math.round(n * 100)) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-9 ? n : null;
 }
 
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/.exec(unwrapText(foldDigits(value.normalize('NFKC'))));
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) return '';
+  const limit = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1];
+  if (day > limit) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
 function validInstalmentDefaultDate(value) {
   if (typeof value !== 'string') return false;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(foldDigits(value.normalize('NFKC')).trim());
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(canonicalDate(value));
   if (!match) return false;
   const year = Number(match[1]);
   if (year < 1) return false;
@@ -111,18 +156,18 @@ function cleanText(value) {
 
 export function normalizeInstalmentDefault(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const id = cleanText(safeGet(raw, 'id'));
-  const scheduleRef = cleanText(safeGet(raw, 'scheduleRef'));
-  const dueDate = cleanText(safeGet(raw, 'dueDate'));
-  const dateNoted = cleanText(safeGet(raw, 'dateNoted'));
-  const nextStep = cleanLine(safeGet(raw, 'nextStep'));
-  const customer = cleanLine(safeGet(raw, 'customer'));
-  const amount = plainAmount(safeGet(raw, 'amountMissed'));
+  const id = cleanText(safeGet(raw, 'id') ?? safeGet(raw, 'noteId'));
+  const scheduleRef = cleanText(safeGet(raw, 'scheduleRef') ?? safeGet(raw, 'scheduleId') ?? safeGet(raw, 'schedule_id'));
+  const dueDate = canonicalDate(cleanText(safeGet(raw, 'dueDate') ?? safeGet(raw, 'due_date')));
+  const dateNoted = canonicalDate(cleanText(safeGet(raw, 'dateNoted') ?? safeGet(raw, 'notedDate')));
+  const nextStep = cleanLine(safeGet(raw, 'nextStep') ?? safeGet(raw, 'action'));
+  const customer = cleanLine(safeGet(raw, 'customer') ?? safeGet(raw, 'customerName'));
+  const amount = plainAmount(safeGet(raw, 'amountMissed') ?? safeGet(raw, 'amount'));
   if (!id || !scheduleRef || !validInstalmentDefaultDate(dueDate)
     || !validInstalmentDefaultDate(dateNoted) || !nextStep
     || amount === null || amount <= 0) return null;
   if (isPlaceholder(id) || isPlaceholder(scheduleRef) || isPlaceholder(nextStep)) return null;
-  const paidDate = cleanText(safeGet(raw, 'paidDate'));
+  const paidDate = canonicalDate(cleanText(safeGet(raw, 'paidDate') ?? safeGet(raw, 'paid_date')));
   // A paid date before the instalment was even due never closes the
   // default: the note stays open until a real late payment is noted.
   const status = paidDate && validInstalmentDefaultDate(paidDate) && paidDate >= dueDate ? 'paid late' : 'open';
@@ -172,7 +217,7 @@ export function removeInstalmentDefault(list, id) {
 }
 
 export function markInstalmentPaidLate(list, id, paidDate) {
-  const date = cleanText(paidDate);
+  const date = canonicalDate(cleanText(paidDate));
   if (!validInstalmentDefaultDate(date)) return normalizeInstalmentDefaultList(list);
   const wanted = idKey(id);
   return normalizeInstalmentDefaultList(list).map((note) => {

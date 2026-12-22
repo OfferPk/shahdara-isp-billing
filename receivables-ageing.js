@@ -99,6 +99,41 @@ export const AGEING_BUCKETS = Object.freeze([
 
 export const AGEING_BUCKET_KEYS = Object.freeze(AGEING_BUCKETS.map((bucket) => bucket.key));
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit months and dates, tatweel/bracket canonical text,
+// compound placeholders, fallback fields and Rs/PKR amounts read
+// plainly. Canonical exact values win first, ambiguous text
+// refuses, pure Urdu is never a placeholder, a stored spelling is
+// never rewritten, and strict public validators stay strict.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks2(value) {
+  return String(value).replace(/\u0640/g, '');
+}
+function unwrapText(value) {
+  if (!/[\u0640\uff01-\uff5e\[\({]/.test(value) && !/[.\u06d4]\s*$/.test(value)) return String(value).trim();
+  const raw = stripMarks2(foldFullwidthAscii(value)).trim();
+  const hadLead = /^[\[\({]/.test(raw);
+  const noLead = raw.replace(/^[\[\({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\]\)\}\s.\u06d4]+$/, '') : noLead.replace(/[.\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  if (!/[\s\/\-–—|,;:]/.test(cleaned)) return bad.has(cleaned);
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function stripCurrency(value) {
+  return String(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').trim();
+}
+
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
 
 // Sharafat 14: amounts are integer cents — Math.round here is only
@@ -110,7 +145,8 @@ function foldDigits(value) {
 }
 const PLACEHOLDERS = new Set(['', 'n/a', 'na', 'not set', 'not-set', 'none', 'nil', 'null', 'undefined', '-', '--', 'unknown', 'mohalla']);
 function isPlaceholder(value) {
-  return PLACEHOLDERS.has(String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase());
+  const text = String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+  return PLACEHOLDERS.has(text.toLowerCase()) || isCompoundPlaceholder(text);
 }
 const MAX_AGEING_CENTS = 1e14;
 function num(value) {
@@ -121,7 +157,7 @@ function num(value) {
   } else if (typeof value === 'string') {
     // Plain grouped decimal only: a grouped/fullwidth/Arabic-separator
     // figure counts; exponent and hex never become outstanding cents.
-    const folded = foldDigits(value).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
+    const folded = stripCurrency(foldDigits(foldFullwidthAscii(unwrapText(value)))).replace(/\u066c/g, ',').replace(/\u066b/g, '.').trim();
     if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(folded) || /^-?\d+(\.\d+)?$/.test(folded)) {
       n = Number(folded.replace(/,/g, ''));
     }
@@ -135,14 +171,14 @@ const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefine
 function str(value) {
   if (value == null || typeof value === 'boolean' || typeof value === 'object') return '';
   if (typeof value === 'number' && !Number.isFinite(value)) return '';
-  return String(value).normalize('NFKC')
+  return stripMarks2(String(value).normalize('NFKC'))
     .replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g, ' ');
 }
 function cleanName(value) {
   const text = str(value).trim().replace(/\s+/g, ' ');
   return isPlaceholder(text) ? '' : text;
 }
-const idKey = (value) => foldDigits(cleanName(value)).toLowerCase();
+const idKey = (value) => unwrapText(foldDigits(cleanName(value))).toLowerCase();
 
 function escapeHtml(value) {
   return str(value)
@@ -184,6 +220,15 @@ export function isValidBillMonth(value) {
   return Number(match[1]) >= 1 && month >= 1 && month <= 12;
 }
 
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return '';
+  const m = /^(\d{4})[-\/.](\d{1,2})$/.exec(unwrapText(foldDigits(value)));
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (year < 1 || month < 1 || month > 12) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
+}
+
 /**
  * Whole calendar months between a bill month and the as-of month.
  * Positive when the bill is older, 0 for the as-of month itself,
@@ -191,9 +236,11 @@ export function isValidBillMonth(value) {
  * is not a valid YYYY-MM value.
  */
 export function billAgeMonths(billMonth, asOfMonth) {
-  if (!isValidBillMonth(billMonth) || !isValidBillMonth(asOfMonth)) return null;
-  const [billYear, billMon] = foldDigits(billMonth).trim().split('-').map(Number);
-  const [asOfYear, asOfMon] = foldDigits(asOfMonth).trim().split('-').map(Number);
+  const bill = canonicalMonth(billMonth);
+  const asOf = canonicalMonth(asOfMonth);
+  if (!bill || !asOf) return null;
+  const [billYear, billMon] = bill.split('-').map(Number);
+  const [asOfYear, asOfMon] = asOf.split('-').map(Number);
   return (asOfYear - billYear) * 12 + (asOfMon - billMon);
 }
 
@@ -223,7 +270,7 @@ export function ageingBucketForBill(billMonth, asOfMonth) {
  * entry instead; those win over this derivation.
  */
 export function ageingMohallaKey(raw) {
-  const text = str(raw).trim().replace(/\s+/g, ' ');
+  const text = unwrapText(str(raw)).trim().replace(/\s+/g, ' ');
   if (!text || isPlaceholder(text)) return 'UNASSIGNED';
   const upper = text.toUpperCase();
   const stripped = upper.startsWith('MOHALLA ') ? upper.slice('MOHALLA '.length) : upper;
@@ -234,7 +281,7 @@ export function ageingMohallaKey(raw) {
 }
 
 export function ageingMohallaLabel(raw, lang = null) {
-  const text = str(raw).trim().replace(/\s+/g, ' ');
+  const text = unwrapText(str(raw)).trim().replace(/\s+/g, ' ');
   if (!text || isPlaceholder(text)) return t('ageing_unassigned', lang);
   // Owner 5-part fix: display label in consistent Title Case, so a
   // stored 'CHARYAA' and a stored 'Charyaa' read the same; the folded
@@ -314,7 +361,7 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
   };
   const empty = (valid) => ({
     valid,
-    asOfMonth: isValidBillMonth(asOfMonth) ? foldDigits(asOfMonth).trim() : '',
+    asOfMonth: canonicalMonth(asOfMonth),
     buckets: emptyBuckets(),
     mohallaTotals: [],
     bucketTotal: 0,
@@ -326,10 +373,11 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
     skippedNonOutstanding: 0,
     sumsMatch: true,
   });
-  if (!isValidBillMonth(asOfMonth)) return empty(false);
+  if (!canonicalMonth(asOfMonth)) return empty(false);
 
-  const asOf = foldDigits(asOfMonth).trim();
+  const asOf = canonicalMonth(asOfMonth);
   const buckets = emptyBuckets();
+  const bucketCustomerMaps = { current: new Map(), one: new Map(), two: new Map(), threePlus: new Map() };
   const unaged = [];
   const mohallaMap = new Map();
   const customerIds = new Set();
@@ -354,18 +402,20 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
 
   for (const entry of Array.isArray(entries) ? entries : []) {
     if (!entry || typeof entry !== 'object') continue;
-    const amount = num(safeGet(entry, 'amount'));
+    const amount = num(safeGet(entry, 'amount') ?? safeGet(entry, 'balanceDueCents') ?? safeGet(entry, 'balanceCents'));
     if (!(amount > 0)) {
       skippedNonOutstanding += 1;
       continue;
     }
-    const customerId = cleanName(safeGet(entry, 'customerId'));
-    const customerName = cleanName(safeGet(entry, 'customerName'));
+    const customerId = cleanName(safeGet(entry, 'customerId') ?? safeGet(entry, 'customer_id'));
+    const customerName = cleanName(safeGet(entry, 'customerName') ?? safeGet(entry, 'name'));
     const callerKey = str(safeGet(entry, 'mohallaKey')).trim().replace(/\s+/g, ' ');
     const callerLabel = str(safeGet(entry, 'mohallaLabel')).trim().replace(/\s+/g, ' ');
-    const mohallaKey = (callerKey && !isPlaceholder(callerKey) ? ageingMohallaKey(callerKey) : '') || ageingMohallaKey(safeGet(entry, 'mohalla'));
-    const mohallaLabel = (callerLabel && !isPlaceholder(callerLabel) ? callerLabel : '') || ageingMohallaLabel(safeGet(entry, 'mohalla'));
-    const billMonth = foldDigits(str(safeGet(entry, 'billMonth'))).trim();
+    const rawMohalla = safeGet(entry, 'mohalla') ?? safeGet(entry, 'area') ?? safeGet(entry, 'mohallaName');
+    const mohallaKey = (callerKey && !isPlaceholder(callerKey) ? ageingMohallaKey(callerKey) : '') || ageingMohallaKey(rawMohalla);
+    const mohallaLabel = (callerLabel && !isPlaceholder(callerLabel) ? callerLabel : '') || ageingMohallaLabel(rawMohalla);
+    const rawBillMonth = foldDigits(str(safeGet(entry, 'billMonth') ?? safeGet(entry, 'month'))).trim();
+    const billMonth = canonicalMonth(rawBillMonth) || rawBillMonth;
     const bucketKey = ageingBucketForBill(billMonth, asOf);
     if (bucketKey === null) {
       unaged.push({ customerId, customerName, mohallaKey, mohallaLabel, billMonth, amount });
@@ -376,7 +426,8 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
     const bucket = buckets[bucketKey];
     bucket.amount += amount;
     bucket.billCount += 1;
-    let customer = bucket.customers.find((c) => (customerId ? idKey(c.customerId) === idKey(customerId) : c.customerId === customerId && c.customerName === customerName));
+    const customerMapKey = customerId ? `id:${idKey(customerId)}` : `name:${customerName}`;
+    let customer = bucketCustomerMaps[bucketKey].get(customerMapKey);
     if (!customer) {
       customer = {
         customerId,
@@ -387,6 +438,7 @@ export function buildReceivablesAgeing(entries, asOfMonth, compareAreas = null) 
         billCount: 0,
         billMonths: [],
       };
+      bucketCustomerMaps[bucketKey].set(customerMapKey, customer);
       bucket.customers.push(customer);
     }
     customer.amount += amount;
@@ -434,7 +486,7 @@ export function ageingSummary(view) {
   const buckets = safeGet(view, 'buckets');
   if (AGEING_BUCKETS.some((bucket) => !safeGet(buckets, bucket.key) || typeof safeGet(buckets, bucket.key) !== 'object')) return null;
   return {
-    asOfMonth: isValidBillMonth(safeGet(view, 'asOfMonth')) ? foldDigits(safeGet(view, 'asOfMonth')).trim() : '',
+    asOfMonth: canonicalMonth(safeGet(view, 'asOfMonth')),
     totalOutstanding: Math.max(0, num(safeGet(view, 'totalOutstanding'))),
     billCount: countOf(safeGet(view, 'billCount')),
     customerCount: countOf(safeGet(view, 'customerCount')),
@@ -499,7 +551,7 @@ function safeAgeingView(view) {
       billMonth: foldDigits(str(safeGet(i, 'billMonth'))).trim(),
     })) : [];
   return {
-    asOfMonth: isValidBillMonth(safeGet(view, 'asOfMonth')) ? foldDigits(safeGet(view, 'asOfMonth')).trim() : '',
+    asOfMonth: canonicalMonth(safeGet(view, 'asOfMonth')),
     buckets, mohallaTotals, unaged,
     totalOutstanding: Math.max(0, num(safeGet(view, 'totalOutstanding'))),
     billCount: countOf(safeGet(view, 'billCount')),
@@ -551,14 +603,17 @@ export function ageingCsv(rawView, agedEntries, lang = null) {
     if (!entry || typeof entry !== 'object') continue;
     // Rows the view skipped as non-outstanding must not reappear in
     // the CSV, or its row section stops reconciling with totals.
-    if (!(num(safeGet(entry, 'amount')) > 0)) continue;
-    const bucketKey = ageingBucketForBill(foldDigits(str(safeGet(entry, 'billMonth'))).trim(), view.asOfMonth);
+    const entryAmount = safeGet(entry, 'amount') ?? safeGet(entry, 'balanceDueCents') ?? safeGet(entry, 'balanceCents');
+    if (!(num(entryAmount) > 0)) continue;
+    const rawMonth = foldDigits(str(safeGet(entry, 'billMonth') ?? safeGet(entry, 'month'))).trim();
+    const entryMonth = canonicalMonth(rawMonth) || rawMonth;
+    const bucketKey = ageingBucketForBill(entryMonth, view.asOfMonth);
     const line = [
       csvCell(bucketKey === null ? t('ageing_unaged', lang) : ageingBucketLabel(bucketKey, lang)),
-      csvCell(cleanName(safeGet(entry, 'customerName')) || '—'),
-      csvCell(cleanName(safeGet(entry, 'mohallaLabel')) || ageingMohallaLabel(safeGet(entry, 'mohalla'), lang)),
-      csvCell(foldDigits(str(safeGet(entry, 'billMonth'))).trim() || '—'),
-      csvCell(formatCsvAmount(safeGet(entry, 'amount'))),
+      csvCell(cleanName(safeGet(entry, 'customerName') ?? safeGet(entry, 'name')) || '—'),
+      csvCell(cleanName(safeGet(entry, 'mohallaLabel')) || ageingMohallaLabel(safeGet(entry, 'mohalla') ?? safeGet(entry, 'area'), lang)),
+      csvCell(entryMonth || '—'),
+      csvCell(formatCsvAmount(entryAmount)),
     ].join(',');
     if (bucketKey === null) unagedLines.push(line);
     else lines.push(line);
@@ -581,6 +636,6 @@ export function ageingCsv(rawView, agedEntries, lang = null) {
 }
 
 export function ageingFilename(view) {
-  const month = view && isValidBillMonth(view.asOfMonth) ? foldDigits(view.asOfMonth).trim() : 'unknown';
+  const month = view ? (canonicalMonth(view.asOfMonth) || 'unknown') : 'unknown';
   return `receivables-ageing-${month}.csv`;
 }

@@ -32,6 +32,41 @@
 // their own store); nothing here reads stored data, a bill, a
 // payment, or the network, and no input is ever mutated.
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit months and dates, tatweel/bracket canonical text,
+// compound placeholders, fallback fields and Rs/PKR amounts read
+// plainly. Canonical exact values win first, ambiguous text
+// refuses, pure Urdu is never a placeholder, a stored spelling is
+// never rewritten, and strict public validators stay strict.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks2(value) {
+  return String(value).replace(/\u0640/g, '');
+}
+function unwrapText(value) {
+  if (!/[\u0640\uff01-\uff5e\[\({]/.test(value) && !/[.\u06d4]\s*$/.test(value)) return String(value).trim();
+  const raw = stripMarks2(foldFullwidthAscii(value)).trim();
+  const hadLead = /^[\[\({]/.test(raw);
+  const noLead = raw.replace(/^[\[\({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\]\)\}\s.\u06d4]+$/, '') : noLead.replace(/[.\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  if (!/[\s\/\-–—|,;:]/.test(cleaned)) return bad.has(cleaned);
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function stripCurrency(value) {
+  return String(value).trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').trim();
+}
+
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 const foldDigits = (value) => String(value).normalize('NFKC').replace(/[\u0660-\u0669\u06f0-\u06f9]/g,
@@ -42,12 +77,12 @@ const foldDigits = (value) => String(value).normalize('NFKC').replace(/[\u0660-\
 const text = (value) => {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return typeof value === 'string'
-    ? value.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? stripMarks2(value.normalize('NFKC')).replace(/[\u0000-\u001f\u007f\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 };
 const PLACEHOLDERS = new Set(['n/a', 'na', 'null', 'undefined', '-', '--', 'none', 'nil', 'unknown', 'not set', 'not-set']);
-const isPlaceholder = (value) => PLACEHOLDERS.has(value.toLowerCase());
-const idKey = (value) => foldDigits(text(value)).toLowerCase();
+const isPlaceholder = (value) => PLACEHOLDERS.has(value.toLowerCase()) || isCompoundPlaceholder(value);
+const idKey = (value) => unwrapText(foldDigits(text(value))).toLowerCase();
 // A damaged record (throwing getter) reads as absent, never crashes
 // the whole restore list.
 const safeGet = (obj, key) => { try { return obj[key]; } catch { return undefined; } };
@@ -63,11 +98,14 @@ const plainNumberText = (value) => {
   return null;
 };
 // Integer from a number or an Urdu/comma digit string; booleans refused.
+// A bracket/tatweel-wrapped index from an import reads as the same index.
 const intOf = (value) => {
   if (typeof value === 'number') return Number.isInteger(value) ? value : null;
-  const parsed = plainNumberText(value);
+  const parsed = plainNumberText(typeof value === 'string' ? unwrapText(value) : value);
   return parsed !== null && Number.isInteger(parsed) ? parsed : null;
 };
+const moneyNumberText = (value) => (typeof value === 'string'
+  ? plainNumberText(stripCurrency(foldFullwidthAscii(unwrapText(value)))) : plainNumberText(value));
 
 /** True only for a real YYYY-MM month (2026-13 and year 0000 are rejected, never guessed). */
 export function validChargeMonth(value) {
@@ -75,7 +113,14 @@ export function validChargeMonth(value) {
   const folded = foldDigits(value.trim());
   return MONTH_RE.test(folded) && Number(folded.slice(0, 4)) >= 1;
 }
-const monthKeyOf = (value) => (validChargeMonth(value) ? foldDigits(value.trim()) : null);
+const monthKeyOf = (value) => {
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{4})[-\/.](\d{1,2})$/.exec(unwrapText(foldDigits(value)));
+  if (!m) return null;
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (year < 1 || month < 1 || month > 12) return null;
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
+};
 
 function monthIndex(month) {
   const [year, monthNumber] = month.split('-').map(Number);
@@ -96,7 +141,7 @@ function monthFromIndex(index) {
  */
 const MAX_CHARGE_CENTS = 1e14;
 const centsField = (raw) => {
-  const parsed = typeof raw === 'number' ? raw : plainNumberText(raw);
+  const parsed = typeof raw === 'number' ? raw : moneyNumberText(raw);
   return Number.isInteger(parsed) && parsed > 0 && parsed <= MAX_CHARGE_CENTS ? parsed : null;
 };
 export function chargeAmountCents(value) {
@@ -114,12 +159,12 @@ export function chargeAmountCents(value) {
       const cents = Math.round(amount * 100);
       return cents > 0 && cents <= MAX_CHARGE_CENTS ? cents : null;
     }
-    const parsed = plainNumberText(amount);
+    const parsed = moneyNumberText(amount);
     if (parsed !== null && parsed > 0) { const cents = Math.round(parsed * 100); return cents > 0 && cents <= MAX_CHARGE_CENTS ? cents : null; }
     return null;
   }
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) { const cents = Math.round(value * 100); return cents > 0 && cents <= MAX_CHARGE_CENTS ? cents : null; }
-  const parsed = plainNumberText(value);
+  const parsed = moneyNumberText(value);
   if (parsed !== null && parsed > 0) { const cents = Math.round(parsed * 100); return cents > 0 && cents <= MAX_CHARGE_CENTS ? cents : null; }
   return null;
 }
@@ -147,21 +192,21 @@ function normalizePaidIndexes(value) {
  */
 export function normalizeChargeSchedule(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  const id = text(safeGet(value, 'id'));
-  const customerId = text(safeGet(value, 'customerId'));
-  const label = text(safeGet(value, 'label'));
+  const id = text(safeGet(value, 'id') ?? safeGet(value, 'scheduleId'));
+  const customerId = text(safeGet(value, 'customerId') ?? safeGet(value, 'customer_id') ?? safeGet(value, 'customerID'));
+  const label = text(safeGet(value, 'label') ?? safeGet(value, 'name') ?? safeGet(value, 'title'));
   if (!id || !customerId || !label) return null;
   if (isPlaceholder(id) || isPlaceholder(customerId) || isPlaceholder(label)) return null;
   const totalCents = chargeAmountCents(value);
   if (totalCents === null || totalCents <= 0) return null;
-  const count = intOf(safeGet(value, 'instalmentCount'));
+  const count = intOf(safeGet(value, 'instalmentCount') ?? safeGet(value, 'count') ?? safeGet(value, 'instalments'));
   if (count === null || count < 1 || count > 60) return null;
-  const firstMonth = monthKeyOf(text(safeGet(value, 'firstMonth')));
+  const firstMonth = monthKeyOf(text(safeGet(value, 'firstMonth') ?? safeGet(value, 'startMonth')));
   if (!firstMonth) return null;
   // A schedule may not run past 9999-12 into five-digit years.
   if (monthIndex(firstMonth) + count - 1 > monthIndex('9999-12')) return null;
-  const paid = normalizePaidIndexes(safeGet(value, 'paidInstalments')).filter((index) => index <= count);
-  const customerName = text(safeGet(value, 'customerName'));
+  const paid = normalizePaidIndexes(safeGet(value, 'paidInstalments') ?? safeGet(value, 'paidIndexes')).filter((index) => index <= count);
+  const customerName = text(safeGet(value, 'customerName') ?? safeGet(value, 'customer_name'));
   return {
     id,
     customerId,

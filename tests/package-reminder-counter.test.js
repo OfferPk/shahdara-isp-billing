@@ -20,7 +20,7 @@ const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 test('counter: none sent yet loads as 0, no badge', () => {
   assert.equal(packageReminderCount(cust()), 0);
   assert.equal(packageReminderCount(null), 0);
-  assert.equal(packageReminderCountBadgeHtml(cust()), '');
+  assert.match(packageReminderCountBadgeHtml(cust()), /reminder-count-badge--zero[^>]*>0<\/span>/);
   assert.deepEqual(sanitizePackageReminders(undefined), {});
 });
 
@@ -42,12 +42,12 @@ test('counter: record does not mutate the input customer', () => {
 });
 
 test('counter: badge shows the number on the button, fix button beside it', () => {
-  const html = packageReminderButtonMarkup(cust({ packageReminders: { count: 5 } }));
-  assert.match(html, /class="package-reminder-count" data-package-reminder-count="5"[^>]*>5<\/span>/);
+  const html = packageReminderButtonMarkup(cust({ packageReminders: { count: 5 }, packageReminderMonths: { [new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7)]: { count: 5 } } }));
+  assert.match(html, /reminder-count-badge--many" data-reminder-kind="package"[^>]*data-package-reminder-count="5"[^>]*>5<\/span>/);
   assert.match(html, /data-package-reminder-count-fix="c-test-9"/);
   assert.match(html, /5 baar bheja gaya/);
   const fresh = packageReminderButtonMarkup(cust());
-  assert.doesNotMatch(fresh, /package-reminder-count/);
+  assert.match(fresh, /reminder-count-badge--zero[^>]*>0<\/span>/); assert.doesNotMatch(fresh, /count-fix/);
 });
 
 test('counter: owner can fix the number and reset with 0', () => {
@@ -70,7 +70,7 @@ test('counter: damaged stored values load safe (bool/garbage/overflow)', () => {
   assert.equal(sanitizePackageReminderCount('x'), 0);
   assert.equal(sanitizePackageReminderCount(2.5), 0);
   assert.equal(sanitizePackageReminderCount('۴'), 4);
-  assert.equal(sanitizePackageReminderCount(5000), 999);
+  assert.equal(sanitizePackageReminderCount(5000), 5000);
   assert.deepEqual(sanitizePackageReminders({ count: 'junk' }), {});
   assert.deepEqual(sanitizePackageReminders([{ count: 3 }]), {});
   assert.deepEqual(

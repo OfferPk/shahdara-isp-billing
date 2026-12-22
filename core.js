@@ -66,7 +66,7 @@ import { sanitizeSplitterBoxGps } from './gps-pin-helper.js';
 import { sanitizeWaTemplates } from './whatsapp-templates.js';
 import { sanitizeBillReminderDesigns, isDefaultBillReminderDesigns } from './bill-reminder-design.js';
 import { sanitizeBillReminders } from './bill-reminder.js';
-import { sanitizePackageReminders } from './package-reminder-counter.js';
+import { sanitizePackageReminders, sanitizePackageReminderMonths } from './package-reminder-counter.js';
 import { validateUpstreamLink, normalizeFiberZone } from './outage-impact.js';
 import { isFeederHost, sanitizeFeederHostCreditPKR } from './feeder-host-credit.js';
 import { isBillingPaused, validatePauseFields, pauseSkippedMonthsOnResume, sanitizePauseFields } from './pause-billing.js';
@@ -409,6 +409,7 @@ export function readState(storage, key = STORAGE_KEY) {
       // rides the customer record (backup/export included), kept
       // separate from billReminders; legacy saves load as none.
       packageReminders:sanitizePackageReminders(customer.packageReminders),
+      packageReminderMonths:sanitizePackageReminderMonths(customer.packageReminderMonths),
       incidents:Array.isArray(customer.incidents) ? customer.incidents.map(incident => ({ ...incident, restoredAt:incident.restoredAt || null, note:incident.note ?? '', corrections:Array.isArray(incident.corrections) ? incident.corrections : [] })) : []
     };
   });
@@ -5308,7 +5309,10 @@ function validateBackupState(source) {
       manualBaqaya: sanitizeManualBaqayaEntries(customer.manualBaqaya),
       // SISP-158: shared-router contributors travel with the customer;
       // old backups without the field import as an empty list.
-      subContributors: sanitizeSubContributors(customer.subContributors)
+      subContributors: sanitizeSubContributors(customer.subContributors),
+      ...(customer.billReminders !== undefined ? { billReminders: sanitizeBillReminders(customer.billReminders) } : {}),
+      ...(customer.packageReminders !== undefined ? { packageReminders: sanitizePackageReminders(customer.packageReminders) } : {}),
+      ...(customer.packageReminderMonths !== undefined ? { packageReminderMonths: sanitizePackageReminderMonths(customer.packageReminderMonths) } : {})
     };
   });
   const highestNumber = Math.max(0, ...customers.map(customer => customer.customerNumber));

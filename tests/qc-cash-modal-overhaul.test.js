@@ -497,8 +497,10 @@ test('unpaid cards: badge left of the name, priority chips on their own row, fig
   // modal render now) to prove the column does not come back.
   assert.ok(!first.includes('Monthly package'), 'the monthly figure must be gone from the modal card');
   assert.ok(!first.includes('qc3-package-val'), 'the monthly figure cell must be gone from the modal card');
-  // A card with no scorer row renders no chips row at all.
-  assert.ok(!segments[1].html.includes('qc-card-chips'), 'a card with no priority must render no chips row');
+  // Phase 1: a card with no scorer row still carries the monthly
+  // reminder count badge (0 grey) in its chips row.
+  assert.ok(segments[1].html.includes('qc-card-chips'), 'chips row carries the Phase 1 reminder badge');
+  assert.ok(segments[1].html.includes('reminder-count-badge--zero'), 'no-priority card shows 0 grey badge');
   assert.ok(!segments[1].html.includes('qc-card-right'), 'a card with no priority must render no right column');
 });
 

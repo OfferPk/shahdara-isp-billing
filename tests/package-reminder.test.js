@@ -179,7 +179,7 @@ test('button markup + wiring pinned in source', () => {
 test('button: 44px class guaranteed, customer aria-label, no-id renders nothing', () => {
   const bare = packageReminderButtonMarkup(cust(), 'qc3-action-btn');
   assert.match(bare, /class="qc3-action-btn package-reminder-btn"/);
-  assert.match(bare, /aria-label="Package Reminder — Test Subscriber"/);
+  assert.match(bare, /aria-label="Package Reminder — Test Subscriber — is mahine 0/);
   assert.equal(packageReminderButtonMarkup(cust({ id: '' })), '');
   assert.equal(packageReminderButtonMarkup(cust({ id: null })), '');
   const mod = readFileSync(new URL('../package-reminder.js', import.meta.url), 'utf8');

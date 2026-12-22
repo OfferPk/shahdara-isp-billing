@@ -51,7 +51,7 @@ export function sanitizeBillReminders(value) {
     const month = validMonthKey(rawMonth);
     if (!month || !rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
     const rawCount = safeRead(rec, 'count');
-    const count = Number.isSafeInteger(rawCount) && rawCount > 0 ? Math.min(999, rawCount) : 0;
+    const count = Number.isSafeInteger(rawCount) && rawCount > 0 ? rawCount : 0;
     if (!count) continue;
     const rawStage = safeRead(rec, 'stage');
     const clean = { count, lastSentAt: validStamp(safeRead(rec, 'lastSentAt')), stage: [1, 2, 3].includes(rawStage) ? rawStage : Math.min(3, count) };
@@ -87,7 +87,7 @@ export function recordBillReminderSent(customer, { month = billReminderMonthKey(
   const prev = reminders[safeMonth] ?? { count: 0 };
   const chosenStage = [1, 2, 3].includes(stage) ? stage : nextBillReminderStage(prev.count);
   const safeNow = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
-  const rec = { count: Math.min(999, prev.count + 1), lastSentAt: safeNow.toISOString(), stage: chosenStage };
+  const rec = { count: prev.count + 1, lastSentAt: safeNow.toISOString(), stage: chosenStage };
   const custom = strictMoney(customAmount);
   if (custom !== null) rec.customAmount = custom;
   else if (prev.customAmount) rec.customAmount = prev.customAmount;
@@ -101,18 +101,30 @@ export function recordBillReminderSent(customer, { month = billReminderMonthKey(
 }
 
 /** Compact status pill for unpaid rows ('' when none sent this month). */
+export function reminderBadgeTone(count) {
+  const n = Number.isSafeInteger(count) && count > 0 ? count : 0;
+  return n === 0 ? 'zero' : n === 1 ? 'one' : n === 2 ? 'two' : 'many';
+}
+/** One shared numeric monthly badge; colour follows count, never stage. */
+export function reminderCountBadgeHtml(count, kind = 'bill', month = billReminderMonthKey()) {
+  const n = Number.isSafeInteger(count) && count > 0 ? count : 0;
+  const safeKind = kind === 'package' ? 'package' : 'bill';
+  const safeMonth = validMonthKey(month) || billReminderMonthKey();
+  return `<span class="reminder-count-badge reminder-count-badge--${reminderBadgeTone(n)}" data-reminder-kind="${safeKind}" data-reminder-month="${safeMonth}" data-reminder-count="${n}" aria-hidden="true">${n}</span>`;
+}
 export function billReminderStatusPillHtml(customer, month = billReminderMonthKey()) {
-  const record = billReminderRecord(customer, month);
-  const count = record?.count ?? 0;
-  if (!count) return '';
-  if (count >= 3 || record.stage === 3) return `<span class="bill-reminder-pill bill-reminder-pill--last" title="Last bill reminder sent this month">Last Sent</span>`;
-  return `<span class="bill-reminder-pill" title="Bill reminders sent this month">${count}/3 Sent</span>`;
+  if (!customer || typeof customer !== 'object' || truthyFlag(safeRead(customer, 'archived')) || truthyFlag(safeRead(customer, 'isFreeConnection'))) return '';
+  return reminderCountBadgeHtml(billReminderCount(customer, month), 'bill', month);
 }
 
 /** 1-tap entry button markup (wired by setupBillReminderModal delegation). */
-export function billReminderButtonMarkup(customer, className = 'secondary-button bill-reminder-btn', stage = null, label = '📩 Bill Reminder') {
+export function billReminderButtonMarkup(customer, className = 'secondary-button bill-reminder-btn', stage = null, label = '📩 Bill Reminder', titleText = '') {
   if (!customer || typeof customer !== 'object' || PLACEHOLDERS.has(text(safeRead(customer, 'id')).toLowerCase()) || truthyFlag(safeRead(customer, 'archived')) || truthyFlag(safeRead(customer, 'isFreeConnection'))) return '';
   const stageAttr = [1, 2, 3].includes(stage) ? ` data-bill-reminder-stage="${stage}"` : '';
-  return `<button type="button" class="${escapeReminderHtml(text(className) || 'secondary-button bill-reminder-btn')}" data-bill-reminder="${escapeReminderHtml(text(safeRead(customer, 'id')))}"${stageAttr} title="HD WhatsApp bill reminder image">${escapeReminderHtml(text(label) || 'Bill Reminder')}</button>`;
+  const month = billReminderMonthKey();
+  const count = billReminderCount(customer, month);
+  const cleanLabel = text(label) || 'Bill Reminder';
+  const aria = `${cleanLabel} — is mahine ${count} baar bheja gaya / sent ${count} time${count === 1 ? '' : 's'} this month (${month})`;
+  return `<button type="button" class="${escapeReminderHtml(text(className) || 'secondary-button bill-reminder-btn')}" data-bill-reminder="${escapeReminderHtml(text(safeRead(customer, 'id')))}"${stageAttr} aria-label="${escapeReminderHtml(aria)}" title="${escapeReminderHtml(text(titleText) ? `${text(titleText)} — ${aria}` : aria)}"><span class="reminder-btn-label">${escapeReminderHtml(cleanLabel)}</span>${reminderCountBadgeHtml(count, 'bill', month)}</button>`;
 }
 

@@ -622,6 +622,8 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       serviceStatus: customer.serviceStatus || 'not-set',
       totalDues,
       billReminders: customer.billReminders,
+      packageReminders: customer.packageReminders,
+      packageReminderMonths: customer.packageReminderMonths,
       // QC DUE-badge emoji: the open-bills total, in rupees like the
       // other entry figures — the badge's denominator. Missing on
       // hand-built fixtures; the renderer falls back to ⏰ then.

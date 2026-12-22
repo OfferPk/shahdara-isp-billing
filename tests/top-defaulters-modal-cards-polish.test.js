@@ -41,14 +41,14 @@ test('cards polish: modal title h2 carries a border reset, so no left border can
 });
 
 test('cards polish: Final button label is short and fits the 360px action column', () => {
-  const m = /defaulter-reminder-final"[^>]*>([^<]*)</.exec(controller);
+  const m = /defaulter-reminder-final', 3, `([^`]*)`/.exec(controller);
   assert.ok(m, 'Final button not found in the card template');
   const label = m[1].trim();
   // Dues Urdu labels (2026-12-18): the button rides t('due_reminder_final');
   // its English value is byte-identical 'Final' (pinned in
   // dues-list-urdu-labels.test.js), so the 360px width maths below stays
   // on the English label. Urdu 'آخری' is shorter still.
-  assert.equal(label, "🟠 ${escapeHtml(t('due_reminder_final'))}",
+  assert.equal(label, "🟠 ${t('due_reminder_final')}",
     `Final button label must ride t('due_reminder_final') — got: ${JSON.stringify(label)}`);
   const w = labelWidth('🟠 Final');
   assert.ok(w <= ACTION_COL, `label est. ${Math.round(w)}px must fit the ${ACTION_COL}px column`);
@@ -57,9 +57,9 @@ test('cards polish: Final button label is short and fits the 360px action column
 test('cards polish: Final button keeps its title and opens HD Last reminder', () => {
   // HD picture primary (2026-12-17): Final opens stage 3 of the HD
   // bill reminder instead of the long-text disconnection draft.
-  assert.ok(controller.includes('title="${escapeHtml(t(\'due_reminder_final_title\'))}"'),
+  assert.ok(controller.includes("t('due_reminder_final_title')"),
     'Final button must keep its HD Last title key (English: HD bill reminder picture (Last))');
-  assert.ok(controller.includes('data-bill-reminder-stage="3"'),
+  assert.ok(controller.includes("'defaulter-reminder-btn defaulter-reminder-final', 3"),
     'Final button must preset HD stage 3');
   // The SISP-38 escalation badge label 'Final Notice' is a different
   // element and is untouched by the button-label shortening.

@@ -73,8 +73,8 @@ test('14 reminder button guards', () => {
   assert.doesNotMatch(billReminderButtonMarkup({ id: 'C-1' }, 'x\u0007y', 2, 'Go\u0007'), /[\u0000-\u001f]/);
 });
 test('15 pill last stage and count cap', () => {
-  assert.match(billReminderStatusPillHtml({ billReminders: { '2026-03': { count: 1, stage: 3 } } }, '2026-03'), /Last Sent/);
-  assert.ok(sanitizeBillReminders({ '2026-03': { count: 99999 } })['2026-03'].count <= 999);
+  assert.match(billReminderStatusPillHtml({ billReminders: { '2026-03': { count: 1, stage: 3 } } }, '2026-03'), /reminder-count-badge--one[^>]*>1<\/span>/);
+  assert.equal(sanitizeBillReminders({ '2026-03': { count: 99999 } })['2026-03'].count, 99999);
 });
 test('16 history cents strict, Urdu digits read', () => {
   assert.equal(historyRunningBalanceExpectedDelta({ type: 'charge', amountCents: [1000] }), 0);

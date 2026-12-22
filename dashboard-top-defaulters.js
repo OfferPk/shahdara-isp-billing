@@ -275,6 +275,8 @@ export function calculateTopDefaulters(state, {
         name: c.name == null || c.name === '' ? 'Unnamed Subscriber' : String(c.name),
         phone: c.phone == null ? '' : String(c.phone),
         billReminders: c.billReminders,
+        packageReminders: c.packageReminders,
+        packageReminderMonths: c.packageReminderMonths,
         area: c.area || 'Shahdara',
         // Top Defaulters polish (2026-11-13): normalize the mohalla once
         // here so the card, the CSV Mohalla column and the print/briefing
@@ -1231,12 +1233,8 @@ export function setupTopDefaultersModal(state, {
                 ${billReminderStatusPillHtml(acc)}
               </div>
               <div class="defaulter-card-actions">
-                <button type="button" class="defaulter-reminder-btn defaulter-reminder-polite" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="1" title="${escapeHtml(t('due_reminder_polite_title'))}">
-                  🟢 ${escapeHtml(t('due_reminder_polite'))}
-                </button>
-                <button type="button" class="defaulter-reminder-btn defaulter-reminder-final" data-bill-reminder="${escapeHtml(acc.id)}" data-bill-reminder-stage="3" title="${escapeHtml(t('due_reminder_final_title'))}">
-                  🟠 ${escapeHtml(t('due_reminder_final'))}
-                </button>
+                ${billReminderButtonMarkup(acc, 'defaulter-reminder-btn defaulter-reminder-polite', 1, `🟢 ${t('due_reminder_polite')}`, t('due_reminder_polite_title'))}
+                ${billReminderButtonMarkup(acc, 'defaulter-reminder-btn defaulter-reminder-final', 3, `🟠 ${t('due_reminder_final')}`, t('due_reminder_final_title'))}
                 <button type="button" class="defaulter-collect-btn" data-cust-id="${escapeHtml(acc.id)}" aria-label="${escapeHtml(t('due_collect_title'))}" title="${escapeHtml(t('due_collect_title'))}">${escapeHtml(t('recovery_collect'))}</button>
               </div>
               <div class="defaulter-card-actions defaulter-card-actions-pair">

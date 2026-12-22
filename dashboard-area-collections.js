@@ -43,7 +43,7 @@ function foldDigits(value) {
 function parsePlainAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
+  const folded = foldDigits(foldFullwidthAscii(value.trim())).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '').replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
   const n = Number(folded);
   return Number.isFinite(n) ? n : null;
@@ -69,13 +69,13 @@ function safeRowAmount(value) {
 // ('true'/'false') read as the flag they name.
 const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'nan', 'none', '-', '__proto__', 'constructor']);
 function normalizedId(value) {
-  if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const folded = foldDigits(String(value)).replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').trim();
-  return PLACEHOLDER_IDS.has(folded.toLowerCase()) ? '' : folded;
+  // Re-audit 2 canonical id: tatweel/bracket/fullwidth fold, compound
+  // placeholder refuses so distinct rows never collapse into one.
+  return canonicalId(value);
 }
 function flagOn(value) {
-  if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase());
+  // Re-audit 2: 'yes.' / fullwidth / Urdu spellings read as the flag.
+  return flagOn2(value);
 }
 function safeCount(value) {
   const n = parsePlainAmount(value);
@@ -129,11 +129,11 @@ export function formatDateYmd(date = new Date()) {
 export function resolveCustomerLocation(customer) {
   try {
     const row = customer && typeof customer === 'object' ? customer : {};
-    const explicitArea = canonicalMohalla(row.area);
-    const mohalla = canonicalMohalla(row.mohalla);
+    const explicitArea = canonicalMohalla(safeLabel(row.area, '') || safeLabel(row.areaName, '') || safeLabel(row.area_name, ''));
+    const mohalla = canonicalMohalla(safeLabel(row.mohalla, '') || safeLabel(row.mohallaName, '') || safeLabel(row.mohalla_name, ''));
     const area = explicitArea ?? mohalla;
     const separateMohalla = explicitArea && mohalla && explicitArea.key !== mohalla.key ? mohalla : null;
-    const zone = canonicalLocation(row.zone);
+    const zone = canonicalLocation(safeLabel(row.zone, '') || safeLabel(row.zoneName, ''));
     return { area, separateMohalla, zone };
   } catch {
     return { area: null, separateMohalla: null, zone: null };
@@ -225,20 +225,20 @@ export function calculateAreaWiseCollections(state, options = {}) {
     search = '',
     referenceDate = new Date()
   } = options && typeof options === 'object' ? options : {};
-  const level = typeof rawLevel === 'string' ? rawLevel.trim().toLowerCase() : 'all';
-  const currentPktMonth = pktMonth(referenceDate);
-  const foldedMonth = typeof month === 'string' ? foldDigits(month.trim()) : month;
-  const selectedMonth = (typeof foldedMonth === 'string' && VALID_MONTH_RE.test(foldedMonth)) ? foldedMonth : currentPktMonth;
+  const level = typeof rawLevel === 'string' ? stripMarks(foldFullwidthAscii(rawLevel)).trim().toLowerCase() : 'all';
+  const refDate = coerceAreaReferenceDate(referenceDate); const currentPktMonth = pktMonth(refDate);
+  const foldedMonth = firstCanonicalMonth(month, options && typeof options === 'object' ? options.selectedMonth : '');
+  const selectedMonth = foldedMonth !== '' ? foldedMonth : currentPktMonth;
   const rawCustomers = Array.isArray(state?.customers) ? state.customers : [];
-  const seenCustomerKeys = new Set();
+  const seenCustomerKeys = new Set(); const areaKeyByCustomer = new WeakMap();
   const customers = rawCustomers.filter((c, index) => {
     if (!c || typeof c !== 'object') return false;
     let key;
     try {
-      const idKey = normalizedId(c.id);
-      const numberKey = normalizedId(c.customerNumber);
-      key = idKey !== '' ? `id:${idKey}`
-        : numberKey !== '' ? `number:${numberKey}` : `row:${index}`;
+      const idKey = firstCanonicalId(c.id, c.customer_id, c.customerId);
+      const numberKey = firstCanonicalId(c.customerNumber, c.customer_number);
+      key = idKey !== '' ? `id:${idKey}` : numberKey !== '' ? `number:${numberKey}` : `row:${index}`;
+      areaKeyByCustomer.set(c, key);
     } catch {
       return false;
     }
@@ -246,12 +246,12 @@ export function calculateAreaWiseCollections(state, options = {}) {
     seenCustomerKeys.add(key);
     return true;
   }).map((c) => ({
-    ...c,
+    ...c, __areaKey: areaKeyByCustomer.get(c) || '',
     bills: (Array.isArray(c.bills) ? c.bills : [])
       .filter((b) => b && typeof b === 'object')
       .map((b) => ({ ...b, payments: (Array.isArray(b.payments) ? b.payments : []).filter((pay) => pay && typeof pay === 'object') }))
   }));
-  const todayYmd = pktDate(referenceDate);
+  const todayYmd = pktDate(refDate);
 
   // Month date range
   const monthStart = `${selectedMonth}-01`;
@@ -291,33 +291,33 @@ export function calculateAreaWiseCollections(state, options = {}) {
   // Map customers into location groups
   const customerDescriptorsMap = new Map();
   for (const c of customers) {
-    if (flagOn(c.archived)) continue;
+    if (firstFlag(c.archived, c.isArchived)) continue;
     const path = resolveCustomerLocation(c);
     const descriptors = getAreaDescriptors(path);
     const ids = [];
     for (const d of descriptors) {
       const g = ensureGroup(d);
-      g.customerIds.add(c.id);
-      const status = typeof c.serviceStatus === 'string' ? c.serviceStatus.trim().toLowerCase() : '';
-      if (status === 'active' || status === 'فعال') g.activeCustomers++;
-      else if (status === 'offline' || status === 'بند') g.offlineCustomers++;
+      g.customerIds.add(c.__areaKey || normalizedId(c.id));
+      const status = canonicalStatus(c.serviceStatus ?? c.status);
+      if (status === 'active') g.activeCustomers++;
+      else if (status === 'offline') g.offlineCustomers++;
       else g.unsetCustomers++;
       ids.push(g.id);
     }
-    customerDescriptorsMap.set(c.id, ids);
+    customerDescriptorsMap.set(c.__areaKey || normalizedId(c.id), ids);
   }
 
   // Accumulate billed revenue for selected month
   const seenPaymentKeys = new Set();
   for (const c of customers) {
-    if (flagOn(c.archived)) continue;
-    const groupIds = customerDescriptorsMap.get(c.id) || [];
+    if (firstFlag(c.archived, c.isArchived)) continue;
+    const groupIds = customerDescriptorsMap.get(c.__areaKey || normalizedId(c.id)) || [];
     const bills = Array.isArray(c.bills) ? c.bills : [];
 
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object') continue;
-      if (typeof bill.month === 'string' && foldDigits(bill.month.trim()) === selectedMonth) {
-        const amt = parsePlainAmount(bill.dueAmount);
+      if (firstCanonicalMonth(bill.month, bill.billingMonth, bill.billMonth) === selectedMonth) {
+        const amt = firstAmount(bill.dueAmount, bill.amount, bill.totalAmount, bill.billAmount);
         const hasPrice = amt !== null && amt > 0;
         if (hasPrice) {
           const centsVal = Math.round(amt * 100);
@@ -339,16 +339,16 @@ export function calculateAreaWiseCollections(state, options = {}) {
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
         if (!p || typeof p !== 'object') continue;
-        if (flagOn(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
-        const payDate = typeof p.date === 'string' ? foldDigits(p.date.trim()) : '';
+        if (firstFlag(p.voided, p.isVoided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        const payDate = firstCanonicalDate(p.date, p.paidDate, p.paymentDate);
         if (validCalendarDate(payDate) && payDate.startsWith(selectedMonth) && payDate <= cutoffDate) {
-          const payIdKey = normalizedId(p.id);
+          const payIdKey = firstCanonicalId(p.id, p.paymentId, p.receiptId);
           if (payIdKey !== '') {
-            const payKey = `${normalizedId(c.id)}|${payIdKey}`;
+            const payKey = `${c.__areaKey || normalizedId(c.id)}|${payIdKey}`;
             if (seenPaymentKeys.has(payKey)) continue;
             seenPaymentKeys.add(payKey);
           }
-          const pAmt = parsePlainAmount(p.amount) || 0;
+          const pAmt = firstAmount(p.amount, p.paidAmount, p.paymentAmount) || 0;
           if (pAmt > 0) {
             const pCents = Math.round(pAmt * 100);
             for (const gid of groupIds) {
@@ -364,7 +364,7 @@ export function calculateAreaWiseCollections(state, options = {}) {
     }
 
     // Cumulative outstanding through selected month
-    const customerOutstanding = outstandingResult.byCustomer?.get(c.id) ?? 0;
+    const customerOutstanding = outstandingResult.byCustomer?.get(c.id) ?? outstandingResult.byCustomer?.get(c.customer_id) ?? outstandingResult.byCustomer?.get(c.customerId) ?? 0;
     if (customerOutstanding > 0) {
       const outCents = Math.round(customerOutstanding * 100);
       for (const gid of groupIds) {
@@ -485,13 +485,13 @@ export function calculateAreaWiseCollections(state, options = {}) {
   }
 
   // Filter rows by search term
-  const searchText = typeof search === 'string' ? search : '';
+  const searchText = typeof search === 'string' ? search : (options && typeof options.query === 'string' ? options.query : '');
   if (searchText.trim()) {
-    const q = foldDigits(searchText.trim()).toLowerCase();
+    const q = searchFold(searchText); // fullwidth/tatweel search folds in
     filteredRows = filteredRows.filter(r =>
-      r.areaName.toLowerCase().includes(q) ||
-      (r.parentArea && r.parentArea.toLowerCase().includes(q)) ||
-      (r.rootArea && r.rootArea.toLowerCase().includes(q))
+      searchFold(r.areaName).includes(q) ||
+      searchFold(r.parentArea).includes(q) ||
+      searchFold(r.rootArea).includes(q)
     );
   }
 
@@ -546,7 +546,7 @@ export function renderAreaCollectionsSvg(collectionsData, {
     .slice(0, 8);
 
   const summary = collectionsData?.summary || {};
-  const month = collectionsData?.selectedMonth || '';
+  const month = canonicalMonth(collectionsData?.selectedMonth) || safeLabel(collectionsData?.selectedMonth, '');
 
   const svgWidth = Math.max(500, parsePlainAmount(width) || 700);
   const startY = 82;
@@ -573,7 +573,7 @@ export function renderAreaCollectionsSvg(collectionsData, {
 
     const rateValue = safeRate(r.collectionRate);
     const rateText = rateValue !== null ? `${rateValue}%` : 'N/A';
-    const areaLabel = typeof r.areaName === 'string' ? r.areaName : '';
+    const areaLabel = safeLabel(r.areaName, '');
     const tierColor = ['#64748b', '#10b981', '#f59e0b', '#ef4444'].includes(r.tierColor) ? r.tierColor : '#64748b';
     const safeName = escapeXml(areaLabel.length > 17 ? areaLabel.slice(0, 16) + '…' : areaLabel);
 
@@ -673,7 +673,7 @@ export function renderAreaCollectionsSvg(collectionsData, {
  */
 export function generateAreaCollectionsCsv(collectionsData) {
   const rows = objectRows(collectionsData?.rows);
-  const month = collectionsData?.selectedMonth || '';
+  const month = canonicalMonth(collectionsData?.selectedMonth) || safeLabel(collectionsData?.selectedMonth, '');
 
   const headers = [
     'Month',
@@ -737,7 +737,7 @@ export function generateAreaCollectionsPrintHtml(params = {}) {
   const format = typeof rawFormat === 'string' ? rawFormat.trim().toLowerCase() : 'a4';
   const rows = objectRows(data?.rows);
   const summary = data?.summary || {};
-  const month = data?.selectedMonth || '';
+  const month = canonicalMonth(data?.selectedMonth) || safeLabel(data?.selectedMonth, '');
   const dateStr = formatDateYmd(referenceDate);
 
   if (format === 'thermal') {
@@ -901,7 +901,7 @@ export function generateAreaCollectionsPrintHtml(params = {}) {
  */
 export function generateAreaCollectionsBriefing(collectionsData, referenceDate = new Date()) {
   const summary = collectionsData?.summary || {};
-  const month = collectionsData?.selectedMonth || '';
+  const month = canonicalMonth(collectionsData?.selectedMonth) || safeLabel(collectionsData?.selectedMonth, '');
   const rows = objectRows(collectionsData?.rows);
   const dateStr = formatDateYmd(referenceDate);
 
@@ -1202,4 +1202,104 @@ export function setupAreaCollectionsModal(getState, {
     },
     close: () => modal.close()
   };
+}
+
+// Dues collection re-audit 2: stored/imported spellings rescue.
+// Slash/dot/single-digit months and dates, tatweel/bracket canonical
+// month/id, compound placeholders, fallback fields, Rs/PKR amounts and
+// safe flag/status spellings read plainly. Canonical exact values win
+// first, ambiguous text refuses, pure Urdu is never a placeholder, a
+// stored spelling is never rewritten, and absurd years refuse.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks(value) {
+  return String(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\ufeff]/g, '');
+}
+function isPlaceholderText(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  if (!cleaned) return true;
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', '__proto__', 'constructor', 'prototype']);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(value))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  const m = cleaned.match(/^(\d{4})[-/.](\d{1,2})$/);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (year < 1 || year > 2100 || month < 1 || month > 12) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
+}
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(value))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  const m = cleaned.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (year < 1 || year > 2100) return '';
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+function canonicalId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(String(value)))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
+}
+function firstCanonicalId(...values) {
+  for (const v of values) { const id = canonicalId(v); if (id !== '') return id; }
+  return '';
+}
+function firstCanonicalMonth(...values) {
+  for (const v of values) { const m = canonicalMonth(v); if (m !== '') return m; }
+  return '';
+}
+function firstCanonicalDate(...values) {
+  for (const v of values) { const d = canonicalDate(v); if (d !== '') return d; }
+  return '';
+}
+function firstAmount(...values) {
+  for (const v of values) { const n = parsePlainAmount(v); if (n !== null) return n; }
+  return null;
+}
+function flagValue(value) {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  if (typeof value !== 'string') return null;
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase().replace(/[.۔]+$/, '').trim();
+  if (['true', '1', 'yes', 'ہاں', 'جی ہاں'].includes(cleaned)) return true;
+  if (['false', '0', 'no', 'نہیں'].includes(cleaned)) return false;
+  return null;
+}
+function flagOn2(value) { return flagValue(value) === true; }
+function firstFlag(...values) {
+  for (const v of values) { const f = flagValue(v); if (f !== null) return f; }
+  return false;
+}
+function safeLabel(value, fallback = '') {
+  return typeof value === 'string' && value.trim() !== '' && !isPlaceholderText(value) ? value : fallback;
+}
+
+function canonicalStatus(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase().replace(/[.۔]+$/, '').trim();
+  if (cleaned === 'active' || cleaned === 'فعال') return 'active';
+  if (cleaned === 'offline' || cleaned === 'بند') return 'offline';
+  return '';
+}
+function searchFold(value) {
+  return stripMarks(foldDigits(foldFullwidthAscii(String(value ?? '')))).trim().toLowerCase();
+}
+function coerceAreaReferenceDate(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+  const canon = canonicalDate(value);
+  if (canon) return new Date(`${canon}T12:00:00Z`);
+  return new Date();
 }

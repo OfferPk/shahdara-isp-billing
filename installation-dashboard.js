@@ -476,6 +476,15 @@ const IFNW_TEXT = {
     saveCollected: 'Save collected',
     cancel: 'Cancel',
     collectedSaved: 'Collected amount saved.',
+    inlineFeeLabel: 'Connection Fee (PKR)',
+    inlineSave: 'Save',
+    inlineCosts: 'Wire / router / lineman costs (optional)',
+    routerCostLabel: 'Router cost (PKR)',
+    linemanCostLabel: 'Lineman cost (PKR)',
+    wireMetersLabel: 'Wire (meters)',
+    wireRateLabel: 'Wire rate per meter (PKR)',
+    inlineSaved: 'Connection fee saved.',
+    costError: 'Check the cost figures — numbers only; nothing was saved.',
     errorsCollected: {
       'over-fee': 'Collected cash cannot be more than the written fee — nothing was saved.',
       'no-fee': 'Write the installation fee first — nothing was saved.'
@@ -518,6 +527,15 @@ const IFNW_TEXT = {
     saveCollected: 'وصولی محفوظ کریں',
     cancel: 'منسوخ',
     collectedSaved: 'وصول شدہ رقم محفوظ ہو گئی۔',
+    inlineFeeLabel: 'کنکشن فیس (روپے)',
+    inlineSave: 'محفوظ کریں',
+    inlineCosts: 'تار / راؤٹر / لائن مین خرچ (اختیاری)',
+    routerCostLabel: 'راؤٹر خرچ (روپے)',
+    linemanCostLabel: 'لائن مین خرچ (روپے)',
+    wireMetersLabel: 'تار (میٹر)',
+    wireRateLabel: 'تار فی میٹر نرخ (روپے)',
+    inlineSaved: 'کنکشن فیس محفوظ ہو گئی۔',
+    costError: 'خرچ کی رقمیں دیکھیں — صرف عدد لکھیں؛ کچھ محفوظ نہیں ہوا۔',
     errorsCollected: {
       'over-fee': 'وصول شدہ نقدی لکھی فیس سے زیادہ نہیں ہو سکتی — کچھ محفوظ نہیں ہوا۔',
       'no-fee': 'پہلے انسٹالیشن فیس لکھیں — کچھ محفوظ نہیں ہوا۔'
@@ -555,7 +573,13 @@ export function installationFeeQueueRows(customers) {
         name,
         mohalla: cleanText(entry.mohalla),
         fee: recordedFee(entry.connectionFee),
-        collected: recordedFee(entry.connectionFeeCollected)
+        collected: recordedFee(entry.connectionFeeCollected),
+        // Phase 4 inline expand: the EXISTING install-cost fields
+        // only (profile + backup already carry them) — no new field.
+        routerPrice: recordedFee(entry.routerPrice),
+        linemanInstallFee: recordedFee(entry.linemanInstallFee),
+        fiberMeters: recordedFee(entry.fiberMeters),
+        fiberPerMeterRate: recordedFee(entry.fiberPerMeterRate)
       };
       const key = canonicalId(id);
       if (indexById.has(key)) out[indexById.get(key)] = row;
@@ -976,6 +1000,101 @@ export function installationFeeCollectedError(code, lang) {
   return text.errorsCollected[code] || installationFeeInputError(code, lang);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Phase 4 (Chief, 2026-12-22) — fast inline installation fee.       */
+/*                                                                     */
+/* The queue above writes one fee at a time (Save & next). This is   */
+/* the fast path in the remaining list itself: every not-written     */
+/* row carries its own Connection Fee input and one-tap Save, with   */
+/* an optional expand for the wire / router / lineman costs. The     */
+/* costs land on the EXISTING customer fields (routerPrice,          */
+/* linemanInstallFee, fiberMeters, fiberPerMeterRate) — the same     */
+/* fields the profile shows and the JSON backup already carries —    */
+/* so no schema changes and nothing new to restore. Validation is    */
+/* all-or-nothing: a bad fee or a bad cost saves nothing at all.     */
+/* ------------------------------------------------------------------ */
+
+/** Cost fields the inline expand may write, in display order. */
+export const INSTALLATION_INLINE_COST_FIELDS = Object.freeze([
+  'routerPrice', 'linemanInstallFee', 'fiberMeters', 'fiberPerMeterRate'
+]);
+
+/**
+ * Parse the optional inline costs. A blank cost is "leave as is"
+ * (never written, never cleared); a typed cost must pass the same
+ * strict amount rule as the fee. Returns { ok, costs } where costs
+ * holds only the fields actually typed, or { ok: false, code }.
+ */
+export function parseInstallationInlineCosts(rawCosts) {
+  const costs = {};
+  const source = rawCosts && typeof rawCosts === 'object' ? rawCosts : {};
+  for (const field of INSTALLATION_INLINE_COST_FIELDS) {
+    let raw;
+    try { raw = source[field]; } catch { raw = undefined; }
+    if (raw === null || raw === undefined || (typeof raw === 'string' && !raw.trim())) continue;
+    const parsed = parseInstallationFeeInput(raw);
+    if (!parsed.ok) return { ok: false, code: parsed.code, field, costs: {} };
+    costs[field] = parsed.fee;
+  }
+  return { ok: true, costs };
+}
+
+/**
+ * Save one row inline: the connection fee plus any typed costs, for
+ * exactly the named customer. Pure — returns the next roster; the
+ * caller persists through the same profile save as the queue, so
+ * the Total Installation bar and totals update at once. A refused
+ * fee or cost changes nothing. Saving a fee over an already-written
+ * one is the Edit path, exactly as in the queue.
+ */
+export function installationFeeInlineSave(customers, id, rawFee, rawCosts) {
+  const rows = installationFeeQueueRows(customers);
+  const row = rows.find((entry) => canonicalId(entry.id) === canonicalId(cleanText(id)));
+  if (!row) {
+    return { ok: false, code: 'not-found', customers, progress: installationFeeQueueProgress(customers) };
+  }
+  const parsedFee = parseInstallationFeeInput(rawFee);
+  if (!parsedFee.ok) {
+    return { ok: false, code: parsedFee.code, customers, row, progress: installationFeeQueueProgress(customers) };
+  }
+  const parsedCosts = parseInstallationInlineCosts(rawCosts);
+  if (!parsedCosts.ok) {
+    return { ok: false, code: 'cost-' + parsedCosts.code, field: parsedCosts.field, customers, row, progress: installationFeeQueueProgress(customers) };
+  }
+  const key = canonicalId(row.id);
+  const nextCustomers = (Array.isArray(customers) ? customers : []).map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    if (canonicalId(cleanText(entry.id)) !== key) return entry;
+    return { ...entry, id: entry.id, connectionFee: parsedFee.fee, ...parsedCosts.costs };
+  });
+  return {
+    ok: true,
+    savedId: row.id,
+    row,
+    fee: parsedFee.fee,
+    costs: parsedCosts.costs,
+    customers: nextCustomers,
+    progress: installationFeeQueueProgress(nextCustomers)
+  };
+}
+
+/** Inline-save words for the caller (labels, saved, cost error). */
+export function installationFeeInlineText(lang) {
+  const t = ifnwText(lang);
+  return {
+    feeLabel: t.inlineFeeLabel,
+    save: t.inlineSave,
+    costs: t.inlineCosts,
+    routerCostLabel: t.routerCostLabel,
+    linemanCostLabel: t.linemanCostLabel,
+    wireMetersLabel: t.wireMetersLabel,
+    wireRateLabel: t.wireRateLabel,
+    saved: t.inlineSaved,
+    costError: t.costError
+  };
+}
+
 function collectedStatusText(row, text) {
   if (row.collected === null) return text.unknownCash;
   if (row.collected > row.fee) return text.overCollected(formatRupees(row.collected - row.fee));
@@ -1073,11 +1192,27 @@ export function installationFeeQueueHtml({ customers, session, lang, error } = {
     + `<button type="button" class="secondary-button ifnw-undo" data-ifnw-action="undo"${clean.history.length ? '' : ' disabled'}>${escapeHtml(text.undo)}</button>`
     + `<button type="button" class="secondary-button ifnw-profile" data-ifnw-profile="${escapeHtml(current.id)}">${escapeHtml(text.profile)}</button>`
     + '</div></div>';
+  // Phase 4 fast inline fee: every remaining row writes its own
+  // Connection Fee in place (input + one-tap Save), with an optional
+  // expand for wire / router / lineman costs. The name tap still
+  // jumps the one-by-one editor to that customer (zero regression).
+  const inlineCostInput = (row, field, label) => `<label${dir} class="ifnw-fee-label">${escapeHtml(label)}`
+    + `<input class="ifnw-cost-input" data-ifnw-cost="${field}" data-ifnw-cost-id="${escapeHtml(row.id)}" type="text" inputmode="decimal" autocomplete="off" value="${row[field] === null || row[field] === undefined ? '' : escapeHtml(String(row[field]))}"></label>`;
   const remainingList = remaining.length
     ? `<h4${dir}>${escapeHtml(text.remainingList)} (${remaining.length})</h4>`
       + '<div class="ifnw-remaining">'
-      + remaining.map((row) => `<button type="button" class="secondary-button ifnw-row" data-ifnw-jump="${escapeHtml(row.id)}">`
-        + `${escapeHtml(row.name)}${row.mohalla ? ` · ${escapeHtml(row.mohalla)}` : ''}</button>`).join('')
+      + remaining.map((row) => '<div class="ifnw-inline-row">'
+        + `<button type="button" class="secondary-button ifnw-row" data-ifnw-jump="${escapeHtml(row.id)}">`
+        + `${escapeHtml(row.name)}${row.mohalla ? ` · ${escapeHtml(row.mohalla)}` : ''}</button>`
+        + `<label${dir} class="ifnw-fee-label">${escapeHtml(text.inlineFeeLabel)}`
+        + `<input class="ifnw-inline-input" data-ifnw-inline-input="${escapeHtml(row.id)}" type="text" inputmode="decimal" autocomplete="off" placeholder="8000"></label>`
+        + `<button type="button" class="primary-button ifnw-inline-save" data-ifnw-action="inline-save" data-ifnw-inline-id="${escapeHtml(row.id)}">${escapeHtml(text.inlineSave)}</button>`
+        + `<details class="ifnw-inline-costs"><summary${dir}>${escapeHtml(text.inlineCosts)}</summary>`
+        + inlineCostInput(row, 'routerPrice', text.routerCostLabel)
+        + inlineCostInput(row, 'linemanInstallFee', text.linemanCostLabel)
+        + inlineCostInput(row, 'fiberMeters', text.wireMetersLabel)
+        + inlineCostInput(row, 'fiberPerMeterRate', text.wireRateLabel)
+        + '</details></div>').join('')
       + '</div>'
     : '';
   return `<div class="ifnw-queue">${head}${editor}${remainingList}${writtenList}</div>`;

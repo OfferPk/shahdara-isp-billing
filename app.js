@@ -696,7 +696,8 @@ import { setLiveWaada, clearLiveWaadaIfMatched } from './waada-write.js';
 import { wadaDashboardTotals, wadaDashboardCustomers, wadaDashboardSearchRows, wadaDashboardSummaryText, wadaDashboardHtml, wadaDashboardCsv, wadaDashboardFilename } from './wada-dashboard.js';
 import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
 import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
-import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError, installationFeeQueueOpenCollect, installationFeeQueueCloseCollect, installationFeeQueueRecordCollected, installationFeeCollectedError } from './installation-dashboard.js';
+import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError, installationFeeQueueOpenCollect, installationFeeQueueCloseCollect, installationFeeQueueRecordCollected, installationFeeCollectedError, installationFeeInlineSave, installationFeeInlineText } from './installation-dashboard.js';
+import { buildMonthlyCashReconciliation, monthlyCashReconciliationHtml, monthlyCashSummaryText, monthlyCashCopyText, validReconMonth } from './monthly-cash-reconciliation.js';
 import { normalizePaymentFailureList, recordPaymentFailure, removePaymentFailure, paymentFailuresSorted, paymentFailuresForCustomer, paymentFailureCountsForCustomer, paymentFailureAllHtml, paymentFailureSummaryText, paymentFailureCsv, paymentFailureFilename } from './payment-failure.js';
 import { normalizeCorrectionApprovalList, recordCorrectionApproval, removeCorrectionApproval, approvalsSorted, approvalsForPeriod, approvalsMissingSecondApprover, correctionApprovalAllHtml, correctionApprovalSummaryText, correctionApprovalCsv, correctionApprovalFilename } from './correction-approval.js';
 import { normalizePartPaymentReceiptNoteList, recordPartPaymentReceiptNote, removePartPaymentReceiptNote, findPartPaymentReceiptNote, receiptNotesForCustomer, receiptNotesSorted, receiptNoteAllHtml, receiptNoteSummaryText, receiptNoteCsv, receiptNoteFilename, receiptsMissingReceiptNotes, reconcileReceiptNote } from './part-payment-receipt-note.js';
@@ -3065,6 +3066,7 @@ function renderTotalInstallationSection(state) {
   // scroll; after that, every render writes the final width.
   if (barFillEl) barFillEl.style.width = sectionEl.dataset.totalInstallAnimated === '1' ? `${percent}%` : '0%';
   renderInstallFeeQueue(sectionEl);
+  renderMonthlyCashReconciliation(sectionEl);
 }
 
 // Total Installation Fee — Not Written Yet queue (Chief, 2026-12-20):
@@ -3080,6 +3082,8 @@ function renderTotalInstallationSection(state) {
 let installFeeQueueSession = null;
 let installFeeQueueOpen = false;
 let installFeeQueueError = '';
+// Phase 4 double-tap lock: one inline save at a time, ever.
+let installFeeInlineSaving = false;
 function renderInstallFeeQueue(sectionEl) {
   // Amber icon alignment (Chief, 2026-12-20 14:16): the not-written
   // tile is the only one of the three without a tile-icon row, so
@@ -3144,7 +3148,7 @@ function renderInstallFeeQueue(sectionEl) {
   boxEl.querySelectorAll('.ifnw-skip, .ifnw-back, .ifnw-undo').forEach((btn) => { btn.style.flex = '1 1 96px'; });
   const ifnwProfileEl = boxEl.querySelector('.ifnw-profile');
   if (ifnwProfileEl) ifnwProfileEl.style.flex = '1 1 120px';
-  boxEl.querySelectorAll('.ifnw-current, .ifnw-remaining, .ifnw-written, .ifnw-collect-editor, .ifnw-recon').forEach((el) => {
+  boxEl.querySelectorAll('.ifnw-current, .ifnw-remaining, .ifnw-written, .ifnw-collect-editor, .ifnw-recon, .ifnw-inline-row, .ifnw-inline-costs').forEach((el) => {
     el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;';
   });
   boxEl.querySelectorAll('.ifnw-written-row, .ifnw-head').forEach((el) => {
@@ -3153,7 +3157,7 @@ function renderInstallFeeQueue(sectionEl) {
   boxEl.querySelectorAll('.ifnw-fee-label').forEach((labelEl) => {
     labelEl.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;';
   });
-  boxEl.querySelectorAll('.ifnw-fee-input, .ifnw-collect-input').forEach((inputEl) => {
+  boxEl.querySelectorAll('.ifnw-fee-input, .ifnw-collect-input, .ifnw-inline-input, .ifnw-cost-input').forEach((inputEl) => {
     inputEl.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
   });
   boxEl.querySelectorAll('.ifnw-recon-line').forEach((el) => { el.style.overflowWrap = 'anywhere'; });
@@ -3196,6 +3200,59 @@ function renderInstallFeeQueue(sectionEl) {
         if (installFeeQueueOpen) installFeeQueueSession = createInstallationFeeQueue(state.customers || []);
         installFeeQueueError = '';
         renderDashboard();
+        return;
+      }
+      if (action === 'inline-save') {
+        // Phase 4 fast inline fee: this row's own Connection Fee
+        // input + optional wire/router/lineman costs, one tap.
+        // Double-tap lock first; a large figure asks confirm before
+        // saving; a refused figure saves nothing and the typed text
+        // stays on screen (no re-render on error).
+        if (installFeeInlineSaving) return;
+        const inlineId = actionBtn.dataset.ifnwInlineId;
+        const feeInputEl = boxEl.querySelector(`[data-ifnw-inline-input="${CSS.escape(inlineId)}"]`);
+        const rawCosts = {};
+        boxEl.querySelectorAll(`[data-ifnw-cost-id="${CSS.escape(inlineId)}"]`).forEach((costEl) => {
+          rawCosts[costEl.dataset.ifnwCost] = costEl.value;
+        });
+        const result = installationFeeInlineSave(state.customers || [], inlineId, feeInputEl ? feeInputEl.value : '', rawCosts);
+        if (!result.ok) {
+          toast(result.code && result.code.startsWith('cost-')
+            ? installationFeeInlineText(langNow).costError
+            : installationFeeInputError(result.code, langNow), { type: 'error' });
+          if (feeInputEl) feeInputEl.focus();
+          return;
+        }
+        const largest = Math.max(result.fee, ...Object.values(result.costs));
+        installFeeInlineSaving = true;
+        actionBtn.disabled = true;
+        void (async () => {
+          try {
+            if (largest >= 50000) {
+              const confirmed = await appConfirm({
+                tone: 'warning',
+                title: langNow === 'ur' ? 'بڑی رقم — تصدیق کریں' : 'Large amount — please confirm',
+                subject: result.row && result.row.name ? result.row.name : '',
+                message: langNow === 'ur'
+                  ? `کنکشن فیس ${formatAmount(result.fee)} محفوظ کریں؟`
+                  : `Save connection fee ${formatAmount(result.fee)}?`,
+                confirmLabel: langNow === 'ur' ? 'محفوظ کریں' : 'Save',
+                cancelLabel: langNow === 'ur' ? 'منسوخ' : 'Cancel'
+              });
+              if (!confirmed) { actionBtn.disabled = false; return; }
+            }
+            state = updateCustomerProfile(state, result.savedId, { connectionFee: result.fee, ...result.costs });
+            installFeeQueueError = '';
+            persistIfnw();
+            if (selectedCustomerId === result.savedId) renderDetail();
+            toast(installationFeeInlineText(langNow).saved);
+          } catch (err) {
+            toast(err && err.message ? err.message : installationFeeInputError('invalid', langNow), { type: 'error' });
+            actionBtn.disabled = false;
+          } finally {
+            installFeeInlineSaving = false;
+          }
+        })();
         return;
       }
       if (action === 'save') {
@@ -3289,6 +3346,100 @@ function renderInstallFeeQueue(sectionEl) {
         installFeeQueueError = '';
         renderDashboard();
       }
+    });
+  }
+}
+
+
+// Phase 4 (Chief, 2026-12-22) — Monthly Cash Reconciliation, one
+// screen under the Total Installation card: any YYYY-MM month,
+// Cash / Easypaisa / JazzCash / Bank-Other collected, installation
+// fees, Expenses & Payroll (Saad included exactly once), Net Cash
+// in Hand, Net Digital Balance, and one-tap Copy Monthly Summary in
+// WhatsApp format. Read-only and derived (monthly-cash-
+// reconciliation.js) — it writes nothing and changes no total.
+let monthlyCashReconMonth = '';
+let monthlyCashReconCopying = false;
+function renderMonthlyCashReconciliation(sectionEl) {
+  const cardEl = sectionEl.querySelector('.home-today-card') || sectionEl;
+  let boxEl = cardEl.querySelector('#monthlyCashReconBox');
+  if (!boxEl) {
+    boxEl = document.createElement('div');
+    boxEl.id = 'monthlyCashReconBox';
+    boxEl.style.cssText = 'display:grid;gap:8px;margin-top:14px;box-sizing:border-box;';
+    cardEl.appendChild(boxEl);
+  }
+  if (!validReconMonth(monthlyCashReconMonth)) {
+    monthlyCashReconMonth = pakistanMonthNow(new Date());
+  }
+  const lang = currentAppLanguage() === 'ur' ? 'ur' : 'en';
+  const summary = buildMonthlyCashReconciliation({
+    customers: state.customers || [],
+    expenses: state.expenses || [],
+    saadPayments: loadSaadPayments(),
+    month: monthlyCashReconMonth
+  });
+  boxEl.innerHTML = monthlyCashReconciliationHtml({ summary, month: monthlyCashReconMonth, lang });
+  boxEl.querySelectorAll('.mcr, .mcr-month-label').forEach((el) => {
+    el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;';
+  });
+  boxEl.querySelectorAll('.mcr-head, .mcr-row').forEach((el) => {
+    el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;box-sizing:border-box;overflow-wrap:anywhere;min-height:32px;';
+  });
+  boxEl.querySelectorAll('.mcr-row-strong').forEach((el) => {
+    el.style.borderTop = '1px solid var(--ds-border, currentColor)';
+    el.style.paddingTop = '6px';
+  });
+  boxEl.querySelectorAll('.mcr-note').forEach((el) => {
+    el.style.cssText = 'margin:0;overflow-wrap:anywhere;opacity:0.85;';
+  });
+  boxEl.querySelectorAll('.mcr-month-input').forEach((inputEl) => {
+    inputEl.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
+  });
+  boxEl.querySelectorAll('.mcr-copy').forEach((btn) => {
+    btn.style.cssText = 'min-height:48px;width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;';
+  });
+  if (!boxEl.dataset.mcrBound) {
+    boxEl.dataset.mcrBound = '1';
+    boxEl.addEventListener('change', (event) => {
+      const monthEl = event.target.closest('[data-mcr-month]');
+      if (!monthEl) return;
+      if (validReconMonth(monthEl.value)) monthlyCashReconMonth = monthEl.value;
+      renderDashboard();
+    });
+    boxEl.addEventListener('click', (event) => {
+      const copyBtn = event.target.closest('[data-mcr-action="copy"]');
+      if (!copyBtn || copyBtn.disabled || monthlyCashReconCopying) return;
+      const langNow = currentAppLanguage() === 'ur' ? 'ur' : 'en';
+      const text = monthlyCashSummaryText(buildMonthlyCashReconciliation({
+        customers: state.customers || [],
+        expenses: state.expenses || [],
+        saadPayments: loadSaadPayments(),
+        month: monthlyCashReconMonth
+      }), langNow);
+      monthlyCashReconCopying = true;
+      copyBtn.disabled = true;
+      void (async () => {
+        let copied = false;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
+          } else {
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            copied = document.execCommand('copy');
+            area.remove();
+          }
+        } catch { copied = false; }
+        monthlyCashReconCopying = false;
+        copyBtn.disabled = false;
+        toast(monthlyCashCopyText(copied, langNow), copied ? {} : { type: 'error' });
+      })();
     });
   }
 }

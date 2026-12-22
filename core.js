@@ -6564,7 +6564,7 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
   const receiptDelta = computeReceiptDelta(existingState, incomingState);
   const current = deepCopy(existingState);
   const conflicts = [];
-  const counts = { addedCustomers:0, mergedCustomers:0, addedBills:0, addedPayments:0, addedIncidents:0, addedInventoryItems:0, addedInventoryMovements:0, addedExpenses:0, addedSaadAttendanceDays:0, addedUmairWorkdays:0, addedMonthlyClosings:0, filledProfileFields:0, digitalPaymentsSettingsRestored:0, receiptFooterRestored:0, shopSettlementsRestored:0, complaintsRestored:0, roznamchaDaysRestored:0, ticketsRestored:0, monthlyClosingNotesRestored:0, emergencyRunbookRestored:0, splitterBoxGpsRestored:0, partnerLedgerRestored:0, partnerSettlementsRestored:0, charityReserveRestored:0, partnerSettingsRestored:0, voidPaymentsRestored:0, homeBudgetRestored:0, waTemplatesRestored:0, billReminderDesignsRestored:0, splitterPolishRestored:0, commissionRulesRestored:0, changes:0 };  const addConflict = (customer, field) => conflicts.push({ customerNumber:customer.customerNumber, name:customer.name, field });  const nonempty = value => !(value === null || value === undefined || value === '');  const mergeField = (target, source, key, customer) => {
+  const counts = { addedCustomers:0, mergedCustomers:0, addedBills:0, addedPayments:0, addedIncidents:0, addedInventoryItems:0, addedInventoryMovements:0, addedExpenses:0, addedSaadAttendanceDays:0, addedUmairWorkdays:0, addedMonthlyClosings:0, filledProfileFields:0, identitySkippedCustomers:0, digitalPaymentsSettingsRestored:0, receiptFooterRestored:0, shopSettlementsRestored:0, complaintsRestored:0, roznamchaDaysRestored:0, ticketsRestored:0, monthlyClosingNotesRestored:0, emergencyRunbookRestored:0, splitterBoxGpsRestored:0, partnerLedgerRestored:0, partnerSettlementsRestored:0, charityReserveRestored:0, partnerSettingsRestored:0, voidPaymentsRestored:0, homeBudgetRestored:0, waTemplatesRestored:0, billReminderDesignsRestored:0, splitterPolishRestored:0, commissionRulesRestored:0, changes:0 };  const addConflict = (customer, field) => conflicts.push({ customerNumber:customer.customerNumber, name:customer.name, field });  const nonempty = value => !(value === null || value === undefined || value === '');  const mergeField = (target, source, key, customer) => {
 
     const oldValue = target[key]; const newValue = source[key];
     if (sameJson(oldValue, newValue) || (!nonempty(oldValue) && !nonempty(newValue))) return;
@@ -6580,6 +6580,7 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     if (!byId) {
       if (byNumber || byName) {
         addConflict(backupCustomer, byNumber ? 'customer number belongs to a different profile' : 'customer name belongs to a different profile');
+        counts.identitySkippedCustomers++;
         continue;
       }
       current.customers.push(deepCopy(backupCustomer));
@@ -6588,6 +6589,7 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
     if (byId.customerNumber !== backupCustomer.customerNumber || byId.name.trim().toLocaleLowerCase() !== backupCustomer.name.trim().toLocaleLowerCase()) {
       addConflict(backupCustomer, 'customer ID, number, or name identity differs');
+      counts.identitySkippedCustomers++;
       continue;
     }
     counts.mergedCustomers++;
@@ -8685,11 +8687,25 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
   }
   const state = counts.changes ? current : existingState;
   const actualTotals = backupActualTotals(incomingState, document.settings);
+  // Phase 3 heading 3: recount the merged state itself (never a sum
+  // of heading 1 + heading 2 — identity-skipped customers are absent,
+  // phone-only records are present, installations keep the phone
+  // result on conflict). Sections are not shown under heading 3.
+  const afterInstallations = installRequests ?? (Array.isArray(options?.currentInstallRequests) ? sanitizeInstallRequests(options.currentInstallRequests) : []);
+  const afterTotals = backupActualTotals(state, { installRequests: afterInstallations });
+  // Phase 3: bills that will generate by themselves at apply time
+  // (past months included), simulated on a deep copy so the preview
+  // itself changes nothing. The zero case is reported too.
+  const billKeysOf = (st) => new Set((st.customers ?? []).flatMap(c => (c.bills ?? []).map(b => `${c.id}|${b.month}`)));
+  const billsBefore = billKeysOf(state);
+  const autoState = generateMonthlyBillsThroughCurrentMonth(deepCopy(state), options?.referenceDate ?? new Date(), Array.isArray(options?.cycleChoices) ? options.cycleChoices : []);
+  const autoBillMonths = [...billKeysOf(autoState)].filter(k => !billsBefore.has(k)).map(k => k.split('|')[1]).sort();
+  const autoBillPreview = { count: autoBillMonths.length, months: [...new Set(autoBillMonths)] };
   const integrityVerdict = checksum.status === 'mismatch'
     ? { status:'blocked-checksum', mismatches:[] }
     : classifyBackupIntegrity(document.integrity, actualTotals);
   const exportedAtPkt = typeof document.exportedAtPkt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:00 \(PKT\)$/.test(document.exportedAtPkt)
     ? document.exportedAtPkt
     : (typeof document.integrity?.exportedAtPkt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:00 \(PKT\)$/.test(document.integrity.exportedAtPkt) ? document.integrity.exportedAtPkt : null);
-  return { state, counts, conflicts, formatVersion:document.formatVersion, exportedAtPkt, actualTotals, integrityStatus:integrityVerdict.status, integrityMismatches:integrityVerdict.mismatches, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, formatVersion:document.formatVersion, exportedAtPkt, actualTotals, afterTotals, autoBillPreview, integrityStatus:integrityVerdict.status, integrityMismatches:integrityVerdict.mismatches, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

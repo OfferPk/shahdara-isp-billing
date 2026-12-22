@@ -60,7 +60,7 @@ test('fix3+14+16: fragment minified, lazy file excluded from first-load budget, 
   assert.ok(!isLazyViewFile('index.html') && !isLazyViewFile('app.js'), 'shell files are not lazy');
   // Census re-pin from fresh measure (2026-12-20 main 86061e9e): source
   // index lines/ids unchanged by the marker; fragment ids pinned exactly.
-  assert.equal(index.split('\n').length - 1, 32751, 'source index line census');
+  assert.equal(index.split('\n').length - 1, 32776, 'source index line census');
   assert.equal(idsOf(fragments.analytics).length, 5592, 'fragment id census');
   assert.equal(new Set(idsOf(fragments.analytics)).size, 5500, 'fragment unique id census');
 });

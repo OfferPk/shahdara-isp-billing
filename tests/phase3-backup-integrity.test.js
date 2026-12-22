@@ -104,6 +104,11 @@ test('preview: matched summary, exact totals, formatVersion, dry-run fields', ()
   assert.equal(preview.formatVersion, 1);
   assert.equal(preview.exportedAtPkt, '2026-12-22T14:01:37+05:00 (PKT)');
   assert.equal(preview.canApply, true);
+  // Heading 3 recounted from merged state; auto-bill zero reported.
+  assert.equal(preview.afterTotals.customersCount, 1);
+  assert.equal(preview.afterTotals.paymentsCount, 1);
+  assert.equal(preview.counts.identitySkippedCustomers, 0);
+  assert.equal(typeof preview.autoBillPreview.count, 'number');
 });
 test('preview: one count mismatch warns with both numbers, apply not blocked', () => {
   const doc = JSON.parse(createJsonBackup(fakeState(), REF));
@@ -226,7 +231,7 @@ test('app wiring: shared lock, banner, dry-run, snapshot gate, one instant', () 
   for (const needle of [
     'withBackupExportLock', 'weeklyBackupBanner', 'BACKUP_BANNER_DISMISSED_KEY',
     'bkup_preview_dryrun', 'createSafetySnapshot({ pinned: true })',
-    'bkup_snapshot_gate_title', 'uniqueBackupFilename(instant)',
+    'bkup_snapshot_gate_stopped', 'bkup_preview_after_title', 'bkup_preview_autobill_zero', 'bkup_preview_identity_skipped', 'bkup_apply_after_note', 'uniqueBackupFilename(instant)',
     'uniqueBackupFilename(instant, true)', "result.method === 'blocked-checksum'"
   ]) assert.ok(appSrc.includes(needle), needle);
   for (const id of ['weeklyBackupBanner', 'weeklyBackupDownloadBtn', 'weeklyBackupShareBtn', 'weeklyBackupBannerDismiss', 'jsonBackupTotalsTitle', 'jsonBackupDryRunNote']) {
@@ -234,6 +239,12 @@ test('app wiring: shared lock, banner, dry-run, snapshot gate, one instant', () 
   }
   // five filename sites share the one-instant helper; no minute stamp left
   assert.ok(!appSrc.includes("localDateTime().replace(/[^0-9T]/g, '-')"));
+  // Chief 1-2-1-1-1 Q1 hard stop: no apply-without-copy confirm path.
+  assert.ok(!appSrc.includes('bkup_snapshot_gate_confirm'));
+  assert.ok(appSrc.includes("if (!preRestoreSnapshot) { toast(t('bkup_snapshot_gate_stopped')); return; }"));
+  for (const id of ['jsonBackupAfterTitle', 'jsonBackupAfterCounts', 'jsonBackupAutoBillNote', 'jsonBackupIdentitySkipped']) {
+    assert.ok(indexSrc.includes(`id="${id}"`), id);
+  }
 });
 test('i18n parity for every Phase 3 key; Due has one Urdu name', () => {
   const keys = [...navSrc.matchAll(/^\s+(bkup_(?:banner|preview|health_title_future|share_blocked|snapshot_gate|apply_snapshot)[a-z_]*):/gm)].map(m => m[1]);

@@ -4,7 +4,7 @@ import {
   deletePayment, deleteBill, setPaymentWalletVerified, recordedAmount, customerPackageProfit, calculateDashboard, searchCustomers, filterCustomersByStatus, derivedBillStatus,
   listTransactions, buildMonthlyReport, effectiveBillStatus, calculatePaymentAllocations, buildPayrollSummary, addIncident, updateIncident,
   deleteIncident, countCustomerIncidentsLast30Days, exportAllPayments, exportCustomerHistory, formatPKR, createJsonBackup, previewJsonBackupMerge, PAKISTAN_TIME_ZONE, autoClosePreviousMonth, buildMonthlyClosingSnapshot, isCashPaymentMethod, deriveDashboardBillRows,
-  summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill, backupFilenameFor, backupFileStampValue,
+  summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill, backupFilenameFor, backupFileStampValue, backupActualTotals,
   calculateMethodTotalsForRows, findDuplicatePaymentReference, findIdentityConflicts, findPhoneConflicts, paymentSenderLabel,
   buildNewCustomerReport, filterNewCustomerMonths, newCustomerQuickRanges,
   autoPackageFromPayment,
@@ -1533,9 +1533,11 @@ function renderWeeklyBackupBanner(record) {
 $('#weeklyBackupDownloadBtn')?.addEventListener('click', () => { $('#downloadJsonBackupButton')?.click(); });
 $('#weeklyBackupShareBtn')?.addEventListener('click', () => { void handleShareBackupAction(); });
 $('#weeklyBackupBannerDismiss')?.addEventListener('click', () => {
+  const hadFocusInside = $('#weeklyBackupBanner')?.contains(document.activeElement) || document.activeElement === document.body;
   try { localStorage.setItem(BACKUP_BANNER_DISMISSED_KEY, localDate()); } catch { /* hide for now anyway */ }
   const banner = $('#weeklyBackupBanner'); if (banner) banner.hidden = true;
   const chip = $('#homeBackupCriticalChip'); if (chip) chip.hidden = true;
+  if (hadFocusInside) $('#quickAddPaymentButton')?.focus({ preventScroll: true });
 });
 
 function renderHomeBackupCriticalChip(health, record, suppress = false) {
@@ -14129,6 +14131,18 @@ function renderBackupPreview(preview, sourceText = '') {
       : preview.integrityStatus === 'mismatch' ? t('bkup_preview_warn_mismatch', null, { mismatches: (preview.integrityMismatches ?? []).map(m => t('bkup_preview_mismatch_item', null, { label: t(labelFor[m.key]), summary: m.summary, actual: m.actual })).join(' · ') })
       : '');
     setText('#jsonBackupDryRunNote', t('bkup_preview_dryrun'));
+    // Heading 2 identity line + heading 3 (always shown, recounted
+    // merged state) + auto-bill line (zero shown too) — decisions
+    // Q3/Q4 of 1-2-1-1-1.
+    const skipped = preview.counts?.identitySkippedCustomers ?? 0;
+    setText('#jsonBackupIdentitySkipped', skipped > 0 ? t('bkup_preview_identity_skipped', null, { count: skipped }) : '');
+    const after = preview.afterTotals ?? totals;
+    setText('#jsonBackupAfterTitle', t('bkup_preview_after_title'));
+    setText('#jsonBackupAfterCounts', `${t('bkup_preview_counts1', null, { customers: after.customersCount, payments: after.paymentsCount })} ${t('bkup_preview_counts2', null, { receipts: after.receiptsCount, installations: after.installationsCount })}`);
+    const auto = preview.autoBillPreview ?? { count: 0, months: [] };
+    setText('#jsonBackupAutoBillNote', auto.count > 0
+      ? t('bkup_preview_autobill', null, { count: auto.count, months: auto.months.join(', ') })
+      : t('bkup_preview_autobill_zero'));
   }
   const summary = [`Backup created: ${preview.exportedAt || 'date not recorded'}.`, `${counts.addedCustomers} new profiles`, `${counts.mergedCustomers} matching profiles checked`, `${counts.addedBills} new bills`, `${counts.addedPayments} new actual receipts`, `${counts.addedIncidents} new complaints/outages`, `${counts.filledProfileFields} blank profile fields filled`, `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} preserved.`].join(' ');
   $('#jsonBackupPreviewSummary').textContent = `${summary} Phase 3 records: ${counts.addedInventoryItems ?? 0} inventory items, ${counts.addedInventoryMovements ?? 0} movements, ${counts.addedExpenses ?? 0} expenses, ${counts.addedSaadAttendanceDays ?? 0} Saad attendance dates, ${counts.addedUmairWorkdays ?? 0} Umair work dates.${counts.digitalPaymentsSettingsRestored ? ' Digital payment settings (Raast/Till/bank/QR) will also be restored.' : ''}${counts.receiptFooterRestored ? ' Receipt footer settings will also be restored.' : ''}${counts.shopSettlementsRestored ? ' Shop settlement records will also be restored.' : ''}${counts.voidPaymentsRestored ? ' Voided payment records will also be restored.' : ''}${counts.homeBudgetRestored ? ' Home budget records will also be restored.' : ''}${counts.waTemplatesRestored ? ' WhatsApp templates will also be restored.' : ''}${counts.billReminderDesignsRestored ? ' Bill Reminder card designs will also be restored.' : ''}`;
@@ -14859,15 +14873,14 @@ $('#applyJsonBackupButton').addEventListener('click', async () => {
   if (!pendingBackupPreview?.canApply) return;
   await withBackupExportLock(async () => {
   if (!pendingBackupPreview?.canApply) return;
-  // Phase 3: pinned pre-restore rollback snapshot first. If it cannot
-  // be saved, the restore stops at an explicit decision gate — it
-  // never proceeds silently without a rollback copy.
+  // Phase 3 (Chief decision 1-2-1-1-1, Q1 = hard stop): pinned
+  // pre-restore rollback snapshot first. If it cannot be saved, the
+  // restore stops and nothing changes — there is no apply-without-
+  // copy path. The same gate covers rolling back, which restores
+  // through this same apply.
   let preRestoreSnapshot = null;
   try { preRestoreSnapshot = await createSafetySnapshot({ pinned: true }); } catch { preRestoreSnapshot = null; }
-  if (!preRestoreSnapshot) {
-    const verdict = await appConfirm({ tone:'warning', title:t('bkup_snapshot_gate_title'), message:t('bkup_snapshot_gate_message'), confirmLabel:t('bkup_snapshot_gate_confirm'), cancelLabel:t('bkup_snapshot_gate_cancel') });
-    if (verdict !== 'confirm') { toast(t('bkup_snapshot_gate_stopped')); return; }
-  }
+  if (!preRestoreSnapshot) { toast(t('bkup_snapshot_gate_stopped')); return; }
   try {
     const restored = generateMonthlyBillsThroughCurrentMonth(pendingBackupPreview.state, new Date(), loadBillingCycleChoices());
     persistState(restored, localStorage);
@@ -15145,7 +15158,8 @@ $('#applyJsonBackupButton').addEventListener('click', async () => {
     // Sharafat 67: restore the id counters after the lists (never rewind).
     restoreIdCounters(pendingBackupPreview);
     closeBackupDialog(); renderStorageWarning(); renderDashboard(); renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); renderDetail();
-    toast(`The reviewed safe merge was saved on this device. No existing conflicting values were overwritten. ${t(preRestoreSnapshot ? 'bkup_apply_snapshot_note' : 'bkup_apply_snapshot_failed_note')}`);
+    const afterNow = backupActualTotals(state, { installRequests: loadInstallRequests() });
+    toast(`The reviewed safe merge was saved on this device. No existing conflicting values were overwritten. ${t('bkup_apply_snapshot_note')} ${t('bkup_apply_after_note', null, { customers: afterNow.customersCount, payments: afterNow.paymentsCount })}`);
   } catch (error) { toast(`Restore could not be saved: ${error.message}`); }
   });
 });

@@ -323,7 +323,7 @@
         </div>
         <button type="button" id="weeklyBackupDownloadBtn" class="primary-button quick-payment-button" data-i18n="dash_backup_now">Backup now</button>
         <button type="button" id="weeklyBackupShareBtn" class="secondary-button" data-i18n="bkup_share_json_btn">Share Backup (WhatsApp/Drive)</button>
-        <button type="button" id="weeklyBackupBannerDismiss" class="secondary-button add-button" aria-label="Dismiss this reminder for today">×</button>
+        <button type="button" id="weeklyBackupBannerDismiss" class="secondary-button add-button" aria-label="Dismiss this reminder for today"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg></button>
       </div>
       <div class="dashboard-heading">
         <div><p class="eyebrow" data-i18n="dash_eyebrow_live">LIVE SUMMARY</p><h2 id="dashboardTitle" data-i18n="dash_title">Billing dashboard</h2></div>
@@ -15221,7 +15221,11 @@
           <p id="jsonBackupTotalsSource" class="backup-checksum-note"></p>
         </div>
         <p id="jsonBackupChangeTitle" class="backup-merge-rule"></p>
+        <p id="jsonBackupIdentitySkipped" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupPreviewSummary" class="backup-preview-summary" role="status" aria-live="polite"></p>
+        <p id="jsonBackupAfterTitle" class="backup-merge-rule"></p>
+        <p id="jsonBackupAfterCounts" class="backup-checksum-note"></p>
+        <p id="jsonBackupAutoBillNote" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupDryRunNote" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupChecksumNote" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupBranchGuardNote" class="backup-checksum-note" role="alert" hidden></p>

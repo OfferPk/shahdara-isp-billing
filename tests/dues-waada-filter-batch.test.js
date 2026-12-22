@@ -38,8 +38,8 @@ test('waada filter keys: exact EN/UR values, emoji kept, parity split pin', () =
     assert.equal(TRANSLATIONS.ur[key], UR[key], `${key} UR`);
     assert.ok(/[؀-ۿ]/.test(UR[key]), `${key} UR carries Urdu script`);
   }
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '92'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '92'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('57' + '33'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('57' + '33'));
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(), Object.keys(TRANSLATIONS.ur).sort());
 });
 

@@ -220,7 +220,7 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   // unchanged.
   // SK1 boot skeleton: head style + skeleton markup above this section
   // shift the pinned lines by +23; headings themselves are unchanged.
-  assert.equal(lineNo, 6779, 'the uptime heading sits on index.html:6779 (dashboard sticky chart-tabs fix adds three lines above: header close + 2-line comment)');
+  assert.equal(lineNo, 6792, 'the uptime heading sits on index.html:6792 (Phase 3 weekly backup banner adds thirteen lines above)');
   assert.ok(indexLines[lineNo - 1].includes('<h4 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h4>'), 'the heading is an h4 with the same text and key');
   assert.ok(!indexSrc.includes('<h3 id="uptimeHeading"'), 'no h3 uptime heading remains anywhere');
   assert.ok(indexLines[lineNo - 2].includes('<section class="incident-section uptime-section" aria-labelledby="uptimeHeading">'), 'the section keeps its classes and aria-labelledby');
@@ -245,8 +245,8 @@ test('Plan 594: CLV and package history stay h4 (520/509 pins re-asserted)', () 
 // G2 — The demotion itself: byte-identical except the tag, no line shift.
 
 test('Plan 594: the demoted heading line is byte-identical to the base line except the tag name', () => {
-  assert.equal(indexLines[6778], EXPECTED_UPTIME_LINE, 'the :6779 line matches the pinned line in full');
-  const restored = indexLines[6778]
+  assert.equal(indexLines[6791], EXPECTED_UPTIME_LINE, 'the :6779 line matches the pinned line in full');
+  const restored = indexLines[6791]
     .replace('<h4 id="uptimeHeading"', '<h3 id="uptimeHeading"')
     .replace('Online / offline time</h4>', 'Online / offline time</h3>');
   assert.ok(restored.includes('<h3 id="uptimeHeading" data-i18n="upt_heading">Online / offline time</h3>'), 'swapping the tag back restores the base heading exactly');
@@ -254,7 +254,7 @@ test('Plan 594: the demoted heading line is byte-identical to the base line exce
 
 test('Plan 594: the heading sits on the same line number — no line shift, no panel move', () => {
   const sectionNo = indexLines.findIndex((l) => l.includes('<section class="incident-section uptime-section"')) + 1;
-  assert.equal(sectionNo, 6778, 'the section still opens at :6778 (sticky chart-tabs fix above)');
+  assert.equal(sectionNo, 6791, 'the section still opens at :6791 (Phase 3 weekly backup banner above)');
   // Plan 617: the share-draft host joins the info group FIRST, so the
   // uptime section is now third in Info, not second — its panel is
   // unchanged (still Info), only its position within the group moved.
@@ -264,7 +264,7 @@ test('Plan 594: the heading sits on the same line number — no line shift, no p
 
 test('Plan 594: the manual-log heading stays h3 with its text unchanged', () => {
   const lineNo = indexLines.findIndex((l) => l.includes('id="incidentHeading"')) + 1;
-  assert.equal(lineNo, 6783, 'the manual-log heading sits on index.html:6783 (sticky chart-tabs fix above)');
+  assert.equal(lineNo, 6796, 'the manual-log heading sits on index.html:6796 (Phase 3 weekly backup banner above)');
   assert.ok(indexLines[lineNo - 1].includes('<h3 id="incidentHeading" data-i18n="prof_incident_heading">Complaints &amp; outages</h3>'), 'the manual log keeps its h3 and its text');
 });
 
@@ -347,8 +347,8 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5728, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5728, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5733, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5733, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the
   // sweep it guards.

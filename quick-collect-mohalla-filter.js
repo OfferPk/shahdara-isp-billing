@@ -57,12 +57,20 @@ function foldMohallaDigits(text) {
 function mohallaStrictFigure(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  let folded = foldMohallaDigits(value).replace(/[．٫]/g, '.').replace(/\u0640/g, '').trim()
-    .replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '').replace(/[\s]*(?:pkr|rs\.?|روپے|روپیہ)\s*$/i, '')
-    .replace(/\/-\s*$/, '').trim();
-  // A typed ہزار figure is thousands of the figure before it.
-  const hazar = /^(.+?)\s*ہزار$/.exec(folded);
-  if (hazar) { const inner = mohallaStrictFigure(hazar[1]); return inner === null ? null : inner * 1000; }
+  let folded = foldMohallaDigits(value).replace(/[．٫]/g, '.').replace(/\u0640/g, '')
+    .replace(/ي|ى/g, 'ی').replace(/ك/g, 'ک').replace(/ة|ه/g, 'ہ').trim();
+  for (let i = 0; i < 3; i += 1) {
+    folded = folded.replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
+      .replace(/[\s]*(?:pkr|rs\.?|روپے|روپیہ|\/-)\s*:?\s*$/i, '').trim();
+  }
+  // A typed lakh/hazar figure is that many of the figure before
+  // it; ڈیڑھ is one and a half of the unit.
+  const word = /^(.+?)\s*(لاکھ|ہزار|lakhs?|lac|hazar|thousands?)$/i.exec(folded);
+  if (word) {
+    const inner = word[1].trim() === 'ڈیڑھ' ? 1.5 : mohallaStrictFigure(word[1]);
+    const mult = /لاکھ|lakh|lac/i.test(word[2]) ? 100000 : 1000;
+    return inner === null ? null : inner * mult;
+  }
   // Grouping must be western (1,500) or lakh (1,50,000) style; a
   // damaged grouping is not a figure the picker recorded.
   const grouped = /^[-+]?(\d[\d,\u066C\s]*\d|\d)(?:\.\d+)?$/.test(folded);
@@ -125,6 +133,16 @@ function mohallaReadAny(entry, fields) {
   for (const field of fields) { const v = mohallaSafeRead(entry, field); if (v !== undefined) return v; }
   return undefined;
 }
+// A mohalla may ride as a plain name or as a { name } record from
+// an import; both name the same mohalla, a throwing field is absent.
+function mohallaNameOf(value) {
+  if (typeof value === 'string' || typeof value === 'number') return String(value).trim();
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const raw = mohallaReadAny(value, ['name', 'mohalla', 'mohalla_name', 'value', 'label']);
+    if (typeof raw === 'string' || typeof raw === 'number') return String(raw).trim();
+  }
+  return '';
+}
 function mohallaArchived(entry) {
   for (const field of ['archived', 'deleted', 'cancelled', 'canceled']) {
     const v = mohallaSafeRead(entry, field);
@@ -156,7 +174,7 @@ const MOHALLA_KEY_ALIASES = Object.freeze({ bani: 'banii', kishti: 'kishtii', ch
  * part of a mohalla's identity. Blank values give an empty key.
  */
 export function quickCollectMohallaFilterKey(value) {
-  const rawText = cleanKey(value);
+  const rawText = cleanKey(mohallaNameOf(value) || value);
   if (!rawText) return '';
   // A placeholder mohalla is no mohalla: it belongs to the
   // Unassigned filter, never to a mohalla of its own.
@@ -184,8 +202,9 @@ export function resolveQuickCollectMohallaFilter(value, mohallaList) {
   if (!key) return null;
   const list = Array.isArray(mohallaList) ? mohallaList : [];
   for (const entry of list) {
-    if (typeof entry !== 'string' && typeof entry !== 'number') continue;
-    if (quickCollectMohallaFilterKey(entry) === key) return String(entry);
+    const name = mohallaNameOf(entry);
+    if (!name) continue;
+    if (quickCollectMohallaFilterKey(name) === key) return name;
   }
   return null;
 }
@@ -196,12 +215,10 @@ export function resolveQuickCollectMohallaFilter(value, mohallaList) {
 // mohalla falls back to area — a blank field is no mohalla at all.
 function entryMohalla(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
-  const mohallaRaw = mohallaReadAny(entry, ['mohalla', 'mohalla_name', 'mohallaName']);
-  const mohalla = (typeof mohallaRaw === 'string' || typeof mohallaRaw === 'number') ? String(mohallaRaw).trim() : '';
+  const mohalla = mohallaNameOf(mohallaReadAny(entry, ['mohalla', 'mohalla_name', 'mohallaName']));
   // A placeholder mohalla is no mohalla: the legacy area still counts.
   if (mohalla && quickCollectMohallaFilterKey(mohalla) !== 'unassigned') return mohalla;
-  const areaRaw = mohallaReadAny(entry, ['area', 'area_name', 'areaName']);
-  const area = (typeof areaRaw === 'string' || typeof areaRaw === 'number') ? String(areaRaw).trim() : '';
+  const area = mohallaNameOf(mohallaReadAny(entry, ['area', 'area_name', 'areaName']));
   if (area) return area;
   return mohalla;
 }
@@ -341,7 +358,7 @@ function escapeHtml(value) {
  */
 export function quickCollectMohallaPendingCounts(entries, mohallaList, selected = '') {
   const list = (Array.isArray(mohallaList) ? mohallaList : [])
-    .map((entry) => String(entry ?? '').trim())
+    .map((entry) => mohallaNameOf(entry))
     .filter((entry) => entry !== '');
   const rowsByKey = new Map();
   const rows = [];
@@ -401,7 +418,7 @@ export function quickCollectMohallaPendingCounts(entries, mohallaList, selected 
   const selectedKey = quickCollectMohallaFilterKey(selected);
   if (selectedKey && !allRows.some((row) => row.key === selectedKey)) {
     const place = selectedKey === 'unassigned' ? 'Unassigned'
-      : String(selected ?? '').normalize('NFKC').replace(/\s+/gu, ' ').trim();
+      : mohallaNameOf(selected).normalize('NFKC').replace(/\s+/gu, ' ').trim();
     allRows.push({ mohalla: place, key: selectedKey, count: 0, pendingPkr: 0 });
   }
   // Dues first (parent decision D1): active rows by pending PKR
@@ -457,18 +474,17 @@ function quickCollectMohallaCountLabel(count, pendingPkr) {
  */
 export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
   const safe = counts && typeof counts === 'object' ? counts : {};
-  const rows = Array.isArray(safe.rows) ? safe.rows : [];
-  const totalCount = mohallaStrictFigure(safe.totalCount) ?? 0;
-  const totalPendingPkr = mohallaStrictFigure(safe.totalPendingPkr) ?? 0;
+  const rawRows = mohallaSafeRead(safe, 'rows');
+  const rows = Array.isArray(rawRows) ? rawRows : [];
+  const totalCount = mohallaStrictFigure(mohallaReadAny(safe, ['totalCount', 'total_count'])) ?? 0;
+  const totalPendingPkr = mohallaStrictFigure(mohallaReadAny(safe, ['totalPendingPkr', 'total_pending_pkr'])) ?? 0;
   const selectedKey = quickCollectMohallaFilterKey(selected);
   const safeTotal = Number.isFinite(totalCount) && totalCount > 0 ? Math.floor(totalCount) : 0;
   const options = [`<option value="">All (${safeTotal})</option>`];
   const seenOptionKeys = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
-    const rowMohalla = mohallaSafeRead(row, 'mohalla');
-    const value = (typeof rowMohalla === 'string' || typeof rowMohalla === 'number')
-      ? String(rowMohalla).trim() : '';
+    const value = mohallaNameOf(mohallaReadAny(row, ['mohalla', 'name', 'mohalla_name']));
     if (!value) continue;
     const rowKey = quickCollectMohallaFilterKey(value);
     if (rowKey === 'unassigned' && value.toLowerCase() !== 'unassigned') continue;
@@ -495,8 +511,7 @@ export function quickCollectMohallaFilterOptionsHtml(mohallaList, selected) {
   const options = ['<option value="">All mohallas</option>'];
   const seenKeys = new Set();
   for (const entry of list) {
-    const value = (typeof entry === 'string' || typeof entry === 'number')
-      ? String(entry).trim() : '';
+    const value = mohallaNameOf(entry);
     if (!value) continue;
     const entryKey = quickCollectMohallaFilterKey(value);
     if (entryKey === 'unassigned' && value.toLowerCase() !== 'unassigned') continue;

@@ -62,7 +62,11 @@ function foldSecondKey(value) {
     .replace(/[.!؟:：۔]+$/g, '').trim();
 }
 function secondIsPlaceholder(value) {
-  return SECOND_PLACEHOLDERS.has(foldSecondKey(value));
+  const clean = foldSecondKey(value);
+  if (SECOND_PLACEHOLDERS.has(clean)) return true;
+  // A compound placeholder (N/A / نامعلوم) is still no value.
+  const parts = (clean.includes(' / ') ? clean.split(/\s+\/\s+|\s+-\s+/) : clean.split(/\s*\/\s*|\s+-\s+/)).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => SECOND_PLACEHOLDERS.has(part));
 }
 function secondFlagTrue(value) {
   if (value === true || value === 1) return true;
@@ -72,8 +76,14 @@ function secondFlagTrue(value) {
 function safeSecondGet(record, key) {
   try { return record?.[key]; } catch { return undefined; }
 }
+// Alternate keys are read past a throwing or absent primary.
+function safeSecondAny(record, keys) {
+  for (const key of keys) { const v = safeSecondGet(record, key); if (v !== undefined) return v; }
+  return undefined;
+}
 function foldSecondDigits(value) {
   return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
+    .replace(/ي|ى/g, 'ی').replace(/ك/g, 'ک').replace(/ة|ه/g, 'ہ')
     .replace(/([0-9])\uFE0F?\u20E3/g, '$1')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -85,10 +95,10 @@ function foldSecondDigits(value) {
 // grouping; a damaged grouping never merges its digits. A lakh /
 // hazar word figure reads whole, a glued suffix refuses.
 function normalizeSecondFigureText(text) {
-  const word = /^(-?\d+(?:\.\d+)?)\s+(lakh|lac|لاکھ|hazar|ہزار|thousand)$/i.exec(text);
+  const word = /^(-?\d+(?:\.\d+)?|ڈیڑھ)\s+(lakhs?|lac|لاکھ|hazar|ہزار|thousands?)$/i.exec(text);
   if (word) {
     const mult = /lakh|lac|لاکھ/i.test(word[2]) ? 100000 : 1000;
-    const value = Number(word[1]) * mult;
+    const value = (word[1] === 'ڈیڑھ' ? 1.5 : Number(word[1])) * mult;
     return Number.isFinite(value) ? String(value) : null;
   }
   if (/^-?\d[\d ]*$/.test(text) && text.includes(' ')) {
@@ -99,9 +109,10 @@ function normalizeSecondFigureText(text) {
 }
 function stripSecondCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs[:.]?|pkr|روپے|روپیہ)\s*/i, '');
-  out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
-  out = out.replace(/\s*(?:\/-)$/i, '');
+  for (let i = 0; i < 3; i += 1) {
+    out = out.replace(/^(?:rs[:.]?|pkr|روپے|روپیہ)\s*:?\s*/i, '');
+    out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)\s*:?\s*$/i, '').trim();
+  }
   return out.trim();
 }
 function strictSecondMoneyText(value) {
@@ -136,7 +147,7 @@ function foldSecondConnectionId(value) {
  */
 export function secondConnectionAmountCents(value) {
   if (!value || typeof value !== 'object') return null;
-  const centsField = strictSecondCents(safeSecondGet(value, 'amountCents'));
+  const centsField = strictSecondCents(safeSecondAny(value, ['amountCents', 'amount_cents']));
   if (centsField !== null) return centsField;
   const amount = safeSecondGet(value, 'amount');
   if (typeof amount === 'number' && Number.isFinite(amount)) {
@@ -199,15 +210,18 @@ export function secondConnectionActiveLink(links, customerId) {
   let found = null;
   for (const raw of links) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    const customer = safeSecondGet(raw, 'customer');
+    const customer = safeSecondAny(raw, ['customer', 'customer_id', 'customerId']);
     if (foldSecondConnectionId(customer) !== wanted) continue;
-    if (secondFlagTrue(safeSecondGet(raw, 'archived')) || secondFlagTrue(safeSecondGet(raw, 'deleted'))) continue;
+    if (secondFlagTrue(safeSecondGet(raw, 'archived')) || secondFlagTrue(safeSecondGet(raw, 'deleted'))
+      || secondFlagTrue(safeSecondGet(raw, 'cancelled')) || secondFlagTrue(safeSecondGet(raw, 'canceled'))) continue;
     const status = foldSecondKey(safeSecondGet(raw, 'status'));
-    if (['unlinked', 'inactive', 'archived', 'deleted', 'closed', 'cancelled', 'cancel', 'منسوخ', 'بند'].includes(status)) continue;
+    const state = foldSecondKey(safeSecondGet(raw, 'state'));
+    if (['unlinked', 'inactive', 'archived', 'deleted', 'closed', 'cancelled', 'cancel', 'منسوخ', 'بند', 'حذف'].includes(status)
+      || ['unlinked', 'inactive', 'archived', 'deleted', 'closed', 'cancelled', 'cancel', 'منسوخ', 'بند', 'حذف'].includes(state)) continue;
     // A placeholder unlink date records no unlink; a real one does.
-    if (!secondIsPlaceholder(safeSecondGet(raw, 'dateUnlinked'))) continue;
-    const primary = cappedSecondConnectionText(safeSecondGet(raw, 'primaryConnection'), SECOND_CONNECTION_NAME_CAP);
-    const linked = cappedSecondConnectionText(safeSecondGet(raw, 'linkedConnection'), SECOND_CONNECTION_NAME_CAP);
+    if (!secondIsPlaceholder(safeSecondAny(raw, ['dateUnlinked', 'date_unlinked']))) continue;
+    const primary = cappedSecondConnectionText(safeSecondAny(raw, ['primaryConnection', 'primary_connection']), SECOND_CONNECTION_NAME_CAP);
+    const linked = cappedSecondConnectionText(safeSecondAny(raw, ['linkedConnection', 'linked_connection']), SECOND_CONNECTION_NAME_CAP);
     if (!primary || !linked || secondIsPlaceholder(primary) || secondIsPlaceholder(linked)) continue;
     if (foldSecondConnectionId(primary) === foldSecondConnectionId(linked)) continue;
     const candidate = { customer: cleanSecondConnectionText(customer), primaryConnection: primary, linkedConnection: linked };
@@ -237,21 +251,23 @@ export function secondConnectionActiveLink(links, customerId) {
  */
 export function secondConnectionStep(input = {}) {
   const links = safeSecondGet(input, 'links');
-  const customerId = safeSecondGet(input, 'customerId');
-  const firstPayment = safeSecondGet(input, 'firstPayment');
-  const remainingDuesCents = safeSecondGet(input, 'remainingDuesCents');
+  const customerId = safeSecondAny(input, ['customerId', 'customer_id']);
+  const firstPayment = safeSecondAny(input, ['firstPayment', 'first_payment']);
+  const remainingDuesCents = safeSecondAny(input, ['remainingDuesCents', 'remaining_dues_cents']);
   const link = secondConnectionActiveLink(links, customerId);
   if (!link) return null;
   if (firstPayment && typeof firstPayment === 'object'
     && (secondFlagTrue(safeSecondGet(firstPayment, 'voided')) || secondFlagTrue(safeSecondGet(firstPayment, 'archived'))
       || secondFlagTrue(safeSecondGet(firstPayment, 'deleted')) || secondFlagTrue(safeSecondGet(firstPayment, 'isReversal'))
-      || ['voided', 'cancelled', 'cancel', 'منسوخ'].includes(foldSecondKey(safeSecondGet(firstPayment, 'status')))
+      || secondFlagTrue(safeSecondGet(firstPayment, 'cancelled')) || secondFlagTrue(safeSecondGet(firstPayment, 'canceled'))
+      || ['voided', 'cancelled', 'cancel', 'منسوخ', 'حذف', 'بند'].includes(foldSecondKey(safeSecondGet(firstPayment, 'status')))
+      || ['voided', 'cancelled', 'cancel', 'منسوخ', 'حذف', 'بند'].includes(foldSecondKey(safeSecondGet(firstPayment, 'state')))
       || (safeSecondGet(firstPayment, 'reversalLink') && typeof safeSecondGet(firstPayment, 'reversalLink') === 'object'))) return null;
   const firstCents = secondConnectionAmountCents(firstPayment);
   if (firstCents === null || firstCents <= 0) return null;
   const remaining = secondConnectionFigure(remainingDuesCents);
   if (remaining === null || remaining < 1 || !Number.isSafeInteger(Math.floor(remaining))) return null;
-  const firstConnectionName = foldSecondConnectionId(safeSecondGet(firstPayment, 'connection'));
+  const firstConnectionName = foldSecondConnectionId(safeSecondAny(firstPayment, ['connection', 'connection_name', 'connectionName']));
   let firstConnection = link.primaryConnection;
   let secondConnection = link.linkedConnection;
   if (firstConnectionName !== '') {
@@ -274,7 +290,7 @@ export function secondConnectionStep(input = {}) {
     secondConnection,
     firstPaymentCents: firstCents,
     suggestedCents: Math.max(1, Math.floor(remaining)),
-    method: secondIsPlaceholder(safeSecondGet(firstPayment, 'method')) ? '' : cappedSecondConnectionText(safeSecondGet(firstPayment, 'method'), SECOND_CONNECTION_METHOD_CAP),
+    method: secondIsPlaceholder(safeSecondAny(firstPayment, ['method', 'payment_method'])) ? '' : cappedSecondConnectionText(safeSecondAny(firstPayment, ['method', 'payment_method']), SECOND_CONNECTION_METHOD_CAP),
   };
 }
 
@@ -299,13 +315,13 @@ export function secondConnectionTotalCents(firstPaymentCents, secondAmountCents)
 // the line always shows the pair the operator is about to record.
 export function secondConnectionSummaryText(step, secondAmountCents) {
   if (!step || typeof step !== 'object') return '';
-  const firstName = cleanSecondConnectionText(safeSecondGet(step, 'firstConnection'));
-  const secondName = cleanSecondConnectionText(safeSecondGet(step, 'secondConnection'));
+  const firstName = cleanSecondConnectionText(safeSecondAny(step, ['firstConnection', 'first_connection']));
+  const secondName = cleanSecondConnectionText(safeSecondAny(step, ['secondConnection', 'second_connection']));
   if (!firstName || !secondName || secondIsPlaceholder(firstName) || secondIsPlaceholder(secondName)) return '';
   const typedSecond = strictSecondCents(secondAmountCents);
-  const suggested = strictSecondCents(safeSecondGet(step, 'suggestedCents'));
+  const suggested = strictSecondCents(safeSecondAny(step, ['suggestedCents', 'suggested_cents']));
   const shownSecondCents = typedSecond !== null && typedSecond > 0 ? typedSecond : suggested;
-  const firstCents = strictSecondCents(safeSecondGet(step, 'firstPaymentCents'));
+  const firstCents = strictSecondCents(safeSecondAny(step, ['firstPaymentCents', 'first_payment_cents']));
   const totalCents = secondConnectionTotalCents(firstCents, shownSecondCents);
   if (totalCents === null) return '';
   return `${firstName} ${formatSecondConnectionAmount(firstCents / 100)} paid · ${secondName} ${formatSecondConnectionAmount(shownSecondCents / 100)} → Total paid ${formatSecondConnectionAmount(totalCents / 100)}`;

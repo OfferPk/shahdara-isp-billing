@@ -63,10 +63,11 @@ function isLeapYear(year) {
 // drop outright. The canonical form is plain YYYY-MM-DD.
 function canonicalSummaryDate(value) {
   if (typeof value !== 'string') return '';
-  const clean = value.normalize('NFKC')
+  const clean = value.normalize('NFKC').replace(/[\uFE0F\u20E3]/g, '')
     .replace(/[\u00ad\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x966))
     .trim();
   const match = STRICT_SUMMARY_DATE.exec(clean);
   if (!match) return '';
@@ -160,17 +161,25 @@ function eodParseAmount(value) {
   }
   if (typeof value !== 'string') return null;
   let text = value.normalize('NFKC').replace(EOD_BIDI, '').replace(/[\uFE0F\u20E3]/g, '').trim()
+    .replace(/ي|ى/g, 'ی').replace(/ك/g, 'ک').replace(/ة|ه/g, 'ہ')
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
-    .replace(/\u066C/g, ',').replace(/\u066B/g, '.')
-    // Currency spellings ride on the same figure: Rs. 1,500/- and
-    // ۱۵۰۰ روپے read; a damaged grouping under them still refuses.
-    .replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
-    .replace(/\s*(?:pkr|rs\.?|روپے|روپیہ|\/-)$/i, '')
-    .replace(/\s*\/-$/, '').trim();
-  const hazar = /^(.+?)\s*ہزار$/.exec(text);
-  if (hazar) { const inner = eodParseAmount(hazar[1]); return inner === null ? null : eodParseAmount(inner * 1000); }
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.').trim();
+  // Currency spellings ride on the same figure: Rs. 1,500/-, 1500
+  // روپے: and 1500 PKR/- read; a damaged grouping still refuses.
+  for (let i = 0; i < 3; i += 1) {
+    text = text.replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
+      .replace(/\s*(?:pkr|rs\.?|روپے|روپیہ|\/-)\s*:?\s*$/i, '').trim();
+  }
+  // A lakh/hazar word figure reads whole, ڈیڑھ is one and a half of
+  // the unit, and Arabic-variant لاكھ/هزار fold to the same words.
+  const word = /^(.+?)\s*(لاکھ|ہزار|lakhs?|lac|hazar|thousands?)$/i.exec(text);
+  if (word) {
+    const inner = word[1].trim() === 'ڈیڑھ' ? 1.5 : eodParseAmount(word[1]);
+    const mult = /لاکھ|lakh|lac/i.test(word[2]) ? 100000 : 1000;
+    return inner === null ? null : eodParseAmount(inner * mult);
+  }
   // Western grouping (1,000,000), lakh grouping (10,00,000) and the
   // same groupings typed with spaces are read; malformed refuses.
   if (/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) text = text.replace(/ /g, '');
@@ -257,7 +266,7 @@ export function isEndOfDayCashMethod(method) {
 // spelling are the same part of the day, never three rows.
 const EOD_METHOD_LABELS = new Map([
   ['jazzcash', 'JazzCash'], ['easypaisa', 'Easypaisa'], ['nayapay', 'NayaPay'], ['cash', 'Cash'],
-  ['نقد', 'Cash'], ['ایزیپیسہ', 'Easypaisa'], ['جازکیش', 'JazzCash'], ['نیاپے', 'NayaPay'], ['بینک', 'Bank'],
+  ['نقد', 'Cash'], ['نقدی', 'Cash'], ['ایزیپیسہ', 'Easypaisa'], ['جازکیش', 'JazzCash'], ['نیاپے', 'NayaPay'], ['بینک', 'Bank'], ['بینکٹرانسفر', 'Bank'], ['banktransfer', 'Bank'],
 ]);
 function methodLabel(method) {
   const label = eodClean(method).replace(/[!.,:،۔;]+$/, '');
@@ -298,6 +307,7 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
     let rowDate = tryField(row, 'date');
     if (rowDate === EOD_THROWN || rowDate === undefined) rowDate = tryField(row, 'payment_date');
+    if (rowDate === EOD_THROWN || rowDate === undefined) rowDate = tryField(row, 'paymentDate');
     let rowAmount = tryField(row, 'amount');
     if (rowAmount === EOD_THROWN || rowAmount === undefined) { const alt = tryField(row, 'payment_amount'); if (alt !== EOD_THROWN && alt !== undefined) rowAmount = alt; }
     let rowMethod = tryField(row, 'method');
@@ -354,12 +364,27 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
  * day — said plainly, never hidden behind a blank. Plain English,
  * like the other live lines on that screen.
  */
+function eodReadAny(obj, keys) {
+  for (const key of keys) { const v = readField(obj, key); if (v !== undefined) return v; }
+  return undefined;
+}
+// A count typed in Indic/keycap digits or as plain text is the
+// same count; anything else is no count at all.
+function eodCount(value) {
+  if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const text = value.normalize('NFKC').replace(/[\uFE0F\u20E3]/g, '').trim()
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+  return /^\d+$/.test(text) ? Number(text) : null;
+}
 export function quickCollectEndOfDaySummaryText(summary) {
-  const count = Number(readField(summary, 'count'));
-  if (!Number.isInteger(count) || count <= 0 || count > 1000000) return 'End of day — today: no payments yet';
+  const count = eodCount(readField(summary, 'count'));
+  if (count === null || count <= 0 || count > 1000000) return 'End of day — today: no payments yet';
   const word = count === 1 ? 'payment' : 'payments';
   const total = eodParseAmount(readField(summary, 'total'));
-  const shown = total !== null ? total : eodParseCents(readField(summary, 'totalCents'));
+  const shown = total !== null ? total : eodParseCents(eodReadAny(summary, ['totalCents', 'total_cents']));
   return `End of day — today: ${count} ${word} · ${shown === null ? 'Not set' : formatEndOfDaySummaryAmount(shown)}`;
 }
 
@@ -381,9 +406,9 @@ export function quickCollectEndOfDaySummaryHtml(summary) {
   // below the rows. The id is unchanged: the picker's delegated
   // handler closes on #edsEndOfDaySummaryClose.
   const close = '<button type="button" id="edsEndOfDaySummaryClose" class="eds-panel-dismiss" aria-label="Close end-of-day summary">×</button>';
-  const count = Number(readField(s, 'count'));
+  const count = eodCount(readField(s, 'count'));
   const rawMethods = readField(s, 'methods');
-  if (!Number.isFinite(count) || count <= 0 || !Array.isArray(rawMethods) || rawMethods.length === 0) {
+  if (count === null || count <= 0 || !Array.isArray(rawMethods) || rawMethods.length === 0) {
     return `<div class="eds-summary-panel" role="region" aria-label="End-of-day summary">${line}${close}</div>`;
   }
   const merged = new Map();
@@ -393,12 +418,12 @@ export function quickCollectEndOfDaySummaryHtml(summary) {
     let part;
     try { part = rawMethods[i]; } catch { continue; }
     if (!part || typeof part !== 'object' || Array.isArray(part)) continue;
-    const partRows = readField(part, 'count');
-    if (!Number.isInteger(partRows) || partRows <= 0 || partRows > 1000000) continue;
+    const partRows = eodCount(readField(part, 'count'));
+    if (partRows === null || partRows <= 0 || partRows > 1000000) continue;
     const label = methodLabel(readField(part, 'method'));
     const key = methodKey(label);
     const partRupees = eodParseAmount(readField(part, 'total'));
-    const partTotal = partRupees !== null ? partRupees : eodParseCents(readField(part, 'totalCents'));
+    const partTotal = partRupees !== null ? partRupees : eodParseCents(eodReadAny(part, ['totalCents', 'total_cents']));
     const prev = merged.get(key) || { method: label, count: 0, total: 0, usable: true };
     prev.count += partRows;
     if (partTotal === null) prev.usable = false; else prev.total += partTotal;
@@ -409,7 +434,7 @@ export function quickCollectEndOfDaySummaryHtml(summary) {
     return `<li><span class="eds-method-name">${escapeHtml(part.method)}</span> — ${part.count} ${word} · ${escapeHtml(part.usable ? formatEndOfDaySummaryAmount(part.total) : 'Not set')}</li>`;
   }).join('');
   const cashRupees = eodParseAmount(readField(s, 'cashTotal'));
-  const cashShown = cashRupees !== null ? cashRupees : eodParseCents(readField(s, 'cashTotalCents'));
+  const cashShown = cashRupees !== null ? cashRupees : eodParseCents(eodReadAny(s, ['cashTotalCents', 'cash_total_cents']));
   const cash = `<p class="eds-cash-line">Cash in hand: ${escapeHtml(cashShown === null ? 'Not set' : formatEndOfDaySummaryAmount(cashShown))}</p>`;
   return `<div class="eds-summary-panel" role="region" aria-label="End-of-day summary">${line}<ul class="eds-summary-methods">${rows}</ul>${cash}${close}</div>`;
 }

@@ -205,7 +205,7 @@ test('backup join: edited prices travel in settings.packagePrices and restore me
 test('app join pins: nav entry, sheet opener, backup apply', () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(html.includes('data-open-packages'));
+  assert.ok(app.includes('injectPackagesEntries') && app.includes('data-open-packages'));
   assert.ok(app.includes('openPackagesSheet'));
   assert.ok(app.includes('packagePrices: loadPackagePriceOverrides()'));
   assert.ok(app.includes('savePackagePriceOverrides(pendingBackupPreview.packagePrices)'));

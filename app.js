@@ -777,6 +777,28 @@ import { loadPackagePriceOverrides, savePackagePriceOverrides, openPackagesSheet
 // Packages list sheet (Chief 2026-12-22): one sheet, opened from the
 // nav drawer / More menu; chosen customer (if any) only guides the
 // WhatsApp share hint, customer data never enters the picture.
+// Entry buttons injected at runtime (index census/line pins stay put):
+// nav drawer after WhatsApp Templates, More menu likewise.
+const injectPackagesEntries = () => {
+  if (document.querySelector('[data-open-packages]')) return;
+  const navWa = document.querySelector('[data-nav-target="waTemplates"]')?.closest('li');
+  if (navWa) {
+    const li = document.createElement('li');
+    li.className = 'nav-drawer-item';
+    li.innerHTML = '<button type="button" data-open-packages aria-label="Packages List"><span>Packages / پیکیجز</span></button>';
+    navWa.before(li);
+  }
+  const moreWa = document.querySelector('[data-mobile-more="waTemplates"]');
+  if (moreWa) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-open-packages', '');
+    btn.textContent = '📦 Packages / پیکیجز';
+    moreWa.before(btn);
+  }
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', injectPackagesEntries);
+else injectPackagesEntries();
 document.addEventListener('click', (event) => {
   if (!event.target.closest?.('[data-open-packages]')) return;
   openPackagesSheet({

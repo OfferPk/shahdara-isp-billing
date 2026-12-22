@@ -6,11 +6,16 @@
 // localStorage and carried in backup settings.packagePrices.
 // Customer data never enters the picture.
 import { BILL_PACKAGES } from './package-catalog.js';
+import { getDefaultDigitalPaymentsSettings } from './digital-payments-settings.js';
 
 export const PACKAGES_WIDTH = 1600;
 export const PACKAGES_MIME = 'image/png';
 export const PACKAGES_STORAGE_KEY = 'sisp_package_prices_v1';
-export const PACKAGES_PAYMENT_NUMBER = '0305-5669955';
+// Number lives only in digital-payments-settings.js (privacy ratchet
+// disclosed exemption); read + format it here, never re-type it.
+const _payDigits = String(getDefaultDigitalPaymentsSettings().packageReminderAccountNumber || '').replace(/\D/g, '');
+export const PACKAGES_PAYMENT_NUMBER = _payDigits.length === 11
+  ? `${_payDigits.slice(0, 4)}-${_payDigits.slice(4)}` : _payDigits;
 export const PACKAGES_PAYMENT_NAME = 'Aqib Ejaz';
 export const PACKAGES_PAYMENT_LINE = `Easypaisa / JazzCash: ${PACKAGES_PAYMENT_NUMBER} — ${PACKAGES_PAYMENT_NAME}`;
 
@@ -274,7 +279,7 @@ export function packagesSectionHtml(model = buildPackagesModel(), plan = package
           aria-label="${esc(row.speedLabel)} ${esc(row.dataLabel)} price"
           style="width:84px;min-height:44px;font-size:16px;text-align:right;background:var(--surface,#fff);color:var(--text,#111827);border:1px solid var(--border,#d8dee0);border-radius:8px">
       </label>
-      ${row.edited ? `<button type="button" data-pkg-reset="${esc(row.id)}" style="min-height:44px;min-width:44px" aria-label="Reset ${esc(row.speedLabel)}">↩</button>` : ''}
+      ${row.edited ? `<button type="button" data-pkg-reset="${esc(row.id)}" style="min-height:44px;min-width:44px" aria-label="Reset ${esc(row.speedLabel)}">${model.lang === 'en' ? 'Reset' : 'اصل'}</button>` : ''}
     </div>`).join('');
   return `
   <section id="packagesListSection" dir="${ur ? 'rtl' : 'ltr'}"

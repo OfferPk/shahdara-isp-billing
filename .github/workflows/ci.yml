@@ -41,11 +41,12 @@ jobs:
     # then 60m job caps (incl. main aa24222) and ended cancelled,
     # which is not a pass. Four shards together run every spec
     # exactly once and finish inside the cap, reporting honestly.
+    # (4 shards still hit 45m: 1034 tests total, ~259/shard.)
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        shard: ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8']
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js

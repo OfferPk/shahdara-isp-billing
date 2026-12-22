@@ -1,10 +1,19 @@
 import { formatPKR } from './core.js';
 
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _fold=v=>String(v??'').normalize('NFKC').replace(/[\u0640\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g,'').replace(/\u066b/g,'.').replace(/\u066c/g,'').replace(/\u2212/g,'-');
+const _BAD={};const _get=(o,k)=>{try{return o==null?undefined:o[k];}catch{return _BAD;}};
+const _safe=o=>{const r={};if(o&&typeof o==='object')for(const k of Object.keys(o)){const v=_get(o,k);if(v!==_BAD)r[k]=v;}return r;};
+const _canon=v=>typeof v==='string'?_fold(v).trim().toLowerCase():'';
+const _canonU=v=>_canon(v).toUpperCase().replace(/-/g,'_');
+const _phT=new Set(['n','a','na','unknown','none','null','undefined','tbd','pending','nil','missing']);
+const _isPh=v=>{if(typeof v!=='string')return false;const t=_fold(v).trim().toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);return t.length>0&&t.every(x=>_phT.has(x))&&!(t.length===1&&(t[0]==='a'||t[0]==='n'));};
+const _txt=(v,f)=>{if(v===_BAD||v===null||v===undefined)return f;const s=String(v).replace(/[\u202a-\u202e\u2066-\u2069]/g,'');return !s.trim()||_isPh(s)?f:s;};
+
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_fold(v).trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
 const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
 const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
-const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
+const _csv=v=>{if(typeof v==='number')return Number.isFinite(v)?String(v):'';let s=String(v??'').replace(/[\u202a-\u202e\u2066-\u2069]/g,'');if(/^\s*[=+\-@\t\r]/.test(_fold(s)))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const _flag=v=>{const s=typeof v==='string'?_fold(v).trim().toLowerCase().replace(/[.!。]+$/,''):'';return v===true||v===1||s==='1'||s==='true'||s==='yes'?true:v===false||v===0||v===null||v===undefined||s==='0'||s==='false'||s==='no'?false:null;};
 const _wired=new WeakMap();
 const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
 const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
@@ -198,9 +207,8 @@ export function getOtnSelectedTrunkId() {
 }
 
 export function setOtnSelectedTrunkId(id) {
-  if (SHAHDARA_OTN_TRUNKS.some(t => t.id === id)) {
-    currentSelectedTrunkId = id;
-  }
+  const hit = SHAHDARA_OTN_TRUNKS.find(t => _canon(t.id) === _canon(id));
+  if (hit) currentSelectedTrunkId = hit.id;
 }
 
 export function getOtnBerMultiplier() {
@@ -219,9 +227,9 @@ export function getOtnCustomFec() {
 }
 
 export function setOtnCustomFec(fec) {
-  if (['', 'GFEC', 'SD_FEC'].includes(fec)) {
-    currentCustomFec = fec;
-  }
+  if (fec === '' || _isPh(fec)) { currentCustomFec = ''; return; }
+  const k = _canonU(fec);
+  if (['GFEC', 'SD_FEC'].includes(k)) currentCustomFec = k;
 }
 
 export function getOtnSimulatedDefect() {
@@ -229,9 +237,8 @@ export function getOtnSimulatedDefect() {
 }
 
 export function setOtnSimulatedDefect(defectCode) {
-  if (Object.hasOwn(OTN_CONSTANTS.DEFECTS, defectCode)) {
-    currentSimulatedDefect = defectCode;
-  }
+  const k = _canonU(defectCode);
+  if (Object.hasOwn(OTN_CONSTANTS.DEFECTS, k)) currentSimulatedDefect = k;
 }
 
 export function resetOtnSimState() {
@@ -246,7 +253,7 @@ export function resetOtnSimState() {
  */
 export function calculateEffectivePreFecBer(baselineBer, multiplier, simulatedDefect) {
   const base = _num(baselineBer), mult = _num(multiplier);
-  const defect = simulatedDefect === undefined ? 'NONE' : simulatedDefect;
+  const defect = simulatedDefect === undefined ? 'NONE' : _canonU(simulatedDefect);
   if (base === null || mult === null || base <= 0 || mult <= 0 || !Object.hasOwn(OTN_CONSTANTS.DEFECTS, defect)) return 0.5;
   simulatedDefect = defect;
   let ber = base * mult;
@@ -263,7 +270,7 @@ export function calculateEffectivePreFecBer(baselineBer, multiplier, simulatedDe
  */
 export function estimatePostFecBer(preFecBer, fecProfile) {
   const pre = _num(preFecBer);
-  const threshold = fecProfile && typeof fecProfile === 'object' ? _num(fecProfile.thresholdBer) : null;
+  const threshold = fecProfile && typeof fecProfile === 'object' ? _num(_get(fecProfile, 'thresholdBer')) : null;
   if (pre === null || pre < 0 || threshold === null || threshold <= 0 || threshold >= 0.5) return 0.5;
   preFecBer = pre;
   if (preFecBer >= 0.5) return 0.5;
@@ -291,13 +298,14 @@ export function estimatePostFecBer(preFecBer, fecProfile) {
  */
 export function calculateFecHeadroomMargin(preFecBer, thresholdBer) {
   const pre = _num(preFecBer), thr = _num(thresholdBer);
-  if (pre === null || thr === null || pre <= 0 || thr <= 0) return 0.0;
+  if (pre === null || thr === null || pre <= 0 || thr <= 0 || pre >= 0.5 || thr >= 0.5) return 0.0;
   preFecBer = pre; thresholdBer = thr;
   if (preFecBer >= thresholdBer) {
     return 0.0;
   }
   // Margin in dB of optical SNR equivalent headroom: 10 * log10(threshold / preFecBer)
   const marginDb = 10 * Math.log10(thresholdBer / preFecBer);
+  if (!Number.isFinite(marginDb) || marginDb > 60) return 0.0;
   return Math.round(marginDb * 100) / 100;
 }
 
@@ -329,18 +337,20 @@ export function calculateBip8Statistics(preFecBer, totalFramesSampled = 8000) {
  */
 export function calculateOtnDynamics(state = {}, options = {}) {
   options = _obj(options);
-  const trunkId = options.trunkId !== undefined ? options.trunkId : currentSelectedTrunkId;
-  const berMultRaw = options.berMultiplier !== undefined ? options.berMultiplier : currentBerMultiplier;
+  const oTrunk = _get(options, 'trunkId'), oBer = _get(options, 'berMultiplier'), oFec = _get(options, 'customFec'), oDef = _get(options, 'simulatedDefect');
+  const trunkId = oTrunk !== undefined ? oTrunk : currentSelectedTrunkId;
+  const berMultRaw = oBer !== undefined ? oBer : currentBerMultiplier;
   const berMult = _num(berMultRaw);
-  const customFec = options.customFec !== undefined ? options.customFec : currentCustomFec;
-  const defect = options.simulatedDefect ? options.simulatedDefect : currentSimulatedDefect;
-  const foundTrunk = SHAHDARA_OTN_TRUNKS.find(t => t.id === trunkId);
+  const customFecRaw = oFec !== undefined ? oFec : currentCustomFec;
+  const customFec = customFecRaw === '' || _isPh(customFecRaw) ? '' : _canonU(customFecRaw);
+  const defect = oDef ? _canonU(oDef) : (oDef === _BAD ? 'UNKNOWN' : currentSimulatedDefect);
+  const foundTrunk = SHAHDARA_OTN_TRUNKS.find(t => _canon(t.id) === _canon(trunkId));
   const trunk = foundTrunk || SHAHDARA_OTN_TRUNKS[0];
   const rateInfo = OTN_CONSTANTS.RATES[trunk.rate] || OTN_CONSTANTS.RATES.OTU4;
   const fecValid = customFec === '' || Object.hasOwn(OTN_CONSTANTS.FEC_PROFILES, customFec);
   const activeFecKey = fecValid && customFec ? customFec : (trunk.fecType || rateInfo.baseFec);
   const fecProfile = OTN_CONSTANTS.FEC_PROFILES[activeFecKey];
-  const invalid = !foundTrunk || !fecValid || berMult === null || berMult < 0.1 || berMult > 50.0 || !Object.hasOwn(OTN_CONSTANTS.DEFECTS, defect);
+  const invalid = !foundTrunk || oTrunk === _BAD || oBer === _BAD || oFec === _BAD || oDef === _BAD || !fecValid || berMult === null || berMult < 0.1 || berMult > 50.0 || !Object.hasOwn(OTN_CONSTANTS.DEFECTS, defect);
   const preFecBer = invalid ? 0.5 : calculateEffectivePreFecBer(trunk.baselinePreFecBer, berMult, defect);
   const postFecBer = estimatePostFecBer(preFecBer, fecProfile);
   const fecMarginDb = calculateFecHeadroomMargin(preFecBer, fecProfile.thresholdBer);
@@ -373,8 +383,10 @@ export function calculateOtnDynamics(state = {}, options = {}) {
     status = OTN_CONSTANTS.STATUS.CORRECTING;
   }
 
+  const safeTrunk = { ..._safe(trunk), name: _txt(_get(trunk, 'name'), 'Unknown trunk'),
+    primaryArea: _txt(_get(trunk, 'primaryArea'), 'Unknown area'), targetArea: _txt(_get(trunk, 'targetArea'), 'Unknown area') };
   return {
-    trunk,
+    trunk: safeTrunk,
     rateInfo,
     activeFecKey,
     fecProfile,
@@ -405,16 +417,16 @@ export function calculateOtnMetrics(state = {}, options = {}) {
   let sumMarginDb = 0;
 
   for (const trunk of SHAHDARA_OTN_TRUNKS) {
-    totalCapacityGbps += trunk.capacityGbps;
-    totalAllocatedSlots += trunk.allocatedTributarySlots;
-    totalAvailableSlots += trunk.totalTributarySlots;
-    totalMonthlyRevenuePkr += trunk.monthlyRevenuePkr;
-    totalSubscribersProtected += trunk.subscribersCount;
+    totalCapacityGbps += _fin(_get(trunk, 'capacityGbps'), 0);
+    totalAllocatedSlots += _fin(_get(trunk, 'allocatedTributarySlots'), 0);
+    totalAvailableSlots += _fin(_get(trunk, 'totalTributarySlots'), 0);
+    totalMonthlyRevenuePkr += _fin(_get(trunk, 'monthlyRevenuePkr'), 0);
+    totalSubscribersProtected += _fin(_get(trunk, 'subscribersCount'), 0);
 
     const dyn = calculateOtnDynamics(state, { trunkId: trunk.id,
-      berMultiplier: options.berMultiplier !== undefined ? options.berMultiplier : currentBerMultiplier,
-      customFec: options.customFec !== undefined ? options.customFec : currentCustomFec,
-      simulatedDefect: options.simulatedDefect !== undefined ? options.simulatedDefect : currentSimulatedDefect });
+      berMultiplier: _get(options, 'berMultiplier') !== undefined ? _get(options, 'berMultiplier') : currentBerMultiplier,
+      customFec: _get(options, 'customFec') !== undefined ? _get(options, 'customFec') : currentCustomFec,
+      simulatedDefect: _get(options, 'simulatedDefect') !== undefined ? _get(options, 'simulatedDefect') : currentSimulatedDefect });
     sumMarginDb += dyn.fecMarginDb;
     if (dyn.activeDefect.severity === 'nominal') {
       healthyTrunkCount++;
@@ -448,18 +460,19 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
   options = _obj(options);
   const isDark = options.isDark ?? false;
   const compact = options.compact ?? false;
-  const dyn = dynamics && typeof dynamics === 'object' ? dynamics : calculateOtnDynamics();
-  const trunk = _obj(dyn.trunk), rateInfo = _obj(dyn.rateInfo), fecProfile = _obj(dyn.fecProfile);
+  const dyn = dynamics && typeof dynamics === 'object' ? _safe(dynamics) : calculateOtnDynamics();
+  const trunk = _safe(_obj(dyn.trunk)), rateInfo = _safe(_obj(dyn.rateInfo)), fecProfile = _safe(_obj(dyn.fecProfile));
+  trunk.name = _txt(trunk.name, 'Unknown trunk');
   const preFecBer = Math.min(0.5, Math.max(0, _fin(dyn.preFecBer, 0.5)));
   const postFecBer = Math.min(0.5, Math.max(0, _fin(dyn.postFecBer, 0.5)));
   const fecMarginDb = _fin(dyn.fecMarginDb, 0);
   const slotUtilizationPct = Math.min(100, Math.max(0, _fin(dyn.slotUtilizationPct, 0)));
-  const rawDefect = _obj(dyn.activeDefect);
+  const rawDefect = _safe(_obj(dyn.activeDefect));
   const severity = ['nominal', 'warning', 'critical'].includes(rawDefect.severity) ? rawDefect.severity : 'critical';
   const activeDefect = { code: severity === rawDefect.severity && rawDefect.code ? String(rawDefect.code) : 'UNKNOWN', severity };
   const status = dyn.status ? String(dyn.status) : 'Unknown / Invalid Telemetry';
   const thresholdBer = Math.max(0, _fin(fecProfile.thresholdBer, 0));
-  const bipRatio = Math.min(1, Math.max(0, _fin(_obj(dyn.bip8).backgroundBlockErrorRatio, 1)));
+  const bipRatio = Math.min(1, Math.max(0, _fin(_get(_obj(dyn.bip8), 'backgroundBlockErrorRatio'), 1)));
 
   const width = compact ? 720 : 860;
   const height = compact ? 330 : 410;
@@ -520,7 +533,7 @@ export function renderOtnDiagramSvg(dynamics, options = {}) {
     <!-- Header Section -->
     <g transform="translate(30, 28)">
       <text x="0" y="0" font-family="'DM Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="${textPrimary}">
-        ${_esc(String(trunk.name || 'Unknown trunk').slice(0,48))}
+        ${_esc(_txt(trunk.name, 'Unknown trunk').slice(0,48))}
       </text>
       <text x="0" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="500" fill="${textMuted}">
         ${_esc(rateInfo.name || 'Unknown rate')} · ${_esc(fecProfile.name || 'Unknown FEC')} · Span: ${_fin(trunk.distanceKm, 0)} km · Revenue: ${formatPKR(_fin(trunk.monthlyRevenuePkr, 0))}
@@ -638,12 +651,12 @@ export function generateOtnReport(state = {}) {
     '       SHAHDARA OPTICAL TRANSPORT NETWORK (OTN - ITU-T G.709) AUDIT',
     '========================================================================',
     `Timestamp: ${new Date().toISOString()}`,
-    `Primary Trunk: ${dyn.trunk.name}`,
+    `Primary Trunk: ${_txt(dyn.trunk.name, 'Unknown trunk')}`,
     `Rate Class: ${dyn.rateInfo.name} (${dyn.rateInfo.nominalBitrateGbps.toFixed(3)} Gbps)`,
     `Active Payload: ${dyn.rateInfo.payloadBitrateGbps.toFixed(3)} Gbps (${dyn.trunk.activeClientServices})`,
     `Tributary Slots: ${dyn.trunk.allocatedTributarySlots}/${dyn.trunk.totalTributarySlots} (${dyn.slotUtilizationPct}% allocated, ${dyn.availableTributarySlots} dark slots remaining)`,
     `Span Distance: ${dyn.trunk.distanceKm} km (SMF-28)`,
-    `Primary Area: ${dyn.trunk.primaryArea} -> ${dyn.trunk.targetArea}`,
+    `Primary Area: ${_txt(dyn.trunk.primaryArea, 'Unknown area')} -> ${_txt(dyn.trunk.targetArea, 'Unknown area')}`,
     '',
     'FORWARD ERROR CORRECTION (FEC) & CODING MARGIN:',
     `  FEC Profile: ${dyn.fecProfile.name}`,

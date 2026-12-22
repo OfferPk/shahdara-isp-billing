@@ -9,13 +9,23 @@
 
 export const FIBER_CLEAVER_STORAGE_KEY = 'shahdara_fiber_cleaver_audits_v1';
 
+const _fold=v=>String(v??'').normalize('NFKC').replace(/[\u0640\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g,'').replace(/\u066b/g,'.').replace(/\u066c/g,'').replace(/\u2212/g,'-');
+const _BAD={};const _get=(o,k)=>{try{return o==null?undefined:o[k];}catch{return _BAD;}};
+const _safe=o=>{const r={};if(o&&typeof o==='object'&&!Array.isArray(o))for(const k of Object.keys(o)){const v=_get(o,k);if(v!==_BAD)r[k]=v;}return r;};
+const _safeRow=o=>{if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};for(const k of Object.keys(o)){const v=_get(o,k);if(v===_BAD)return null;r[k]=v;}return r;};
+const _canon=v=>typeof v==='string'?_fold(v).trim().toLowerCase():'';
+const _canonU=v=>_canon(v).toUpperCase().replace(/-/g,'_');
+const _phT=new Set(['n','a','na','unknown','none','null','undefined','tbd','pending','nil','missing']);
+const _isPh=v=>{if(typeof v!=='string')return false;const t=_fold(v).trim().toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);return t.length>0&&t.every(x=>_phT.has(x))&&!(t.length===1&&(t[0]==='a'||t[0]==='n'));};
+const _dedupeCanon=rows=>{const seen=new Set();return rows.filter(r=>{const id=_canon(r&&typeof r.id==='string'?r.id:'');if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});};
+
 const BIDI_RE=/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
-function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
-function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').replace(/[\r\n]+/g,' ').trim();return s||fb;}
+function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_fold(v).trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;}
+function cleanText(v,fb=''){if(v===_BAD)return fb;const s=(v==null?'':String(v)).replace(BIDI_RE,'').replace(/[\r\n]+/g,' ').trim();return !s||_isPh(s)?fb:s;}
 function escHtml(v){return cleanText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function own(o,k){return typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:null;}
-function validStamp(v){const t=cleanText(v);if(!/^\d{4}-\d{2}-\d{2}/.test(t))return null;const d=new Date(t);if(Number.isNaN(d.getTime()))return null;const p=t.slice(0,10).split('-').map(Number);return d.getUTCFullYear()===p[0]&&d.getUTCMonth()+1===p[1]&&d.getUTCDate()===p[2]?t:null;}
-function csvCell(v){let s=cleanText(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
+function validStamp(v){const t=_fold(cleanText(v)).trim();if(!/^\d{4}-\d{2}-\d{2}/.test(t))return null;const d=new Date(t);if(Number.isNaN(d.getTime()))return null;const p=t.slice(0,10).split('-').map(Number);return d.getUTCFullYear()===p[0]&&d.getUTCMonth()+1===p[1]&&d.getUTCDate()===p[2]?t:null;}
+function csvCell(v){let s=cleanText(v);if(/^[=+\-@\t\r]/.test(_fold(s).trim()))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 
 
 export const CLEAVER_MODELS = {
@@ -131,23 +141,24 @@ export const CLEAVE_ANGLE_SPEC = {
  * and next position rotation recommendations.
  */
 export function calculateCleaverPositionDynamics(params = {}) {
-  params=(params&&typeof params==='object'&&!Array.isArray(params))?params:{};
-  const model = own(CLEAVER_MODELS,params.modelId) || CLEAVER_MODELS.FUJIKURA_CT50;
+  params=_safe(params);
+  const model = Object.values(CLEAVER_MODELS).find(m=>_canonU(m.id)===_canonU(params.modelId)) || CLEAVER_MODELS.FUJIKURA_CT50;
 
   const posN=plainNumber(params.currentPosition),hN=plainNumber(params.currentHeight),pcN=plainNumber(params.positionCleaves);
   const currentPosition = Math.max(1, Math.min(model.totalPositions, Math.round(posN==null||posN<1?1:posN)));
   const currentHeight = Math.max(1, Math.min(model.heightLevels, Math.round(hN==null||hN<1?1:hN)));
-  const positionCleaves = Math.max(0, Math.round(pcN==null||pcN<0?0:pcN));
+  const positionCleaves = Math.min(10000000, Math.max(0, Math.round(pcN==null||pcN<0?0:pcN)));
 
   // Total cleaves defaults to prior positions completed + current position
   const estimatedPriorCleaves = (currentPosition - 1) * model.cleavesPerPosition;
   const totN=plainNumber(params.totalCleaves);
-  const totalCleaves = Math.max(positionCleaves, Math.round(totN==null||totN<0?(estimatedPriorCleaves + positionCleaves):totN));
+  const totalCleaves = Math.min(10000000, Math.max(positionCleaves, Math.round(totN==null||totN<0?(estimatedPriorCleaves + positionCleaves):totN)));
 
   const angN=plainNumber(params.measuredCleaveAngle);
   const measuredCleaveAngle = angN==null||angN<0 ? model.typicalAngleDeg : Number(Math.min(10,angN).toFixed(2));
 
-  const defectKey = own(CLEAVE_DEFECT_TYPES,params.observedDefect) ? params.observedDefect : (measuredCleaveAngle <= 0.5 ? 'PRISTINE' : measuredCleaveAngle <= 1.0 ? 'ACCEPTABLE_SLANT' : 'HACKLE_CHIP');
+  const defectHit = Object.values(CLEAVE_DEFECT_TYPES).find(d=>_canonU(d.id)===_canonU(params.observedDefect));
+  const defectKey = defectHit ? defectHit.id : (measuredCleaveAngle <= 0.5 ? 'PRISTINE' : measuredCleaveAngle <= 1.0 ? 'ACCEPTABLE_SLANT' : 'HACKLE_CHIP');
   const defect = CLEAVE_DEFECT_TYPES[defectKey];
 
   // Position wear percentage
@@ -269,7 +280,7 @@ export function calculateCleaverPositionDynamics(params = {}) {
  * Calculates enriched cleaver audit metrics including technician & subscriber context.
  */
 export function calculateCleaverAuditMetrics(state = {}, options = {}) {
-  options=(options&&typeof options==='object'&&!Array.isArray(options))?options:{};
+  options=_safe(options);
   const dynamics = calculateCleaverPositionDynamics(options);
 
   const technicianName = cleanText(options.technicianName,'Shahdara Field Tech');
@@ -292,13 +303,13 @@ export function calculateCleaverAuditMetrics(state = {}, options = {}) {
  * active position index needle, slot wear segments, angle gauge, and SLA telemetry.
  */
 export function renderCleaverDialSvg(metrics, options = {}) {
-  options=(options&&typeof options==='object')?options:{};
-  metrics=(metrics&&typeof metrics==='object'&&!Array.isArray(metrics))?metrics:calculateCleaverAuditMetrics();
+  options=_safe(options);
+  metrics=(metrics&&typeof metrics==='object'&&!Array.isArray(metrics))?{...calculateCleaverAuditMetrics(),..._safe(metrics)}:calculateCleaverAuditMetrics();
   const isCompact = Boolean(options.compact);
   const wN=plainNumber(options.width),hN=plainNumber(options.height);
   const width = wN!=null&&wN>=200&&wN<=1200 ? Math.round(wN) : (isCompact ? 500 : 720);
   const height = hN!=null&&hN>=120&&hN<=900 ? Math.round(hN) : (isCompact ? 260 : 380);
-  metrics={...metrics,modelName:escHtml(metrics.modelName),badgeColor:/^#[0-9a-fA-F]{6}$/.test(cleanText(metrics.badgeColor))?cleanText(metrics.badgeColor):'#10b981',cleaveQuality:escHtml(metrics.cleaveQuality),spliceViability:cleanText(metrics.spliceViability,'UNKNOWN'),dialPositions:Array.isArray(metrics.dialPositions)?metrics.dialPositions.filter(x=>x&&typeof x==='object'):[]};
+  metrics={...metrics,modelName:escHtml(metrics.modelName),badgeColor:/^#[0-9a-fA-F]{6}$/.test(cleanText(metrics.badgeColor))?cleanText(metrics.badgeColor):'#10b981',cleaveQuality:escHtml(metrics.cleaveQuality),spliceViability:cleanText(metrics.spliceViability,'UNKNOWN'),dialPositions:Array.isArray(metrics.dialPositions)?metrics.dialPositions.map(x=>_safeRow(x)).filter(Boolean):[]};
 
   const totalPos = metrics.totalPositions;
   const centerX = isCompact ? 130 : 190;
@@ -463,8 +474,8 @@ export function renderCleaverDialSvg(metrics, options = {}) {
  * and technician vehicle audit files.
  */
 export function generateCleaverAuditReport(metrics, options = {}) {
-  options=(options&&typeof options==='object')?options:{};
-  metrics=(metrics&&typeof metrics==='object'&&!Array.isArray(metrics))?metrics:calculateCleaverAuditMetrics();
+  options=_safe(options);
+  metrics=(metrics&&typeof metrics==='object'&&!Array.isArray(metrics))?{...calculateCleaverAuditMetrics(),..._safe(metrics)}:calculateCleaverAuditMetrics();
   metrics={...metrics,modelName:cleanText(metrics.modelName),brand:cleanText(metrics.brand),cleaverSerial:cleanText(metrics.cleaverSerial),technicianName:cleanText(metrics.technicianName),targetArea:cleanText(metrics.targetArea),targetSubscriber:cleanText(metrics.targetSubscriber),observedDefectName:cleanText(metrics.observedDefectName),defectSeverity:cleanText(metrics.defectSeverity),cleaveQuality:cleanText(metrics.cleaveQuality),spliceViability:cleanText(metrics.spliceViability,'UNKNOWN'),recommendation:cleanText(metrics.recommendation)};
   const dateStr = (validStamp(options.referenceDate)||new Date().toISOString()).slice(0, 10);
 
@@ -505,7 +516,7 @@ ${metrics.recommendation}
  * Generates concise WhatsApp dispatch ticket for linemen and field supervisors.
  */
 export function generateCleaverWhatsAppDispatch(metrics) {
-  metrics=(metrics&&typeof metrics==='object'&&!Array.isArray(metrics))?metrics:calculateCleaverAuditMetrics();
+  metrics=(metrics&&typeof metrics==='object'&&!Array.isArray(metrics))?{...calculateCleaverAuditMetrics(),..._safe(metrics)}:calculateCleaverAuditMetrics();
   metrics={...metrics,modelName:cleanText(metrics.modelName),cleaverSerial:cleanText(metrics.cleaverSerial),technicianName:cleanText(metrics.technicianName),targetArea:cleanText(metrics.targetArea),cleaveQuality:cleanText(metrics.cleaveQuality),observedDefectName:cleanText(metrics.observedDefectName),spliceViability:cleanText(metrics.spliceViability,'UNKNOWN'),recommendation:cleanText(metrics.recommendation)};
   const icon = metrics.defectSeverity === 'PASS' ? '✅' : metrics.defectSeverity === 'FAIL' ? '⚠️' : '🚨';
 
@@ -539,7 +550,7 @@ export function loadCleaverAuditLog(storageKey = FIBER_CLEAVER_STORAGE_KEY) {
     const raw = localStorage.getItem(storageKey);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r)) : [];
+    return Array.isArray(parsed) ? _dedupeCanon(parsed.map(r=>_safeRow(r)).filter(Boolean)) : [];
   } catch (err) {
     console.warn('Failed to load cleaver audit log:', err);
     return [];
@@ -554,7 +565,8 @@ export function saveCleaverAuditLog(record, storageKey = FIBER_CLEAVER_STORAGE_K
     if (typeof localStorage === 'undefined') return [];
     const existing = loadCleaverAuditLog(storageKey);
     if(!record||typeof record!=='object'||Array.isArray(record)) return existing;
-    const updated = [record, ...existing].slice(0, 50); // Keep last 50 audits
+    const safeRecord = _safeRow(record); if(!safeRecord) return existing;
+    const updated = _dedupeCanon([safeRecord, ...existing]).slice(0, 50); // Keep last 50 audits
     localStorage.setItem(storageKey, JSON.stringify(updated));
     return updated;
   } catch (err) {
@@ -598,7 +610,7 @@ export function exportCleaverAuditsCsv(records = []) {
     'Splice_Viability'
   ];
 
-  const rows = (Array.isArray(records)?records:[]).filter(r=>r&&typeof r==='object').map(r => [
+  const rows = (Array.isArray(records)?records:[]).map(r=>_safeRow(r)).filter(Boolean).map(r => [
     csvCell(r.timestamp), csvCell(r.modelName), csvCell(r.cleaverSerial), csvCell(r.technicianName), csvCell(r.targetArea),
     plainNumber(r.currentPosition ?? r.position) ?? 1, plainNumber(r.currentHeight ?? r.height) ?? 1, plainNumber(r.positionCleaves) ?? 0,
     plainNumber(r.positionWearPct) ?? 0, plainNumber(r.positionRemainingCleaves) ?? 0, plainNumber(r.measuredCleaveAngle ?? r.angle) ?? 0.4,
@@ -612,7 +624,7 @@ export function exportCleaverAuditsCsv(records = []) {
  * DOM Controller wiring the mobile cleaver modal dialog and event interactions.
  */
 export function setupMobileCleaverModal(state = {}, options = {}) {
-  options=(options&&typeof options==='object')?options:{};
+  options=_safe(options);
   const doc = options.document || (typeof document !== 'undefined' ? document : null);
   const onToast = options.onToast || ((msg) => console.log(msg));
 

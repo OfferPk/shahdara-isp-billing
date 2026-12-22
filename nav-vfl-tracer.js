@@ -11,13 +11,25 @@
 
 
 const _num=(v)=>{if(typeof v==='boolean'||v===null||v===undefined||Array.isArray(v))return NaN;
- if(typeof v==='string'){const s=v.trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[−–]/g,'-').replace(/^\+/,'');
-  return /^-?\d+(\.\d+)?$/.test(s)?Number(s):NaN;}
+ if(typeof v==='string'){const s=_fold(v).trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/[−–]/g,'-');
+  return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):NaN;}
  return typeof v==='number'?v:NaN;};
-const _txt=(v,f='')=>{const s=String(v??'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();return s||f;};
+const _power=(v)=>{const n=_num(v);return Number.isFinite(n)&&n>0&&n<=30?n:0;};
+const _laser=(v)=>{const k=_canonU(v);return VFL_LASER_MODES[k]?k:'CW';};
+const _txt=(v,f='')=>{if(v===_BAD)return f;const s=String(v??'').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').replace(/\s+/g,' ').trim();return !s||_isPh(s)?f:s;};
 const _esc=(v)=>_txt(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
 export const VFL_TEST_LOGS_STORAGE_KEY = 'shahdara_vfl_core_audit_logs_v1';
+
+const _fold=v=>String(v??'').normalize('NFKC').replace(/[\u0640\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g,'').replace(/\u066b/g,'.').replace(/\u066c/g,'').replace(/\u2212/g,'-');
+const _BAD={};const _get=(o,k)=>{try{return o==null?undefined:o[k];}catch{return _BAD;}};
+const _safe=o=>{const r={};if(o&&typeof o==='object'&&!Array.isArray(o))for(const k of Object.keys(o)){const v=_get(o,k);if(v!==_BAD)r[k]=v;}return r;};
+const _safeRow=o=>{if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};for(const k of Object.keys(o)){const v=_get(o,k);if(v===_BAD)return null;r[k]=v;}return r;};
+const _canon=v=>typeof v==='string'?_fold(v).trim().toLowerCase():'';
+const _canonU=v=>_canon(v).toUpperCase().replace(/-/g,'_');
+const _phT=new Set(['n','a','na','unknown','none','null','undefined','tbd','pending','nil','missing']);
+const _isPh=v=>{if(typeof v!=='string')return false;const t=_fold(v).trim().toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);return t.length>0&&t.every(x=>_phT.has(x))&&!(t.length===1&&(t[0]==='a'||t[0]==='n'));};
+const _dedupeCanon=rows=>{const seen=new Set();return rows.filter(r=>{const id=_canon(r&&typeof r.id==='string'?r.id:'');if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});};
 
 export const TIA_598_COLOR_CODES = [
   { id: 1, name: 'Blue', urduName: 'نیلا (Neela)', hex: '#0284c7', textDark: false },
@@ -74,14 +86,15 @@ export const SHAHDARA_OSP_CABINETS = [
  * Resolves standard TIA-598-D Tube Color and Core Color from absolute Core Number.
  */
 const _fault = (f) => {
-  const id = _txt(typeof f === 'object' && f ? f.id : f).toUpperCase();
+  const id = _canonU(typeof f === 'object' && f ? _get(f,'id') : f);
   return VFL_FAULT_CONDITIONS[id] || { id: 'UNKNOWN', label: 'Unknown - retest required', badgeClass: 'badge-danger', severity: 'CRITICAL' };
 };
 const _color = (c, fallback) => {
-  const name = _txt(typeof c === 'object' && c ? c.name : c).toLowerCase();
-  const id = typeof c === 'object' && c ? _num(c.id) : NaN;
-  return TIA_598_COLOR_CODES.find(x => x.name.toLowerCase() === name || x.id === id) || fallback || TIA_598_COLOR_CODES[0];
+  const name = _canon(typeof c === 'object' && c ? _get(c,'name') : c);
+  const id = typeof c === 'object' && c ? _num(_get(c,'id')) : NaN;
+  return TIA_598_COLOR_CODES.find(x => _canon(x.name) === name || x.id === id) || fallback || TIA_598_COLOR_CODES[0];
 };
+const _cabinet = (v) => SHAHDARA_OSP_CABINETS.find(c=>_canon(c.id)===_canon(v)) || null;
 export function resolveFiberCoreFromNumber(coreNumber, totalCores = 48) {
   const totalRaw = _num(totalCores);
   const total = Number.isFinite(totalRaw) && totalRaw >= 1 ? Math.min(288, Math.trunc(totalRaw)) : 48;
@@ -125,7 +138,7 @@ export function getVflTestLogsStore(storage = null) {
     const raw = store.getItem(VFL_TEST_LOGS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    const rows=Array.isArray(parsed) ? parsed.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : [];const seen=new Set();return rows.filter(r=>{const id=_txt(r.id);if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});
+    const rows=Array.isArray(parsed) ? parsed.map(r=>_safeRow(r)).filter(Boolean) : [];return _dedupeCanon(rows);
   } catch (_) {
     return [];
   }
@@ -139,7 +152,7 @@ export function saveVflTestLogsStore(logs, storage = null) {
   if (!store) return false;
   try {
     if (!Array.isArray(logs)) return false;
-    const seen=new Set();const rows=logs.filter(r => r && typeof r === 'object' && !Array.isArray(r)).filter(r=>{const id=_txt(r.id);if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});store.setItem(VFL_TEST_LOGS_STORAGE_KEY, JSON.stringify(rows.slice(0, 50)));
+    const rows=_dedupeCanon(logs.map(r=>_safeRow(r)).filter(Boolean));store.setItem(VFL_TEST_LOGS_STORAGE_KEY, JSON.stringify(rows.slice(0, 50)));
     return true;
   } catch (_) {
     return false;
@@ -150,13 +163,13 @@ export function saveVflTestLogsStore(logs, storage = null) {
  * Records a new VFL test reading into persistent log storage.
  */
 export function recordVflTestLog(reading, storage = null) {
-  const r = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
+  const r = _safe(reading);
   const logs = getVflTestLogsStore(storage);
   let fault = _fault(r.faultCondition);
   const resolved = Number.isFinite(_num(r.coreNumber)) ? resolveFiberCoreFromNumber(r.coreNumber, r.totalCores) : null;
-  const powerRaw = _num(r.powerMw);
-  if (fault.id==='CONTINUITY_OK' && !(Number.isFinite(powerRaw)&&powerRaw>0)) fault=_fault('UNKNOWN');
-  const cabinet = SHAHDARA_OSP_CABINETS.find(c=>c.id===_txt(r.cabinetId)) || null;
+  const powerMw = _power(r.powerMw);
+  if (fault.id==='CONTINUITY_OK' && !(powerMw>0)) fault=_fault('UNKNOWN');
+  const cabinet = _cabinet(r.cabinetId);
   const newEntry = {
     id: `vfl-log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     timestamp: new Date().toISOString(),
@@ -164,8 +177,8 @@ export function recordVflTestLog(reading, storage = null) {
     tubeNumber: resolved ? resolved.tubeNumber : null,
     tubeColorName: resolved ? resolved.tubeColor.name : _color(r.tubeColor || r.tubeColorName).name,
     fiberColorName: resolved ? resolved.fiberColor.name : _color(r.fiberColor || r.fiberColorName).name,
-    laserMode: VFL_LASER_MODES[_txt(r.laserMode).toUpperCase()] ? _txt(r.laserMode).toUpperCase() : 'CW',
-    powerMw: Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0,
+    laserMode: _laser(r.laserMode),
+    powerMw,
     faultCondition: fault.id,
     faultLabel: fault.label,
     cabinetId: cabinet ? cabinet.id : '',
@@ -197,20 +210,20 @@ export function clearVflTestLogsStore(storage = null) {
  * Generates plain text WhatsApp dispatch report for linemen.
  */
 export function generateVflFieldReport(reading, options = {}) {
-  options=(options&&typeof options==='object')?options:{};
-  const r = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
+  options=_safe(options);
+  const r = _safe(reading);
   const dateStr = new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' });
   const resolved = Number.isFinite(_num(r.coreNumber)) ? resolveFiberCoreFromNumber(r.coreNumber, r.totalCores) : null;
   const tubeColor = _color(r.tubeColor, resolved?.tubeColor);
   const fiberColor = _color(r.fiberColor, resolved?.fiberColor);
-  const fault = _fault(r.faultCondition);
+  const powerMw = _power(r.powerMw);
+  let fault = _fault(r.faultCondition);
+  if (fault.id==='CONTINUITY_OK' && !(powerMw>0)) fault=_fault('UNKNOWN');
   const cabinet = r.cabinetId
-    ? (SHAHDARA_OSP_CABINETS.find(c => c.id === _txt(r.cabinetId))
+    ? (_cabinet(r.cabinetId)
       || { name: 'Unknown OSP node', area: 'Unverified location', landmark: 'Verify cabinet ID before dispatch' })
     : SHAHDARA_OSP_CABINETS[0];
-  const powerRaw = _num(r.powerMw);
-  const powerMw = Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0;
-  const laserMode = VFL_LASER_MODES[_txt(r.laserMode).toUpperCase()] ? _txt(r.laserMode).toUpperCase() : 'CW';
+  const laserMode = _laser(r.laserMode);
   const notes = _txt(r.linemanNotes);
   return `🔴 *SHAHDARA ISP - VFL LASER & CORE IDENTIFICATION REPORT*
 📅 Time: ${dateStr} PKT
@@ -236,22 +249,23 @@ Field verification performed via Shahdara Mobile Navigation Suite.`;
  * Pure SVG Offline Visual Fault Locator (VFL) Laser Beam & Fiber Core Visualizer
  */
 export function renderMobileVflLaserSvg(reading, options = {}) {
-  options=(options&&typeof options==='object')?options:{};
-  const r0 = reading && typeof reading === 'object' && !Array.isArray(reading) ? reading : {};
+  options=_safe(options);
+  const r0 = _safe(reading);
   const resolved = Number.isFinite(_num(r0.coreNumber)) ? resolveFiberCoreFromNumber(r0.coreNumber, r0.totalCores) : null;
-  const powerRaw = _num(r0.powerMw);
+  const powerMw = _power(r0.powerMw);
   reading = {
     coreNumber: resolved ? resolved.coreNumber : 'UNKNOWN',
     totalCores: resolved ? resolved.totalCores : 'UNKNOWN',
     tubeNumber: resolved ? resolved.tubeNumber : 'UNKNOWN',
     fiberNumberInTube: resolved ? resolved.fiberNumberInTube : 'UNKNOWN',
-    powerMw: Number.isFinite(powerRaw) && powerRaw > 0 ? Math.min(30, powerRaw) : 0,
-    laserMode: VFL_LASER_MODES[_txt(r0.laserMode).toUpperCase()] ? _txt(r0.laserMode).toUpperCase() : 'CW'
+    powerMw,
+    laserMode: _laser(r0.laserMode)
   };
   const isCompact = !!options.compact;
   const tubeColor = _color(r0.tubeColor, resolved?.tubeColor);
   const fiberColor = _color(r0.fiberColor, resolved?.fiberColor);
-  const fault = _fault(r0.faultCondition);
+  let fault = _fault(r0.faultCondition);
+  if (fault.id==='CONTINUITY_OK' && !(powerMw>0)) fault=_fault('UNKNOWN');
   const isPulse = reading.laserMode !== 'CW';
 
   if (isCompact) {

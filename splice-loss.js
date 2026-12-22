@@ -48,16 +48,36 @@ function text(value) {
     .trim();
 }
 
+const GETTER = Symbol('getter');
+function get(raw, key) {
+  try { return raw[key]; } catch { return GETTER; }
+}
+function foldFullwidth(value) {
+  return String(value)
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ');
+}
 function keyOf(value) {
-  return text(value).toLowerCase();
+  return foldFullwidth(text(value)).replace(/\u0640/g, '').toLowerCase()
+    .replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
 }
 
 
 const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
-function isPlaceholder(value) { return PLACEHOLDER_RE.test(text(value)); }
+function isPlaceholder(value) {
+  const clean = foldFullwidth(text(value)).replace(/\u0640/g, '').trim();
+  if (PLACEHOLDER_RE.test(clean)) return true;
+  const tokens = clean.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ')
+    .trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return false;
+  const weak = new Set(['n', 'a', 'na', 'unknown', 'tbd', 'none', 'null',
+    'pending', 'not', 'available', 'missing', 'blank']);
+  return tokens.every((token) => weak.has(token));
+}
 function storedFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+    || (typeof value === 'string'
+      && /^(?:true|yes|on|1)[.!]*$/i.test(foldFullwidth(value).trim()));
 }
 function cleanId(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
@@ -70,8 +90,8 @@ function cleanId(value) {
   return cleaned;
 }
 function compareNatural(a, b) {
-  const ax = String(a).split(/(\d+)/);
-  const bx = String(b).split(/(\d+)/);
+  const ax = foldFullwidth(a).split(/(\d+)/);
+  const bx = foldFullwidth(b).split(/(\d+)/);
   for (let i = 0; i < Math.max(ax.length, bx.length); i++) {
     const x = ax[i] ?? '';
     const y = bx[i] ?? '';
@@ -88,13 +108,26 @@ function compareNatural(a, b) {
   return 0;
 }
 function goneStatus(value) {
-  const key = keyOf(value).replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
-  return ['deleted', 'archived', 'cancelled', 'canceled'].includes(key);
+  const tokens = foldFullwidth(text(value)).toLowerCase()
+    .replace(/[^a-z]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  return tokens.some((token, i) => ['deleted', 'archived', 'cancelled', 'canceled'].includes(token)
+    && !['not', 'never', 'no'].includes(tokens[i - 1]));
 }
 
 function isGone(raw) {
-  return storedFlag(raw.deleted) || storedFlag(raw.archived) || storedFlag(raw.isDeleted)
-    || goneStatus(raw.status);
+  const deleted = get(raw, 'deleted');
+  const archived = get(raw, 'archived');
+  const isDeleted = get(raw, 'isDeleted');
+  const status = get(raw, 'status');
+  if ([deleted, archived, isDeleted, status].includes(GETTER)) return true;
+  return storedFlag(deleted) || storedFlag(archived) || storedFlag(isDeleted)
+    || goneStatus(status);
+}
+function absurdLoss(value) {
+  const folded = foldFullwidth(text(value));
+  const match = /(-?\d+(?:\.\d+)?)\s*db\b/i.exec(folded)
+    || (/^-?\d+(?:\.\d+)?$/.test(folded) ? [null, folded] : null);
+  return Boolean(match) && Math.abs(Number(match[1])) > 60;
 }
 
 function isLeapYear(year) {
@@ -103,7 +136,7 @@ function isLeapYear(year) {
 
 function cleanDate(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldDigits(value).trim();
+  const folded = foldFullwidth(foldDigits(value)).trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match || Number(match[1]) < 1) return '';
   return folded;
@@ -135,19 +168,27 @@ function escapeHtml(value) {
 function cleanNote(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (isGone(raw)) return null;
-  const id = cleanId(raw.id);
-  const jointRef = text(raw.jointRef);
-  const date = cleanDate(raw.date);
-  const loss = text(raw.loss);
+  const rawId = get(raw, 'id');
+  const rawJoint = get(raw, 'jointRef');
+  const rawDate = get(raw, 'date');
+  const rawLoss = get(raw, 'loss');
+  if ([rawId, rawJoint, rawDate, rawLoss].includes(GETTER)) return null;
+  const id = cleanId(rawId);
+  const jointRef = text(rawJoint);
+  const date = cleanDate(rawDate);
+  const loss = text(rawLoss);
   if (!id || isPlaceholder(id) || !jointRef || isPlaceholder(jointRef)
-    || !validSpliceLossDate(date) || !loss || isPlaceholder(loss)) return null;
+    || !validSpliceLossDate(date) || !loss || isPlaceholder(loss)
+    || absurdLoss(loss)) return null;
+  const instrument = get(raw, 'instrument');
+  const technician = get(raw, 'technician');
   return {
     id,
     jointRef,
     date,
     loss,
-    instrument: isPlaceholder(raw.instrument) ? '' : text(raw.instrument),
-    technician: isPlaceholder(raw.technician) ? '' : text(raw.technician),
+    instrument: instrument === GETTER || isPlaceholder(instrument) ? '' : text(instrument),
+    technician: technician === GETTER || isPlaceholder(technician) ? '' : text(technician),
   };
 }
 
@@ -155,7 +196,9 @@ export function normalizeSpliceLossList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let i = 0; i < list.length; i++) {
+    let raw;
+    try { raw = list[i]; } catch { continue; }
     const note = cleanNote(raw);
     if (!note) continue;
     if (seen.has(keyOf(note.id))) continue;
@@ -187,7 +230,7 @@ export function findSpliceLoss(list, id) {
 }
 
 function byJointThenDate(a, b) {
-  const joint = compareNatural(a.jointRef, b.jointRef);
+  const joint = compareNatural(keyOf(a.jointRef), keyOf(b.jointRef));
   if (joint) return joint;
   if (a.date < b.date) return -1;
   if (a.date > b.date) return 1;
@@ -256,7 +299,7 @@ export function spliceLossHtml(note) {
 
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/^[=+\-@\t\r]/.test(foldFullwidth(cell))) cell = `'${cell}`;
   return /[",\n\r]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
 }
 

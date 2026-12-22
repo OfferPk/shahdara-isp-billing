@@ -540,7 +540,8 @@ export function renderCollectionTargetGaugeSvg(metrics) {
   const r = 130;
   const strokeWidth = 20;
 
-  if (!metrics || !flagOn2(metrics.hasTarget)) {
+  if (metrics && typeof metrics === 'object') metrics = { ...metrics, hasTarget: flagOn2(metrics.hasTarget) };
+  if (!metrics || !metrics.hasTarget) {
     // Reports Status polish: the empty gauge is tightened (190 tall,
     // cy 140, r 110) so the Set / Manage Target button no longer sits
     // below a tall empty SVG — the shared 250/180/130 constants stay

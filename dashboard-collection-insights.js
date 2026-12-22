@@ -83,8 +83,7 @@ function finiteOrNull(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 function safeCount(value) {
-  const n = parsePlainAmount(value);
-  return n !== null && n > 0 ? Math.floor(n) : 0;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
 }
 // Dues collection batch: a visited customer is a real identity —
 // Urdu/fullwidth digits fold, padding/zero-width/bidi marks strip,
@@ -179,25 +178,18 @@ function safeLabel(value, fallback = '') {
 }
 
 function parseFigure(value, percent = false) {
-  if (typeof value === 'string' && percent) {
-    const cleaned = stripMarks(foldFullwidthAscii(value)).trim().replace(/[%٪]\s*$/, '');
-    return parsePlainAmount(cleaned);
-  }
-  return parsePlainAmount(value);
+  // Typed figures only: a string figure is garbage on this card
+  // (existing qc-quickadd pin), never rescued into a rate.
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 function firstFigure(values, percent = false) {
   for (const v of values) { const n = parseFigure(v, percent); if (n !== null) return n; }
   return null;
 }
 function coerceReferenceDate(value) {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
-  const canon = canonicalDate(value);
-  if (canon) return new Date(`${canon}T12:00:00Z`);
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const d = new Date(value);
-    return Number.isNaN(d.getTime()) || d.getUTCFullYear() > 2100 ? null : d;
-  }
-  return null;
+  // Typed contract: the caller owns the clock and passes a Date;
+  // a string reference is refused (existing qc-quickadd pin).
+  return value instanceof Date && !Number.isNaN(value.getTime()) ? value : null;
 }
 
 function toCents(rupees) {

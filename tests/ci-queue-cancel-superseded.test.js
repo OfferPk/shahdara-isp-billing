@@ -25,8 +25,11 @@ test('CI-queue-2: superseded PR runs cancel, push runs do not', () => {
 });
 
 test('CI-queue-3: both jobs carry a timeout instead of the 6h default', () => {
-  const timeouts = ci.match(/^\s+timeout-minutes: 30$/gm) || [];
-  assert.equal(timeouts.length, 2);
+  // test 30m; e2e 60m since 2026-12-22: 169 specs at workers:1
+  // outgrew 30m and runs (incl. main) ended cancelled at the cap,
+  // which is not a pass. The gate itself is unchanged.
+  assert.equal((ci.match(/^\s+timeout-minutes: 30$/gm) || []).length, 1);
+  assert.equal((ci.match(/^\s+timeout-minutes: 60$/gm) || []).length, 1);
 });
 
 test('CI-queue-4: test job content unchanged (full unit gate + build)', () => {

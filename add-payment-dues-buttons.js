@@ -34,6 +34,42 @@
 // zero-width/bidi padding reads as the amount it plainly names,
 // while hex, scientific, array/object-coerced, placeholder, and
 // sub-paisa figures are never amounts a chip may fill.
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit dates, tatweel/bracket/fullwidth canonical keys,
+// compound placeholders, fallback fields and Rs/PKR amounts read
+// plainly. Canonical exact values win first, ambiguous text
+// refuses, pure Urdu is never a placeholder, a stored spelling is
+// never rewritten, and strict public validators stay strict.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function unwrapText(value) {
+  const raw = foldFullwidthAscii(String(value)).replace(/[\u0640\u00ad]/g, '').trim();
+  const hadLead = /^[\[({]/.test(raw);
+  const noLead = raw.replace(/^[\[({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\])}\s.\u06d4]+$/, '') : noLead.replace(/[.:\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  if (!/[\s\/\-–—|,;:]/.test(cleaned)) return bad.has(cleaned);
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function stripCurrency(value) {
+  return foldFullwidthAscii(String(value)).trim()
+    .replace(/^(?:rs\.?|pkr\.?|rupees?|\u20a8|\u0631\u0648\u067e\u06d2)\s*[:.]?\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr\.?|rupees?|\u20a8|\u0631\u0648\u067e\u06d2)\s*[:.]?$/i, '').trim();
+}
+function canonicalDateText(value) {
+  const s = unwrapText(value);
+  return s.replace(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?=$|[T ])/,
+    (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
+}
+
 function foldDuesDigits(text) {
   return text.replace(/[\u06f0-\u06f9\u0660-\u0669\uff10-\uff19]/g, (ch) => {
     const code = ch.codePointAt(0);
@@ -48,15 +84,16 @@ function finitePositiveRupees(value) {
   if (typeof value === 'number') {
     amount = value;
   } else if (typeof value === 'string') {
-    const cleaned = foldDuesDigits(value)
+    const cleaned = stripCurrency(foldDuesDigits(value)
       .replace(/[\u200b\ufeff\u202a-\u202e\u2066-\u2069\u0640\u00ad]/g, '')
       .replace(/\u066c/g, ',')
       .replace(/\uff0c/g, ',')
       .replace(/[\u066b\uff0e]/g, '.')
       .replace(/\u00a0/g, ' ')
-      .trim()
+      .trim())
       .replace(/^(?:rs\.?|pkr\.?)\s*(?:\/-)?\s*/i, '')
       .replace(/\s*(?:rs\.?|pkr\.?)\s*(?:\/-)?$/i, '')
+      .replace(/^\s*\/-\s*/, '')
       .replace(/\s*\/-$/, '')
       .replace(/^\+/, '')
       .replace(/\.$/, '');
@@ -80,12 +117,18 @@ function finitePositiveRupees(value) {
  * and half of nothing is nothing.
  */
 export function addPaymentDuesFigures(input = {}) {
-  let fullDues;
+  let full = null;
   try {
-    fullDues = (input && typeof input === 'object' && !Array.isArray(input))
-      ? input.fullDues : undefined;
+    if (input && typeof input === 'object' && !Array.isArray(input)) {
+      full = finitePositiveRupees(input.fullDues);
+      if (full === null) {
+        for (const k of ['balanceDue', 'duesAmount', 'amountDue', 'amount', 'dues', 'full']) {
+          full = finitePositiveRupees(input[k]);
+          if (full !== null) break;
+        }
+      }
+    }
   } catch { return { full: null, half: null }; }
-  const full = finitePositiveRupees(fullDues);
   const half = full === null ? null : finitePositiveRupees(Math.round(full / 2));
   return { full, half };
 }

@@ -34,6 +34,42 @@
 //   - Inputs are never mutated, and the module never reads storage,
 //     the clock, the network, or the page.
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit dates, tatweel/bracket/fullwidth canonical keys,
+// compound placeholders, fallback fields and Rs/PKR amounts read
+// plainly. Canonical exact values win first, ambiguous text
+// refuses, pure Urdu is never a placeholder, a stored spelling is
+// never rewritten, and strict public validators stay strict.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function unwrapText(value) {
+  const raw = foldFullwidthAscii(String(value)).replace(/[\u0640\u00ad]/g, '').trim();
+  const hadLead = /^[\[({]/.test(raw);
+  const noLead = raw.replace(/^[\[({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\])}\s.\u06d4]+$/, '') : noLead.replace(/[.:\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  if (!/[\s\/\-–—|,;:]/.test(cleaned)) return bad.has(cleaned);
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function stripCurrency(value) {
+  return foldFullwidthAscii(String(value)).trim()
+    .replace(/^(?:rs\.?|pkr\.?|rupees?|\u20a8|\u0631\u0648\u067e\u06d2)\s*[:.]?\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr\.?|rupees?|\u20a8|\u0631\u0648\u067e\u06d2)\s*[:.]?$/i, '').trim();
+}
+function canonicalDateText(value) {
+  const s = unwrapText(value);
+  return s.replace(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?=$|[T ])/,
+    (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
+}
+
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function foldDigits(s) {
@@ -48,16 +84,16 @@ function idText(value) {
   return foldDigits(text(value));
 }
 const PLACEHOLDERS = new Set(['', '—', '-', '–', '--', '?', '...', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'tbd', 'to be decided', 'not decided', 'نامعلوم']);
-function isPlaceholder(value) { return PLACEHOLDERS.has(text(value).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim()); }
+function isPlaceholder(value) { return PLACEHOLDERS.has(unwrapText(text(value)).toLowerCase()) || isCompoundPlaceholder(value); }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(text(v).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim()));
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(unwrapText(text(v)).toLowerCase()));
   if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted) || flag(value.voided) || flag(value.reversed)) return true;
-  const status = text(value.status || value.state).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim().replace(/[\s_]+/g, '-');
+  const status = unwrapText(text(value.status || value.state)).toLowerCase().replace(/[\s_]+/g, '-');
   return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'void', 'voided', 'reversed', 'refunded', 'settled', 'paid', 'closed', 'removed'].includes(status);
 }
 function datePart(value) {
-  const s = foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?=$|[T ])/, '$1-$2-$3');
+  const s = canonicalDateText(foldDigits(text(value)));
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-](\d{2}):?(\d{2}))?)?$/.exec(s);
   if (!m) return '';
   if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
@@ -65,7 +101,7 @@ function datePart(value) {
   return validWatchlistDate(m[1]) ? m[1] : '';
 }
 function searchKey(value) {
-  const key = foldDigits(text(value)).toLowerCase().replace(/[\u0640\u00ad]/g, '').replace(/\s+/g, ' ').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim();
+  const key = unwrapText(foldDigits(text(value))).toLowerCase().replace(/\s+/g, ' ');
   return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
 }
 
@@ -87,7 +123,7 @@ export function validWatchlistDate(value) {
 }
 
 function moneyText(value) {
-  return foldDigits(value).replace(/\u00a0/g, ' ').trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/[\u066b\uff0e]/g, '.');
+  return stripCurrency(foldDigits(value).replace(/\u00a0/g, ' ').trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/[\u066b\uff0e]/g, '.'));
 }
 const GROUPED = '(\\d+|\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})*,\\d{3}|\\d{1,3}( \\d{3})+|\\d{1,2}( \\d{2})* \\d{3})';
 
@@ -124,18 +160,26 @@ function normalizeOverdueWatchlistEntry(value) {
 function normalizeWatchlistEntryInner(value) {
   if (!value || typeof value !== 'object' || isGone(value)) return null;
   const id = idText(value.id);
-  if (['__proto__', 'constructor', 'prototype'].includes(id.toLowerCase())) return null;
-  const customer = text(value.customer);
-  const reviewDate = datePart(value.reviewDate);
+  if (['__proto__', 'constructor', 'prototype'].includes(unwrapText(id).toLowerCase())) return null;
+  const pickText = (...keys) => {
+    for (const k of keys) { const v = text(value[k]); if (v && !isPlaceholder(v)) return v; }
+    return '';
+  };
+  const customer = pickText('customer', 'customerName', 'name');
+  const reviewRaw = [value.reviewDate, value.review, value.review_date]
+    .find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v)));
+  const reviewDate = datePart(reviewRaw);
   if (!id || isPlaceholder(id) || !customer || isPlaceholder(customer) || !reviewDate) return null;
   let amountOverdueCents = null;
   if (value.amountOverdueCents != null && value.amountOverdueCents !== '') {
     amountOverdueCents = centsField(value.amountOverdueCents);
-    if (amountOverdueCents === null && value.amountOverdue != null && value.amountOverdue !== '') {
-      amountOverdueCents = amountToCents(value.amountOverdue);
+    if (amountOverdueCents === null) {
+      amountOverdueCents = amountToCents(value.amountOverdue)
+        ?? amountToCents(value.amount) ?? amountToCents(value.balanceDue);
     }
   } else {
-    amountOverdueCents = amountToCents(value.amountOverdue);
+    amountOverdueCents = amountToCents(value.amountOverdue)
+      ?? amountToCents(value.amount) ?? amountToCents(value.balanceDue);
   }
   if (amountOverdueCents === null) return null;
   let removedDate = null;
@@ -147,9 +191,9 @@ function normalizeWatchlistEntryInner(value) {
     id,
     customer,
     amountOverdueCents,
-    reason: isPlaceholder(value.reason) ? 'No reason noted.' : text(value.reason),
+    reason: pickText('reason', 'note') || 'No reason noted.',
     reviewDate,
-    owner: isPlaceholder(value.owner) ? 'No owner noted.' : text(value.owner),
+    owner: pickText('owner', 'ownerName') || 'No owner noted.',
   };
   if (removedDate) entry.removedDate = removedDate;
   return entry;
@@ -309,7 +353,7 @@ export function overdueWatchlistAllHtml(list, asOf) {
 }
 
 function csvCell(value) {
-  let s = String(value);
+  let s = String(value).replace(/[\u0640\u00ad]/g, '');
   if (typeof value === 'string' && /^[\s\ufeff\u200b-\u200f\u202a-\u202e\u2060]*[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

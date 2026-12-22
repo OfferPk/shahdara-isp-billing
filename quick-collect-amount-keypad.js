@@ -45,15 +45,20 @@ function canonicalControlKey(key) {
   if (typeof key !== 'string') return '';
   const cleaned = key.normalize('NFKC')
     .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u20E3\uFE0F\uFEFF]/g, '').trim()
-    .replace(/[!.,:،۔]+$/, '');
+    // Arabic kaf/yeh/heh spellings of the Urdu keys are the same
+    // keys, and a ؟/۔ tail names nothing either.
+    .replace(/\u0643/g, '\u06A9').replace(/\u064A/g, '\u06CC').replace(/\u0647/g, '\u06C1')
+    .replace(/[!.,:،۔؟?]+$/, '');
   // Urdu صاف / واپس and the DEL / arrow spellings are the same two
   // keys; a capitalised English word stays an unknown key (pinned).
   // The spoken Urdu phrases صاف کریں (clear it), مٹائیں / حذف (erase)
   // and پیچھے (back) are the same two keys.
-  if (cleaned === 'clear' || cleaned === 'C' || cleaned === 'صاف' || cleaned === 'صاف کریں') return AMOUNT_KEYPAD_CLEAR_KEY;
+  if (cleaned === 'clear' || cleaned === 'C' || cleaned === 'صاف' || cleaned === 'صاف کریں'
+    || cleaned === 'سب صاف کریں') return AMOUNT_KEYPAD_CLEAR_KEY;
   if (cleaned === 'backspace' || cleaned === '\u232B' || cleaned === '\u2326'
     || cleaned === 'DEL' || cleaned === 'delete' || cleaned === '\u2190' || cleaned === 'واپس'
-    || cleaned === 'مٹائیں' || cleaned === 'حذف' || cleaned === 'پیچھے') {
+    || cleaned === 'مٹائیں' || cleaned === 'حذف' || cleaned === 'پیچھے'
+    || cleaned === 'واپس جائیں' || cleaned === 'حذف کریں') {
     return AMOUNT_KEYPAD_BACKSPACE_KEY;
   }
   return '';
@@ -90,16 +95,22 @@ export function amountKeypadDigitsOf(value) {
   const ascii = foldKeypadDigits(String(value).normalize('NFKC'))
     .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
   const trimmed = ascii.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
-    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim()
-    .replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
-    .replace(/\s*(?:pkr|rs\.?|روپے|روپیہ|\/-)$/i, '')
-    .replace(/\s*\/-$/, '');
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u20E3\uFE0F\uFEFF]/g, '').trim()
+    .replace(/^(?:pkr|rs\.?|روپے|روپیہ|روپيہ|روپيه)\s*:?\s*/i, '')
+    // A currency tail may carry its colon, its Urdu full stop, or
+    // the /- mark after the currency word; all name the same tail.
+    .replace(/\s*(?:pkr|rs\.?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*[:۔.]?\s*$/i, '')
+    .replace(/\s*\/-\s*[:۔.]?\s*$/, '');
   // A lakh / hazar word figure is the same money in words:
   // 1.5 lakh, ۲ لاکھ and 2 ہزار read whole, paisa tail dropped.
-  const wordFigure = /^([-+]?\d+(?:\.\d+)?)\s*(lakh|لاکھ|thousand|ہزار)$/i.exec(trimmed);
-  if (wordFigure) {
-    const multiplier = /lakh|لاکھ/i.test(wordFigure[2]) ? 100000 : 1000;
-    const wholeRupees = Math.trunc(Math.abs(Number(wordFigure[1])) * multiplier);
+  const wordFigure = /^([-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3}|\d+)(?:\.\d+)?)\s*(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار)$/i.exec(trimmed);
+  // ڈیڑھ (one and a half) before ہزار/لاکھ is the same spoken figure.
+  const derhFigure = /^ڈیڑھ\s*(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار)$/i.exec(trimmed);
+  if (wordFigure || derhFigure) {
+    const unit = (wordFigure || derhFigure)[2] || (wordFigure || derhFigure)[1];
+    const multiplier = /lakhs?|لاکھ|لاكھ/i.test(unit) ? 100000 : 1000;
+    const baseFigure = derhFigure ? 1.5 : Math.abs(Number(wordFigure[1].replace(/[, ]/g, '')));
+    const wholeRupees = Math.trunc(baseFigure * multiplier);
     return Number.isFinite(wholeRupees)
       ? String(wholeRupees).slice(0, AMOUNT_KEYPAD_MAX_DIGITS) : '';
   }

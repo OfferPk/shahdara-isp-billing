@@ -4,7 +4,11 @@ export default defineConfig({
   testDir: './tests/e2e',
   testMatch: '**/*.spec.mjs',
   fullyParallel: false,
-  workers: 1,
+  // 169 spec files x 2 projects at workers:1 outgrew even the
+  // 90-minute CI bound (cancelled 2026-12-22, PR #3421 head
+  // 8cf642b5). Files run in parallel across 4 CI workers; tests
+  // inside one file stay serial (fullyParallel: false).
+  workers: process.env.CI ? 4 : 1,
   timeout: 30000,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {

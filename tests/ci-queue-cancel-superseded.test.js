@@ -41,3 +41,12 @@ test('CI-queue-5: e2e job still present with its gate', () => {
   assert.match(ci, /^ {2}e2e:$/m);
   assert.ok(ci.includes('node scripts/test-gate.mjs e2e'));
 });
+
+test('CI-queue-6: e2e spec files parallelise across CI workers', () => {
+  const config = fs.readFileSync(
+    new URL('../playwright.config.mjs', import.meta.url), 'utf8');
+  assert.ok(config.includes('workers: process.env.CI ? 4 : 1'),
+    'CI runs 4 workers — serial outgrew the 90-minute bound');
+  assert.ok(config.includes('fullyParallel: false'),
+    'tests inside one file stay serial');
+});

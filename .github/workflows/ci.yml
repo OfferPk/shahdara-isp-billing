@@ -37,10 +37,10 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # 169 specs x 2 projects, workers:1 (serial) — the suite outgrew
-    # 30 minutes and was cancelled at the limit on main itself
-    # (1f48aaf2, 05f281ac, d24a7e38 all e2e cancelled ~30m, test
-    # success). 90 keeps a hard bound without cancelling a healthy run.
+    # 169 specs x 2 projects serial outgrew 30 minutes (cancelled
+    # on main itself) and then 90 (PR #3421, 2026-12-22). Spec
+    # files now run across 4 CI workers (playwright.config.mjs);
+    # 90 stays as the hard bound for a hung run.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

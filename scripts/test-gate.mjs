@@ -181,12 +181,13 @@ function runE2e() {
     console.log('E2E SKIPPED: @playwright/test is not installed (run npm ci, then npx playwright install --with-deps chromium). A skipped e2e gate is not a pass; see docs/testing.md.');
     return 2;
   }
+  // Stream the runner output live: buffering it meant a cancelled
+  // e2e job showed no progress and no failing spec in the log.
   const result = spawnSync('npm', ['run', 'test:e2e'], {
-    cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: true,
+    cwd: ROOT, stdio: 'inherit', shell: true,
   });
   if (result.status !== 0) {
-    console.log('E2E failed:');
-    console.log(`${result.stdout || ''}${result.stderr || ''}`.slice(-4000));
+    console.log('E2E failed.');
     return 1;
   }
   console.log('E2E passed.');

@@ -37,7 +37,11 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 169 specs x 2 projects serial outgrew 30 minutes (cancelled
+    # on main itself) and then 90 (PR #3421, 2026-12-22). Spec
+    # files now run across 4 CI workers (playwright.config.mjs);
+    # 90 stays as the hard bound for a hung run.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js

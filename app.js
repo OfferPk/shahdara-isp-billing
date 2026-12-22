@@ -4,7 +4,7 @@ import {
   deletePayment, deleteBill, setPaymentWalletVerified, recordedAmount, customerPackageProfit, calculateDashboard, searchCustomers, filterCustomersByStatus, derivedBillStatus,
   listTransactions, buildMonthlyReport, effectiveBillStatus, calculatePaymentAllocations, buildPayrollSummary, addIncident, updateIncident,
   deleteIncident, countCustomerIncidentsLast30Days, exportAllPayments, exportCustomerHistory, formatPKR, createJsonBackup, previewJsonBackupMerge, PAKISTAN_TIME_ZONE, autoClosePreviousMonth, buildMonthlyClosingSnapshot, isCashPaymentMethod, deriveDashboardBillRows,
-  summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill,
+  summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill, backupFilenameFor, backupFileStampValue, backupActualTotals,
   calculateMethodTotalsForRows, findDuplicatePaymentReference, findIdentityConflicts, findPhoneConflicts, paymentSenderLabel,
   buildNewCustomerReport, filterNewCustomerMonths, newCustomerQuickRanges,
   autoPackageFromPayment,
@@ -116,7 +116,7 @@ import {
 } from './backup-store.js?v=1.11.0';
 import { saveBranchGuard, ensureBranchGuard, createBranchGuardStamp, recordBranchGuardExport, recordBranchGuardApply } from './branch-guard.js?v=1.11.0';
 import { parseCustomerCsvImport, applyCustomerCsvImport, generateSampleCustomerCsv, verifyAllStorageKeysRoundTrip, inspectBackupFileHeader } from './qa-backup-csv-import.js?v=1.11.0';
-import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, assessBackupHealth, backupPreActionPrompt, countAllPayments, countPaymentsAfterDate, recordBackupHealthExport, shareBackupOffDevice } from './backup-health.js?v=1.11.0';
+import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, assessBackupHealth, backupPreActionPrompt, countAllPayments, countPaymentsAfterDate, recordBackupHealthExport, shareBackupOffDevice, verifyBackupChecksum, weeklyBackupBannerState, BACKUP_BANNER_DISMISSED_KEY } from './backup-health.js?v=1.11.0';
 import { verifyBackup, describeRestoreChanges } from './backup-verification.js?v=1.11.0';
 import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaError, selectSafetySnapshotsToRotate, countLedgerRecords, verifyLiveLedger, rankRecoveryCandidates, createSaveFallbackStore } from './storage-safety.js?v=1.11.0';
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
@@ -1416,6 +1416,7 @@ function backupHealthLabelText(health, lastExportAt, lang = null) {
 function backupHealthTitleText(health, lastExportAt, paymentsSinceExport, lang = null) {
   const never = !lastExportAt || Number.isNaN(new Date(lastExportAt).getTime());
   if (never) return t('bkup_health_title_never', lang);
+  if (health.reason === 'future') return t('bkup_health_title_future', lang);
   if (Number.isFinite(paymentsSinceExport) && paymentsSinceExport >= BACKUP_HEALTH_PAYMENT_THRESHOLD) return t('bkup_health_title_critical_payments', lang, { count: paymentsSinceExport });
   if (health.status === 'safe') return t('bkup_health_title_safe', lang);
   if (health.status === 'due') return t('bkup_health_title_due', lang);
@@ -1474,14 +1475,79 @@ $('#backupHealthBadge')?.addEventListener('click', () => {
 // JSON backup (the #backupHealthBadge precedent above); × dismisses for
 // this session only (sessionStorage, the offline-banner precedent in
 // nav.js — a still-critical backup warns again next session).
-function renderHomeBackupCriticalChip(health, record) {
+
+// Phase 3: ONE busy lock for Download + Share + Apply, so a double-tap
+// (or tapping Share while a download runs) can never start two exports
+// or an export during a restore. Buttons reopen on cancel/failure too.
+let backupExportBusy = false;
+const BACKUP_EXPORT_BUTTONS = ['#downloadJsonBackupButton', '#shareJsonBackupButton', '#weeklyBackupDownloadBtn', '#weeklyBackupShareBtn', '#applyJsonBackupButton'];
+async function withBackupExportLock(action) {
+  if (backupExportBusy) return undefined;
+  backupExportBusy = true;
+  const restore = BACKUP_EXPORT_BUTTONS.map(sel => { const el = $(sel); return el ? [el, el.disabled] : null; }).filter(Boolean);
+  for (const [el] of restore) el.disabled = true;
+  try { return await action(); }
+  finally {
+    backupExportBusy = false;
+    for (const [el, was] of restore) el.disabled = was;
+    const applyBtn = $('#applyJsonBackupButton');
+    if (applyBtn && pendingBackupPreview) applyBtn.disabled = !pendingBackupPreview.canApply;
+  }
+}
+// Phase 3: session filename memory — the same PKT second twice gets
+// -2, -3 instead of overwriting the first copy on the phone/share target.
+const usedBackupFilenames = new Set();
+function uniqueBackupFilename(instant, encrypted = false) {
+  const base = backupFilenameFor(instant, encrypted);
+  if (!usedBackupFilenames.has(base)) { usedBackupFilenames.add(base); return base; }
+  for (let n = 2; ; n++) {
+    const candidate = base.replace(/\.json$/, `-${n}.json`);
+    if (!usedBackupFilenames.has(candidate)) { usedBackupFilenames.add(candidate); return candidate; }
+  }
+}
+// Phase 3 weekly banner: 8 complete days / never / corrupt / future,
+// dismiss for this PKT day only, gone (and key cleared) on a fresh
+// backup from ANY path. Download/Share reuse the existing handlers.
+function renderWeeklyBackupBanner(record) {
+  const banner = $('#weeklyBackupBanner');
+  let dismissedOn = null;
+  try { dismissedOn = localStorage.getItem(BACKUP_BANNER_DISMISSED_KEY); } catch { /* storage hiccup: banner still works */ }
+  const state = weeklyBackupBannerState({ lastExportAt: record?.lastExportAt ?? null, now: new Date(), dismissedOn, todayPkt: localDate() });
+  if (state.reason === 'fresh') {
+    try { localStorage.removeItem(BACKUP_BANNER_DISMISSED_KEY); } catch { /* ignore */ }
+  }
+  if (!banner) return state;
+  banner.hidden = !state.show;
+  if (state.show) {
+    const setText = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+    setText('#weeklyBackupBannerState', backupHealthLabelText({ status:'critical' }, state.reason === 'never' ? null : record.lastExportAt));
+    setText('#weeklyBackupBannerTitle', t(state.reason === 'never' ? 'bkup_banner_title_never' : 'bkup_banner_title'));
+    setText('#weeklyBackupBannerBody', state.reason === 'stale'
+      ? t('bkup_banner_stale', null, { days: state.days, date: formatHumanDateTime(record.lastExportAt) })
+      : t(`bkup_banner_${state.reason}`));
+    const dismiss = $('#weeklyBackupBannerDismiss');
+    if (dismiss) dismiss.setAttribute('aria-label', t('bkup_banner_dismiss'));
+  }
+  return state;
+}
+$('#weeklyBackupDownloadBtn')?.addEventListener('click', () => { $('#downloadJsonBackupButton')?.click(); });
+$('#weeklyBackupShareBtn')?.addEventListener('click', () => { void handleShareBackupAction(); });
+$('#weeklyBackupBannerDismiss')?.addEventListener('click', () => {
+  const hadFocusInside = $('#weeklyBackupBanner')?.contains(document.activeElement) || document.activeElement === document.body;
+  try { localStorage.setItem(BACKUP_BANNER_DISMISSED_KEY, localDate()); } catch { /* hide for now anyway */ }
+  const banner = $('#weeklyBackupBanner'); if (banner) banner.hidden = true;
+  const chip = $('#homeBackupCriticalChip'); if (chip) chip.hidden = true;
+  if (hadFocusInside) $('#quickAddPaymentButton')?.focus({ preventScroll: true });
+});
+
+function renderHomeBackupCriticalChip(health, record, suppress = false) {
   const chip = $('#homeBackupCriticalChip');
   if (!chip) return;
   let dismissed = false;
   try {
     dismissed = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('shahdara_backup_chip_dismissed') === '1';
   } catch (_) {}
-  chip.hidden = health.status !== 'critical' || dismissed;
+  chip.hidden = suppress || health.status !== 'critical' || dismissed;
   const text = $('#homeBackupCriticalChipText');
   if (text) text.textContent = backupHealthLabelText(health, record.lastExportAt);
 }
@@ -1548,7 +1614,10 @@ function updateDataSafetyUi(status = null) {
   }
   renderBackupHealthBadge();
   renderBackupPreActionBanners();
-  renderHomeBackupCriticalChip(backupHealth, backupRecord);
+  const weeklyBanner = renderWeeklyBackupBanner(backupRecord);
+  // The weekly banner replaces the slim red chip at 8+ days, and a
+  // banner dismissed for today keeps the chip away for today too.
+  renderHomeBackupCriticalChip(backupHealth, backupRecord, weeklyBanner.show || (weeklyBanner.dismissed && weeklyBanner.reason !== 'fresh'));
 }
 
 const zonedDateTimeParts = date => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone:PAKISTAN_TIME_ZONE, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }).formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type,part.value]));
@@ -13808,13 +13877,13 @@ async function saveLocalSnapshot(kind) {
 // never disturb the automatic-backup schedule, the "last successful backup"
 // display, or the off-device health record. Returns the record, or null
 // when no valid ledger can be snapshotted. Rotation keeps the newest 5.
-async function createSafetySnapshot() {
+async function createSafetySnapshot({ pinned = false } = {}) {
   if (persistenceBlocked || !storageAvailable) return null;
   try {
     const createdAt = new Date();
     const backupText = createJsonBackup(state, createdAt, backupExtras());
     const counts = countLedgerRecords(state);
-    const record = await localBackupStore.saveBackup(backupText, { kind: SAFETY_SNAPSHOT_KIND, createdAt, customerCount: counts.customerCount, paymentCount: counts.paymentCount, updateStatus: false });
+    const record = await localBackupStore.saveBackup(backupText, { kind: SAFETY_SNAPSHOT_KIND, createdAt, customerCount: counts.customerCount, paymentCount: counts.paymentCount, updateStatus: false, pinned });
     try {
       const backups = await localBackupStore.listBackups();
       const stale = selectSafetySnapshotsToRotate(backups, MAX_SAFETY_SNAPSHOTS);
@@ -14038,6 +14107,43 @@ function renderBackupPreview(preview, sourceText = '') {
   const plainSection = $('#plainBackupRestoreSection');
   if (plainSection) plainSection.hidden = false;
   const { counts, conflicts } = preview;
+  // Phase 3 dry-run totals: what the FILE holds in total (actual
+  // records, never the summary's claim), separate from what changes
+  // on this phone below. Integrity mismatch warns, never blocks;
+  // a checksum mismatch shows only the checksum block note.
+  {
+    const totals = preview.actualTotals ?? { customersCount: preview.backupCustomerCount ?? 0, paymentsCount: 0, receiptsCount: 0, installationsCount: 0, sectionsCount: 0 };
+    const setText = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+    setText('#jsonBackupTotalsTitle', t('bkup_preview_totals_title'));
+    setText('#jsonBackupChangeTitle', t('bkup_preview_change_title'));
+    const dateLine = preview.exportedAtPkt
+      ? t('bkup_preview_date_pkt', null, { datetime: formatHumanDateTime(preview.exportedAtPkt.replace(' (PKT)', '')) })
+      : preview.exportedAt
+        ? t('bkup_preview_date_legacy', null, { datetime: preview.exportedAt.replace('T', ' ') })
+        : t('bkup_preview_date_none');
+    setText('#jsonBackupTotalsDate', `${dateLine} ${t('bkup_preview_format', null, { version: preview.formatVersion ?? 1 })}`);
+    setText('#jsonBackupTotalsCounts', `${t('bkup_preview_counts1', null, { customers: totals.customersCount, payments: totals.paymentsCount })} ${t('bkup_preview_counts2', null, { receipts: totals.receiptsCount, installations: totals.installationsCount })} ${t('bkup_preview_sections', null, { sections: totals.sectionsCount })}`);
+    const labelFor = { customersCount:'bkup_preview_label_customers', paymentsCount:'bkup_preview_label_payments', receiptsCount:'bkup_preview_label_receipts', installationsCount:'bkup_preview_label_installations', sectionsCount:'bkup_preview_label_sections' };
+    setText('#jsonBackupTotalsSource',
+      preview.integrityStatus === 'matched' ? t('bkup_preview_source_matched')
+      : preview.integrityStatus === 'missing' ? t('bkup_preview_source_legacy')
+      : preview.integrityStatus === 'unreadable' ? t('bkup_preview_warn_unreadable')
+      : preview.integrityStatus === 'mismatch' ? t('bkup_preview_warn_mismatch', null, { mismatches: (preview.integrityMismatches ?? []).map(m => t('bkup_preview_mismatch_item', null, { label: t(labelFor[m.key]), summary: m.summary, actual: m.actual })).join(' · ') })
+      : '');
+    setText('#jsonBackupDryRunNote', t('bkup_preview_dryrun'));
+    // Heading 2 identity line + heading 3 (always shown, recounted
+    // merged state) + auto-bill line (zero shown too) — decisions
+    // Q3/Q4 of 1-2-1-1-1.
+    const skipped = preview.counts?.identitySkippedCustomers ?? 0;
+    setText('#jsonBackupIdentitySkipped', skipped > 0 ? t('bkup_preview_identity_skipped', null, { count: skipped }) : '');
+    const after = preview.afterTotals ?? totals;
+    setText('#jsonBackupAfterTitle', t('bkup_preview_after_title'));
+    setText('#jsonBackupAfterCounts', `${t('bkup_preview_counts1', null, { customers: after.customersCount, payments: after.paymentsCount })} ${t('bkup_preview_counts2', null, { receipts: after.receiptsCount, installations: after.installationsCount })}`);
+    const auto = preview.autoBillPreview ?? { count: 0, months: [] };
+    setText('#jsonBackupAutoBillNote', auto.count > 0
+      ? t('bkup_preview_autobill', null, { count: auto.count, months: auto.months.join(', ') })
+      : t('bkup_preview_autobill_zero'));
+  }
   const summary = [`Backup created: ${preview.exportedAt || 'date not recorded'}.`, `${counts.addedCustomers} new profiles`, `${counts.mergedCustomers} matching profiles checked`, `${counts.addedBills} new bills`, `${counts.addedPayments} new actual receipts`, `${counts.addedIncidents} new complaints/outages`, `${counts.filledProfileFields} blank profile fields filled`, `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} preserved.`].join(' ');
   $('#jsonBackupPreviewSummary').textContent = `${summary} Phase 3 records: ${counts.addedInventoryItems ?? 0} inventory items, ${counts.addedInventoryMovements ?? 0} movements, ${counts.addedExpenses ?? 0} expenses, ${counts.addedSaadAttendanceDays ?? 0} Saad attendance dates, ${counts.addedUmairWorkdays ?? 0} Umair work dates.${counts.digitalPaymentsSettingsRestored ? ' Digital payment settings (Raast/Till/bank/QR) will also be restored.' : ''}${counts.receiptFooterRestored ? ' Receipt footer settings will also be restored.' : ''}${counts.shopSettlementsRestored ? ' Shop settlement records will also be restored.' : ''}${counts.voidPaymentsRestored ? ' Voided payment records will also be restored.' : ''}${counts.homeBudgetRestored ? ' Home budget records will also be restored.' : ''}${counts.waTemplatesRestored ? ' WhatsApp templates will also be restored.' : ''}${counts.billReminderDesignsRestored ? ' Bill Reminder card designs will also be restored.' : ''}`;
   // Plan J — what-changes report, computed from the preview's own
@@ -14142,14 +14248,19 @@ $('#branchGuardOverrideCheckbox')?.addEventListener('change', event => {
   renderBackupPreview(previewJsonBackupMerge(state, pendingBackupSourceText, options), pendingBackupSourceText);
 });
 $('#downloadJsonBackupButton').addEventListener('click', () => {
-  // Plan 33: downloading a backup is owner-only.
-  if (collectorBlocked('backup-download')) return;
-  if (persistenceBlocked) { toast('Saved data could not be read; a backup of the blank recovery screen would be unsafe.'); return; }
-  const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
-  downloadJson(`shahdara-isp-billing-backup-${fileStamp}.json`, createJsonBackup(state, new Date(), backupExtras()));
-  recordOffDeviceBackupExport();
-  updateDataSafetyUi();
-  toast('JSON backup downloaded to this device. Store it somewhere safe.');
+  void withBackupExportLock(async () => {
+    // Plan 33: downloading a backup is owner-only.
+    if (collectorBlocked('backup-download')) return;
+    if (persistenceBlocked) { toast('Saved data could not be read; a backup of the blank recovery screen would be unsafe.'); return; }
+    const instant = new Date();
+    const filename = uniqueBackupFilename(instant);
+    const backupText = createJsonBackup(state, instant, backupExtras());
+    if (verifyBackupChecksum(backupText).status === 'mismatch') { toast(t('bkup_share_blocked')); return; }
+    downloadJson(filename, backupText);
+    recordOffDeviceBackupExport();
+    updateDataSafetyUi();
+    toast(`JSON backup downloaded to this device (${filename}). Store it somewhere safe.`);
+  });
 });
 
 // Mohalla Seed — Clear All Record (Option A: payments + payment-derived
@@ -14283,15 +14394,16 @@ $('#clearAllRecordConfirm')?.addEventListener('input', clearAllRefreshGate);
 $('#clearAllRecordExecuteBtn')?.addEventListener('click', () => { void clearAllExecuteWipe(); });
 
 async function handleShareBackupAction() {
+  return withBackupExportLock(async () => {
   // Plan 33: sharing a backup is owner-only.
   if (collectorBlocked('backup-share')) return;
   if (persistenceBlocked) {
     toast('Saved data could not be read; a backup of the blank recovery screen would be unsafe.');
     return;
   }
-  const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
-  const filename = `shahdara-isp-billing-backup-${fileStamp}.json`;
-  const backupText = createJsonBackup(state, new Date(), backupExtras());
+  const instant = new Date();
+  const filename = uniqueBackupFilename(instant);
+  const backupText = createJsonBackup(state, instant, backupExtras());
 
   try {
     // SISP-52: 1-tap share orchestration lives in backup-health.js — the
@@ -14310,9 +14422,12 @@ async function handleShareBackupAction() {
         try { localStorage.setItem(LAST_BACKUP_TIME_KEY, record.lastExportAt); } catch { /* ignore */ }
       }
     });
-    if (result.method === 'share') {
+    if (result.method === 'blocked-checksum') {
       updateDataSafetyUi();
-      toast('Backup shared successfully! Keep it safe.');
+      toast(t('bkup_share_blocked'));
+    } else if (result.method === 'share') {
+      updateDataSafetyUi();
+      toast(`Backup shared successfully (${filename})! Keep it safe.`);
     } else if (result.method === 'download') {
       downloadJson(result.filename, result.backupText);
       updateDataSafetyUi();
@@ -14323,6 +14438,7 @@ async function handleShareBackupAction() {
   } catch (error) {
     toast(`Backup share failed: ${error.message}`);
   }
+  });
 }
 
 async function handleProtectStorageAction() {
@@ -14379,7 +14495,8 @@ $('#restoreJsonBackupButton').addEventListener('click', () => { $('#jsonBackupFi
 // and paste a received code back in. Copying counts as an off-device export.
 $('#copySyncCodeButton')?.addEventListener('click', async () => {
   if (persistenceBlocked) { toast('Saved data could not be read; a sync code of the blank recovery screen would be unsafe.'); return; }
-  const backupText = createJsonBackup(state, new Date(), backupExtras());
+  const instant = new Date();
+  const backupText = createJsonBackup(state, instant, backupExtras());
   try {
     await navigator.clipboard.writeText(backupText);
     recordOffDeviceBackupExport();
@@ -14388,8 +14505,7 @@ $('#copySyncCodeButton')?.addEventListener('click', async () => {
   } catch {
     // Clipboard API unavailable (non-secure context / denied permission):
     // fall back to a file download so the transfer still works.
-    const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
-    downloadJson(`shahdara-isp-billing-backup-${fileStamp}.json`, backupText);
+    downloadJson(uniqueBackupFilename(instant), backupText);
     recordOffDeviceBackupExport();
     updateDataSafetyUi();
     toast('Clipboard unavailable — sync code downloaded as a file instead.');
@@ -14515,7 +14631,7 @@ $('#storageRecoveryFreshBtn')?.addEventListener('click', () => { void startFresh
 $('#saveFallbackDownloadBtn')?.addEventListener('click', async () => {
   const record = pendingFallbackRecord ?? await saveFallbackStore.getFallback().catch(() => null);
   if (!record) { toast('No emergency copy is available.'); return; }
-  const stamp = localDateTime().replace(/[^0-9T]/g, '-');
+  const stamp = backupFileStampValue(new Date());
   const name = record.format === 'ledger' ? `shahdara-isp-billing-emergency-ledger-${stamp}.json` : `shahdara-isp-billing-emergency-backup-${stamp}.json`;
   downloadJson(name, record.backupText);
   try { await saveFallbackStore.clearFallback(); } catch { /* Keep the record if clearing fails; the notice stays until it clears. */ }
@@ -14665,7 +14781,7 @@ $('#encryptedBackupDialog')?.addEventListener('click', (e) => {
   if (e.target === $('#encryptedBackupDialog')) closeEncryptedBackupDialog();
 });
 
-async function getValidatedEncryptedBackupPayload() {
+async function getValidatedEncryptedBackupPayload(instant = new Date()) {
   // Plan 33: downloading or sharing an encrypted backup is owner-only;
   // returning null aborts both callers exactly as a failed validation does.
   if (collectorBlocked('backup-download')) return null;
@@ -14688,17 +14804,17 @@ async function getValidatedEncryptedBackupPayload() {
     return null;
   }
   err.hidden = true;
-  const rawBackup = createJsonBackup(state, new Date(), backupExtras());
+  const rawBackup = createJsonBackup(state, instant, backupExtras());
   const encrypted = await encryptBackupJson(rawBackup, pass, { hint });
   return encrypted;
 }
 
 $('#downloadEncryptedBackupBtn')?.addEventListener('click', async () => {
   try {
-    const encrypted = await getValidatedEncryptedBackupPayload();
+    const instant = new Date();
+    const encrypted = await getValidatedEncryptedBackupPayload(instant);
     if (!encrypted) return;
-    const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
-    const filename = `shahdara-isp-billing-encrypted-backup-${fileStamp}.json`;
+    const filename = uniqueBackupFilename(instant, true);
     downloadJson(filename, encrypted);
     recordOffDeviceBackupExport();
     updateDataSafetyUi();
@@ -14713,10 +14829,10 @@ $('#downloadEncryptedBackupBtn')?.addEventListener('click', async () => {
 
 $('#shareEncryptedBackupBtn')?.addEventListener('click', async () => {
   try {
-    const encrypted = await getValidatedEncryptedBackupPayload();
+    const instant = new Date();
+    const encrypted = await getValidatedEncryptedBackupPayload(instant);
     if (!encrypted) return;
-    const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
-    const filename = `shahdara-isp-billing-encrypted-backup-${fileStamp}.json`;
+    const filename = uniqueBackupFilename(instant, true);
     const result = await shareJsonBackupFile({ backupText: encrypted, filename });
     if (result.method === 'share') {
       recordOffDeviceBackupExport();
@@ -14755,7 +14871,16 @@ $('#toggleRestorePassphraseBtn')?.addEventListener('click', () => {
 });
 $('#applyJsonBackupButton').addEventListener('click', async () => {
   if (!pendingBackupPreview?.canApply) return;
-  await snapshotBeforeDestructiveAction();
+  await withBackupExportLock(async () => {
+  if (!pendingBackupPreview?.canApply) return;
+  // Phase 3 (Chief decision 1-2-1-1-1, Q1 = hard stop): pinned
+  // pre-restore rollback snapshot first. If it cannot be saved, the
+  // restore stops and nothing changes — there is no apply-without-
+  // copy path. The same gate covers rolling back, which restores
+  // through this same apply.
+  let preRestoreSnapshot = null;
+  try { preRestoreSnapshot = await createSafetySnapshot({ pinned: true }); } catch { preRestoreSnapshot = null; }
+  if (!preRestoreSnapshot) { toast(t('bkup_snapshot_gate_stopped')); return; }
   try {
     const restored = generateMonthlyBillsThroughCurrentMonth(pendingBackupPreview.state, new Date(), loadBillingCycleChoices());
     persistState(restored, localStorage);
@@ -15033,8 +15158,10 @@ $('#applyJsonBackupButton').addEventListener('click', async () => {
     // Sharafat 67: restore the id counters after the lists (never rewind).
     restoreIdCounters(pendingBackupPreview);
     closeBackupDialog(); renderStorageWarning(); renderDashboard(); renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); renderDetail();
-    toast('The reviewed safe merge was saved on this device. No existing conflicting values were overwritten.');
+    const afterNow = backupActualTotals(state, { installRequests: loadInstallRequests() });
+    toast(`The reviewed safe merge was saved on this device. No existing conflicting values were overwritten. ${t('bkup_apply_snapshot_note')} ${t('bkup_apply_after_note', null, { customers: afterNow.customersCount, payments: afterNow.paymentsCount })}`);
   } catch (error) { toast(`Restore could not be saved: ${error.message}`); }
+  });
 });
 
 // SISP-102: Multi-Device Delta Merge. Two-step like the shipped restore:

@@ -94,8 +94,10 @@ export function isQuotaError(error) {
 export function selectSafetySnapshotsToRotate(backups, keep = MAX_SAFETY_SNAPSHOTS) {
   const keepFolded = numFold(keep);
   if (!Number.isSafeInteger(keepFolded) || keepFolded < 0) return [];
+  // Phase 3: a pinned pre-restore snapshot is never rotated away —
+  // it is the rollback copy for the restore that created it.
   const safety = (Array.isArray(backups) ? backups : []).filter(
-    backup => typeof backup?.kind === 'string' && backup.kind.trim().toLowerCase() === SAFETY_SNAPSHOT_KIND);
+    backup => typeof backup?.kind === 'string' && backup.kind.trim().toLowerCase() === SAFETY_SNAPSHOT_KIND && backup.pinned !== true);
   const stamp = (b) => foldDigits(String(b?.createdAt ?? '')).trim();
   const sorted = [...safety].sort((a, b) => stamp(b).localeCompare(stamp(a)));
   const seen = new Set();

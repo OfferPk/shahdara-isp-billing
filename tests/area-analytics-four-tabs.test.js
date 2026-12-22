@@ -74,9 +74,9 @@ test('G1: the four new tab-label keys exist in both dicts; parity is the new tot
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5692, 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5692, 'UR parity');
-  assert.ok(selfSrc.includes('5692'), 'this file pins the new total');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5733, 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5733, 'UR parity');
+  assert.ok(selfSrc.includes('5733'), 'this file pins the new total');});
 
 test('4-tab bar: five numbered buttons in order, right after the view opens', () => {
   const bar = viewHtml.match(/<div class="analytics-tab-bar"[^>]*>([\s\S]*?)<\/div>/);

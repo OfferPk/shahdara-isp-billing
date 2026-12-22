@@ -183,7 +183,7 @@ export function createLocalBackupStore({
       transaction.objectStore(PAYLOAD_STORE).delete(id);
       await done;
     },
-    async saveBackup(backupText, { kind = 'manual', createdAt = clock(), customerCount = undefined, paymentCount = undefined, updateStatus = true } = {}) {
+    async saveBackup(backupText, { kind = 'manual', createdAt = clock(), customerCount = undefined, paymentCount = undefined, updateStatus = true, pinned = false } = {}) {
       if (typeof backupText !== 'string' || backupText.length === 0 || backupText.length > MAX_BACKUP_CHARACTERS) throw new Error('Backup is too large or unreadable for local backup storage. No existing backup or ledger data was changed. Download a JSON backup to a user-selected location instead.');
       if (!['manual','automatic','safety'].includes(kind)) throw new Error('Backup type is invalid.');
       const timestamp = createdAt instanceof Date ? createdAt : new Date(createdAt);
@@ -204,6 +204,7 @@ export function createLocalBackupStore({
       }
       const id = uniqueId(timestamp, cryptoObject);
       const record = { id, createdAt:timestamp.toISOString(), kind, sizeBytes,
+        ...(pinned === true ? { pinned:true } : {}),
         ...(Number.isFinite(customerCount) ? { customerCount } : {}),
         ...(Number.isFinite(paymentCount) ? { paymentCount } : {}) };
       const database = await openDatabase();
@@ -441,7 +442,17 @@ export async function shareJsonBackupFile({
   // never blocked here; the fallback ladder below guarantees no dead end.
   let checksumStatus = 'invalid';
   try { checksumStatus = verifyBackupChecksum(backupText).status; } catch { checksumStatus = 'invalid'; }
-  const name = filename || `shahdara-isp-billing-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  // Phase 3: the fallback name carries the same PKT seconds stamp as
+  // every other export (never a UTC date-only name, which was a day
+  // behind between midnight and 5am PKT and collided all day).
+  const pktStamp = (() => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone:'Asia/Karachi', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23' }).formatToParts(new Date()).filter(part => part.type !== 'literal').map(part => [part.type, part.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}-${p.minute}-${p.second}-PKT`; })();
+  const name = filename || `shahdara-isp-billing-backup-${pktStamp}.json`;
+  // Phase 3: a checksum-mismatch file is never shared (the encrypted
+  // envelope has no plain checksum and is not 'mismatch', so it keeps
+  // its existing path). Legacy no-checksum files still share.
+  if (checksumStatus === 'mismatch') {
+    return { success:false, method:'blocked-checksum', filename: name, checksumStatus };
+  }
 
   let canShareFiles = false;
   let file = null;

@@ -147,8 +147,8 @@ test('G1: parity is the new total in both dicts', () => {
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(en).length, 5692, 'EN parity');
-  assert.equal(Object.keys(ur).length, 5692, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
+  assert.equal(Object.keys(en).length, 5733, 'EN parity');
+  assert.equal(Object.keys(ur).length, 5733, 'UR parity');  const prvEn = Object.keys(en).filter((k) => k.startsWith('prv_'));
   const prvUr = Object.keys(ur).filter((k) => k.startsWith('prv_'));
   // Plan 608 adds the 240th prv_ key (prv_wr_toast_past_date, the
   // past-date refusal toast) — the family count moves 239 -> 240.

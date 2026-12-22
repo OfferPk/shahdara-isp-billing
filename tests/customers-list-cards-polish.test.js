@@ -449,5 +449,5 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Re-pin (Due-list block menu 2026-12-15): parity 5,473 → 5,482 — the item adds nine i18n keys, due_block_*, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
   // Re-pin (Due manual-add 2026-12-16): fourteen due_manual_* keys added EN + UR, parity moves by fourteen.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '92'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '92'), 'UR parity');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('57' + '33'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('57' + '33'), 'UR parity');});

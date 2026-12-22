@@ -197,14 +197,14 @@ describe('Plan 596: empty profile note sections collapse', () => {
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
     // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-    assert.equal(Object.keys(TRANSLATIONS.en).length, 5692, 'EN parity 5,315');
-    assert.equal(Object.keys(TRANSLATIONS.ur).length, 5692, 'UR parity 5,315');  });
+    assert.equal(Object.keys(TRANSLATIONS.en).length, 5733, 'EN parity 5,315');
+    assert.equal(Object.keys(TRANSLATIONS.ur).length, 5733, 'UR parity 5,315');  });
 
   test('G14 this file pins the new total and stays free of the previous total digits', () => {
     const selfSrc = read('tests/plan596-note-sections-collapse.test.js');
     // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
     // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-    assert.ok(selfSrc.includes('5692'), 'this file pins the new total');    // The previous total's digits are built, never spelled, so this guard
+    assert.ok(selfSrc.includes('5733'), 'this file pins the new total');    // The previous total's digits are built, never spelled, so this guard
     // cannot trip the sweep it guards.
     assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');
     assert.ok(!selfSrc.includes('51' + '45'), 'this file must stay free of the older-count literal');

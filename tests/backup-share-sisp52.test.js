@@ -194,7 +194,7 @@ test('SISP-52: shareJsonBackupFile reports the checksum verdict — verified, mi
     backupText: JSON.stringify(tamperedDoc), filename: 'b.json',
     shareApi: null, canShareApi: null
   });
-  assert.equal(tampered.method, 'download'); // reporting never blocks the fallback
+  assert.equal(tampered.method, 'blocked-checksum'); // Phase 3: a mismatch file never leaves the device
   assert.equal(tampered.checksumStatus, 'mismatch');
 
   const legacyDoc = JSON.parse(stampedBackupText(state));

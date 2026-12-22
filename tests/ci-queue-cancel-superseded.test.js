@@ -25,8 +25,10 @@ test('CI-queue-2: superseded PR runs cancel, push runs do not', () => {
 });
 
 test('CI-queue-3: both jobs carry a timeout instead of the 6h default', () => {
-  const timeouts = ci.match(/^\s+timeout-minutes: 30$/gm) || [];
-  assert.equal(timeouts.length, 2);
+  // test stays 30; e2e is 90 — 169 specs x 2 projects serial
+  // outgrew 30 and was cancelled at the limit on main itself.
+  assert.equal((ci.match(/^\s+timeout-minutes: 30$/gm) || []).length, 1);
+  assert.equal((ci.match(/^\s+timeout-minutes: 90$/gm) || []).length, 1);
 });
 
 test('CI-queue-4: test job content unchanged (full unit gate + build)', () => {
@@ -38,4 +40,13 @@ test('CI-queue-4: test job content unchanged (full unit gate + build)', () => {
 test('CI-queue-5: e2e job still present with its gate', () => {
   assert.match(ci, /^ {2}e2e:$/m);
   assert.ok(ci.includes('node scripts/test-gate.mjs e2e'));
+});
+
+test('CI-queue-6: e2e spec files parallelise across CI workers', () => {
+  const config = fs.readFileSync(
+    new URL('../playwright.config.mjs', import.meta.url), 'utf8');
+  assert.ok(config.includes('workers: process.env.CI ? 4 : 1'),
+    'CI runs 4 workers — serial outgrew the 90-minute bound');
+  assert.ok(config.includes('fullyParallel: false'),
+    'tests inside one file stay serial');
 });

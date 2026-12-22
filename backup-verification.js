@@ -237,16 +237,48 @@ export function summarizeBackup(backupText) {
   const settingsSections = document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings)
     ? Object.keys(document.settings).filter(key => {
       const value = document.settings[key];
-      return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0);
+      return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0) && !(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
     }).sort()
     : [];
+  // Phase 3: exact totals + integrity cross-check (same counting rule
+  // as core.js backupActualTotals: deduped customers/payments,
+  // receipts = payments, installations = installRequests or 0,
+  // sections = settings sections actually present).
+  const installations = Array.isArray(document.settings?.installRequests) ? document.settings.installRequests.length : 0;
+  const actualTotals = {
+    customersCount: counts.customers, paymentsCount: counts.payments,
+    receiptsCount: counts.payments, installationsCount: installations,
+    sectionsCount: settingsSections.length
+  };
+  let integrityStatus = 'missing'; let integrityMismatches = [];
+  if (checksumStatus === 'mismatch') integrityStatus = 'blocked-checksum';
+  else if (document.integrity !== undefined && document.integrity !== null) {
+    const integrity = document.integrity;
+    if (typeof integrity !== 'object' || Array.isArray(integrity)
+      || Object.keys(actualTotals).some(key => !Number.isSafeInteger(integrity[key]) || integrity[key] < 0)) {
+      integrityStatus = 'unreadable';
+    } else {
+      integrityMismatches = Object.keys(actualTotals)
+        .filter(key => integrity[key] !== actualTotals[key])
+        .map(key => ({ key, summary: integrity[key], actual: actualTotals[key] }));
+      integrityStatus = integrityMismatches.length ? 'mismatch' : 'matched';
+    }
+  }
+  const pktPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:00 \(PKT\)$/;
   return {
     ok: true,
     reason: null,
     checksumStatus,
     exportedAt: typeof document.exportedAt === 'string' ? document.exportedAt : null,
+    exportedAtPkt: typeof document.exportedAtPkt === 'string' && pktPattern.test(document.exportedAtPkt) ? document.exportedAtPkt : null,
     formatVersion,
     ...counts,
+    receipts: counts.payments,
+    installations,
+    sections: settingsSections.length,
+    actualTotals,
+    integrityStatus,
+    integrityMismatches,
     settingsSections,
   };
 }

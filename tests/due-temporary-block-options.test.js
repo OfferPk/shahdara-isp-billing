@@ -117,6 +117,6 @@ test('menu markup, host wiring and i18n keys exist in both languages', () => {
   // this file stays out of the plan591 bare-digit sweep).
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
   // Re-pin (Add Customer F7 install-details): three addcust_install_details keys EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5498 + 194 /* Load/Nav nav_dues +1 */);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5498 + 194 /* Load/Nav nav_dues +1 */);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5498 + 235 /* Load/Nav nav_dues +1 */);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5498 + 235 /* Load/Nav nav_dues +1 */);
 });

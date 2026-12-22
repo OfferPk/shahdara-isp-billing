@@ -31,10 +31,25 @@ const countUpRafIds = new Set();
 
 function foldDigits(text) {
   return String(text ?? '')
+    .replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
     .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-    .replace(/٬/g, ',').replace(/٫/g, '.');
+    .replace(/٬/g, ',').replace(/٫/g, '.').replace(/\u2212/g, '-');
 }
+const _safeGet = (o, k, fb) => {
+  try {
+    if (!o || (typeof o !== 'object' && typeof o !== 'function')) return fb;
+    const v = o[k];
+    return v === undefined ? fb : v;
+  } catch { return fb; }
+};
+const _isPlaceholderText = v => {
+  const s = foldDigits(String(v ?? '')).trim().toLowerCase().replace(/[.!]+$/, '');
+  if (s === 'a' || s === 'n') return false;
+  if (/[\u0600-\u06FF]/.test(String(v ?? ''))) return false;
+  return ['', 'n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'undefined', 'tbd', 'not available', '-', '--'].includes(s);
+};
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
@@ -55,9 +70,11 @@ export function resetTotalInstallAnimationForTests() {
 }
 
 function parseBareNumber(text) {
+  if (_isPlaceholderText(text)) return null;
   const cleaned = foldDigits(text).replace(/,/g, '').trim();
   if (!cleaned) return null;
-  return strictNum(cleaned);
+  const n = strictNum(cleaned);
+  return n !== null && n >= 0 && n <= 100000000 ? n : null;
 }
 
 // The render strips the 'PKR ' prefix the same way (setBareMoney in
@@ -75,39 +92,48 @@ function bareMoney(value) {
 // suffix stays fixed each frame.
 function collectCells(doc) {
   const cells = [];
+  const cellText = el => {
+    try { return el ? el.textContent : null; } catch { return null; }
+  };
   const collectedEl = doc.getElementById('totalInstallCollected');
-  if (collectedEl) {
-    const target = parseBareNumber(collectedEl.textContent);
+  const collectedText = cellText(collectedEl);
+  if (collectedEl && collectedText !== null) {
+    const target = parseBareNumber(collectedText);
     if (target !== null) {
       cells.push({
         el: collectedEl,
         target,
-        final: collectedEl.textContent,
+        final: collectedText,
         format: (v) => bareMoney(v),
       });
     }
   }
   const writtenEl = doc.getElementById('totalInstallWritten');
-  if (writtenEl) {
-    const m = String(writtenEl.textContent || '').match(/^\s*([0-9۰-۹٠-٩]+)\s*\/\s*([0-9۰-۹٠-٩]+)\s*$/);
+  const writtenText = cellText(writtenEl);
+  if (writtenEl && writtenText !== null) {
+    const m = String(writtenText || '').match(/^\s*([0-9０-９۰-۹٠-٩]+)\s*[/／]\s*([0-9０-９۰-۹٠-٩]+)\s*$/);
     if (m) {
       const total = m[2];
-      cells.push({
-        el: writtenEl,
-        target: strictNum(m[1]),
-        final: writtenEl.textContent,
-        format: (v) => `${Math.round(v)} / ${total}`,
-      });
+      const target = strictNum(m[1]);
+      if (target !== null && target >= 0 && target <= 1000000) {
+        cells.push({
+          el: writtenEl,
+          target,
+          final: writtenText,
+          format: (v) => `${Math.round(v)} / ${total}`,
+        });
+      }
     }
   }
   const notWrittenEl = doc.getElementById('totalInstallNotWritten');
-  if (notWrittenEl) {
-    const target = parseBareNumber(notWrittenEl.textContent);
+  const notWrittenText = cellText(notWrittenEl);
+  if (notWrittenEl && notWrittenText !== null) {
+    const target = parseBareNumber(notWrittenText);
     if (target !== null) {
       cells.push({
         el: notWrittenEl,
         target,
-        final: notWrittenEl.textContent,
+        final: notWrittenText,
         format: (v) => String(Math.round(v)),
       });
     }
@@ -120,7 +146,7 @@ function collectCells(doc) {
 // Without rAF there is no animation — the final strings stay in place.
 function runCountUp(env, cells) {
   if (!cells.length) return;
-  const raf = env.requestAnimationFrame ?? globalOf('requestAnimationFrame');
+  const raf = _safeGet(env, 'requestAnimationFrame', null) ?? globalOf('requestAnimationFrame');
   if (typeof raf !== 'function') return;
   let start = null;
   const step = (ts) => {
@@ -128,7 +154,7 @@ function runCountUp(env, cells) {
     if (start === null) start = t;
     const p = Math.min(1, Math.max(0, (t - start) / COUNT_UP_MS));
     const eased = 1 - Math.pow(1 - p, 3);
-    for (const cell of cells) cell.el.textContent = cell.format(cell.target * eased);
+    for (const cell of cells) { try { cell.el.textContent = cell.format(cell.target * eased); } catch { /* one cell alone */ } }
     if (p < 1) {
       try {
         countUpRafId = raf(step);
@@ -136,12 +162,12 @@ function runCountUp(env, cells) {
       } catch {
         countUpRafId = null;
         countUpRafIds.clear();
-        for (const cell of cells) cell.el.textContent = cell.final;
+        for (const cell of cells) { try { cell.el.textContent = cell.final; } catch { /* one cell alone */ } }
       }
     } else {
       countUpRafId = null;
       countUpRafIds.clear();
-      for (const cell of cells) cell.el.textContent = cell.final;
+      for (const cell of cells) { try { cell.el.textContent = cell.final; } catch { /* one cell alone */ } }
     }
   };
   try {
@@ -157,7 +183,7 @@ function runCountUp(env, cells) {
 // (correctly) instead of re-counting on every render.
 export function cancelTotalInstallCountUp(env = {}) {
   const e = env && typeof env === 'object' ? env : {};
-  const cancel = e.cancelAnimationFrame ?? globalOf('cancelAnimationFrame');
+  const cancel = _safeGet(e, 'cancelAnimationFrame', null) ?? globalOf('cancelAnimationFrame');
   if (typeof cancel === 'function') {
     for (const id of [...countUpRafIds]) {
       try { cancel(id); countUpRafIds.delete(id); } catch { /* keep id so reset can retry */ }
@@ -171,14 +197,15 @@ export function cancelTotalInstallCountUp(env = {}) {
 
 export function setupTotalInstallAnimation(env = {}) {
   env = env && typeof env === 'object' ? env : {};
-  const doc = env.document ?? globalOf('document');
+  const doc = _safeGet(env, 'document', null) ?? globalOf('document');
   if (!doc || typeof doc.getElementById !== 'function') return;
   const sectionEl = doc.getElementById(SECTION_ID);
   if (!sectionEl) return;
   // Idempotent: the boot call runs once per page load, but a second
   // call must never observe twice.
-  if (sectionEl.dataset && sectionEl.dataset.totalInstallAnimationSetup === '1') return;
-  if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimationSetup = '1';
+  const sectionDataset = _safeGet(sectionEl, 'dataset', null);
+  if (sectionDataset && sectionDataset.totalInstallAnimationSetup === '1') return;
+  if (sectionDataset) { try { sectionDataset.totalInstallAnimationSetup = '1'; } catch { /* ignore */ } }
 
   const fillEl = doc.getElementById('totalInstallProgressFill');
   const trackEl = doc.getElementById('totalInstallProgressTrack');
@@ -187,7 +214,10 @@ export function setupTotalInstallAnimation(env = {}) {
     // the width, the aria value and the caption all come from that
     // one number, so they can never disagree.
     if (!fillEl || !trackEl || typeof trackEl.getAttribute !== 'function') return;
-    const pct = strictNum(trackEl.getAttribute('aria-valuenow'));
+    let ariaNow = null;
+    try { ariaNow = trackEl.getAttribute('aria-valuenow'); } catch { return; }
+    if (_isPlaceholderText(ariaNow)) return;
+    const pct = strictNum(ariaNow);
     if (pct !== null) fillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   };
 
@@ -195,19 +225,21 @@ export function setupTotalInstallAnimation(env = {}) {
   const fire = () => {
     if (fired) return;
     fired = true;
-    if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimated = '1';
-    if (sectionEl.classList && typeof sectionEl.classList.add === 'function') {
-      sectionEl.classList.add(IN_VIEW_CLASS);
+    const ds = _safeGet(sectionEl, 'dataset', null);
+    if (ds) { try { ds.totalInstallAnimated = '1'; } catch { /* ignore */ } }
+    const cl = _safeGet(sectionEl, 'classList', null);
+    if (cl && typeof cl.add === 'function') {
+      try { cl.add(IN_VIEW_CLASS); } catch { /* ignore */ }
     }
     setBarFinal();
     runCountUp(env, collectCells(doc));
   };
 
-  const IO = env.IntersectionObserver ?? globalOf('IntersectionObserver');
+  const IO = _safeGet(env, 'IntersectionObserver', null) ?? globalOf('IntersectionObserver');
   if (typeof IO === 'function') {
     try {
       const observer = new IO((entries) => {
-        if (Array.isArray(entries) && entries.some((entry) => entry && entry.isIntersecting)) {
+        if (Array.isArray(entries) && entries.some((entry) => entry && _safeGet(entry, 'isIntersecting', false))) {
           try { if (typeof observer.disconnect === 'function') observer.disconnect(); } catch { /* ignore */ }
           fire();
         }
@@ -223,6 +255,7 @@ export function setupTotalInstallAnimation(env = {}) {
   // at 0%) and mark the section animated so later renders keep the
   // final width. No in-view class: a load-time pop-in would finish
   // before the user scrolls to the card.
-  if (sectionEl.dataset) sectionEl.dataset.totalInstallAnimated = '1';
+  const dsFinal = _safeGet(sectionEl, 'dataset', null);
+  if (dsFinal) { try { dsFinal.totalInstallAnimated = '1'; } catch { /* ignore */ } }
   setBarFinal();
 }

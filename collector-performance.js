@@ -211,7 +211,7 @@ function moneyValue(value) {
   // Typed figures: an Rs:/PKR prefix, valid comma/space grouping
   // and a trailing ہزار (thousand) read whole; malformed grouping
   // (1,00,0), hex and exponent spellings are not amounts.
-  let text = stripBidi(foldDigits(value)).trim().replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '');
+  let text = stripBidi(foldDigits(str(value))).trim().replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '');
   let multiplier = 1;
   const hazar = /^(.+?)\s*ہزار$/.exec(text);
   if (hazar) { text = hazar[1].trim(); multiplier = 1000; }

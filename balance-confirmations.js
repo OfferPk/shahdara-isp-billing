@@ -43,6 +43,23 @@ function foldDigits(value) {
 function stripBidi(value) {
   return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
+
+// Bracket/quoted wrapper around a whole identity, date or label
+// ([C1]., "(2026-12-01)") is paste wrapping, not part of the
+// record; unwrap paired wrappers only, never a bracket amount.
+function unwrapBracket(text) {
+  let t = String(text ?? '').trim();
+  for (let i = 0; i < 3; i++) {
+    const u = t.replace(/([)\]}"'\u201d\u2019])\.+$/, '$1');
+    const m = /^([([{"'\u201c\u2018])([\s\S]*)([)\]}"'\u201d\u2019])$/.exec(u);
+    if (!m) break;
+    const pairs = { '[': ']', '(': ')', '{': '}', '"': '"', "'": "'", '\u201c': '\u201d', '\u2018': '\u2019' };
+    if (pairs[m[1]] !== m[3]) break;
+    t = m[2].trim();
+  }
+  return t;
+}
+function labelView(value) { return unwrapBracket(value); }
 // Plain-decimal only: Urdu/Arabic digits and grouped commas read;
 // boolean, hex, exponent, array and absurd figures never become money.
 function plainNumber(value, { negative = false } = {}) {
@@ -55,7 +72,9 @@ function plainNumber(value, { negative = false } = {}) {
   // money typed another way; grouping rules below still refuse
   // malformed figures (Rs. 1,0,000) outright.
   const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\u2212/g, '-')
-    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').replace(/^\+(?=\d)/, '');
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*$/i, '').replace(/\s*\/-\s*$/, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*$/i, '')
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*[:\uff1a]?\s*/i, '').replace(/^\+(?=\d)/, '');
   // Western (1,000,000) and lakh (10,00,000) grouping both read;
   // a malformed grouping (1,0,000) is corrupt, never guessed.
   const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
@@ -71,11 +90,12 @@ function plainCents(value, opts) {
 
 export function validBalanceConfirmationDate(value) {
   if (typeof value !== 'string') return null;
-  const rawFolded = foldDigits(stripBidi(value.normalize('NFKC')).trim());
-  const raw = rawFolded.slice(0, 10).replace(/[/.]/g, '-') + rawFolded.slice(10);
-  const folded = raw.slice(0, 10);
-  if (raw.length > 10) {
-    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+  const rawFolded = unwrapBracket(foldDigits(stripBidi(value.normalize('NFKC')).trim()));
+  const dm = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})([\s\S]*)$/.exec(rawFolded);
+  if (!dm) return null;
+  const folded = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`;
+  if (dm[4]) {
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(dm[4]);
     if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return null;
   }
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
@@ -105,10 +125,10 @@ export const BALANCE_CONFIRMATION_METHOD_LABELS = {
 };
 
 function cleanMethod(value) {
-  const text = cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '');
-  if (text === 'پیغام' || text === 'بذریعہ-پیغام') return 'message';
-  if (text === 'حاضری' || text === 'بالمشافہ') return 'in-person';
-  if (text === 'کاغذ') return 'paper';
+  const text = unwrapBracket(cleanText(value)).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,\u06d4]+$/, '');
+  if (['پیغام', 'بذریعہ-پیغام', 'فون', 'فون-کال', 'کال', 'واٹس-ایپ', 'بذریعہ-واٹس-ایپ', 'phone', 'phone-call', 'call'].includes(text)) return 'message';
+  if (['حاضری', 'بالمشافہ', 'روبرو', 'روبرو-حاضری'].includes(text)) return 'in-person';
+  if (['کاغذ', 'تحریری', 'کاغذ-پر', 'تحریری-ثبوت'].includes(text)) return 'paper';
   if (text === 'inperson') return 'in-person';
   if (text === 'by-message' || text === 'whatsapp' || text === 'sms' || text === 'text-message') return 'message';
   if (text === 'on-paper' || text === 'paper-kept-at-the-shop') return 'paper';
@@ -135,7 +155,7 @@ function cleanText(value) {
  */
 export function balanceConfirmationAmountCents(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const rawCents = safeGet(value, 'balanceCents');
+  const rawCents = safeGet(value, firstPresentKey(value, ['balanceCents', 'amountCents']) ?? 'balanceCents');
   const centsPresent = rawCents !== undefined && rawCents !== null
     && !(typeof rawCents === 'string' && rawCents.trim() === '');
   if (centsPresent) {
@@ -143,7 +163,7 @@ export function balanceConfirmationAmountCents(value) {
     // the rupees field would confirm a different balance.
     return plainCents(rawCents, { negative: true });
   }
-  const plain = plainNumber(safeGet(value, 'balance'), { negative: true });
+  const plain = plainNumber(safeGet(value, firstPresentKey(value, ['balance', 'amount', 'balanceDue']) ?? 'balance'), { negative: true });
   if (plain === null) return null;
   const exact = plain * 100;
   return Math.abs(exact - Math.round(exact)) < 1e-6 ? Math.round(exact) : null;
@@ -157,17 +177,31 @@ function isPlaceholderText(text) {
   const cleaned = text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ')
     .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
     .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ');
-  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+  if (PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'))) return true;
+  // Compound placeholder (null/unknown, n/a - none, نامعلوم / معلوم نہیں):
+  // every part is a placeholder, so the whole is one too. A real
+  // Urdu reason has real words and never matches.
+  const parts = cleaned.replace(/n\/a/g, '\u0001').split(/[\s\/|,;]+/).filter(Boolean);
+  const singles = new Set(['\u0001', 'na', 'unknown', 'tbd', 'null', 'undefined', 'none', 'nil', '?', 'not', 'set', 'recorded', 'نامعلوم', 'معلوم', 'نہیں']);
+  return parts.length > 1 && parts.every((p) => singles.has(p));
 }
 function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+function firstClean(record, keys, cleaner) {
+  for (const k of keys) { const v = cleaner(safeGet(record, k)); if (v) return v; }
+  return '';
+}
+function firstPresentKey(record, keys) {
+  return keys.find((k) => { const v = safeGet(record, k); return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === ''); });
+}
+
 // Matching key only: stored spelling is never rewritten, but case,
 // tatweel and a trailing dot cannot split one record into two.
 function idKey(text) { return text.replace(/\u0640/g, '').replace(/\.+$/, '').toLowerCase(); }
 function cleanIdentity(value) {
   if (typeof value === 'number' && !Number.isSafeInteger(value)) return '';
-  const raw = cleanText(value);
+  const raw = unwrapBracket(cleanText(value));
   if (/[\u0000-\u001F\u007F]/.test(raw) || raw.length > 128) return '';
-  const text = foldDigits(raw).replace(/ {2,}/g, ' ');
+  const text = foldDigits(raw).replace(/\u0640/g, '').replace(/ {2,}/g, ' ');
   if (!text || isPlaceholderText(text)) return '';
   if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
   return text;
@@ -179,14 +213,16 @@ function cleanDisplay(value) {
   return /[\uD800-\uDBFF]$/.test(capped) ? capped.slice(0, -1) : capped;
 }
 
-const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف'];
+const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف', 'حذف-شدہ', 'منسوخ', 'منسوخ-شدہ'];
 function isGoneRecord(record) {
   const flag = (v) => v === true || v === 1
-    || (typeof v === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں', 'haan', '1'].includes(cleanText(v).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
+    || (typeof v === 'string' && ['true', 'yes', 'ہاں', 'جی', 'جی ہاں', 'haan', '1'].includes(unwrapBracket(cleanText(v)).replace(/\u0640/g, '').toLowerCase().replace(/[.!,\u06d4]+$/, '')));
   if (flag(safeGet(record, 'deleted')) || flag(safeGet(record, 'cancelled')) || flag(safeGet(record, 'canceled')) || flag(safeGet(record, 'isDeleted'))) return true;
-  // Both fields: an active status never hides a deleted state.
+  // Both fields, compound/bracket/Urdu gone in any part.
   return [safeGet(record, 'status'), safeGet(record, 'state')]
-    .some((v) => GONE_STATUSES.includes(cleanText(v).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, '')));
+    .some((v) => unwrapBracket(cleanText(v)).replace(/\u0640/g, '').toLowerCase()
+      .split(/\s*[/|,;]\s*|\s+-\s+/)
+      .some((part) => GONE_STATUSES.includes(part.trim().replace(/[\s_]+/g, '-').replace(/[.!,\u06d4]+$/, ''))));
 }
 
 // Only these keys ever survive normalisation. Anything else on the
@@ -199,22 +235,25 @@ export function normalizeBalanceConfirmation(record) {
   // A deleted/cancelled confirmation is withdrawn evidence; it
   // must not keep proving a balance the record no longer stands by.
   if (isGoneRecord(record)) return null;
-  const id = cleanIdentity(safeGet(record, 'id'));
-  const customer = cleanIdentity(safeGet(record, 'customer'));
+  const id = firstClean(record, ['id', 'confirmationId'], cleanIdentity);
+  const customer = firstClean(record, ['customer', 'customerId', 'customer_id'], cleanIdentity);
   const balanceCents = balanceConfirmationAmountCents(record);
-  const date = validBalanceConfirmationDate(safeGet(record, 'date'));
-  const method = cleanMethod(safeGet(record, 'method'));
+  const date = firstClean(record, ['date', 'confirmedAt', 'confirmationDate', 'confirmedDate'], (v) => validBalanceConfirmationDate(v) ?? '');
+  const method = firstClean(record, ['method', 'channel', 'via'], (v) => {
+    const m = cleanMethod(v);
+    return Object.values(BALANCE_CONFIRMATION_METHODS).includes(m) ? m : '';
+  });
   if (!id || !customer || balanceCents === null || !date) return null;
   if (!Object.values(BALANCE_CONFIRMATION_METHODS).includes(method)) return null;
   const out = {
     id,
     customer,
-    customerName: cleanDisplay(safeGet(record, 'customerName')),
+    customerName: firstClean(record, ['customerName', 'name'], cleanDisplay),
     balanceCents,
     date,
     method,
-    recordedBy: cleanDisplay(safeGet(record, 'recordedBy')),
-    note: cleanDisplay(safeGet(record, 'note')),
+    recordedBy: firstClean(record, ['recordedBy', 'by', 'recorded_by'], cleanDisplay),
+    note: firstClean(record, ['note', 'notes', 'remark'], cleanDisplay),
   };
   // Prove the fence: the normalised record carries exactly the
   // allowed keys, nothing more.
@@ -310,7 +349,7 @@ export function balanceConfirmationHtml(list, customer) {
     const balance = row.balanceCents < 0
       ? `${formatBalanceConfirmationCents(row.balanceCents)} (credit)`
       : formatBalanceConfirmationCents(row.balanceCents);
-    return `<tr><td>${escapeHtml(row.customerName || row.customer)}</td><td>${escapeHtml(row.date)}</td><td>${balance}</td><td>${escapeHtml(balanceConfirmationMethodLabel(row.method))}</td><td>${escapeHtml(row.recordedBy || '—')}</td><td>${escapeHtml(row.note || '—')}</td></tr>`;
+    return `<tr><td>${escapeHtml(labelView(row.customerName) || row.customer)}</td><td>${escapeHtml(row.date)}</td><td>${balance}</td><td>${escapeHtml(balanceConfirmationMethodLabel(row.method))}</td><td>${escapeHtml(labelView(row.recordedBy) || '—')}</td><td>${escapeHtml(labelView(row.note) || '—')}</td></tr>`;
   }).join('');
   return `<table><thead><tr><th>Customer</th><th>Date</th><th>Balance confirmed</th><th>Method</th><th>Recorded by</th><th>Note</th></tr></thead><tbody>${body}</tbody></table><p>Confirming a balance never settles, reduces, or increases it — this is only the dated record of what the customer agreed.</p>`;
 }
@@ -323,7 +362,7 @@ function csvCell(value) {
 
 export function balanceConfirmationCsv(list, customer) {
   const rows = customer ? confirmationsForCustomer(list, customer) : normalizeBalanceConfirmationList(list);
-  const lines = rows.map((row) => [row.id, row.customer, row.customerName, row.balanceCents, row.date, row.method, row.recordedBy, row.note].map(csvCell).join(','));
+  const lines = rows.map((row) => [row.id, row.customer, labelView(row.customerName), row.balanceCents, row.date, row.method, labelView(row.recordedBy), labelView(row.note)].map(csvCell).join(','));
   return `id,customer,customer_name,balance_cents,date,method,recorded_by,note\n${lines.join('\n')}${lines.length > 0 ? '\n' : ''}`;
 }
 

@@ -59,6 +59,23 @@ function foldDigits(value) {
 function stripBidi(value) {
   return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
+
+// Bracket/quoted wrapper around a whole identity, date or label
+// ([C1]., "(2026-12-01)") is paste wrapping, not part of the
+// record; unwrap paired wrappers only, never a bracket amount.
+function unwrapBracket(text) {
+  let t = String(text ?? '').trim();
+  for (let i = 0; i < 3; i++) {
+    const u = t.replace(/([)\]}"'\u201d\u2019])\.+$/, '$1');
+    const m = /^([([{"'\u201c\u2018])([\s\S]*)([)\]}"'\u201d\u2019])$/.exec(u);
+    if (!m) break;
+    const pairs = { '[': ']', '(': ')', '{': '}', '"': '"', "'": "'", '\u201c': '\u201d', '\u2018': '\u2019' };
+    if (pairs[m[1]] !== m[3]) break;
+    t = m[2].trim();
+  }
+  return t;
+}
+function labelView(value) { return unwrapBracket(value); }
 // Plain-decimal only: Urdu/Arabic digits and grouped commas read;
 // boolean, hex, exponent, array and absurd figures never become money.
 function plainNumber(value, { negative = false } = {}) {
@@ -71,7 +88,9 @@ function plainNumber(value, { negative = false } = {}) {
   // money typed another way; grouping rules below still refuse
   // malformed figures (Rs. 1,0,000) outright.
   const text = foldDigits(stripBidi(value.normalize('NFKC'))).trim().replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\u2212/g, '-')
-    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '').replace(/^\+(?=\d)/, '');
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*$/i, '').replace(/\s*\/-\s*$/, '')
+    .replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*$/i, '')
+    .replace(/^(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)\s*[:\uff1a]?\s*/i, '').replace(/^\+(?=\d)/, '');
   // Western (1,000,000) and lakh (10,00,000) grouping both read;
   // a malformed grouping (1,0,000) is corrupt, never guessed.
   const grouped = /^-?(?:\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d+)?$/.test(text);
@@ -84,13 +103,14 @@ function plainNumber(value, { negative = false } = {}) {
 
 function canonicalDateText(value) {
   if (typeof value !== 'string') return '';
-  const folded = foldDigits(stripBidi(value.normalize('NFKC')).trim());
-  // Dot dates (2026.12.01) are the same calendar date; only the
-  // date part's separators fold, never a fractional-seconds dot.
-  const raw = folded.slice(0, 10).replace(/[/.]/g, '-') + folded.slice(10);
-  const datePart = raw.slice(0, 10);
-  if (raw.length > 10) {
-    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(raw.slice(10));
+  const folded = unwrapBracket(foldDigits(stripBidi(value.normalize('NFKC')).trim()));
+  // Dot dates and a single-digit month/day (2026-1-5) are the same
+  // year-first calendar date; day-first (31-10-2026) stays refused.
+  const dm = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})([\s\S]*)$/.exec(folded);
+  if (!dm) return '';
+  const datePart = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`;
+  if (dm[4]) {
+    const time = /^[Tt ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?Z?$/.exec(dm[4]);
     if (!time || Number(time[1]) > 23 || Number(time[2]) > 59 || Number(time[3] ?? 0) > 59) return '';
   }
   const match = DATE_RE.exec(datePart);
@@ -126,9 +146,26 @@ function isPlaceholderText(text) {
   const cleaned = text.replace(/\u0640/g, '').toLowerCase().replace(/\s+/g, ' ')
     .replace(/^[([\]{}'"\u201c\u201d\u2018\u2019]+/, '').replace(/[)\]{}'"\u201c\u201d\u2018\u2019.!?\u061f\u06d4]+$/, '')
     .replace(/\s*\/\s*/g, '/').replace(/[-_]+/g, ' ');
-  return PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'));
+  if (PLACEHOLDERS.has(cleaned) || PLACEHOLDERS.has(cleaned.replace(/ /g, '-'))) return true;
+  // Compound placeholder (null/unknown, n/a - none, نامعلوم / معلوم نہیں):
+  // every part is a placeholder, so the whole is one too. A real
+  // Urdu reason has real words and never matches.
+  const parts = cleaned.replace(/n\/a/g, '\u0001').split(/[\s\/|,;]+/).filter(Boolean);
+  const singles = new Set(['\u0001', 'na', 'unknown', 'tbd', 'null', 'undefined', 'none', 'nil', '?', 'not', 'set', 'recorded', 'نامعلوم', 'معلوم', 'نہیں']);
+  return parts.length > 1 && parts.every((p) => singles.has(p));
 }
 function safeGet(obj, key) { try { return obj?.[key]; } catch { return undefined; } }
+// Fallback-field rescue: a record saved under a sibling field name
+// (customer for customerId, billMonth for month) is the same record;
+// first usable value wins, a corrupt money field never falls back.
+function firstClean(record, keys, cleaner) {
+  for (const k of keys) { const v = cleaner(safeGet(record, k)); if (v) return v; }
+  return '';
+}
+function firstPresentKey(record, keys) {
+  return keys.find((k) => { const v = safeGet(record, k); return v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === ''); });
+}
+
 // Matching key only: stored spelling is never rewritten, but case,
 // tatweel and a trailing dot cannot split one record into two.
 function idKey(text) { return text.replace(/\u0640/g, '').replace(/\.+$/, '').toLowerCase(); }
@@ -137,14 +174,14 @@ function cleanIdentity(value) {
   // A float/unsafe numeric identity has already lost its exact
   // digits; String() would invent a colliding id.
   if (typeof value === 'number' && (!Number.isSafeInteger(value))) return '';
-  const raw = cleanText(value);
+  const raw = unwrapBracket(cleanText(value));
   // Control characters inside an identity (newline, NUL, tab) make
   // it a different record in every export and lookup; refuse it.
   // Display text keeps its pinned CR handling in CSV quoting.
   if (/[\u0000-\u001F\u007F]/.test(raw)) return '';
   // Urdu/Arabic digits fold and repeated spaces collapse, so the
   // same identity typed two ways is one record, never two.
-  const text = foldDigits(raw).replace(/ {2,}/g, ' ');
+  const text = foldDigits(raw).replace(/\u0640/g, '').replace(/ {2,}/g, ' ');
   if (!text || isPlaceholder(text) || text.length > MAX_IDENTITY) return '';
   // A purely numeric identity is canonical: 01 and 1 (and the
   // Urdu-digit spelling) are the same bill/customer, so a bill
@@ -194,9 +231,10 @@ export function writeOffAmountCents(record, centsKey, plainKey) {
 
 function normalizeWriteOffBill(line) {
   if (!line || typeof line !== 'object') return null;
-  const billId = cleanIdentity(safeGet(line, 'billId'));
+  const billId = firstClean(line, ['billId', 'id', 'bill_id'], cleanIdentity);
   if (!billId) return null;
-  const amountCents = writeOffAmountCents(line, 'amountCents', 'amount');
+  const amountCents = writeOffAmountCents(line, firstPresentKey(line, ['amountCents', 'balanceCents']) ?? 'amountCents',
+    firstPresentKey(line, ['amount', 'balanceDue', 'dueAmount', 'balance']) ?? 'amount');
   if (amountCents === null || amountCents <= 0) return null;
   return { billId, amountCents };
 }
@@ -206,13 +244,13 @@ export function normalizeWriteOff(record) {
   // A deleted/cancelled write-off record is not ledger evidence;
   // counting it would clear live dues with a withdrawn entry.
   if (isGoneRecord(record)) return null;
-  const id = cleanIdentity(safeGet(record, 'id'));
-  const customerId = cleanIdentity(safeGet(record, 'customerId'));
-  const reason = cleanDisplay(safeGet(record, 'reason'));
-  const approver = cleanDisplay(safeGet(record, 'approver'));
-  const approvalId = cleanIdentity(safeGet(record, 'approvalId'));
+  const id = firstClean(record, ['id', 'writeOffId'], cleanIdentity);
+  const customerId = firstClean(record, ['customerId', 'customer', 'customer_id'], cleanIdentity);
+  const reason = firstClean(record, ['reason', 'writeOffReason'], cleanDisplay);
+  const approver = firstClean(record, ['approver', 'approvedBy'], cleanDisplay);
+  const approvalId = firstClean(record, ['approvalId', 'approval_id', 'approval'], cleanIdentity);
   if (!id || !customerId || !reason || !approver || !approvalId) return null;
-  const writeOffDate = cleanDate(safeGet(record, 'writeOffDate'));
+  const writeOffDate = firstClean(record, ['writeOffDate', 'date', 'writtenOffAt'], cleanDate);
   if (!writeOffDate) return null;
   // A write-off naming thousands of bills, or a total beyond exact
   // integer cents, is corrupt input, not a ledger entry.
@@ -232,7 +270,7 @@ export function normalizeWriteOff(record) {
   return {
     id,
     customerId,
-    customerName: cleanDisplay(safeGet(record, 'customerName')),
+    customerName: firstClean(record, ['customerName', 'name'], cleanDisplay),
     bills,
     amountCents,
     reason,
@@ -321,11 +359,15 @@ export function upsertWriteOff(list, record) {
 
 function flagOn(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی ہاں', 'haan', '1'].includes(cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[.!,]+$/, '')));
+    || (typeof value === 'string' && ['true', 'yes', 'ہاں', 'جی', 'جی ہاں', 'haan', '1'].includes(unwrapBracket(cleanText(value)).replace(/\u0640/g, '').toLowerCase().replace(/[.!,\u06d4]+$/, '')));
 }
-const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف'];
+const GONE_STATUSES = ['deleted', 'cancelled', 'canceled', 'voided', 'void', 'trashed', 'removed', 'حذف', 'حذف-شدہ', 'منسوخ', 'منسوخ-شدہ'];
 function goneStatusText(value) {
-  return GONE_STATUSES.includes(cleanText(value).replace(/\u0640/g, '').toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,]+$/, ''));
+  // Compound/bracket/Urdu gone (deleted/archived, [deleted], حذف شدہ)
+  // is gone in any part; a live word never hides it.
+  return unwrapBracket(cleanText(value)).replace(/\u0640/g, '').toLowerCase()
+    .split(/\s*[/|,;]\s*|\s+-\s+/)
+    .some((part) => GONE_STATUSES.includes(part.trim().replace(/[\s_]+/g, '-').replace(/[.!,\u06d4]+$/, '')));
 }
 // Both fields are read: a live-looking status must never hide a
 // deleted state behind it (and the other way round).
@@ -339,11 +381,12 @@ function isGoneRecord(record) {
 function isGoneBill(bill) { return isGoneRecord(bill); }
 function normalizeDueBill(bill) {
   if (!bill || typeof bill !== 'object' || isGoneBill(bill)) return null;
-  const id = cleanIdentity(safeGet(bill, 'id'));
+  const id = firstClean(bill, ['id', 'billId', 'bill_id'], cleanIdentity);
   if (!id) return null;
-  const amountCents = writeOffAmountCents(bill, 'amountCents', 'amount');
+  const amountCents = writeOffAmountCents(bill, firstPresentKey(bill, ['amountCents', 'balanceCents']) ?? 'amountCents',
+    firstPresentKey(bill, ['amount', 'balanceDue', 'balance']) ?? 'amount');
   if (amountCents === null || amountCents < 0) return null;
-  return { id, customerId: cleanIdentity(safeGet(bill, 'customerId')), amountCents };
+  return { id, customerId: firstClean(bill, ['customerId', 'customer'], cleanIdentity), amountCents };
 }
 
 /**
@@ -366,12 +409,12 @@ export function reconcileDues(bills, writeOffs) {
         // A gone row naming a live bill with different figures, or
         // a live row resurrecting a gone bill, is corrupt identity:
         // name it and never reconcile over it.
-        const goneId = cleanIdentity(safeGet(bill, 'id'));
-        const goneCents = writeOffAmountCents(bill, 'amountCents', 'amount');
+        const goneId = firstClean(bill, ['id', 'billId', 'bill_id'], cleanIdentity);
+        const goneCents = writeOffAmountCents(bill, firstPresentKey(bill, ['amountCents', 'balanceCents']) ?? 'amountCents', firstPresentKey(bill, ['amount', 'balanceDue', 'balance']) ?? 'amount');
         if (goneId) {
           const live = firstById.get(idKey(goneId));
           if (live && goneCents !== null && live.amountCents !== goneCents) {
-            duplicateBills.push({ billId: goneId, customerId: cleanIdentity(safeGet(bill, 'customerId')), amountCents: goneCents });
+            duplicateBills.push({ billId: goneId, customerId: firstClean(bill, ['customerId', 'customer'], cleanIdentity), amountCents: goneCents });
           }
           if (!goneById.has(idKey(goneId))) goneById.set(idKey(goneId), goneCents);
         }
@@ -521,9 +564,9 @@ function escapeHtml(value) {
 export function writeOffHtml(record) {
   const normalized = normalizeWriteOff(record);
   if (!normalized) return '<p>Write-off not recorded: its inputs are incomplete.</p>';
-  const who = normalized.customerName || normalized.customerId;
+  const who = labelView(normalized.customerName) || normalized.customerId;
   const billsPart = normalized.bills.map((b) => `${escapeHtml(b.billId)} ${escapeHtml(formatRs(b.amountCents))}`).join(', ');
-  return `<div>${escapeHtml(who)} · bills written off: ${billsPart} · total ${escapeHtml(formatRs(normalized.amountCents))} · reason: ${escapeHtml(normalized.reason)} · approved by ${escapeHtml(normalized.approver)} (approval ${escapeHtml(normalized.approvalId)}) · ${escapeHtml(normalized.writeOffDate)} · bills stay in history, marked written off</div>`;
+  return `<div>${escapeHtml(who)} · bills written off: ${billsPart} · total ${escapeHtml(formatRs(normalized.amountCents))} · reason: ${escapeHtml(labelView(normalized.reason))} · approved by ${escapeHtml(labelView(normalized.approver))} (approval ${escapeHtml(normalized.approvalId)}) · ${escapeHtml(normalized.writeOffDate)} · bills stay in history, marked written off</div>`;
 }
 
 function csvCell(value) {
@@ -537,11 +580,11 @@ export function writeOffCsv(list) {
   const header = 'id,customer,bills written off,total written off (Rs),reason,approver,approval id,date';
   const rows = records.map((r) => [
     r.id,
-    r.customerName || r.customerId,
+    labelView(r.customerName) || r.customerId,
     r.bills.map((b) => `${b.billId} ${formatRs(b.amountCents)}`).join('; '),
     (r.amountCents / 100).toFixed(2),
-    r.reason,
-    r.approver,
+    labelView(r.reason),
+    labelView(r.approver),
     r.approvalId,
     r.writeOffDate,
   ].map(csvCell).join(','));

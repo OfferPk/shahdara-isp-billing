@@ -81,28 +81,51 @@ export const SHAHDARA_SOLAR_HUBS = [
 ];
 
 
-function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
+function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
 function finiteOr(v,f){const n=strictNum(v);return n===null?f:n;}
-function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return (!s||['-','--','n/a','null','undefined'].includes(s.toLowerCase()))?f:s.slice(0,160);}
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return _isPlaceholder(s)?f:s.slice(0,160);}
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _spreadBad=o=>{if(!_plainObj(o))return false;try{void {...o};return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _bound=(v,min,max,fb)=>{if(v===undefined||v===null||v==='')return{value:fb,invalid:false,missing:true};const n=strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _boundReq=(v,min,max,fb)=>{const b=_bound(v,min,max,fb);return b.missing?{value:fb,invalid:true}:b;};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
 
 let selectedSolarHubId = 'station-main-hub';
 let selectedSolarMode = 'SBU';
 let simulatedSolarIrradiance = null; // null = use time-of-day natural curve, number 0-100 = override
+let simulatedSolarIrradianceInvalid = false;
 
 export function getSolarSelectedHub() {
   return selectedSolarHubId;
 }
 
 export function setSolarSelectedHub(hubId) {
-  const id = typeof hubId === 'string' ? hubId.trim() : '';
-  if (SHAHDARA_SOLAR_HUBS.some(h => h.id === id)) selectedSolarHubId = id;
+  const hub = _matchById(SHAHDARA_SOLAR_HUBS, hubId);
+  if (hub) selectedSolarHubId = hub.id;
 }
 
 export function getSolarMode() {
   return selectedSolarMode;
 }
 
-function canonSolarMode(mode){const m=typeof mode==='string'?mode.trim().toLowerCase():'';return m==='sbu'?'SBU':m==='sub'?'SUB':m==='island'?'Island':null;}
+function canonSolarMode(mode){const m=_canonWord(mode);if(!m||m.includes('/'))return null;return m==='sbu'?'SBU':m==='sub'?'SUB':m==='island'?'Island':null;}
 export function setSolarMode(mode) { const m=canonSolarMode(mode); if(m) selectedSolarMode=m; }
 
 export function getSolarIrradiance() {
@@ -110,8 +133,11 @@ export function getSolarIrradiance() {
 }
 
 export function setSolarIrradiance(val) {
+  if (val === null || val === undefined) { simulatedSolarIrradiance = null; simulatedSolarIrradianceInvalid = false; return; }
   const num = strictNum(val);
-  simulatedSolarIrradiance = num === null ? null : Math.max(0, Math.min(100, num));
+  if (num === null) { simulatedSolarIrradiance = null; simulatedSolarIrradianceInvalid = true; return; }
+  simulatedSolarIrradianceInvalid = num < 0 || num > 100;
+  simulatedSolarIrradiance = Math.max(0, Math.min(100, num));
 }
 
 function escapeXml(str) {
@@ -128,26 +154,57 @@ function escapeXml(str) {
  * Calculates Solar PV generation, battery charge status, equipment AC load, and IESCO grid resilience.
  */
 export function calculateSolarInverterMetrics(state, options = {}) {
-  const opts = options && typeof options === 'object' ? options : {};
+  const opts = _plainObj(options) ? options : {};
+  let invalid = _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
   let referenceDate = new Date();
-  if (opts.referenceDate instanceof Date && !isNaN(opts.referenceDate)) referenceDate = opts.referenceDate;
-  else if (typeof opts.referenceDate === 'string') {
-    const m = opts.referenceDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
-    const d = new Date(opts.referenceDate);
+  const refRaw = og('referenceDate', undefined);
+  if (refRaw instanceof Date && !isNaN(refRaw)) referenceDate = refRaw;
+  else if (typeof refRaw === 'string') {
+    const folded = _foldDigits(refRaw).trim();
+    const m = folded.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = new Date(folded);
     if (m && !isNaN(d)) {
       const chk = new Date(Date.UTC(+m[1], +m[2]-1, +m[3]));
       if (chk.getUTCFullYear()===+m[1] && chk.getUTCMonth()===+m[2]-1 && chk.getUTCDate()===+m[3] && +m[1]>=2000) referenceDate = d;
+      else invalid = true;
+    } else if (folded) invalid = true;
+  } else if (refRaw !== undefined) invalid = true;
+  const hubRaw = og('hubId', undefined);
+  const hubMatch = hubRaw === undefined ? null : _matchById(SHAHDARA_SOLAR_HUBS, hubRaw);
+  if (hubRaw !== undefined && !hubMatch) invalid = true;
+  const hubId = hubMatch ? hubMatch.id : selectedSolarHubId;
+  const modeRaw = og('mode', undefined);
+  const modeCanon = modeRaw === undefined ? null : canonSolarMode(modeRaw);
+  if (modeRaw !== undefined && !modeCanon) invalid = true;
+  const mode = modeCanon || selectedSolarMode || 'SBU';
+  let customIrradiance;
+  const irrRaw = og('simulatedIrradiance', undefined);
+  if (irrRaw === undefined) {
+    customIrradiance = simulatedSolarIrradiance;
+    if (simulatedSolarIrradianceInvalid) invalid = true;
+  } else if (irrRaw === null) {
+    customIrradiance = null;
+  } else {
+    const n = strictNum(irrRaw);
+    if (n === null) { customIrradiance = null; invalid = true; }
+    else {
+      if (n < 0 || n > 100) invalid = true;
+      customIrradiance = Math.max(0, Math.min(100, n));
     }
   }
-  const hubIdRaw = typeof opts.hubId === 'string' ? opts.hubId.trim() : '';
-  const hubId = SHAHDARA_SOLAR_HUBS.some(h=>h.id===hubIdRaw) ? hubIdRaw : selectedSolarHubId;
-  const mode = canonSolarMode(opts.mode) || selectedSolarMode || 'SBU';
-  const customIrradiance = opts.simulatedIrradiance !== undefined ? strictNum(opts.simulatedIrradiance) : simulatedSolarIrradiance;
   const seenCust = new Set();
-  const isArch = v => v===true||v===1||(typeof v==='string'&&['true','1','yes'].includes(v.trim().toLowerCase()));
-  const customers = (Array.isArray(state?.customers) ? state.customers : []).filter(c => {
-    if (!c || typeof c !== 'object' || isArch(c.archived)) return false;
-    if (c.id !== undefined && c.id !== null && String(c.id).trim() !== '') { const k=String(c.id); if (seenCust.has(k)) return false; seenCust.add(k); }
+  const rawCustomers = _safeGet(state, 'customers', []);
+  if (_getterFailed(state, 'customers')) invalid = true;
+  const customers = (Array.isArray(rawCustomers) ? rawCustomers : []).filter(c => {
+    if (!_plainObj(c)) return false;
+    if (_getterFailed(c, 'archived') || _getterFailed(c, 'isArchived') || _getterFailed(c, 'id')) return false;
+    let archRaw = _safeGet(c, 'archived', undefined);
+    if (archRaw === undefined || archRaw === null) archRaw = _safeGet(c, 'isArchived', undefined);
+    const arch = (archRaw === undefined || archRaw === null) ? false : _flagState(archRaw);
+    if (arch !== false) return false;
+    const k = _idKey(c);
+    if (k !== null) { if (seenCust.has(k)) return false; seenCust.add(k); }
     return true;
   });
 
@@ -157,7 +214,6 @@ export function calculateSolarInverterMetrics(state, options = {}) {
   // Natural diurnal solar generation factor (06:00 to 18:30 PKT)
   let naturalIrradianceFactor = 0;
   if (pktHour >= 6.0 && pktHour <= 18.5) {
-    // Sinusoidal bell curve peaking at 12:15 PKT
     naturalIrradianceFactor = Math.sin(((pktHour - 6.0) / 12.5) * Math.PI);
   }
 
@@ -174,53 +230,51 @@ export function calculateSolarInverterMetrics(state, options = {}) {
   const hubs = SHAHDARA_SOLAR_HUBS.map(hub => {
     totalFleetSolarWp += hub.solarArrayWp;
 
-    // Match customers
-    const normPrimary = (hub.primaryArea || '').toLowerCase().trim();
-    const aliasSet = new Set((hub.aliasAreas || []).map(a => a.toLowerCase().trim()));
-    aliasSet.add(normPrimary);
+    const aliasSet = new Set((hub.aliasAreas || []).map(a => _canon(a)));
+    aliasSet.add(_canon(hub.primaryArea));
 
-    const matchedSubs = customers.filter(c => {
-      const area = typeof c.area === 'string' ? c.area.toLowerCase().trim() : '';
-      return aliasSet.has(area);
-    });
+    const matchedSubs = customers.filter(c => aliasSet.has(_areaKeyOf(c)));
 
-    const activeSubs = matchedSubs.filter(c => {
-      const s = String(c.manualStatus || c.status || '').toLowerCase().trim();
-      return s !== 'offline';
-    }).length;
+    let activeSubs = 0, offlineSubs = 0;
+    for (const c of matchedSubs) {
+      if (_getterFailed(c, 'manualStatus') || _getterFailed(c, 'status')) continue;
+      let raw = _safeGet(c, 'manualStatus', undefined);
+      if (raw === undefined || raw === null || raw === '') raw = _safeGet(c, 'status', undefined);
+      const st = _canonWord(raw);
+      if (st === 'offline') offlineSubs++;
+      else if (st.includes('/') || (st.includes('offline') && st.includes('online'))) { /* ambiguous: neither */ }
+      else activeSubs++;
+    }
 
-    // AC load: baseline + minor incremental load per active subscriber
     const currentLoadW = Math.round(hub.baselineLoadW + (activeSubs * 6.5));
     totalFleetLoadW += currentLoadW;
 
-    // Current PV Generation (Watts)
-    const currentPvW = Math.round(hub.solarArrayWp * effectiveIrradianceFactor * 0.88); // 88% system derating / inverter efficiency
+    const currentPvW = Math.round(hub.solarArrayWp * effectiveIrradianceFactor * 0.88);
     totalFleetCurrentGenW += currentPvW;
 
-    // Daily solar energy yield (kWh) = ratedArrayWp * ~4.8 peak sun hours * 0.82 / 1000
     const dailySolarKwh = Number(((hub.solarArrayWp * 4.8 * 0.82) / 1000).toFixed(1));
     totalDailySolarKwh += dailySolarKwh;
 
-    // Commercial IESCO Tariff: ~65 PKR / kWh
     const dailySavedPkr = Math.round(dailySolarKwh * 65);
     const monthlySavedPkr = dailySavedPkr * 30;
     totalAvoidedCostPkr += dailySavedPkr;
 
-    // Power balance & battery state
     const netPowerW = currentPvW - currentLoadW;
     let batteryState = 'IDLE';
     let batteryAmps = 0;
-    let batterySoC = 88; // Default good charge
+    let batterySoC = 88;
 
-    // IESCO Grid Outage status: check if offline rate > 25% or manual Island mode
-    const offlineCount = matchedSubs.length - activeSubs;
-    const isGridDown = mode === 'Island' || (matchedSubs.length >= 3 && (offlineCount / matchedSubs.length) >= 0.25);
+    const isGridDown = invalid || mode === 'Island' || (matchedSubs.length >= 3 && (offlineSubs / matchedSubs.length) >= 0.25);
 
     let gridStatusLabel = 'IESCO GRID ONLINE (224V / 50.1Hz)';
     let gridBadgeClass = 'badge-success';
     let inverterOperationMode = mode;
 
-    if (isGridDown) {
+    if (invalid) {
+      gridStatusLabel = 'GRID STATUS UNVERIFIED - VERIFY';
+      gridBadgeClass = 'badge-danger';
+      if (mode === 'Island') inverterOperationMode = 'Island Backup';
+    } else if (isGridDown) {
       gridStatusLabel = 'LOAD SHEDDING ACTIVE (0V / Blackout)';
       gridBadgeClass = 'badge-danger';
       inverterOperationMode = 'Island Backup';
@@ -240,25 +294,19 @@ export function calculateSolarInverterMetrics(state, options = {}) {
       batterySoC = isGridDown ? 64 : 82;
     }
 
-    // Battery Autonomy (hours remaining until 20% DoD cut-off)
     const usableBatteryWh = hub.batteryCapacityWh * Math.max(0, (batterySoC - 20) / 100);
     const dischargeWatts = Math.max(100, currentLoadW - currentPvW);
     const autonomyHours = Number((usableBatteryWh / dischargeWatts).toFixed(1));
 
-    // Hourly curve data for chart (06:00 to 19:00 PKT)
     const hourlyData = [];
     for (let h = 6; h <= 19; h++) {
       let f = 0;
-      if (h >= 6 && h <= 18) {
-        f = Math.sin(((h - 6) / 12) * Math.PI);
-      }
-      const pvGenKw = Number(((hub.solarArrayWp * f * 0.88) / 1000).toFixed(2));
-      const loadKw = Number((currentLoadW / 1000).toFixed(2));
+      if (h >= 6 && h <= 18) f = Math.sin(((h - 6) / 12) * Math.PI);
       hourlyData.push({
         hour: h,
         hourLabel: `${String(h).padStart(2, '0')}:00`,
-        solarKw: pvGenKw,
-        loadKw
+        solarKw: Number(((hub.solarArrayWp * f * 0.88) / 1000).toFixed(2)),
+        loadKw: Number((currentLoadW / 1000).toFixed(2))
       });
     }
 
@@ -286,6 +334,7 @@ export function calculateSolarInverterMetrics(state, options = {}) {
       dailySavedPkr,
       monthlySavedPkr,
       isGridDown,
+      invalidEvidence: invalid,
       gridStatusLabel,
       gridBadgeClass,
       inverterOperationMode,
@@ -303,6 +352,7 @@ export function calculateSolarInverterMetrics(state, options = {}) {
     selectedHubId: selectedHub.id,
     selectedHub,
     selectedMode: mode,
+    invalidEvidence: invalid,
     irradiancePercent: Math.round(effectiveIrradianceFactor * 100),
     hubs,
     totalFleetSolarWp,
@@ -321,9 +371,28 @@ export function calculateSolarInverterMetrics(state, options = {}) {
  * Generates an operational WhatsApp / clipboard solar power briefing for field engineers.
  */
 export function generateSolarReport(solarData, referenceDate = new Date()) {
-  const data = (solarData && typeof solarData==='object' && solarData.selectedHub) ? solarData : calculateSolarInverterMetrics();
-  const rawHub = data.selectedHub || {};
-  const hub = {...rawHub, name:cleanText(rawHub.name,'Solar POP'), inverterModel:cleanText(rawHub.inverterModel,'Inverter'), batteryType:cleanText(rawHub.batteryType,'Battery'), inverterOperationMode:cleanText(rawHub.inverterOperationMode,'SBU'), gridStatusLabel:cleanText(rawHub.gridStatusLabel,'GRID'), batteryState:cleanText(rawHub.batteryState,'IDLE'), inverterCapacityW:finiteOr(rawHub.inverterCapacityW,0), solarArrayKwp:finiteOr(rawHub.solarArrayKwp,0), currentPvW:finiteOr(rawHub.currentPvW,0), currentPvKw:finiteOr(rawHub.currentPvKw,0), currentLoadW:finiteOr(rawHub.currentLoadW,0), activeSubscribers:finiteOr(rawHub.activeSubscribers,0), batterySoC:finiteOr(rawHub.batterySoC,0), batteryAmps:finiteOr(rawHub.batteryAmps,0), autonomyHours:finiteOr(rawHub.autonomyHours,0), dailySolarKwh:finiteOr(rawHub.dailySolarKwh,0), dailySavedPkr:finiteOr(rawHub.dailySavedPkr,0), monthlySavedPkr:finiteOr(rawHub.monthlySavedPkr,0), hourlyData:Array.isArray(rawHub.hourlyData)?rawHub.hourlyData.slice(0,24):[]};
+  const rawHub0 = _safeGet(solarData, 'selectedHub', null);
+  const data = _plainObj(rawHub0) ? solarData : calculateSolarInverterMetrics();
+  const rawHub = _safeGet(data, 'selectedHub', {}) || {};
+  let invalid = _spreadBad(rawHub) || _flagState(_safeGet(rawHub,'invalidEvidence',false)) === true || _flagState(_safeGet(data,'invalidEvidence',false)) === true;
+  const sg = k => _safeGet(rawHub, k, undefined);
+  const bd = (k,min,max,fb) => { const b=_boundReq(sg(k),min,max,fb); if (b.invalid) invalid=true; return b.value; };
+  const rawHourly = sg('hourlyData');
+  const hourlyData = (Array.isArray(rawHourly) ? rawHourly.slice(0,24) : []).filter(_plainObj).map(h => {
+    if (_spreadBad(h)) invalid = true;
+    const sk=_boundReq(_safeGet(h,'solarKw',undefined),0,100,0); if (sk.invalid) invalid=true;
+    const lk=_boundReq(_safeGet(h,'loadKw',undefined),0,100,0); if (lk.invalid) invalid=true;
+    return { hourLabel: cleanText(_safeGet(h,'hourLabel',undefined),'--:--'), solarKw: sk.value, loadKw: lk.value };
+  });
+  const hub = { name:cleanText(sg('name'),'Solar POP'), inverterModel:cleanText(sg('inverterModel'),'Inverter'), batteryType:cleanText(sg('batteryType'),'Battery'),
+    inverterOperationMode:cleanText(sg('inverterOperationMode'),'SBU'),
+    gridStatusLabel: invalid ? 'GRID STATUS UNVERIFIED - VERIFY' : cleanText(sg('gridStatusLabel'),'GRID'),
+    batteryState:cleanText(sg('batteryState'),'IDLE'),
+    inverterCapacityW:bd('inverterCapacityW',0,100000,0), solarArrayKwp:bd('solarArrayKwp',0,100,0),
+    currentPvW:bd('currentPvW',0,100000,0), currentPvKw:bd('currentPvKw',0,100,0), currentLoadW:bd('currentLoadW',0,100000,0),
+    activeSubscribers:bd('activeSubscribers',0,100000,0), batterySoC:bd('batterySoC',0,100,0), batteryAmps:bd('batteryAmps',0,1000,0),
+    autonomyHours:bd('autonomyHours',0,1000,0), dailySolarKwh:bd('dailySolarKwh',0,1000,0),
+    dailySavedPkr:bd('dailySavedPkr',0,10000000,0), monthlySavedPkr:bd('monthlySavedPkr',0,100000000,0), hourlyData };
   const ref = referenceDate instanceof Date && !isNaN(referenceDate) ? referenceDate : new Date();
   const dateStr = ref.toISOString().slice(0, 10);
 
@@ -350,9 +419,9 @@ export function generateSolarReport(solarData, referenceDate = new Date()) {
   ];
 
   hub.hourlyData.forEach(h => {
-    const barLen = Math.max(0, Math.min(15, Math.round(finiteOr(h && h.solarKw,0) * 3)));
+    const barLen = Math.max(0, Math.min(15, Math.round(h.solarKw * 3)));
     const bar = '■'.repeat(barLen) + ' '.repeat(Math.max(0, 15 - barLen));
-    lines.push(`${cleanText(h && h.hourLabel,'--:--')} | PV: ${finiteOr(h && h.solarKw,0).toFixed(2)} kW [${bar}] Load: ${finiteOr(h && h.loadKw,0).toFixed(2)} kW`);
+    lines.push(`${h.hourLabel} | PV: ${h.solarKw.toFixed(2)} kW [${bar}] Load: ${h.loadKw.toFixed(2)} kW`);
   });
 
   lines.push('');
@@ -371,11 +440,11 @@ export function generateSolarReport(solarData, referenceDate = new Date()) {
  * Renders pure SVG visualization for the solar generation curve vs load and battery status.
  */
 export function renderSolarInverterSvg(solarData, options = {}) {
-  const opts = options && typeof options==='object' ? options : {};
-  const width = Math.max(320, Math.min(960, finiteOr(opts.width,640)));
-  const height = Math.max(180, Math.min(420, finiteOr(opts.height,260)));
+  const opts = _plainObj(options) ? options : {};
+  const width = Math.max(320, Math.min(960, finiteOr(_safeGet(opts,'width',undefined),640)));
+  const height = Math.max(180, Math.min(420, finiteOr(_safeGet(opts,'height',undefined),260)));
 
-  if (!solarData || !solarData.selectedHub) {
+  if (!_plainObj(_safeGet(solarData,'selectedHub',null))) {
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Solar Hybrid Inverter Monitor Chart">
       <rect width="${width}" height="${height}" rx="10" fill="transparent" />
       <text x="${width / 2}" y="${height / 2}" text-anchor="middle" textLength="300" lengthAdjust="spacingAndGlyphs" font-family="'DM Sans', system-ui, sans-serif" font-size="13" fill="var(--muted, #71817c)">
@@ -384,9 +453,21 @@ export function renderSolarInverterSvg(solarData, options = {}) {
     </svg>`;
   }
 
-  const rawHub = solarData.selectedHub;
-  const hub = {...rawHub, id:String(rawHub.id||'hub').replace(/[^a-zA-Z0-9_-]/g,'-'), name:cleanText(rawHub.name,'Solar POP'), solarArrayWp:Math.max(0,finiteOr(rawHub.solarArrayWp,0)), currentPvKw:finiteOr(rawHub.currentPvKw,0), currentLoadKw:finiteOr(rawHub.currentLoadKw,0), batterySoC:finiteOr(rawHub.batterySoC,0), batteryState:cleanText(rawHub.batteryState,'IDLE'), autonomyHours:finiteOr(rawHub.autonomyHours,0)};
-  const hourly = (Array.isArray(rawHub.hourlyData)?rawHub.hourlyData:[]).filter(h=>h&&typeof h==='object').map(h=>({hourLabel:cleanText(h.hourLabel,''),solarKw:Math.max(0,finiteOr(h.solarKw,0)),loadKw:Math.max(0,finiteOr(h.loadKw,0))}));
+  const rawHub = _safeGet(solarData,'selectedHub',{});
+  let invalid = _spreadBad(rawHub) || _flagState(_safeGet(rawHub,'invalidEvidence',false)) === true || _flagState(_safeGet(solarData,'invalidEvidence',false)) === true;
+  const sg = k => _safeGet(rawHub, k, undefined);
+  const bd = (k,min,max,fb) => { const b=_boundReq(sg(k),min,max,fb); if (b.invalid) invalid=true; return b.value; };
+  const hub = { id:String(cleanText(sg('id'),'hub')).replace(/[^a-zA-Z0-9_-]/g,'-'), name:cleanText(sg('name'),'Solar POP'),
+    solarArrayWp:bd('solarArrayWp',0,100000,0), currentPvKw:bd('currentPvKw',0,100,0), currentLoadKw:bd('currentLoadKw',0,100,0),
+    batterySoC:bd('batterySoC',0,100,0), batteryState:cleanText(sg('batteryState'),'IDLE'), autonomyHours:bd('autonomyHours',0,1000,0),
+    isGridDown:_flagState(sg('isGridDown')) === true, inverterOperationMode:cleanText(sg('inverterOperationMode'),'SBU') };
+  const rawHourly = sg('hourlyData');
+  const hourly = (Array.isArray(rawHourly)?rawHourly:[]).filter(_plainObj).map(h=>{
+    if (_spreadBad(h)) invalid = true;
+    const sk=_boundReq(_safeGet(h,'solarKw',undefined),0,100,0); if (sk.invalid) invalid=true;
+    const lk=_boundReq(_safeGet(h,'loadKw',undefined),0,100,0); if (lk.invalid) invalid=true;
+    return {hourLabel:cleanText(_safeGet(h,'hourLabel',undefined),''),solarKw:sk.value,loadKw:lk.value};
+  });
   if (!hourly.length) return renderSolarInverterSvg(null,{width,height});
 
   const leftPad = 48;
@@ -443,7 +524,7 @@ export function renderSolarInverterSvg(solarData, options = {}) {
 
   // Status pill
   let statusColor = '#10b981';
-  if (hub.isGridDown) statusColor = '#ef4444';
+  if (invalid || hub.isGridDown) statusColor = '#ef4444';
   else if (hub.inverterOperationMode === 'SUB') statusColor = '#3b82f6';
 
   const gradientId = `solarGrad-${hub.id}`;
@@ -452,7 +533,7 @@ export function renderSolarInverterSvg(solarData, options = {}) {
       <div class="chart-top-bar">
         <span class="chart-top-bar-title" textLength="420" lengthAdjust="spacingAndGlyphs">${escapeXml(hub.name)}</span>
         <span class="chart-metric-sub">PV: ${hub.currentPvKw} kW | Load: ${hub.currentLoadKw} kW | SoC: ${hub.batterySoC}% (${escapeXml(hub.batteryState)})</span>
-        <span class="chart-top-bar-pill" style="color:${statusColor};">${hub.isGridDown ? 'LOAD SHEDDING' : 'GRID SYNCHRONIZED'}</span>
+        <span class="chart-top-bar-pill" style="color:${statusColor};">${invalid ? 'VERIFY GRID' : hub.isGridDown ? 'LOAD SHEDDING' : 'GRID SYNCHRONIZED'}</span>
       </div>
     <svg class="chart-svg solar-inverter-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Solar Hybrid Inverter Monitor Chart">
       <defs>

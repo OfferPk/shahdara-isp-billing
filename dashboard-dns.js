@@ -1,38 +1,144 @@
 import { formatPKR } from './core.js';
 // Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
-// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+function foldFw(v) {
+  return String(v).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+}
+function foldDigits(s) {
+  return s.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+}
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
-    const c = ch.codePointAt(0);
-    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
-  });
+  const folded = foldDigits(foldFw(v.trim())).replace(/\u2212/g, '-').replace(/\u066B/g, '.');
   return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
-}
-function strictFlag(v, fallback = false) {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'string') {
-    const s = v.trim().toLowerCase();
-    if (['true', 'yes', '1'].includes(s)) return true;
-    if (['false', 'no', '0', ''].includes(s)) return false;
-  }
-  if (v === 1) return true;
-  if (v === 0) return false;
-  return fallback;
 }
 function canonKey(v) {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
-  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+  return foldDigits(foldFw(String(v))).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
     .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
     .trim().replace(/\s+/g, ' ').toLowerCase();
 }
+function canonWord(v) { return canonKey(v).replace(/[.!]+$/, '').trim(); }
+function flagState(v) {
+  if (typeof v === 'boolean') return v;
+  if (v === 1) return true;
+  if (v === 0) return false;
+  if (typeof v !== 'string') return null;
+  const s = canonWord(v);
+  if (s.includes('/')) return null;
+  if (['true', 'yes', '1', 'on', 'enabled'].includes(s)) return true;
+  if (['false', 'no', '0', 'off', 'disabled', ''].includes(s)) return false;
+  return null;
+}
+function strictFlag(v, fallback = false) {
+  const s = flagState(v);
+  return s === null ? fallback : s;
+}
 function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function safeGet(o, k, fb) {
+  try {
+    if (!plainObj(o) && !Array.isArray(o)) return fb;
+    const v = o[k];
+    return v === undefined ? fb : v;
+  } catch { return fb; }
+}
+function getterFailed(o, k) {
+  try { void o[k]; return false; } catch { return true; }
+}
 function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
 function safeText(v, fallback = '') {
   if (typeof v !== 'string' && typeof v !== 'number') return fallback;
   const s = String(v).replace(/[\r\n]+/g, ' ').trim();
   return s || fallback;
+}
+function escapeHtml(v) {
+  return safeText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function isPlaceholder(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return true;
+  const s = canonWord(v);
+  if (s === 'a' || s === 'n') return false;
+  if (/[\u0600-\u06FF]/.test(String(v))) return false;
+  if (!s) return true;
+  const set = new Set(['n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'undefined', 'tbd', 'not available', 'no area', '-', '--']);
+  if (set.has(s)) return true;
+  const parts = s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every(p => set.has(p) || p === 'n' || p === 'a');
+}
+function cleanAreas(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set(); const out = [];
+  for (const a of list) {
+    const t = safeText(a);
+    if (!t || isPlaceholder(t)) continue;
+    const k = canonKey(t);
+    if (seen.has(k)) continue;
+    seen.add(k); out.push(t);
+  }
+  return out;
+}
+function areaKeyOf(cust) {
+  if (getterFailed(cust, 'area')) return '';
+  const area = safeGet(cust, 'area', undefined);
+  if (!isPlaceholder(area)) return canonKey(area);
+  const mohalla = safeGet(cust, 'mohalla', undefined);
+  if (!isPlaceholder(mohalla)) return canonKey(mohalla);
+  return '';
+}
+function statusState(cust) {
+  if (getterFailed(cust, 'status') || getterFailed(cust, 'serviceStatus')) return 'neither';
+  let raw = safeGet(cust, 'status', undefined);
+  if (raw === undefined) raw = safeGet(cust, 'serviceStatus', undefined);
+  if (raw === undefined || raw === null || raw === '') return 'active';
+  if (typeof raw === 'boolean') return 'neither';
+  const s = canonWord(raw);
+  if (!s) return 'active';
+  if (s.includes('/') || (s.includes('active') && s.includes('offline'))) return 'neither';
+  if (['active', 'online', 'connected'].includes(s)) return 'active';
+  if (['offline', 'inactive', 'disconnected'].includes(s)) return 'offline';
+  return 'neither';
+}
+function archivedState(cust) {
+  if (getterFailed(cust, 'archived') || getterFailed(cust, 'isArchived')) return null;
+  let raw = safeGet(cust, 'archived', undefined);
+  if (raw === undefined) raw = safeGet(cust, 'isArchived', undefined);
+  if (raw === undefined) return false;
+  return flagState(raw);
+}
+function billVoided(b) {
+  const s = canonWord(safeGet(b, 'status', ''));
+  if (s.includes('/')) return true;
+  return ['voided', 'void', 'cancelled', 'canceled'].includes(s);
+}
+function matchById(list, v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const exact = list.find(x => x.id === v);
+  if (exact) return exact;
+  const key = canonKey(v);
+  if (!key) return null;
+  const hits = list.filter(x => canonKey(x.id) === key);
+  return hits.length === 1 ? hits[0] : null;
+}
+function clampInfo(v, min, max, fb) {
+  const n = strictNum(v);
+  if (n === null) return { value: fb, invalid: false };
+  if (n < min) return { value: min, invalid: true };
+  if (n > max) return { value: max, invalid: true };
+  return { value: n, invalid: false };
+}
+function moneyVal(v, fb) {
+  const n = strictNum(v);
+  return (n === null || n < 0 || n > 1000000) ? fb : n;
 }
 
 
@@ -226,8 +332,7 @@ export function getDnsSelectedResolver() {
 }
 
 export function setDnsSelectedResolver(resolverId) {
-  const id = typeof resolverId === 'string' ? resolverId.trim() : '';
-  const found = SHAHDARA_DNS_RESOLVERS.find(r => r.id === id);
+  const found = matchById(SHAHDARA_DNS_RESOLVERS, resolverId);
   if (found) simSelectedResolverId = found.id;
   return simSelectedResolverId;
 }
@@ -254,8 +359,7 @@ export function setDnsUpstreamForwarder(fwdId) {
   if (fwdId === null) {
     simForwarderId = null;
   } else {
-    const id = typeof fwdId === 'string' ? fwdId.trim() : '';
-    const found = UPSTREAM_FORWARDERS.find(f => f.id === id);
+    const found = matchById(UPSTREAM_FORWARDERS, fwdId);
     if (found) simForwarderId = found.id;
   }
   return simForwarderId;
@@ -266,7 +370,7 @@ export function getDnssecMode() {
 }
 
 export function setDnssecMode(mode) {
-  const m = typeof mode === 'string' ? mode.trim().toLowerCase() : '';
+  const m = canonWord(mode);
   if (['strict', 'permissive', 'disabled'].includes(m)) simDnssecMode = m;
   return simDnssecMode;
 }
@@ -298,22 +402,27 @@ export function resetDnsSimState() {
  */
 export function calculateDnsLatency(cacheHitRatioPct, forwarderRttMs, options = {}) {
   const opts = plainObj(options) ? options : {};
-  const hitRaw = strictNum(cacheHitRatioPct);
-  const hitRatio = Math.max(0, Math.min(100, hitRaw === null ? 85 : hitRaw)) / 100;
+  let invalid = false;
+  const hitC = clampInfo(cacheHitRatioPct, 0, 100, 85);
+  invalid = invalid || hitC.invalid;
+  const hitRatio = hitC.value / 100;
   const authRatio = 0.04; // 4% local authoritative ISP zones
   const forwardRatio = Math.max(0, (1 - hitRatio - authRatio) * 0.92); // 92% of cache misses hit forwarder
   const iterativeRatio = Math.max(0, 1 - hitRatio - authRatio - forwardRatio); // 8% of misses require root/TLD iterative lookup
 
-  const cacheLat = nonNeg(opts.cacheLatencyMs, DNS_CONSTANTS.CACHE_HIT_LATENCY_MS) || DNS_CONSTANTS.CACHE_HIT_LATENCY_MS;
-  const authLat = nonNeg(opts.authLatencyMs, DNS_CONSTANTS.LOCAL_AUTH_LATENCY_MS) || DNS_CONSTANTS.LOCAL_AUTH_LATENCY_MS;
-  const fwdRaw = strictNum(forwarderRttMs);
-  const fwdLat = (fwdRaw === null || fwdRaw < 0 ? 12.0 : fwdRaw) + 1.8; // Forwarder RTT plus recursor overhead
-  const iterLat = nonNeg(opts.iterativeLatencyMs, DNS_CONSTANTS.ITERATIVE_ROOT_LATENCY_MS) || DNS_CONSTANTS.ITERATIVE_ROOT_LATENCY_MS;
+  const latClamp = (v, fb) => { const c = clampInfo(safeGet(opts, v, undefined), 0, 10000, fb); if (c.invalid) invalid = true; return c.value || fb; };
+  const cacheLat = latClamp('cacheLatencyMs', DNS_CONSTANTS.CACHE_HIT_LATENCY_MS);
+  const authLat = latClamp('authLatencyMs', DNS_CONSTANTS.LOCAL_AUTH_LATENCY_MS);
+  const fwdC = clampInfo(forwarderRttMs, 0, 10000, 12.0);
+  if (fwdC.invalid) invalid = true;
+  const fwdLat = Math.min(10000, fwdC.value + 1.8); // Forwarder RTT plus recursor overhead
+  const iterLat = latClamp('iterativeLatencyMs', DNS_CONSTANTS.ITERATIVE_ROOT_LATENCY_MS);
 
   const weightedLatencyMs = (hitRatio * cacheLat) + (authRatio * authLat) + (forwardRatio * fwdLat) + (iterativeRatio * iterLat);
 
   return {
-    weightedLatencyMs: Math.round(weightedLatencyMs * 10) / 10,
+    invalid,
+    weightedLatencyMs: Math.round(Math.min(10000, weightedLatencyMs) * 10) / 10,
     hitRatioPct: Math.round(hitRatio * 1000) / 10,
     authRatioPct: Math.round(authRatio * 1000) / 10,
     forwardRatioPct: Math.round(forwardRatio * 1000) / 10,
@@ -330,10 +439,12 @@ export function calculateDnsLatency(cacheHitRatioPct, forwarderRttMs, options = 
  * RFC 4034 RRSIG inception/expiration validity window check against server clock drift.
  */
 export function calculateDnssecValidation(dnssecMode, clockDriftMs, options = {}) {
-  const modeRaw = typeof dnssecMode === 'string' ? dnssecMode.trim().toLowerCase() : '';
+  const modeRaw = canonWord(dnssecMode);
+  const ambiguousMode = modeRaw.includes('/');
   const mode = ['strict', 'permissive', 'disabled'].includes(modeRaw) ? modeRaw : 'strict';
-  const driftRaw = strictNum(clockDriftMs);
-  const drift = driftRaw === null ? 0 : driftRaw;
+  const driftC = clampInfo(clockDriftMs, -600000, 600000, 0);
+  const invalid = ambiguousMode || driftC.invalid;
+  const drift = driftC.value;
   const absDrift = Math.abs(drift);
 
   let bogusRatePct = 0.4; // Base 0.4% internet-wide DNSSEC misconfiguration
@@ -352,7 +463,11 @@ export function calculateDnssecValidation(dnssecMode, clockDriftMs, options = {}
   let status = 'OPTIMAL';
   let statusBadge = 'badge-success';
 
-  if (mode === 'strict') {
+  if (ambiguousMode) {
+    servfailRatePct = bogusRatePct;
+    status = 'INVALID DNSSEC MODE';
+    statusBadge = 'badge-danger';
+  } else if (mode === 'strict') {
     servfailRatePct = bogusRatePct; // Strict mode drops bogus answers with SERVFAIL
     if (servfailRatePct > 5.0) {
       status = 'CRITICAL BOGUS FAILURES';
@@ -376,6 +491,7 @@ export function calculateDnssecValidation(dnssecMode, clockDriftMs, options = {}
   }
 
   return {
+    invalid,
     mode,
     clockDriftMs: drift,
     absDriftSec: Math.round(absDrift / 1000),
@@ -396,19 +512,22 @@ export function calculateDnssecValidation(dnssecMode, clockDriftMs, options = {}
 export function calculateDnsMetrics(state, options = {}) {
   const opts = plainObj(options) ? options : {};
   const seenCust = new Set();
-  const customers = (Array.isArray(state?.customers) ? state.customers : []).filter(c => {
+  const rawCustomers = safeGet(state, 'customers', []);
+  const customers = (Array.isArray(rawCustomers) ? rawCustomers : []).filter(c => {
     if (!plainObj(c)) return false;
-    const key = canonKey(c.id);
+    if (getterFailed(c, 'id')) return false;
+    const key = canonKey(safeGet(c, 'id', ''));
     if (key && seenCust.has(key)) return false;
     if (key) seenCust.add(key);
     return true;
   });
-  const selRaw = typeof opts.selectedResolverId === 'string' ? opts.selectedResolverId.trim() : '';
-  const selectedId = SHAHDARA_DNS_RESOLVERS.some(r => r.id === selRaw) ? selRaw : simSelectedResolverId;
-  const fwdRaw = typeof opts.forwarderId === 'string' ? opts.forwarderId.trim() : '';
-  const activeForwarderId = UPSTREAM_FORWARDERS.some(f => f.id === fwdRaw) ? fwdRaw : simForwarderId;
-  const modeRaw = typeof opts.dnssecMode === 'string' ? opts.dnssecMode.trim().toLowerCase() : '';
-  const activeDnssecMode = ['strict', 'permissive', 'disabled'].includes(modeRaw) ? modeRaw : simDnssecMode;
+  const selFound = matchById(SHAHDARA_DNS_RESOLVERS, safeGet(opts, 'selectedResolverId', undefined));
+  const selectedId = selFound ? selFound.id : simSelectedResolverId;
+  const fwdFound = matchById(UPSTREAM_FORWARDERS, safeGet(opts, 'forwarderId', undefined));
+  const activeForwarderId = fwdFound ? fwdFound.id : simForwarderId;
+  const modeOpt = safeGet(opts, 'dnssecMode', undefined);
+  const modeRaw = modeOpt === undefined ? simDnssecMode : canonWord(modeOpt);
+  const activeDnssecMode = modeRaw;
 
   const resolvers = SHAHDARA_DNS_RESOLVERS.map(res => {
     const isSelected = res.id === selectedId;
@@ -430,31 +549,34 @@ export function calculateDnsMetrics(state, options = {}) {
     let duesAtRisk = 0;
 
     for (const c of customers) {
-      if (strictFlag(c.archived ?? c.isArchived, false)) continue;
-      const cArea = canonKey(c.area);
+      const arch = archivedState(c);
+      if (arch === true || arch === null) continue;
+      const cArea = areaKeyOf(c);
       if (cArea && areaSet.has(cArea)) {
         linkedSubscribers++;
-        const isActive = canonKey(c.status) === 'active' || !c.status;
-        if (isActive) activeSubscribers++;
+        if (statusState(c) === 'active') activeSubscribers++;
         const seenBills = new Set();
-        const bills = Array.isArray(c.bills) ? c.bills : [];
+        const rawBills = safeGet(c, 'bills', []);
+        const bills = Array.isArray(rawBills) ? rawBills : [];
         for (const b of bills) {
           if (!plainObj(b)) continue;
-          const bKey = canonKey(b.id);
+          if (getterFailed(b, 'id') || getterFailed(b, 'dueAmount') || getterFailed(b, 'amount')) continue;
+          const bKey = canonKey(safeGet(b, 'id', ''));
           if (bKey && seenBills.has(bKey)) continue;
           if (bKey) seenBills.add(bKey);
-          if (['voided', 'void', 'cancelled', 'canceled'].includes(canonKey(b.status))) continue;
-          duesAtRisk += nonNeg(b.dueAmount ?? b.amount);
+          if (billVoided(b)) continue;
+          const dueRaw = safeGet(b, 'dueAmount', undefined);
+          duesAtRisk += moneyVal(dueRaw === undefined ? safeGet(b, 'amount', undefined) : dueRaw, 0);
         }
-        const pkgRaw = strictNum(c.packagePrice ?? c.monthlyFee);
-        monthlyRevenue += pkgRaw === null || pkgRaw < 0 ? 1500 : pkgRaw;
+        const pkgRaw = safeGet(c, 'packagePrice', undefined);
+        monthlyRevenue += moneyVal(pkgRaw === undefined ? safeGet(c, 'monthlyFee', undefined) : pkgRaw, 1500);
       }
     }
 
     // Health tier
     let healthTier = 'OPTIMAL';
     let healthClass = 'badge-success';
-    if (dnssecMetrics.servfailRatePct > 5.0 || latMetrics.weightedLatencyMs > 50.0) {
+    if (latMetrics.invalid || dnssecMetrics.invalid || dnssecMetrics.servfailRatePct > 5.0 || latMetrics.weightedLatencyMs > 50.0) {
       healthTier = 'CRITICAL';
       healthClass = 'badge-danger';
     } else if (dnssecMetrics.servfailRatePct > 1.5 || latMetrics.weightedLatencyMs > 25.0) {
@@ -507,9 +629,79 @@ export function calculateDnsMetrics(state, options = {}) {
 /**
  * Pure client-side SVG rendering for Edge DNS Resolvers and DNSSEC Diagnostics.
  */
+
+function sanitizeDnsMetrics(raw) {
+  const rawM = plainObj(raw) ? raw : calculateDnsMetrics({ customers: [] });
+  let invalid = false;
+  const gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  const num = (o, k, min, max, fb = 0) => { const c = clampInfo(gv(o, k, fb), min, max, fb); if (c.invalid) invalid = true; return c.value; };
+  let resRaw = gv(rawM, 'selectedResolver', undefined);
+  if (!plainObj(resRaw)) {
+    const list = gv(rawM, 'resolvers', []);
+    resRaw = Array.isArray(list) && plainObj(list[0]) ? list[0] : calculateDnsMetrics({ customers: [] }).selectedResolver;
+  }
+  const fwdRaw = plainObj(gv(resRaw, 'forwarder', undefined)) ? gv(resRaw, 'forwarder', {}) : {};
+  const latRaw = plainObj(gv(resRaw, 'latBreakdown', undefined)) ? gv(resRaw, 'latBreakdown', {}) : {};
+  const secRaw = plainObj(gv(resRaw, 'dnssec', undefined)) ? gv(resRaw, 'dnssec', {}) : {};
+  if (gv(latRaw, 'invalid', false) === true || gv(secRaw, 'invalid', false) === true) invalid = true;
+  const lat = {
+    hitRatioPct: num(latRaw, 'hitRatioPct', 0, 100), authRatioPct: num(latRaw, 'authRatioPct', 0, 100),
+    forwardRatioPct: num(latRaw, 'forwardRatioPct', 0, 100), iterativeRatioPct: num(latRaw, 'iterativeRatioPct', 0, 100),
+    cacheLatMs: num(latRaw, 'cacheLatMs', 0, 10000), authLatMs: num(latRaw, 'authLatMs', 0, 10000),
+    fwdLatMs: num(latRaw, 'fwdLatMs', 0, 10000), iterLatMs: num(latRaw, 'iterLatMs', 0, 10000)
+  };
+  const dnssec = {
+    mode: ['strict', 'permissive', 'disabled'].includes(canonWord(gv(secRaw, 'mode', 'strict'))) ? canonWord(gv(secRaw, 'mode', 'strict')) : 'strict',
+    secureRatePct: num(secRaw, 'secureRatePct', 0, 100), bogusRatePct: num(secRaw, 'bogusRatePct', 0, 100),
+    servfailRatePct: num(secRaw, 'servfailRatePct', 0, 100), clockDriftMs: num(secRaw, 'clockDriftMs', -600000, 600000),
+    clockInSync: strictFlag(gv(secRaw, 'clockInSync', false), false),
+    ntpStatus: safeText(gv(secRaw, 'ntpStatus', '')), status: safeText(gv(secRaw, 'status', '')),
+    statusBadge: safeText(gv(secRaw, 'statusBadge', 'badge-success'))
+  };
+  const res = {
+    id: safeText(gv(resRaw, 'id', '')), name: safeText(gv(resRaw, 'name', '')),
+    ip: safeText(gv(resRaw, 'ip', '')), software: safeText(gv(resRaw, 'software', '')),
+    primaryArea: safeText(gv(resRaw, 'primaryArea', '')), aliasAreas: cleanAreas(gv(resRaw, 'aliasAreas', [])),
+    memoryCacheMb: num(resRaw, 'memoryCacheMb', 0, 1048576), currentQps: num(resRaw, 'currentQps', 0, 10000000),
+    qpsCapacity: num(resRaw, 'qpsCapacity', 0, 10000000), cacheHitRatioPct: num(resRaw, 'cacheHitRatioPct', 0, 100),
+    effectiveLatencyMs: num(resRaw, 'effectiveLatencyMs', 0, 10000),
+    linkedSubscribers: num(resRaw, 'linkedSubscribers', 0, 1000000),
+    activeSubscribers: num(resRaw, 'activeSubscribers', 0, 1000000),
+    monthlyRevenue: num(resRaw, 'monthlyRevenue', 0, 1000000000), duesAtRisk: num(resRaw, 'duesAtRisk', 0, 1000000000),
+    estimatedHourlyTickets: num(resRaw, 'estimatedHourlyTickets', 0, 1000000),
+    forwarder: { name: safeText(gv(fwdRaw, 'name', '')), primaryIp: safeText(gv(fwdRaw, 'primaryIp', '')),
+      rttMs: num(fwdRaw, 'rttMs', 0, 10000), location: safeText(gv(fwdRaw, 'location', '')) },
+    latBreakdown: lat, dnssec
+  };
+  // Likha health kharab evidence ko oopar nahi le jata.
+  if (invalid || dnssec.servfailRatePct > 5.0 || res.effectiveLatencyMs > 50.0) {
+    res.healthTier = 'CRITICAL'; res.healthClass = 'badge-danger';
+    if (dnssec.status === 'SECURE & OPTIMAL') dnssec.status = 'CRITICAL BOGUS FAILURES';
+  } else if (dnssec.servfailRatePct > 1.5 || res.effectiveLatencyMs > 25.0) {
+    res.healthTier = 'DEGRADED'; res.healthClass = 'badge-warning';
+  } else {
+    res.healthTier = 'OPTIMAL'; res.healthClass = 'badge-success';
+  }
+  const resolversRaw = gv(rawM, 'resolvers', undefined);
+  return {
+    invalid, selectedResolver: res,
+    resolvers: Array.isArray(resolversRaw) ? resolversRaw : [res],
+    totalQps: num(rawM, 'totalQps', 0, 10000000),
+    networkAvgLatencyMs: num(rawM, 'networkAvgLatencyMs', 0, 10000),
+    networkAvgCacheHitPct: num(rawM, 'networkAvgCacheHitPct', 0, 100),
+    totalSubscribersCovered: num(rawM, 'totalSubscribersCovered', 0, 1000000),
+    totalDuesAtRisk: num(rawM, 'totalDuesAtRisk', 0, 1000000000)
+  };
+}
+
 export function renderDnsDiagnosticsSvg(metrics, options = {}) {
-  const compact = !!options.compact;
-  const res = metrics.selectedResolver || metrics.resolvers[0];
+  const compact = !!safeGet(options, 'compact', false);
+  const san = sanitizeDnsMetrics(metrics);
+  const sres = san.selectedResolver;
+  const res = { ...sres, name: escapeHtml(sres.name), primaryArea: escapeHtml(sres.primaryArea),
+    software: escapeHtml(sres.software), id: escapeHtml(sres.id), ip: escapeHtml(sres.ip),
+    forwarder: { ...sres.forwarder, name: escapeHtml(sres.forwarder.name), location: escapeHtml(sres.forwarder.location) },
+    dnssec: { ...sres.dnssec, ntpStatus: escapeHtml(sres.dnssec.ntpStatus) } };
   const lat = res.latBreakdown;
   const dnssec = res.dnssec;
 
@@ -521,7 +713,7 @@ export function renderDnsDiagnosticsSvg(metrics, options = {}) {
     const ny = 95 - 65 * Math.sin(rad);
 
     return `
-      <svg class="dns-compact-svg" viewBox="0 0 340 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Edge DNS Resolution and Cache Performance Gauge">
+      <svg class="dns-compact-svg" dir="ltr" style="display:block;direction:ltr;max-width:100%;height:auto" viewBox="0 0 340 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Edge DNS Resolution and Cache Performance Gauge">
         <defs>
           <linearGradient id="dnsGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stop-color="#ef4444" />
@@ -583,7 +775,7 @@ export function renderDnsDiagnosticsSvg(metrics, options = {}) {
   const statusColor = res.healthTier === 'OPTIMAL' ? '#10b981' : res.healthTier === 'DEGRADED' ? '#f59e0b' : '#ef4444';
 
   return `
-    <svg class="dns-expanded-svg" viewBox="0 0 760 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Edge DNS Performance and DNSSEC Verification Diagnostics">
+    <svg class="dns-expanded-svg" dir="ltr" style="display:block;direction:ltr;max-width:100%;height:auto" viewBox="0 0 760 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Edge DNS Performance and DNSSEC Verification Diagnostics">
       <defs>
         <pattern id="dnsGrid" width="20" height="20" patternUnits="userSpaceOnUse">
           <line x1="0" y1="0" x2="20" y2="0" stroke="rgba(148, 163, 184, 0.12)" stroke-width="0.75" />
@@ -743,11 +935,15 @@ export function renderDnsDiagnosticsSvg(metrics, options = {}) {
  * Generates an executive NOC diagnostic briefing for clipboard export.
  */
 export function generateDnsDiagnosticReport(metrics, options = {}) {
-  const res = metrics.selectedResolver;
+  const san = sanitizeDnsMetrics(metrics);
+  metrics = san;
+  const res = san.selectedResolver;
   const fwd = res.forwarder;
   const lat = res.latBreakdown;
   const dnssec = res.dnssec;
-  const timestamp = options.referenceDate ? new Date(options.referenceDate).toISOString() : new Date().toISOString();
+  const refRaw = safeGet(options, 'referenceDate', undefined);
+  const refDate = refRaw === undefined ? null : new Date(typeof refRaw === 'string' ? foldFw(refRaw) : refRaw);
+  const timestamp = (refDate && !Number.isNaN(refDate.getTime()) ? refDate : new Date()).toISOString();
 
   const lines = [
     '=========================================================================',
@@ -807,6 +1003,7 @@ export function generateDnsDiagnosticReport(metrics, options = {}) {
  * Initializes interactive events and simulation controls for DNS Diagnostics modal dialog.
  */
 export function setupDnsDiagnosticsModal(state, options = {}) {
+  if (typeof document === 'undefined') return null;
   const modal = document.getElementById('dashboardDnsModal');
   const openBtn = document.getElementById('dashboardOpenDnsModalBtn');
   const closeBtn = document.getElementById('dashboardDnsModalCloseBtn');

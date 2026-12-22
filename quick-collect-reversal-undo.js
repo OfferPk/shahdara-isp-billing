@@ -92,7 +92,7 @@ const REVERSAL_BIDI = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 // Urdu placeholder/flag spellings name the same empty/gone state as
 // their English twins; trailing punctuation never rescues them.
 const REVERSAL_PLACEHOLDERS = new Set(['', '—', '–', '-', 'n/a', 'na', 'null', 'undefined', 'none', 'not set',
-  'unknown', 'tbd', 'نامعلوم', 'کوئی نہیں', 'درج نہیں', 'خالی']);
+  'unknown', 'tbd', 'نامعلوم', 'کوئی نہیں', 'درج نہیں', 'خالی', 'معلوم نہیں', 'not recorded']);
 function cleanQuickCollectReversalUndoText(value) {
   return typeof value === 'string'
     ? value.normalize('NFKC').replace(REVERSAL_BIDI, '').replace(/[\u00AD\u061C\u0640\u180E]/g, '')
@@ -100,7 +100,10 @@ function cleanQuickCollectReversalUndoText(value) {
     : '';
 }
 function reversalFoldKey(value) {
-  return cleanQuickCollectReversalUndoText(value).toLowerCase().replace(/[.!؟?،,؛;:]+$/u, '').trim();
+  return cleanQuickCollectReversalUndoText(value).toLowerCase()
+    .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+    .replace(/\u0647/g, '\u06c1').replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
+    .replace(/[.!؟?،,؛;:۔]+$/u, '').trim();
 }
 function reversalIsPlaceholder(value) {
   return REVERSAL_PLACEHOLDERS.has(reversalFoldKey(value));
@@ -115,7 +118,10 @@ function reversalSafeGet(object, key) {
   try { return { ok: true, value: object?.[key] }; } catch { return { ok: false, value: undefined }; }
 }
 function reversalFoldDigits(text) {
-  return text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
+  return text.normalize('NFKC').replace(/(\d)\ufe0f?\u20e3/g, '$1')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
+    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.codePointAt(0) - 0x0966))
+    .replace(/[\u09E6-\u09EF]/g, (ch) => String(ch.codePointAt(0) - 0x09E6))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
 }
 // A slash/dot spelling of the same calendar day normalises to the
@@ -185,14 +191,16 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   // Never reverse a voided/archived row or a row that is itself a
   // reversal — that would double-reverse money already undone. An
   // unreadable gone-state is unknown, never guessed live.
-  for (const key of ['voided', 'deleted', 'archived', 'isReversal']) {
+  for (const key of ['voided', 'deleted', 'archived', 'isReversal', 'cancelled', 'canceled']) {
     const got = reversalSafeGet(payment, key);
     if (!got.ok || reversalFlagTrue(got.value)) return null;
   }
-  const statusGot = reversalSafeGet(payment, 'status');
-  if (!statusGot.ok) return null;
-  const status = reversalFoldKey(statusGot.value);
-  if (['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'منسوخ', 'حذف'].includes(status)) return null;
+  for (const key of ['status', 'state']) {
+    const statusGot = reversalSafeGet(payment, key);
+    if (!statusGot.ok) return null;
+    const status = reversalFoldKey(statusGot.value);
+    if (['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'منسوخ', 'حذف'].includes(status)) return null;
+  }
   const linkGot = reversalSafeGet(payment, 'reversalLink');
   if (!linkGot.ok) return null;
   if (linkGot.value && typeof linkGot.value === 'object') {
@@ -206,7 +214,10 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   }
   const reversesId = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'reversesPaymentId').value);
   if (reversesId && !reversalIsPlaceholder(reversesId)) return null;
-  const id = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'id').value);
+  let id = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'id').value);
+  if (!id || reversalIsPlaceholder(id)) {
+    id = cleanQuickCollectReversalUndoText(reversalSafeGet(payment, 'payment_id').value);
+  }
   if (!id || reversalIsPlaceholder(id)) return null;
   // Money fields are read separately: a damaged rupee amount falls
   // back to the stored cents field, while a plain string amount
@@ -219,20 +230,27 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   }
   if (cents === null && !(amountGot.ok && typeof amountGot.value === 'string'
     && /^\d+(?:\.\d+)?$/.test(amountGot.value.trim()))) {
-    const centsGot = reversalSafeGet(payment, 'amountCents');
-    const rawCents = centsGot.ok ? centsGot.value : undefined;
-    const centsText = typeof rawCents === 'string' ? reversalFoldDigits(rawCents.trim()) : '';
-    const centsFigure = typeof rawCents === 'number' ? rawCents
-      : /^\d+$/.test(centsText) ? Number(centsText) : null;
-    if (centsFigure !== null && Number.isSafeInteger(centsFigure) && centsFigure > 0) cents = centsFigure;
+    for (const centsKey of ['amountCents', 'amount_cents']) {
+      const centsGot = reversalSafeGet(payment, centsKey);
+      const rawCents = centsGot.ok ? centsGot.value : undefined;
+      const centsText = typeof rawCents === 'string' ? reversalFoldDigits(rawCents.trim()) : '';
+      const centsFigure = typeof rawCents === 'number' ? rawCents
+        : /^\d+$/.test(centsText) ? Number(centsText) : null;
+      if (centsFigure !== null && Number.isSafeInteger(centsFigure) && centsFigure > 0) { cents = centsFigure; break; }
+    }
   }
   if (cents === null) return null;
-  const methodGot = reversalSafeGet(payment, 'method');
-  if (!methodGot.ok) return null;
-  let method = reversalCapText(cleanQuickCollectReversalUndoText(methodGot.value), 80);
+  let methodGot = reversalSafeGet(payment, 'method');
+  let method = methodGot.ok
+    ? reversalCapText(cleanQuickCollectReversalUndoText(methodGot.value), 80) : '';
+  if (!method || reversalIsPlaceholder(method)) {
+    methodGot = reversalSafeGet(payment, 'payment_method');
+    method = methodGot.ok
+      ? reversalCapText(cleanQuickCollectReversalUndoText(methodGot.value), 80) : '';
+  }
   if (!method || reversalIsPlaceholder(method)) return null;
   const methodKey = reversalFoldKey(method);
-  if (methodKey === 'نقد' || methodKey === 'cash') method = 'Cash';
+  if (methodKey === 'نقد' || methodKey === 'نقدی' || methodKey === 'cash') method = 'Cash';
   else if (methodKey === 'ایزی پیسہ' || methodKey === 'easypaisa') method = 'Easypaisa';
   else if (methodKey === 'جاز کیش' || methodKey === 'jazzcash') method = 'JazzCash';
   const date = reversalNormaliseDate(reversalSafeGet(options, 'date').value);
@@ -250,6 +268,7 @@ export function quickCollectReversalUndoFields(payment, options = {}) {
   if (clearedStamp && typeof clearedStamp.promiseDate === 'string'
     && quickCollectReversalUndoIsStrictDate(clearedStamp.promiseDate.trim())) return null;
   if (clearedStamp && reversalNormaliseDate(reversalSafeGet(clearedStamp, 'promiseDate').value)) return null;
+  if (clearedStamp && reversalNormaliseDate(reversalSafeGet(clearedStamp, 'promise_date').value)) return null;
   const rawReason = cleanQuickCollectReversalUndoText(reversalSafeGet(options, 'reason').value);
   const reason = (reversalIsPlaceholder(rawReason)
     ? '' : reversalCapText(rawReason, 200)) || QUICK_COLLECT_REVERSAL_UNDO_REASON;

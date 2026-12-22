@@ -53,7 +53,7 @@ function cleanText(value) {
 function foldKey(value) {
   return cleanText(value).toLowerCase()
     .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
-    .replace(/\u0629/g, '\u06c1').replace(/\u0649/g, '\u06cc')
+    .replace(/\u0629/g, '\u06c1').replace(/\u0647/g, '\u06c1').replace(/\u0649/g, '\u06cc')
     .replace(/[\u0622\u0623\u0625\u0671]/g, '\u0627')
     .replace(/\u0624/g, '\u0648').replace(/\u0626/g, '\u06cc')
     .replace(/[.!؟۔:]+$/g, '').trim();
@@ -72,9 +72,11 @@ function safeGet(record, key) {
 }
 function isArchivedVariant(record) {
   const truthy = (v) => v === true || v === 1
-    || ['true', 'yes', 'archived', 'deleted', 'cancelled', 'cancel', 'ہاں', 'جی ہاں'].includes(foldKey(v));
+    || ['true', 'yes', 'archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'ہاں', 'جی ہاں', 'منسوخ', 'حذف'].includes(foldKey(v));
   return truthy(safeGet(record, 'archived')) || truthy(safeGet(record, 'deleted'))
-    || ['archived', 'deleted', 'cancelled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(record, 'status')));
+    || truthy(safeGet(record, 'cancelled')) || truthy(safeGet(record, 'canceled'))
+    || ['archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(record, 'status')))
+    || ['archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(record, 'state')));
 }
 function foldDigits(value) {
   return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
@@ -87,8 +89,8 @@ function foldDigits(value) {
 }
 function stripCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs\.?\s*:?|pkr\s*:?|روپے|روپیہ)\s*/i, '');
-  out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|\/-)$/i, '');
+  out = out.replace(/^(?:rs\.?\s*:?|pkr\s*:?|روپے|روپیہ|روپيہ)\s*:?\s*/i, '');
+  out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|روپيہ)(?:\s*[:۔.]|\s*\/-)?$/i, '');
   out = out.replace(/\s*(?:\/-)$/i, '');
   return out.trim();
 }
@@ -98,8 +100,11 @@ function strictMoneyText(value) {
   if (typeof value !== 'string') return null;
   const text = stripCurrency(foldDigits(value).trim()).replace(/\s+/g, ' ');
   // A lakh/hazar word figure reads whole; a glued suffix refuses.
-  const word = /^(\d+(?:\.\d{1,2})?)\s*(lakh|lac|لاکھ|hazar|ہزار)$/i.exec(text);
-  if (word) return Number(word[1]) * (/lakh|lac|لاکھ/i.test(word[2]) ? 100000 : 1000);
+  const word = /^(ڈیڑھ|\d{1,3}(?:[ ,]\d{3})+|\d+(?:\.\d{1,2})?)\s*(lakhs?|lacs?|لاکھ|لاكھ|thousands?|hazar|ہزار|هزار)$/i.exec(text);
+  if (word) {
+    const baseFigure = word[1] === 'ڈیڑھ' ? 1.5 : Number(word[1].replace(/[ ,]/g, ''));
+    return baseFigure * (/lakh|lac|لاکھ|لاكھ/i.test(word[2]) ? 100000 : 1000);
+  }
   // Space grouping is validated western/lakh, like comma grouping;
   // a damaged space grouping never merges its digits. A second
   // decimal point is a damaged figure, never a paisa tail dropped.
@@ -141,7 +146,7 @@ function canonicalMethodName(value) {
 
 function customerDisplayName(customer) {
   if (!customer || typeof customer !== 'object') return '';
-  for (const key of ['name', 'customerName']) {
+  for (const key of ['name', 'customerName', 'customer_name']) {
     const name = cleanText(safeGet(customer, key) ?? '');
     if (name && !isPlaceholder(name)) return name;
   }
@@ -150,11 +155,19 @@ function customerDisplayName(customer) {
 
 function customerDisplayNumber(customer) {
   if (!customer || typeof customer !== 'object') return '';
-  for (const key of ['customerNumber', 'number']) {
+  for (const key of ['customerNumber', 'number', 'customer_number']) {
     const text = foldDigits(cleanText(safeGet(customer, key) ?? '')).replace(/^#+/, '').trim();
     if (text && !isPlaceholder(text)) return text;
   }
   return '';
+}
+
+function customerIdOf(record) {
+  for (const key of ['id', 'customer_id', 'customerId']) {
+    const id = cleanText(safeGet(record, key) ?? '');
+    if (id && !isPlaceholder(id)) return id;
+  }
+  return cleanText(safeGet(record, 'id') ?? '');
 }
 
 // The customer options for the one-screen picker, sorted by name so
@@ -171,7 +184,7 @@ export function quickCollectOneScreenCustomerOptions(customers) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     const customer = { archived: isArchivedVariant(raw) };
     if (customer.archived) continue;
-    const id = cleanText(safeGet(raw, 'id') ?? '');
+    const id = customerIdOf(raw);
     const name = customerDisplayName(raw);
     const idKey = foldKey(foldDigits(id).replace(/^#+/, ''));
     if (isPlaceholder(id) || !name || seenIds.has(idKey)) continue;
@@ -290,12 +303,19 @@ export function quickCollectOneScreenIsStrictMonth(value) {
 // draft that fails validation names the field that needs fixing, so
 // the screen can point the operator straight at it.
 export function quickCollectOneScreenDraft(input = {}) {
-  const customerId = safeGet(input, 'customerId');
-  const amountText = safeGet(input, 'amountText');
-  const method = safeGet(input, 'method');
-  const methods = safeGet(input, 'methods');
-  const dateText = safeGet(input, 'dateText');
-  const month = safeGet(input, 'month');
+  const firstField = (keys) => {
+    for (const key of keys) {
+      const value = safeGet(input, key);
+      if (value !== undefined && value !== null && value !== '') return value;
+    }
+    return safeGet(input, keys[0]);
+  };
+  const customerId = firstField(['customerId', 'customer_id']);
+  const amountText = firstField(['amountText', 'amount']);
+  const method = firstField(['method', 'payment_method', 'paymentMethod']);
+  const methods = firstField(['methods', 'payment_methods', 'paymentMethods']);
+  const dateText = firstField(['dateText', 'payment_date', 'date']);
+  const month = firstField(['month', 'bill_month', 'billMonth']);
   const customer = cleanText(customerId ?? '');
   if (isPlaceholder(customer)) {
     return { ok: false, field: 'customer', reason: QUICK_COLLECT_ONE_SCREEN_NO_CUSTOMER_TEXT };
@@ -362,20 +382,25 @@ export function quickCollectOneScreenDraft(input = {}) {
 // "High ≥ 2k" filter uses, so the badge and the filter agree.
 
 function comboboxDues(entry) {
-  const value = safeGet(entry, 'totalDues');
-  if (typeof value === 'number') {
-    if (Number.isFinite(value) && value >= 0
-      && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9) return value;
-  } else if (typeof value === 'string') {
-    const parsed = strictMoneyText(value);
-    if (parsed !== null) return parsed;
+  for (const key of ['totalDues', 'total_dues']) {
+    const value = safeGet(entry, key);
+    if (typeof value === 'number') {
+      if (Number.isFinite(value) && value >= 0
+        && Math.abs(value * 100 - Math.round(value * 100)) < 1e-9) return value;
+    } else if (typeof value === 'string') {
+      const parsed = strictMoneyText(value);
+      if (parsed !== null) return parsed;
+    }
   }
-  const cents = strictCents(safeGet(entry, 'totalDuesCents') ?? safeGet(entry, 'duesCents'));
-  return cents !== null && cents >= 0 ? cents / 100 : null;
+  for (const key of ['totalDuesCents', 'duesCents', 'total_dues_cents', 'dues_cents']) {
+    const cents = strictCents(safeGet(entry, key));
+    if (cents !== null && cents >= 0) return cents / 100;
+  }
+  return null;
 }
 
 function comboboxMohalla(entry) {
-  for (const key of ['mohalla', 'area']) {
+  for (const key of ['mohalla', 'area', 'mohalla_name']) {
     const value = cleanText(safeGet(entry, key) ?? '');
     if (value && foldKey(value) !== 'unassigned' && !isPlaceholder(value)) return value;
   }
@@ -391,7 +416,7 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
   for (const rawEntry of list) {
     if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
     if (isArchivedVariant(rawEntry)) continue;
-    const id = cleanText(safeGet(rawEntry, 'id') ?? '');
+    const id = customerIdOf(rawEntry);
     const name = customerDisplayName(rawEntry);
     const idKey = foldKey(foldDigits(id).replace(/^#+/, ''));
     if (isPlaceholder(id) || !name || seenChoiceIds.has(idKey)) continue;

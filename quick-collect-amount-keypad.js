@@ -54,12 +54,15 @@ function canonicalControlKey(key) {
   // The spoken Urdu phrases صاف کریں (clear it), مٹائیں / حذف (erase)
   // and پیچھے (back) are the same two keys.
   if (cleaned === 'clear' || cleaned === 'C' || cleaned === 'صاف' || cleaned === 'صاف کریں'
-    || cleaned === 'سب صاف کریں' || cleaned === 'سب صاف' || cleaned === 'صاف کرو') return AMOUNT_KEYPAD_CLEAR_KEY;
+    || cleaned === 'سب صاف کریں' || cleaned === 'سب صاف' || cleaned === 'صاف کرو'
+    || cleaned === 'clear all' || cleaned === 'all clear' || cleaned === 'صاف کر دیں') return AMOUNT_KEYPAD_CLEAR_KEY;
   if (cleaned === 'backspace' || cleaned === '\u232B' || cleaned === '\u2326'
     || cleaned === 'DEL' || cleaned === 'delete' || cleaned === '\u2190' || cleaned === 'واپس'
     || cleaned === 'مٹائیں' || cleaned === 'حذف' || cleaned === 'پیچھے'
     || cleaned === 'واپس جائیں' || cleaned === 'حذف کریں' || cleaned === 'مٹاؤ'
-    || cleaned === 'پیچھے جائیں' || cleaned === 'حذف کرو') {
+    || cleaned === 'پیچھے جائیں' || cleaned === 'حذف کرو'
+    || cleaned === 'erase' || cleaned === 'back' || cleaned === 'مٹا دیں' || cleaned === 'واپس کریں'
+    || cleaned === '\u27F5' || cleaned === '\u2421' || cleaned === '\u2408') {
     return AMOUNT_KEYPAD_BACKSPACE_KEY;
   }
   return '';
@@ -97,7 +100,7 @@ export function amountKeypadDigitsOf(value) {
     .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
   const trimmed = ascii.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
     .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u20E3\uFE0F\uFEFF]/g, '').trim()
-    .replace(/^(?:pkr|rs\.?|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*:?\s*/i, '')
+    .replace(/^(?:pkr|rs\.?|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*:?\s*/i, '')
     // A currency tail may carry its colon, its Urdu full stop, or
     // the /- mark after the currency word; all name the same tail.
     .replace(/\s*(?:pkr|rs\.?|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*[:۔.]?\s*$/i, '')
@@ -105,14 +108,14 @@ export function amountKeypadDigitsOf(value) {
   // A lakh / hazar word figure is the same money in words:
   // 1.5 lakh, ۲ لاکھ and 2 ہزار read whole, paisa tail dropped.
   const wordFigure = /^([-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3}|\d+)(?:\.\d+)?)\s*(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار|hundreds?|سو)$/i.exec(trimmed);
-  // ڈیڑھ (one and a half) and ڈھائی (two and a half) before
-  // سو/ہزار/لاکھ are the same spoken figures.
-  const derhFigure = /^(ڈیڑھ|ڈھائی)\s*(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار|hundreds?|سو)$/i.exec(trimmed);
+  // ڈیڑھ (one and a half), ڈھائی (two and a half) and آدھا (half)
+  // before سو/ہزار/لاکھ are the same spoken figures.
+  const derhFigure = /^(ڈیڑھ|ڈھائی|آدھا)\s*(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار|hundreds?|سو)$/i.exec(trimmed);
   if (wordFigure || derhFigure) {
     const unit = wordFigure ? wordFigure[2] : derhFigure[2];
     const multiplier = /lakhs?|لاکھ|لاكھ/i.test(unit) ? 100000
       : /thousands?|ہزار|هزار/i.test(unit) ? 1000 : 100;
-    const baseFigure = derhFigure ? (derhFigure[1] === 'ڈھائی' ? 2.5 : 1.5)
+    const baseFigure = derhFigure ? (derhFigure[1] === 'ڈھائی' ? 2.5 : derhFigure[1] === 'آدھا' ? 0.5 : 1.5)
       : Math.abs(Number(wordFigure[1].replace(/[, ]/g, '')));
     const wholeRupees = Math.trunc(baseFigure * multiplier);
     return Number.isFinite(wholeRupees)

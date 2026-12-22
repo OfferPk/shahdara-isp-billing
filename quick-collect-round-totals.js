@@ -63,14 +63,20 @@ function foldDigits(value) {
     .replace(/\u066c/g, ',').replace(/\u066b/g, '.');
 }
 function readAny(record, keys) {
-  // A null/throwing primary is missing: the alternate key is read.
-  for (const key of keys) { const v = safeGet(record, key); if (v !== undefined && v !== null) return v; }
+  // A null/throwing, empty or placeholder primary is missing: the
+  // alternate key is read, exactly as a missing primary is.
+  for (const key of keys) {
+    const v = safeGet(record, key);
+    if (v === undefined || v === null) continue;
+    if (typeof v === 'string' && isPlaceholder(v)) continue;
+    return v;
+  }
   return undefined;
 }
 function stripCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs\.?|pkr|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*:?\s*/i, '');
-  out = out.replace(/\s*(?:(?:rs\.?|pkr|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?|\/-)\s*[:۔.]?\s*$/i, '');
+  out = out.replace(/^(?:rs\.?|pkr|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*:?\s*/i, '');
+  out = out.replace(/\s*(?:(?:rs\.?|pkr|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?|\/-)\s*[:۔.]?\s*$/i, '');
   return out.trim();
 }
 function strictMoney(value) {
@@ -84,12 +90,16 @@ function strictMoney(value) {
   let sign = 1;
   const accounting = /^\((.+)\)$/.exec(text) || /^(.+)-$/.exec(text);
   if (accounting && !text.startsWith('-')) { sign = -1; text = accounting[1].trim(); }
-  const derh = /^ڈیڑھ\s*(لاکھ|لاكھ|ہزار|هزار)$/.exec(text);
-  if (derh) return sign * 1.5 * (/لاکھ|لاكھ/.test(derh[1]) ? 100000 : 1000);
-  const wordFigure = /^(.+?)\s*(لاکھ|لاكھ|lakhs?|ہزار|هزار|thousands?)$/i.exec(text);
+  const derh = /^(ڈیڑھ|ڈھائی|آدھا)\s*(لاکھ|لاكھ|ہزار|هزار|سو)$/.exec(text);
+  if (derh) {
+    const base = derh[1] === 'ڈھائی' ? 2.5 : derh[1] === 'آدھا' ? 0.5 : 1.5;
+    return sign * base * (/لاکھ|لاكھ/.test(derh[2]) ? 100000 : /ہزار|هزار/.test(derh[2]) ? 1000 : 100);
+  }
+  const wordFigure = /^(.+?)\s*(لاکھ|لاكھ|lakhs?|ہزار|هزار|thousands?|سو|hundreds?)$/i.exec(text);
   if (wordFigure) {
     const inner = strictMoney(wordFigure[1]);
-    const multiplier = /لاکھ|لاكھ|lakhs?/i.test(wordFigure[2]) ? 100000 : 1000;
+    const multiplier = /لاکھ|لاكھ|lakhs?/i.test(wordFigure[2]) ? 100000
+      : /ہزار|هزار|thousands?/i.test(wordFigure[2]) ? 1000 : 100;
     return Number.isFinite(inner) ? sign * inner * multiplier : NaN;
   }
   if (/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) {
@@ -108,10 +118,13 @@ function strictCentsFigure(value) {
 }
 function isVoidedRow(row) {
   const truthy = (v) => v === true || v === 1
-    || ['true', 'yes', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'ہاں', 'جی ہاں', 'منسوخ', 'حذف'].includes(foldKey(v));
+    || ['true', 'yes', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'inactive', 'gone', 'ہاں', 'جی ہاں', 'منسوخ', 'حذف', 'ختم', 'بند'].includes(foldKey(v));
   return truthy(safeGet(row, 'voided')) || truthy(safeGet(row, 'void')) || truthy(safeGet(row, 'archived')) || truthy(safeGet(row, 'deleted'))
     || truthy(safeGet(row, 'cancelled')) || truthy(safeGet(row, 'canceled'))
-    || ['voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'منسوخ', 'حذف']
+    || truthy(safeGet(row, 'isVoided')) || truthy(safeGet(row, 'isArchived'))
+    || truthy(safeGet(row, 'isCancelled')) || truthy(safeGet(row, 'inactive'))
+    || truthy(safeGet(row, 'isInactive')) || truthy(safeGet(row, 'gone'))
+    || ['voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'inactive', 'gone', 'removed', 'closed', 'منسوخ', 'حذف', 'ختم', 'بند']
       .some((w) => foldKey(safeGet(row, 'status')) === w || foldKey(safeGet(row, 'state')) === w);
 }
 
@@ -177,7 +190,10 @@ export function formatRoundTotalsAmount(value) {
  * the clock, or the network, and never mutates an input.
  */
 export function quickCollectRoundTotals(rows, roundStartMs) {
-  const startedAtMs = isFiniteRoundInstant(roundStartMs) ? Number(roundStartMs) : null;
+  // A digit-script start (Bengali/Urdu digits) is the same instant
+  // its folded digits name, never NaN.
+  const startedAtMs = isFiniteRoundInstant(roundStartMs)
+    ? Number(typeof roundStartMs === 'string' ? foldDigits(roundStartMs).trim() : roundStartMs) : null;
   if (startedAtMs === null || !Array.isArray(rows)) return { count: 0, total: 0, startedAtMs };
   let count = 0;
   let total = 0;

@@ -53,8 +53,15 @@ const UP_TO_1000_MAX_CENTS = 100000;
 const BAND_2000_MAX_CENTS = 200000;
 
 const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660).replace(/[０-９]/g, (d) => d.charCodeAt(0) - 0xff10);
-const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
-const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled'].includes(cleanText(v).toLowerCase()));
+const cleanText = (v) => (typeof v === 'string' ? v.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\u00ad]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim() : '');
+// A pasted bracket wrapper is view only: '[C9001].' is C9001, while a
+// name like '<House>' or 'House (Shop)' is never unwrapped.
+const stripBracket = (s) => { let t = cleanText(s).replace(/[.!,،۔]+$/g, ''); while (/^[[({].*[\])}]$/.test(t)) t = t.slice(1, -1).trim().replace(/[.!,،۔]+$/g, ''); return t; };
+// 'null/unknown' is one compound placeholder (n/a stays one token);
+// a real Urdu or English name never is.
+const PLACEHOLDER_WORDS = new Set(['null', 'undefined', 'unknown', 'none', 'na', 'n/a', '-', '--', '...']);
+const isCompoundPlaceholder = (s) => { const parts = stripBracket(s).toLowerCase().replace(/n\/a/g, ' na ').split(/[\s/|,;]+/).map((w) => w.replace(/^[.!,،۔-]+|[.!,،۔-]+$/g, '')).filter(Boolean); return parts.length > 1 && parts.every((w) => PLACEHOLDER_WORDS.has(w)); };
+const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled', 'ہاں', 'haan'].includes(stripBracket(v).toLowerCase()));
 // A damaged row whose fields throw on read is skipped, never a crash.
 const safeGet = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 // Deleted/cancelled/archived/opt-out customers are never listed or
@@ -63,7 +70,8 @@ const isGone = (o) => {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return true;
   if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeGet(o, key)))) return true;
   const goneWords = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout', 'حذف-شدہ', 'منسوخ-شدہ'];
-  return ['status', 'state'].some((key) => goneWords.includes(cleanText(safeGet(o, key)).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،]+$/g, '')));
+  const goneValue = (v) => { const t = stripBracket(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،۔]+$/g, ''); return goneWords.includes(t) || t.split(/[-/|]+/).some((w) => goneWords.includes(w)); };
+  return ['status', 'state'].some((key) => goneValue(safeGet(o, key)));
 };
 // The cents figure is a number (Plan 469 pin: a string figure is
 // unusable and reads as nothing owed); booleans are never money. A
@@ -79,10 +87,12 @@ const safeDuesCents = (customer, allocations) => {
 // id variant is one customer, listed and totalled once.
 const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'n/a', 'na', '-', '--', '—', '–', '...', 'unknown', 'none']);
 const idKey = (customer) => {
-  const raw = safeGet(customer, 'id');
-  const s = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : cleanText(raw);
+  let raw = safeGet(customer, 'id');
+  const usable = (v) => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && stripBracket(v) && !PLACEHOLDER_IDS.has(stripBracket(v).toLowerCase()) && !isCompoundPlaceholder(v));
+  if (!usable(raw)) raw = usable(safeGet(customer, 'customerId')) ? safeGet(customer, 'customerId') : safeGet(customer, 'customer_id');
+  const s = typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : stripBracket(raw);
   const folded = foldDigits(s).toLowerCase();
-  if (PLACEHOLDER_IDS.has(folded.replace(/[.!,،]+$/g, ''))) return '';
+  if (PLACEHOLDER_IDS.has(folded.replace(/[.!,،۔]+$/g, '')) || isCompoundPlaceholder(s)) return '';
   // 7, 007 and 7.0 are the same stored customer, listed once.
   const numeric = /^(\d+)(?:\.0+)?$/.exec(folded);
   return numeric ? numeric[1].replace(/^0+(?=\d)/, '') : folded;
@@ -90,9 +100,15 @@ const idKey = (customer) => {
 
 /** Unknown, blank, or missing values fall back to the full list. */
 export function normalizeDuesBandFilter(value) {
-  const id = foldDigits(cleanText(typeof value === 'string' ? value.normalize('NFKC') : ''))
-    .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/,/g, '')
-    .replace(/(^|[\s-])(rs\.?|pkr|rupees?)(?=[\s-]|$)/g, ' ').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+  const raw = foldDigits(cleanText(typeof value === 'string' ? value.normalize('NFKC') : '')).replace(/[\u066c,]/g, '');
+  // Urdu band words the sheet may paste back, digits folded first.
+  if (/بقایا\s*نہیں|کوئی\s*بقایا/.test(raw)) return 'none';
+  if (raw.includes('1001') && raw.includes('2000') && raw.includes('تا')) return '1001-2000';
+  if (raw.includes('2000') && raw.includes('اوپر')) return 'over-2000';
+  if (raw.includes('1000') && raw.includes('تک')) return 'up-to-1000';
+  const id = stripBracket(raw.replace(/^["']+|["']+$/g, ''))
+    .toLocaleLowerCase().replace(/[\u2013\u2014]/g, '-').replace(/,/g, '').replace(/\/-$/g, '')
+    .replace(/(^|[\s-])(rs\.?|pkr|rupees?|روپے)(?=[\s-]|$)/g, ' ').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
   if (id === 'zero' || id === 'no-dues' || id === 'nothing' || id === 'owes-nothing') return 'none';
   if (id === 'under-1000' || id === 'below-1000') return 'up-to-1000';
   if (id === 'above-2000') return 'over-2000';

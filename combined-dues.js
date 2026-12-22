@@ -27,7 +27,7 @@ function cleanText(value) {
   if (typeof value === 'number' && Number.isFinite(value)) value = String(value);
   if (typeof value !== 'string') return '';
   return value.normalize('NFKC')
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '')
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\u00ad]/g, '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/\s+/g, ' ').trim();
 }
@@ -36,8 +36,10 @@ const foldDigits = (s) => String(s).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) -
 const safeGet = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 // One canonical key for ids and customers: case, spacing, digit
 // script and leading zeros never split one record into two.
+// A pasted bracket wrapper is view only; '<House>' is never unwrapped.
+const stripBracket = (s) => { let t = cleanText(s).replace(/[.!,،۔]+$/g, ''); while (/^[[({].*[\])}]$/.test(t)) t = t.slice(1, -1).trim().replace(/[.!,،۔]+$/g, ''); return t; };
 const canonKey = (value) => {
-  const folded = foldDigits(cleanText(value)).toLowerCase();
+  const folded = foldDigits(stripBracket(value)).toLowerCase();
   const numeric = /^(\d+)(?:\.0+)?$/.exec(folded);
   return numeric ? numeric[1].replace(/^0+(?=\d)/, '') : folded;
 };
@@ -81,7 +83,7 @@ export function combinedDuesAmountCents(value) {
   }
   if (typeof amount === 'string') {
     const s = foldDigits(cleanText(amount)).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/,/g, '')
-      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\/-)$/i, '');
+      .replace(/^(?:rs\.?|pkr|روپے)\s*:?\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے|\/-)$/i, '');
     if (/^[+-]?(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(s)) {
       const cents = Math.round(Number(s) * 100);
       return Number.isSafeInteger(cents) ? cents : null;
@@ -117,28 +119,33 @@ function outstandingFrom(value, amountCents) {
  * '', so the connection sorts last, never first. Unknown fields are
  * dropped, so a row can never grow a bill, payment, or total field.
  */
-const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled'].includes(cleanText(v).toLowerCase()));
+const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled', 'ہاں', 'haan'].includes(stripBracket(v).toLowerCase()));
 const isGone = (o) => {
   if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeGet(o, key)))) return true;
   const goneWords = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout', 'حذف-شدہ', 'منسوخ-شدہ'];
-  return ['status', 'state'].some((key) => goneWords.includes(cleanText(safeGet(o, key)).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،]+$/g, '')));
+  const goneValue = (v) => { const t = stripBracket(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،۔]+$/g, ''); return goneWords.includes(t) || t.split(/[-/|]+/).some((w) => goneWords.includes(w)); };
+  return ['status', 'state'].some((key) => goneValue(safeGet(o, key)));
 };
 
 const PLACEHOLDER_WORDS = new Set(['null', 'undefined', 'unknown', 'none', 'n/a', 'na', '-', '--', '—', '–', '...']);
-const isPlaceholder = (s) => PLACEHOLDER_WORDS.has(cleanText(s).toLowerCase().replace(/[.!,،]+$/g, ''));
+const isCompoundPlaceholder = (s) => { const parts = stripBracket(s).toLowerCase().replace(/n\/a/g, ' na ').split(/[\s/|,;]+/).map((w) => w.replace(/^[.!,،۔-]+|[.!,،۔-]+$/g, '')).filter(Boolean); return parts.length > 1 && parts.every((w) => PLACEHOLDER_WORDS.has(w)); };
+const isPlaceholder = (s) => PLACEHOLDER_WORDS.has(stripBracket(s).toLowerCase()) || isCompoundPlaceholder(s);
+// Normalize/view month: single-digit or bracket-wrapped canonicalises
+// here only; validCombinedMonth above stays strict as pinned.
+const canonicalMonth = (value) => { const m = /^(\d{4})[-/.](\d{1,2})$/.exec(foldDigits(stripBracket(value))); return m && Number(m[1]) >= 1 && Number(m[2]) >= 1 && Number(m[2]) <= 12 ? `${m[1]}-${String(Number(m[2])).padStart(2, '0')}` : ''; };
 export function normalizeConnectionDues(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || isGone(value)) return null;
-  const id = cleanText(safeGet(value, 'id'));
-  const customer = cleanText(safeGet(value, 'customer'));
+  const id = stripBracket(safeGet(value, 'id')) || stripBracket(safeGet(value, 'connectionId'));
+  const customer = stripBracket(safeGet(value, 'customer')) || stripBracket(safeGet(value, 'customerId'));
   if (!id || !customer || isPlaceholder(id) || isPlaceholder(customer)) return null;
   const amountCents = combinedDuesAmountCents(value);
   if (amountCents === null || !isNonNegativeIntegerCents(amountCents)) return null;
-  const rawMonth = foldDigits(cleanText(safeGet(value, 'month')));
-  const month = validCombinedMonth(rawMonth) ? rawMonth.replace(/[/.]/g, '-') : '';
+  const month = canonicalMonth(safeGet(value, 'month'));
+  const rawLabel = stripBracket(safeGet(value, 'label')) && !isPlaceholder(safeGet(value, 'label')) ? safeGet(value, 'label') : safeGet(value, 'name');
   return {
     id,
     customer,
-    label: isPlaceholder(safeGet(value, 'label')) ? '' : cleanText(safeGet(value, 'label')),
+    label: isPlaceholder(rawLabel) ? '' : stripBracket(rawLabel),
     month,
     amountCents,
     outstandingCents: outstandingFrom(value, amountCents),
@@ -203,8 +210,8 @@ export function defaultConnectionOrder(connections) {
  * nothing else — no record is merged, deleted, or changed.
  */
 export function buildCombinedDuesView(customer, connections) {
-  const wanted = cleanText(customer);
-  if (!wanted) return null;
+  const wanted = stripBracket(customer);
+  if (!wanted || isPlaceholder(wanted)) return null;
   const rows = connectionsForCustomer(connections, wanted).sort(compareConnectionOrder);
   if (rows.length === 0) return null;
   return {
@@ -241,7 +248,7 @@ function splitOrderInput(value) {
 export function allocateCombinedPayment(payment, connections, options = {}) {
   if (!payment || typeof payment !== 'object') return null;
   const opts = options && typeof options === 'object' ? options : {};
-  const customer = cleanText(safeGet(payment, 'customer'));
+  const customer = stripBracket(safeGet(payment, 'customer')) || stripBracket(safeGet(payment, 'customerId'));
   const amountCents = combinedDuesAmountCents(payment);
   if (!customer || amountCents === null || amountCents <= 0) return null;
   const rows = connectionsForCustomer(connections, customer);
@@ -249,7 +256,7 @@ export function allocateCombinedPayment(payment, connections, options = {}) {
   rows.forEach((row) => byId.set(canonKey(row.id), row));
 
   const customOrder = splitOrderInput(safeGet(opts, 'order'));
-  const orderReason = cleanText(safeGet(opts, 'orderReason'));
+  const orderReason = isPlaceholder(safeGet(opts, 'orderReason')) ? '' : cleanText(safeGet(opts, 'orderReason'));
   let order;
   let customUsed = 0;
   if (customOrder.length > 0) {
@@ -312,7 +319,7 @@ export function allocateCombinedPayment(payment, connections, options = {}) {
 
   const allocatedTotalCents = lines.reduce((sum, line) => sum + line.allocatedCents, 0);
   return {
-    paymentId: cleanText(safeGet(payment, 'id')),
+    paymentId: stripBracket(safeGet(payment, 'id')),
     customer,
     amountCents,
     orderUsed: order,
@@ -347,7 +354,7 @@ export function combinedDuesSummaryText(view) {
   if (!view || typeof view !== 'object') return 'No combined dues view.';
   const count = viewRows(view).length;
   const totals = viewTotals(view);
-  return `${cleanText(view.customer)}: ${count} connection${count === 1 ? '' : 's'}, combined dues ${formatCombinedCents(totals.outstanding)} (of ${formatCombinedCents(totals.amount)} billed).`;
+  return `${stripBracket(view.customer)}: ${count} connection${count === 1 ? '' : 's'}, combined dues ${formatCombinedCents(totals.outstanding)} (of ${formatCombinedCents(totals.amount)} billed).`;
 }
 
 function escapeHtml(value) {
@@ -362,11 +369,11 @@ function escapeHtml(value) {
 export function combinedDuesHtml(view, allocation = null) {
   if (!view || typeof view !== 'object') return '<p>No combined dues view.</p>';
   const rows = viewRows(view).map((row) => {
-    const line = allocLines(allocation).find((item) => item && item.connectionId === row.connectionId) || null;
+    const line = allocLines(allocation).find((item) => item && canonKey(item.connectionId) === canonKey(row.connectionId)) || null;
     const alloc = line
       ? `<td>${formatCombinedCents(line.allocatedCents)}</td><td>${formatCombinedCents(line.remainingCents)}</td>`
       : '<td>—</td><td>—</td>';
-    return `<tr><td>${escapeHtml(row.label || row.connectionId)}</td><td>${escapeHtml(row.month || 'No month recorded')}</td><td>${formatCombinedCents(row.amountCents)}</td><td>${formatCombinedCents(row.outstandingCents)}</td>${alloc}</tr>`;
+    return `<tr><td>${escapeHtml(stripBracket(row.label) || stripBracket(row.connectionId))}</td><td>${escapeHtml(canonicalMonth(row.month) || 'No month recorded')}</td><td>${formatCombinedCents(row.amountCents)}</td><td>${formatCombinedCents(row.outstandingCents)}</td>${alloc}</tr>`;
   }).join('');
   const foot = allocation
     ? `<p>Payment ${formatCombinedCents(allocation.amountCents)}: allocated ${formatCombinedCents(allocation.allocatedTotalCents)}, unallocated ${formatCombinedCents(allocation.unallocatedCents)}.</p>`
@@ -385,11 +392,12 @@ function csvCell(value) {
 export function combinedDuesCsv(view, allocation = null) {
   if (!view || typeof view !== 'object') return 'customer,connection,month,billed_cents,dues_cents,allocated_cents,remaining_cents\n';
   const lines = viewRows(view).map((row) => {
-    const line = allocLines(allocation).find((item) => item && item.connectionId === row.connectionId) || null;
-    return [view.customer, row.label || row.connectionId, row.month, row.amountCents, row.outstandingCents, line ? line.allocatedCents : '', line ? line.remainingCents : ''].map(csvCell).join(',');
+    const line = allocLines(allocation).find((item) => item && canonKey(item.connectionId) === canonKey(row.connectionId)) || null;
+    const csvLabel = /^\s*[[({]/.test(String(row.label ?? '')) ? stripBracket(row.label) : row.label;
+    return [stripBracket(view.customer), csvLabel || stripBracket(row.connectionId), canonicalMonth(row.month), row.amountCents, row.outstandingCents, line ? line.allocatedCents : '', line ? line.remainingCents : ''].map(csvCell).join(',');
   });
   const totals = viewTotals(view);
-  lines.push([view.customer, 'COMBINED TOTAL', '', totals.amount, totals.outstanding, allocation ? allocation.allocatedTotalCents : '', allocation ? allocation.unallocatedCents : ''].map(csvCell).join(','));
+  lines.push([stripBracket(view.customer), 'COMBINED TOTAL', '', totals.amount, totals.outstanding, allocation ? allocation.allocatedTotalCents : '', allocation ? allocation.unallocatedCents : ''].map(csvCell).join(','));
   return `customer,connection,month,billed_cents,dues_cents,allocated_cents,remaining_cents\n${lines.join('\n')}\n`;
 }
 

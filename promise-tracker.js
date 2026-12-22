@@ -76,15 +76,49 @@ const foldFullwidth = (value) => String(value)
   .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
   .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
 const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'none', 'n/a', 'na', '-', '--']);
-const isPlaceholderId = (value) => PLACEHOLDER_IDS.has(value.toLowerCase());
+// Re-audit 2: a compound placeholder ('undefined / null', 'n/a -
+// undefined') is refused like a lone one, while real text that merely
+// contains such a word, and pure Urdu text, is always kept.
+const isPlaceholderId = (value) => {
+  const key = String(value).toLowerCase().trim();
+  if (PLACEHOLDER_IDS.has(key)) return true;
+  const parts = key.replace(/\bn\/a\b/g, 'na').split(/[\s/|\u00b7\u2022,;]+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDER_IDS.has(part));
+};
+// Re-audit 2: tatweel, surrounding brackets/quotes and a trailing
+// dot from a paste canonicalise away, so the same id can never be
+// stored or looked up twice under two spellings.
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return foldFullwidth(cleanText(value)).trim();
+  return foldFullwidth(cleanText(value)).replace(/\u0640/g, '')
+    .replace(/^[\[\({"']+/, '').replace(/[\]\)}".\u06d4]+$/, '').trim();
+}
+// Re-audit 2: fallback field spellings from an older export rescue a
+// record whose primary field is missing or a placeholder; the
+// primary field always wins when it carries a real value.
+function pickField(record, keys, cleaner) {
+  for (const key of keys) {
+    const value = cleaner(record[key]);
+    if (value && !isPlaceholderId(value)) return value;
+  }
+  return '';
 }
 function cleanPromiseText(value) {
   return foldFullwidth(cleanText(value)).replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
-const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+// Re-audit 2: slash/dot and single-digit stored dates canonicalise
+// to YYYY-MM-DD (same separator both times, tatweel ignored); an
+// impossible day is still refused by the strict calendar check, and
+// an absurd year past 2100 is refused rather than sorted forever.
+const cleanDate = (value) => {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(value).replace(/\u0640/g, '').trim();
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(folded);
+  if (!match) return folded;
+  const year = Number(match[1]);
+  if (year < 1 || year > 2100) return '';
+  return `${match[1]}-${match[3].padStart(2, '0')}-${match[4].padStart(2, '0')}`;
+};
 
 function cleanKey(value) {
   return cleanText(value).toLowerCase();
@@ -108,25 +142,29 @@ function csvCell(value) {
 }
 
 function cleanStatus(value) {
-  const key = cleanKey(value);
-  if (key === 'done' || key === 'completed' || key === 'مکمل' || key === 'ہو گیا' || key === 'ہوگیا') return 'done';
-  if (key === 'withdrawn' || key === 'منسوخ' || key === 'واپس لیا') return 'withdrawn';
+  // Re-audit 2: safe written spellings ('Done.', fullwidth, Urdu
+  // full stop) read as written; 'undone' and 'not done' never do.
+  const key = foldFullwidth(cleanText(value)).replace(/\u0640/g, '')
+    .toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
+    .replace(/[!?.\u06d4]+$/, '').trim();
+  if (key === 'done' || key === 'completed' || key === 'complete' || key === 'مکمل' || key === 'ہو گیا' || key === 'ہوگیا') return 'done';
+  if (key === 'withdrawn' || key === 'cancelled' || key === 'canceled' || key === 'منسوخ' || key === 'واپس لیا') return 'withdrawn';
   return 'open';
 }
 
 function normalizePromiseInner(record) {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
-  const id = cleanId(record.id);
-  const customerId = cleanId(record.customerId);
-  const promise = cleanPromiseText(record.promise);
-  const dueDate = cleanDate(record.dueDate);
+  const id = pickField(record, ['id', 'promiseId', 'promise_id'], cleanId);
+  const customerId = pickField(record, ['customerId', 'customer_id', 'customer'], cleanId);
+  const promise = pickField(record, ['promise', 'text', 'description', 'commitment'], cleanPromiseText);
+  const dueDate = pickField(record, ['dueDate', 'promisedBy', 'due_date', 'promised_by'], cleanDate);
   if (!id || !customerId || !promise || !dueDate) return null;
-  if (isPlaceholderId(id) || isPlaceholderId(customerId)) return null;
   if (!isStrictDate(dueDate)) return null;
-  const status = cleanStatus(record.status);
+  const status = cleanStatus(record.status ?? record.state);
   let completionDate = '';
-  if (record.completionDate !== undefined && record.completionDate !== null && record.completionDate !== '') {
-    const folded = cleanDate(record.completionDate);
+  const rawCompletion = record.completionDate ?? record.completedDate ?? record.completion_date;
+  if (rawCompletion !== undefined && rawCompletion !== null && rawCompletion !== '') {
+    const folded = cleanDate(rawCompletion);
     if (!isStrictDate(folded)) return null;
     completionDate = folded;
   }

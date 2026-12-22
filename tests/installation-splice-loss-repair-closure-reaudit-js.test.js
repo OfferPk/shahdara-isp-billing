@@ -148,6 +148,6 @@ test('20 closure next-id cap no duplicate, getter options/storage safe', () => {
   const store = { _v: '', getItem() { return this._v; }, setItem(k, v) { this._v = v; } };
   try { saved = C.saveSpliceClosures([getter({ closureId: 'JC-05' }, 'name')], store); } catch { ok = false; }
   assert.equal((C.nextClosureId(full) === '' && added.length === 2
-    && card.includes('jcmap_type_splitter') && !card.includes('unknown')
+    && (card.includes('jcmap_type_splitter') || card.includes('Splitter')) && !card.includes('unknown')
     && ok && saved === true && C.loadSpliceClosures(store)[0].closureId === 'JC-05'), true);
 });

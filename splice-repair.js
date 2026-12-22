@@ -55,7 +55,7 @@ function isLeapYear(year) {
 /** Strict calendar date: YYYY-MM-DD that really exists, or null. */
 export function validSpliceRepairDate(value) {
   if (typeof value !== 'string') return null;
-  const folded = foldRepairDigits(value).trim();
+  const folded = foldFullwidth(foldRepairDigits(value)).trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(folded);
   if (!match || Number(match[1]) < 1) return null;
   const year = Number(match[1]);
@@ -85,16 +85,36 @@ function cleanText(value) {
     .trim();
 }
 
+const GETTER = Symbol('getter');
+function get(raw, key) {
+  try { return raw[key]; } catch { return GETTER; }
+}
+function foldFullwidth(value) {
+  return String(value)
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ');
+}
 function keyOf(value) {
-  return cleanText(value).toLowerCase();
+  return foldFullwidth(cleanText(value)).replace(/\u0640/g, '').toLowerCase()
+    .replace(/\d+/g, (m) => m.replace(/^0+(?=\d)/, ''));
 }
 
 
 const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
-function isPlaceholder(value) { return PLACEHOLDER_RE.test(cleanText(value)); }
+function isPlaceholder(value) {
+  const clean = foldFullwidth(cleanText(value)).replace(/\u0640/g, '').trim();
+  if (PLACEHOLDER_RE.test(clean)) return true;
+  const tokens = clean.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ')
+    .trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return false;
+  const weak = new Set(['n', 'a', 'na', 'unknown', 'tbd', 'none', 'null',
+    'pending', 'not', 'available', 'missing', 'blank']);
+  return tokens.every((token) => weak.has(token));
+}
 function storedFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+    || (typeof value === 'string'
+      && /^(?:true|yes|on|1)[.!]*$/i.test(foldFullwidth(value).trim()));
 }
 function cleanId(value) {
   if (typeof value === 'number') return Number.isSafeInteger(value) ? String(value) : '';
@@ -107,8 +127,8 @@ function cleanId(value) {
   return cleaned;
 }
 function compareNatural(a, b) {
-  const ax = String(a).split(/(\d+)/);
-  const bx = String(b).split(/(\d+)/);
+  const ax = foldFullwidth(a).split(/(\d+)/);
+  const bx = foldFullwidth(b).split(/(\d+)/);
   for (let i = 0; i < Math.max(ax.length, bx.length); i++) {
     const x = ax[i] ?? '';
     const y = bx[i] ?? '';
@@ -125,17 +145,24 @@ function compareNatural(a, b) {
   return 0;
 }
 function goneStatus(value) {
-  const key = keyOf(value).replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
-  return ['deleted', 'archived', 'cancelled', 'canceled'].includes(key);
+  const tokens = foldFullwidth(cleanText(value)).toLowerCase()
+    .replace(/[^a-z]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  return tokens.some((token, i) => ['deleted', 'archived', 'cancelled', 'canceled'].includes(token)
+    && !['not', 'never', 'no'].includes(tokens[i - 1]));
 }
 
 function isGone(raw) {
-  return storedFlag(raw.deleted) || storedFlag(raw.archived) || storedFlag(raw.isDeleted)
-    || goneStatus(raw.status);
+  const deleted = get(raw, 'deleted');
+  const archived = get(raw, 'archived');
+  const isDeleted = get(raw, 'isDeleted');
+  const status = get(raw, 'status');
+  if ([deleted, archived, isDeleted, status].includes(GETTER)) return true;
+  return storedFlag(deleted) || storedFlag(archived) || storedFlag(isDeleted)
+    || goneStatus(status);
 }
 
 function cleanRepairType(value) {
-  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-')
+  const type = foldFullwidth(cleanText(value)).toLowerCase().replace(/[\s_]+/g, '-')
     .replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
   return REPAIR_TYPES.includes(type) ? type : 'other';
 }
@@ -147,19 +174,26 @@ function compareText(a, b) {
 /** Normalize one splice/joint repair record, or null when half-formed. */
 export function normalizeSpliceRepairRecord(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
-  const id = cleanId(raw.id);
-  const segment = cleanText(raw.segment);
-  const joint = cleanText(raw.joint);
-  const date = validSpliceRepairDate(raw.date);
+  const rawId = get(raw, 'id');
+  const rawSegment = get(raw, 'segment');
+  const rawJoint = get(raw, 'joint');
+  const rawDate = get(raw, 'date');
+  if ([rawId, rawSegment, rawJoint, rawDate].includes(GETTER)) return null;
+  const id = cleanId(rawId);
+  const segment = cleanText(rawSegment);
+  const joint = cleanText(rawJoint);
+  const date = validSpliceRepairDate(rawDate);
   if (!id || isPlaceholder(id) || !segment || isPlaceholder(segment)
     || !joint || isPlaceholder(joint) || !date) return null;
+  const repairType = get(raw, 'repairType');
+  const ticket = get(raw, 'ticket');
   return {
     id,
     segment,
     joint,
     date,
-    repairType: cleanRepairType(raw.repairType),
-    ticket: isPlaceholder(raw.ticket) ? '' : cleanText(raw.ticket),
+    repairType: repairType === GETTER ? 'other' : cleanRepairType(repairType),
+    ticket: ticket === GETTER || isPlaceholder(ticket) ? '' : cleanText(ticket),
   };
 }
 
@@ -168,7 +202,9 @@ export function normalizeSpliceRepairList(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
   const out = [];
-  for (const raw of list) {
+  for (let i = 0; i < list.length; i++) {
+    let raw;
+    try { raw = list[i]; } catch { continue; }
     const record = normalizeSpliceRepairRecord(raw);
     if (!record || seen.has(keyOf(record.id))) continue;
     seen.add(keyOf(record.id));
@@ -205,11 +241,10 @@ export function removeSpliceRepairRecord(list, id) {
 }
 
 function matchesPair(item, segment, joint) {
-  const segmentKey = cleanText(segment).toLowerCase();
-  const jointKey = cleanText(joint).toLowerCase();
+  const segmentKey = keyOf(segment);
+  const jointKey = keyOf(joint);
   if (!segmentKey || !jointKey) return false;
-  return item.segment.toLowerCase() === segmentKey
-    && item.joint.toLowerCase() === jointKey;
+  return keyOf(item.segment) === segmentKey && keyOf(item.joint) === jointKey;
 }
 
 /** A joint location's repairs, newest first (then id A-Z for a stable order). */
@@ -228,12 +263,12 @@ export function jointRepeatCount(list, segment, joint) {
 /** Every joint location in a segment with its repair count and latest date, joint A-Z. */
 export function jointsForSegment(list, segment) {
   const clean = normalizeSpliceRepairList(list);
-  const key = cleanText(segment).toLowerCase();
+  const key = keyOf(segment);
   if (!key) return [];
   const byJoint = new Map();
   for (const item of clean) {
-    if (item.segment.toLowerCase() !== key) continue;
-    const jointKey = item.joint.toLowerCase();
+    if (keyOf(item.segment) !== key) continue;
+    const jointKey = keyOf(item.joint);
     const row = byJoint.get(jointKey);
     if (!row) {
       byJoint.set(jointKey, { joint: item.joint, count: 1, latestDate: item.date });
@@ -242,15 +277,15 @@ export function jointsForSegment(list, segment) {
       if (item.date > row.latestDate) row.latestDate = item.date;
     }
   }
-  return [...byJoint.values()].sort((a, b) => compareNatural(a.joint.toLowerCase(), b.joint.toLowerCase()));
+  return [...byJoint.values()].sort((a, b) => compareNatural(keyOf(a.joint), keyOf(b.joint)));
 }
 
 /** One-line summary of all splice/joint repairs. */
 export function spliceRepairSummaryText(list) {
   const clean = normalizeSpliceRepairList(list);
   if (clean.length === 0) return 'No splice/joint repair recorded yet.';
-  const segments = new Set(clean.map((item) => item.segment.toLowerCase())).size;
-  const joints = new Set(clean.map((item) => `${item.segment.toLowerCase()}|${item.joint.toLowerCase()}`)).size;
+  const segments = new Set(clean.map((item) => keyOf(item.segment))).size;
+  const joints = new Set(clean.map((item) => `${keyOf(item.segment)}|${keyOf(item.joint)}`)).size;
   return `${clean.length} repair${clean.length === 1 ? '' : 's'} across ${joints} joint location${joints === 1 ? '' : 's'} in ${segments} segment${segments === 1 ? '' : 's'}.`;
 }
 
@@ -285,7 +320,7 @@ export function spliceRepairHtml(list, segment, joint) {
 
 function csvCell(value) {
   let text = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/^[=+\-@\t\r]/.test(foldFullwidth(text))) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

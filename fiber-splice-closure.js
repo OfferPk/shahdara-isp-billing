@@ -90,20 +90,45 @@ function cleanText(value) {
     .trim();
 }
 
+const GETTER = Symbol('getter');
+function get(raw, key) {
+  try { return raw[key]; } catch { return GETTER; }
+}
+function foldFullwidth(value) {
+  return String(value)
+    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u3000/g, ' ');
+}
 const PLACEHOLDER_RE = /^(?:n\/?a|na|unknown|tbd|none|null|-|--|\u2014|\?+)$/i;
-function isPlaceholder(value) { return PLACEHOLDER_RE.test(cleanText(value)); }
+function isPlaceholder(value) {
+  const clean = foldFullwidth(cleanText(value)).replace(/\u0640/g, '').trim();
+  if (PLACEHOLDER_RE.test(clean)) return true;
+  const tokens = clean.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ')
+    .trim().split(/\s+/).filter(Boolean);
+  if (tokens.length < 2) return false;
+  const weak = new Set(['n', 'a', 'na', 'unknown', 'tbd', 'none', 'null',
+    'pending', 'not', 'available', 'missing', 'blank']);
+  return tokens.every((token) => weak.has(token));
+}
 function cleanOptional(value, max) {
   return isPlaceholder(value) ? '' : capText(value, max);
 }
 function storedFlag(value) {
   return value === true || value === 1
-    || (typeof value === 'string' && /^(?:true|yes|on|1)$/i.test(value.trim()));
+    || (typeof value === 'string'
+      && /^(?:true|yes|on|1)[.!]*$/i.test(foldFullwidth(value).trim()));
 }
 function isGoneClosure(raw) {
-  const status = cleanText(raw.status).toLowerCase()
-    .replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
-  return storedFlag(raw.deleted) || storedFlag(raw.archived) || storedFlag(raw.isDeleted)
-    || ['deleted', 'archived', 'cancelled', 'canceled'].includes(status);
+  const deleted = get(raw, 'deleted');
+  const archived = get(raw, 'archived');
+  const isDeleted = get(raw, 'isDeleted');
+  const status = get(raw, 'status');
+  if ([deleted, archived, isDeleted, status].includes(GETTER)) return true;
+  const tokens = foldFullwidth(cleanText(status)).toLowerCase()
+    .replace(/[^a-z]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const gone = tokens.some((token, i) => ['deleted', 'archived', 'cancelled', 'canceled'].includes(token)
+    && !['not', 'never', 'no'].includes(tokens[i - 1]));
+  return storedFlag(deleted) || storedFlag(archived) || storedFlag(isDeleted) || gone;
 }
 
 function capText(value, max) {
@@ -123,7 +148,7 @@ function foldDigits(value) {
 
 /** Canonical closure id: "jc-1" / "JC-01" / "JC-001" all mean JC-01; '' when not a JC id. */
 function canonicalClosureId(value) {
-  const match = /^JC-(\d+)$/i.exec(foldDigits(cleanText(value)));
+  const match = /^JC-(\d+)$/i.exec(foldDigits(foldFullwidth(cleanText(value))));
   if (!match) return '';
   const n = Number(match[1]);
   if (!Number.isSafeInteger(n) || n < 1 || n > 999999) return '';
@@ -131,23 +156,22 @@ function canonicalClosureId(value) {
 }
 
 function coreNumberOf(value) {
-  if (typeof value === 'boolean' || Array.isArray(value)) return NaN;
   if (typeof value === 'string') {
-    const folded = foldDigits(value).trim();
+    const folded = foldDigits(foldFullwidth(value)).trim();
     if (!/^\d+$/.test(folded)) return NaN;
     return Number(folded);
   }
-  return Number(value);
+  return typeof value === 'number' ? value : NaN;
 }
 
 function cleanTargetType(value) {
-  const type = cleanText(value).toLowerCase().replace(/[\s_]+/g, '-')
+  const type = foldFullwidth(cleanText(value)).toLowerCase().replace(/[\s_]+/g, '-')
     .replace(/^[^a-z]+/, '').replace(/[^a-z]+$/, '');
   return CORE_TARGET_TYPES.includes(type) ? type : 'spare';
 }
 
 function cleanStamp(value) {
-  const stamp = cleanText(value).slice(0, 40);
+  const stamp = foldFullwidth(cleanText(value)).slice(0, 40);
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(stamp);
   if (!match) return '';
   const year = Number(match[1]);
@@ -180,7 +204,8 @@ function idNumber(closureId) {
 
 /** Formatted closure id: 1 -> "JC-01", 12 -> "JC-12", 130 -> "JC-130". */
 export function formatClosureId(n) {
-  const num = typeof n === 'boolean' || Array.isArray(n) ? NaN : Number(foldDigits(n));
+  const num = typeof n === 'number' ? n
+    : typeof n === 'string' ? Number(foldDigits(foldFullwidth(n))) : NaN;
   const safe = Number.isSafeInteger(num) && num > 0 && num <= 999999 ? num : 1;
   return `JC-${String(safe).padStart(2, '0')}`;
 }
@@ -198,13 +223,15 @@ export function emptyCoreMap() {
 
 function sanitizeCore(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const n = coreNumberOf(raw.core);
+  const n = coreNumberOf(get(raw, 'core'));
   if (!Number.isInteger(n) || n < 1 || n > 12) return null;
-  const targetType = cleanTargetType(raw.targetType);
+  const rawType = get(raw, 'targetType');
+  const targetType = rawType === GETTER ? 'spare' : cleanTargetType(rawType);
+  const rawRef = get(raw, 'targetRef');
   return {
     core: n,
     targetType,
-    targetRef: targetType === 'spare' ? '' : cleanOptional(raw.targetRef, MAX_REF_LEN)
+    targetRef: targetType === 'spare' || rawRef === GETTER ? '' : cleanOptional(rawRef, MAX_REF_LEN)
   };
 }
 
@@ -213,25 +240,36 @@ export function sanitizeSpliceClosures(value) {
   if (!Array.isArray(value)) return [];
   const out = [];
   const seen = new Set();
-  for (const raw of value) {
+  for (let i = 0; i < value.length; i++) {
+    let raw;
+    try { raw = value[i]; } catch { continue; }
     if (!raw || typeof raw !== 'object' || isGoneClosure(raw)) continue;
-    const closureId = canonicalClosureId(raw.closureId);
+    const rawId = get(raw, 'closureId');
+    if (rawId === GETTER) continue;
+    const closureId = canonicalClosureId(rawId);
     if (!closureId || seen.has(closureId)) continue;
     seen.add(closureId);
     const byCore = new Map();
-    if (Array.isArray(raw.cores)) {
-      for (const rawCore of raw.cores) {
+    const rawCores = get(raw, 'cores');
+    if (Array.isArray(rawCores)) {
+      for (let j = 0; j < rawCores.length; j++) {
+        let rawCore;
+        try { rawCore = rawCores[j]; } catch { continue; }
         const core = sanitizeCore(rawCore);
         if (core && !byCore.has(core.core)) byCore.set(core.core, core);
       }
     }
+    const name = get(raw, 'name');
+    const landmark = get(raw, 'landmark');
+    const createdAt = get(raw, 'createdAt');
+    const updatedAt = get(raw, 'updatedAt');
     out.push({
       closureId,
-      name: cleanOptional(raw.name, MAX_NAME_LEN),
-      landmark: cleanOptional(raw.landmark, MAX_LANDMARK_LEN),
+      name: name === GETTER ? '' : cleanOptional(name, MAX_NAME_LEN),
+      landmark: landmark === GETTER ? '' : cleanOptional(landmark, MAX_LANDMARK_LEN),
       cores: TIA598_CORES.map((entry) => byCore.get(entry.core) ?? { core: entry.core, targetType: 'spare', targetRef: '' }),
-      createdAt: cleanStamp(raw.createdAt),
-      updatedAt: cleanStamp(raw.updatedAt)
+      createdAt: createdAt === GETTER ? '' : cleanStamp(createdAt),
+      updatedAt: updatedAt === GETTER ? '' : cleanStamp(updatedAt)
     });
   }
   return out;
@@ -240,29 +278,41 @@ export function sanitizeSpliceClosures(value) {
 /** Next closure id: one above the highest JC-N already stored (starts at JC-01). */
 export function nextClosureId(entries) {
   let max = 0;
-  for (const entry of Array.isArray(entries) ? entries : []) {
-    max = Math.max(max, idNumber(entry?.closureId));
+  const list = Array.isArray(entries) ? entries : [];
+  for (let i = 0; i < list.length; i++) {
+    let entry;
+    try { entry = list[i]; } catch { continue; }
+    const id = entry && typeof entry === 'object' ? get(entry, 'closureId') : '';
+    if (id !== GETTER) max = Math.max(max, idNumber(id));
   }
-  return formatClosureId(max + 1);
+  return max >= 999999 ? '' : formatClosureId(max + 1);
 }
 
 /** Display label for a closure: operator name when set, else its id. */
 export function closureDisplayName(closure) {
-  const name = isPlaceholder(closure?.name) ? '' : cleanText(closure?.name);
-  return name || canonicalClosureId(closure?.closureId) || cleanText(closure?.closureId) || '';
+  const rawName = closure && typeof closure === 'object' ? get(closure, 'name') : '';
+  const rawId = closure && typeof closure === 'object' ? get(closure, 'closureId') : '';
+  const name = rawName === GETTER || isPlaceholder(rawName) ? '' : cleanText(rawName);
+  const id = rawId === GETTER ? '' : rawId;
+  return name || canonicalClosureId(id) || cleanText(id) || '';
 }
 
 /**
  * Append a new closure (all cores spare). Returns a NEW sanitized
  * array; the input is never mutated. `nowIso` is injectable for tests.
  */
-export function addSpliceClosure(entries, { name = '', landmark = '' } = {}, nowIso = '') {
+export function addSpliceClosure(entries, options = {}, nowIso = '') {
   const current = sanitizeSpliceClosures(entries);
+  const nextId = nextClosureId(current);
+  if (!nextId) return current;
+  const opts = options && typeof options === 'object' ? options : {};
+  const name = get(opts, 'name');
+  const landmark = get(opts, 'landmark');
   const stamp = cleanText(nowIso).slice(0, 40);
   current.push({
-    closureId: nextClosureId(current),
-    name: cleanOptional(name, MAX_NAME_LEN),
-    landmark: cleanOptional(landmark, MAX_LANDMARK_LEN),
+    closureId: nextId,
+    name: name === GETTER ? '' : cleanOptional(name, MAX_NAME_LEN),
+    landmark: landmark === GETTER ? '' : cleanOptional(landmark, MAX_LANDMARK_LEN),
     cores: emptyCoreMap(),
     createdAt: cleanStamp(stamp),
     updatedAt: cleanStamp(stamp)
@@ -317,8 +367,10 @@ export function knownSplitterBoxIds(customers) {
 
 /** One core's human-readable assignment, e.g. "Splitter DB-01" / "Spare". */
 export function coreAssignmentLabel(core, lang = null) {
-  const type = core?.targetType;
-  const ref = isPlaceholder(core?.targetRef) ? '' : cleanText(core?.targetRef);
+  const rawType = core && typeof core === 'object' ? get(core, 'targetType') : '';
+  const type = rawType === GETTER ? 'spare' : cleanTargetType(rawType);
+  const rawRef = core && typeof core === 'object' ? get(core, 'targetRef') : '';
+  const ref = rawRef === GETTER || isPlaceholder(rawRef) ? '' : cleanText(rawRef);
   if (type === 'splitter') return `${t('jcmap_type_splitter', lang)}${ref ? ` ${ref}` : ''}`;
   if (type === 'pon') return `${t('jcmap_type_pon', lang)}${ref ? ` ${ref}` : ''}`;
   if (type === 'media-converter') return `${t('jcmap_type_mc', lang)}${ref ? ` ${ref}` : ''}`;
@@ -349,7 +401,9 @@ export function saveSpliceClosures(entries, storage) {
 }
 
 /** Plain-text Splicer Field Card (WhatsApp share body). */
-export function buildSplicerFieldCardText(closure, { lang = null } = {}) {
+export function buildSplicerFieldCardText(closure, options = {}) {
+  const rawLang = options && typeof options === 'object' ? get(options, 'lang') : null;
+  const lang = rawLang === GETTER ? null : rawLang;
   const clean = sanitizeSpliceClosures([closure])[0];
   if (!clean) return '';
   const lines = [
@@ -366,8 +420,8 @@ export function buildSplicerFieldCardText(closure, { lang = null } = {}) {
 }
 
 /** Recipient-less WhatsApp share URL for the field card text. */
-export function splicerCardWhatsAppUrl(closure, { lang = null } = {}) {
-  const text = buildSplicerFieldCardText(closure, { lang });
+export function splicerCardWhatsAppUrl(closure, options = {}) {
+  const text = buildSplicerFieldCardText(closure, options);
   return text ? `https://wa.me/?text=${encodeURIComponent(text)}` : '';
 }
 
@@ -376,7 +430,9 @@ export function splicerCardWhatsAppUrl(closure, { lang = null } = {}) {
  * literal color swatch, a target-type select and a ref input. The
  * controller wires change events via the data-core attributes.
  */
-export function renderSpliceCoreRowsHtml(closure, { lang = null } = {}) {
+export function renderSpliceCoreRowsHtml(closure, options = {}) {
+  const rawLang = options && typeof options === 'object' ? get(options, 'lang') : null;
+  const lang = rawLang === GETTER ? null : rawLang;
   const clean = sanitizeSpliceClosures([closure])[0];
   if (!clean) return '';
   return clean.cores.map((core) => {
@@ -402,7 +458,12 @@ export function renderSpliceCoreRowsHtml(closure, { lang = null } = {}) {
 }
 
 /** Standalone black-on-white printable Splicer Field Card (house print pattern). */
-export function generateSplicerFieldCardHtml(closure, { lang = null, generatedDate = '' } = {}) {
+export function generateSplicerFieldCardHtml(closure, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const rawLang = get(opts, 'lang');
+  const lang = rawLang === GETTER ? null : rawLang;
+  const rawDate = get(opts, 'generatedDate');
+  const generatedDate = rawDate === GETTER ? '' : cleanText(rawDate);
   const clean = sanitizeSpliceClosures([closure])[0];
   if (!clean) return '';
   const rows = clean.cores.map((core) => {
@@ -451,7 +512,12 @@ ${rows}
  * in index.html). DOM-only; inspection-verified like the other modal
  * controllers. Saves on every change through load/saveSpliceClosures.
  */
-export function setupSpliceClosureModal(getState, { onToast = null, onConfirm = null } = {}) {
+export function setupSpliceClosureModal(getState, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const rawToast = get(opts, 'onToast');
+  const onToast = rawToast === GETTER ? null : rawToast;
+  const rawConfirm = get(opts, 'onConfirm');
+  const onConfirm = rawConfirm === GETTER ? null : rawConfirm;
   if (typeof document === 'undefined') return null;
   const dialog = document.getElementById('spliceClosureModal');
   if (!dialog) return null;

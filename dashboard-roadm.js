@@ -4,27 +4,71 @@ import { formatPKR } from './core.js';
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v === 'string') {
-    const s = v.trim()
+    const hasFwExp = /[\uFF45\uFF25]/.test(v);
+    const s = canonText(v)
       .replace(/[\u06f0-\u06f9]/g, d => String(d.charCodeAt(0) - 0x06f0))
       .replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660))
-      .replace(/[\uFF10-\uFF19]/g, d => String(d.charCodeAt(0) - 0xFF10))
-      .replace(/\u066B/g, '.');
-    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+      .replace(/\u066B/g, '.').replace(/\u066C/g, '');
+    const re = hasFwExp ? /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/ : /^[+-]?(\d+\.?\d*|\.\d+)$/;
+    if (!re.test(s)) return null;
     const n = Number(s);
     return Number.isFinite(n) ? n : null;
   }
   return null;
 }
 function strictMoney(v) { const n = strictNum(v); return n !== null && n >= 0 ? n : null; }
-function isArchivedRow(c) { return c.archived === true || (typeof c.archived === 'string' && c.archived.trim().toLowerCase() === 'true'); }
+
+// Canonical text: fullwidth letters/digits/punctuation fold to ASCII,
+// tatweel/zero-width/bidi marks drop, so a stored id/enum/area written in
+// another shape still matches its exact canonical form first. The stored
+// shape itself is never rewritten; only the match key is canonical.
+function canonText(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function canonKey(v) { return canonText(v).toLowerCase(); }
+// Compound placeholders ('n/a — unknown') are placeholders too; a single
+// letter and real Urdu text never are.
+function isCompoundPlaceholder(v) {
+  const s = canonKey(v);
+  return s === '' || s === '-' || s === '--' ||
+    /^(n\/a|na|unknown|none|null|undefined|tbd|not set|no data)([\s\-—–\/|:].*)?$/.test(s);
+}
+// Written proof flag: 'true.'/'yes!' is on, 'false.' is off, ambiguous
+// text is never guessed (fallback stands).
+function writtenBool(v, fallback) {
+  if (v === true || v === false) return v;
+  if (typeof v === 'string') {
+    const s = canonKey(v).replace(/[.!]+$/, '');
+    if (s === 'true' || s === 'yes' || s === 'on') return true;
+    if (s === 'false' || s === 'no' || s === 'off') return false;
+  }
+  return fallback;
+}
+function safeGet(o, k, fallback) {
+  try { return (o && typeof o === 'object') ? o[k] : fallback; } catch { return fallback; }
+}
+function cleanDisplay(v, max = 120) {
+  const s = canonText(typeof v === 'string' ? v : (v === null || v === undefined ? '' : String(v)));
+  return s.slice(0, max).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function finText(v) { const n = strictNum(v); return n === null ? 'unverified' : n; }
+
+function isArchivedRow(c) { return writtenBool(safeGet(c, 'archived', undefined), false); }
 const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'unknown', '-', '--', 'none', 'null', 'undefined', 'tbd']);
-function cleanText(v) { return typeof v === 'string' ? v.trim().toLowerCase() : ''; }
+function cleanText(v) { return canonKey(v); }
 function liveCustomers(state) {
-  const rows = Array.isArray(state?.customers) ? state.customers : [];
+  const rowsRaw = safeGet(state, 'customers', null);
+  const rows = Array.isArray(rowsRaw) ? rowsRaw : [];
   const seen = new Set(); const out = [];
   for (const c of rows) {
     if (!c || typeof c !== 'object' || isArchivedRow(c)) continue;
-    const id = (typeof c.id === 'string' && c.id.trim()) ? c.id.trim() : (typeof c.id === 'number' && Number.isFinite(c.id) ? String(c.id) : null);
+    const rawId = safeGet(c, 'id', null);
+    const id = (typeof rawId === 'string' && canonKey(rawId)) ? canonKey(rawId) : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : null);
     if (id !== null) { if (seen.has(id)) continue; seen.add(id); }
     out.push(c);
   }
@@ -232,9 +276,8 @@ export function getRoadmSelectedNode() {
 }
 
 export function setRoadmSelectedNode(id) {
-  if (SHAHDARA_ROADM_NODES.some(n => n.id === id)) {
-    currentSelectedRoadmNodeId = id;
-  }
+  const found = SHAHDARA_ROADM_NODES.find(n => canonKey(n.id) === canonKey(id));
+  if (found) currentSelectedRoadmNodeId = found.id;
 }
 
 export function getRoadmSelectedChannel() {
@@ -242,9 +285,12 @@ export function getRoadmSelectedChannel() {
 }
 
 export function setRoadmSelectedChannel(id) {
-  if (SHAHDARA_WAVELENGTH_CHANNELS.some(c => c.id === id)) {
-    currentSelectedChannelId = id;
-  }
+  const found = SHAHDARA_WAVELENGTH_CHANNELS.find(c => canonKey(c.id) === canonKey(id));
+  if (found) currentSelectedChannelId = found.id;
+}
+function canonEnumValue(values, v) {
+  const key = canonKey(v);
+  return values.find(x => canonKey(x) === key) || null;
 }
 
 export function getRoadmSpanCondition() {
@@ -252,9 +298,8 @@ export function getRoadmSpanCondition() {
 }
 
 export function setRoadmSpanCondition(cond) {
-  if (Object.values(ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS).includes(cond)) {
-    currentSpanCondition = cond;
-  }
+  const found = canonEnumValue(Object.values(ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS), cond);
+  if (found) currentSpanCondition = found;
 }
 
 export function getRoadmSwitchingMode() {
@@ -262,9 +307,8 @@ export function getRoadmSwitchingMode() {
 }
 
 export function setRoadmSwitchingMode(mode) {
-  if (Object.values(ROADM_CONSTANTS.SWITCHING_MODES).includes(mode)) {
-    currentSwitchingMode = mode;
-  }
+  const found = canonEnumValue(Object.values(ROADM_CONSTANTS.SWITCHING_MODES), mode);
+  if (found) currentSwitchingMode = found;
 }
 
 export function getRoadmVoaAttenuationDb() {
@@ -291,11 +335,29 @@ export function resetRoadmSimState() {
  */
 export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
   if (!overrides || typeof overrides !== 'object') overrides = {};
-  const safeChannel = (channel && typeof channel === 'object') ? channel : SHAHDARA_WAVELENGTH_CHANNELS[0];
-  const safeNode = (node && typeof node === 'object') ? node : SHAHDARA_ROADM_NODES[0];
-  const spanCondition = overrides.spanCondition ?? currentSpanCondition;
-  const switchingMode = overrides.switchingMode ?? currentSwitchingMode;
-  const voaRaw = overrides.voaAttenuationDb ?? currentVoaAttenuationDb;
+  const channelObj = (channel && typeof channel === 'object') ? channel : SHAHDARA_WAVELENGTH_CHANNELS[0];
+  const nodeObj = (node && typeof node === 'object') ? node : SHAHDARA_ROADM_NODES[0];
+  // Getter-safe field copy: a throwing getter invalidates that evidence,
+  // never the whole calculation; absurd power/SNR/latency is invalid too.
+  const pathType = canonText(safeGet(channelObj, 'defaultPathType', '')).toUpperCase();
+  const safeChannel = {
+    id: cleanDisplay(safeGet(channelObj, 'id', SHAHDARA_WAVELENGTH_CHANNELS[0].id), 64),
+    channelNumber: strictNum(safeGet(channelObj, 'channelNumber', null)) ?? 1,
+    name: cleanDisplay(safeGet(channelObj, 'name', SHAHDARA_WAVELENGTH_CHANNELS[0].name), 80),
+    frequencyTHz: strictNum(safeGet(channelObj, 'frequencyTHz', null)) ?? 193.1,
+    wavelengthNm: strictNum(safeGet(channelObj, 'wavelengthNm', null)) ?? 1552.52,
+    bandwidthGhz: strictNum(safeGet(channelObj, 'bandwidthGhz', null)) ?? 50,
+    serviceName: cleanDisplay(safeGet(channelObj, 'serviceName', ''), 96),
+    modulation: cleanDisplay(safeGet(channelObj, 'modulation', ''), 32),
+    defaultPathType: pathType,
+    baseOpticalPowerDbm: safeGet(channelObj, 'baseOpticalPowerDbm', null),
+    snrMarginDb: safeGet(channelObj, 'snrMarginDb', null),
+  };
+  const spanRaw = safeGet(overrides, 'spanCondition', undefined);
+  const modeRaw = safeGet(overrides, 'switchingMode', undefined);
+  const spanCondition = canonEnumValue(Object.values(ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS), spanRaw ?? currentSpanCondition) || (spanRaw ?? currentSpanCondition);
+  const switchingMode = canonEnumValue(Object.values(ROADM_CONSTANTS.SWITCHING_MODES), modeRaw ?? currentSwitchingMode) || (modeRaw ?? currentSwitchingMode);
+  const voaRaw = safeGet(overrides, 'voaAttenuationDb', undefined) ?? currentVoaAttenuationDb;
   const voaNum = strictNum(voaRaw);
   const voaValid = voaNum !== null && voaNum >= 0 && voaNum <= ROADM_CONSTANTS.MAX_VOA_ATTENUATION_DB;
   const voaDb = voaValid ? voaNum : ROADM_CONSTANTS.MAX_VOA_ATTENUATION_DB;
@@ -303,9 +365,11 @@ export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
   const modeKnown = Object.values(ROADM_CONSTANTS.SWITCHING_MODES).includes(switchingMode);
   const powerNum = strictNum(safeChannel.baseOpticalPowerDbm);
   const snrNum = strictNum(safeChannel.snrMarginDb);
-  const latencyNum = strictNum(safeNode.switchingLatencyMs);
-  const channelValid = powerNum !== null && snrNum !== null && (safeChannel.defaultPathType === 'EXPRESS_BYPASS' || safeChannel.defaultPathType === 'ADD_DROP');
-  const evidenceValid = voaValid && spanKnown && modeKnown && channelValid && latencyNum !== null && latencyNum >= 0;
+  const latencyNum = strictNum(safeGet(nodeObj, 'switchingLatencyMs', null));
+  const channelValid = powerNum !== null && powerNum >= -45 && powerNum <= 10 &&
+    snrNum !== null && snrNum >= -20 && snrNum <= 20 &&
+    (pathType === 'EXPRESS_BYPASS' || pathType === 'ADD_DROP');
+  const evidenceValid = voaValid && spanKnown && modeKnown && channelValid && latencyNum !== null && latencyNum >= 0 && latencyNum <= 1000;
 
   let activePathType = safeChannel.defaultPathType;
   let rerouted = false;
@@ -325,20 +389,21 @@ export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
       activePathType = 'PROTECTION_WEST_REROUTE';
       rerouted = true;
       opticalLossDb = ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB + 1.8 + voaDb;
-      protectionLatencyMs = (latencyNum ?? 0);
+      protectionLatencyMs = Math.min(latencyNum ?? 0, 1000);
     } else if (spanCondition === ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS.WEST_SPAN_CUT) {
       activePathType = 'PROTECTION_EAST_REROUTE';
       rerouted = true;
       opticalLossDb = ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB + 2.1 + voaDb;
-      protectionLatencyMs = (latencyNum ?? 0);
+      protectionLatencyMs = Math.min(latencyNum ?? 0, 1000);
     } else {
       activePathType = safeChannel.defaultPathType;
       opticalLossDb = (safeChannel.defaultPathType === 'EXPRESS_BYPASS' ? ROADM_CONSTANTS.BASE_EXPRESS_LOSS_DB : ROADM_CONSTANTS.BASE_ADD_DROP_LOSS_DB) + voaDb;
     }
   }
 
-  const effectiveOutputPowerDbm = Number(((powerNum ?? -45) - opticalLossDb).toFixed(2));
-  const effectiveOsnrDb = Number(((snrNum ?? -20) + 16.5 - (opticalLossDb * 0.4)).toFixed(2));
+  const clampNum = (n, lo, hi, d) => n === null ? d : Math.max(lo, Math.min(hi, n));
+  const effectiveOutputPowerDbm = Number((clampNum(powerNum, -45, 10, -45) - opticalLossDb).toFixed(2));
+  const effectiveOsnrDb = Number((clampNum(snrNum, -20, 20, -20) + 16.5 - (opticalLossDb * 0.4)).toFixed(2));
 
   // Determine channel operational health
   let pathStatus = 'OPTIMAL';
@@ -385,11 +450,15 @@ export function calculateChannelOpticalLoss(channel, node, overrides = {}) {
  */
 export function calculateRoadmMetrics(state, options = {}) {
   if (!options || typeof options !== 'object') options = {};
-  const selectedNodeId = options.selectedNodeId || currentSelectedRoadmNodeId;
-  const selectedChannelId = options.selectedChannelId || currentSelectedChannelId;
-  const spanCondition = options.spanCondition ?? currentSpanCondition;
-  const switchingMode = options.switchingMode ?? currentSwitchingMode;
-  const voaAttenuationDb = options.voaAttenuationDb ?? currentVoaAttenuationDb;
+  const nodeWanted = SHAHDARA_ROADM_NODES.find(n => canonKey(n.id) === canonKey(safeGet(options, 'selectedNodeId', null)));
+  const channelWanted = SHAHDARA_WAVELENGTH_CHANNELS.find(c => canonKey(c.id) === canonKey(safeGet(options, 'selectedChannelId', null)));
+  const selectedNodeId = nodeWanted ? nodeWanted.id : currentSelectedRoadmNodeId;
+  const selectedChannelId = channelWanted ? channelWanted.id : currentSelectedChannelId;
+  const spanRaw = safeGet(options, 'spanCondition', undefined);
+  const modeRaw = safeGet(options, 'switchingMode', undefined);
+  const spanCondition = canonEnumValue(Object.values(ROADM_CONSTANTS.FIBER_SPAN_CONDITIONS), spanRaw ?? currentSpanCondition) || (spanRaw ?? currentSpanCondition);
+  const switchingMode = canonEnumValue(Object.values(ROADM_CONSTANTS.SWITCHING_MODES), modeRaw ?? currentSwitchingMode) || (modeRaw ?? currentSwitchingMode);
+  const voaAttenuationDb = safeGet(options, 'voaAttenuationDb', undefined) ?? currentVoaAttenuationDb;
 
   const customers = liveCustomers(state);
 
@@ -408,37 +477,42 @@ export function calculateRoadmMetrics(state, options = {}) {
 
   // Correlate with subscribers
   const matchedCustomers = customers.filter(c => {
-    const area = cleanText(c.area);
-    if (PLACEHOLDER_TEXT.has(area) || /^(not|non-|no )/.test(area)) return false;
-    return selectedNode.aliasAreas.some(alias => alias.toLowerCase() === area || area.includes(alias.toLowerCase()));
+    const rawArea = safeGet(c, 'area', null);
+    const area = cleanText(rawArea);
+    if (isCompoundPlaceholder(rawArea) || /^(not|non-|no )/.test(area)) return false;
+    return selectedNode.aliasAreas.some(alias => canonKey(alias) === area || area.includes(canonKey(alias)));
   });
 
   const statusOf = c => {
-    const svc = cleanText(c.serviceStatus);
-    return PLACEHOLDER_TEXT.has(svc) ? cleanText(c.status) : svc;
+    const svcRaw = safeGet(c, 'serviceStatus', null);
+    const svc = isCompoundPlaceholder(svcRaw) ? cleanText(safeGet(c, 'status', '')) : cleanText(svcRaw);
+    return svc.replace(/[.!]+$/, '');
   };
   const activeCount = matchedCustomers.filter(c => statusOf(c) === 'active').length;
   const offlineCount = matchedCustomers.filter(c => statusOf(c) === 'offline').length;
 
   let totalDue = 0;
   matchedCustomers.forEach(c => {
-    const cBills = Array.isArray(c.bills) ? c.bills : [];
+    const billsRaw = safeGet(c, 'bills', null);
+    const cBills = Array.isArray(billsRaw) ? billsRaw : [];
     cBills.forEach(b => {
       if (!b || typeof b !== 'object') return;
-      const bs = cleanText(b.status);
+      const bs = cleanText(safeGet(b, 'status', '')).replace(/[.!]+$/, '');
       if (bs === 'void' || bs === 'voided' || bs === 'cancelled' || bs === 'canceled' || bs === 'paid') return;
-      if (b.paid === true || (typeof b.paid === 'string' && b.paid.trim().toLowerCase() === 'true')) return;
-      const due = strictMoney(b.dueAmount) ?? strictMoney(b.amount) ?? 0;
-      const payments = Array.isArray(b.payments) ? b.payments : [];
+      if (writtenBool(safeGet(b, 'paid', undefined), false)) return;
+      const due = strictMoney(safeGet(b, 'dueAmount', null)) ?? strictMoney(safeGet(b, 'amount', null)) ?? 0;
+      const paymentsRaw = safeGet(b, 'payments', null);
+      const payments = Array.isArray(paymentsRaw) ? paymentsRaw : [];
       const seenPay = new Set(); let paidAmt = 0; let hasPay = false;
       for (const p of payments) {
         if (!p || typeof p !== 'object') continue;
-        const pid = (typeof p.id === 'string' && p.id.trim()) ? p.id.trim() : (typeof p.id === 'number' && Number.isFinite(p.id) ? String(p.id) : null);
+        const rawPid = safeGet(p, 'id', null);
+        const pid = (typeof rawPid === 'string' && canonKey(rawPid)) ? canonKey(rawPid) : (typeof rawPid === 'number' && Number.isFinite(rawPid) ? String(rawPid) : null);
         if (pid !== null) { if (seenPay.has(pid)) continue; seenPay.add(pid); }
-        const amt = strictMoney(p.amount);
+        const amt = strictMoney(safeGet(p, 'amount', null));
         if (amt !== null) { paidAmt += amt; hasPay = true; }
       }
-      if (!hasPay) paidAmt = strictMoney(b.paidAmount) ?? 0;
+      if (!hasPay) paidAmt = strictMoney(safeGet(b, 'paidAmount', null)) ?? 0;
       totalDue += Math.max(0, due - paidAmt);
     });
   });
@@ -491,19 +565,56 @@ export function calculateRoadmMetrics(state, options = {}) {
   };
 }
 
+
+// Forged/getter data never throws and never prints NaN/bidi/markup.
+function normalizeRoadmData(roadmData) {
+  const fb = calculateRoadmMetrics({ customers: [] });
+  if (!roadmData || typeof roadmData !== 'object') return fb;
+  const num = (v, d) => { const n = strictNum(v); return n === null ? d : n; };
+  const nodeRaw = safeGet(roadmData, 'selectedNode', null);
+  const chanRaw = safeGet(roadmData, 'selectedChannel', null);
+  const node = (nodeRaw && typeof nodeRaw === 'object') ? nodeRaw : fb.selectedNode;
+  const chan = (chanRaw && typeof chanRaw === 'object') ? chanRaw : fb.selectedChannel;
+  const safeChan = (c, d) => {
+    const out = { ...d };
+    for (const [k, m] of [['id', 64], ['name', 80], ['serviceName', 96], ['modulation', 32], ['activePathType', 48], ['pathStatus', 32], ['statusLabel', 64]])
+      out[k] = cleanDisplay(safeGet(c, k, null), m) || d[k];
+    for (const k of ['channelNumber', 'frequencyTHz', 'wavelengthNm', 'bandwidthGhz', 'opticalLossDb', 'voaDb', 'effectiveOutputPowerDbm', 'effectiveOsnrDb', 'protectionLatencyMs'])
+      out[k] = num(safeGet(c, k, null), d[k]);
+    out.rerouted = writtenBool(safeGet(c, 'rerouted', d.rerouted), d.rerouted);
+    return out;
+  };
+  const out = { ...fb, selectedChannel: safeChan(chan, fb.selectedChannel) };
+  out.selectedNode = { ...fb.selectedNode };
+  for (const [k, m] of [['id', 64], ['name', 80], ['role', 80], ['location', 96], ['wssType', 80]])
+    out.selectedNode[k] = cleanDisplay(safeGet(node, k, null), m) || fb.selectedNode[k];
+  for (const k of ['degrees', 'transponderCapacityTbps', 'switchingLatencyMs'])
+    out.selectedNode[k] = num(safeGet(node, k, null), fb.selectedNode[k]);
+  const channelsRaw = safeGet(roadmData, 'channels', null);
+  out.channels = (Array.isArray(channelsRaw) && channelsRaw.length ? channelsRaw : fb.channels)
+    .map((c, i) => (c && typeof c === 'object') ? safeChan(c, fb.channels[i] || fb.selectedChannel) : (fb.channels[i] || fb.selectedChannel));
+  for (const [k, m] of [['spanCondition', 120], ['switchingMode', 120], ['opticalFleetStatus', 64], ['fleetBadgeClass', 32]])
+    out[k] = cleanDisplay(safeGet(roadmData, k, null), m) || fb[k];
+  for (const k of ['matchedCustomersCount', 'activeCount', 'atRiskRevenue']) out[k] = num(safeGet(roadmData, k, null), 0);
+  for (const k of ['expressChannelsCount', 'addDropChannelsCount']) out[k] = num(safeGet(roadmData, k, null), fb[k]);
+  return out;
+}
+
 /**
  * Pure offline SVG rendering for ROADM Flex-Grid WSS Dynamic Rerouting
  */
-export function renderRoadmOpticalSvg(roadmData, { compact = false, width = 560, height = 280 } = {}) {
-  const wNum = strictNum(width); const hNum = strictNum(height);
-  width = wNum !== null && wNum > 0 ? Math.min(1600, Math.max(200, wNum)) : 560;
-  height = hNum !== null && hNum > 0 ? Math.min(1200, Math.max(120, hNum)) : 280;
-  if (!roadmData || !roadmData.selectedNode || !roadmData.selectedChannel) {
+export function renderRoadmOpticalSvg(roadmData, options = {}) {
+  const compact = !!safeGet(options, 'compact', false);
+  const wNum = strictNum(safeGet(options, 'width', 560)); const hNum = strictNum(safeGet(options, 'height', 280));
+  const width = wNum !== null && wNum > 0 ? Math.min(1600, Math.max(200, wNum)) : 560;
+  const height = hNum !== null && hNum > 0 ? Math.min(1200, Math.max(120, hNum)) : 280;
+  if (!roadmData || typeof roadmData !== 'object' || !safeGet(roadmData, 'selectedNode', null) || !safeGet(roadmData, 'selectedChannel', null)) {
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="ROADM Optical Bypass: No data">
       <text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="12" fill="var(--muted, #71817c)">No optical ROADM telemetry recorded</text>
     </svg>`;
   }
 
+  roadmData = normalizeRoadmData(roadmData);
   const { selectedNode, selectedChannel, opticalFleetStatus, fleetBadgeClass } = roadmData;
 
   if (compact) {
@@ -703,12 +814,12 @@ export function renderRoadmOpticalSvg(roadmData, { compact = false, width = 560,
  * Generates an executive briefing report for ROADM Flex-Grid WSS performance
  */
 export function generateRoadmReport(roadmData) {
-  if (!roadmData || !roadmData.selectedNode || !roadmData.selectedChannel) {
+  if (!roadmData || typeof roadmData !== 'object' || !safeGet(roadmData, 'selectedNode', null) || !safeGet(roadmData, 'selectedChannel', null)) {
     return 'No ROADM telemetry available.';
   }
-
+  roadmData = normalizeRoadmData(roadmData);
   const { selectedNode, selectedChannel, spanCondition, switchingMode } = roadmData;
-  const channels = Array.isArray(roadmData.channels) ? roadmData.channels.filter(c => c && typeof c === 'object') : [];
+  const channels = roadmData.channels;
   const atRiskRevenue = strictMoney(roadmData.atRiskRevenue) ?? 0;
   const fin = v => { const n = strictNum(v); return n === null ? 'unverified' : n; };
 

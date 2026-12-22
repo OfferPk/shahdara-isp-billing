@@ -151,15 +151,58 @@ export const DWDM_CONSTANTS = {
 function strictNum(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const s = value.trim()
+  // Fullwidth dot/minus/plus fold too; a fullwidth exponent marker is a
+  // written exponent, while a plain ASCII exponent stays invalid.
+  const hasFwExp = /[\uFF45\uFF25]/.test(value);
+  const s = canonText(value)
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
-    .replace(/\u066B/g, '.');
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    .replace(/\u066B/g, '.').replace(/\u066C/g, '');
+  const re = hasFwExp ? /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/ : /^[+-]?(\d+\.?\d*|\.\d+)$/;
+  if (!re.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+
+// Canonical text: fullwidth letters/digits/punctuation fold to ASCII,
+// tatweel/zero-width/bidi marks drop, so a stored id/enum/area written in
+// another shape still matches its exact canonical form first. The stored
+// shape itself is never rewritten; only the match key is canonical.
+function canonText(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function canonKey(v) { return canonText(v).toLowerCase(); }
+// Compound placeholders ('n/a — unknown') are placeholders too; a single
+// letter and real Urdu text never are.
+function isCompoundPlaceholder(v) {
+  const s = canonKey(v);
+  return s === '' || s === '-' || s === '--' ||
+    /^(n\/a|na|unknown|none|null|undefined|tbd|not set|no data)([\s\-—–\/|:].*)?$/.test(s);
+}
+// Written proof flag: 'true.'/'yes!' is on, 'false.' is off, ambiguous
+// text is never guessed (fallback stands).
+function writtenBool(v, fallback) {
+  if (v === true || v === false) return v;
+  if (typeof v === 'string') {
+    const s = canonKey(v).replace(/[.!]+$/, '');
+    if (s === 'true' || s === 'yes' || s === 'on') return true;
+    if (s === 'false' || s === 'no' || s === 'off') return false;
+  }
+  return fallback;
+}
+function safeGet(o, k, fallback) {
+  try { return (o && typeof o === 'object') ? o[k] : fallback; } catch { return fallback; }
+}
+function cleanDisplay(v, max = 120) {
+  const s = canonText(typeof v === 'string' ? v : (v === null || v === undefined ? '' : String(v)));
+  return s.slice(0, max).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function finText(v) { const n = strictNum(v); return n === null ? 'unverified' : n; }
 
 // Simulation State
 let simSelectedChannelId = DWDM_CONSTANTS.DEFAULT_SELECTED_CHANNEL;
@@ -172,9 +215,9 @@ export function getDwdmSelectedChannel() {
 }
 
 export function setDwdmSelectedChannel(channelId) {
-  const found = SHAHDARA_DWDM_CHANNELS.find(c => c.id === channelId);
+  const found = SHAHDARA_DWDM_CHANNELS.find(c => canonKey(c.id) === canonKey(channelId));
   if (found) {
-    simSelectedChannelId = channelId;
+    simSelectedChannelId = found.id;
   }
   return simSelectedChannelId;
 }
@@ -230,14 +273,18 @@ export function calculateOsnrBudget(launchPowerDbm, spanLossDb, edfaNfDb, spansC
   const loss = strictNum(spanLossDb);
   const nf = strictNum(edfaNfDb);
   const spansRaw = strictNum(spansCount);
-  const fecThreshold = options.sdFecThresholdDb === undefined ? 12.8 : strictNum(options.sdFecThresholdDb);
+  const fecRaw = safeGet(options, 'sdFecThresholdDb', undefined);
+  const fecThreshold = fecRaw === undefined ? 12.8 : strictNum(fecRaw);
   const spans = spansRaw === null ? null : Math.round(spansRaw);
   // Invalid evidence (Infinity/garbage/boolean launch, negative span loss or
   // noise figure, forged negative FEC threshold, non-finite span count) must
   // never certify OPTIMAL: fail closed with finite critical figures.
-  if (pIn === null || loss === null || loss < 0 || nf === null || nf < 0 ||
-      spans === null || spans < 1 || spans > 1000 ||
-      fecThreshold === null || fecThreshold < 0) {
+  // Absurd evidence (999 dBm launch, 999 dB loss/NF, forged 0 dB FEC
+  // threshold) is invalid, never OPTIMAL.
+  if (pIn === null || pIn < -30 || pIn > 20 || loss === null || loss < 0 || loss > 60 ||
+      nf === null || nf < 0 || nf > 15 ||
+      spans === null || spans < 1 || spans > 100 ||
+      fecThreshold === null || fecThreshold < 5 || fecThreshold > 30) {
     return {
       launchPowerDbm: pIn === null ? 0 : pIn,
       spanLossDb: loss === null || loss < 0 ? 0 : Math.round(loss * 10) / 10,
@@ -246,7 +293,7 @@ export function calculateOsnrBudget(launchPowerDbm, spanLossDb, edfaNfDb, spansC
       singleSpanOsnrDb: -99,
       accumulatedOsnrDb: -99,
       rxPowerDbm: -99,
-      sdFecThresholdDb: fecThreshold === null || fecThreshold < 0 ? 12.8 : fecThreshold,
+      sdFecThresholdDb: fecThreshold === null || fecThreshold < 5 || fecThreshold > 30 ? 12.8 : fecThreshold,
       fecMarginDb: -99,
       healthTier: 'CRITICAL (BER EXCEEDED)',
       healthClass: 'badge-danger',
@@ -312,8 +359,11 @@ export function calculateOsnrBudget(launchPowerDbm, spanLossDb, edfaNfDb, spansC
  * Calculates DWDM metrics across Shahdara customer base and active transponder channels.
  */
 export function calculateDwdmMetrics(state, options = {}) {
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const selectedId = options.selectedChannelId || simSelectedChannelId;
+  const customersRaw = safeGet(state, 'customers', null);
+  const customers = Array.isArray(customersRaw) ? customersRaw : [];
+  const wantedId = safeGet(options, 'selectedChannelId', null);
+  const wantedChannel = SHAHDARA_DWDM_CHANNELS.find(c => canonKey(c.id) === canonKey(wantedId));
+  const selectedId = wantedChannel ? wantedChannel.id : simSelectedChannelId;
   const simLoss = (simFiberLossCoeff !== null) ? simFiberLossCoeff : null;
   const simNf = (simEdfaNoiseFigure !== null) ? simEdfaNoiseFigure : null;
   const simSpans = (simSpanCount !== null) ? simSpanCount : null;
@@ -337,7 +387,7 @@ export function calculateDwdmMetrics(state, options = {}) {
     const cdCompensationPct = Math.min(100, Math.round((accumulatedCdPsPerNm / ch.dispersionTolerancePsPerNm) * 100));
 
     // Linked subscribers matching channel primary & alias areas
-    const areaSet = new Set([ch.primaryArea, ...(ch.aliasAreas || [])].map(a => a.toLowerCase().trim()));
+    const areaSet = new Set([ch.primaryArea, ...(ch.aliasAreas || [])].map(a => canonKey(a)));
     let linkedSubscribers = 0;
     let activeSubscribers = 0;
     let monthlyRevenue = 0;
@@ -346,35 +396,41 @@ export function calculateDwdmMetrics(state, options = {}) {
     const seenCustomerIds = new Set();
     for (const c of customers) {
       if (!c || typeof c !== 'object') continue;
-      // Archived only on a real true / 'true'; a stored 'false' string is
-      // not archived, and a duplicate customer id is counted once.
-      if (c.archived === true || (typeof c.archived === 'string' && c.archived.trim().toLowerCase() === 'true')) continue;
-      const custId = typeof c.id === 'string' ? c.id.trim() : '';
+      // Archived on a written true flag ('true.' too); 'false.' is kept and
+      // ambiguous text is never guessed. A throwing getter drops this
+      // record alone; a canonical duplicate id is counted once, first
+      // stored shape preserved.
+      if (writtenBool(safeGet(c, 'archived', undefined), false)) continue;
+      const rawId = safeGet(c, 'id', null);
+      const custId = typeof rawId === 'string' ? canonKey(rawId)
+        : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : '');
       if (custId) {
         if (seenCustomerIds.has(custId)) continue;
         seenCustomerIds.add(custId);
       }
-      const cArea = typeof c.area === 'string' ? c.area.toLowerCase().trim() : '';
-      // A blank/placeholder area matches nothing: '' is a substring of every
-      // alias, which linked area-less customers to every channel.
-      if (!cArea || ['n/a', 'na', '-', 'unknown', 'not set'].includes(cArea)) continue;
-      const match = areaSet.has(cArea) || Array.from(areaSet).some(a => a && (cArea.includes(a) || a.includes(cArea)));
+      const rawArea = safeGet(c, 'area', null);
+      const cArea = canonKey(rawArea);
+      // A blank/compound-placeholder area matches nothing, even when the
+      // placeholder text carries an alias name after it.
+      if (isCompoundPlaceholder(rawArea)) continue;
+      const match = areaSet.has(cArea) || (cArea.length >= 4 && Array.from(areaSet).some(a => a && (cArea.includes(a) || a.includes(cArea))));
       if (match) {
         linkedSubscribers++;
-        const statusText = typeof c.status === 'string' ? c.status.trim().toLowerCase() : '';
+        const statusText = canonKey(safeGet(c, 'status', '')).replace(/[.!]+$/, '');
         const isActive = statusText === 'active' || statusText === '';
         if (isActive) activeSubscribers++;
 
-        const bills = Array.isArray(c.bills) ? c.bills : [];
+        const billsRaw = safeGet(c, 'bills', null);
+        const bills = Array.isArray(billsRaw) ? billsRaw : [];
         for (const b of bills) {
           if (!b || typeof b !== 'object') continue;
-          const amt = strictNum(b.dueAmount) ?? strictNum(b.amount);
+          const amt = strictNum(safeGet(b, 'dueAmount', null)) ?? strictNum(safeGet(b, 'amount', null));
           if (amt !== null && amt > 0) duesAtRisk += amt;
         }
 
         // Measured zero price stays zero (no invented Rs 1500); invalid,
         // boolean, negative or infinite money contributes nothing.
-        const pkgPrice = strictNum(c.packagePrice) ?? strictNum(c.monthlyFee);
+        const pkgPrice = strictNum(safeGet(c, 'packagePrice', null)) ?? strictNum(safeGet(c, 'monthlyFee', null));
         if (pkgPrice !== null && pkgPrice > 0) monthlyRevenue += pkgPrice;
       }
     }
@@ -415,12 +471,56 @@ export function calculateDwdmMetrics(state, options = {}) {
   };
 }
 
+
+// Forged/getter metrics never throw and never print NaN/bidi/markup:
+// missing pieces fall back to a freshly calculated pattern, text is
+// cleaned/escaped, figures are finite or a safe default.
+function normalizeDwdmMetrics(metrics) {
+  const fb = calculateDwdmMetrics({ customers: [] });
+  const num = (v, d) => { const n = strictNum(v); return n === null ? d : n; };
+  let ch = safeGet(metrics, 'selectedChannel', null);
+  let channels = safeGet(metrics, 'channels', null);
+  if (!ch || typeof ch !== 'object') ch = (Array.isArray(channels) && channels[0]) || fb.selectedChannel;
+  if (!Array.isArray(channels) || !channels.length) channels = fb.channels;
+  const bRaw = safeGet(ch, 'budget', null);
+  const b = (bRaw && typeof bRaw === 'object') ? bRaw : fb.selectedChannel.budget;
+  const safeCh = { ...fb.selectedChannel };
+  for (const [k, m] of [['id', 64], ['name', 64], ['primaryArea', 64], ['transponderModel', 80], ['modulation', 32]])
+    safeCh[k] = cleanDisplay(safeGet(ch, k, null), m) || fb.selectedChannel[k];
+  for (const k of ['channelNumber', 'bitrateGbps', 'wavelengthNm', 'frequencyThz', 'totalDistanceKm', 'spansCount', 'lossCoeff', 'accumulatedCdPsPerNm', 'dispersionTolerancePsPerNm', 'opticalBandwidthGhz'])
+    safeCh[k] = num(safeGet(ch, k, null), fb.selectedChannel[k]);
+  for (const k of ['linkedSubscribers', 'activeSubscribers', 'monthlyRevenue', 'duesAtRisk'])
+    safeCh[k] = num(safeGet(ch, k, null), 0);
+  safeCh.cdCompensationPct = Math.max(0, Math.min(100, num(safeGet(ch, 'cdCompensationPct', null), 0)));
+  const aliases = safeGet(ch, 'aliasAreas', null);
+  safeCh.aliasAreas = (Array.isArray(aliases) ? aliases : fb.selectedChannel.aliasAreas).map(a => cleanDisplay(a, 48));
+  safeCh.budget = { ...fb.selectedChannel.budget };
+  for (const k of ['launchPowerDbm', 'spanLossDb', 'edfaNfDb', 'accumulatedOsnrDb', 'singleSpanOsnrDb', 'rxPowerDbm', 'sdFecThresholdDb', 'fecMarginDb'])
+    safeCh.budget[k] = num(safeGet(b, k, null), fb.selectedChannel.budget[k]);
+  safeCh.budget.healthTier = cleanDisplay(safeGet(b, 'healthTier', null), 48) || 'CRITICAL (BER EXCEEDED)';
+  const ber = strictNum(safeGet(b, 'preFecBer', null));
+  safeCh.budget.preFecBer = ber === null || ber < 0 ? 3.8e-2 : ber;
+  const out = { channels: [], selectedChannel: safeCh };
+  out.channels = channels.map((c) => {
+    if (!c || typeof c !== 'object') return fb.channels[0];
+    const cb = safeGet(c, 'budget', null);
+    return { id: cleanDisplay(safeGet(c, 'id', ''), 64), channelNumber: num(safeGet(c, 'channelNumber', null), 0),
+      budget: { healthTier: cleanDisplay(cb && typeof cb === 'object' ? safeGet(cb, 'healthTier', '') : '', 48) } };
+  });
+  for (const k of ['totalBandwidthGbps', 'networkAvgOsnrDb', 'networkAvgMarginDb'])
+    out[k] = num(safeGet(metrics, k, null), fb[k]);
+  for (const k of ['totalSubscribersCovered', 'totalDuesAtRisk'])
+    out[k] = num(safeGet(metrics, k, null), 0);
+  return out;
+}
+
 /**
  * Pure client-side SVG rendering for DWDM Channel OSNR Budget & Transponder Health.
  */
 export function renderDwdmBudgetSvg(metrics, options = {}) {
-  const compact = !!options.compact;
-  const ch = metrics.selectedChannel || metrics.channels[0];
+  const compact = !!safeGet(options, 'compact', false);
+  metrics = normalizeDwdmMetrics(metrics);
+  const ch = metrics.selectedChannel;
   const b = ch.budget;
 
   if (compact) {
@@ -508,7 +608,7 @@ export function renderDwdmBudgetSvg(metrics, options = {}) {
       <!-- Left Panel: Optical Span Budget & OSNR Waterfall -->
       <g transform="translate(24, 20)">
         <text x="0" y="16" font-size="13px" font-weight="700" fill="var(--text-color, #0f172a)">Optical Link Budget &amp; Cascaded EDFA ASE Waterfall</text>
-        <text x="0" y="32" font-size="10px" fill="#64748b">Route: ${String(ch.name ?? '').slice(0, 64)} | Total Span: ${ch.totalDistanceKm} km (${ch.spansCount} spans)</text>
+        <text x="0" y="32" font-size="10px" fill="#64748b">Route: ${ch.name} | Total Span: ${ch.totalDistanceKm} km (${ch.spansCount} spans)</text>
 
         <!-- Waterfall Chart -->
         <g transform="translate(0, 48)">
@@ -628,9 +728,12 @@ export function renderDwdmBudgetSvg(metrics, options = {}) {
  * Generates an executive NOC diagnostic briefing for clipboard export.
  */
 export function generateDwdmReport(metrics, options = {}) {
+  metrics = normalizeDwdmMetrics(metrics);
   const ch = metrics.selectedChannel;
   const b = ch.budget;
-  const timestamp = options.referenceDate ? new Date(options.referenceDate).toISOString() : new Date().toISOString();
+  const refRaw = safeGet(options, 'referenceDate', null);
+  const refDate = refRaw ? new Date(refRaw) : null;
+  const timestamp = (refDate && Number.isFinite(refDate.getTime()) ? refDate : new Date()).toISOString();
 
   const lines = [
     '=========================================================================',

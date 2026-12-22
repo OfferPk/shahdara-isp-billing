@@ -140,26 +140,65 @@ export const SHAHDARA_EDFA_LINKS = [
 function strictNum(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const s = value.trim()
+  const hasFwExp = /[\uFF45\uFF25]/.test(value);
+  const s = canonText(value)
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\uFF10-\uFF19]/g, (d) => String(d.charCodeAt(0) - 0xFF10))
-    .replace(/\u066B/g, '.');
-  if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    .replace(/\u066B/g, '.').replace(/\u066C/g, '');
+  const re = hasFwExp ? /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/ : /^[+-]?(\d+\.?\d*|\.\d+)$/;
+  if (!re.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
 
+// Canonical text: fullwidth letters/digits/punctuation fold to ASCII,
+// tatweel/zero-width/bidi marks drop, so a stored id/enum/area written in
+// another shape still matches its exact canonical form first. The stored
+// shape itself is never rewritten; only the match key is canonical.
+function canonText(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+    .replace(/\u3000/g, ' ')
+    .replace(/[\u0640\u200B-\u200F\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function canonKey(v) { return canonText(v).toLowerCase(); }
+// Compound placeholders ('n/a — unknown') are placeholders too; a single
+// letter and real Urdu text never are.
+function isCompoundPlaceholder(v) {
+  const s = canonKey(v);
+  return s === '' || s === '-' || s === '--' ||
+    /^(n\/a|na|unknown|none|null|undefined|tbd|not set|no data)([\s\-—–\/|:].*)?$/.test(s);
+}
+// Written proof flag: 'true.'/'yes!' is on, 'false.' is off, ambiguous
+// text is never guessed (fallback stands).
+function writtenBool(v, fallback) {
+  if (v === true || v === false) return v;
+  if (typeof v === 'string') {
+    const s = canonKey(v).replace(/[.!]+$/, '');
+    if (s === 'true' || s === 'yes' || s === 'on') return true;
+    if (s === 'false' || s === 'no' || s === 'off') return false;
+  }
+  return fallback;
+}
+function safeGet(o, k, fallback) {
+  try { return (o && typeof o === 'object') ? o[k] : fallback; } catch { return fallback; }
+}
+function cleanDisplay(v, max = 120) {
+  const s = canonText(typeof v === 'string' ? v : (v === null || v === undefined ? '' : String(v)));
+  return s.slice(0, max).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function finText(v) { const n = strictNum(v); return n === null ? 'unverified' : n; }
+
 // Stored booleans arrive as true/false or 'true'/'false' strings; anything
 // else is unknown and must not be read as truthy.
 function strictBool(value, fallback) {
-  if (value === true || value === false) return value;
-  if (typeof value === 'string') {
-    const s = value.trim().toLowerCase();
-    if (s === 'true') return true;
-    if (s === 'false') return false;
-  }
-  return fallback;
+  return writtenBool(value, fallback);
+}
+function canonAgcMode(mode) {
+  const code = canonText(mode).toUpperCase();
+  return Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, code) ? code : null;
 }
 
 // Interactive state variables
@@ -174,8 +213,9 @@ export function getEdfaSelectedLinkId() {
 }
 
 export function setEdfaSelectedLinkId(id) {
-  if (SHAHDARA_EDFA_LINKS.some(l => l.id === id)) {
-    currentSelectedLinkId = id;
+  const found = SHAHDARA_EDFA_LINKS.find(l => canonKey(l.id) === canonKey(id));
+  if (found) {
+    currentSelectedLinkId = found.id;
   }
 }
 
@@ -203,9 +243,11 @@ export function getEdfaAgcModeCode() {
 }
 
 export function setEdfaAgcModeCode(mode) {
-  // Own-property only: 'constructor'/'toString' are inherited, not AGC modes.
-  if (typeof mode === 'string' && Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, mode)) {
-    currentAgcModeCode = mode;
+  // Own-property only: 'constructor'/'toString' are inherited, not AGC
+  // modes; a fullwidth/tatweel spelling of a real mode still matches.
+  const code = canonAgcMode(mode);
+  if (code) {
+    currentAgcModeCode = code;
   }
 }
 
@@ -237,8 +279,10 @@ export function calculateCascadedOsnr(launchPowerDbm, spanLossDb, noiseFigureDb,
   const n = spansRaw === null ? null : Math.round(spansRaw);
   // Garbage/Infinity/negative evidence is not FEC-compliant: fail closed
   // with finite figures instead of minimum-loss / default-NF best cases.
-  if (pin === null || loss === null || loss < 0 || nf === null || nf < 0 ||
-      n === null || n < 1 || n > 1000) {
+  // Absurd evidence (999 dBm/dB) is never FEC-compliant.
+  if (pin === null || pin < -30 || pin > 20 || loss === null || loss < 0 || loss > 60 ||
+      nf === null || nf < 0 || nf > 15 ||
+      n === null || n < 1 || n > 100) {
     return {
       osnrDb: -99,
       sdFecMargin: Math.round((-99 - EDFA_CASCADE_CONSTANTS.SD_FEC_OSNR_THRESHOLD_DB) * 10) / 10,
@@ -269,7 +313,7 @@ export function calculateCascadedOsnr(launchPowerDbm, spanLossDb, noiseFigureDb,
 export function calculateGainRipple(spansCount, dgeEnabled = true) {
   const spansRaw = strictNum(spansCount);
   const n = spansRaw === null ? null : Math.round(spansRaw);
-  if (n === null || n < 1 || n > 1000) {
+  if (n === null || n < 1 || n > 100) {
     return {
       peakRippleDb: 99,
       rippleStatus: 'critical',
@@ -300,9 +344,9 @@ export function calculateGainRipple(spansCount, dgeEnabled = true) {
 export function calculateTransientSurge(agcModeCode, isChannelDropped = false) {
   // Unknown or inherited-prototype modes get the worst-case slow AGC, never
   // the best-case fast clamp.
-  const mode = (typeof agcModeCode === 'string' &&
-    Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, agcModeCode))
-    ? EDFA_CASCADE_CONSTANTS.AGC_MODES[agcModeCode]
+  const agcCode = canonAgcMode(agcModeCode);
+  const mode = agcCode
+    ? EDFA_CASCADE_CONSTANTS.AGC_MODES[agcCode]
     : EDFA_CASCADE_CONSTANTS.AGC_MODES.LEGACY_SLOW;
   if (!strictBool(isChannelDropped, false)) {
     return {
@@ -329,14 +373,18 @@ export function calculateTransientSurge(agcModeCode, isChannelDropped = false) {
  * Computes complete cascaded EDFA dynamics for the selected link and fleet summaries.
  */
 export function calculateEdfaCascadeDynamics(state = {}, options = {}) {
-  const selectedId = options.linkId || currentSelectedLinkId;
-  const dge = (options.dgeEnabled !== undefined) ? strictBool(options.dgeEnabled, currentDgeEnabled) : currentDgeEnabled;
-  const agcCode = options.agcMode || currentAgcModeCode;
-  const channelDrop = (options.channelDrop !== undefined) ? strictBool(options.channelDrop, currentSimulatedChannelDrop) : currentSimulatedChannelDrop;
+  const optLinkId = safeGet(options, 'linkId', null);
+  const optDge = safeGet(options, 'dgeEnabled', undefined);
+  const optAgc = safeGet(options, 'agcMode', null);
+  const optDrop = safeGet(options, 'channelDrop', undefined);
+  const dge = (optDge !== undefined) ? strictBool(optDge, currentDgeEnabled) : currentDgeEnabled;
+  const agcCode = canonAgcMode(optAgc) || currentAgcModeCode;
+  const channelDrop = (optDrop !== undefined) ? strictBool(optDrop, currentSimulatedChannelDrop) : currentSimulatedChannelDrop;
 
-  const baseLink = SHAHDARA_EDFA_LINKS.find(l => l.id === selectedId) || SHAHDARA_EDFA_LINKS[0];
+  const baseLink = SHAHDARA_EDFA_LINKS.find(l => canonKey(l.id) === canonKey(optLinkId))
+    || SHAHDARA_EDFA_LINKS.find(l => l.id === currentSelectedLinkId) || SHAHDARA_EDFA_LINKS[0];
 
-  const channelsRaw = strictNum(options.channels);
+  const channelsRaw = strictNum(safeGet(options, 'channels', null));
   const requestedChannels = (channelsRaw !== null && Number.isInteger(channelsRaw) && channelsRaw > 0 && channelsRaw <= 96)
     ? channelsRaw : null;
   const activeChannels = channelDrop ? 4 : (requestedChannels || currentChannelsOverride || baseLink.configuredChannels);
@@ -402,10 +450,7 @@ export function calculateEdfaCascadeDynamics(state = {}, options = {}) {
       avgSpanLengthKm: Math.round(avgSpanLengthKm * 10) / 10
     },
     dgeEnabled: dge,
-    agcMode: (typeof agcCode === 'string' &&
-      Object.prototype.hasOwnProperty.call(EDFA_CASCADE_CONSTANTS.AGC_MODES, agcCode))
-      ? EDFA_CASCADE_CONSTANTS.AGC_MODES[agcCode]
-      : EDFA_CASCADE_CONSTANTS.AGC_MODES.LEGACY_SLOW,
+    agcMode: EDFA_CASCADE_CONSTANTS.AGC_MODES[agcCode] || EDFA_CASCADE_CONSTANTS.AGC_MODES.LEGACY_SLOW,
     isChannelDropSimulated: channelDrop,
     osnr: osnrCalc,
     ripple: rippleCalc,
@@ -444,13 +489,53 @@ export function calculateEdfaCascadeMetrics(state = {}) {
   };
 }
 
+
+// Forged/getter dynamics never throw and never print NaN/bidi/markup.
+function normalizeEdfaDynamics(dynamics) {
+  const fb = calculateEdfaCascadeDynamics({});
+  if (!dynamics || typeof dynamics !== 'object') return fb;
+  const num = (v, d) => { const n = strictNum(v); return n === null ? d : n; };
+  const obj = (k) => { const v = safeGet(dynamics, k, null); return (v && typeof v === 'object') ? v : null; };
+  const link = obj('link') || fb.link, osnr = obj('osnr'), ripple = obj('ripple'), surge = obj('surge'), agg = obj('aggregates');
+  const out = { ...fb, link: { ...fb.link }, osnr: { ...fb.osnr }, ripple: { ...fb.ripple }, surge: { ...fb.surge }, aggregates: { ...fb.aggregates } };
+  for (const [k, m] of [['id', 64], ['primaryArea', 64], ['targetArea', 64]])
+    out.link[k] = cleanDisplay(safeGet(link, k, null), m) || fb.link[k];
+  out.link.name = canonText(safeGet(link, 'name', fb.link.name)).slice(0, 96) || fb.link.name;
+  for (const k of ['totalDistanceKm', 'spansCount', 'fiberAttenuationDbPerKm', 'baseLaunchPowerDbm', 'baseNoiseFigureDb', 'activeChannels', 'avgSpanLossDb', 'avgSpanLengthKm'])
+    out.link[k] = num(safeGet(link, k, null), fb.link[k]);
+  for (const k of ['subscribersCount', 'monthlyRevenuePkr']) out.link[k] = num(safeGet(link, k, null), 0);
+  const spans = safeGet(link, 'spanDistancesKm', null);
+  out.link.spanDistancesKm = (Array.isArray(spans) ? spans : fb.link.spanDistancesKm).map(v => num(v, 0));
+  out.dgeEnabled = writtenBool(safeGet(dynamics, 'dgeEnabled', fb.dgeEnabled), fb.dgeEnabled);
+  out.isChannelDropSimulated = writtenBool(safeGet(dynamics, 'isChannelDropSimulated', fb.isChannelDropSimulated), fb.isChannelDropSimulated);
+  const agcRaw = safeGet(dynamics, 'agcMode', null);
+  const agcCode = agcRaw && typeof agcRaw === 'object' ? canonAgcMode(safeGet(agcRaw, 'code', null)) : canonAgcMode(agcRaw);
+  out.agcMode = agcCode ? EDFA_CASCADE_CONSTANTS.AGC_MODES[agcCode] : fb.agcMode;
+  for (const k of ['osnrDb', 'sdFecMargin', 'hdFecMargin']) out.osnr[k] = num(osnr ? safeGet(osnr, k, null) : null, fb.osnr[k]);
+  out.osnr.isSdFecCompliant = writtenBool(osnr ? safeGet(osnr, 'isSdFecCompliant', false) : false, false);
+  out.osnr.isHdFecCompliant = writtenBool(osnr ? safeGet(osnr, 'isHdFecCompliant', false) : false, false);
+  out.ripple.peakRippleDb = num(ripple ? safeGet(ripple, 'peakRippleDb', null) : null, fb.ripple.peakRippleDb);
+  out.ripple.rippleStatus = cleanDisplay(ripple ? safeGet(ripple, 'rippleStatus', null) : null, 32) || fb.ripple.rippleStatus;
+  out.ripple.description = canonText(ripple ? safeGet(ripple, 'description', fb.ripple.description) : fb.ripple.description).slice(0, 160);
+  out.surge.transientSurgeDb = num(surge ? safeGet(surge, 'transientSurgeDb', null) : null, fb.surge.transientSurgeDb);
+  out.surge.surgeStatus = cleanDisplay(surge ? safeGet(surge, 'surgeStatus', null) : null, 32) || fb.surge.surgeStatus;
+  out.surge.riskDescription = canonText(surge ? safeGet(surge, 'riskDescription', fb.surge.riskDescription) : fb.surge.riskDescription).slice(0, 160);
+  out.totalOpticalPowerDbm = num(safeGet(dynamics, 'totalOpticalPowerDbm', null), fb.totalOpticalPowerDbm);
+  const status = safeGet(dynamics, 'overallStatus', fb.overallStatus);
+  out.overallStatus = isCompoundPlaceholder(status) ? fb.overallStatus : (cleanDisplay(status, 160) || fb.overallStatus);
+  const sev = canonKey(safeGet(dynamics, 'severity', fb.severity));
+  out.severity = ['nominal', 'warning', 'critical'].includes(sev) ? sev : fb.severity;
+  for (const k of Object.keys(fb.aggregates)) out.aggregates[k] = num(agg ? safeGet(agg, k, null) : null, fb.aggregates[k]);
+  return out;
+}
+
 /**
  * Pure client-side SVG renderer for Cascaded EDFA Chain & Optical Power Profile.
  */
 export function renderEdfaCascadeSvg(dynamics, options = {}) {
-  const d = dynamics || calculateEdfaCascadeDynamics();
-  const isDark = !!options.isDark;
-  const compact = !!options.compact;
+  const d = normalizeEdfaDynamics(dynamics);
+  const isDark = !!safeGet(options, 'isDark', false);
+  const compact = !!safeGet(options, 'compact', false);
 
   const bgFill = isDark ? '#0f172a' : '#f8fafc';
   const cardFill = isDark ? '#1e293b' : '#ffffff';
@@ -630,7 +715,7 @@ export function renderEdfaCascadeSvg(dynamics, options = {}) {
  * Generates Outside Plant / Optical Transmission Engineering Audit Report.
  */
 export function generateEdfaCascadeReport(dynamics) {
-  const d = dynamics || calculateEdfaCascadeDynamics();
+  const d = normalizeEdfaDynamics(dynamics);
   const l = d.link;
   const o = d.osnr;
   const r = d.ripple;
@@ -695,7 +780,7 @@ Date/Time (UTC): ${new Date().toISOString()}
  * Exports Cascaded EDFA data to JSON.
  */
 export function exportEdfaCascadeJson(dynamics) {
-  const d = dynamics || calculateEdfaCascadeDynamics();
+  const d = normalizeEdfaDynamics(dynamics);
   const jsonStr = JSON.stringify(d, null, 2).replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
   const blob = new Blob([jsonStr], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -710,7 +795,13 @@ export function exportEdfaCascadeJson(dynamics) {
  * Exports Cascaded EDFA data to RFC-4180 CSV.
  */
 export function exportEdfaCascadeCsv(dynamics) {
-  const d = dynamics || calculateEdfaCascadeDynamics();
+  const rawStatus = dynamics && typeof dynamics === 'object' ? safeGet(dynamics, 'overallStatus', null) : null;
+  const d = normalizeEdfaDynamics(dynamics);
+  // Keep the written status shape for the CSV guard below: a fullwidth
+  // formula stays visible but neutralised, bidi marks drop, and a
+  // compound placeholder never reaches the sheet.
+  const csvStatus = isCompoundPlaceholder(rawStatus) ? d.overallStatus
+    : (typeof rawStatus === 'string' ? rawStatus.replace(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/g, '') : d.overallStatus);
   const rows = [
     ['Link ID', 'Link Name', 'Primary Area', 'Distance Km', 'Spans', 'Channels', 'OSNR dB', 'SD-FEC Margin dB', 'Ripple dB', 'DGE Enabled', 'AGC Response us', 'Surge dB', 'Total Power dBm', 'Subscribers', 'Revenue PKR', 'Status']
   ];
@@ -738,7 +829,7 @@ export function exportEdfaCascadeCsv(dynamics) {
       isSelected ? d.totalOpticalPowerDbm : (l.baseLaunchPowerDbm + 10 * Math.log10(ch)),
       l.subscribersCount,
       l.monthlyRevenuePkr,
-      isSelected ? `"${/^\s*[=+\-@\t\r]/.test(String(d.overallStatus ?? '')) ? "'" : ''}${String(d.overallStatus ?? '').replace(/"/g, '""')}"` : '"Nominal"'
+      isSelected ? `"${/^\s*[=+\-@\t\r]/.test(canonText(csvStatus)) ? "'" : ''}${csvStatus.replace(/"/g, '""')}"` : '"Nominal"'
     ]);
   });
 
@@ -757,7 +848,7 @@ export function exportEdfaCascadeCsv(dynamics) {
  */
 function escapeHtml(str) {
   if (typeof str !== 'string') return '';
-  return str.replace(/&/g, '&amp;')
+  return canonText(str).replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')

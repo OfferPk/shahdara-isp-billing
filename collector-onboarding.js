@@ -41,8 +41,9 @@
 function text(value) {
   const raw = typeof value === 'string' ? value
     : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
-  // NFKC folds fullwidth spellings; tatweel never splits a name.
-  return raw.normalize('NFKC')
+  // Tatweel never splits a name; the spelling shown is preserved
+  // (fullwidth folds only in keyOf, for identity matching).
+  return raw
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -66,7 +67,7 @@ function foldArabic(value) {
     .replace(/\u0629/g, '\u06C1').replace(/\u0649/g, '\u06CC');
 }
 
-function keyOf(value) { return foldArabic(foldDigits(text(value))).toLowerCase(); }
+function keyOf(value) { return foldArabic(foldDigits(text(value).normalize('NFKC'))).toLowerCase(); }
 const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','example','n/a','na','none','null','tbd','placeholder','xxx','-','--','نامعلوم','معلوم نہیں','ٹیسٹ']);
 // Compound placeholders (نامعلوم۔ / معلوم نہیں / unknown:) are
 // nobody; a single letter or a substring is never a placeholder.

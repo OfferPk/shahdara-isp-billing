@@ -74,15 +74,20 @@ function foldDigits(s) {
 // marks; they collapse to one plain line, never a fake second row.
 function text(value) {
   if (typeof value !== 'string') return '';
-  return value.replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return value.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u0640\u00ad]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
-const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled'].includes(text(v).toLowerCase()));
+// A pasted bracket wrapper is view only; '<House>' is never unwrapped.
+const stripBracket = (s) => { let t = text(s).replace(/[.!,،۔]+$/g, ''); while (/^[[({].*[\])}]$/.test(t)) t = t.slice(1, -1).trim().replace(/[.!,،۔]+$/g, ''); return t; };
+const PLACEHOLDER_WORDS = new Set(['null', 'undefined', 'unknown', 'none', 'na', 'n/a', '-', '--', '...', 'nan']);
+const isCompoundPlaceholder = (s) => { const parts = stripBracket(s).toLowerCase().replace(/n\/a/g, ' na ').split(/[\s/|,;]+/).map((w) => w.replace(/^[.!,،۔-]+|[.!,،۔-]+$/g, '')).filter(Boolean); return parts.length > 1 && parts.every((w) => PLACEHOLDER_WORDS.has(w)); };
+const flagOn = (v) => v === true || v === 1 || v === 2 || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'on', 'enabled', 'ہاں', 'haan'].includes(stripBracket(v).toLowerCase()));
 const safeField = (o, key) => { try { return o?.[key]; } catch { return undefined; } };
 const isGone = (o) => {
   if (!o || typeof o !== 'object') return false;
   if (['deleted', 'cancelled', 'canceled', 'archived', 'optOut', 'optedOut', 'isDeleted'].some((key) => flagOn(safeField(o, key)))) return true;
   const goneWords = ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'opted-out', 'optedout', 'حذف-شدہ', 'منسوخ-شدہ'];
-  return ['status', 'state'].some((key) => goneWords.includes(text(safeField(o, key)).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،]+$/g, '')));
+  const goneValue = (v) => { const t = stripBracket(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!,،۔]+$/g, ''); return goneWords.includes(t) || t.split(/[-/|]+/).some((w) => goneWords.includes(w)); };
+  return ['status', 'state'].some((key) => goneValue(safeField(o, key)));
 };
 
 function fromCents(cents) {
@@ -93,14 +98,16 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 // A stored month may be a full date or carry Urdu/fullwidth digits
 // and zero-width marks; year 0000 and impossible days are refused.
 function validMonthKey(value) {
-  const raw = foldDigits(text(value));
-  const m = /^(\d{4})[-/.](0[1-9]|1[0-2])(?:[-/.](\d{2}))?$/.exec(raw);
-  if (!m || Number(m[1]) < 1) return null;
+  // Year-first only, so a single-digit month/day is unambiguous here;
+  // the stored key is never rewritten, only this view canonicalises.
+  const raw = foldDigits(stripBracket(value));
+  const m = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/.exec(raw);
+  if (!m || Number(m[1]) < 1 || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
   const year = Number(m[1]);
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const maxDay = Number(m[2]) === 2 && !leap ? 28 : DAYS_IN_MONTH[Number(m[2]) - 1];
   if (m[3] !== undefined && (Number(m[3]) < 1 || Number(m[3]) > maxDay)) return null;
-  return `${m[1]}-${m[2]}`;
+  return `${m[1]}-${String(Number(m[2])).padStart(2, '0')}`;
 }
 
 // Integer cents only: grouped/Urdu-digit strings are read, booleans
@@ -112,8 +119,8 @@ function parseCents(value) {
     let s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/,/g, '');
     // A currency-marked figure is rupees (Rs 1,500 = 150000 cents);
     // a plain figure stays cents, with + sign or a .00 tail allowed.
-    const currency = /^(?:rs\.?|pkr)\s*/i.test(s) || /\s*(?:rs\.?|pkr|\/-)$/i.test(s);
-    s = s.replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\/-)$/i, '');
+    const currency = /^(?:rs\.?|pkr|روپے)\s*:?\s*/i.test(s) || /\s*(?:rs\.?|pkr|روپے|\/-)$/i.test(s);
+    s = s.replace(/^(?:rs\.?|pkr|روپے)\s*:?\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے|\/-)$/i, '');
     if (/^[+-]?\d+(\.\d{1,2})?$/.test(s)) n = currency ? Math.round(Number(s) * 100) : (/\.0{1,2}$/.test(s) || !s.includes('.') ? Number(s.replace(/\.0{1,2}$/, '')) : null);
   }
   if (n === null || !Number.isInteger(n) || !Number.isSafeInteger(n)) return null;
@@ -126,7 +133,7 @@ function cleanCents(value) {
 // A rupee figure (projection) in any digit script, grouped or plain.
 function parseRupees(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/,/g, ''); if (/^-?\d+(\.\d{1,2})?$/.test(s)) return Number(s); }
+  if (typeof value === 'string') { const s = foldDigits(text(value)).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/,/g, '').replace(/^(?:rs\.?|pkr|روپے)\s*:?\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے|\/-)$/i, ''); if (/^-?\d+(\.\d{1,2})?$/.test(s)) return Number(s); }
   return null;
 }
 // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the module stays
@@ -166,18 +173,21 @@ const safeGet = (o, key) => { try { return o?.[key]; } catch { return undefined;
 export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 0) {
   const rawBills = safeGet(customer, 'bills');
   const bills = (Array.isArray(rawBills) ? rawBills : []).filter((bill) => bill && typeof bill === 'object' && !Array.isArray(bill) && !isGone(bill));
-  const months = [...new Set(bills.map((bill) => validMonthKey(safeGet(bill, 'month'))).filter((month) => month !== null))].sort();
+  const monthOf = (bill) => validMonthKey(safeGet(bill, 'month')) ?? validMonthKey(safeGet(bill, 'billMonth')) ?? validMonthKey(safeGet(bill, 'billingMonth'));
+  const months = [...new Set(bills.map(monthOf).filter((month) => month !== null))].sort();
+  const rawId = safeGet(customer, 'id') ?? safeGet(customer, 'customerId');
+  const customerId = typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : stripBracket(rawId);
   const rows = months.map((month) => {
     let summary = null;
     try {
       summary = allocations && typeof allocations.forMonth === 'function'
-        ? allocations.forMonth(safeGet(customer, 'id'), month)
+        ? allocations.forMonth(customerId, month)
         : null;
     } catch { summary = null; }
-    const billedParsed = summary ? parseCents(safeGet(summary, 'billAmountCents')) : null;
+    const billedParsed = summary ? (parseCents(safeGet(summary, 'billAmountCents')) ?? parseCents(safeGet(summary, 'billedCents'))) : null;
     // A negative billed figure is damaged, not a settled zero bill.
     const billedCents = billedParsed === null || billedParsed < 0 ? null : billedParsed;
-    const balanceParsed = summary ? parseCents(safeGet(summary, 'balanceDueCents')) : null;
+    const balanceParsed = summary ? (parseCents(safeGet(summary, 'balanceDueCents')) ?? parseCents(safeGet(summary, 'balanceCents'))) : null;
     // A priced bill with an unusable balance is not priced — it is
     // never shown settled on a guessed zero.
     if (billedCents === null || balanceParsed === null) {
@@ -202,7 +212,7 @@ export function duesBreakdownByMonth(customer, allocations, manualBaqayaCents = 
   const manualCents = cleanCents(manualBaqayaCents);
   const profileTotalCents = clampCents(totalStillOwedCents + manualCents);
   return {
-    customerId: typeof safeGet(customer, 'id') === 'number' && Number.isFinite(safeGet(customer, 'id')) ? String(safeGet(customer, 'id')) : foldDigits(text(safeGet(customer, 'id'))),
+    customerId: foldDigits(customerId),
     rows,
     hasRows: rows.length > 0,
     allSettled: rows.length > 0 && rows.every((row) => row.settled),
@@ -232,7 +242,7 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
     if (typeof formatAmount !== 'function') return defaultFormatAmount(value);
     try {
       const out = formatAmount(value);
-      if ((typeof out !== 'string' && !(typeof out === 'number' && Number.isFinite(out))) || String(out).trim() === '' || ['null', 'undefined', 'nan', '—', 'unknown'].includes(String(out).trim().toLowerCase())) return defaultFormatAmount(value);
+      if ((typeof out !== 'string' && !(typeof out === 'number' && Number.isFinite(out))) || String(out).trim() === '' || ['null', 'undefined', 'nan', '—', 'unknown'].includes(String(out).trim().toLowerCase()) || isCompoundPlaceholder(String(out))) return defaultFormatAmount(value);
       return String(out);
     } catch { return defaultFormatAmount(value); }
   };
@@ -241,7 +251,7 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
     let raw;
     try { raw = texts?.[key]; } catch { raw = undefined; }
     const value = text(raw);
-    return value && !['null', 'undefined', 'nan', 'unknown', 'none', 'n/a', '-', '--', '—', '–'].includes(value.toLowerCase().replace(/[.!,،]+$/g, '')) ? value : fallback;
+    return value && !['null', 'undefined', 'nan', 'unknown', 'none', 'n/a', '-', '--', '—', '–'].includes(value.toLowerCase().replace(/[.!,،۔]+$/g, '')) && !isCompoundPlaceholder(value) ? value : fallback;
   };
   const heading = label('heading', 'Dues by month');
   const rows = breakdown.rows.map((row) => {
@@ -263,7 +273,7 @@ export function duesBreakdownSectionHtml(customer, allocations, manualBaqayaCent
   const total = `<p class="dmb-total">${escapeHtml(label('total', 'Total still owed'))} ${escapeHtml(format(breakdown.profileTotal))}</p>`;
   const projectionMonth = projection ? validMonthKey(safeGet(projection, 'targetMonth')) : null;
   const projectionDue = projection ? parseRupees(safeGet(projection, 'projectedDue')) : null;
-  const projectionStates = projection ? [text(safeGet(projection, 'status')).toLowerCase(), text(safeGet(projection, 'state')).toLowerCase()] : [];
+  const projectionStates = projection ? [stripBracket(safeGet(projection, 'status')).toLowerCase(), stripBracket(safeGet(projection, 'state')).toLowerCase()] : [];
   const projectionHeld = projectionStates.some((s) => /(^|[\s_.-])(paused|pause|free)([\s_.-]|$)/.test(s));
   const projectionFooter = projectionMonth && projectionDue !== null && projectionDue >= 0 && !projectionHeld
     ? `<p class="dmb-projection">${escapeHtml(formatDuesMonth(projectionMonth))} Projected: ${escapeHtml(formatPkrGrouped(projectionDue))}</p>`

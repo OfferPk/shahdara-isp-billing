@@ -82,22 +82,63 @@ const foldDigits = (value) => String(value)
   .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
     (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
   .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
-const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+// Re-audit 2: slash/dot and single-digit stored dates canonicalise
+// to YYYY-MM-DD (same separator both times, tatweel ignored); an
+// impossible day is still refused by the strict calendar check, and
+// an absurd year past 2100 is refused rather than sorted forever.
+const cleanDate = (value) => {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(value).replace(/\u0640/g, '').trim();
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(folded);
+  if (!match) return folded;
+  const year = Number(match[1]);
+  if (year < 1 || year > 2100) return '';
+  return `${match[1]}-${match[3].padStart(2, '0')}-${match[4].padStart(2, '0')}`;
+};
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  // Re-audit 2: tatweel, surrounding brackets/quotes and a trailing
+  // dot from a paste canonicalise away, so one reminder, customer or
+  // bill can never be stored or looked up under two spellings.
   return cleanText(value).replace(/[\uff01-\uff5e]/g,
-    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim();
+    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u0640/g, '').replace(/^[\[\({"']+/, '')
+    .replace(/[\]\)}".\u06d4]+$/, '').trim();
 }
 const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'none', 'n/a', 'na', '-', '--']);
-const isPlaceholderId = (value) => PLACEHOLDER_IDS.has(value.toLowerCase());
+// Re-audit 2: a compound placeholder ('undefined / null', 'n/a -
+// undefined') is refused like a lone one, while real text that merely
+// contains such a word, and pure Urdu text, is always kept.
+const isPlaceholderId = (value) => {
+  const key = String(value).toLowerCase().trim();
+  if (PLACEHOLDER_IDS.has(key)) return true;
+  const parts = key.replace(/\bn\/a\b/g, 'na').split(/[\s/|\u00b7\u2022,;]+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDER_IDS.has(part));
+};
+// Re-audit 2: fallback field spellings from an older export rescue a
+// record whose primary field is missing or a placeholder; the
+// primary field always wins when it carries a real value.
+function pickField(record, keys, cleaner) {
+  for (const key of keys) {
+    const value = cleaner(record[key]);
+    if (value && !isPlaceholderId(value)) return value;
+  }
+  return '';
+}
 
 // Operators type the channel the way they say it — "WhatsApp",
 // "phone call", "In Person" — so case and separator variants map
 // onto the catalogue instead of being refused as unknown.
 function normalizeChannel(value) {
-  const key = cleanText(value).toLowerCase().replace(/[-_]+/g, ' ');
+  // Re-audit 2: safe written spellings ('SMS.', fullwidth, Urdu full
+  // stop, plain 'call') read as written; an ambiguous phrase such as
+  // 'whatsapp group' is still refused, never guessed.
+  const key = cleanText(value).replace(/[\uff01-\uff5e]/g,
+    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u0640/g, '').toLowerCase().replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ').replace(/[!?.\u06d4]+$/, '').trim();
   if (key === 'in person' || key === 'بالمشافہ' || key === 'خود جا کر') return 'in-person';
-  if (key === 'phone call' || key === 'فون کال' || key === 'فون') return 'phone';
+  if (key === 'phone call' || key === 'call' || key === 'فون کال' || key === 'فون') return 'phone';
   if (key.replace(/\s+/g, '') === 'whatsapp' || key === 'واٹس ایپ') return 'whatsapp';
   if (key === 'ایس ایم ایس' || key === 'پیغام') return 'sms';
   return REMINDER_CHANNELS.includes(key) ? key : '';
@@ -107,27 +148,27 @@ function normalizeChannel(value) {
 // so a typed bill reference and a stored bill label that differ only
 // in case or spacing still resolve to the same bill.
 export function normalizeReminderBillKey(value) {
-  const text = cleanText(value);
+  const text = cleanId(value);
   if (!text) return '';
   return text.replace(/\s+/g, ' ').toLowerCase();
 }
 
 function normalizeReminderInner(entry) {
   if (!entry || typeof entry !== 'object') return null;
-  const id = cleanId(entry.id);
-  const customerId = cleanId(entry.customerId);
-  const billId = cleanId(entry.billId);
-  const date = cleanDate(entry.date);
-  const channel = normalizeChannel(entry.channel);
+  const id = pickField(entry, ['id', 'reminderId', 'reminder_id'], cleanId);
+  const customerId = pickField(entry, ['customerId', 'customer_id', 'customer'], cleanId);
+  const billId = pickField(entry, ['billId', 'billRef', 'bill_id', 'bill'], cleanId);
+  const date = pickField(entry, ['date', 'sentDate', 'reminderDate', 'sent_on'], cleanDate);
+  const channel = normalizeChannel(entry.channel ?? entry.via ?? entry.method);
   if (!id || !customerId || !billId) return null;
-  if (isPlaceholderId(id) || isPlaceholderId(customerId) || isPlaceholderId(billId)) return null;
   if (!validReminderDate(date)) return null;
   if (!REMINDER_CHANNELS.includes(channel)) return null;
   // The draft reference is optional: a reminder spoken in person
   // may use no written draft, and that is recorded plainly as
   // "No draft noted." rather than refused or invented.
   // Unknown fields are dropped, never carried forward.
-  return { id, customerId, billId, date, channel, draftRef: cleanText(entry.draftRef) };
+  const draftRef = pickField(entry, ['draftRef', 'draft', 'templateRef', 'template'], cleanText);
+  return { id, customerId, billId, date, channel, draftRef };
 }
 
 // A record whose fields throw on read (hostile getter) is refused,
@@ -181,7 +222,7 @@ export function remindersSorted(list) {
 }
 
 export function remindersForCustomer(list, customerId) {
-  const query = cleanText(customerId).toLowerCase();
+  const query = cleanId(customerId).toLowerCase();
   if (!query) return remindersSorted(list);
   // Exact customer match: C-1 must never inherit C-10's reminders.
   return remindersSorted(list).filter((record) => record.customerId.toLowerCase() === query);

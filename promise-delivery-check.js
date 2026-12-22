@@ -59,14 +59,49 @@ const foldDigits = (value) => String(value)
   .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
     (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
   .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
-const cleanDate = (value) => (typeof value === 'string' ? foldDigits(value).trim() : '');
+// Re-audit 2: slash/dot and single-digit stored dates canonicalise
+// to YYYY-MM-DD (same separator both times, tatweel ignored); an
+// impossible day is still refused by the strict calendar check, and
+// an absurd year past 2100 is refused rather than sorted forever.
+const cleanDate = (value) => {
+  if (typeof value !== 'string') return '';
+  const folded = foldDigits(value).replace(/\u0640/g, '').trim();
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(folded);
+  if (!match) return folded;
+  const year = Number(match[1]);
+  if (year < 1 || year > 2100) return '';
+  return `${match[1]}-${match[3].padStart(2, '0')}-${match[4].padStart(2, '0')}`;
+};
 function cleanId(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  // Re-audit 2: tatweel, surrounding brackets/quotes and a trailing
+  // dot from a paste canonicalise away, so one check or promise can
+  // never be stored or looked up under two spellings.
   return text(value).replace(/[\uff01-\uff5e]/g,
-    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim();
+    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u0640/g, '').replace(/^[\[\({"']+/, '')
+    .replace(/[\]\)}".\u06d4]+$/, '').trim();
 }
 const PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'none', 'n/a', 'na', '-', '--']);
-const isPlaceholderId = (value) => PLACEHOLDER_IDS.has(value.toLowerCase());
+// Re-audit 2: a compound placeholder ('undefined / null', 'n/a -
+// undefined') is refused like a lone one, while real text that merely
+// contains such a word, and pure Urdu text, is always kept.
+const isPlaceholderId = (value) => {
+  const key = String(value).toLowerCase().trim();
+  if (PLACEHOLDER_IDS.has(key)) return true;
+  const parts = key.replace(/\bn\/a\b/g, 'na').split(/[\s/|\u00b7\u2022,;]+/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => PLACEHOLDER_IDS.has(part));
+};
+// Re-audit 2: fallback field spellings from an older export rescue a
+// record whose primary field is missing or a placeholder; the
+// primary field always wins when it carries a real value.
+function pickField(record, keys, cleaner) {
+  for (const key of keys) {
+    const value = cleaner(record[key]);
+    if (value && !isPlaceholderId(value)) return value;
+  }
+  return '';
+}
 
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
@@ -87,7 +122,12 @@ export function validPromiseDeliveryCheckDate(value) {
 
 function cleanOutcome(raw) {
   if (typeof raw !== 'string') return undefined;
-  const value = raw.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ');
+  // Re-audit 2: safe written spellings ('Met.', fullwidth, Urdu full
+  // stop) read as written; 'unmet' and 'not met' are still refused.
+  const value = raw.replace(/[\uff01-\uff5e]/g,
+    (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/\u0640/g, '').trim().toLowerCase().replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ').replace(/[!?.\u06d4]+$/, '').trim();
   if (OUTCOMES.includes(value)) return value;
   if (value === 'partially met' || value === 'partial' || value === 'partly' || value === 'جزوی' || value === 'آدھا') return 'partly met';
   if (value === 'مکمل' || value === 'پورا') return 'met';
@@ -97,27 +137,26 @@ function cleanOutcome(raw) {
 
 function cleanFollowup(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const date = cleanDate(raw.date);
-  const note = text(raw.note);
+  const date = pickField(raw, ['date', 'followupDate', 'followUpDate'], cleanDate);
+  const note = pickField(raw, ['note', 'text', 'remark'], text);
   if (!validPromiseDeliveryCheckDate(date) || !note) return null;
   return { date, note };
 }
 
 function normalizeEntryInner(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const id = cleanId(raw.id);
-  const promiseRef = cleanId(raw.promiseRef);
-  const customer = cleanId(raw.customer);
-  const promiseDate = cleanDate(raw.promiseDate);
-  const promised = text(raw.promised);
-  const delivered = text(raw.delivered);
-  const deliveredDate = cleanDate(raw.deliveredDate);
-  const note = text(raw.note);
+  const id = pickField(raw, ['id', 'checkId', 'check_id'], cleanId);
+  const promiseRef = pickField(raw, ['promiseRef', 'promiseId', 'promise_id', 'promise'], cleanId);
+  const customer = pickField(raw, ['customer', 'customerId', 'customer_id'], cleanId);
+  const promiseDate = pickField(raw, ['promiseDate', 'promisedDate', 'promise_date'], cleanDate);
+  const promised = pickField(raw, ['promised', 'promisedText'], text);
+  const delivered = pickField(raw, ['delivered', 'deliveredText'], text);
+  const deliveredDate = pickField(raw, ['deliveredDate', 'deliveryDate', 'delivered_date'], cleanDate);
+  const note = pickField(raw, ['note', 'remarks', 'remark'], text);
   if (!id || !promiseRef || !customer || !promised || !delivered || !note) return null;
-  if (isPlaceholderId(id) || isPlaceholderId(promiseRef) || isPlaceholderId(customer)) return null;
   if (!validPromiseDeliveryCheckDate(promiseDate)) return null;
   if (!validPromiseDeliveryCheckDate(deliveredDate)) return null;
-  const outcome = cleanOutcome(raw.outcome);
+  const outcome = cleanOutcome(raw.outcome ?? raw.result);
   if (outcome === undefined) return null;
   // A delivery cannot predate the promise it is checked against.
   if (deliveredDate < promiseDate) return null;
@@ -173,21 +212,21 @@ export function recordPromiseDeliveryCheck(list, raw) {
 
 export function removePromiseDeliveryCheck(list, id) {
   const clean = normalizePromiseDeliveryCheckList(list);
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return clean;
   return clean.filter((item) => item.id.toLowerCase() !== wanted.toLowerCase());
 }
 
 export function findPromiseDeliveryCheck(list, id) {
   const clean = normalizePromiseDeliveryCheckList(list);
-  const wanted = text(id);
+  const wanted = cleanId(id);
   if (!wanted) return null;
   return clean.find((item) => item.id.toLowerCase() === wanted.toLowerCase()) || null;
 }
 
 export function addPromiseDeliveryCheckNote(list, id, date, note) {
   const clean = normalizePromiseDeliveryCheckList(list);
-  const wanted = text(id);
+  const wanted = cleanId(id);
   const followup = cleanFollowup({ date, note });
   if (!wanted || !followup) return clean;
   let changed = false;
@@ -215,13 +254,13 @@ export function promiseDeliveryCheckSorted(list) {
 }
 
 export function checksForPromise(list, promiseRef) {
-  const wanted = text(promiseRef).toLowerCase();
+  const wanted = cleanId(promiseRef).toLowerCase();
   if (!wanted) return [];
   return promiseDeliveryCheckSorted(list).filter((item) => item.promiseRef.toLowerCase() === wanted);
 }
 
 export function checksForCustomer(list, customer) {
-  const wanted = text(customer).toLowerCase();
+  const wanted = cleanId(customer).toLowerCase();
   if (!wanted) return [];
   return promiseDeliveryCheckSorted(list).filter((item) => item.customer.toLowerCase() === wanted);
 }

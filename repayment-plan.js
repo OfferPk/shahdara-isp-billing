@@ -25,16 +25,39 @@
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-const stripBidi = (value) => String(value ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
-const foldDigits = (value) => String(value)
-  .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
-  .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
-    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+const stripBidi = (value) => String(value ?? '').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u00AD\u0640\u200B-\u200F\u2060-\u2064]/g, '');
+const foldDigits = (value) => String(value).normalize('NFKC')
+  .replace(/[\uFE0F\u20E3]/g, '')
+  .replace(/[\uFF10-\uFF19\u0966-\u096F\u09E6-\u09EF]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
+    if (code >= 0x09e6 && code <= 0x09ef) return String(code - 0x09e6);
+    return String(code - 0xff10);
+  })
+  .replace(/[\u06F0-\u06F9\u0660-\u0669]/g,
+    (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+  .replace(/[\uFF0D\u2212]/g, '-');
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
-const PLACEHOLDERS = new Set(['', '-', '—', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', 'نامعلوم', '?']);
-const isPlaceholder = (value) => PLACEHOLDERS.has(stripBidi(value).trim().toLowerCase().replace(/\u0640/g, ''));
+// A placeholder is an exact word, never a substring: Urdu/compound
+// spellings (نامعلوم۔, معلوم نہیں, unknown:) are nobody, while a
+// single-letter id like "a" is a real customer.
+const PLACEHOLDERS = new Set(['', '-', '--', '—', 'unknown', 'tbd', 'n/a', 'na', 'n.a', 'null', 'undefined', 'none', 'نامعلوم', 'معلوم نہیں', '?', 'not recorded', 'not available']);
+const arabicFold = (value) => value.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ہ');
+const placeholderKey = (value) => arabicFold(stripBidi(value)).trim().toLowerCase()
+  .replace(/\s+/g, ' ').replace(/[\s.:۔!]+$/g, '');
+const isPlaceholder = (value) => typeof value === 'string' && PLACEHOLDERS.has(placeholderKey(value));
 const text = (value) => (typeof value === 'string' ? stripBidi(value).normalize('NFKC').trim() : '');
-
+// Alternate stored keys are read separately: a throwing, blank or
+// placeholder primary field never hides the value underneath.
+function pickField(obj, keys) {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value === undefined || value === null || value === '') continue;
+    if (isPlaceholder(value)) continue;
+    return value;
+  }
+  return undefined;
+}
 // Fix 9: numeric ids from storage match their string form. A
 // placeholder id is no identity; bidi marks never ride in an id.
 const idText = (value) => {
@@ -45,7 +68,6 @@ const idText = (value) => {
 // C-001, c-1 and fullwidth variants are the same customer/plan.
 const canonicalId = (value) => foldDigits(idText(value)).toLowerCase().replace(/\s+/g, '')
   .replace(/\d+/g, (run) => run.replace(/^0+(?=\d)/, ''));
-
 const round2 = (value) => Math.round(value * 100) / 100;
 
 /** True only for a real calendar date (2026-02-30 is rejected, never guessed). */
@@ -59,6 +81,26 @@ const canonicalDate = (value) => {
 export function isValidRepaymentDate(value) {
   return canonicalDate(value) !== null;
 }
+// Stored/typed dates may carry slash separators or a single-digit
+// month/day; they canonicalise on reading while the strict check
+// above stays strict. Ambiguous shapes still refuse.
+const readingDate = (value) => {
+  const strict = canonicalDate(value);
+  if (strict) return strict;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).trim().replace(/\//g, '-');
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(folded);
+  if (!m) return null;
+  return canonicalDate(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`);
+};
+// A typed count/sequence: plain, Urdu/keycap digits, #2, 2nd. Boolean
+// and fractional shapes refuse.
+const typedCount = (value) => {
+  if (Number.isInteger(value)) return value;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigits(value).trim().replace(/^#/, '').replace(/(?:st|nd|rd|th)$/i, '').replace(/[.:۔]+$/g, '').trim();
+  return /^\d+$/.test(folded) ? Number(folded) : null;
+};
 
 /**
  * A money amount is a positive finite number, rounded to two decimals.
@@ -66,13 +108,24 @@ export function isValidRepaymentDate(value) {
  * non-finite and non-numeric values are null, never stored as zero.
  */
 const parseMoney = (value) => {
-  // Grouping commas (western/lakh), Urdu/fullwidth digits and the
-  // Arabic decimal separator read as written; hex/scientific never do.
+  // Grouping commas (western/lakh), valid space grouping, Rs:/PKR,
+  // lakh/hazar words and Urdu/fullwidth/keycap/Indic digits read as
+  // written; hex/scientific and malformed grouping never do.
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value).replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
-  if (!/^(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d*)?$|^\.\d+$/.test(folded)) return null;
-  const num = Number(folded.replace(/,/g, ''));
+  let folded = stripBidi(foldDigits(value)).replace(/٫/g, '.').replace(/٬/g, ',').trim();
+  folded = folded.replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '').replace(/\s*(?:\/-|روپے)$/i, '').trim();
+  let multiplier = 1;
+  const word = folded.match(/\s*(lakh|lac|لاکھ|crore|کروڑ|hazar|hazaar|ہزار)$/i);
+  if (word) {
+    multiplier = /lakh|lac|لاکھ/i.test(word[1]) ? 100000 : /crore|کروڑ/i.test(word[1]) ? 10000000 : 1000;
+    folded = folded.slice(0, word.index).trim();
+  }
+  const plain = /^\d+(?:\.\d*)?$|^\.\d+$/.test(folded);
+  const comma = /^\d{1,3}(?:,\d{2,3})+(?:\.\d*)?$/.test(folded);
+  const space = /^(?:\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3})(?:\.\d*)?$/.test(folded);
+  if (!plain && !comma && !space) return null;
+  const num = multiplier * Number(folded.replace(/[, ]/g, ''));
   return Number.isFinite(num) ? num : null;
 };
 export function normalizeRepaymentAmount(value) {
@@ -86,9 +139,9 @@ export function normalizeRepaymentAmount(value) {
 
 /** Whole days between two valid dates (later − earlier); null when either is invalid. */
 export function repaymentDaysBetween(earlier, later) {
-  if (!isValidRepaymentDate(earlier) || !isValidRepaymentDate(later)) return null;
-  const a = new Date(`${canonicalDate(earlier)}T00:00:00Z`).getTime();
-  const b = new Date(`${canonicalDate(later)}T00:00:00Z`).getTime();
+  if (!readingDate(earlier) || !readingDate(later)) return null;
+  const a = new Date(`${readingDate(earlier)}T00:00:00Z`).getTime();
+  const b = new Date(`${readingDate(later)}T00:00:00Z`).getTime();
   return Math.round((b - a) / 86400000);
 }
 
@@ -103,10 +156,11 @@ function daysInMonth(year, monthNumber) {
  * date or a non-positive count — never a half-formed schedule.
  */
 export function monthlyDueDates(firstDate, count) {
-  if (!isValidRepaymentDate(firstDate)) return null;
+  if (!readingDate(firstDate)) return null;
   // Fix 12: a schedule is capped and never runs past year 9999.
-  if (!Number.isInteger(count) || count < 1 || count > 120) return null;
-  const [year, month, day] = canonicalDate(firstDate).split('-').map(Number);
+  count = typedCount(count);
+  if (count === null || count < 1 || count > 120) return null;
+  const [year, month, day] = readingDate(firstDate).split('-').map(Number);
   const dates = [];
   for (let i = 0; i < count; i += 1) {
     const totalMonths = (year * 12 + (month - 1)) + i;
@@ -129,15 +183,25 @@ export function monthlyDueDates(firstDate, count) {
  */
 export function normalizeRepaymentInstalment(value, sequence = 0) {
   if (!value || typeof value !== 'object') return null;
-  const amount = normalizeRepaymentAmount(safeGet(value, 'amount'));
+  let amount = null;
+  for (const key of ['amount', 'amountPkr', 'amount_pkr']) {
+    amount = normalizeRepaymentAmount(safeGet(value, key));
+    if (amount !== null) break;
+  }
   if (amount === null) return null;
   let paidAmount = 0;
-  // Fix 8 (cont.): paid amounts use the same strict decimal guard.
-  const paidNum = parseMoney(safeGet(value, 'paidAmount'));
+  // Fix 8 (cont.): paid amounts use the same strict decimal guard; a
+  // damaged written figure falls through to the alternate field.
+  let paidNum = null;
+  for (const key of ['paidAmount', 'paid_amount', 'paid']) {
+    paidNum = parseMoney(safeGet(value, key));
+    if (paidNum !== null) break;
+  }
   if (paidNum !== null && paidNum <= 1e12) paidAmount = Math.min(amount, Math.max(0, round2(paidNum)));
+  const seq = typedCount(sequence);
   return {
-    sequence: Number.isInteger(sequence) && sequence >= 1 ? sequence : 0,
-    dueDate: canonicalDate(safeGet(value, 'dueDate')),
+    sequence: seq !== null && seq >= 1 ? seq : 0,
+    dueDate: readingDate(pickField(value, ['dueDate', 'due_date', 'date'])),
     amount,
     paidAmount,
   };
@@ -153,28 +217,47 @@ export function normalizeRepaymentInstalment(value, sequence = 0) {
  */
 export function normalizeRepaymentPlan(value) {
   if (!value || typeof value !== 'object') return null;
-  const customerId = idText(safeGet(value, 'customerId'));
-  const arrearsBalance = normalizeRepaymentAmount(safeGet(value, 'arrearsBalance'));
+  const customerId = idText(pickField(value, ['customerId', 'customer_id', 'customerID']));
+  let arrearsBalance = null;
+  for (const key of ['arrearsBalance', 'arrears_balance', 'balance']) {
+    arrearsBalance = normalizeRepaymentAmount(safeGet(value, key));
+    if (arrearsBalance !== null) break;
+  }
   if (!customerId || arrearsBalance === null) return null;
   const instalments = [];
-  const rawInstalments = safeGet(value, 'instalments');
-  if (Array.isArray(rawInstalments)) {
-    rawInstalments.forEach((entry, index) => {
-      const clean = normalizeRepaymentInstalment(entry, index + 1);
-      if (clean) instalments.push(clean);
-    });
+  let rawInstalments = null;
+  for (const key of ['instalments', 'installments', 'instalmentList']) {
+    const candidate = safeGet(value, key);
+    if (Array.isArray(candidate)) { rawInstalments = candidate; break; }
   }
-  const reason = text(safeGet(value, 'closeReason'));
+  if (Array.isArray(rawInstalments)) {
+    const rows = [];
+    rawInstalments.forEach((entry, index) => {
+      const storedSeq = entry && typeof entry === 'object'
+        ? typedCount(pickField(entry, ['sequence', 'seq', 'no'])) : null;
+      const clean = normalizeRepaymentInstalment(entry, storedSeq ?? index + 1);
+      if (clean) rows.push(clean);
+    });
+    // A stored sequence is the instalment's identity and is kept when
+    // every row carries a distinct one; a duplicate set is ambiguous
+    // and renumbers by position instead of paying the wrong row.
+    const seqs = rows.map((row) => row.sequence);
+    const distinct = seqs.every((seq) => seq >= 1 && seq <= 10000) && new Set(seqs).size === seqs.length;
+    rows.forEach((row, index) => instalments.push(distinct ? row : { ...row, sequence: index + 1 }));
+  }
+  const reason = text(pickField(value, ['closeReason', 'close_reason', 'reason']));
+  const statusText = placeholderKey(text(pickField(value, ['status', 'state'])));
+  const closedFlag = safeGet(value, 'closed') === true || safeGet(value, 'isClosed') === true;
   return {
-    id: idText(safeGet(value, 'id')),
+    id: idText(pickField(value, ['id', 'planId', 'plan_id'])),
     customerId,
     arrearsBalance,
-    agreedAt: canonicalDate(safeGet(value, 'agreedAt')),
+    agreedAt: readingDate(pickField(value, ['agreedAt', 'agreed_at', 'agreementDate'])),
     instalments,
     // Fix 9 (cont.): a stored ' Closed ' is still closed, and the
     // common stored aliases (done/completed/بند) mean the same.
-    status: ['closed', 'close', 'done', 'completed', 'complete', 'finished', 'بند', 'مکمل']
-      .includes(text(safeGet(value, 'status')).toLowerCase()) ? 'closed' : 'open',
+    status: closedFlag || ['closed', 'close', 'done', 'completed', 'complete', 'finished', 'بند', 'مکمل']
+      .includes(statusText) ? 'closed' : 'open',
     closeReason: isPlaceholder(reason) ? '' : reason,
   };
 }
@@ -233,9 +316,9 @@ export function splitArrearsIntoInstalments(balance, dueDates) {
   const total = normalizeRepaymentAmount(balance);
   if (total === null) return null;
   if (!Array.isArray(dueDates) || dueDates.length === 0) return null;
-  if (!dueDates.every((date) => isValidRepaymentDate(date))) return null;
+  if (!dueDates.every((date) => readingDate(date))) return null;
   // Fix 11: chronological, no duplicate dates, no zero instalments.
-  const sortedDates = dueDates.map((date) => canonicalDate(date)).sort();
+  const sortedDates = dueDates.map((date) => readingDate(date)).sort();
   if (new Set(sortedDates).size !== sortedDates.length) return null;
   const totalCents = Math.round(total * 100);
   const count = sortedDates.length;
@@ -257,10 +340,10 @@ export function splitArrearsIntoInstalments(balance, dueDates) {
  * A partially paid instalment past its date is missed — it is still owed.
  */
 export function instalmentStatus(instalment, today = '') {
-  const clean = normalizeRepaymentInstalment(instalment, safeGet(instalment, 'sequence') ?? 0);
+  const clean = normalizeRepaymentInstalment(instalment, pickField(instalment, ['sequence', 'seq', 'no']) ?? 0);
   if (!clean) return 'due';
   if (clean.paidAmount >= clean.amount) return 'paid';
-  const todayCanon = canonicalDate(today);
+  const todayCanon = readingDate(today);
   if (clean.dueDate && todayCanon && clean.dueDate < todayCanon) return 'missed';
   return 'due';
 }
@@ -312,8 +395,7 @@ export function recordInstalmentPayment(plan, sequence, amount) {
   if (parsed === null) return { plan: clean, applied: 0, excess: 0 };
   // Fix 13: a closed plan takes no payment; the money stays excess.
   if (clean.status === 'closed') return { plan: clean, applied: 0, excess: parsed };
-  const seqText = typeof sequence === 'string' ? foldDigits(sequence).trim() : '';
-  const seq = /^\d+$/.test(seqText) ? Number(seqText) : sequence;
+  const seq = typedCount(sequence);
   const target = clean.instalments.find((entry) => entry.sequence === seq);
   if (!target) return { plan: clean, applied: 0, excess: parsed };
   const owed = round2(target.amount - target.paidAmount);
@@ -339,7 +421,7 @@ export function canCloseRepaymentPlan(plan, reason = '') {
   // cover the arrears — a sum gap still needs an operator reason.
   const instalmentCents = clean.instalments.reduce((sum, entry) => sum + Math.round(entry.amount * 100), 0);
   if (planTotals(clean).fullyPaid && instalmentCents >= Math.round(clean.arrearsBalance * 100)) return true;
-  return text(reason) !== '' && !isPlaceholder(reason);
+  return text(reason) !== '' && !isPlaceholder(text(reason));
 }
 
 /**
@@ -353,7 +435,7 @@ export function closeRepaymentPlan(plan, reason = '') {
   // Fix 14 (cont.): an already-closed plan keeps its first reason.
   if (clean.status === 'closed') return clean;
   if (!canCloseRepaymentPlan(clean, reason)) return clean;
-  const note = (isPlaceholder(reason) ? '' : text(reason)) || (planTotals(clean).fullyPaid ? 'Paid in full' : '');
+  const note = (isPlaceholder(text(reason)) ? '' : text(reason)) || (planTotals(clean).fullyPaid ? 'Paid in full' : '');
   return { ...clean, status: 'closed', closeReason: note };
 }
 
@@ -407,7 +489,7 @@ export function missedInstalmentFollowUps(plans, today = '') {
         amount: entry.amount,
         paidAmount: entry.paidAmount,
         outstanding: round2(entry.amount - entry.paidAmount),
-        daysOverdue: repaymentDaysBetween(entry.dueDate, canonicalDate(today) ?? today) ?? 0,
+        daysOverdue: repaymentDaysBetween(entry.dueDate, readingDate(today) ?? today) ?? 0,
       });
     }
   }
@@ -448,12 +530,17 @@ const money = (value) => (Math.abs(value) >= 100000
 function safeName(names, customerId) {
   // Fix 15: null names / prototype keys never leak a function. A
   // placeholder name falls back to the id; bidi marks are stripped;
-  // a throwing name getter never breaks the panel.
+  // a throwing name getter never breaks the panel. A name keyed by a
+  // respelled id (c-001 for C-1) is the same customer.
   try {
-    if (names && typeof names === 'object' && Object.prototype.hasOwnProperty.call(names, customerId)) {
-      const value = names[customerId];
-      if (typeof value === 'string' && value.trim() && !isPlaceholder(value)) return stripBidi(value).trim();
-      if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    if (names && typeof names === 'object') {
+      for (const key of Object.keys(names)) {
+        if (canonicalId(key) !== canonicalId(customerId)) continue;
+        let value;
+        try { value = names[key]; } catch { continue; }
+        if (typeof value === 'string' && value.trim() && !isPlaceholder(value)) return stripBidi(value).trim();
+        if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+      }
     }
   } catch { /* fall through to the id */ }
   return customerId;
@@ -491,7 +578,7 @@ export function repaymentPlanCsv(plans, { names = {}, today = '' } = {}) {
   const quote = (value) => {
     // Fix 15 (cont.): spreadsheet formula injection from a stored name.
     let cell = stripBidi(value ?? '');
-    if (typeof value === 'string' && /^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+    if (typeof value === 'string' && /^[ \t]*[=+\-@]/.test(cell)) cell = `'${cell}`;
     return `"${cell.replace(/"/g, '""')}"`;
   };
   const lines = ['customerId,customerName,planId,agreedAt,arrearsBalance,sequence,dueDate,amount,paidAmount,status,planStatus'];

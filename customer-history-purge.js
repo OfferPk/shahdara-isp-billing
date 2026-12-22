@@ -123,6 +123,19 @@ function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// Copy own enumerable keys without letting one throwing getter
+// crash the whole purge/restore; that key is simply left out of
+// the copy (its store stays untouched).
+function safeStoreCopy(source) {
+  const out = {};
+  for (const key of Object.keys(source)) {
+    try {
+      Object.defineProperty(out, key, { value: source[key], enumerable: true, writable: true, configurable: true });
+    } catch { /* damaged store value: leave it out */ }
+  }
+  return out;
+}
+
 // One identity read for every owner key: a numeric id, a padded
 // spelling, or Urdu/Arabic/fullwidth digits name the same customer
 // the rest of the app reads, so their history must purge too —
@@ -130,8 +143,14 @@ function isObject(value) {
 // Case is preserved: 'C1' and 'c1' may be different customers.
 const HISTORY_INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
 const HISTORY_PLACEHOLDER_IDS = new Set(['undefined', 'null', 'nan', 'n/a', 'na', '-', '{id}', '{customerid}', 'unknown', 'tbd']);
+const HISTORY_PLACEHOLDER_WORDS = new Set(['undefined', 'null', 'nan', 'na', 'n', 'a', 'none', 'nil',
+  'missing', 'blank', 'pending', 'not', 'known', 'available', 'yet', 'still', 'currently', 'now',
+  'no', 'unknown', 'tbd', 'نامعلوم', 'معلوم', 'نہیں', 'خالی', 'کوئی']);
 function historyIdText(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  // An unsafe-integer numeric id cannot be held exactly: two
+  // different customers collapse to one rounded id, so it names
+  // nobody here and must never purge.
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value !== 0 ? String(value) : '';
   if (typeof value !== 'string') return '';
   // NFKC folds fullwidth letters too (Ｃ1 is C1); tatweel is an
   // invisible stretch mark, never part of an id.
@@ -140,10 +159,22 @@ function historyIdText(value) {
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
   // A placeholder names nobody: purging by it would delete every
-  // orphan row that carries the same placeholder.
+  // orphan row that carries the same placeholder. A compound
+  // placeholder ("unknown / tbd") and a template ("{customer id}")
+  // name nobody either.
   if (HISTORY_PLACEHOLDER_IDS.has(text.toLowerCase())) return '';
+  if (/^\{\s*(customer\s*)?(id|record|ref|name)?\s*\}$/i.test(text)) return '';
+  const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/gu).filter(Boolean);
+  if (words.length > 1 && words.every((word) => HISTORY_PLACEHOLDER_WORDS.has(word))) return '';
+  // A zero id names no customer: purging by it would take every
+  // zero-keyed orphan row at once.
+  if (/^0+$/.test(text)) return '';
   // A purely numeric id reads the same with leading zeros.
-  return /^\d+$/.test(text) ? (text.replace(/^0+(?=\d)/, '')) : text;
+  if (/^\d+$/.test(text)) return text.replace(/^0+(?=\d)/, '');
+  // Slash/dot/underscore spellings of one id (C/1, C.1, C_1) are
+  // the same customer as C-1, so their history purges too; case
+  // is still preserved.
+  return text.replace(/(?<=[\p{L}\p{N}])[\/._]+(?=[\p{L}\p{N}])/gu, '-');
 }
 function isHistoryRow(value) {
   return value !== null && typeof value === 'object';
@@ -184,6 +215,12 @@ function purgeArrayStore(value, belongs) {
 }
 
 function purgeRouteMapStore(value, containerField, customerId) {
+  // A container (or a value inside it) whose getter throws is a
+  // damaged store: it stays exactly as it was and the other
+  // stores still purge — the spread must never crash the delete.
+  try { return purgeRouteMapStoreInner(value, containerField, customerId); } catch { return null; }
+}
+function purgeRouteMapStoreInner(value, containerField, customerId) {
   if (!isObject(value) || !isObject(value[containerField])) return null;
   // Every key spelling of this customer leaves, not only the exact
   // key: a padded/Urdu-digit note key is still their note.
@@ -202,6 +239,9 @@ function purgeRouteMapStore(value, containerField, customerId) {
 }
 
 function purgeRouteProgressStore(value, customerId) {
+  try { return purgeRouteProgressStoreInner(value, customerId); } catch { return null; }
+}
+function purgeRouteProgressStoreInner(value, customerId) {
   if (!isObject(value) || !Array.isArray(value.collectedIds)) return null;
   // Every occurrence leaves: a duplicated collected id must not
   // keep the deleted customer on today's route after the purge.
@@ -234,7 +274,7 @@ function purgeRouteProgressStore(value, customerId) {
 export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, complaintRefs = [] } = {}) {
   const source = isObject(stores) ? stores : {};
   const removed = {};
-  const next = { ...source };
+  const next = safeStoreCopy(source);
   const customerId = historyIdText(rawCustomerId);
   if (customerId === '') return { stores: next, removed };
   // An empty ref names no complaint; it must never purge rows whose
@@ -262,7 +302,10 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
     removed[entry.key] = result.removed;
     if (entry.key === DISPUTE_CASES_KEY) {
       for (const { row } of result.removed) {
-        const caseId = isHistoryRow(row) ? historyIdText(row.id) : '';
+        // A dispute row whose id getter throws contributes no case
+        // id; it must never crash the rest of the purge.
+        let caseId = '';
+        try { caseId = isHistoryRow(row) ? historyIdText(row.id) : ''; } catch { caseId = ''; }
         if (caseId !== '') disputeCaseIds.add(caseId);
       }
     }
@@ -295,51 +338,78 @@ export function purgeCustomerHistoryStores(stores, { customerId: rawCustomerId, 
 export function restoreCustomerHistoryStores(stores, removed) {
   const source = isObject(stores) ? stores : {};
   const bundle = isObject(removed) ? removed : {};
-  const next = { ...source };
+  const next = safeStoreCopy(source);
   for (const entry of CUSTOMER_HISTORY_STORES) {
     if (!(entry.key in bundle)) continue;
-    const taken = bundle[entry.key];
-    const value = source[entry.key];
+    let taken; let value;
+    try { taken = bundle[entry.key]; } catch { continue; }
+    try { value = source[entry.key]; } catch { value = undefined; }
     if (entry.match === 'routeNotes' || entry.match === 'routeOutcomes') {
       const field = entry.match === 'routeNotes' ? 'notes' : 'outcomes';
       if (!isObject(taken)) continue;
-      const base = isObject(value) && isObject(value[field]) ? { ...value } : { [field]: {} };
+      let container;
+      try { container = isObject(value) ? value[field] : undefined; } catch { container = undefined; }
+      const base = isObject(value) && isObject(container) ? safeStoreCopy(value) : { [field]: {} };
       // Undo never clobbers a newer entry written after the purge
       // under the same key; it only fills keys still missing.
-      const merged = { ...base[field] };
+      const merged = isObject(container) ? safeStoreCopy(container) : {};
       for (const key of Object.keys(taken)) {
         // Own-key check: 'constructor'/'__proto__' are inherited on
         // every object, so `in` would block their restore forever.
         if (!Object.prototype.hasOwnProperty.call(merged, key)) {
-          Object.defineProperty(merged, key, { value: taken[key], enumerable: true, writable: true, configurable: true });
+          try {
+            Object.defineProperty(merged, key, { value: taken[key], enumerable: true, writable: true, configurable: true });
+          } catch { /* damaged bundle entry: skip it */ }
         }
       }
       base[field] = merged;
       next[entry.key] = base;
     } else if (entry.match === 'routeProgress') {
       if (!isObject(taken)) continue;
-      const entries = Array.isArray(taken.entries) && taken.entries.length > 0
-        ? taken.entries
-        : (Number.isInteger(taken.index) && historyIdText(taken.customerId) !== ''
-          ? [{ index: taken.index, value: taken.customerId }] : []);
+      let rawEntries;
+      try {
+        rawEntries = Array.isArray(taken.entries) && taken.entries.length > 0
+          ? taken.entries
+          : (Number.isInteger(taken.index) && historyIdText(taken.customerId) !== ''
+            ? [{ index: taken.index, value: taken.customerId }] : []);
+      } catch { continue; }
+      // Extract safely before sorting, as with array stores.
+      const entries = [];
+      for (let i = 0; i < rawEntries.length; i += 1) {
+        try {
+          const entryRow = rawEntries[i];
+          entries.push({ index: entryRow?.index, value: entryRow?.value });
+        } catch { /* damaged bundle entry: skip it */ }
+      }
       if (entries.length === 0) continue;
-      const ids = isObject(value) && Array.isArray(value.collectedIds) ? [...value.collectedIds] : [];
+      let collected;
+      try { collected = isObject(value) ? value.collectedIds : undefined; } catch { collected = undefined; }
+      const ids = Array.isArray(collected) ? [...collected] : [];
       // A negative recorded index clamps to the front, never splices
       // in from the end; an entry already back in place (Undo tapped
       // twice) is not inserted again.
-      for (const entryRow of [...entries].sort((a, b) => a.index - b.index)) {
-        if (!isObject(entryRow) || !Number.isInteger(entryRow.index)) continue;
+      for (const entryRow of entries.sort((a, b) => (a.index ?? 0) - (b.index ?? 0))) {
+        if (!Number.isInteger(entryRow.index)) continue;
         const at = Math.max(0, Math.min(entryRow.index, ids.length));
         if (ids[at] !== entryRow.value) ids.splice(at, 0, entryRow.value);
       }
-      next[entry.key] = isObject(value) ? { ...value, collectedIds: ids } : { collectedIds: ids };
+      next[entry.key] = isObject(value) ? { ...safeStoreCopy(value), collectedIds: ids } : { collectedIds: ids };
     } else {
       if (!Array.isArray(taken)) continue;
       const kept = Array.isArray(value) ? [...value] : [];
-      const ordered = [...taken].sort((a, b) => (a?.index ?? 0) - (b?.index ?? 0));
+      // Extract index/row safely before sorting: a bundle entry
+      // whose getter throws is skipped, never a sort crash that
+      // loses the rest of the Undo.
+      const extracted = [];
+      for (let i = 0; i < taken.length; i += 1) {
+        try {
+          const item = taken[i];
+          extracted.push({ index: item?.index, row: item?.row });
+        } catch { /* damaged bundle entry: skip it */ }
+      }
+      const ordered = extracted.sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
       for (const item of ordered) {
-        let index; let row;
-        try { index = item?.index; row = item?.row; } catch { continue; }
+        const { index, row } = item;
         if (!isHistoryRow(row) || !Number.isInteger(index)) continue;
         const at = Math.max(0, Math.min(index, kept.length));
         // Undo tapped twice must not duplicate the row: if the exact
@@ -403,11 +473,30 @@ export function purgeCustomerHistoryFromStorage(storage, { customerId, complaint
 export function restoreCustomerHistoryToStorage(storage, removed) {
   if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') return;
   if (!isObject(removed)) return;
+  // Only registry stores are ever written back. A bundle key
+  // outside the registry, or a registry entry that could not be
+  // restored, must never write `undefined` over a live store.
+  const registryKeys = new Set(CUSTOMER_HISTORY_STORES.map((entry) => entry.key));
   const parsed = {};
   for (const key of Object.keys(removed)) {
+    if (!registryKeys.has(key)) continue;
     const { present, value } = readStore(storage, key);
     if (present) parsed[key] = value;
   }
   const restored = restoreCustomerHistoryStores(parsed, removed);
-  for (const key of Object.keys(removed)) writeStore(storage, key, restored[key]);
+  for (const key of Object.keys(removed)) {
+    if (!registryKeys.has(key)) continue;
+    if (!Object.prototype.hasOwnProperty.call(restored, key)) continue;
+    if (restored[key] === undefined) continue;
+    // A bundle entry the restore skipped (wrong shape) leaves the
+    // stored value exactly as it was: writing the parsed copy
+    // back would still overwrite a newer write with a stale one.
+    let taken;
+    try { taken = removed[key]; } catch { continue; }
+    const entry = CUSTOMER_HISTORY_STORES.find((item) => item.key === key);
+    const restorable = entry.match === 'routeNotes' || entry.match === 'routeOutcomes' || entry.match === 'routeProgress'
+      ? isObject(taken) : Array.isArray(taken);
+    if (!restorable) continue;
+    writeStore(storage, key, restored[key]);
+  }
 }

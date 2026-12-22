@@ -34,7 +34,9 @@ function foldDigits(value) {
 function parsePlainAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.trim()).replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
+  const folded = foldDigits(foldFullwidthAscii(value.trim()))
+    .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '')
+    .replace(/\u066b/g, '.').replace(/[,\u066c\s]/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
   const n = Number(folded);
   return Number.isFinite(n) ? n : null;
@@ -43,9 +45,93 @@ function csvFormulaSafe(s) {
   return /^[=+@]/.test(s) || /^-[^\d]/.test(s) ? `'${s}` : s;
 }
 
+
+// Dues collection re-audit 2: stored/imported spellings rescue.
+// Slash/dot/single-digit months and dates, tatweel/bracket canonical
+// month/id, compound placeholders, fallback fields, Rs/PKR amounts and
+// safe flag/status spellings read plainly. Canonical exact values win
+// first, ambiguous text refuses, pure Urdu is never a placeholder, a
+// stored spelling is never rewritten, and absurd years refuse.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks(value) {
+  return String(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\ufeff]/g, '');
+}
+function isPlaceholderText(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  if (!cleaned) return true;
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', '__proto__', 'constructor', 'prototype']);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(value))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  const m = cleaned.match(/^(\d{4})[-/.](\d{1,2})$/);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (year < 1 || year > 2100 || month < 1 || month > 12) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
+}
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(value))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  const m = cleaned.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (year < 1 || year > 2100) return '';
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+function canonicalId(value) {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(String(value)))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
+}
+function firstCanonicalId(...values) {
+  for (const v of values) { const id = canonicalId(v); if (id !== '') return id; }
+  return '';
+}
+function firstCanonicalMonth(...values) {
+  for (const v of values) { const m = canonicalMonth(v); if (m !== '') return m; }
+  return '';
+}
+function firstCanonicalDate(...values) {
+  for (const v of values) { const d = canonicalDate(v); if (d !== '') return d; }
+  return '';
+}
+function firstAmount(...values) {
+  for (const v of values) { const n = parsePlainAmount(v); if (n !== null) return n; }
+  return null;
+}
+function flagValue(value) {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  if (typeof value !== 'string') return null;
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase().replace(/[.۔]+$/, '').trim();
+  if (['true', '1', 'yes', 'ہاں', 'جی ہاں'].includes(cleaned)) return true;
+  if (['false', '0', 'no', 'نہیں'].includes(cleaned)) return false;
+  return null;
+}
+function flagOn2(value) { return flagValue(value) === true; }
+function firstFlag(...values) {
+  for (const v of values) { const f = flagValue(v); if (f !== null) return f; }
+  return false;
+}
+function safeLabel(value, fallback = '') {
+  return typeof value === 'string' && value.trim() !== '' && !isPlaceholderText(value) ? value : fallback;
+}
+
 const VALID_MONTH_RE = /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/;
 function foldedMonthKey(value) {
-  return typeof value === 'string' ? foldDigits(value.trim()) : '';
+  return canonicalMonth(value);
 }
 function escapeSvgText(value) {
   return String(value ?? '')
@@ -58,8 +144,11 @@ function escapeSvgText(value) {
 function coerceDate(value) {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   if (typeof value === 'string' && value.trim() !== '') {
+    const canon = canonicalDate(value);
+    if (canon) return new Date(`${canon}T12:00:00Z`);
+    if (isPlaceholderText(value)) return null;
     const d = new Date(value);
-    return Number.isNaN(d.getTime()) ? null : d;
+    return Number.isNaN(d.getTime()) || d.getUTCFullYear() > 2100 ? null : d;
   }
   if (typeof value === 'number' && Number.isFinite(value)) {
     const d = new Date(value);
@@ -72,7 +161,7 @@ function safeCount(value) {
   return n === null || n <= 0 ? 0 : Math.floor(n);
 }
 function safeText(value, fallback = '') {
-  return typeof value === 'string' && value.trim() !== '' ? value : fallback;
+  return safeLabel(value, fallback);
 }
 
 export function monthKey(date = new Date()) {
@@ -132,11 +221,16 @@ export function getCollectionTargets(storage = (typeof localStorage !== 'undefin
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
       const sanitized = {};
-      for (const [key, val] of Object.entries(parsed)) {
-        const amount = parsePlainAmount(val);
-        const foldedKey = foldedMonthKey(key);
-        if (VALID_MONTH_RE.test(foldedKey) && amount !== null && Math.round(amount) > 0) {
-          sanitized[foldedKey] = Math.round(amount);
+      const entries = Object.entries(parsed);
+      for (const pass of [0, 1]) {
+        for (const [key, val] of entries) {
+          const amount = parsePlainAmount(val);
+          const foldedKey = foldedMonthKey(key);
+          const exact = key === foldedKey;
+          if ((pass === 0) !== exact) continue;
+          if (foldedKey !== '' && !(foldedKey in sanitized) && amount !== null && Math.round(amount) > 0) {
+            sanitized[foldedKey] = Math.round(amount);
+          }
         }
       }
       return sanitized;
@@ -260,8 +354,8 @@ export function calculateMonthDaysMetrics(month, referenceDate = new Date()) {
 export function calculateCollectionTargetMetrics(state, month = null, options = {}) {
   options = options && typeof options === 'object' ? options : {};
   const referenceDate = coerceDate(options.referenceDate) || new Date();
-  const foldedSelected = foldedMonthKey(month);
-  const selectedMonth = VALID_MONTH_RE.test(foldedSelected) ? foldedSelected : monthKey(referenceDate);
+  const foldedSelected = firstCanonicalMonth(month, options.month, options.selectedMonth);
+  const selectedMonth = foldedSelected !== '' ? foldedSelected : monthKey(referenceDate);
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
 
   const daysInfo = calculateMonthDaysMetrics(selectedMonth, referenceDate);
@@ -270,11 +364,10 @@ export function calculateCollectionTargetMetrics(state, month = null, options = 
   const collected = parsePlainAmount(closing?.collection) ?? 0;
   const billedAmount = parsePlainAmount(closing?.billedAmount) ?? 0;
 
-  const parsedTarget = options.target !== undefined && options.target !== null
-    ? parsePlainAmount(options.target) : null;
-  const targetAmount = options.target !== undefined
-    ? (parsedTarget !== null ? Math.round(parsedTarget) : null)
-    : getCollectionTarget(selectedMonth, storage);
+  const parsedTarget = firstAmount(options.target, options.targetAmount, options.targetPkr, options.goal);
+  const targetAmount = parsedTarget !== null
+    ? Math.round(parsedTarget)
+    : (options.target !== undefined ? null : getCollectionTarget(selectedMonth, storage));
 
   const hasTarget = targetAmount !== null && targetAmount > 0;
   const target = hasTarget ? targetAmount : null;
@@ -386,7 +479,7 @@ export function calculateCollectionTargetMetrics(state, month = null, options = 
 export function calculateCollectionTargetHistory(state, options = {}) {
   options = options && typeof options === 'object' ? options : {};
   const referenceDate = coerceDate(options.referenceDate) || new Date();
-  const rawCount = parsePlainAmount(options.monthsCount ?? 12);
+  const rawCount = firstAmount(options.monthsCount, options.months, options.count) ?? 12;
   const count = rawCount === null || rawCount < 1 ? 12 : Math.min(60, Math.floor(rawCount));
   const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   const months = monthsForHistory(referenceDate).slice(0, count);
@@ -447,7 +540,7 @@ export function renderCollectionTargetGaugeSvg(metrics) {
   const r = 130;
   const strokeWidth = 20;
 
-  if (!metrics || !metrics.hasTarget) {
+  if (!metrics || !flagOn2(metrics.hasTarget)) {
     // Reports Status polish: the empty gauge is tightened (190 tall,
     // cy 140, r 110) so the Set / Manage Target button no longer sits
     // below a tall empty SVG — the shared 250/180/130 constants stay
@@ -493,7 +586,7 @@ export function renderCollectionTargetGaugeSvg(metrics) {
   let badgeBg = '#e0f2fe';
   let badgeColor = '#0369a1';
 
-  if (metrics.isHit) {
+  if (flagOn2(metrics.isHit)) {
     strokeColor = '#10b981'; // Emerald
     badgeBg = '#d1fae5';
     badgeColor = '#065f46';
@@ -530,12 +623,12 @@ export function renderCollectionTargetGaugeSvg(metrics) {
       <text x="${cx + r + 14}" y="${cy + 4}" font-size="10" font-weight="700" fill="var(--text-muted, #64748b)">100%</text>
 
       <!-- Today's Expected Pace Indicator -->
-      ${metrics.isCurrentMonth ? `
+      ${flagOn2(metrics.isCurrentMonth) ? `
         <line x1="${paceX}" y1="${paceY}" x2="${paceOuterX}" y2="${paceOuterY}" stroke="#dc2626" stroke-width="3" stroke-linecap="round" />
         <circle cx="${paceOuterX}" cy="${paceOuterY}" r="3" fill="#dc2626" />
         <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">Day ${safeCount(metrics.currentDay)} of ${safeCount(metrics.daysInMonth)} (${safeCount(metrics.daysRemaining)} days remaining)</text>
       ` : `
-        <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">${escapeSvgText(metrics.monthLabel)} (${safeCount(metrics.daysInMonth)} days total)</text>
+        <text x="${cx}" y="28" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-muted, #64748b)">${escapeSvgText(safeText(metrics.monthLabel, '—'))} (${safeCount(metrics.daysInMonth)} days total)</text>
       `}
 
       <!-- Center Typography -->
@@ -546,7 +639,7 @@ export function renderCollectionTargetGaugeSvg(metrics) {
 
       <!-- Status Pill -->
       <rect x="${cx - 85}" y="${cy - 10}" width="170" height="22" rx="11" fill="${badgeBg}" />
-      <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="11" font-weight="700" fill="${badgeColor}">${escapeSvgText(metrics.statusBadge)}</text>
+      <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="11" font-weight="700" fill="${badgeColor}">${escapeSvgText(safeText(metrics.statusBadge, '—'))}</text>
 
       <!-- Bottom Mini Telemetry Grid -->
       <g transform="translate(15, 205)">
@@ -587,7 +680,7 @@ export function formatCollectionTargetWhatsApp(metrics, history = null) {
     `━━━━━━━━━━━━━━━━━━━━`
   ];
 
-  if (!metrics.hasTarget) {
+  if (!flagOn2(metrics.hasTarget)) {
     lines.push(`⚠️ *Status:* No target set for this month.`);
     lines.push(`💰 *Actual Collected Cash:* PKR ${formatAmount(metrics.collected)}`);
     lines.push(`📋 *Billed Volume:* PKR ${formatAmount(metrics.billedAmount)}`);
@@ -600,14 +693,14 @@ export function formatCollectionTargetWhatsApp(metrics, history = null) {
   lines.push(`⏳ Remaining to Collect: PKR ${formatAmount(metrics.remaining)}`);
   lines.push(`━━━━━━━━━━━━━━━━━━━━`);
 
-  if (metrics.isCurrentMonth) {
+  if (flagOn2(metrics.isCurrentMonth)) {
     lines.push(`📆 Days Left: ${safeCount(metrics.daysRemaining)} days (Day ${safeCount(metrics.currentDay)} of ${safeCount(metrics.daysInMonth)})`);
     lines.push(`⚡ Required Daily Run-Rate: PKR ${formatAmount(metrics.requiredDailyRunRate)} / day`);
     lines.push(`📊 Current Daily Pace: PKR ${formatAmount(metrics.actualDailyRunRate)} / day`);
     lines.push(`🔮 Projected Month-End: PKR ${formatAmount(metrics.projectedMonthEnd)} (${safeText(metrics.projectedStatus, '—')})`);
     lines.push(`🚦 Pace Status: ${safeText(metrics.statusBadge, '—')}`);
   } else {
-    lines.push(`🏁 Final Result: ${metrics.isHit ? 'TARGET HIT' : 'TARGET MISSED'}`);
+    lines.push(`🏁 Final Result: ${flagOn2(metrics.isHit) ? 'TARGET HIT' : 'TARGET MISSED'}`);
     lines.push(`📈 Variance: PKR ${surplus >= 0 ? '+' : ''}${formatAmount(surplus)}`);
   }
 
@@ -617,7 +710,7 @@ export function formatCollectionTargetWhatsApp(metrics, history = null) {
   }
 
   lines.push(`\n🇵🇰 *اردو خلاصہ:*`);
-  if (metrics.isHit) {
+  if (flagOn2(metrics.isHit)) {
     lines.push(`ماشاءاللہ! ماہانہ ہدف کامیابی سے حاصل کر لیا گیا ہے۔`);
   } else if (metrics.projectedStatus === 'ON_TRACK') {
     lines.push(`وصولی کی رفتار تسلی بخش ہے۔ موجودہ رفتار برقرار رکھیں تاکہ ہدف پورا ہو۔`);
@@ -652,18 +745,18 @@ export function generateCollectionTargetsCsv(history) {
   ];
 
   const rows = (Array.isArray(history?.rows) ? history.rows : []).filter(r => r && typeof r === 'object').map(r => [
-    escapeCell(r.month),
-    escapeCell(r.monthLabel),
-    escapeCell(r.hasTarget ? r.target : 'NOT_SET'),
+    escapeCell(canonicalMonth(r.month) || safeText(r.month, '')),
+    escapeCell(safeText(r.monthLabel, '')),
+    escapeCell(flagOn2(r.hasTarget) ? r.target : 'NOT_SET'),
     escapeCell(r.collected),
     escapeCell(r.billedAmount),
-    escapeCell(r.hasTarget ? r.progressPercent : ''),
-    escapeCell(r.hasTarget ? r.remaining : ''),
-    escapeCell(r.hasTarget ? (r.isHit ? 'HIT' : (r.isPastMonth ? 'MISSED' : r.projectedStatus)) : 'NO_TARGET'),
-    escapeCell(r.hasTarget ? r.surplusDeficit : ''),
-    escapeCell(r.hasTarget ? r.requiredDailyRunRate : ''),
+    escapeCell(flagOn2(r.hasTarget) ? r.progressPercent : ''),
+    escapeCell(flagOn2(r.hasTarget) ? r.remaining : ''),
+    escapeCell(flagOn2(r.hasTarget) ? (flagOn2(r.isHit) ? 'HIT' : (flagOn2(r.isPastMonth) ? 'MISSED' : safeText(r.projectedStatus, '—'))) : 'NO_TARGET'),
+    escapeCell(flagOn2(r.hasTarget) ? r.surplusDeficit : ''),
+    escapeCell(flagOn2(r.hasTarget) ? r.requiredDailyRunRate : ''),
     escapeCell(r.actualDailyRunRate),
-    escapeCell(r.hasTarget ? r.projectedMonthEnd : '')
+    escapeCell(flagOn2(r.hasTarget) ? r.projectedMonthEnd : '')
   ].join(','));
 
   return '\uFEFF' + [headers.map(escapeCell).join(','), ...rows].join('\r\n');
@@ -686,7 +779,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Collection Target Slip - ${esc(metrics.monthLabel)}</title>
+  <title>Collection Target Slip - ${esc(safeText(metrics.monthLabel, '—'))}</title>
   <style>
     @page { size: 80mm auto; margin: 3mm; }
     body { font-family: 'Courier New', monospace; font-size: 11px; color: #000; width: 74mm; margin: 0 auto; line-height: 1.3; }
@@ -702,7 +795,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   <div class="center bold" style="font-size: 13px;">SHAHDARA ISP BILLING</div>
   <div class="center">Collection Target Slip</div>
   <div class="divider"></div>
-  <div class="row"><span>Month:</span><span class="bold">${esc(metrics.monthLabel)}</span></div>
+  <div class="row"><span>Month:</span><span class="bold">${esc(safeText(metrics.monthLabel, '—'))}</span></div>
   <div class="row"><span>Printed:</span><span>${esc(printedAt)}</span></div>
   <div class="divider"></div>
   <div class="row"><span>Target:</span><span class="bold">PKR ${formatAmount(metrics.target ?? 0)}</span></div>
@@ -713,7 +806,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   <div class="row"><span>Req. Run-Rate:</span><span class="bold">PKR ${formatAmount(metrics.requiredDailyRunRate ?? 0)}/d</span></div>
   <div class="row"><span>Current Pace:</span><span>PKR ${formatAmount(metrics.actualDailyRunRate)}/d</span></div>
   <div class="row"><span>Projected End:</span><span>PKR ${formatAmount(metrics.projectedMonthEnd ?? 0)}</span></div>
-  <div class="badge">${esc(metrics.statusBadge)}</div>
+  <div class="badge">${esc(safeText(metrics.statusBadge, '—'))}</div>
   <div class="divider"></div>
   <div class="center" style="font-size: 9px;">Daily collection velocity directly impacts business health. Keep the pace!</div>
 </body>
@@ -723,17 +816,17 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   // A4 Format
   const historyRows = (Array.isArray(history?.rows) ? history.rows : []).filter(r => r && typeof r === 'object').map(r => `
     <tr>
-      <td style="padding: 6px 8px; border: 1px solid #cbd5e1;">${esc(r.monthLabel)}</td>
-      <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">${r.hasTarget ? 'PKR ' + formatAmount(r.target) : 'Not Set'}</td>
+      <td style="padding: 6px 8px; border: 1px solid #cbd5e1;">${esc(safeText(r.monthLabel, '—'))}</td>
+      <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right;">${flagOn2(r.hasTarget) ? 'PKR ' + formatAmount(r.target) : 'Not Set'}</td>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right; font-weight: bold;">PKR ${formatAmount(r.collected)}</td>
-        <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">${r.hasTarget ? (parsePlainAmount(r.progressPercent) ?? 0) + '%' : '-'}</td>
+        <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">${flagOn2(r.hasTarget) ? (parsePlainAmount(r.progressPercent) ?? 0) + '%' : '-'}</td>
       <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: center;">
-        <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; background: ${r.isHit ? '#d1fae5; color: #065f46;' : (r.isPastMonth ? '#fee2e2; color: #991b1b;' : '#e0f2fe; color: #0369a1;')}">
-          ${esc(r.hasTarget ? (r.isHit ? 'HIT' : (r.isPastMonth ? 'MISSED' : r.projectedStatus)) : 'NO TARGET')}
+        <span style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: bold; background: ${flagOn2(r.isHit) ? '#d1fae5; color: #065f46;' : (flagOn2(r.isPastMonth) ? '#fee2e2; color: #991b1b;' : '#e0f2fe; color: #0369a1;')}">
+          ${esc(flagOn2(r.hasTarget) ? (flagOn2(r.isHit) ? 'HIT' : (flagOn2(r.isPastMonth) ? 'MISSED' : safeText(r.projectedStatus, '—'))) : 'NO TARGET')}
         </span>
       </td>
         <td style="padding: 6px 8px; border: 1px solid #cbd5e1; text-align: right; color: ${(parsePlainAmount(r.surplusDeficit) ?? 0) >= 0 ? '#166534' : '#991b1b'};">
-        ${r.hasTarget ? ((parsePlainAmount(r.surplusDeficit) ?? 0) >= 0 ? '+' : '') + 'PKR ' + formatAmount(r.surplusDeficit) : '-'}
+        ${flagOn2(r.hasTarget) ? ((parsePlainAmount(r.surplusDeficit) ?? 0) >= 0 ? '+' : '') + 'PKR ' + formatAmount(r.surplusDeficit) : '-'}
       </td>
     </tr>
   `).join('');
@@ -742,7 +835,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Monthly Collection Target Performance Certificate - ${esc(metrics.monthLabel)}</title>
+  <title>Monthly Collection Target Performance Certificate - ${esc(safeText(metrics.monthLabel, '—'))}</title>
   <style>
     @page { size: A4 portrait; margin: 15mm; }
     body { font-family: system-ui, -apple-system, sans-serif; font-size: 12px; color: #0f172a; line-height: 1.5; margin: 0; }
@@ -765,7 +858,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
       <div class="subtitle">Monthly Collection Target &amp; Daily Run-Rate Performance Audit</div>
     </div>
     <div style="text-align: right; font-size: 11px;">
-      <div><strong>Report Month:</strong> ${esc(metrics.monthLabel)}</div>
+      <div><strong>Report Month:</strong> ${esc(safeText(metrics.monthLabel, '—'))}</div>
       <div><strong>Printed:</strong> ${esc(printedAt)}</div>
     </div>
   </div>
@@ -773,7 +866,7 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
   <div class="kpi-grid">
     <div class="kpi-card">
       <div class="kpi-label">Monthly Target</div>
-      <div class="kpi-val">${metrics.hasTarget ? 'PKR ' + formatAmount(metrics.target) : 'Not Set'}</div>
+      <div class="kpi-val">${flagOn2(metrics.hasTarget) ? 'PKR ' + formatAmount(metrics.target) : 'Not Set'}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Actual Collected</div>
@@ -781,11 +874,11 @@ export function generateCollectionTargetReportHtml(metrics, history, format = 'a
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Progress Achieved</div>
-      <div class="kpi-val" style="color: ${metrics.isHit ? '#166534' : '#d97706'};">${metrics.hasTarget ? (parsePlainAmount(metrics.progressPercent) ?? 0) + '%' : '-'}</div>
+      <div class="kpi-val" style="color: ${flagOn2(metrics.isHit) ? '#166534' : '#d97706'};">${flagOn2(metrics.hasTarget) ? (parsePlainAmount(metrics.progressPercent) ?? 0) + '%' : '-'}</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Req. Daily Run-Rate</div>
-      <div class="kpi-val" style="color: #ea580c;">${metrics.hasTarget ? 'PKR ' + formatAmount(metrics.requiredDailyRunRate) + '/d' : '-'}</div>
+      <div class="kpi-val" style="color: #ea580c;">${flagOn2(metrics.hasTarget) ? 'PKR ' + formatAmount(metrics.requiredDailyRunRate) + '/d' : '-'}</div>
     </div>
   </div>
 

@@ -71,7 +71,7 @@ function foldDigits(value) {
 function parsePlainAmount(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;
-  const folded = foldDigits(value.trim()).replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+  const folded = foldDigits(foldFullwidthAscii(value.trim())).replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|روپے)$/i, '').replace(/٫/g, '.').replace(/[,٬\s]/g, '');
   if (!/^-?\d+(\.\d+)?$/.test(folded)) return null;
   const n = Number(folded);
   return Number.isFinite(n) ? n : null;
@@ -83,16 +83,121 @@ function finiteOrNull(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 function safeCount(value) {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  const n = parsePlainAmount(value);
+  return n !== null && n > 0 ? Math.floor(n) : 0;
 }
 // Dues collection batch: a visited customer is a real identity —
 // Urdu/fullwidth digits fold, padding/zero-width/bidi marks strip,
 // and placeholder spellings never count as a visit.
 const PLACEHOLDER_IDS = new Set(['null', 'undefined', 'nan', 'none', '-', '__proto__', 'constructor']);
 function normalizedVisitId(value) {
+  return canonicalId(value);
+}
+
+
+// Dues collection re-audit 2: stored/imported spellings rescue.
+// Slash/dot/single-digit months and dates, tatweel/bracket canonical
+// month/id, compound placeholders, fallback fields, Rs/PKR amounts and
+// safe flag/status spellings read plainly. Canonical exact values win
+// first, ambiguous text refuses, pure Urdu is never a placeholder, a
+// stored spelling is never rewritten, and absurd years refuse.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks(value) {
+  return String(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\ufeff]/g, '');
+}
+function isPlaceholderText(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  if (!cleaned) return true;
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', '__proto__', 'constructor', 'prototype']);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(value))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  const m = cleaned.match(/^(\d{4})[-/.](\d{1,2})$/);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (year < 1 || year > 2100 || month < 1 || month > 12) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
+}
+function canonicalDate(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(value))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  const m = cleaned.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]); const day = Number(m[3]);
+  if (year < 1 || year > 2100) return '';
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+function canonicalId(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const folded = foldDigits(String(value)).replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, '').trim();
-  return PLACEHOLDER_IDS.has(folded.toLowerCase()) ? '' : folded;
+  const cleaned = stripMarks(foldDigits(foldFullwidthAscii(String(value)))).trim()
+    .replace(/^[\[\(\{\s]+/, '').replace(/[\]\)\}\s.۔]+$/, '').trim();
+  return isPlaceholderText(cleaned) ? '' : cleaned;
+}
+function firstCanonicalId(...values) {
+  for (const v of values) { const id = canonicalId(v); if (id !== '') return id; }
+  return '';
+}
+function firstCanonicalMonth(...values) {
+  for (const v of values) { const m = canonicalMonth(v); if (m !== '') return m; }
+  return '';
+}
+function firstCanonicalDate(...values) {
+  for (const v of values) { const d = canonicalDate(v); if (d !== '') return d; }
+  return '';
+}
+function firstAmount(...values) {
+  for (const v of values) { const n = parsePlainAmount(v); if (n !== null) return n; }
+  return null;
+}
+function flagValue(value) {
+  if (value === true || value === 1) return true;
+  if (value === false || value === 0) return false;
+  if (typeof value !== 'string') return null;
+  const cleaned = stripMarks(foldFullwidthAscii(value)).trim().toLowerCase().replace(/[.۔]+$/, '').trim();
+  if (['true', '1', 'yes', 'ہاں', 'جی ہاں'].includes(cleaned)) return true;
+  if (['false', '0', 'no', 'نہیں'].includes(cleaned)) return false;
+  return null;
+}
+function flagOn2(value) { return flagValue(value) === true; }
+function firstFlag(...values) {
+  for (const v of values) { const f = flagValue(v); if (f !== null) return f; }
+  return false;
+}
+function safeLabel(value, fallback = '') {
+  return typeof value === 'string' && value.trim() !== '' && !isPlaceholderText(value) ? value : fallback;
+}
+
+function parseFigure(value, percent = false) {
+  if (typeof value === 'string' && percent) {
+    const cleaned = stripMarks(foldFullwidthAscii(value)).trim().replace(/[%٪]\s*$/, '');
+    return parsePlainAmount(cleaned);
+  }
+  return parsePlainAmount(value);
+}
+function firstFigure(values, percent = false) {
+  for (const v of values) { const n = parseFigure(v, percent); if (n !== null) return n; }
+  return null;
+}
+function coerceReferenceDate(value) {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  const canon = canonicalDate(value);
+  if (canon) return new Date(`${canon}T12:00:00Z`);
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) || d.getUTCFullYear() > 2100 ? null : d;
+  }
+  return null;
 }
 
 function toCents(rupees) {
@@ -122,7 +227,8 @@ export function calculateCollectionInsights(state, referenceDate) {
   } catch {
     safeState = { customers: [] };
   }
-  const today = referenceDate instanceof Date ? formatDateYmd(referenceDate) : '';
+  const refDate = coerceReferenceDate(referenceDate);
+  const today = refDate ? formatDateYmd(refDate) : '';
   const summary = {
     today,
     month: today ? today.slice(0, 7) : '',
@@ -146,14 +252,14 @@ export function calculateCollectionInsights(state, referenceDate) {
   // the collected figure and the visited count always agree with
   // both. The today card sums the daily-closing receipts; the
   // visited count is the distinct customers among those receipts.
-  const todayCard = calculateDashboardTodayCard(safeState, referenceDate);
+  const todayCard = calculateDashboardTodayCard(safeState, refDate);
   summary.todayCollectedCents = finiteCents(todayCard.todayCollectedCents);
   summary.todayPaymentCount = safeCount(todayCard.todayPaymentCount);
-  const daily = calculateDailyClosingSummary(safeState, referenceDate, { selectedDate: today });
+  const daily = calculateDailyClosingSummary(safeState, refDate, { selectedDate: today });
   const visited = new Set();
   for (const receipt of (Array.isArray(daily.receipts) ? daily.receipts : [])) {
     let customerId = '';
-    try { customerId = normalizedVisitId(receipt?.customerId); } catch { customerId = ''; }
+    try { customerId = firstCanonicalId(receipt?.customerId, receipt?.customer_id, receipt?.customerRef); } catch { customerId = ''; }
     if (customerId !== '') visited.add(customerId);
   }
   summary.customersVisitedCount = visited.size;
@@ -164,13 +270,13 @@ export function calculateCollectionInsights(state, referenceDate) {
   // Yesterday: the same daily-closing source, asked for one day back.
   // The date is shifted from the caller's reference date — the clock
   // is never read here.
-  const yesterdayDate = new Date(referenceDate);
+  const yesterdayDate = new Date(refDate);
   yesterdayDate.setDate(yesterdayDate.getDate() - 1);
   const yesterday = formatDateYmd(yesterdayDate);
   summary.yesterday = yesterday;
   const yesterdayDaily = calculateDailyClosingSummary(safeState, yesterdayDate, { selectedDate: yesterday });
   const yesterdayReceipts = Array.isArray(yesterdayDaily.receipts) ? yesterdayDaily.receipts : [];
-  summary.yesterdayCollectedCents = yesterdayReceipts.reduce((sum, receipt) => sum + toCents(receipt?.amount), 0);
+  summary.yesterdayCollectedCents = yesterdayReceipts.reduce((sum, receipt) => sum + toCents(firstAmount(receipt?.amount, receipt?.paidAmount, receipt?.paymentAmount) ?? 0), 0);
   summary.yesterdayPaymentCount = safeCount(yesterdayDaily.todayCount);
   summary.hasYesterdayData = summary.yesterdayPaymentCount > 0;
   if (summary.hasYesterdayData && summary.yesterdayCollectedCents > 0) {
@@ -183,12 +289,12 @@ export function calculateCollectionInsights(state, referenceDate) {
   // Success rate: this month, collected ÷ billed, from the
   // area-collections summary — the same definition and the same
   // numbers the area-collections surface already shows.
-  const area = calculateAreaWiseCollections(safeState, { month: summary.month, referenceDate });
+  const area = calculateAreaWiseCollections(safeState, { month: summary.month, referenceDate: refDate });
   summary.monthBilledCents = Math.max(0, toCents(area?.summary?.totalBilled));
   summary.monthCollectedCents = Math.max(0, toCents(area?.summary?.totalCollected));
   const areaRate = finiteOrNull(area?.summary?.overallCollectionRate);
   summary.successRatePct = (summary.monthBilledCents === 0 && summary.monthCollectedCents === 0)
-    || areaRate === null || areaRate < 0
+    || areaRate === null || areaRate < 0 || areaRate > 1000
     ? null
     : areaRate;
   return summary;
@@ -210,31 +316,32 @@ export function renderCollectionInsightsCard(doc, summary) {
     const el = card.querySelector(selector);
     if (el) el.textContent = value;
   };
-  const rawRate = finiteOrNull(summary.successRatePct);
-  const rate = rawRate !== null && rawRate >= 0 ? rawRate : null;
+  const rawRate = firstFigure([summary.successRatePct, summary.successRate, summary.ratePct], true);
+  const rate = rawRate !== null && rawRate >= 0 && rawRate <= 1000 ? rawRate : null;
   setText('.qc6-rate', rate === null ? '—' : `${rate}%`);
   setText('.qc6-rate-detail', rate === null
     ? t('qc6_no_rate')
     : t('qc6_rate_detail', null, {
-      collected: formatPKR(Math.max(0, finiteCents(summary.monthCollectedCents)) / 100),
-      billed: formatPKR(Math.max(0, finiteCents(summary.monthBilledCents)) / 100),
+      collected: formatPKR(Math.max(0, finiteCents(firstFigure([summary.monthCollectedCents, summary.collectedCents]))) / 100),
+      billed: formatPKR(Math.max(0, finiteCents(firstFigure([summary.monthBilledCents, summary.billedCents]))) / 100),
     }));
-  const rawAvg = finiteOrNull(summary.avgPerVisitCents);
+  const rawAvg = firstFigure([summary.avgPerVisitCents, summary.avgPerVisit]);
   const avg = rawAvg !== null && rawAvg >= 0 ? rawAvg : null;
   setText('.qc6-avg', avg === null ? '—' : formatPKR(avg / 100));
-  const visitedCount = safeCount(summary.customersVisitedCount);
+  const visitedCount = safeCount(firstFigure([summary.customersVisitedCount, summary.visitedCount, summary.visits]));
   setText('.qc6-avg-sub', visitedCount > 0
     ? t('qc6_avg_sub', null, { count: String(visitedCount) })
     : t('qc6_no_visits'));
-  const changeCents = finiteOrNull(summary.dayOverDayChangeCents);
-  const changePct = finiteOrNull(summary.dayOverDayChangePct);
-  if (!summary.hasYesterdayData || changeCents === null || changePct === null) {
+  const changeCents = firstFigure([summary.dayOverDayChangeCents, summary.changeCents]);
+  const changePct = firstFigure([summary.dayOverDayChangePct, summary.changePct], true);
+  const hasYesterday = flagOn2(summary.hasYesterdayData);
+  if (!hasYesterday || changeCents === null || changePct === null) {
     setText('.qc6-dod', '—');
     setText('.qc6-dod-badge', '');
-    setText('.qc6-dod-sub', summary.hasYesterdayData
+    setText('.qc6-dod-sub', hasYesterday
       ? t('qc6_dod_sub', null, {
-        today: formatPKR(finiteCents(summary.todayCollectedCents) / 100),
-        yesterday: formatPKR(finiteCents(summary.yesterdayCollectedCents) / 100),
+        today: formatPKR(finiteCents(firstFigure([summary.todayCollectedCents, summary.todayCents])) / 100),
+        yesterday: formatPKR(finiteCents(firstFigure([summary.yesterdayCollectedCents, summary.yesterdayCents])) / 100),
       })
       : t('qc6_no_yesterday'));
   } else {
@@ -246,8 +353,8 @@ export function renderCollectionInsightsCard(doc, summary) {
     setText('.qc6-dod', formatPKR(changeCents / 100));
     setText('.qc6-dod-badge', `${signedPct}%`);
     setText('.qc6-dod-sub', t('qc6_dod_sub', null, {
-      today: formatPKR(finiteCents(summary.todayCollectedCents) / 100),
-      yesterday: formatPKR(finiteCents(summary.yesterdayCollectedCents) / 100),
+      today: formatPKR(finiteCents(firstFigure([summary.todayCollectedCents, summary.todayCents])) / 100),
+      yesterday: formatPKR(finiteCents(firstFigure([summary.yesterdayCollectedCents, summary.yesterdayCents])) / 100),
     }));
   }
 }

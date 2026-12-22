@@ -37,10 +37,15 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    # 169 specs, workers:1 — the suite outgrew 30m and every recent
-    # run (incl. main aa24222) ended cancelled at the cap, which is
-    # not a pass. 60m lets the full suite finish and report honestly.
-    timeout-minutes: 60
+    # 169 specs x 2 projects, workers:1 — the suite outgrew 30m and
+    # then 60m job caps (incl. main aa24222) and ended cancelled,
+    # which is not a pass. Four shards together run every spec
+    # exactly once and finish inside the cap, reporting honestly.
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js
@@ -51,9 +56,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: node scripts/test-gate.mjs e2e
+        env:
+          E2E_SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ strategy.job-index }}
           path: playwright-report/
           retention-days: 7

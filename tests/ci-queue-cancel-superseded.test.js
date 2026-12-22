@@ -25,11 +25,13 @@ test('CI-queue-2: superseded PR runs cancel, push runs do not', () => {
 });
 
 test('CI-queue-3: both jobs carry a timeout instead of the 6h default', () => {
-  // test 30m; e2e 60m since 2026-12-22: 169 specs at workers:1
-  // outgrew 30m and runs (incl. main) ended cancelled at the cap,
-  // which is not a pass. The gate itself is unchanged.
+  // test 30m; e2e sharded 4 ways at 45m since 2026-12-23: 169 specs
+  // x 2 projects at workers:1 outgrew 30m and 60m caps and runs
+  // (incl. main) ended cancelled, which is not a pass. Shards run
+  // every spec exactly once; the gate itself is unchanged.
   assert.equal((ci.match(/^\s+timeout-minutes: 30$/gm) || []).length, 1);
-  assert.equal((ci.match(/^\s+timeout-minutes: 60$/gm) || []).length, 1);
+  assert.equal((ci.match(/^\s+timeout-minutes: 45$/gm) || []).length, 1);
+  assert.ok(ci.includes("shard: ['1/4', '2/4', '3/4', '4/4']"));
 });
 
 test('CI-queue-4: test job content unchanged (full unit gate + build)', () => {

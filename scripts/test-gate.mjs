@@ -181,7 +181,12 @@ function runE2e() {
     console.log('E2E SKIPPED: @playwright/test is not installed (run npm ci, then npx playwright install --with-deps chromium). A skipped e2e gate is not a pass; see docs/testing.md.');
     return 2;
   }
-  const result = spawnSync('npm', ['run', 'test:e2e'], {
+  // CI shards the suite (E2E_SHARD=i/4): 169 specs x 2 projects at
+  // workers:1 outgrew even a 60m job cap and ended cancelled, which
+  // is not a pass. Shards together still run every spec exactly once.
+  const shard = /^\d+\/\d+$/.test(process.env.E2E_SHARD || '')
+    ? ['--', `--shard=${process.env.E2E_SHARD}`] : [];
+  const result = spawnSync('npm', ['run', 'test:e2e', ...shard], {
     cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: true,
   });
   if (result.status !== 0) {

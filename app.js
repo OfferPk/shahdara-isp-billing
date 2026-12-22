@@ -5371,7 +5371,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // Customer N pill is deleted — they render here, under the header,
   // only when at least one exists (all of them are plain spans, so the
   // strip is safe inside the whole-card <button>).
-  const reminderStatusPill = outstanding.totalCents > 0 && typeof billReminderStatusPillHtml === 'function' ? billReminderStatusPillHtml(customer) : '';
+  const reminderStatusPill = !archived && !customer.isFreeConnection && typeof billReminderStatusPillHtml === 'function' ? billReminderStatusPillHtml(customer) : '';
   const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${customer.isFreeConnection ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
   // Customer Cards 7 enhancements (item 2): the 4px left status accent
   // bar keys off the SAME billing status as the heading pill — pending +

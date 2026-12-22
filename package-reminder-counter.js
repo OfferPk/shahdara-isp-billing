@@ -23,13 +23,13 @@ const safeCopy = (customer) => {
 };
 // Grouped count (western 1,000 / lakh 1,00,000 shape, Arabic/fullwidth
 // separator too) or plain digits; bad grouping is null, never a guess.
-// A huge digit string clamps to the 999 cap instead of reading as 0
-// (which would silently reset a stored counter on restore).
+// No cap (Phase 1): 1000 and beyond read in full; only unsafe
+// integers are refused so a count can never silently wrap.
 const parseCountString = (value) => {
   const raw = cleanText(value).replace(/[，٬]/g, ',');
   if (!/^\d+$/.test(raw) && !/^\d{1,3}(?:,\d{3})+$/.test(raw) && !/^\d{1,2}(?:,\d{2})*,\d{3}$/.test(raw)) return null;
   const digits = raw.replace(/,/g, '').replace(/^0+(?=\d)/, '');
-  return digits.length > 3 ? 999 : Math.min(999, Number(digits));
+  const n = Number(digits); return Number.isSafeInteger(n) ? n : null;
 };
 const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const validStamp = (v) => {
@@ -61,12 +61,39 @@ const validStamp = (v) => {
   return raw;
 };
 
-/** A count is a whole number 0..999; Urdu/Arabic digits fold, junk is 0. */
+/** A count is a whole number with no cap; Urdu/Arabic digits fold, junk is 0. */
 export function sanitizePackageReminderCount(value) {
   if (typeof value === 'string') return parseCountString(value) ?? 0;
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
-  if (value > 999) return 999;
   return Number.isSafeInteger(value) ? value : 0;
+}
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+export function packageReminderMonthKey(date = new Date()) {
+  if (!(date instanceof Date) || !Number.isFinite(date.getTime())) date = new Date();
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' }).formatToParts(date);
+  return `${parts.find((p) => p.type === 'year')?.value}-${parts.find((p) => p.type === 'month')?.value}`;
+}
+/** Monthly package map; junk keys (incl. __proto__) drop, good months stay. */
+export function sanitizePackageReminderMonths(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out = {};
+  let entries = [];
+  try { entries = Object.entries(value); } catch { return {}; }
+  for (const [rawMonth, rec] of entries) {
+    const month = typeof rawMonth === 'string' ? cleanText(rawMonth) : '';
+    if (!MONTH_KEY.test(month) || month.startsWith('0000-') || !rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+    const count = sanitizePackageReminderCount(safeGet(rec, 'count'));
+    if (!count) continue;
+    const clean = { count };
+    const stamp = validStamp(safeGet(rec, 'lastSentAt'));
+    if (stamp) clean.lastSentAt = stamp;
+    out[month] = clean;
+  }
+  return out;
+}
+export function packageReminderMonthlyCount(customer, month = packageReminderMonthKey()) {
+  const key = typeof month === 'string' && MONTH_KEY.test(month) ? month : packageReminderMonthKey();
+  return sanitizePackageReminderMonths(safeGet(customer, 'packageReminderMonths'))[key]?.count ?? 0;
 }
 
 /** Sanitize the stored counter; legacy/junk loads as none sent. */
@@ -101,9 +128,13 @@ export function recordPackageReminderSent(customer, options = {}) {
     && parsedNow.getUTCFullYear() >= 2000
     && parsedNow.getTime() <= Date.now() + 48 * 60 * 60 * 1000;
   const safeNow = usable ? parsedNow : new Date();
+  const month = packageReminderMonthKey(safeNow);
+  const months = sanitizePackageReminderMonths(safeGet(customer, 'packageReminderMonths'));
+  const prevMonth = months[month] ?? { count: 0 };
   return {
     ...safeCopy(customer),
-    packageReminders: { count: Math.min(999, (prev.count ?? 0) + 1), lastSentAt: safeNow.toISOString() }
+    packageReminders: { count: (prev.count ?? 0) + 1, lastSentAt: safeNow.toISOString() },
+    packageReminderMonths: { ...months, [month]: { count: prevMonth.count + 1, lastSentAt: safeNow.toISOString() } }
   };
 }
 
@@ -117,21 +148,29 @@ export function setPackageReminderCount(customer, value) {
   if (typeof value === 'string') {
     count = parseCountString(value);
     if (count === null) return null;
-  } else if (typeof value === 'number' && Number.isFinite(value) && value >= 0
-    && (value > 999 || Number.isSafeInteger(value))) {
-    count = Math.min(999, value);
+  } else if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    count = value;
   } else return null;
   const prev = sanitizePackageReminders(safeGet(customer, 'packageReminders'));
   const base = safeCopy(customer);
-  if (!count) return { ...base, packageReminders: {} };
+  // Correction moves the current month by the same delta as the
+  // lifetime total (floor 0); other months are untouched.
+  const month = packageReminderMonthKey();
+  const months = sanitizePackageReminderMonths(safeGet(customer, 'packageReminderMonths'));
+  const delta = count - (prev.count ?? 0);
+  const monthCount = Math.max(0, (months[month]?.count ?? 0) + delta);
+  const nextMonths = { ...months };
+  if (monthCount) nextMonths[month] = { count: monthCount, ...(months[month]?.lastSentAt ? { lastSentAt: months[month].lastSentAt } : {}) };
+  else delete nextMonths[month];
+  if (!count) return { ...base, packageReminders: {}, packageReminderMonths: nextMonths };
   const next = { count };
   if (prev.lastSentAt) next.lastSentAt = prev.lastSentAt;
-  return { ...base, packageReminders: next };
+  return { ...base, packageReminders: next, packageReminderMonths: nextMonths };
 }
 
 /** Badge html for the button corner ('' when none sent yet). */
-export function packageReminderCountBadgeHtml(customer) {
-  const count = packageReminderCount(customer);
-  if (!count) return '';
-  return `<span class="package-reminder-count" data-package-reminder-count="${count}" title="Package Reminder ${count} baar bheja gaya / sent ${count} time${count === 1 ? '' : 's'}" aria-label="Package Reminder sent ${count} time${count === 1 ? '' : 's'}">${count}</span>`;
+export function packageReminderCountBadgeHtml(customer, month = packageReminderMonthKey()) {
+  const count = packageReminderMonthlyCount(customer, month);
+  const tone = count === 0 ? 'zero' : count === 1 ? 'one' : count === 2 ? 'two' : 'many';
+  return `<span class="reminder-count-badge reminder-count-badge--${tone}" data-reminder-kind="package" data-reminder-month="${month}" data-reminder-count="${count}" data-package-reminder-count="${count}" aria-hidden="true">${count}</span>`;
 }

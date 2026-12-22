@@ -80,7 +80,7 @@ test('card carries Add Amount and Send WhatsApp Reminder; header total element e
   // HD picture primary (2026-12-17): Name/Janab long-text buttons
   // retired; one HD Bill Reminder button, short text = copy fallback.
   assert.ok(mod.includes('billReminderButtonMarkup(acc'));
-  assert.ok(mod.includes('data-bill-reminder-stage="1"'));
+  assert.ok(mod.includes("'defaulter-reminder-btn defaulter-reminder-polite', 1"));
   assert.ok(mod.includes('topDefaultersHeaderTotal'));
   assert.ok(mod.includes('buildOverdueWhatsAppReminderMessage'));
   assert.ok(mod.includes('formatWhatsAppUrl(whatsappPhoneFor(customer), msg)'));

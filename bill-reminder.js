@@ -13,8 +13,8 @@ import { RECEIPT_SUPPORT_LINE } from './receipt-terms.js';
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { BUILTIN_BILL_REMINDER_STYLES, computeStyledBillReminderLayout, loadBillReminderDesigns, saveBillReminderDesigns, resolveBillReminderStyle, sectionPrefsForStyle, upsertBillReminderTemplate, deleteBillReminderTemplate, setDefaultBillReminderStyle, resetBillReminderDesignToClassic, setBillReminderSectionPref, sanitizeBillReminderTemplate } from './bill-reminder-design.js';
 export { BUILTIN_BILL_REMINDER_STYLES } from './bill-reminder-design.js';
-import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml } from './bill-reminder-tracker.js';
-export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml };
+import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, reminderCountBadgeHtml, reminderBadgeTone, escapeReminderHtml } from './bill-reminder-tracker.js';
+export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, reminderCountBadgeHtml, reminderBadgeTone, escapeReminderHtml };
 
 export const BILL_REMINDER_WIDTH = 1600; // receipt jaisi HD (PNG_RECEIPT_WIDTH)
 const BILL_REMINDER_DESIGN_WIDTH = 1080;
@@ -187,7 +187,7 @@ const validDateKey = (value) => {
 const safeFilenamePart = (value, fallback) => String(value ?? '')
   .replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '') || fallback;
 
-export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', today = null, billingNumber = '' } = {}) {
+export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', daysOverdueOverride = null, packageLabelOverride = '', today = null, billingNumber = '' } = {}) {
   const theme = BILL_REMINDER_STAGES[[1, 2, 3].includes(Number(stage)) ? Number(stage) : 1];
   const safeMonth = MONTH_KEY.test(String(month ?? '')) ? String(month) : billReminderMonthKey();
   const accountNo = (typeof customer?.customerNumber === 'string' || typeof customer?.customerNumber === 'number')
@@ -204,7 +204,15 @@ export function buildBillReminderModel(customer, { month = billReminderMonthKey(
     : `${theme.badge.split(' ')[0]} ${label}`;
   const dueDateKey = `${safeMonth}-05`;
   const todayKey = billReminderTodayKey(today ?? new Date());
-  const daysOverdue = Math.max(0, billReminderDaysBetween(dueDateKey, todayKey));
+  const autoDays = Math.max(0, billReminderDaysBetween(dueDateKey, todayKey));
+  // Pencil edit (Chief 2026-12-22): din/package sirf is reminder ke
+  // liye badlay ja sakte hain (2 mah ke bill par 47 din), asal
+  // record achhoota; khaali/ghalat qeemat par auto qeemat wapas.
+  const rawDays = typeof daysOverdueOverride === 'string'
+    ? daysOverdueOverride.replace(/[\u06f0-\u06f9\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) % 16)).trim() : daysOverdueOverride;
+  const editedDays = rawDays === '' || rawDays === null || rawDays === undefined ? null
+    : (Number.isSafeInteger(Number(rawDays)) && Number(rawDays) >= 0 && Number(rawDays) <= 9999 ? Number(rawDays) : null);
+  const daysOverdue = editedDays ?? autoDays;
   return {
     stage: theme.stage,
     theme,
@@ -224,7 +232,7 @@ export function buildBillReminderModel(customer, { month = billReminderMonthKey(
     area: text(customer?.mohalla) || text(customer?.area) || 'Shahdara',
     phone: billReminderPhoneState(customer).formattedPhone || text(customer?.phone),
     // Duplicate speed strip ek hi dafa: '20 Mbps 20 Mbps' -> '20 Mbps'.
-    packageLabel: (text(customer?.packageSpeed) || text(customer?.package)).replace(/(\b\d+(?:\.\d+)? ?Mbps\b)(?:\s+\1)+/gi, '$1'),
+    packageLabel: [...text(packageLabelOverride)].slice(0, 40).join('') || (text(customer?.packageSpeed) || text(customer?.package)).replace(/(\b\d+(?:\.\d+)? ?Mbps\b)(?:\s+\1)+/gi, '$1'),
     amount: Number.isFinite(due) ? Math.max(0, due) : 0,
     waada: validDateKey(text(waada)) ? text(waada) : '',
     note: [...text(note)].slice(0, 200).join(''),
@@ -541,6 +549,13 @@ const MODAL_CSS = `
 .bill-reminder-share{flex:1.4;padding:13px;border:0;border-radius:14px;background:#0e7a5f;color:#fff;font-weight:800;font-size:16px;cursor:pointer;min-height:50px}
 .bill-reminder-done{flex:1;padding:13px;border-radius:14px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:800;cursor:pointer;min-height:50px}
 .bill-reminder-cancel{flex:.7;padding:13px;border-radius:14px;border:1px solid var(--border,#d8dee0);background:transparent;color:inherit;font-weight:700;cursor:pointer;min-height:50px}
+.reminder-count-badge{flex:0 0 auto;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid currentColor;font-size:.78rem;font-weight:800;line-height:1;pointer-events:none}
+.reminder-count-badge--zero{background:#e2e8f0;color:#475569}.reminder-count-badge--one{background:#ede9fe;color:#6d28d9}.reminder-count-badge--two{background:#fef3c7;color:#92400e}.reminder-count-badge--many{background:#fee2e2;color:#991b1b}
+@media(prefers-color-scheme:dark){.reminder-count-badge{border-color:rgba(255,255,255,.65)}}
+@media(forced-colors:active){.reminder-count-badge{forced-color-adjust:none;border:1px solid CanvasText}}
+@media print{.reminder-count-badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){.reminder-count-badge{transition:none;animation:none}}
+.reminder-btn-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .bill-reminder-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;white-space:nowrap}
 .bill-reminder-pill--last{background:#fee2e2;color:#991b1b}
 dialog.bill-reminder-overlay{border:0;padding:0;margin:0;max-width:none;max-height:none;width:100%;height:100%}
@@ -587,6 +602,22 @@ dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
  * onWaada(customer, date, amount) -> updated customer (optional),
  * onAfterChange() re-render hook (optional).
  */
+export function syncBillReminderBadges(customer, month = billReminderMonthKey()) {
+  if (typeof document === 'undefined' || !customer) return;
+  const count = billReminderCount(customer, month);
+  const id = String(customer.id ?? '');
+  document.querySelectorAll?.('[data-bill-reminder]').forEach((btn) => {
+    if (btn.dataset?.billReminder !== id) return;
+    let badge = btn.querySelector?.('.reminder-count-badge');
+    if (!badge) { badge = document.createElement('span'); btn.appendChild(badge); }
+    badge.className = `reminder-count-badge reminder-count-badge--${reminderBadgeTone(count)}`;
+    badge.textContent = String(count);
+    badge.setAttribute?.('data-reminder-kind', 'bill');
+    badge.setAttribute?.('data-reminder-month', month);
+    badge.setAttribute?.('data-reminder-count', String(count));
+    badge.setAttribute?.('aria-hidden', 'true');
+  });
+}
 let billReminderSetupResult = null;
 export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, onAfterChange, dueAmount } = {}) {
   if (typeof document === 'undefined') return null;
@@ -614,7 +645,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   const currentModel = () => buildBillReminderModel(current.customer, {
     month: current.month, stage: current.stage,
     amount: current.amount, waada: current.waada, note: current.note,
-    displayName: current.displayName, reminderLabel: current.reminderLabel
+    displayName: current.displayName, reminderLabel: current.reminderLabel,
+    daysOverdueOverride: current.daysOverride, packageLabelOverride: current.packageOverride
   });
 
   let previewSeq = 0;
@@ -651,13 +683,14 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   const commitSend = (snap = current) => {
     let customer = recordBillReminderSent(snap.customer, {
       month: snap.month, stage: snap.stage,
-      customAmount: snap.amount !== snap.dueAmount ? snap.amount : undefined,
+      customAmount: undefined,
       note: snap.note, lastWaada: snap.waada
     });
     if (snap.waada && snap.saveWaada && typeof onWaada === 'function') {
       try { customer = onWaada(customer, snap.waada, snap.amount) ?? customer; } catch { /* waada refusal never blocks the reminder log */ }
     }
     if (current) current.customer = customer;
+    syncBillReminderBadges(customer, snap.month);
     onPersist?.(customer);
     onAfterChange?.();
     const countEl = overlay?.querySelector('.bill-reminder-count');
@@ -792,7 +825,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     current = {
       customer, month, dueAmount: due,
       stage: [1, 2, 3].includes(stagePreset) ? stagePreset : nextBillReminderStage(record?.count ?? 0),
-      amount: record?.customAmount ?? due,
+      amount: due,
       waada: text(customer.promiseDate) || record?.lastWaada || '',
       note: record?.note ?? '',
       saveWaada: true,
@@ -800,6 +833,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       // record itself is never renamed from here.
       displayName: '',
       reminderLabel: '',
+      daysOverride: '',
+      packageOverride: '',
       designs: loadBillReminderDesigns(),
       styleId: 'classic',
       draft: null,
@@ -857,13 +892,33 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
               <button type="button" class="bill-reminder-pencil" data-br-label-pencil aria-label="Edit reminder label">✏️</button>
             </div>
           </div>
+          <div class="bill-reminder-field">Din / دن (Days overdue)
+            <div class="bill-reminder-edit-row">
+              <span class="bill-reminder-edit-value" data-br-days-value>${buildBillReminderModel(customer, { month }).daysOverdue} دن گزر گئے</span>
+              <input type="number" inputmode="numeric" min="0" max="9999" step="1" data-br-days-input value="${buildBillReminderModel(customer, { month }).daysOverdue}" aria-label="Days overdue for this reminder" hidden>
+              <button type="button" class="bill-reminder-pencil" data-br-days-pencil aria-label="Edit days for this reminder">✏️</button>
+            </div>
+            <span class="bill-reminder-edit-hint">Sirf is reminder ke liye — asal record nahi badlega. / صرف اس یاد دہانی کے لیے</span>
+          </div>
+          <div class="bill-reminder-field">Package / پیکیج
+            <div class="bill-reminder-edit-row">
+              <span class="bill-reminder-edit-value" data-br-package-value>${escapeReminderHtml(buildBillReminderModel(customer, { month }).packageLabel || '—')}</span>
+              <input type="text" maxlength="40" data-br-package-input value="${escapeReminderHtml(buildBillReminderModel(customer, { month }).packageLabel)}" aria-label="Package for this reminder" hidden>
+              <button type="button" class="bill-reminder-pencil" data-br-package-pencil aria-label="Edit package for this reminder">✏️</button>
+            </div>
+          </div>
           ${phoneSectionHtml()}
           <div class="bill-reminder-stages" role="group" aria-label="Reminder stage">
             ${[1, 2, 3].map((s) => `<button type="button" class="bill-reminder-stage" data-br-stage="${s}" data-stage="${s}" aria-pressed="${current.stage === s}">${BILL_REMINDER_STAGES[s].label}</button>`).join('')}
           </div>
-          <label class="bill-reminder-field">Add Amount Manually (PKR)
-            <input type="number" inputmode="numeric" min="0" step="1" data-br-amount value="${escapeReminderHtml(String(current.amount))}">
-          </label>
+          <div class="bill-reminder-field">Raqam / رقم (Amount PKR)
+            <div class="bill-reminder-edit-row">
+              <span class="bill-reminder-edit-value" data-br-amount-value>${escapeReminderHtml(formatPKR(current.amount))}</span>
+              <input type="number" inputmode="numeric" min="0" step="1" data-br-amount value="${escapeReminderHtml(String(current.amount))}" aria-label="Amount for this reminder" hidden>
+              <button type="button" class="bill-reminder-pencil" data-br-amount-pencil aria-label="Edit amount for this reminder">✏️</button>
+            </div>
+            <span class="bill-reminder-edit-hint">Sirf is reminder ke liye — asal record nahi badlega. / صرف اس یاد دہانی کے لیے</span>
+          </div>
           <div class="bill-reminder-field">Add Last Waada
             <div class="bill-reminder-chips">
               <input type="date" data-br-waada value="${escapeReminderHtml(current.waada)}" aria-label="Last Waada date">
@@ -1007,6 +1062,14 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         if (input && value) { input.hidden = !input.hidden; value.hidden = !input.hidden; if (!input.hidden) { input.focus(); input.select?.(); } }
         return;
       }
+      for (const [pencil, inputSel, valueSel] of [['[data-br-days-pencil]', '[data-br-days-input]', '[data-br-days-value]'], ['[data-br-package-pencil]', '[data-br-package-input]', '[data-br-package-value]'], ['[data-br-amount-pencil]', '[data-br-amount]', '[data-br-amount-value]']]) {
+        if (event.target.closest(pencil)) {
+          const input = overlay.querySelector(inputSel);
+          const value = overlay.querySelector(valueSel);
+          if (input && value) { input.hidden = !input.hidden; value.hidden = !input.hidden; if (!input.hidden) { input.focus(); input.select?.(); } }
+          return;
+        }
+      }
       const plus = event.target.closest('[data-br-waada-plus]');
       if (plus) {
         current.waada = billReminderWaadaPlusDate(Number(plus.dataset.brWaadaPlus));
@@ -1083,7 +1146,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         try {
           const snapModel = buildBillReminderModel(snap.customer, {
             month: snap.month, stage: snap.stage, amount: snap.amount, waada: snap.waada, note: snap.note,
-            displayName: snap.displayName, reminderLabel: snap.reminderLabel
+            displayName: snap.displayName, reminderLabel: snap.reminderLabel,
+            daysOverdueOverride: snap.daysOverride, packageLabelOverride: snap.packageOverride
           });
           const png = cachedPng ?? await generateBillReminderPNG(snapModel, {
             layout: computeBillReminderLayoutForStyle(snapModel,
@@ -1109,6 +1173,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       }
     });
     overlay.addEventListener('input', (event) => {
+      cachedPng = null;
       if (event.target.matches('[data-br-section]')) {
         if (current?.sending) { refreshDesignUi(); return; }
         const isPackage = event.target.dataset.brSection === 'package';
@@ -1158,7 +1223,21 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         const value = overlay.querySelector('[data-br-label-value]');
         if (value) value.textContent = text(event.target.value) || BILL_REMINDER_STAGES[current.stage].label;
       }
-      else if (event.target.matches('[data-br-amount]')) { const v = Number(event.target.value); current.amount = Number.isFinite(v) ? Math.max(0, v) : 0; }
+      else if (event.target.matches('[data-br-days-input]')) {
+        current.daysOverride = event.target.value;
+        const value = overlay.querySelector('[data-br-days-value]');
+        if (value) value.textContent = `${currentModel().daysOverdue} دن گزر گئے`;
+      }
+      else if (event.target.matches('[data-br-package-input]')) {
+        current.packageOverride = event.target.value;
+        const value = overlay.querySelector('[data-br-package-value]');
+        if (value) value.textContent = currentModel().packageLabel || '—';
+      }
+      else if (event.target.matches('[data-br-amount]')) {
+        const v = Number(event.target.value); current.amount = Number.isFinite(v) ? Math.max(0, v) : 0;
+        const value = overlay.querySelector('[data-br-amount-value]');
+        if (value) value.textContent = formatPKR(current.amount);
+      }
       else if (event.target.matches('[data-br-waada]')) current.waada = event.target.value;
       else if (event.target.matches('[data-br-note]')) current.note = event.target.value;
       else if (event.target.matches('[data-br-save-waada]')) { current.saveWaada = event.target.checked; return; }

@@ -12,8 +12,8 @@
 // Easypaisa / JazzCash marks are canvas vector drawing — no emoji,
 // no internet asset, so colours are identical on every phone.
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
-import { packageReminderCount, packageReminderCountBadgeHtml, recordPackageReminderSent, setPackageReminderCount } from './package-reminder-counter.js';
-export { sanitizePackageReminders, packageReminderCount, recordPackageReminderSent, setPackageReminderCount, packageReminderCountBadgeHtml } from './package-reminder-counter.js';
+import { packageReminderCount, packageReminderMonthlyCount, packageReminderMonthKey, packageReminderCountBadgeHtml, recordPackageReminderSent, setPackageReminderCount } from './package-reminder-counter.js';
+export { sanitizePackageReminders, sanitizePackageReminderMonths, packageReminderCount, packageReminderMonthlyCount, packageReminderMonthKey, recordPackageReminderSent, setPackageReminderCount, packageReminderCountBadgeHtml } from './package-reminder-counter.js';
 
 export const PACKAGE_REMINDER_WIDTH = 1080;
 export const PACKAGE_REMINDER_HEIGHT = 1620;
@@ -73,13 +73,15 @@ export function packageReminderButtonMarkup(customer, className = 'secondary-but
   const classes = [...new Set(String(className || '').split(/\s+/).filter(Boolean))];
   if (!classes.includes('package-reminder-btn')) classes.push('package-reminder-btn');
   const who = text(customer.name) || (idText(customer.customerNumber) ? `#${idText(customer.customerNumber)}` : '');
-  const count = packageReminderCount(customer);
+  const month = packageReminderMonthKey();
+  const count = packageReminderMonthlyCount(customer, month);
+  const total = packageReminderCount(customer);
   const label = (who ? `Package Reminder — ${who}` : 'Package Reminder')
-    + (count ? ` — ${count} baar bheja gaya / sent ${count} time${count === 1 ? '' : 's'}` : '');
+    + ` — is mahine ${count} baar bheja gaya / sent ${count} time${count === 1 ? '' : 's'} this month (${month}), kul ${total} / total ${total}`;
   const badge = packageReminderCountBadgeHtml(customer);
   // Owner correction sits beside the button only once a count
   // exists: tap it to type the right number (0 resets the badge).
-  const fix = count ? `<button type="button" class="package-reminder-count-fix" data-package-reminder-count-fix="${escapeHtml(id)}" aria-label="Package Reminder ginti theek karein / fix the sent count (${count})" title="Ginti theek karein / fix count — 0 = reset">↺</button>` : '';
+  const fix = (count || total) ? `<button type="button" class="package-reminder-count-fix" data-package-reminder-count-fix="${escapeHtml(id)}" aria-label="Package Reminder ginti theek karein / fix the sent count (${count})" title="Ginti theek karein / fix count — 0 = reset">↺</button>` : '';
   return `<button type="button" class="${escapeHtml(classes.join(' '))}" data-package-reminder="${escapeHtml(id)}" aria-label="${escapeHtml(label)}" title="HD Package Reminder picture — single tap WhatsApp share"><span aria-hidden="true">🔔</span> <span class="package-reminder-label">Package Reminder</span>${badge}</button>${fix}`;
 }
 
@@ -403,6 +405,13 @@ const BUTTON_CSS = `
 .package-reminder-row{display:flex;gap:6px;align-items:stretch}
 .package-reminder-btn{position:relative;flex:1 1 auto;min-width:0;box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;white-space:nowrap}
 .package-reminder-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.reminder-count-badge{flex:0 0 auto;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid currentColor;font-size:.78rem;font-weight:800;line-height:1;pointer-events:none}
+.reminder-count-badge--zero{background:#e2e8f0;color:#475569}.reminder-count-badge--one{background:#ede9fe;color:#6d28d9}.reminder-count-badge--two{background:#fef3c7;color:#92400e}.reminder-count-badge--many{background:#fee2e2;color:#991b1b}
+@media(prefers-color-scheme:dark){.reminder-count-badge{border-color:rgba(255,255,255,.65)}}
+@media(forced-colors:active){.reminder-count-badge{forced-color-adjust:none;border:1px solid CanvasText}}
+@media print{.reminder-count-badge{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){.reminder-count-badge{transition:none;animation:none}}
+.reminder-btn-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .package-reminder-count{position:absolute;top:-8px;inset-inline-end:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:2px solid var(--surface-main,var(--surface-muted));background:var(--qc-purple-text,var(--text-main));color:var(--surface-main,var(--surface-muted));font-size:.78rem;font-weight:800;line-height:1;pointer-events:none}
 .package-reminder-count-fix{flex:0 0 44px;min-height:44px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--qc-purple-border,var(--border-color));background:var(--qc-purple-bg,var(--surface-muted));color:var(--qc-purple-text,var(--text-main));font-family:inherit;font-size:1.05rem;font-weight:700;cursor:pointer}
 .package-reminder-btn:focus-visible,.package-reminder-count-fix:focus-visible{outline:2px solid var(--qc-purple-text,var(--text-main));outline-offset:2px}
@@ -419,26 +428,24 @@ const BUTTON_CSS = `
 // Customers) showing the same count without waiting for re-render.
 function syncPackageReminderBadges(customer) {
   if (typeof document === 'undefined' || !customer) return;
-  const count = packageReminderCount(customer);
+  const month = packageReminderMonthKey();
+  const count = packageReminderMonthlyCount(customer, month);
+  const total = packageReminderCount(customer);
+  const tone = count === 0 ? 'zero' : count === 1 ? 'one' : count === 2 ? 'two' : 'many';
   const id = String(customer.id ?? '');
   document.querySelectorAll?.('[data-package-reminder]').forEach((btn) => {
     if (btn.dataset?.packageReminder !== id) return;
-    let badge = btn.querySelector?.('.package-reminder-count');
-    if (!count) { badge?.remove?.(); return; }
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'package-reminder-count';
-      btn.appendChild(badge);
-    }
+    let badge = btn.querySelector?.('.reminder-count-badge');
+    if (!badge) { badge = document.createElement('span'); btn.appendChild(badge); }
+    badge.className = `reminder-count-badge reminder-count-badge--${tone}`;
     badge.textContent = String(count);
+    badge.setAttribute?.('data-reminder-kind', 'package');
+    badge.setAttribute?.('data-reminder-month', month);
+    badge.setAttribute?.('data-reminder-count', String(count));
     badge.setAttribute?.('data-package-reminder-count', String(count));
-    badge.setAttribute?.('aria-label', `Package Reminder sent ${count} time${count === 1 ? '' : 's'}`);
+    badge.setAttribute?.('aria-hidden', 'true');
   });
-  if (!count) {
-    document.querySelectorAll?.('[data-package-reminder-count-fix]').forEach((fixBtn) => {
-      if (fixBtn.dataset?.packageReminderCountFix === id) fixBtn.remove?.();
-    });
-  }
+  if (!count && !total) document.querySelectorAll?.('[data-package-reminder-count-fix]').forEach((f) => { if (f.dataset?.packageReminderCountFix === id) f.remove?.(); });
 }
 let packageReminderWired = false;
 let packageReminderActiveSend = null;

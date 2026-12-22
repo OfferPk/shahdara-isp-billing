@@ -45,12 +45,12 @@ test('tracker: sanitize drops junk months/records', () => {
 });
 
 test('pill + button markup', () => {
-  assert.equal(billReminderStatusPillHtml(cust(), '2026-12'), '');
+  assert.match(billReminderStatusPillHtml(cust(), '2026-12'), /reminder-count-badge--zero[^>]*>0<\/span>/);
   const c2 = cust({ billReminders: { '2026-12': { count: 2, stage: 2, lastSentAt: 'x' } } });
-  assert.match(billReminderStatusPillHtml(c2, '2026-12'), /2\/3 Sent/);
+  assert.match(billReminderStatusPillHtml(c2, '2026-12'), /reminder-count-badge--two[^>]*>2<\/span>/);
   const c3 = cust({ billReminders: { '2026-12': { count: 3, stage: 3, lastSentAt: 'x' } } });
-  assert.match(billReminderStatusPillHtml(c3, '2026-12'), /Last Sent/);
-  assert.match(billReminderButtonMarkup(cust()), /data-bill-reminder="c1"[^>]*>📩 Bill Reminder/);
+  assert.match(billReminderStatusPillHtml(c3, '2026-12'), /reminder-count-badge--many[^>]*>3<\/span>/);
+  assert.match(billReminderButtonMarkup(cust()), /data-bill-reminder="c1"[^>]*><span class="reminder-btn-label">📩 Bill Reminder<\/span><span class="reminder-count-badge/);
   assert.equal(billReminderButtonMarkup(cust({ archived: true })), '');
 });
 
@@ -142,8 +142,8 @@ test('wiring: entry points + modal semantics pinned in source', () => {
   assert.match(modal, /Sent this month/);
   assert.match(modal, /overflow-y:auto/);
   // HD picture primary over long text (owner voice note 2026-12-17)
-  assert.match(read('dashboard-top-defaulters.js'), /data-bill-reminder-stage="1"/);
-  assert.match(read('dashboard-top-defaulters.js'), /data-bill-reminder-stage="3"/);
+  assert.match(read('dashboard-top-defaulters.js'), /billReminderButtonMarkup\(acc, 'defaulter-reminder-btn defaulter-reminder-polite', 1/);
+  assert.match(read('dashboard-top-defaulters.js'), /billReminderButtonMarkup\(acc, 'defaulter-reminder-btn defaulter-reminder-final', 3/);
   assert.match(read('index.html'), /sendHdReminderBtn/);
   assert.match(read('index.html'), /Send Text \(fallback\)/);
   assert.match(read('owner-ui.js'), /WhatsApp text \(fallback\)/);

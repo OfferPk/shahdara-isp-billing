@@ -35,6 +35,39 @@
 // page. Inputs are never mutated. Money is integer cents throughout,
 // PKR only, never converted.
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit months and dates, tatweel/bracket canonical text,
+// compound placeholders, fallback fields, Rs/PKR amounts and safe
+// flag spellings read plainly. Canonical exact values win first,
+// ambiguous text refuses, pure Urdu is never a placeholder, a
+// stored spelling is never rewritten, and absurd years refuse.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks2(value) {
+  return String(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
+function unwrapText(value) {
+  const raw = stripMarks2(foldFullwidthAscii(value)).trim();
+  const hadLead = /^[\[\({]/.test(raw);
+  const noLead = raw.replace(/^[\[\({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\]\)\}\s.\u06d4]+$/, '') : noLead.replace(/[.\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function flagOn2(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', '1', 'yes', 'on', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(unwrapText(value).toLowerCase());
+}
+
 const STRICT_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
 const MONTH_NAMES = [
@@ -78,7 +111,9 @@ function strictNumber(value) {
   let amount = null;
   if (typeof value === 'number') amount = Number.isFinite(value) ? value : null;
   else if (typeof value === 'string') {
-    const text = asciiDigits(value).replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
+    const text = asciiDigits(foldFullwidthAscii(value)).trim()
+      .replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/\s*(?:rs\.?|pkr|\u0631\u0648\u067e\u06d2)$/i, '')
+      .replace(/\u066b/g, '.').replace(/\u066c/g, ',').trim();
     if (/^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?$/.test(text)) amount = Number(text.replace(/,/g, ''));
   }
   if (amount === null || !Number.isFinite(amount) || Math.abs(amount) > 1e14) return null;
@@ -88,17 +123,21 @@ function cleanText(value, cap) {
   if (typeof value !== 'string') return '';
   // Bidi/zero-width marks strip away and a placeholder label is no
   // label at all; truncation never splits a surrogate pair.
-  const text = value.normalize('NFKC')
+  const text = unwrapText(value.normalize('NFKC'))
     .replace(/[\u200b\u200e\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '')
     .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (PLACEHOLDERS.has(text.toLowerCase())) return '';
+  if (PLACEHOLDERS.has(text.toLowerCase()) || isCompoundPlaceholder(text)) return '';
   return text.slice(0, cap).replace(/[\ud800-\udbff]$/, '').trim();
 }
 
 function validMonth(value) {
   if (typeof value !== 'string') return '';
-  const month = asciiDigits(value).trim();
-  return STRICT_MONTH.test(month) && Number(month.slice(0, 4)) >= 1 ? month : '';
+  const cleaned = unwrapText(asciiDigits(value));
+  const m = /^(\d{4})[-\/.](\d{1,2})$/.exec(cleaned);
+  if (!m) return '';
+  const year = Number(m[1]); const month = Number(m[2]);
+  if (year < 1 || year > 2100 || month < 1 || month > 12) return '';
+  return `${m[1]}-${String(month).padStart(2, '0')}`;
 }
 
 function positiveCents(value) {
@@ -206,7 +245,7 @@ export function settlementPreview(input) {
   const rawCharges = safeGet(input, 'charges');
   for (const charge of Array.isArray(rawCharges) ? rawCharges : []) {
     const amount = positiveCents(safeGet(charge, 'amountCents'));
-    const label = cleanText(safeGet(charge, 'label'), 80);
+    const label = cleanText(safeGet(charge, 'label') ?? safeGet(charge, 'name') ?? safeGet(charge, 'title'), 80);
     if (!label || amount <= 0) continue;
     const balance = Math.max(positiveCents(safeGet(charge, 'balanceCents')) || amount, amount);
     if (plannedCharges.some((c) => c.label.toLowerCase() === label.toLowerCase() && c.amountCents === amount && c.balanceCents === balance)) continue;
@@ -218,8 +257,8 @@ export function settlementPreview(input) {
   const byMonth = new Map();
   const rawBills = safeGet(input, 'bills');
   for (const bill of Array.isArray(rawBills) ? rawBills : []) {
-    const month = validMonth(safeGet(bill, 'month'));
-    const balance = positiveCents(safeGet(bill, 'balanceDueCents'));
+    const month = validMonth(safeGet(bill, 'month') ?? safeGet(bill, 'billMonth'));
+    const balance = positiveCents(safeGet(bill, 'balanceDueCents') ?? safeGet(bill, 'balanceCents'));
     if (!month || balance <= 0) continue;
     const merged = (byMonth.get(month) ?? 0) + balance;
     if (Number.isSafeInteger(merged)) byMonth.set(month, merged);
@@ -349,7 +388,7 @@ export function settlementPreviewLeftoverText(leftoverCents, advanceTargetMonth 
   if (leftover <= 0) return '';
   const target = settlementPreviewMonthLabel(advanceTargetMonth);
   if (target) return `${safeFormat(formatAmount, leftover)} left over — reserved for ${target}`;
-  if (chargesSettled === true) return `${safeFormat(formatAmount, leftover)} left over after all open bills and charges`;
+  if (flagOn2(chargesSettled)) return `${safeFormat(formatAmount, leftover)} left over after all open bills and charges`;
   return `${safeFormat(formatAmount, leftover)} left over after all open bills`;
 }
 

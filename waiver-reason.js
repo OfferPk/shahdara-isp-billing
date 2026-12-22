@@ -56,12 +56,45 @@ export const WAIVER_REASON_STARTERS = Object.freeze([
   Object.freeze({ code: 'ERROR', meaning: 'Correction of a billing error', category: 'error correction' }),
 ]);
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit months and dates, tatweel/bracket canonical text,
+// compound placeholders, fallback fields, Rs/PKR amounts and safe
+// flag spellings read plainly. Canonical exact values win first,
+// ambiguous text refuses, pure Urdu is never a placeholder, a
+// stored spelling is never rewritten, and absurd years refuse.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function stripMarks2(value) {
+  return String(value).replace(/[\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '');
+}
+function unwrapText(value) {
+  const raw = stripMarks2(foldFullwidthAscii(value)).trim();
+  const hadLead = /^[\[\({]/.test(raw);
+  const noLead = raw.replace(/^[\[\({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\]\)\}\s.\u06d4]+$/, '') : noLead.replace(/[.\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function flagOn2(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', '1', 'yes', 'on', '\u06c1\u0627\u06ba', '\u062c\u06cc \u06c1\u0627\u06ba'].includes(unwrapText(value).toLowerCase());
+}
+
 function cleanText(value) {
   // Control, bidi and zero-width marks fold away so stored text can
   // never break a one-line display or hide characters. NFKC folds
   // fullwidth code/category text to the same reason.
   return typeof value === 'string'
-    ? value.normalize('NFKC').replace(/[\u200b\u200e\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    ? stripMarks2(value.normalize('NFKC')).replace(/[\u200b\u200e\u200f\u2060\ufeff\u202a-\u202e\u2066-\u2069]+/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
     : '';
 }
 function safeGet(obj, key) {
@@ -69,7 +102,7 @@ function safeGet(obj, key) {
 }
 const PLACEHOLDERS = new Set(['', '-', '\u2014', 'unknown', 'tbd', 'n/a', 'na', 'null', 'undefined', 'none', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645', '?']);
 function isPlaceholder(text) {
-  return PLACEHOLDERS.has(String(text ?? '').toLowerCase());
+  return PLACEHOLDERS.has(String(text ?? '').toLowerCase()) || isCompoundPlaceholder(String(text ?? ''));
 }
 function capText(text, cap) {
   return text.slice(0, cap).replace(/[\ud800-\udbff]$/, '').trim();
@@ -79,15 +112,15 @@ function capText(text, cap) {
 // symbols would make counting by code guesswork again.
 const WAIVER_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{0,31}$/;
 function cleanWaiverCode(value) {
-  const code = cleanText(value).toUpperCase();
+  const code = unwrapText(cleanText(value)).toUpperCase();
   return WAIVER_CODE_RE.test(code) ? code : '';
 }
 
 export function normalizeWaiverReason(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const code = cleanWaiverCode(safeGet(raw, 'code'));
-  const meaning = capText(cleanText(safeGet(raw, 'meaning')), 160);
-  const category = capText(cleanText(safeGet(raw, 'category')), 60);
+  const meaning = capText(cleanText(safeGet(raw, 'meaning') ?? safeGet(raw, 'description')), 160);
+  const category = capText(cleanText(safeGet(raw, 'category') ?? safeGet(raw, 'group')), 60);
   if (!code || isPlaceholder(code) || !meaning || isPlaceholder(meaning)
     || !category || isPlaceholder(category)) return null;
   return { code, meaning, category };
@@ -131,8 +164,8 @@ export function waiverReasonsSorted(list) {
 }
 
 export function waiverReasonsForCategory(list, category) {
-  const query = cleanText(category).toLowerCase();
-  if (!query) return [];
+  const query = unwrapText(cleanText(category)).toLowerCase();
+  if (!query || query.length < 2) return [];
   return waiverReasonsSorted(list).filter((entry) =>
     entry.category.toLowerCase().includes(query),
   );
@@ -144,7 +177,7 @@ export function waiverReasonsForCategory(list, category) {
 // uncatalogued rather than being guessed into a reason.
 function waiverReasonCodeOf(waiver) {
   if (!waiver || typeof waiver !== 'object') return '';
-  return cleanWaiverCode(safeGet(waiver, 'reasonCode'));
+  return cleanWaiverCode(safeGet(waiver, 'reasonCode') ?? safeGet(waiver, 'reason'));
 }
 
 // The same waiver record listed twice (a re-imported backup) counts
@@ -155,7 +188,7 @@ function uniqueWaivers(waivers) {
   const out = [];
   for (const waiver of list) {
     const rawId = safeGet(waiver, 'id');
-    const id = typeof rawId === 'string' ? cleanText(rawId).toLowerCase() : '';
+    const id = typeof rawId === 'string' ? unwrapText(cleanText(rawId)).toLowerCase() : '';
     if (id && !isPlaceholder(id)) {
       if (seen.has(id)) continue;
       seen.add(id);
@@ -229,7 +262,7 @@ export function waiverReasonAllHtml(entries) {
 }
 
 function csvCell(value) {
-  let text = String(value ?? '').normalize('NFKC');
+  let text = stripMarks2(String(value ?? '').normalize('NFKC'));
   // Spreadsheet formula guard: a meaning or category starting with
   // =, +, -, @ or a tab (fullwidth forms included) is text, never a
   // formula to run on open.

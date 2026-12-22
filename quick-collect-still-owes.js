@@ -79,13 +79,15 @@ function stillOwesArchived(customer) {
   // A gone customer (archived/deleted, however disguised) gets no
   // line; an unreadable field throws to the caller, which stays
   // silent rather than guessing the customer is live.
-  if (stillOwesFlagOn(customer?.archived) || stillOwesFlagOn(customer?.deleted)
-    || stillOwesFlagOn(customer?.cancelled) || stillOwesFlagOn(customer?.canceled)) return true;
+  if (['archived', 'deleted', 'cancelled', 'canceled', 'isArchived', 'isDeleted',
+    'isCancelled', 'isCanceled', 'isVoided', 'voided', 'void']
+    .some((key) => stillOwesFlagOn(customer?.[key]))) return true;
   return stillOwesStatusGone(customer?.status) || stillOwesStatusGone(customer?.state);
 }
 function stillOwesBillVoided(bill) {
-  if (stillOwesFlagOn(bill?.voided) || stillOwesFlagOn(bill?.cancelled)
-    || stillOwesFlagOn(bill?.canceled) || stillOwesFlagOn(bill?.deleted)) return true;
+  if (['voided', 'cancelled', 'canceled', 'deleted', 'isVoided', 'void',
+    'isDeleted', 'isArchived', 'archived']
+    .some((key) => stillOwesFlagOn(bill?.[key]))) return true;
   return stillOwesStatusGone(bill?.status);
 }
 function foldStillOwesDigits(text) {
@@ -106,12 +108,12 @@ function stillOwesFoldKey(value) {
 function stillOwesTypedRupees(value) {
   if (typeof value !== 'string') return null;
   let text = foldStillOwesDigits(cleanStillOwesText(value)).replace(/\s+/g, ' ');
-  text = text.replace(/^(?:rs\.?\s*:?|pkr\s*:?|روپے|روپیہ|روپيہ)\s*:?\s*/i, '');
-  text = text.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|روپيہ)(?:\s*[:۔.]|\s*\/-)?$/i, '').trim();
-  const word = /^(ڈیڑھ|\d{1,3}(?:[ ,]\d{3})+|\d+(?:\.\d{1,2})?)\s*(lakhs?|lacs?|لاکھ|لاكھ|thousands?|hazar|ہزار|هزار)$/i.exec(text);
+  text = text.replace(/^(?:rs\.?\s*:?|pkr(?:\s*\/-)?\s*:?|rupees?\s*:?|روپے|روپیہ|روپيہ)\s*:?\s*/i, '');
+  text = text.replace(/\s*(?:rs\.?|pkr|rupees?|روپے|روپیہ|روپيہ)(?:\s*[:۔.]|\s*\/-)?$/i, '').trim();
+  const word = /^(ڈیڑھ|ڈھائی|\d{1,3}(?:[ ,]\d{3})+|\d+(?:\.\d{1,2})?)\s*(lakhs?|lacs?|لاکھ|لاكھ|thousands?|hazar|ہزار|هزار|سو)$/i.exec(text);
   if (word) {
-    const baseFigure = word[1] === 'ڈیڑھ' ? 1.5 : Number(word[1].replace(/[ ,]/g, ''));
-    return baseFigure * (/lakh|lac|لاکھ|لاكھ/i.test(word[2]) ? 100000 : 1000);
+    const baseFigure = word[1] === 'ڈیڑھ' ? 1.5 : word[1] === 'ڈھائی' ? 2.5 : Number(word[1].replace(/[ ,]/g, ''));
+    return baseFigure * (/lakh|lac|لاکھ|لاكھ/i.test(word[2]) ? 100000 : word[2] === 'سو' ? 100 : 1000);
   }
   if (/^(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) {
     return Number(text.replace(/ /g, ''));
@@ -203,9 +205,9 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
   let bills = [];
   let forMonth = null;
   try {
-    try { customerId = canonicalStillOwesId(customer.id); } catch { customerId = ''; }
-    if (!customerId) {
-      try { customerId = canonicalStillOwesId(customer.customer_id); } catch { customerId = ''; }
+    for (const idKey of ['id', 'customer_id', 'customerId']) {
+      try { customerId = canonicalStillOwesId(customer[idKey]); } catch { customerId = ''; }
+      if (customerId) break;
     }
     bills = Array.isArray(customer.bills) ? customer.bills : [];
     forMonth = allocations && typeof allocations.forMonth === 'function'
@@ -225,9 +227,9 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
       if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
       if (stillOwesBillVoided(bill)) continue;
       let month = '';
-      try { month = canonicalStillOwesMonth(bill.month); } catch { month = ''; }
-      if (!month) {
-        try { month = canonicalStillOwesMonth(bill.bill_month); } catch { month = ''; }
+      for (const monthKey of ['month', 'bill_month', 'billingMonth', 'billing_month']) {
+        try { month = canonicalStillOwesMonth(bill[monthKey]); } catch { month = ''; }
+        if (month) break;
       }
       if (month) months.push(month);
     } catch { /* skip this bill row only */ }
@@ -284,7 +286,13 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
     // instead of printing an absurd balance as agreed dues.
     if (totalCents > STILL_OWES_MAX_CENTS) return null;
   }
-  const baqayaCents = stillOwesFigureCents(manualBaqayaCents);
+  // A stored baqaya cents figure written as plain digits (local
+  // digits included) reads the same; grouped/damaged stays unusable.
+  const baqayaText = typeof manualBaqayaCents === 'string'
+    ? foldStillOwesDigits(cleanStillOwesText(manualBaqayaCents)) : '';
+  const baqayaCents = stillOwesFigureCents(typeof manualBaqayaCents === 'string'
+    ? (/^-?\d+$/.test(baqayaText) ? Number(baqayaText) : null)
+    : manualBaqayaCents);
   if (baqayaCents !== null && baqayaCents > 0) totalCents += baqayaCents;
   if (totalCents > STILL_OWES_MAX_CENTS) return null;
   return Math.max(0, totalCents);
@@ -318,6 +326,9 @@ function stillOwesLineCents(line) {
   if (!line || typeof line !== 'object' || Array.isArray(line)) return null;
   let stillOwed;
   try { stillOwed = line.stillOwed; } catch { stillOwed = undefined; }
+  if (stillOwed === undefined) {
+    try { stillOwed = line.still_owed; } catch { stillOwed = undefined; }
+  }
   if (typeof stillOwed === 'number' && Number.isFinite(stillOwed)) {
     // A forged absurd figure is no line at all, never a printed one.
     if (Math.abs(stillOwed) > STILL_OWES_MAX_CENTS / 100) return null;
@@ -327,19 +338,20 @@ function stillOwesLineCents(line) {
   // field falls back to the stored cents figure, never a guess.
   // A string rupee figure stays unusable exactly as pinned.
   if (stillOwed !== undefined) return null;
-  let cents;
-  try { cents = line.stillOwedCents; } catch { cents = undefined; }
-  if (cents === undefined) {
-    try { cents = line.still_owed_cents; } catch { return null; }
+  let cents = null;
+  for (const centsKey of ['stillOwedCents', 'still_owed_cents']) {
+    let raw;
+    try { raw = line[centsKey]; } catch { raw = undefined; }
+    if (typeof raw === 'string') {
+      const text = foldStillOwesDigits(cleanStillOwesText(raw));
+      raw = /^-?\d+$/.test(text) ? Number(text) : null;
+    }
+    cents = stillOwesFigureCents(raw);
+    if (cents !== null) break;
   }
-  // A stored cents figure written as plain digits reads the same;
-  // a grouped or damaged spelling stays unusable.
-  if (typeof cents === 'string') {
-    const text = foldStillOwesDigits(cleanStillOwesText(cents));
-    cents = /^-?\d+$/.test(text) ? Number(text) : null;
-  }
-  return stillOwesFigureCents(cents);
+  return cents;
 }
+
 export function stillOwesLineText(line) {
   const cents = stillOwesLineCents(line);
   if (cents === null) return '';

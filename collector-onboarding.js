@@ -41,33 +41,63 @@
 function text(value) {
   const raw = typeof value === 'string' ? value
     : (typeof value === 'number' && Number.isFinite(value) ? String(value) : '');
+  // Tatweel never splits a name; the spelling shown is preserved
+  // (fullwidth folds only in keyOf, for identity matching).
   return raw
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function foldDigits(value) {
-  return String(value ?? '')
+  // Keycap, Devanagari and Bengali digits are the same digits too.
+  return String(value ?? '').replace(/[\uFE0F\u20E3]/g, '')
     .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10))
+    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+    .replace(/[\u09E6-\u09EF]/g, (ch) => String(ch.charCodeAt(0) - 0x09E6))
     .replace(/\uFF0D/g, '-');
 }
 
-function keyOf(value) { return foldDigits(text(value)).toLowerCase(); }
-const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','example','n/a','na','none','null','tbd','placeholder','xxx','-','--','نامعلوم','ٹیسٹ']);
-function isPlaceholder(value) { return PLACEHOLDERS.has(keyOf(value)); }
+// Arabic-script letter variants are one identity for matching; the
+// first spelling seen stays the one shown.
+function foldArabic(value) {
+  return String(value).replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .replace(/\u0629/g, '\u06C1').replace(/\u0649/g, '\u06CC');
+}
+
+function keyOf(value) { return foldArabic(foldDigits(text(value).normalize('NFKC'))).toLowerCase(); }
+const PLACEHOLDERS = new Set(['unknown','test','testing','dummy','sample','example','n/a','na','none','null','tbd','placeholder','xxx','-','--','نامعلوم','معلوم نہیں','ٹیسٹ']);
+// Compound placeholders (نامعلوم۔ / معلوم نہیں / unknown:) are
+// nobody; a single letter or a substring is never a placeholder.
+function isPlaceholder(value) { return PLACEHOLDERS.has(keyOf(value).replace(/[\s:\u06D4.]+$/, '')); }
+
+// Read one field past damaged (throwing) primaries: alternate stored
+// keys are read separately, the first usable value wins.
+function readField(record, keys) {
+  for (const key of keys) {
+    try {
+      const value = record ? record[key] : undefined;
+      if (value !== undefined && value !== null && value !== '') return value;
+    } catch { /* damaged field, try the alternate */ }
+  }
+  return undefined;
+}
 
 
 function isGone(record) {
   if (!record || typeof record !== 'object') return false;
-  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && v.trim().toLowerCase() === 'true');
-  if (flag(record.deleted) || flag(record.archived) || flag(record.cancelled)
-    || flag(record.canceled) || flag(record.void) || flag(record.optOut)
-    || flag(record.optedOut) || flag(record.opt_out) || flag(record.voided) || flag(record.removed)) return true;
-  const status = keyOf(record.status ?? record.state).replace(/[\s-]+/g, '_');
-  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out'].includes(status);
+  // A written نہیں (no) is never a gone flag.
+  const flag = (v) => v === true || v === 1
+    || (typeof v === 'string' && ['true', 'yes', 'on', '1', 'ہاں'].includes(v.normalize('NFKC').trim().toLowerCase().replace(/[\s:\u06D4.]+$/, '')));
+  if (['deleted', 'archived', 'cancelled', 'canceled', 'void', 'optOut', 'optedOut', 'opt_out', 'voided', 'removed']
+    .some((key) => flag(readField(record, [key])))) return true;
+  const clean = (v) => keyOf(v).replace(/[\s:\u06D4.]+$/, '').replace(/[\s-]+/g, '_');
+  return ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out', 'منسوخ', 'حذف']
+    .includes(clean(readField(record, ['status'])))
+    || ['deleted', 'archived', 'cancelled', 'canceled', 'void', 'voided', 'removed', 'opt_out', 'opted_out', 'منسوخ', 'حذف']
+      .includes(clean(readField(record, ['state'])));
 }
 
 function escapeHtml(value) {
@@ -95,6 +125,7 @@ function normalizeDate(value) {
   const date = foldDigits(text(value));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const year = Number(date.slice(0, 4));
+  if (year === 0) return null;
   const month = Number(date.slice(5, 7));
   const day = Number(date.slice(8, 10));
   if (month < 1 || month > 12) return null;
@@ -103,19 +134,33 @@ function normalizeDate(value) {
   return date;
 }
 
+// A stored slash / single-digit / Indic-digit date reads
+// canonically; normalizeDate above stays the strict validator and
+// the stored record itself is never rewritten.
+function storedDate(value) {
+  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/.exec(foldDigits(text(value)));
+  if (!match) return null;
+  const canonical = `${match[1]}-${String(Number(match[2])).padStart(2, '0')}-${String(Number(match[3])).padStart(2, '0')}`;
+  return normalizeDate(canonical);
+}
+
 function normalizeStep(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const step = text(raw.step);
+  const step = text(readField(raw, ['step', 'title', 'name', 'step_name']));
   if (!step || isPlaceholder(step)) return null;
-  const done = raw.done === true || raw.done === 1
-    || (typeof raw.done === 'string' && ['true', '1'].includes(raw.done.trim().toLowerCase()));
-  const date = done ? normalizeDate(raw.date) : null;
+  const doneRaw = readField(raw, ['done', 'completed', 'is_done', 'isDone']);
+  const done = doneRaw === true || doneRaw === 1
+    || (typeof doneRaw === 'string' && ['true', '1', 'yes', 'on', 'done', 'complete', 'completed', 'ہاں']
+      .includes(doneRaw.normalize('NFKC').trim().toLowerCase().replace(/[\s:\u06D4.]+$/, '')));
+  const date = done ? storedDate(readField(raw, ['date', 'checked_date', 'completed_date'])) : null;
+  const checkedBy = readField(raw, ['checkedBy', 'checked_by', 'checker']);
+  const note = readField(raw, ['note', 'notes', 'remark']);
   return {
     step,
     done,
     date,
-    checkedBy: done && !isPlaceholder(raw.checkedBy) ? text(raw.checkedBy) : '',
-    note: text(raw.note),
+    checkedBy: done && !isPlaceholder(checkedBy) ? text(checkedBy) : '',
+    note: isPlaceholder(note) ? '' : text(note),
   };
 }
 
@@ -136,10 +181,10 @@ function normalizeStepList(raw) {
 
 function normalizeChecklist(raw) {
   if (!raw || typeof raw !== 'object' || isGone(raw)) return null;
-  const id = text(raw.id);
-  const collector = text(raw.collector);
+  const id = text(readField(raw, ['id', 'checklist_id', 'checklistId']));
+  const collector = text(readField(raw, ['collector', 'collector_name', 'collectorName', 'name']));
   if (!id || !collector || isPlaceholder(id) || isPlaceholder(collector)) return null;
-  const steps = normalizeStepList(raw.steps);
+  const steps = normalizeStepList(readField(raw, ['steps', 'checklist_steps', 'checklistSteps', 'items']));
   if (!steps.length) return null;
   return { id, collector, steps };
 }
@@ -187,15 +232,17 @@ function tickChecklistStep(list, id, stepName, tick) {
   const wanted = keyOf(id);
   const wantedStep = keyOf(stepName).replace(/[-_]+/g, ' ');
   if (!wanted || !wantedStep) return normalizeChecklistList(list);
-  const date = normalizeDate(tick && tick.date);
+  const date = storedDate(tick && readField(tick, ['date', 'checked_date', 'completed_date']));
   if (!date) return normalizeChecklistList(list);
+  const tickCheckedBy = tick && readField(tick, ['checkedBy', 'checked_by', 'checker']);
+  const tickNote = tick && readField(tick, ['note', 'notes', 'remark']);
   return normalizeChecklistList(list).map((entry) => {
     if (keyOf(entry.id) !== wanted) return entry;
     const steps = entry.steps.map((step) =>
       keyOf(step.step).replace(/[-_]+/g, ' ') === wantedStep
         ? { ...step, done: true, date,
-            checkedBy: (text(tick.checkedBy) && !isPlaceholder(tick.checkedBy) ? text(tick.checkedBy) : '') || step.checkedBy,
-            note: text(tick.note) || step.note }
+            checkedBy: (text(tickCheckedBy) && !isPlaceholder(tickCheckedBy) ? text(tickCheckedBy) : '') || step.checkedBy,
+            note: (isPlaceholder(tickNote) ? '' : text(tickNote)) || step.note }
         : step
     );
     return { ...entry, steps };
@@ -228,6 +275,7 @@ function checklistsSorted(list) {
 function checklistsForCollector(list, query) {
   const wanted = keyOf(query);
   if (!wanted) return checklistsSorted(list);
+  if (isPlaceholder(query)) return [];
   return checklistsSorted(list).filter((entry) => keyOf(entry.collector).includes(wanted));
 }
 

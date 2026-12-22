@@ -62,17 +62,41 @@ const VISITED_OUTCOMES = Object.freeze([
 ]);
 
 function str(value) {
-  return value == null ? '' : String(value);
+  // NFKC folds fullwidth spellings to the same collector/outcome.
+  return value == null ? '' : String(value).normalize('NFKC');
+}
+
+// Read one field past damaged (throwing) primaries: alternate stored
+// keys are read separately, the first usable value wins.
+function readField(record, keys) {
+  for (const key of keys) {
+    try {
+      const value = record ? record[key] : undefined;
+      if (value !== undefined && value !== null && value !== '') return value;
+    } catch { /* damaged field, try the alternate */ }
+  }
+  return undefined;
+}
+
+// Arabic-script letter variants are one identity for matching; the
+// first spelling seen stays the one shown.
+function foldArabic(text) {
+  return String(text).replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
+    .replace(/\u0629/g, '\u06C1').replace(/\u0649/g, '\u06CC');
 }
 
 // Urdu/Arabic/fullwidth digits fold before money/attempt/date parses.
 function foldDigits(text) {
-  return text.replace(/[۰-۹٠-٩０-９]/g, (ch) => {
-    const code = ch.codePointAt(0);
-    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
-    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
-    return String(code - 0xff10);
-  });
+  // Keycap, Devanagari and Bengali digits are the same digits too.
+  return text.replace(/[\uFE0F\u20E3]/g, '')
+    .replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19\u0966-\u096F\u09E6-\u09EF]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+      if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+      if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
+      if (code >= 0x09e6 && code <= 0x09ef) return String(code - 0x09e6);
+      return String(code - 0xff10);
+    });
 }
 function stripBidi(text) {
   // Tatweel, Arabic letter mark, zero-width marks, word joiner and
@@ -80,24 +104,44 @@ function stripBidi(text) {
   // collector/customer as the clean spelling, never a second row.
   return text.replace(/[\u0640\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
 }
-const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', '-', '--', 'null', 'undefined', 'none', 'unknown']);
+const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', '-', '--', 'null', 'undefined', 'none', 'unknown', 'نامعلوم', 'معلوم نہیں', 'ٹیسٹ']);
+// Compound placeholders (نامعلوم۔ / معلوم نہیں / unknown:) are
+// nobody; a single letter or a substring is never a placeholder.
 function isPlaceholderText(value) {
-  return PLACEHOLDER_TEXT.has(stripBidi(str(value)).trim().toLowerCase());
+  return PLACEHOLDER_TEXT.has(stripBidi(str(value)).trim().toLowerCase().replace(/[\s:\u06D4.]+$/, ''));
+}
+function flagOn(value) {
+  if (value === true || value === 1) return true;
+  // A written نہیں (no) is never a gone flag.
+  return typeof value === 'string'
+    && ['true', 'yes', 'y', 'on', '1', 'voided', 'ہاں'].includes(value.normalize('NFKC').trim().toLowerCase().replace(/[\s:\u06D4.]+$/, ''));
 }
 function isVoidedPayment(payment) {
-  const v = payment?.voided;
-  if (v === true || v === 1) return true;
-  return typeof v === 'string' && ['true', 'yes', 'y', '1', 'voided'].includes(v.trim().toLowerCase());
+  if (!payment || typeof payment !== 'object') return false;
+  if (flagOn(readField(payment, ['voided'])) || flagOn(readField(payment, ['deleted'])) || flagOn(readField(payment, ['archived']))) return true;
+  const clean = (v) => foldArabic(stripBidi(str(v))).trim().toLowerCase().replace(/[\s:\u06D4.]+$/, '');
+  const gone = ['deleted', 'archived', 'voided', 'void', 'cancelled', 'canceled', 'removed', 'منسوخ', 'حذف'];
+  return gone.includes(clean(readField(payment, ['status']))) || gone.includes(clean(readField(payment, ['state'])));
 }
 
 function isValidDateString(value) {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
 export function isValidPerformanceDate(value) {
   return isValidDateString(value);
+}
+
+// A stored slash / single-digit / Indic-digit date reads
+// canonically; isValidPerformanceDate above stays strict and the
+// stored record itself is never rewritten.
+function storedDate(value) {
+  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/.exec(foldDigits(str(value)).trim());
+  if (!match) return null;
+  const canonical = `${match[1]}-${String(Number(match[2])).padStart(2, '0')}-${String(Number(match[3])).padStart(2, '0')}`;
+  return isValidDateString(canonical) ? canonical : null;
 }
 
 // Canonical collector display name for a raw value, or
@@ -109,13 +153,17 @@ export function normalizeCollectorName(value) {
 }
 
 function collectorKey(value) {
-  return normalizeCollectorName(value).toLowerCase();
+  return foldArabic(foldDigits(normalizeCollectorName(value))).toLowerCase();
+}
+
+function customerKey(value) {
+  return foldArabic(foldDigits(stripBidi(str(value)))).trim();
 }
 
 // Canonicalises a raw visit outcome to 'collected', 'visited',
 // or null (pending, empty, or unrecognised — not a visit).
 export function normalizePerformanceOutcome(value) {
-  const raw = stripBidi(str(value)).trim().toLowerCase().replace(/[.,;:!]+$/, '').replace(/[\s\-./]+/g, '_');
+  const raw = stripBidi(str(value)).trim().toLowerCase().replace(/[.,;:!\u06D4]+$/, '').replace(/[\s\-./]+/g, '_');
   if (!raw) return null;
   if (COLLECTION_OUTCOMES.includes(raw)) return 'collected';
   if (VISITED_OUTCOMES.includes(raw)) return 'visited';
@@ -130,13 +178,14 @@ export function classifyPromise(promise, today) {
   if (!promise || typeof promise !== 'object') return 'open';
   // A throwing getter on one damaged record is 'open', never a crash
   // that hides every clean promise beside it.
-  let status; let fulfilledAt; let fulfilledId; let promisedRaw;
-  try {
-    status = stripBidi(str(promise.status)).trim().toLowerCase().replace(/[.,;:!]+$/, '');
-    fulfilledAt = promise.fulfilledAt;
-    fulfilledId = promise.fulfilledPaymentId;
-    promisedRaw = promise.promisedDate || promise.promiseDate;
-  } catch { return 'open'; }
+  // Each field is read separately past a damaged primary, so one
+  // throwing field never hides the fulfilment evidence beside it.
+  const status = stripBidi(str(readField(promise, ['status', 'state']))).trim().toLowerCase().replace(/[.,;:!\u06D4]+$/, '');
+  const fulfilledAt = readField(promise, ['fulfilledAt', 'fulfilled_at']);
+  // A stored receipt reference is evidence only as stored, never
+  // invented; a placeholder reference is no evidence at all.
+  const fulfilledId = readField(promise, ['fulfilledPaymentId', 'fulfilled_payment_id', 'receiptRef', 'receipt_ref']);
+  const promisedRaw = readField(promise, ['promisedDate', 'promiseDate', 'promised_date', 'promise_date']);
   if (status === 'fulfilled' || status === 'kept' || status === 'paid') return 'kept';
   // A written 'false'/'no'/'0' or a 0/negative id is not fulfilment
   // evidence, exactly like a placeholder id.
@@ -147,16 +196,29 @@ export function classifyPromise(promise, today) {
     || (typeof fulfilledId === 'number' && Number.isFinite(fulfilledId) && fulfilledId > 0);
   if (hasFulfilledAt || hasFulfilledId) return 'kept';
   if (status === 'broken' || status === 'missed') return 'broken';
-  const promisedDate = foldDigits(str(promisedRaw)).trim().slice(0, 10).replace(/[/.]/g, '-');
-  if (isValidDateString(today) && isValidDateString(promisedDate) && promisedDate < today) return 'broken';
+  const promisedDate = storedDate(str(promisedRaw).trim().slice(0, 10).replace(/\./g, '-'));
+  const todayCanonical = storedDate(today);
+  if (todayCanonical && promisedDate && promisedDate < todayCanonical) return 'broken';
   return 'open';
 }
 
 function moneyValue(value) {
   if (typeof value === 'boolean' || value == null || typeof value === 'object') return 0;
-  const amount = typeof value === 'string'
-    ? Number(stripBidi(foldDigits(value)).trim().replace(/^(?:rs\.?|pkr)\s*/i, '').replace(/[,\uff0c\s]/g, ''))
-    : Number(value);
+  if (typeof value !== 'string') {
+    const amount = Number(value);
+    return Number.isFinite(amount) && amount > 0 ? amount : 0;
+  }
+  // Typed figures: an Rs:/PKR prefix, valid comma/space grouping
+  // and a trailing ہزار (thousand) read whole; malformed grouping
+  // (1,00,0), hex and exponent spellings are not amounts.
+  let text = stripBidi(foldDigits(str(value))).trim().replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '');
+  let multiplier = 1;
+  const hazar = /^(.+?)\s*ہزار$/.exec(text);
+  if (hazar) { text = hazar[1].trim(); multiplier = 1000; }
+  const plain = /^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
+  const spaced = /^(?:\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3})(?:\.\d+)?$/;
+  if (!plain.test(text) && !spaced.test(text)) return 0;
+  const amount = Number(text.replace(/[, ]/g, '')) * multiplier;
   return Number.isFinite(amount) && amount > 0 ? amount : 0;
 }
 
@@ -229,7 +291,7 @@ function finalizeRow(row) {
 // exactly: planned/done from the route plan and visit outcomes,
 // cash from the payment ledger, promises from the register.
 export function buildCollectorPerformance(input = {}) {
-  const today = str(input.today).trim();
+  const today = storedDate(readField(input, ['today'])) || '';
   const valid = isValidDateString(today);
   const rowsByKey = new Map();
 
@@ -244,14 +306,15 @@ export function buildCollectorPerformance(input = {}) {
   for (const planned of Array.isArray(input.plannedVisits) ? input.plannedVisits : []) {
    try {
     if (!planned || typeof planned !== 'object') continue;
-    const customerId = stripBidi(str(planned.customerId)).trim();
+    const customerId = customerKey(readField(planned, ['customerId', 'customer_id', 'customerID']));
     if (!customerId || isPlaceholderText(customerId)) continue;
-    const key = collectorKey(planned.collector);
+    const plannedCollector = readField(planned, ['collector', 'collector_name', 'collectorName']);
+    const key = collectorKey(plannedCollector);
     if (!plannedByCollector.has(key)) plannedByCollector.set(key, new Set());
     const plannedSet = plannedByCollector.get(key);
     if (plannedSet.has(customerId)) continue;
     plannedSet.add(customerId);
-    rowFor(planned.collector).visitsPlanned += 1;
+    rowFor(plannedCollector).visitsPlanned += 1;
    } catch { /* one damaged planned record never hides the route */ }
   }
 
@@ -261,21 +324,23 @@ export function buildCollectorPerformance(input = {}) {
   for (const visit of Array.isArray(input.visits) ? input.visits : []) {
    try {
     if (!visit || typeof visit !== 'object') continue;
-    const kind = normalizePerformanceOutcome(visit.outcome);
+    const kind = normalizePerformanceOutcome(readField(visit, ['outcome', 'visit_outcome', 'status', 'result']));
     if (kind === null) continue;
-    const customerId = stripBidi(str(visit.customerId)).trim();
+    const customerId = customerKey(readField(visit, ['customerId', 'customer_id', 'customerID']));
     if (!customerId || isPlaceholderText(customerId)) continue;
-    const key = `${collectorKey(visit.collector)}\n${customerId}`;
+    const visitCollector = readField(visit, ['collector', 'collector_name', 'collectorName']);
+    const key = `${collectorKey(visitCollector)}\n${customerId}`;
     if (!visitsByCollectorCustomer.has(key)) {
       visitsByCollectorCustomer.set(key, {
-        collector: visit.collector,
+        collector: visitCollector,
         customerId,
         lowestAttempt: null,
         lowestAttemptCollected: false,
       });
     }
     const group = visitsByCollectorCustomer.get(key);
-    const attemptRaw = typeof visit.attempt === 'string' ? Number(foldDigits(visit.attempt).trim()) : Number(visit.attempt);
+    const attemptValue = readField(visit, ['attempt', 'attempt_number', 'attemptNumber']);
+    const attemptRaw = typeof attemptValue === 'string' ? Number(foldDigits(attemptValue).trim()) : Number(attemptValue);
     const attempt = Number.isFinite(attemptRaw) && attemptRaw >= 1 ? Math.floor(attemptRaw) : 1;
     if (group.lowestAttempt === null || attempt < group.lowestAttempt) {
       group.lowestAttempt = attempt;
@@ -303,7 +368,7 @@ export function buildCollectorPerformance(input = {}) {
   for (const promise of Array.isArray(input.promises) ? input.promises : []) {
    try {
     if (!promise || typeof promise !== 'object') continue;
-    const row = rowFor(promise.collector);
+    const row = rowFor(readField(promise, ['collector', 'collector_name', 'collectorName']));
     row.promisesMade += 1;
     const classification = classifyPromise(promise, valid ? today : null);
     if (classification === 'kept') row.promisesKept += 1;
@@ -317,8 +382,8 @@ export function buildCollectorPerformance(input = {}) {
    try {
     if (!payment || typeof payment !== 'object') continue;
     if (isVoidedPayment(payment)) continue;
-    const amount = moneyValue(payment.amount);
-    const row = rowFor(payment.collector);
+    const amount = moneyValue(readField(payment, ['amount', 'amount_amount', 'collected_amount', 'collectedAmount']));
+    const row = rowFor(readField(payment, ['collector', 'collector_name', 'collectorName', 'paidBy', 'paid_by']));
     row.cashCollected += amount;
     row.paymentCount += 1;
    } catch { /* one damaged payment record never hides the cash */ }

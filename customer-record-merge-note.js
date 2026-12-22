@@ -21,11 +21,18 @@ function isCustomerRecordMergeLeapYear(year) {
 function canonicalCustomerRecordMergeDay(value) {
   // Urdu/Arabic-Indic/fullwidth digits from an Urdu keyboard are the
   // same calendar date; canonical ASCII is what sorting compares.
+  // A slash/dot spelling (2026/12/21, 2026.12.21) is the same day
+  // and stores canonical; an impossible day still refuses below.
   if (typeof value !== 'string') return '';
-  return value.trim()
+  const folded = value.trim()
     .replace(/[\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uFF10-\uFF19]/g, ch => String(ch.charCodeAt(0) - 0xFF10));
+  // The strict ISO validator stays strict: a hyphen date is
+  // returned exactly as written (2026-11-6 stays invalid).
+  const match = /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/.exec(folded);
+  if (!match) return folded;
+  return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
 }
 
 export function validCustomerRecordMergeDay(value) {
@@ -67,20 +74,35 @@ function cleanCustomerRecordMergeRef(value) {
 function customerRecordMergeRefKey(value) {
   const key = cleanCustomerRecordMergeRef(value).toLowerCase();
   // A leading-zero numeric spelling is the same record (001 is 1).
-  return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key;
+  if (/^\d+$/.test(key)) return key.replace(/^0+(?=\d)/, '');
+  // Slash/dot/underscore/space spellings of one reference (C/1,
+  // C.1, C_1, C 1) are the same record as C-1: a record must
+  // never merge into itself under a second spelling.
+  return key.replace(/(?<=[\p{L}\p{N}])[\s\/._]+(?=[\p{L}\p{N}])/gu, '-');
 }
 
-const CUSTOMER_RECORD_MERGE_PLACEHOLDERS = ['', '—', '–', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'pending', 'notapplicable', 'tobedecided', '?', 'نامعلوم', 'کوئی نہیں'];
+const CUSTOMER_RECORD_MERGE_PLACEHOLDERS = ['', '—', '–', '-', 'na', 'null', 'none', 'nil', 'notset', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'pending', 'notapplicable', 'tobedecided', '?', 'نامعلوم', 'کوئی نہیں'];
+const CUSTOMER_RECORD_MERGE_PLACEHOLDER_WORDS = new Set(['na', 'n', 'a', 'null', 'none', 'nil', 'not',
+  'set', 'unknown', 'undefined', 'false', 'true', 'nan', 'tbd', 'pending', 'applicable', 'to', 'be',
+  'decided', 'missing', 'blank', 'known', 'available', 'yet', 'still', 'currently', 'now', 'no',
+  'نامعلوم', 'معلوم', 'نہیں', 'خالی', 'کوئی']);
 const mergeSafeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
 
 function isCustomerRecordMergePlaceholder(value) {
-  return CUSTOMER_RECORD_MERGE_PLACEHOLDERS
-    .includes(value.toLowerCase().replace(/[\s./_-]+/g, ''));
+  if (CUSTOMER_RECORD_MERGE_PLACEHOLDERS
+    .includes(value.toLowerCase().replace(/[\s./_-]+/g, ''))) return true;
+  // A compound placeholder ("unknown / pending",
+  // "نامعلوم / کوئی نہیں") names no operator, approver or field.
+  const words = value.toLowerCase().split(/[^\p{L}\p{N}]+/gu).filter(Boolean);
+  return words.length > 1 && words.every((word) => CUSTOMER_RECORD_MERGE_PLACEHOLDER_WORDS.has(word));
 }
 
+// The same absurd-figure ceiling the dues guards use: over
+// Rs 999,999,999 is damaged input, never merged dues.
+const CUSTOMER_RECORD_MERGE_DUES_CAP = 999999999;
 export function normalizeCustomerRecordMergeDues(value) {
   if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+    return Number.isSafeInteger(value) && value >= 0 && value <= CUSTOMER_RECORD_MERGE_DUES_CAP ? value : null;
   }
   if (typeof value === 'string') {
     // Urdu/Arabic-Indic digits from an Urdu keyboard and grouped
@@ -96,7 +118,7 @@ export function normalizeCustomerRecordMergeDues(value) {
     // a malformed grouping (30 00) still refuses.
     if (!/^\d+$/.test(text) && !/^\d{1,3}([, ]\d{3})+$/.test(text)) return null;
     const amount = Number(text.replace(/[, ]/g, ''));
-    return Number.isSafeInteger(amount) ? amount : null;
+    return Number.isSafeInteger(amount) && amount <= CUSTOMER_RECORD_MERGE_DUES_CAP ? amount : null;
   }
   return null;
 }
@@ -105,7 +127,9 @@ function normalizeCustomerRecordMergeRefList(value, isRef = false) {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : [];
   const out = [];
   const seen = new Set();
-  for (const item of raw) {
+  for (let i = 0; i < raw.length; i += 1) {
+    let item;
+    try { item = raw[i]; } catch { continue; }
     const text = isRef ? cleanCustomerRecordMergeRef(item) : cleanCustomerRecordMergeText(item);
     if (!text) continue;
     // A placeholder field carried over ("unknown", "-") names no field.
@@ -137,6 +161,9 @@ export function normalizeCustomerRecordMerge(raw) {
   // A placeholder note id or record reference names no merge and
   // no record: the audit trail must point at real records.
   if (placeholder(id) || placeholder(survivingRecord) || placeholder(mergedAwayRecord)) return null;
+  // A zero reference names no record: it can never survive a
+  // merge, be merged away, or carry the audit note.
+  if (/^0+$/.test(id) || /^0+$/.test(survivingRecord) || /^0+$/.test(mergedAwayRecord)) return null;
   if (!operator || placeholder(operator)) return null;
   if (!approver || placeholder(approver)) return null;
   // The approver is the second pair of eyes: the operator approving
@@ -172,7 +199,11 @@ export function normalizeCustomerRecordMergeList(list) {
   const out = [];
   const seenIds = new Set();
   const seenMergedAway = new Set();
-  for (const raw of list) {
+  for (let i = 0; i < list.length; i += 1) {
+    let raw;
+    // A list element whose getter throws is skipped; the rest of
+    // the audit trail still loads.
+    try { raw = list[i]; } catch { continue; }
     const clean = normalizeCustomerRecordMerge(raw);
     if (!clean) continue;
     // A restored or imported list can carry the same note twice (or
@@ -243,8 +274,13 @@ function normalizeCustomerRecordMergeRecord(raw) {
   const dues = normalizeCustomerRecordMergeDues(mergeSafeGet(raw, 'dues'));
   const history = [];
   const seenHistory = new Set();
-  if (Array.isArray(raw.history)) {
-    for (const entry of mergeSafeGet(raw, 'history')) {
+  // A history getter that throws reads as no history entries,
+  // never a crash that loses the merged-dues check.
+  const rawHistory = mergeSafeGet(raw, 'history');
+  if (Array.isArray(rawHistory)) {
+    for (let i = 0; i < rawHistory.length; i += 1) {
+      let entry;
+      try { entry = rawHistory[i]; } catch { continue; }
       if (!entry || typeof entry !== 'object') continue;
       const text = cleanCustomerRecordMergeText(mergeSafeGet(entry, 'text'));
       if (!text) continue;
@@ -263,10 +299,24 @@ function normalizeCustomerRecordMergeRecord(raw) {
   return { reference, dues, history };
 }
 
+// Supplied records read one by one: an element whose getter
+// throws is skipped, never a crash.
+function normalizeCustomerRecordMergeSupplied(records) {
+  if (!Array.isArray(records)) return [];
+  const out = [];
+  for (let i = 0; i < records.length; i += 1) {
+    let raw;
+    try { raw = records[i]; } catch { continue; }
+    const clean = normalizeCustomerRecordMergeRecord(raw);
+    if (clean) out.push(clean);
+  }
+  return out;
+}
+
 export function customerRecordMergeMergedHistory(merge, records) {
   const clean = normalizeCustomerRecordMerge(merge);
   if (!clean) return null;
-  const supplied = Array.isArray(records) ? records.map(normalizeCustomerRecordMergeRecord).filter(Boolean) : [];
+  const supplied = normalizeCustomerRecordMergeSupplied(records);
   const byRef = new Map();
   // First spelling wins: a duplicated supplied record must not let
   // a later corrupt copy silently replace the dues being checked.
@@ -305,7 +355,7 @@ export function customerRecordMergeMergedHistory(merge, records) {
 export function customerRecordMergeDuesReconciles(merge, records) {
   const clean = normalizeCustomerRecordMerge(merge);
   if (!clean) return { reconciles: false, expected: null, merged: null };
-  const supplied = Array.isArray(records) ? records.map(normalizeCustomerRecordMergeRecord).filter(Boolean) : [];
+  const supplied = normalizeCustomerRecordMergeSupplied(records);
   const byRef = new Map();
   // First spelling wins: a duplicated supplied record must not let
   // a later corrupt copy silently replace the dues being checked.
@@ -373,9 +423,14 @@ function customerRecordMergeCsvCell(value) {
   // A cell starting with a formula character must open as text in a
   // spreadsheet, never run as a formula.
   // A fullwidth formula opener (＝2+2) is the same formula after
-  // NFKC folding in a spreadsheet, so it opens as text too.
-  if (/^\s*[=+\-@\t\r]/.test(text.normalize('NFKC'))) text = `'${text}`;
-  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  // NFKC folding in a spreadsheet, so it opens as text too, and so
+  // is one hidden behind invisible/BOM/soft-hyphen characters.
+  const openerProbe = text.normalize('NFKC')
+    .replace(/^[\s\u0000-\u001F\u007F\u00AD\u034F\u061C\u061D\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE0F\uFEFF]+/, '');
+  if (/^[=+\-@]/.test(openerProbe)) text = `'${text}`;
+  // A semicolon stays inside the cell: quoted, so a spreadsheet
+  // using semicolon delimiters cannot split recordsMerged apart.
+  if (/[",\n\r;]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

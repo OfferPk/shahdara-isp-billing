@@ -13,13 +13,25 @@ import { TIA_598_COLOR_CODES, resolveFiberCoreFromNumber } from './nav-vfl-trace
 
 export const FUSION_SPLICE_STORAGE_KEY = 'shahdara_fusion_splice_records_v1';
 
+const _fold=v=>String(v??'').normalize('NFKC').replace(/[\u0640\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g,'').replace(/\u066b/g,'.').replace(/\u066c/g,'').replace(/\u2212/g,'-');
+const _BAD={};const _get=(o,k)=>{try{return o==null?undefined:o[k];}catch{return _BAD;}};
+const _safe=o=>{const r={};if(o&&typeof o==='object'&&!Array.isArray(o))for(const k of Object.keys(o)){const v=_get(o,k);if(v!==_BAD)r[k]=v;}return r;};
+const _safeRow=o=>{if(!o||typeof o!=='object'||Array.isArray(o))return null;const r={};for(const k of Object.keys(o)){const v=_get(o,k);if(v===_BAD)return null;r[k]=v;}return r;};
+const _canon=v=>typeof v==='string'?_fold(v).trim().toLowerCase():'';
+const _canonU=v=>_canon(v).toUpperCase().replace(/-/g,'_');
+const _phT=new Set(['n','a','na','unknown','none','null','undefined','tbd','pending','nil','missing']);
+const _isPh=v=>{if(typeof v!=='string')return false;const t=_fold(v).trim().toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);return t.length>0&&t.every(x=>_phT.has(x))&&!(t.length===1&&(t[0]==='a'||t[0]==='n'));};
+const _dedupeCanon=rows=>{const seen=new Set();return rows.filter(r=>{const id=_canon(r&&typeof r.id==='string'?r.id:'');if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});};
+
 const BIDI_RE=/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
-function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
-function cleanText(v,fb=''){const s=(v==null?'':String(v)).replace(BIDI_RE,'').replace(/[\r\n]+/g,' ').trim();return s||fb;}
+function plainNumber(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_fold(v).trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace(/٫/g,'.').replace(/٬|,/g,'');return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;}
+function cleanText(v,fb=''){if(v===_BAD)return fb;const s=(v==null?'':String(v)).replace(BIDI_RE,'').replace(/[\r\n]+/g,' ').trim();return !s||_isPh(s)?fb:s;}
 function own(o,k){return typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k)?o[k]:null;}
-function flag(v,fb){if(typeof v==='boolean')return v;const t=cleanText(v).toLowerCase();if(['true','yes','1','pass','passed'].includes(t))return true;if(['false','no','0','fail','failed'].includes(t))return false;return fb;}
-function dedupeId(rows){const seen=new Set();return rows.filter(r=>{const id=cleanText(r&&r.id);if(!id)return true;if(seen.has(id))return false;seen.add(id);return true;});}
+function flag(v,fb){if(typeof v==='boolean')return v;const t=_fold(cleanText(v)).trim().toLowerCase().replace(/[.!。]+$/,'');if(['true','yes','1','pass','passed'].includes(t))return true;if(['false','no','0','fail','failed'].includes(t))return false;return fb;}
+function dedupeId(rows){return _dedupeCanon(rows);}
 function meas(v,fb){const n=plainNumber(v);return n==null||n<0?fb:n;}
+function findCanon(list,v){return list.find(x=>_canon(x.id)===_canon(v));}
+function sleeveCanon(v){return Object.values(FUSION_SLEEVE_STATUSES).find(x=>_canonU(x.id)===_canonU(v));}
 
 
 export const FUSION_FIBER_TYPES = [
@@ -77,9 +89,9 @@ export const SHAHDARA_SPLICE_CLOSURES = [
  * L_intrinsic = baseline arc melt loss (0.012 dB)
  */
 export function calculateEstimatedSpliceLoss(input = {}) {
-  const { leftCleaveDeg = 0.5, rightCleaveDeg = 0.6, coreOffsetUm = 0.15, fiberTypeId = 'SM_G652D', alignModeId = 'PAS_CORE' } = (input&&typeof input==='object'&&!Array.isArray(input))?input:{};
-  const fiber = FUSION_FIBER_TYPES.find(f => f.id === fiberTypeId) || FUSION_FIBER_TYPES[0];
-  const align = FUSION_ALIGN_MODES.find(a => a.id === alignModeId) || FUSION_ALIGN_MODES[0];
+  const { leftCleaveDeg = 0.5, rightCleaveDeg = 0.6, coreOffsetUm = 0.15, fiberTypeId = 'SM_G652D', alignModeId = 'PAS_CORE' } = _safe(input);
+  const fiber = findCanon(FUSION_FIBER_TYPES, fiberTypeId) || FUSION_FIBER_TYPES[0];
+  const align = findCanon(FUSION_ALIGN_MODES, alignModeId) || FUSION_ALIGN_MODES[0];
 
   const offset = Math.min(2.5, meas(coreOffsetUm,0.15));
   const cleaveL = Math.min(5.0, meas(leftCleaveDeg,0.5));
@@ -127,7 +139,7 @@ export function evaluateSpliceQuality(
   const loss = lossValid?lossN:0;
   const cleaveL = clN==null||clN<0?0.5:clN;
   const cleaveR = crN==null||crN<0?0.6:crN;
-  const sleeveStatus = own(FUSION_SLEEVE_STATUSES,sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  const sleeveStatus = sleeveCanon(sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
   proofTestPassed = flag(proofTestPassed,false);
 
   let grade = SPLICE_QUALITY_GRADES.RE_SPLICE;
@@ -146,7 +158,8 @@ export function evaluateSpliceQuality(
   const warnings = [];
   const recommendations = [];
   if(!lossValid){warnings.push('Invalid splice loss measurement: re-measure before approval.');recommendations.push('Enter a valid measured splice loss in dB.');}
-  if(clN==null||clN<0||crN==null||crN<0){warnings.push('Invalid cleave angle measurement: re-cleave check required.');recommendations.push('Enter valid left/right cleave angles in degrees.');}
+  const cleaveInvalid=clN==null||clN<0||clN>5||crN==null||crN<0||crN>5;
+  if(cleaveInvalid){warnings.push('Invalid cleave angle measurement: re-cleave check required.');recommendations.push('Enter valid left/right cleave angles in degrees.');grade=SPLICE_QUALITY_GRADES.RE_SPLICE;}
 
   // Mechanical proof test failure overrides everything
   if (!proofTestPassed) {
@@ -164,7 +177,7 @@ export function evaluateSpliceQuality(
   // Sleeve status check
   if (!sleeveStatus.pass) {
     warnings.push(`Sleeve Defect: ${sleeveStatus.label}.`);
-    if (sleeveStatusId === 'BUBBLE_INCLUSION') {
+    if (sleeveStatus.id === 'BUBBLE_INCLUSION') {
       recommendations.push('Remove and discard defective heat-shrink sleeve; re-sleeve with genuine steel-reinforced protector.');
     } else {
       recommendations.push('Return splice to sleeve heater oven for another 10s cycle at 190°C.');
@@ -201,7 +214,7 @@ export function getSpliceAuditStore(storage = null) {
     const raw = store.getItem(FUSION_SPLICE_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? dedupeId(parsed.filter(r=>r&&typeof r==='object'&&!Array.isArray(r))) : [];
+    return Array.isArray(parsed) ? dedupeId(parsed.map(r=>_safeRow(r)).filter(Boolean)) : [];
   } catch (_) {
     return [];
   }
@@ -215,7 +228,7 @@ export function saveSpliceAuditStore(records, storage = null) {
   if (!store) return false;
   try {
     if(!Array.isArray(records)) return false;
-    store.setItem(FUSION_SPLICE_STORAGE_KEY, JSON.stringify(records.filter(r=>r&&typeof r==='object').slice(0, 50)));
+    store.setItem(FUSION_SPLICE_STORAGE_KEY, JSON.stringify(dedupeId(records.map(r=>_safeRow(r)).filter(Boolean)).slice(0, 50)));
     return true;
   } catch (_) {
     return false;
@@ -226,7 +239,7 @@ export function saveSpliceAuditStore(records, storage = null) {
  * Records a new splice audit entry into the persistent store.
  */
 export function recordSpliceAudit(entry, storage = null) {
-  entry=(entry&&typeof entry==='object'&&!Array.isArray(entry))?entry:{};
+  entry=_safe(entry);
   const current = getSpliceAuditStore(storage);
   const evaluation = evaluateSpliceQuality(
     entry.spliceLossDb,
@@ -238,7 +251,7 @@ export function recordSpliceAudit(entry, storage = null) {
 
   const inboundCore = resolveFiberCoreFromNumber(entry.inboundCoreNumber || 1, 48);
   const outboundCore = resolveFiberCoreFromNumber(entry.outboundCoreNumber || 1, 48);
-  const closure = SHAHDARA_SPLICE_CLOSURES.find(c => c.id === entry.closureId) || SHAHDARA_SPLICE_CLOSURES[0];
+  const closure = findCanon(SHAHDARA_SPLICE_CLOSURES, entry.closureId) || SHAHDARA_SPLICE_CLOSURES[0];
 
   const newRecord = {
     id: `splice-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -254,13 +267,13 @@ export function recordSpliceAudit(entry, storage = null) {
     outboundCoreNumber: outboundCore.coreNumber,
     outboundFiberName: outboundCore.fiberColor.name,
     outboundFiberHex: outboundCore.fiberColor.hex,
-    fiberTypeId: (FUSION_FIBER_TYPES.find(x=>x.id===entry.fiberTypeId)||FUSION_FIBER_TYPES[0]).id,
-    alignModeId: (FUSION_ALIGN_MODES.find(x=>x.id===entry.alignModeId)||FUSION_ALIGN_MODES[0]).id,
-    sleeveTypeId: (FUSION_SLEEVE_TYPES.find(x=>x.id===entry.sleeveTypeId)||FUSION_SLEEVE_TYPES[0]).id,
-    sleeveStatusId: (own(FUSION_SLEEVE_STATUSES,entry.sleeveStatusId)||FUSION_SLEEVE_STATUSES.CURED_SOLID).id,
-    leftCleaveDeg: meas(entry.leftCleaveDeg,0.5),
-    rightCleaveDeg: meas(entry.rightCleaveDeg,0.6),
-    coreOffsetUm: meas(entry.coreOffsetUm,0.15),
+    fiberTypeId: (findCanon(FUSION_FIBER_TYPES,entry.fiberTypeId)||FUSION_FIBER_TYPES[0]).id,
+    alignModeId: (findCanon(FUSION_ALIGN_MODES,entry.alignModeId)||FUSION_ALIGN_MODES[0]).id,
+    sleeveTypeId: (findCanon(FUSION_SLEEVE_TYPES,entry.sleeveTypeId)||FUSION_SLEEVE_TYPES[0]).id,
+    sleeveStatusId: (sleeveCanon(entry.sleeveStatusId)||FUSION_SLEEVE_STATUSES.CURED_SOLID).id,
+    leftCleaveDeg: Math.min(5,meas(entry.leftCleaveDeg,0.5)),
+    rightCleaveDeg: Math.min(5,meas(entry.rightCleaveDeg,0.6)),
+    coreOffsetUm: Math.min(2.5,meas(entry.coreOffsetUm,0.15)),
     spliceLossDb: plainNumber(entry.spliceLossDb)!=null&&plainNumber(entry.spliceLossDb)>=0?plainNumber(entry.spliceLossDb):null,
     proofTestPassed: flag(entry.proofTestPassed,false),
     gradeId: evaluation.grade.id,
@@ -298,13 +311,13 @@ export function clearSpliceAuditStore(storage = null) {
  * - Proof test & sleeve curing indicators
  */
 export function renderMobileSpliceSvg(spliceRecord) {
-  const rec = spliceRecord || {};
+  const rec = _safe(spliceRecord);
   const lossDb = plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?plainNumber(rec.spliceLossDb):0;
-  const leftCleave = meas(rec.leftCleaveDeg,0.5);
-  const rightCleave = meas(rec.rightCleaveDeg,0.6);
-  const coreOffset = meas(rec.coreOffsetUm,0.12);
+  const leftCleave = Math.min(5,meas(rec.leftCleaveDeg,0.5));
+  const rightCleave = Math.min(5,meas(rec.rightCleaveDeg,0.6));
+  const coreOffset = Math.min(2.5,meas(rec.coreOffsetUm,0.12));
   const proofPass = flag(rec.proofTestPassed,false);
-  const sleeveStatus = own(FUSION_SLEEVE_STATUSES,rec.sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  const sleeveStatus = sleeveCanon(rec.sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
 
   const inbound = resolveFiberCoreFromNumber(rec.inboundCoreNumber || 1, 48);
   const outbound = resolveFiberCoreFromNumber(rec.outboundCoreNumber || 1, 48);
@@ -450,26 +463,27 @@ export function renderMobileSpliceSvg(spliceRecord) {
  * Generates an executive WhatsApp field dispatch report for Shahdara NOC and field supervisors.
  */
 export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
-  const rec = spliceRecord || {};
+  options=_safe(options);
+  const rec = _safe(spliceRecord);
   const loss = plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?plainNumber(rec.spliceLossDb):0;
-  const leftCleave = meas(rec.leftCleaveDeg,0.5);
-  const rightCleave = meas(rec.rightCleaveDeg,0.6);
-  const coreOffset = meas(rec.coreOffsetUm,0.15);
+  const leftCleave = Math.min(5,meas(rec.leftCleaveDeg,0.5));
+  const rightCleave = Math.min(5,meas(rec.rightCleaveDeg,0.6));
+  const coreOffset = Math.min(2.5,meas(rec.coreOffsetUm,0.15));
   const proofPass = flag(rec.proofTestPassed,false);
-  const sleeveStatus = own(FUSION_SLEEVE_STATUSES,rec.sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
+  const sleeveStatus = sleeveCanon(rec.sleeveStatusId) || FUSION_SLEEVE_STATUSES.CURED_SOLID;
   const evaluation = evaluateSpliceQuality(plainNumber(rec.spliceLossDb)!=null&&plainNumber(rec.spliceLossDb)>=0?loss:'invalid', leftCleave, rightCleave, proofPass, rec.sleeveStatusId);
 
   const inbound = resolveFiberCoreFromNumber(rec.inboundCoreNumber || 1, 48);
   const outbound = resolveFiberCoreFromNumber(rec.outboundCoreNumber || 1, 48);
 
-  const closure = SHAHDARA_SPLICE_CLOSURES.find(c => c.id === rec.closureId) || SHAHDARA_SPLICE_CLOSURES[0];
-  const fiber = FUSION_FIBER_TYPES.find(f => f.id === rec.fiberTypeId) || FUSION_FIBER_TYPES[0];
-  const align = FUSION_ALIGN_MODES.find(a => a.id === rec.alignModeId) || FUSION_ALIGN_MODES[0];
-  const sleeve = FUSION_SLEEVE_TYPES.find(s => s.id === rec.sleeveTypeId) || FUSION_SLEEVE_TYPES[0];
+  const closure = findCanon(SHAHDARA_SPLICE_CLOSURES, rec.closureId) || SHAHDARA_SPLICE_CLOSURES[0];
+  const fiber = findCanon(FUSION_FIBER_TYPES, rec.fiberTypeId) || FUSION_FIBER_TYPES[0];
+  const align = findCanon(FUSION_ALIGN_MODES, rec.alignModeId) || FUSION_ALIGN_MODES[0];
+  const sleeve = findCanon(FUSION_SLEEVE_TYPES, rec.sleeveTypeId) || FUSION_SLEEVE_TYPES[0];
 
-  const parsedTs = rec.timestamp ? new Date(rec.timestamp) : new Date();
+  const parsedTs = rec.timestamp ? new Date(_fold(rec.timestamp).trim()) : new Date();
   const now = Number.isNaN(parsedTs.getTime()) ? new Date() : parsedTs;
-  const dateStr = now.toISOString().replace('T', ' ').slice(0, 19) + ' PKT';
+  const dateStr = now.toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
 
   return [
     `⚡ *SHAHDARA ISP - OPTICAL FIBER FUSION SPLICE AUDIT* ⚡`,
@@ -504,7 +518,7 @@ export function generateSpliceWhatsAppReport(spliceRecord, options = {}) {
  * Works seamlessly across mobile navigation drawer, more menu, action sheet, and speed dial.
  */
 export function setupMobileFusionSpliceModal(options = {}) {
-  options=(options&&typeof options==='object')?options:{};
+  options=_safe(options);
   const doc = options.document || (typeof document !== 'undefined' ? document : null);
   const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
 

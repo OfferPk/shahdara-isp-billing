@@ -1,15 +1,24 @@
 import { formatPKR } from './core.js';
 
-const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
+const _fold=v=>String(v??'').normalize('NFKC').replace(/[\u0640\u200b-\u200d\ufeff\u202a-\u202e\u2066-\u2069]/g,'').replace(/\u066b/g,'.').replace(/\u066c/g,'').replace(/\u2212/g,'-');
+const _BAD={};const _get=(o,k)=>{try{return o==null?undefined:o[k];}catch{return _BAD;}};
+const _safe=o=>{const r={};if(o&&typeof o==='object')for(const k of Object.keys(o)){const v=_get(o,k);if(v!==_BAD)r[k]=v;}return r;};
+const _canon=v=>typeof v==='string'?_fold(v).trim().toLowerCase():'';
+const _canonU=v=>_canon(v).toUpperCase().replace(/-/g,'_');
+const _phT=new Set(['n','a','na','unknown','none','null','undefined','tbd','pending','nil','missing']);
+const _isPh=v=>{if(typeof v!=='string')return false;const t=_fold(v).trim().toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);return t.length>0&&t.every(x=>_phT.has(x))&&!(t.length===1&&(t[0]==='a'||t[0]==='n'));};
+const _txt=(v,f)=>{if(v===_BAD||v===null||v===undefined)return f;const s=String(v).replace(/[\u202a-\u202e\u2066-\u2069]/g,'');return !s.trim()||_isPh(s)?f:s;};
+
+const _num=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_fold(v).trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)?Number(s):null;};
 const _fin=(v,f=0)=>{const n=_num(v);return n===null?f:n;};
 const _esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const _flag=v=>v===true||v===1||v==='1'||(typeof v==='string'&&v.trim().toLowerCase()==='true')?true:v===false||v===0||v==='0'||v===null||v===undefined||(typeof v==='string'&&v.trim().toLowerCase()==='false')?false:null;
+const _flag=v=>{const s=typeof v==='string'?_fold(v).trim().toLowerCase().replace(/[.!。]+$/,''):'';return v===true||v===1||s==='1'||s==='true'||s==='yes'?true:v===false||v===0||v===null||v===undefined||s==='0'||s==='false'||s==='no'?false:null;};
 const _wired=new WeakMap();
 const _wire=(el,ev,fn)=>{if(!el||typeof el.addEventListener!=='function')return;let s=_wired.get(el);if(!s){s=new Set();_wired.set(el,s);}if(s.has(ev))return;s.add(ev);el.addEventListener(ev,fn);};
 const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
-const _money=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(s)?Number(s.replace(/,/g,'')):null;};
-const _fh=(o,ns)=>[o].concat(ns||[]).some(n=>_num(_obj(n).effectivePhaseErrorNs)===null);
-const _areaMatch=(area,aliases)=>{if(typeof area!=='string'||!Array.isArray(aliases))return false;const a=area.trim().toLowerCase();if(!a||['n/a','na','unknown','none','-','--'].includes(a))return false;return aliases.some(al=>{if(typeof al!=='string'||!al.trim())return false;const esc=al.trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});};
+const _money=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_fold(v).trim().replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g,d=>d.charCodeAt()%16);return /^(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(s)?Number(s.replace(/,/g,'')):null;};
+const _fh=(o,ns)=>[o].concat(Array.isArray(ns)?ns:[]).some(n=>{const p=_num(_get(_obj(n),'effectivePhaseErrorNs'));return p===null||Math.abs(p)>9999;});
+const _areaMatch=(area,aliases)=>{if(typeof area!=='string'||!Array.isArray(aliases))return false;const a=_fold(area).trim().toLowerCase();if(!a||_isPh(area))return false;const toks=a.split(/[^a-z0-9\u0600-\u06ff]+/).filter(Boolean);if(toks.some(t=>['unknown','none','tbd','pending','missing'].includes(t))||/(^|[^a-z])n\s*\/\s*a([^a-z]|$)/.test(a))return false;return aliases.some(al=>{if(typeof al!=='string'||!al.trim())return false;const esc=_fold(al).trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return new RegExp('(^|[^a-z0-9])'+esc+'([^a-z0-9]|$)').test(a);});};
 
 /**
  * Carrier Ethernet Synchronous Ethernet (SyncE / ITU-T G.8262)
@@ -192,9 +201,8 @@ export function getSyncESelectedNode() {
 }
 
 export function setSyncESelectedNode(id) {
-  if (SHAHDARA_SYNCE_NODES.some(n => n.id === id)) {
-    currentSelectedSyncNodeId = id;
-  }
+  const hit = SHAHDARA_SYNCE_NODES.find(n => _canon(n.id) === _canon(id));
+  if (hit) currentSelectedSyncNodeId = hit.id;
 }
 
 export function getSyncEHoldoverHours() {
@@ -229,9 +237,8 @@ export function getSyncESelectedProfile() {
 }
 
 export function setSyncESelectedProfile(profile) {
-  if (Object.values(SYNCE_CONSTANTS.PTP_PROFILES).includes(profile)) {
-    currentSelectedProfile = profile;
-  }
+  const hit = Object.values(SYNCE_CONSTANTS.PTP_PROFILES).find(p => _canon(p) === _canon(profile));
+  if (hit) currentSelectedProfile = hit;
 }
 
 export function resetSyncESimState() {
@@ -246,8 +253,8 @@ export function resetSyncESimState() {
  * Calculates oscillator holdover drift in nanoseconds
  */
 export function calculateOscillatorHoldoverDrift(oscillatorKey, hours) {
-  const hrs = _num(hours);
-  if (!Object.hasOwn(SYNCE_CONSTANTS.OSCILLATOR_TYPES, oscillatorKey) || hrs === null) return 9999;
+  const hrs = _num(hours); oscillatorKey = _canonU(oscillatorKey);
+  if (!Object.hasOwn(SYNCE_CONSTANTS.OSCILLATOR_TYPES, oscillatorKey) || hrs === null || hrs > 72) return 9999;
   if (hrs <= 0) return 0.0;
   const rate = SYNCE_CONSTANTS.OSCILLATOR_TYPES[oscillatorKey].baseDriftRateNsPerHour;
   const drift = rate * hrs + 0.12 * Math.pow(hrs, 1.85);
@@ -259,23 +266,30 @@ export function calculateOscillatorHoldoverDrift(oscillatorKey, hours) {
  */
 export function calculateNodeSyncMetrics(node, overrides = {}) {
   overrides = _obj(overrides);
-  const rawNode = _obj(node);
+  const rawNode = _safe(_obj(node));
+  if (typeof rawNode.ssmQuality === 'string') rawNode.ssmQuality = _canonU(rawNode.ssmQuality);
+  if (typeof rawNode.oscillatorType === 'string') rawNode.oscillatorType = _canonU(rawNode.oscillatorType);
   node = { id: 'unknown', name: 'Unknown clock node', role: 'Unknown', primaryArea: '', aliasAreas: [],
     ssmQuality: 'DNU', oscillatorType: 'UNKNOWN', basePhaseErrorNs: NaN, baseJitterUs: NaN, isGrandmaster: false, ...rawNode };
+  node.name = _txt(node.name, 'Unknown clock node');
   const isGrandmaster = rawNode.isGrandmaster === true;
   const basePhase = _num(rawNode.basePhaseErrorNs), baseJitter = _num(rawNode.baseJitterUs);
-  const nodeInvalid = !rawNode.id || !rawNode.name || basePhase === null || baseJitter === null || baseJitter < 0
+  const nodeInvalid = !rawNode.id || !rawNode.name || _isPh(rawNode.name) || basePhase === null || Math.abs(basePhase) > 9999 || baseJitter === null || baseJitter < 0 || baseJitter > 99
     || !Object.hasOwn(SYNCE_CONSTANTS.SSM_QUALITY_LEVELS, rawNode.ssmQuality)
     || !Object.hasOwn(SYNCE_CONSTANTS.OSCILLATOR_TYPES, rawNode.oscillatorType);
-  const isSelected = node.id === (overrides.selectedNodeId || currentSelectedSyncNodeId);
-  const holdRaw = isSelected ? (overrides.holdoverHours ?? currentHoldoverHours) : 0.0;
-  const jitterRaw = isSelected ? (overrides.jitterSurgeUs ?? currentJitterSurgeUs) : 0.0;
-  const gnssRaw = isSelected ? (overrides.gnssLossInjected ?? currentGnssLossInjected) : false;
+  const oSel = _get(overrides, 'selectedNodeId'), oHold = _get(overrides, 'holdoverHours'), oJit = _get(overrides, 'jitterSurgeUs'), oGnss = _get(overrides, 'gnssLossInjected'), oProf = _get(overrides, 'ptpProfile');
+  const selCanon = SHAHDARA_SYNCE_NODES.find(n => _canon(n.id) === _canon(oSel));
+  const isSelected = node.id === (selCanon ? selCanon.id : (oSel || currentSelectedSyncNodeId));
+  const holdRaw = isSelected ? (oHold ?? currentHoldoverHours) : 0.0;
+  const jitterRaw = isSelected ? (oJit ?? currentJitterSurgeUs) : 0.0;
+  const gnssRaw = isSelected ? (oGnss ?? currentGnssLossInjected) : false;
   const holdoverHoursIn = _num(holdRaw), jitterSurgeIn = _num(jitterRaw), gnssFlag = _flag(gnssRaw);
-  const ptpProfile = isSelected ? (overrides.ptpProfile ?? currentSelectedProfile) : node.ptpProfile;
-  const overrideInvalid = holdoverHoursIn === null || holdoverHoursIn < 0 || holdoverHoursIn > 72
+  const profHit = Object.values(SYNCE_CONSTANTS.PTP_PROFILES).find(p => _canon(p) === _canon(oProf));
+  const ptpProfile = isSelected ? (profHit || oProf || currentSelectedProfile) : node.ptpProfile;
+  const overrideInvalid = oSel === _BAD || oHold === _BAD || oJit === _BAD || oGnss === _BAD || oProf === _BAD
+    || holdoverHoursIn === null || holdoverHoursIn < 0 || holdoverHoursIn > 72
     || jitterSurgeIn === null || jitterSurgeIn < 0 || jitterSurgeIn > 10 || gnssFlag === null
-    || (isSelected && overrides.ptpProfile !== undefined && !Object.values(SYNCE_CONSTANTS.PTP_PROFILES).includes(overrides.ptpProfile));
+    || (isSelected && oProf !== undefined && !profHit);
   const invalid = nodeInvalid || overrideInvalid;
   const holdoverHours = _fin(holdoverHoursIn, 0);
   const jitterSurgeUs = Math.max(0, _fin(jitterSurgeIn, 0));
@@ -283,7 +297,7 @@ export function calculateNodeSyncMetrics(node, overrides = {}) {
   const isHoldoverActive = holdoverHours > 0 || (isGrandmaster && gnssLossInjected);
   const effectiveHoldoverHours = isHoldoverActive ? Math.max(holdoverHours, (isGrandmaster && gnssLossInjected ? Math.max(1.0, holdoverHours) : holdoverHours)) : 0.0;
   const holdoverDriftNs = invalid ? 9999 : calculateOscillatorHoldoverDrift(node.oscillatorType, effectiveHoldoverHours);
-  const effectiveJitterUs = invalid ? Math.max(9.99, _fin(baseJitter, 0)) : Number((baseJitter + jitterSurgeUs).toFixed(2));
+  const effectiveJitterUs = invalid ? Math.max(9.99, Math.min(_fin(baseJitter, 0), 99)) : Number((baseJitter + jitterSurgeUs).toFixed(2));
   const jitterInducedPhaseNs = jitterSurgeUs * 22.0;
   const sign = (basePhase ?? 1) >= 0 ? 1 : -1;
   const rawPhaseErrorNs = (basePhase ?? 999) + (sign * holdoverDriftNs) + (sign * jitterInducedPhaseNs * 0.4);
@@ -386,39 +400,47 @@ export function calculateNodeSyncMetrics(node, overrides = {}) {
  */
 export function calculateSyncEMetrics(state, options = {}) {
   options = _obj(options);
-  const selectedId = options.selectedNodeId || currentSelectedSyncNodeId;
+  const oSelM = _get(options, 'selectedNodeId');
+  const selHitM = SHAHDARA_SYNCE_NODES.find(n => _canon(n.id) === _canon(oSelM));
+  const selectedId = selHitM ? selHitM.id : (oSelM && oSelM !== _BAD ? oSelM : currentSelectedSyncNodeId);
   const seenCust = new Set();
-  const customers = (state && Array.isArray(state.customers) ? state.customers : []).filter(c => {
+  const custRaw = state && typeof state === 'object' ? _get(state, 'customers') : undefined;
+  const customers = (Array.isArray(custRaw) ? custRaw : []).filter(c => {
     if (!c || typeof c !== 'object') return false;
-    if (c.id !== undefined && c.id !== null && c.id !== '') {
-      const k = String(c.id); if (seenCust.has(k)) return false; seenCust.add(k);
+    const cid = _get(c, 'id'), carc = _get(c, 'archived');
+    if (cid === _BAD || carc === _BAD) return false;
+    if (cid !== undefined && cid !== null && cid !== '') {
+      const k = _canon(String(cid)).replace(/-0+(\d)/g, '-$1'); if (seenCust.has(k)) return false; seenCust.add(k);
     }
-    return _flag(c.archived) === false;
+    return _flag(carc) === false;
   });
 
   const allNodes = SHAHDARA_SYNCE_NODES.map(node => {
     const nodeData = calculateNodeSyncMetrics(node, {
       selectedNodeId: selectedId,
-      holdoverHours: options.holdoverHours,
-      jitterSurgeUs: options.jitterSurgeUs,
-      gnssLossInjected: options.gnssLossInjected,
-      ptpProfile: options.ptpProfile
+      holdoverHours: _get(options, 'holdoverHours'),
+      jitterSurgeUs: _get(options, 'jitterSurgeUs'),
+      gnssLossInjected: _get(options, 'gnssLossInjected'),
+      ptpProfile: _get(options, 'ptpProfile')
     });
 
-    const matchedCustomers = customers.filter(c => _areaMatch(c.area, node.aliasAreas));
-    const statusOf = c => typeof c.serviceStatus === 'string' ? c.serviceStatus.trim().toLowerCase() : '';
+    const matchedCustomers = customers.filter(c => _areaMatch(_get(c, 'area'), node.aliasAreas));
+    const statusOf = c => { const v = _get(c, 'serviceStatus'); return typeof v === 'string' ? _fold(v).trim().toLowerCase() : ''; };
     const activeCount = matchedCustomers.filter(c => statusOf(c) === 'active').length;
     const offlineCount = matchedCustomers.filter(c => statusOf(c) === 'offline').length;
     let totalDue = 0;
     matchedCustomers.forEach(c => {
       const seenBill = new Set();
-      (Array.isArray(c.bills) ? c.bills : []).forEach(b => {
+      const billsRaw = _get(c, 'bills');
+      (Array.isArray(billsRaw) ? billsRaw : []).forEach(b => {
         if (!b || typeof b !== 'object') return;
-        if (b.id !== undefined && b.id !== null && b.id !== '') {
-          const k = String(b.id); if (seenBill.has(k)) return; seenBill.add(k);
+        const bid = _get(b, 'id'), bvoid = _get(b, 'voided'), bpaid = _get(b, 'paid'), bdue = _get(b, 'dueAmount');
+        if (bid === _BAD || bvoid === _BAD || bpaid === _BAD || bdue === _BAD) return;
+        if (bid !== undefined && bid !== null && bid !== '') {
+          const k = _canon(String(bid)).replace(/-0+(\d)/g, '-$1'); if (seenBill.has(k)) return; seenBill.add(k);
         }
-        if (_flag(b.voided) !== false || _flag(b.paid) !== false) return;
-        const due = _money(b.dueAmount);
+        if (_flag(bvoid) !== false || _flag(bpaid) !== false) return;
+        const due = _money(bdue);
         if (due !== null && due > 0) totalDue += due;
       });
     });
@@ -487,24 +509,26 @@ export function renderSyncEClockSvg(syncData, opts = {}) {
   const compact = opts.compact === true;
   const width = _fin(opts.width, 560) > 0 ? _fin(opts.width, 560) : 560;
   const height = _fin(opts.height, 280) > 0 ? _fin(opts.height, 280) : 280;
-  if (!syncData || typeof syncData !== 'object' || !syncData.selectedNode || typeof syncData.selectedNode !== 'object') {
+  if (!syncData || typeof syncData !== 'object' || !_get(syncData, 'selectedNode') || typeof _get(syncData, 'selectedNode') !== 'object') {
     return `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="SyncE Clock Synchronization: No data">
       <text x="${width / 2}" y="${height / 2}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="12" fill="var(--muted, #71817c)">No clock telemetry recorded</text>
     </svg>`;
   }
 
-  const rawSel = _obj(syncData.selectedNode);
-  const selectedNode = { ...rawSel, name: String(rawSel.name || 'Unknown clock node').slice(0,48),
-    effectivePhaseErrorNs: _fin(rawSel.effectivePhaseErrorNs, 999), absPhaseErrorNs: Math.abs(_fin(rawSel.absPhaseErrorNs, 999)),
+  const rawSel = _safe(_obj(_get(syncData, 'selectedNode')));
+  const _phClamp = v => { const n = _num(v); return n === null || Math.abs(n) > 9999 ? 999 : n; };
+  const selectedNode = { ...rawSel, name: _txt(rawSel.name, 'Unknown clock node').slice(0,48),
+    effectivePhaseErrorNs: _phClamp(rawSel.effectivePhaseErrorNs), absPhaseErrorNs: Math.abs(_phClamp(rawSel.absPhaseErrorNs)),
     syncStateLabel: String(rawSel.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'),
     effectiveSsm: String(rawSel.effectiveSsm || 'DNU'), oscillatorType: String(rawSel.oscillatorType || 'UNKNOWN'),
     effectiveJitterUs: _fin(rawSel.effectiveJitterUs, 9.99), holdoverDriftNs: _fin(rawSel.holdoverDriftNs, 9999),
     isHoldoverActive: rawSel.isHoldoverActive === true };
-  const healthIndex = _fh(rawSel,syncData.nodes)?0:Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
-  const fleetBadgeClass = syncData.fleetBadgeClass;
-  const safeNodes = (Array.isArray(syncData.nodes) ? syncData.nodes : []).map(n => { const r = _obj(n); return { ...r,
-    id: String(r.id || 'unknown'), name: String(r.name || 'Unknown clock node'),
-    effectivePhaseErrorNs: _fin(r.effectivePhaseErrorNs, 999), absPhaseErrorNs: Math.abs(_fin(r.absPhaseErrorNs, 999)),
+  const healthIndex = _fh(rawSel,_get(syncData,'nodes'))?0:Math.min(100, Math.max(0, _fin(_get(syncData,'healthIndex'), 0)));
+  const fleetBadgeClass = _get(syncData, 'fleetBadgeClass');
+  const _nodesRaw = _get(syncData, 'nodes');
+  const safeNodes = (Array.isArray(_nodesRaw) ? _nodesRaw : []).map(n => { const r = _safe(_obj(n)); return { ...r,
+    id: String(r.id || 'unknown'), name: _txt(r.name, 'Unknown clock node'),
+    effectivePhaseErrorNs: _phClamp(r.effectivePhaseErrorNs), absPhaseErrorNs: Math.abs(_phClamp(r.absPhaseErrorNs)),
     effectiveSsm: String(r.effectiveSsm || 'DNU') }; });
 
   if (compact) {
@@ -725,25 +749,27 @@ export function renderSyncEClockSvg(syncData, opts = {}) {
  * Generates an executive synchronization report for clipboard export
  */
 export function generateSyncEReport(syncData) {
-  if (!syncData || typeof syncData !== 'object' || !syncData.selectedNode || typeof syncData.selectedNode !== 'object') return 'No synchronization telemetry available.';
-  const rs = _obj(syncData.selectedNode);
-  const selectedNode = { name: _esc(rs.name || 'Unknown clock node'), role: _esc(rs.role || 'Unknown'),
+  if (!syncData || typeof syncData !== 'object' || !_get(syncData, 'selectedNode') || typeof _get(syncData, 'selectedNode') !== 'object') return 'No synchronization telemetry available.';
+  const rs = _safe(_obj(_get(syncData, 'selectedNode')));
+  const _phClampR = v => { const n = _num(v); return n === null || Math.abs(n) > 9999 ? 999 : n; };
+  const selectedNode = { name: _esc(_txt(rs.name, 'Unknown clock node')), role: _esc(_txt(rs.role, 'Unknown')),
     location: _esc(rs.location || 'Unknown'), hardwarePlatform: _esc(rs.hardwarePlatform || 'Unknown'),
     clockSource: _esc(rs.clockSource || 'Unknown'), ssmInfo: { label: _esc(_obj(rs.ssmInfo).label || 'Unknown SSM quality') },
     oscillatorType: _esc(rs.oscillatorType || 'UNKNOWN'), ptpProfile: _esc(rs.ptpProfile || 'Unknown'),
-    effectivePhaseErrorNs: _fin(rs.effectivePhaseErrorNs, 999), effectiveJitterUs: _fin(rs.effectiveJitterUs, 9.99),
+    effectivePhaseErrorNs: _phClampR(rs.effectivePhaseErrorNs), effectiveJitterUs: _fin(rs.effectiveJitterUs, 9.99),
     mtieNs: _fin(rs.mtieNs, 999), tdevNs: _fin(rs.tdevNs, 999), syncStateLabel: _esc(rs.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'),
     holdoverHours: _fin(rs.holdoverHours, 0), holdoverDriftNs: _fin(rs.holdoverDriftNs, 9999),
     connectedDownstreamCount: _fin(rs.connectedDownstreamCount, 0), matchedCustomersCount: _fin(rs.matchedCustomersCount, 0),
     activeCount: _fin(rs.activeCount, 0), atRiskRevenue: _fin(rs.atRiskRevenue, 0) };
-  const nodes = (Array.isArray(syncData.nodes) ? syncData.nodes : []).map(n => { const r = _obj(n); return {
-    role: _esc(r.role || 'Unknown'), name: _esc(r.name || 'Unknown clock node'), effectiveSsm: _esc(r.effectiveSsm || 'DNU'),
-    effectivePhaseErrorNs: _fin(r.effectivePhaseErrorNs, 999), effectiveJitterUs: _fin(r.effectiveJitterUs, 9.99),
+  const _repNodes = _get(syncData, 'nodes');
+  const nodes = (Array.isArray(_repNodes) ? _repNodes : []).map(n => { const r = _safe(_obj(n)); return {
+    role: _esc(_txt(r.role, 'Unknown')), name: _esc(_txt(r.name, 'Unknown clock node')), effectiveSsm: _esc(r.effectiveSsm || 'DNU'),
+    effectivePhaseErrorNs: _phClampR(r.effectivePhaseErrorNs), effectiveJitterUs: _fin(r.effectiveJitterUs, 9.99),
     syncStateLabel: _esc(r.syncStateLabel || 'OUT OF SPEC (Unknown Telemetry)'), atRiskRevenue: _fin(r.atRiskRevenue, 0) }; });
-  const healthIndex = _fh(rs,syncData.nodes)?0:Math.min(100, Math.max(0, _fin(syncData.healthIndex, 0)));
-  const totalRevenueRisk = _fin(syncData.totalRevenueRisk, 0);
-  syncData = { ...syncData, lockedCount: _fin(syncData.lockedCount, 0), holdoverCount: _fin(syncData.holdoverCount, 0),
-    degradedCount: _fin(syncData.degradedCount, 0), outOfSpecCount: _fin(syncData.outOfSpecCount, 0) };
+  const healthIndex = _fh(rs,_get(syncData,'nodes'))?0:Math.min(100, Math.max(0, _fin(_get(syncData,'healthIndex'), 0)));
+  const totalRevenueRisk = _fin(_get(syncData, 'totalRevenueRisk'), 0);
+  syncData = { lockedCount: _fin(_get(syncData, 'lockedCount'), 0), holdoverCount: _fin(_get(syncData, 'holdoverCount'), 0),
+    degradedCount: _fin(_get(syncData, 'degradedCount'), 0), outOfSpecCount: _fin(_get(syncData, 'outOfSpecCount'), 0) };
 
   const lines = [
     '====================================================================',

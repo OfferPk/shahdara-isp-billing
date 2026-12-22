@@ -264,6 +264,13 @@ export async function shareBackupOffDevice({
     throw new Error('Backup file share handler is unavailable.');
   }
   const checksumStatus = verifyBackupChecksum(backupText).status;
+  // Phase 3: a checksum-mismatch file never leaves the device and
+  // never writes the health record — sharing it would mark the badge
+  // Safe on a corrupt copy. A legacy file with NO checksum keeps its
+  // existing warning behaviour and still shares.
+  if (checksumStatus === 'mismatch') {
+    return { success:false, method:'blocked-checksum', filename, checksumStatus, healthRecord:null, health:null };
+  }
   const rawResult = await shareFile({ backupText, filename });
   const method = typeof rawResult?.method === 'string' && !isPlaceholder(rawResult.method)
     ? rawResult.method.trim().toLowerCase() : rawResult?.method;
@@ -289,7 +296,7 @@ export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = ne
   const paymentsFolded = numFold(paymentsSinceExport);
   if (!exported || Number.isNaN(exported.getTime()) || Number.isNaN(current.getTime())) {
     return {
-      status: 'critical', emoji: '🔴', label: 'Backup: Never',
+      status: 'critical', reason: 'never', emoji: '🔴', label: 'Backup: Never',
       title: 'No off-device backup recorded. Tap to download a JSON backup now.',
       pulse: true
     };
@@ -301,14 +308,14 @@ export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = ne
   // Critical. Small skew keeps the clamped-age behaviour below.
   if (exported.getTime() - current.getTime() > BACKUP_HEALTH_SAFE_MS) {
     return {
-      status: 'critical', emoji: '🔴', label: 'Backup: Critical',
+      status: 'critical', reason: 'future', emoji: '🔴', label: 'Backup: Critical',
       title: 'Last backup time is in the future, so it cannot be trusted. Tap to download a JSON backup now.',
       pulse: true
     };
   }
   if (Number.isFinite(paymentsFolded) && paymentsFolded >= BACKUP_HEALTH_PAYMENT_THRESHOLD) {
     return {
-      status: 'critical', emoji: '🔴', label: 'Backup: Critical',
+      status: 'critical', reason: 'payments', emoji: '🔴', label: 'Backup: Critical',
       title: `${Math.floor(paymentsFolded)} new payments since the last backup. Tap to download a JSON backup now.`,
       pulse: true
     };
@@ -316,20 +323,20 @@ export function assessBackupHealth({ lastExportAt, paymentsSinceExport, now = ne
   const ageMs = Math.max(0, current.getTime() - exported.getTime());
   if (ageMs < BACKUP_HEALTH_SAFE_MS) {
     return {
-      status: 'safe', emoji: '🟢', label: 'Backup: Safe',
+      status: 'safe', reason: 'safe', emoji: '🟢', label: 'Backup: Safe',
       title: 'Last off-device backup was less than 24 hours ago. Tap to download a fresh copy.',
       pulse: false
     };
   }
   if (ageMs <= BACKUP_HEALTH_DUE_MS) {
     return {
-      status: 'due', emoji: '🟡', label: 'Backup: Due',
+      status: 'due', reason: 'due', emoji: '🟡', label: 'Backup: Due',
       title: 'Last off-device backup is 1–3 days old. Tap to download a fresh JSON backup.',
       pulse: false
     };
   }
   return {
-    status: 'critical', emoji: '🔴', label: 'Backup: Critical',
+    status: 'critical', reason: 'stale', emoji: '🔴', label: 'Backup: Critical',
     title: 'Last off-device backup is over 3 days old. Tap to download a JSON backup now.',
     pulse: true
   };
@@ -351,4 +358,32 @@ export function backupPreActionPrompt({ lastExportAt, paymentsSinceExport, now =
   const exported = lastExportAt ? parseDateValue(lastExportAt) : null;
   const never = !exported || Number.isNaN(exported.getTime());
   return { status: health.status, never, emoji: health.emoji, label: health.label, title: health.title };
+}
+
+// ------------------------------------------------------------ Phase 3 ----
+// Weekly off-device backup reminder banner. Shows at 8 COMPLETE days
+// (7d 23:59 stays hidden), or when there is no usable record: never,
+// corrupt, or future-dated. Dismissal is one PKT calendar day
+// (dismissedOn === todayPkt, both YYYY-MM-DD in Asia/Karachi — the
+// caller supplies the PKT date so this stays pure). A fresh backup
+// makes the state 'fresh', and the caller clears the dismiss key then.
+export const WEEKLY_BACKUP_BANNER_MS = 8 * 24 * 60 * 60 * 1000;
+export const BACKUP_BANNER_DISMISSED_KEY = 'shahdara_backup_banner_dismissed_v1';
+export function weeklyBackupBannerState({ lastExportAt, now = new Date(), dismissedOn = null, todayPkt = null } = {}) {
+  const current = parseDateValue(now);
+  const dismissed = Boolean(todayPkt) && dismissedOn === todayPkt;
+  const base = { show:false, reason:'fresh', days:null, dismissed };
+  if (!lastExportAt || (typeof lastExportAt === 'string' && !lastExportAt.trim())) {
+    return { ...base, show:!dismissed, reason:'never' };
+  }
+  const exported = parseDateValue(lastExportAt);
+  if (Number.isNaN(exported.getTime()) || Number.isNaN(current.getTime())) {
+    return { ...base, show:!dismissed, reason:'corrupt' };
+  }
+  if (exported.getTime() > current.getTime()) {
+    return { ...base, show:!dismissed, reason:'future' };
+  }
+  const ageMs = current.getTime() - exported.getTime();
+  if (ageMs < WEEKLY_BACKUP_BANNER_MS) return base;
+  return { show:!dismissed, reason:'stale', days:Math.floor(ageMs / (24 * 60 * 60 * 1000)), dismissed };
 }

@@ -147,6 +147,85 @@ const nextMonthKey = month => shiftMonth(month, 1);
 const dateKey = date => { const p = zonedParts(date, { year:'numeric', month:'2-digit', day:'2-digit' }); return `${p.year}-${p.month}-${p.day}`; };
 const offsetDateKey = (date, days) => { const shifted = new Date(`${date}T00:00:00.000Z`); shifted.setUTCDate(shifted.getUTCDate() + days); return shifted.toISOString().slice(0, 10); };
 export const localDateTimeValue = date => { const p = zonedParts(date, { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+// Phase 3: one export instant, three spellings. exportedAt keeps its
+// legacy minute shape; exportedAtPkt adds seconds + explicit PKT tag;
+// the filename stamp is the same instant with dashes (colons are not
+// legal in filenames on many phones). An invalid instant falls back to
+// now ONCE, so the three spellings can never disagree or carry NaN.
+export function normalizeBackupInstant(value) {
+  const parsed = value instanceof Date ? value : new Date(value ?? Date.now());
+  return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+}
+function pktSecondParts(date) {
+  return zonedParts(normalizeBackupInstant(date), { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23' });
+}
+export function exportedAtPktValue(date) {
+  const p = pktSecondParts(date);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}+05:00 (PKT)`;
+}
+export function backupFileStampValue(date) {
+  const p = pktSecondParts(date);
+  return `${p.year}-${p.month}-${p.day}T${p.hour}-${p.minute}-${p.second}-PKT`;
+}
+export function backupFilenameFor(date, encrypted = false) {
+  return `shahdara-isp-billing-${encrypted ? 'encrypted-' : ''}backup-${backupFileStampValue(date)}.json`;
+}
+// Phase 3 integrity summary. ONE counting rule for writer and preview:
+// duplicate customer ids and duplicate payment ids (customer+month+id)
+// count once, receipts = payments, installations = settings
+// installRequests (0 when absent), sections = settings sections
+// actually present in THIS file (never a fixed 77 — empty sections are
+// not written, so a fixed number would warn on every honest file).
+export function backupActualTotals(stateLike, settingsLike) {
+  const customers = Array.isArray(stateLike?.customers) ? stateLike.customers : [];
+  const seenCustomers = new Set(); const seenPayments = new Set();
+  let customersCount = 0; let paymentsCount = 0;
+  for (const customer of customers) {
+    if (!customer || typeof customer !== 'object' || Array.isArray(customer)) continue;
+    const cid = customer.id === null || customer.id === undefined || customer.id === '' ? null : String(customer.id);
+    if (cid !== null) { if (seenCustomers.has(cid)) continue; seenCustomers.add(cid); }
+    customersCount++;
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        if (payment.id !== null && payment.id !== undefined && payment.id !== '') {
+          const key = `${cid ?? 'unkeyed'}|${bill?.month ?? ''}|${String(payment.id)}`;
+          if (seenPayments.has(key)) continue;
+          seenPayments.add(key);
+        }
+        paymentsCount++;
+      }
+    }
+  }
+  const settings = settingsLike && typeof settingsLike === 'object' && !Array.isArray(settingsLike) ? settingsLike : {};
+  const sectionsCount = Object.keys(settings).filter(key => {
+    const value = settings[key];
+    return value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0)
+      && !(value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
+  }).length;
+  return {
+    customersCount, paymentsCount, receiptsCount: paymentsCount,
+    installationsCount: Array.isArray(settings.installRequests) ? settings.installRequests.length : 0,
+    sectionsCount
+  };
+}
+const INTEGRITY_COUNT_KEYS = ['customersCount','paymentsCount','receiptsCount','installationsCount','sectionsCount'];
+// Classify a file's integrity summary against its actual records.
+// Missing = legacy file (no warning). Unreadable = present but a count
+// is negative/junk/missing (warn, never show the junk value, never
+// block). Mismatch = readable but different (warn with both numbers,
+// never block — the checksum is the only gate).
+export function classifyBackupIntegrity(integrity, actual) {
+  if (integrity === undefined || integrity === null) return { status:'missing', mismatches:[] };
+  if (typeof integrity !== 'object' || Array.isArray(integrity)) return { status:'unreadable', mismatches:[] };
+  const mismatches = [];
+  for (const key of INTEGRITY_COUNT_KEYS) {
+    const value = integrity[key];
+    if (!Number.isSafeInteger(value) || value < 0) return { status:'unreadable', mismatches:[] };
+    if (value !== actual[key]) mismatches.push({ key, summary:value, actual:actual[key] });
+  }
+  return { status: mismatches.length ? 'mismatch' : 'matched', mismatches };
+}
 // SISP-146: the instant a payment is LOGGED (not its billing date), as an
 // ISO string with full precision — the 5-minute double-tap duplicate
 // guard (duplicate-payment-guard.js) compares these stamps. Taken from
@@ -5756,7 +5835,8 @@ function sanitizeWaadaPromises(list) {
 
 export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
   const safeState = deepCopy(state);
-  const document = { format:BACKUP_FORMAT, formatVersion:1, exportedAt:localDateTimeValue(exportedAt), state:safeState };
+  const instant = normalizeBackupInstant(exportedAt);
+  const document = { format:BACKUP_FORMAT, formatVersion:1, exportedAt:localDateTimeValue(instant), exportedAtPkt:exportedAtPktValue(instant), state:safeState };
   // #359: the owner's digital payment settings (Raast/Till/bank/QR printed on
   // receipts and WhatsApp reminders) live outside the ledger state, so backups
   // used to lose them silently on a device change. They now travel in an
@@ -6421,6 +6501,10 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
     const cleaned = sanitizeEmergencyRunbook(options.emergencyRunbook);
     if (hasEmergencyRunbookContacts(cleaned)) document.settings = { ...(document.settings || {}), emergencyRunbook: cleaned };
   }
+  // Phase 3: integrity summary, written BEFORE the checksum stamp so
+  // the stamp covers it. Readers that predate it ignore the unknown
+  // field; old backups without it restore exactly as before.
+  document.integrity = { ...backupActualTotals(document.state, document.settings), exportedAtPkt:document.exportedAtPkt };
   document.checksum = computeBackupChecksum(document);  return JSON.stringify(document, null, 2);}
 
 /**
@@ -8600,5 +8684,12 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  const actualTotals = backupActualTotals(incomingState, document.settings);
+  const integrityVerdict = checksum.status === 'mismatch'
+    ? { status:'blocked-checksum', mismatches:[] }
+    : classifyBackupIntegrity(document.integrity, actualTotals);
+  const exportedAtPkt = typeof document.exportedAtPkt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:00 \(PKT\)$/.test(document.exportedAtPkt)
+    ? document.exportedAtPkt
+    : (typeof document.integrity?.exportedAtPkt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:00 \(PKT\)$/.test(document.integrity.exportedAtPkt) ? document.integrity.exportedAtPkt : null);
+  return { state, counts, conflicts, formatVersion:document.formatVersion, exportedAtPkt, actualTotals, integrityStatus:integrityVerdict.status, integrityMismatches:integrityVerdict.mismatches, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

@@ -7601,3 +7601,20 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
 @media (prefers-reduced-motion:no-preference){.perf-section-spinner::before{animation:perf-section-spin var(--motion-spin) linear infinite;}}
 @keyframes perf-section-spin{to{transform:rotate(360deg)}}
 }
+
+/* Phase 3 weekly backup banner + dry-run totals: theme tokens only,
+   360px safe, RTL via logical properties, 48px tap targets. */
+.weekly-backup-banner{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:flex-start;margin:0 0 var(--space-2-5);padding:var(--space-3);background:var(--surface-soft,var(--surface));border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--ink)}
+.weekly-backup-banner[hidden]{display:none}
+.weekly-backup-banner-text{flex:1 1 100%;min-width:0}
+.weekly-backup-banner-state{margin:0;font-size:11px;font-weight:700;color:var(--muted)}
+.weekly-backup-banner-title{margin:2px 0;font-weight:800;overflow-wrap:anywhere}
+.weekly-backup-banner-body{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.weekly-backup-banner-actions{display:flex;flex-wrap:wrap;gap:var(--space-2);flex:1 1 auto}
+.weekly-backup-banner-actions button{min-height:48px;flex:1 1 140px;white-space:normal}
+.weekly-backup-banner-dismiss{flex:0 0 auto;width:48px;height:48px;min-height:48px;border:0;border-radius:50%;background:transparent;color:inherit;font-size:20px;cursor:pointer}
+.weekly-backup-banner button:focus-visible{outline:2px solid var(--accent,var(--ink));outline-offset:2px}
+.backup-totals{margin:0 0 var(--space-2);padding:var(--space-2) var(--space-3);background:var(--surface-soft,var(--surface));border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--ink)}
+.backup-totals-title{margin:0 0 4px;font-weight:800;overflow-wrap:anywhere}
+.backup-totals-line{margin:2px 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.backup-dryrun-note{margin:var(--space-2) 0;font-size:13px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}

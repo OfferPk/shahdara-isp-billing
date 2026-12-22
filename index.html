@@ -312,6 +312,21 @@
         <button type="button" id="homeBackupCriticalChipNow" class="home-backup-chip-now" data-i18n="dash_backup_now">Backup now</button>
         <button type="button" id="homeBackupCriticalChipDismiss" class="home-backup-chip-dismiss" aria-label="Dismiss backup warning">×</button>
       </div>
+      <!-- Phase 3 weekly off-device backup banner: 8 complete days /
+           never / corrupt / future; dismiss = this PKT day only;
+           Download + Share reuse the existing export handlers. -->
+      <div id="weeklyBackupBanner" class="weekly-backup-banner" role="status" hidden>
+        <div class="weekly-backup-banner-text">
+          <p id="weeklyBackupBannerState" class="weekly-backup-banner-state"></p>
+          <p id="weeklyBackupBannerTitle" class="weekly-backup-banner-title"></p>
+          <p id="weeklyBackupBannerBody" class="weekly-backup-banner-body"></p>
+        </div>
+        <div class="weekly-backup-banner-actions">
+          <button type="button" id="weeklyBackupDownloadBtn" class="primary-button" data-i18n="bkup_download_json_btn">Download JSON backup</button>
+          <button type="button" id="weeklyBackupShareBtn" class="secondary-button" data-i18n="bkup_share_json_btn">Share Backup (WhatsApp/Drive)</button>
+        </div>
+        <button type="button" id="weeklyBackupBannerDismiss" class="weekly-backup-banner-dismiss" aria-label="Dismiss this reminder for today">×</button>
+      </div>
       <div class="dashboard-heading">
         <div><p class="eyebrow" data-i18n="dash_eyebrow_live">LIVE SUMMARY</p><h2 id="dashboardTitle" data-i18n="dash_title">Billing dashboard</h2></div>
         <div class="dashboard-actions"><button id="quickAddPaymentButton" class="primary-button quick-payment-button" type="button" data-i18n="dash_add_payment">+ Add payment</button><button id="dulLabelsToggle" class="secondary-button" type="button">اردو لیبل</button><details class="help-tip"><summary class="help-icon" aria-label="Billing dashboard guidance" aria-controls="dashboardGuidance" data-i18n-aria-label="dash_guidance_aria">i</summary><span id="dashboardGuidance" class="help-tip-content" role="tooltip" data-i18n="dash_guidance">Saved selling prices create month-specific bill snapshots beginning at their effective Pakistan local month. New monthly bills default to the 5th; saved custom due dates are preserved. Actual receipts apply to the selected month first; excess may be allocated as credit to later generated bills. Credit is not a second payment. Archived customers receive no new bills. Editing a price does not rewrite older snapshots, and no late penalty is invented. Expected package margin and provider cost are estimates, not collected cash.</span></details></div>
@@ -15201,7 +15216,15 @@
         </div>
       </div>
       <div id="plainBackupRestoreSection">
+        <div class="backup-totals" role="status">
+          <p id="jsonBackupTotalsTitle" class="backup-totals-title"></p>
+          <p id="jsonBackupTotalsDate" class="backup-totals-line"></p>
+          <p id="jsonBackupTotalsCounts" class="backup-totals-line"></p>
+          <p id="jsonBackupTotalsSource" class="backup-totals-line"></p>
+        </div>
+        <p id="jsonBackupChangeTitle" class="backup-totals-title"></p>
         <p id="jsonBackupPreviewSummary" class="backup-preview-summary" role="status" aria-live="polite"></p>
+        <p id="jsonBackupDryRunNote" class="backup-dryrun-note" role="status"></p>
         <p id="jsonBackupChecksumNote" class="backup-checksum-note" role="status"></p>
         <p id="jsonBackupBranchGuardNote" class="backup-checksum-note" role="alert" hidden></p>
         <div id="branchGuardDeltaSummary" class="branch-guard-delta" hidden>

@@ -1,15 +1,38 @@
 import { formatPKR } from './core.js';
-
-const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
 const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
 const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
-const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
-const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
-const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
-const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
-const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _flag=v=>_flagState(v)===true;
+const _clean=v=>_canon(v);
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+const _area=v=>_isPlaceholder(v)?'':_canon(v);
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _safeText=(v,fb='')=>{if(typeof v!=='string'&&typeof v!=='number')return fb;const s=String(v).replace(/[\r\n]+/g,' ').trim();return s||fb;};
+const _esc=v=>_safeText(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
 const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _cleanAreas=list=>{if(!Array.isArray(list))return [];const seen=new Set();const out=[];for(const a of list){const t=_safeText(a);if(!t||_isPlaceholder(t))continue;const k=_canon(t);if(seen.has(k))continue;seen.add(k);out.push(t);}return out;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _statusState=(cust,missingActive=false)=>{if(_getterFailed(cust,'serviceStatus'))return 'neither';const raw=_safeGet(cust,'serviceStatus',undefined);if(raw===undefined||raw===null||raw==='')return missingActive?'active':'neither';if(typeof raw==='boolean')return 'neither';const s=_canonWord(raw);if(!s)return missingActive?'active':'neither';if(s.includes('/')||(s.includes('active')&&s.includes('offline')))return 'neither';if(['active','online','connected'].includes(s))return 'active';if(['offline','inactive','disconnected'].includes(s))return 'offline';return missingActive?'active':'neither';};
+const _archivedState=cust=>{if(_getterFailed(cust,'archived')||_getterFailed(cust,'isArchived'))return null;let raw=_safeGet(cust,'archived',undefined);if(raw===undefined||raw===null)raw=_safeGet(cust,'isArchived',undefined);if(raw===undefined||raw===null)return false;return _flagState(raw);};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canon(v);if(!key)return null;const hits=list.filter(x=>_canon(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;if(_own(obj,v))return v;const key=_canon(v);if(!key)return null;const hits=Object.keys(obj).filter(k=>_canon(k)===key);return hits.length===1?hits[0]:null;};
+const _sanNum=(v,min,max,fb)=>{if(v===undefined)return{value:fb,invalid:false};const n=_strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _moneyVal=v=>{const n=_strictMoney(v);return(n===null||n>1000000)?null:n;};
 
 /**
  * Microwave Wireless Backhaul Rain Fade Attenuation & Link Budget Forecast
@@ -121,8 +144,9 @@ export function getMicrowaveSelectedLink() {
 }
 
 export function setMicrowaveSelectedLink(linkId) {
-  if (SHAHDARA_MICROWAVE_LINKS.some(l => l.id === linkId)) {
-    selectedLinkId = linkId;
+  const link = _matchById(SHAHDARA_MICROWAVE_LINKS, linkId);
+  if (link) {
+    selectedLinkId = link.id;
   }
 }
 
@@ -142,7 +166,7 @@ export function getMicrowaveFrequencyOverride() {
 }
 
 export function setMicrowaveFrequencyOverride(freq) {
-  if (freq === null || freq === undefined || freq === '' || freq === 'default') {
+  if (freq === null || freq === undefined || freq === '' || _canonWord(freq) === 'default') {
     simulatedFreqOverride = null;
   } else {
     const num = _strictNum(freq);
@@ -187,15 +211,20 @@ function getItuRainCoefficients(freqGhz) {
  * fade margin, adaptive modulation throughput, and subscriber revenue at risk.
  */
 export function calculateMicrowaveLinkBudget(state, options = {}) {
-  if (!options || typeof options !== 'object') options = {};
-  const activeLinkId = options.linkId || selectedLinkId;
-  const link = SHAHDARA_MICROWAVE_LINKS.find(l => l.id === activeLinkId) || SHAHDARA_MICROWAVE_LINKS[0];
-  let _invalid = options.linkId !== undefined && !SHAHDARA_MICROWAVE_LINKS.some(l => l.id === options.linkId);
+  if (!_plainObj(options)) options = {};
+  let _optInvalid = false;
+  const _gv = (k, fb) => { try { const v = options[k]; return v === undefined ? fb : v; } catch { _optInvalid = true; return fb; } };
+  const _linkRaw = _gv('linkId', undefined);
+  const _linkMatched = _linkRaw === undefined ? null : _matchById(SHAHDARA_MICROWAVE_LINKS, _linkRaw);
+  const link = _linkMatched || SHAHDARA_MICROWAVE_LINKS.find(l => l.id === selectedLinkId) || SHAHDARA_MICROWAVE_LINKS[0];
+  const _rainOpt = _gv('rainRate', undefined);
+  const _freqOpt = _gv('frequencyGhz', undefined);
+  let _invalid = _optInvalid || (_linkRaw !== undefined && !_linkMatched);
 
-  const _rainRaw = _strictNum(options.rainRate !== undefined ? options.rainRate : simulatedRainRateMmH);
+  const _rainRaw = _strictNum(_rainOpt !== undefined ? _rainOpt : simulatedRainRateMmH);
   if (_rainRaw === null || _rainRaw < 0 || _rainRaw > 150) _invalid = true;
   const rainRate = Math.min(150, Math.max(0, _rainRaw ?? 0));
-  const _freqRaw = _strictNum(options.frequencyGhz !== undefined ? options.frequencyGhz : (simulatedFreqOverride ?? link.carrierFreqGhz));
+  const _freqRaw = _strictNum(_freqOpt !== undefined && _freqOpt !== null ? _freqOpt : (simulatedFreqOverride ?? link.carrierFreqGhz));
   if (_freqRaw === null || _freqRaw <= 0 || _freqRaw > 100) _invalid = true;
   const freqGhz = (_freqRaw !== null && _freqRaw > 0 && _freqRaw <= 100) ? _freqRaw : link.carrierFreqGhz;
 
@@ -281,7 +310,7 @@ export function calculateMicrowaveLinkBudget(state, options = {}) {
   const effectiveThroughputMbps = Math.round((link.nominalThroughputMbps * modulationEfficiencyPercent) / 100);
 
   // 8. Ledger Integration & Customer Impact
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
+  const customers = _plainObj(state) && Array.isArray(_safeGet(state, 'customers', [])) ? _safeGet(state, 'customers', []) : [];
   const linkAreasSet = new Set(link.aliasAreas.map(_area).filter(Boolean));
 
   let totalAreaCustomers = 0;
@@ -291,13 +320,17 @@ export function calculateMicrowaveLinkBudget(state, options = {}) {
 
   const _seenCust = new Set();
   for (const c of customers) {
-    if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+    if (!_plainObj(c)) continue;
+    if (_getterFailed(c, 'id') || _getterFailed(c, 'archived') || _getterFailed(c, 'isArchived') || _getterFailed(c, 'area') || _getterFailed(c, 'mohalla') || _getterFailed(c, 'status') || _getterFailed(c, 'serviceStatus') || _getterFailed(c, 'monthlyRate') || _getterFailed(c, 'packageRate')) continue;
+    if (_archivedState(c) !== false) continue;
     const _cid = _idKey(c);
     if (_cid) { if (_seenCust.has(_cid)) continue; _seenCust.add(_cid); }
-    if (!linkAreasSet.has(_area(c.area))) continue;
+    if (!linkAreasSet.has(_areaKeyOf(c))) continue;
     totalAreaCustomers++;
-    if (_clean(c.serviceStatus) === 'offline') offlineSubscribers++; else activeSubscribers++;
-    const monthlyRate = _strictMoney(c.monthlyRate ?? c.packageRate ?? 0);
+    const _st = _statusState(c, true);
+    if (_st === 'offline') offlineSubscribers++; else if (_st === 'active') activeSubscribers++;
+    const _rateRaw = _safeGet(c, 'monthlyRate', undefined);
+    const monthlyRate = _moneyVal(_rateRaw !== undefined && _rateRaw !== null ? _rateRaw : _safeGet(c, 'packageRate', 0));
     if (monthlyRate !== null) totalMonthlyBilledPkr += monthlyRate;
   }
 
@@ -347,6 +380,7 @@ export function calculateMicrowaveLinkBudget(state, options = {}) {
 
   return {
     link,
+    invalid: _invalid,
     inputs: {
       rainRateMmH: rainRate,
       carrierFreqGhz: freqGhz
@@ -369,6 +403,7 @@ export function calculateMicrowaveLinkBudget(state, options = {}) {
       effectiveThroughputMbps
     },
     risk: {
+      invalid: _invalid,
       statusTier,
       statusLabel,
       statusBadgeClass,
@@ -391,17 +426,37 @@ export function calculateMicrowaveLinkBudget(state, options = {}) {
  * and real-time signal RSSI bar gauge.
  */
 export function renderMicrowaveLinkSvg(data) {
-  if (!data || !data.link || !data.budget) {
+  if (!_plainObj(data)) return `<div class="chart-empty-state"><p>No microwave link budget data available.</p></div>`;
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _link0 = _gv(data, 'link', null);
+  const _budget0 = _gv(data, 'budget', null);
+  if (!_plainObj(_link0) || !_plainObj(_budget0)) {
     return `<div class="chart-empty-state"><p>No microwave link budget data available.</p></div>`;
   }
-
-  const link = { name: 'Unknown link', distanceKm: 0, ...(data.link || {}) };
-  const inputs = { rainRateMmH: _fin(data.inputs && data.inputs.rainRateMmH) };
-  const _b = (data.budget && typeof data.budget === 'object') ? data.budget : {};
-  const budget = { ..._b, midFresnelRadiusMeters: _fin(_b.midFresnelRadiusMeters), totalRainAttenuationDb: _fin(_b.totalRainAttenuationDb),
-    actualRslDbm: _fin(_b.actualRslDbm), actualFadeMarginDb: _fin(_b.actualFadeMarginDb) };
-  const risk = { statusTier: 'warning', statusLabel: 'INVALID INPUT', ...((data.risk && typeof data.risk === 'object') ? data.risk : {}) };
-  link.distanceKm = _fin(link.distanceKm);
+  if (_gv(data, 'invalid', false) === true) _invalid = true;
+  const link = { name: _safeText(_gv(_link0, 'name', undefined), 'Unknown link'),
+    distanceKm: _num(_link0, 'distanceKm', 0, 1000, 0) };
+  const _inputs0 = _plainObj(_gv(data, 'inputs', {})) ? _gv(data, 'inputs', {}) : {};
+  const inputs = { rainRateMmH: _num(_inputs0, 'rainRateMmH', 0, 150, 0) };
+  const budget = { midFresnelRadiusMeters: _num(_budget0, 'midFresnelRadiusMeters', 0, 100, 0),
+    totalRainAttenuationDb: _num(_budget0, 'totalRainAttenuationDb', 0, 200, 0),
+    actualRslDbm: _num(_budget0, 'actualRslDbm', -200, 50, 0),
+    actualFadeMarginDb: _num(_budget0, 'actualFadeMarginDb', -200, 200, 0) };
+  const _risk0 = _plainObj(_gv(data, 'risk', {})) ? _gv(data, 'risk', {}) : {};
+  if (_gv(_risk0, 'invalid', false) === true) _invalid = true;
+  let _tier = budget.actualFadeMarginDb < 0 ? 'critical'
+    : budget.actualFadeMarginDb < 10 ? 'warning'
+    : budget.actualFadeMarginDb < 20 ? 'elevated' : 'optimal';
+  if (_invalid && (_tier === 'optimal' || _tier === 'elevated')) _tier = 'warning';
+  const _writtenTier = _canonWord(_gv(_risk0, 'statusTier', ''));
+  const _derivedLabel = _tier === 'critical' ? 'CRITICAL — LINK NOT CERTIFIED'
+    : _tier === 'warning' ? 'INVALID INPUT — LINK NOT CERTIFIED'
+    : _tier === 'elevated' ? 'MODERATE FADE (64-QAM)' : 'FULL CAPACITY (EXCELLENT)';
+  const risk = { statusTier: _tier,
+    statusLabel: (!_invalid && _writtenTier === _tier)
+      ? _safeText(_gv(_risk0, 'statusLabel', undefined), _derivedLabel) : _derivedLabel };
   const width = 680;
   const height = 310;
 
@@ -442,7 +497,7 @@ export function renderMicrowaveLinkSvg(data) {
   }
 
   return `
-    <svg viewBox="0 0 ${width} ${height}" class="microwave-svg" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Microwave Wireless Backhaul Rain Fade Diagram">
+    <svg viewBox="0 0 ${width} ${height}" class="microwave-svg" dir="ltr" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Microwave Wireless Backhaul Rain Fade Diagram">
       <defs>
         <linearGradient id="mwSkyGrad" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0f172a" />
@@ -527,16 +582,77 @@ export function renderMicrowaveLinkSvg(data) {
  * Formats an executive telecom outside-plant microwave RF audit report.
  */
 export function generateMicrowaveBriefingReport(data, referenceDate = new Date()) {
-  if (!data || typeof data !== 'object' || !data.link || !data.budget || !data.risk || !data.ledger || !data.inputs) return 'No microwave link budget data available.';
-  if (!Array.isArray(data.fleetSummary)) data = { ...data, fleetSummary: [] };
-  data = { ...data, link: { name: 'Unknown link', primaryArea: '-', aliasAreas: [], ...data.link } };
-  if (typeof data.link.name !== 'string') data.link.name = 'Unknown link';
-  if (!Array.isArray(data.link.aliasAreas)) data.link.aliasAreas = [];
-  const _req = [data.budget.carrierFreqGhz, data.budget.fsplDb, data.budget.actualRslDbm, data.budget.actualFadeMarginDb, data.inputs.rainRateMmH, data.ledger.totalMonthlyBilledPkr];
-  if (_req.some(v => _strictNum(v) === null) || typeof data.risk.statusLabel !== 'string') return 'No microwave link budget data available.';
-
-  const { link, inputs, budget, risk, ledger, fleetSummary } = data;
-  const dateStr = referenceDate instanceof Date ? referenceDate.toISOString().slice(0, 19).replace('T', ' ') : String(referenceDate);
+  if (!_plainObj(data)) return 'No microwave link budget data available.';
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _link0 = _gv(data, 'link', null);
+  const _budget0 = _gv(data, 'budget', null);
+  const _risk0 = _gv(data, 'risk', null);
+  const _ledger0 = _gv(data, 'ledger', null);
+  const _inputs0 = _gv(data, 'inputs', null);
+  if (!_plainObj(_link0) || !_plainObj(_budget0) || !_plainObj(_risk0) || !_plainObj(_ledger0) || !_plainObj(_inputs0)) return 'No microwave link budget data available.';
+  if (_gv(data, 'invalid', false) === true || _gv(_risk0, 'invalid', false) === true) _invalid = true;
+  const link = { name: _safeText(_gv(_link0, 'name', undefined), 'Unknown link'),
+    primaryArea: _safeText(_gv(_link0, 'primaryArea', undefined), '-'),
+    aliasAreas: _cleanAreas(_gv(_link0, 'aliasAreas', [])),
+    distanceKm: _num(_link0, 'distanceKm', 0, 1000, 0),
+    towerHeightTxM: _num(_link0, 'towerHeightTxM', 0, 500, 0),
+    towerHeightRxM: _num(_link0, 'towerHeightRxM', 0, 500, 0),
+    txPowerDbm: _num(_link0, 'txPowerDbm', -50, 100, 0),
+    txAntennaGainDbi: _num(_link0, 'txAntennaGainDbi', 0, 100, 0),
+    rxAntennaGainDbi: _num(_link0, 'rxAntennaGainDbi', 0, 100, 0),
+    cableLossDb: _num(_link0, 'cableLossDb', 0, 100, 0),
+    sensitivityThresholdDbm: _num(_link0, 'sensitivityThresholdDbm', -200, 0, -71),
+    failoverThresholdDbm: _num(_link0, 'failoverThresholdDbm', -200, 0, -84),
+    nominalThroughputMbps: _num(_link0, 'nominalThroughputMbps', 0, 1000000, 0) };
+  const inputs = { rainRateMmH: _num(_inputs0, 'rainRateMmH', 0, 150, 0) };
+  const budget = { carrierFreqGhz: _num(_budget0, 'carrierFreqGhz', 0, 100, 0),
+    fsplDb: _num(_budget0, 'fsplDb', 0, 500, 0), gasLossDb: _num(_budget0, 'gasLossDb', 0, 500, 0),
+    specificRainAttenuationDbKm: _num(_budget0, 'specificRainAttenuationDbKm', 0, 500, 0),
+    totalRainAttenuationDb: _num(_budget0, 'totalRainAttenuationDb', 0, 500, 0),
+    clearSkyRslDbm: _num(_budget0, 'clearSkyRslDbm', -200, 100, 0),
+    actualRslDbm: _num(_budget0, 'actualRslDbm', -200, 100, 0),
+    clearSkyFadeMarginDb: _num(_budget0, 'clearSkyFadeMarginDb', -200, 200, 0),
+    actualFadeMarginDb: _num(_budget0, 'actualFadeMarginDb', -200, 200, 0),
+    midFresnelRadiusMeters: _num(_budget0, 'midFresnelRadiusMeters', 0, 100, 0),
+    modulationScheme: _safeText(_gv(_budget0, 'modulationScheme', undefined), 'Unknown'),
+    modulationEfficiencyPercent: _num(_budget0, 'modulationEfficiencyPercent', 0, 100, 0),
+    effectiveThroughputMbps: _num(_budget0, 'effectiveThroughputMbps', 0, 1000000, 0) };
+  let _tier = budget.actualFadeMarginDb < 0 ? 'critical'
+    : budget.actualFadeMarginDb < 10 ? 'warning'
+    : budget.actualFadeMarginDb < 20 ? 'elevated' : 'optimal';
+  if (_invalid && (_tier === 'optimal' || _tier === 'elevated')) _tier = 'warning';
+  const _writtenTier = _canonWord(_gv(_risk0, 'statusTier', ''));
+  const _derivedLabel = _tier === 'critical' ? 'CRITICAL — LINK NOT CERTIFIED'
+    : _tier === 'warning' ? 'INVALID INPUT — LINK NOT CERTIFIED'
+    : _tier === 'elevated' ? 'MODERATE FADE (64-QAM)' : 'FULL CAPACITY (EXCELLENT)';
+  const risk = { statusTier: _tier,
+    statusLabel: (!_invalid && _writtenTier === _tier)
+      ? _safeText(_gv(_risk0, 'statusLabel', undefined), _derivedLabel) : _derivedLabel,
+    diagnosticNotes: (!_invalid && _writtenTier === _tier)
+      ? _safeText(_gv(_risk0, 'diagnosticNotes', undefined), 'Link budget assessed from fade margin evidence.')
+      : 'Invalid or critical link evidence — written status cannot certify this link healthy.' };
+  const ledger = { totalAreaCustomers: Math.round(_num(_ledger0, 'totalAreaCustomers', 0, 1000000, 0)),
+    activeSubscribers: Math.round(_num(_ledger0, 'activeSubscribers', 0, 1000000, 0)),
+    offlineSubscribers: Math.round(_num(_ledger0, 'offlineSubscribers', 0, 1000000, 0)),
+    totalMonthlyBilledPkr: _num(_ledger0, 'totalMonthlyBilledPkr', 0, 100000000, 0),
+    revenueAtRiskPkr: _num(_ledger0, 'revenueAtRiskPkr', 0, 100000000, 0) };
+  const _fleet0 = Array.isArray(_gv(data, 'fleetSummary', [])) ? _gv(data, 'fleetSummary', []) : [];
+  const fleetSummary = _fleet0.filter(f => _plainObj(f)).map(f => {
+    const fadeMarginDb = _num(f, 'fadeMarginDb', -200, 200, 0);
+    return { name: _safeText(_gv(f, 'name', undefined), 'Unknown route'),
+      distanceKm: _num(f, 'distanceKm', 0, 1000, 0),
+      frequencyGhz: _num(f, 'frequencyGhz', 0, 100, 0),
+      clearSkyRslDbm: _num(f, 'clearSkyRslDbm', -200, 100, 0),
+      actualRslDbm: _num(f, 'actualRslDbm', -200, 100, 0),
+      rainAttenuationDb: _num(f, 'rainAttenuationDb', 0, 500, 0),
+      fadeMarginDb,
+      statusTier: fadeMarginDb < 0 ? 'critical' : fadeMarginDb < 10 ? 'warning' : fadeMarginDb < 20 ? 'elevated' : 'optimal' };
+  });
+  const dateStr = (referenceDate instanceof Date && Number.isFinite(referenceDate.getTime()))
+    ? referenceDate.toISOString().slice(0, 19).replace('T', ' ')
+    : _safeText(referenceDate, 'invalid date');
 
   let out = `# SHAHDARA ISP RF ENGINEERING BRIEFING: MICROWAVE RAIN FADE AUDIT\n`;
   out += `Generated: ${dateStr} PKT | Outside Plant Microwave Transmission Division\n\n`;

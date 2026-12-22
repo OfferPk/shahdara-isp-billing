@@ -1,15 +1,38 @@
 import { formatPKR } from './core.js';
-
-const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
 const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
 const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
-const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
-const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
-const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
-const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
-const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _flag=v=>_flagState(v)===true;
+const _clean=v=>_canon(v);
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+const _area=v=>_isPlaceholder(v)?'':_canon(v);
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _safeText=(v,fb='')=>{if(typeof v!=='string'&&typeof v!=='number')return fb;const s=String(v).replace(/[\r\n]+/g,' ').trim();return s||fb;};
+const _esc=v=>_safeText(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
 const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _cleanAreas=list=>{if(!Array.isArray(list))return [];const seen=new Set();const out=[];for(const a of list){const t=_safeText(a);if(!t||_isPlaceholder(t))continue;const k=_canon(t);if(seen.has(k))continue;seen.add(k);out.push(t);}return out;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _statusState=(cust,missingActive=false)=>{if(_getterFailed(cust,'serviceStatus'))return 'neither';const raw=_safeGet(cust,'serviceStatus',undefined);if(raw===undefined||raw===null||raw==='')return missingActive?'active':'neither';if(typeof raw==='boolean')return 'neither';const s=_canonWord(raw);if(!s)return missingActive?'active':'neither';if(s.includes('/')||(s.includes('active')&&s.includes('offline')))return 'neither';if(['active','online','connected'].includes(s))return 'active';if(['offline','inactive','disconnected'].includes(s))return 'offline';return missingActive?'active':'neither';};
+const _archivedState=cust=>{if(_getterFailed(cust,'archived')||_getterFailed(cust,'isArchived'))return null;let raw=_safeGet(cust,'archived',undefined);if(raw===undefined||raw===null)raw=_safeGet(cust,'isArchived',undefined);if(raw===undefined||raw===null)return false;return _flagState(raw);};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canon(v);if(!key)return null;const hits=list.filter(x=>_canon(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;if(_own(obj,v))return v;const key=_canon(v);if(!key)return null;const hits=Object.keys(obj).filter(k=>_canon(k)===key);return hits.length===1?hits[0]:null;};
+const _sanNum=(v,min,max,fb)=>{if(v===undefined)return{value:fb,invalid:false};const n=_strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _moneyVal=v=>{const n=_strictMoney(v);return(n===null||n>1000000)?null:n;};
 
 /**
  * ITU-T Y.1731 / IEEE 802.1ag Carrier Ethernet OAM & Performance Monitoring (PM) Matrix
@@ -160,37 +183,60 @@ export const SHAHDARA_Y1731_SERVICES = [
  * @returns {Object} Calculated Y.1731 telemetry dynamics
  */
 export function calculateY1731Dynamics(serviceConfig, options = {}) {
-  if (!options || typeof options !== 'object') options = {};
-  const _cfgValid = serviceConfig && typeof serviceConfig === 'object';
+  if (!_plainObj(options)) options = {};
+  const _cfgValid = _plainObj(serviceConfig);
   const s = _cfgValid ? serviceConfig : SHAHDARA_Y1731_SERVICES[0];
   let _invalid = !_cfgValid && serviceConfig !== undefined;
-  if (s.slaProfileKey !== undefined && !_own(Y1731_OAM_CONSTANTS.SLA_PROFILES, s.slaProfileKey)) _invalid = true;
-  const sla = _own(Y1731_OAM_CONSTANTS.SLA_PROFILES, s.slaProfileKey) ? Y1731_OAM_CONSTANTS.SLA_PROFILES[s.slaProfileKey] : Y1731_OAM_CONSTANTS.SLA_PROFILES.HIGH_CRITICAL;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _slaRaw = _gv(s, 'slaProfileKey', undefined);
+  const _slaKey = _matchKey(Y1731_OAM_CONSTANTS.SLA_PROFILES, _slaRaw);
+  if (_slaRaw !== undefined && !_slaKey) _invalid = true;
+  const sla = Y1731_OAM_CONSTANTS.SLA_PROFILES[_slaKey || 'HIGH_CRITICAL'];
 
-  const ccmKey = options.ccmIntervalKey !== undefined ? options.ccmIntervalKey : (s.ccmIntervalKey || 'MEDIUM_10MS');
-  if (!_own(Y1731_OAM_CONSTANTS.CCM_INTERVALS, ccmKey)) _invalid = true;
-  const ccm = _own(Y1731_OAM_CONSTANTS.CCM_INTERVALS, ccmKey) ? Y1731_OAM_CONSTANTS.CCM_INTERVALS[ccmKey] : Y1731_OAM_CONSTANTS.CCM_INTERVALS.MEDIUM_10MS;
+  const _ccmRaw = _gv(options, 'ccmIntervalKey', undefined);
+  const _ccmSvcRaw = _gv(s, 'ccmIntervalKey', undefined);
+  const _ccmKey = _matchKey(Y1731_OAM_CONSTANTS.CCM_INTERVALS, _ccmRaw !== undefined ? _ccmRaw : _ccmSvcRaw);
+  if ((_ccmRaw !== undefined || _ccmSvcRaw !== undefined) && !_ccmKey) _invalid = true;
+  const ccm = Y1731_OAM_CONSTANTS.CCM_INTERVALS[_ccmKey || 'MEDIUM_10MS'];
 
-  const _spanRaw = _strictNum(s.spanLengthKm);
-  if (_spanRaw === null || _spanRaw < 0) _invalid = true;
-  const _spanKm = Math.max(0, _spanRaw ?? 0);
-  const _mipsRaw = _strictNum(s.intermediateMips ?? 0);
-  if (_mipsRaw === null || _mipsRaw < 0 || !Number.isInteger(_mipsRaw)) _invalid = true;
-  const _mips = Math.max(0, Math.round(_mipsRaw ?? 0));
-  const _revRaw = _strictMoney(s.monthlyRevenuePkr ?? 0);
-  if (_revRaw === null) _invalid = true;
-  const _monthlyRevenuePkr = _revRaw ?? 0;
-  const _subsRaw = _strictNum(s.subscribersCount ?? 0);
-  if (_subsRaw === null || _subsRaw < 0) _invalid = true;
-  const _subscribersCount = Math.max(0, Math.round(_subsRaw ?? 0));
+  const _spanRaw = _strictNum(_gv(s, 'spanLengthKm', undefined));
+  if (_spanRaw === null || _spanRaw < 0 || _spanRaw > 1000) _invalid = true;
+  const _spanKm = Math.min(1000, Math.max(0, _spanRaw ?? 0));
+  const _mipsRaw = _strictNum(_gv(s, 'intermediateMips', 0));
+  if (_mipsRaw === null || _mipsRaw < 0 || _mipsRaw > 100 || !Number.isInteger(_mipsRaw)) _invalid = true;
+  const _mips = Math.min(100, Math.max(0, Math.round(_mipsRaw ?? 0)));
+  const _revRaw = _strictMoney(_gv(s, 'monthlyRevenuePkr', 0));
+  if (_revRaw === null || _revRaw > 100000000) _invalid = true;
+  const _monthlyRevenuePkr = Math.min(100000000, _revRaw ?? 0);
+  const _subsRaw = _strictNum(_gv(s, 'subscribersCount', 0));
+  if (_subsRaw === null || _subsRaw < 0 || _subsRaw > 1000000) _invalid = true;
+  const _subscribersCount = Math.min(1000000, Math.max(0, Math.round(_subsRaw ?? 0)));
+  const _baseQueueRaw = _gv(s, 'baselineQueueDelayMs', undefined);
+  const _baseLossRaw = _gv(s, 'baselineLossPct', undefined);
+  const _srcMep = _plainObj(_gv(s, 'sourceMep', {})) ? _gv(s, 'sourceMep', {}) : {};
+  const _tgtMep = _plainObj(_gv(s, 'targetMep', {})) ? _gv(s, 'targetMep', {}) : {};
+  const _mepSafe = (o) => ({ id: _safeText(_gv(o, 'id', undefined), '-'), name: _safeText(_gv(o, 'name', undefined), '-'),
+    port: _safeText(_gv(o, 'port', undefined), '-'), domain: _safeText(_gv(o, 'domain', undefined), '-') });
+  const sSafe = { id: _safeText(_gv(s, 'id', undefined), '-'), name: _safeText(_gv(s, 'name', undefined), 'Unknown service'),
+    primaryArea: _safeText(_gv(s, 'primaryArea', undefined), '-'),
+    secondaryAreas: _cleanAreas(_gv(s, 'secondaryAreas', [])),
+    spanLengthKm: _spanKm, intermediateMips: _mips,
+    slaProfileKey: _slaKey || 'HIGH_CRITICAL', ccmIntervalKey: _ccmKey || 'MEDIUM_10MS',
+    sourceMep: _mepSafe(_srcMep), targetMep: _mepSafe(_tgtMep),
+    baselineQueueDelayMs: Math.min(10000, Math.max(0, _strictNum(_baseQueueRaw) ?? 0)),
+    baselineLossPct: Math.min(100, Math.max(0, _strictNum(_baseLossRaw) ?? 0)),
+    committedThroughputMbps: Math.min(1000000, Math.max(0, _strictNum(_gv(s, 'committedThroughputMbps', 0)) ?? 0)),
+    monthlyRevenuePkr: _monthlyRevenuePkr, subscribersCount: _subscribersCount };
 
   // Injected simulation variables
-  const _qRaw = _strictNum(options.injectedQueueDelayMs !== undefined ? options.injectedQueueDelayMs : s.baselineQueueDelayMs);
-  if (_qRaw === null || _qRaw < 0) _invalid = true;
-  const injectedQueueDelayMs = Math.max(0, _qRaw ?? 0);
+  const _qOpt = _gv(options, 'injectedQueueDelayMs', undefined);
+  const _qRaw = _strictNum(_qOpt !== undefined ? _qOpt : _baseQueueRaw);
+  if (_qRaw === null || _qRaw < 0 || _qRaw > 10000) _invalid = true;
+  const injectedQueueDelayMs = Math.min(10000, Math.max(0, _qRaw ?? 0));
 
-  const _lossRaw = _strictNum(options.injectedLossPct !== undefined ? options.injectedLossPct : s.baselineLossPct);
-  if (_lossRaw === null || _lossRaw < 0) _invalid = true;
+  const _lossOpt = _gv(options, 'injectedLossPct', undefined);
+  const _lossRaw = _strictNum(_lossOpt !== undefined ? _lossOpt : _baseLossRaw);
+  if (_lossRaw === null || _lossRaw < 0 || _lossRaw > 100) _invalid = true;
   const injectedLossPct = Math.min(100, Math.max(0, _lossRaw ?? 0));
 
   // 1. Physical Propagation Delay in Optical Fiber (SMF-28 silica)
@@ -290,7 +336,8 @@ export function calculateY1731Dynamics(serviceConfig, options = {}) {
   const penaltyPkr = Math.round((_monthlyRevenuePkr * penaltyCreditPct) / 100);
 
   return {
-    service: s,
+    service: sSafe,
+    invalid: _invalid,
     slaProfile: sla,
     ccmInterval: ccm,
     spanLengthKm: _spanKm,
@@ -355,10 +402,29 @@ export function calculateY1731Dynamics(serviceConfig, options = {}) {
  * @returns {Object} Aggregated metrics
  */
 export function calculateY1731Metrics(state, params = {}) {
-  const selectedServiceId = params.serviceId || Y1731_OAM_CONSTANTS.DEFAULT_SERVICE_ID;
-  const service = SHAHDARA_Y1731_SERVICES.find(s => s.id === selectedServiceId) || SHAHDARA_Y1731_SERVICES[0];
-
-  const dynamics = calculateY1731Dynamics(service, params);
+  if (!_plainObj(params)) params = {};
+  let _paramInvalid = false;
+  const _gv = (k, fb) => { try { const v = params[k]; return v === undefined ? fb : v; } catch { _paramInvalid = true; return fb; } };
+  const _svcRaw = _gv('serviceId', undefined);
+  const _svcMatched = _svcRaw === undefined ? null : _matchById(SHAHDARA_Y1731_SERVICES, _svcRaw);
+  const service = _svcMatched || SHAHDARA_Y1731_SERVICES[0];
+  const selectedServiceId = service.id;
+  const _dynParams = { ccmIntervalKey: _gv('ccmIntervalKey', undefined),
+    injectedQueueDelayMs: _gv('injectedQueueDelayMs', undefined),
+    injectedLossPct: _gv('injectedLossPct', undefined) };
+  const dynamics = calculateY1731Dynamics(service, _dynParams);
+  if ((_svcRaw !== undefined && !_svcMatched) || _paramInvalid) {
+    dynamics.invalid = true;
+    if (dynamics.availabilityState === Y1731_OAM_CONSTANTS.AVAILABILITY_STATES.AVAILABLE) {
+      dynamics.availabilityState = Y1731_OAM_CONSTANTS.AVAILABILITY_STATES.DEGRADED;
+      dynamics.availabilityColor = '#f59e0b';
+    }
+    if (dynamics.slaVerdict === 'SLA_COMPLIANT_OPTIMAL') {
+      dynamics.slaVerdict = 'SLA_VIOLATION_MARGINAL';
+      dynamics.slaVerdictLabel = 'Invalid Input — SLA Cannot Be Certified';
+      dynamics.slaVerdictColor = '#f59e0b';
+    }
+  }
 
   // Global portfolio summary
   const totalServices = SHAHDARA_Y1731_SERVICES.length;
@@ -368,14 +434,17 @@ export function calculateY1731Metrics(state, params = {}) {
 
   // Correlate with current customer ledger if provided
   let actualCustomersInArea = 0;
-  if (state && Array.isArray(state.customers)) {
+  const _customers = _plainObj(state) && Array.isArray(_safeGet(state, 'customers', [])) ? _safeGet(state, 'customers', []) : [];
+  {
     const _areas = new Set([service.primaryArea, ...(service.secondaryAreas || [])].map(_area).filter(Boolean));
     const _seen = new Set();
-    for (const c of state.customers) {
-      if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+    for (const c of _customers) {
+      if (!_plainObj(c)) continue;
+      if (_getterFailed(c, 'id') || _getterFailed(c, 'archived') || _getterFailed(c, 'isArchived') || _getterFailed(c, 'area') || _getterFailed(c, 'mohalla')) continue;
+      if (_archivedState(c) !== false) continue;
       const _cid = _idKey(c);
       if (_cid) { if (_seen.has(_cid)) continue; _seen.add(_cid); }
-      if (_areas.has(_area(c.area))) actualCustomersInArea++;
+      if (_areas.has(_areaKeyOf(c))) actualCustomersInArea++;
     }
   }
 
@@ -398,31 +467,70 @@ export function calculateY1731Metrics(state, params = {}) {
  * @returns {string} Pure SVG string
  */
 export function renderY1731DiagramSvg(dynamics, options = {}) {
-  if (!dynamics || typeof dynamics !== 'object') dynamics = {};
-  if (!options || typeof options !== 'object') options = {};
-  dynamics = { service: {}, slaProfile: { maxDelayMs: 4 }, timestamps: {}, availabilityState: 'DEGRADED', slaVerdictLabel: 'Invalid Input', ...dynamics };
-  if (!dynamics.service || typeof dynamics.service !== 'object') dynamics.service = {};
-  if (!dynamics.slaProfile || typeof dynamics.slaProfile !== 'object') dynamics.slaProfile = { maxDelayMs: 4 };
-  if (!dynamics.timestamps || typeof dynamics.timestamps !== 'object') dynamics.timestamps = {};
-  for (const _k of ['oneWayDelayMs','twoWayDelayMs','peakJitter99thMs','flrPct','delayMarginMs']) dynamics[_k] = _fin(dynamics[_k]);
-  dynamics.slaProfile = { id: 'invalid', ...dynamics.slaProfile, maxDelayMs: _fin(dynamics.slaProfile.maxDelayMs, 4) || 4 };
-  dynamics.service = { name: 'Unknown service', spanLengthKm: 0, monthlyRevenuePkr: 0, intermediateMips: 0, ...dynamics.service,
-    sourceMep: { id: '-', domain: '-', ...(dynamics.service.sourceMep || {}) },
-    targetMep: { id: '-', ...(dynamics.service.targetMep || {}) } };
-  dynamics.service.name = _esc(dynamics.service.name); dynamics.service.sourceMep.id = _esc(dynamics.service.sourceMep.id);
-  dynamics.service.targetMep.id = _esc(dynamics.service.targetMep.id); dynamics.service.sourceMep.domain = _esc(dynamics.service.sourceMep.domain);
-  dynamics.service.spanLengthKm = _fin(dynamics.service.spanLengthKm); dynamics.service.monthlyRevenuePkr = _fin(dynamics.service.monthlyRevenuePkr);
-  dynamics.subscribersCount = _fin(dynamics.subscribersCount);
-  for (const _k of ['t1Us','t2Us','t3Us','t4Us']) dynamics.timestamps[_k] = _fin(dynamics.timestamps[_k]);
-  dynamics.availabilityColor = /^#[0-9a-f]{6}$/i.test(dynamics.availabilityColor || '') ? dynamics.availabilityColor : '#f59e0b';
-  dynamics.slaVerdictColor = /^#[0-9a-f]{6}$/i.test(dynamics.slaVerdictColor || '') ? dynamics.slaVerdictColor : '#f59e0b';
-  dynamics.slaVerdictLabel = _esc(dynamics.slaVerdictLabel || 'Invalid Input');
-  dynamics.availabilityState = _esc(dynamics.availabilityState || 'DEGRADED');
-  dynamics.ccmInterval = { label: '-', ...((dynamics.ccmInterval && typeof dynamics.ccmInterval === 'object') ? dynamics.ccmInterval : {}) };
-  dynamics.ccmInterval.label = _esc(dynamics.ccmInterval.label);
-  dynamics.propagationDelay = { oneWayUs: 0, hopsTransitDelayUs: 0, queueDelayUs: 0, ...((dynamics.propagationDelay && typeof dynamics.propagationDelay === 'object') ? dynamics.propagationDelay : {}) };
-  for (const _k of ['oneWayUs','hopsTransitDelayUs','queueDelayUs']) dynamics.propagationDelay[_k] = _fin(dynamics.propagationDelay[_k]);
-  for (const _k of ['twoWayDelayUs','oneWayDelayUs','peakJitter99thUs','lostFramesCount','penaltyCreditPct','penaltyPkr']) dynamics[_k] = _fin(dynamics[_k]);
+  if (!_plainObj(dynamics)) dynamics = {};
+  if (!_plainObj(options)) options = {};
+
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _derive = (d0) => {
+    const _sla0 = _plainObj(_gv(d0, 'slaProfile', {})) ? _gv(d0, 'slaProfile', {}) : {};
+    const maxDelayMs = _num(_sla0, 'maxDelayMs', 0.1, 1000, 4);
+    const maxDelayVariationMs = _num(_sla0, 'maxDelayVariationMs', 0.1, 1000, 1);
+    const maxFlrPct = _num(_sla0, 'maxFlrPct', 0, 100, 0.001);
+    const oneWayDelayMs = _num(d0, 'oneWayDelayMs', 0, 100000, 0);
+    const peakJitter99thMs = _num(d0, 'peakJitter99thMs', 0, 100000, 0);
+    const flrPct = _num(d0, 'flrPct', 0, 100, 0);
+    if (_gv(d0, 'invalid', false) === true) _invalid = true;
+    const delayCompliant = oneWayDelayMs <= maxDelayMs;
+    const jitterCompliant = peakJitter99thMs <= maxDelayVariationMs;
+    const flrCompliant = flrPct <= maxFlrPct;
+    const breach = flrPct >= 50;
+    const bad = breach || !delayCompliant || !jitterCompliant || !flrCompliant;
+    return { slaId: _safeText(_gv(_sla0, 'id', undefined), 'invalid'), maxDelayMs, maxDelayVariationMs, maxFlrPct,
+      minAvailabilityPct: _num(_sla0, 'minAvailabilityPct', 0, 100, 99.99),
+      oneWayDelayMs, peakJitter99thMs, flrPct, delayCompliant, jitterCompliant, flrCompliant,
+      availabilityState: breach ? 'UNAVAILABLE' : (bad || _invalid) ? 'DEGRADED' : 'AVAILABLE',
+      slaVerdict: breach ? 'SLA_BREACH_OUTAGE' : (bad || _invalid) ? 'SLA_VIOLATION_MARGINAL' : 'SLA_COMPLIANT_OPTIMAL',
+      slaVerdictLabel: breach ? 'Critical Outage (FLR >= 50%)' : bad ? 'SLA Metric Exceeded' : _invalid ? 'Invalid Input — SLA Cannot Be Certified' : 'Full SLA Compliance' };
+  };
+  const _d0 = dynamics;
+  const _ev = _derive(_d0);
+  const _svc0 = _plainObj(_gv(_d0, 'service', {})) ? _gv(_d0, 'service', {}) : {};
+  const _src0 = _plainObj(_gv(_svc0, 'sourceMep', {})) ? _gv(_svc0, 'sourceMep', {}) : {};
+  const _tgt0 = _plainObj(_gv(_svc0, 'targetMep', {})) ? _gv(_svc0, 'targetMep', {}) : {};
+  const _ts0 = _plainObj(_gv(_d0, 'timestamps', {})) ? _gv(_d0, 'timestamps', {}) : {};
+  const _ccm0 = _plainObj(_gv(_d0, 'ccmInterval', {})) ? _gv(_d0, 'ccmInterval', {}) : {};
+  const _prop0 = _plainObj(_gv(_d0, 'propagationDelay', {})) ? _gv(_d0, 'propagationDelay', {}) : {};
+  dynamics = {
+    service: { name: _esc(_safeText(_gv(_svc0, 'name', undefined), 'Unknown service')),
+      spanLengthKm: _num(_svc0, 'spanLengthKm', 0, 1000, 0),
+      monthlyRevenuePkr: _num(_svc0, 'monthlyRevenuePkr', 0, 100000000, 0),
+      intermediateMips: Math.round(_num(_svc0, 'intermediateMips', 0, 20, 2)),
+      sourceMep: { id: _esc(_safeText(_gv(_src0, 'id', undefined), '-')), domain: _esc(_safeText(_gv(_src0, 'domain', undefined), '-')) },
+      targetMep: { id: _esc(_safeText(_gv(_tgt0, 'id', undefined), '-')) } },
+    slaProfile: { id: _ev.slaId, maxDelayMs: _ev.maxDelayMs },
+    timestamps: { t1Us: _num(_ts0, 't1Us', 0, 100000000, 0), t2Us: _num(_ts0, 't2Us', 0, 100000000, 0),
+      t3Us: _num(_ts0, 't3Us', 0, 100000000, 0), t4Us: _num(_ts0, 't4Us', 0, 100000000, 0) },
+    oneWayDelayMs: _ev.oneWayDelayMs, twoWayDelayMs: _num(_d0, 'twoWayDelayMs', 0, 100000, 0),
+    peakJitter99thMs: _ev.peakJitter99thMs, flrPct: _ev.flrPct,
+    delayMarginMs: _num(_d0, 'delayMarginMs', -100000, 100000, 0),
+    availabilityState: _ev.availabilityState,
+    availabilityColor: _ev.availabilityState === 'UNAVAILABLE' ? '#ef4444' : _ev.availabilityState === 'DEGRADED' ? '#f59e0b' : '#10b981',
+    slaVerdictLabel: _esc(_ev.slaVerdictLabel),
+    slaVerdictColor: _ev.slaVerdict === 'SLA_BREACH_OUTAGE' ? '#ef4444' : _ev.slaVerdict === 'SLA_VIOLATION_MARGINAL' ? '#f59e0b' : '#10b981',
+    ccmInterval: { label: _esc(_safeText(_gv(_ccm0, 'label', undefined), '-')) },
+    propagationDelay: { oneWayUs: _num(_prop0, 'oneWayUs', 0, 100000000, 0),
+      hopsTransitDelayUs: _num(_prop0, 'hopsTransitDelayUs', 0, 100000000, 0),
+      queueDelayUs: _num(_prop0, 'queueDelayUs', 0, 100000000, 0) },
+    twoWayDelayUs: _num(_d0, 'twoWayDelayUs', 0, 100000000, 0),
+    oneWayDelayUs: _num(_d0, 'oneWayDelayUs', 0, 100000000, 0),
+    peakJitter99thUs: _num(_d0, 'peakJitter99thUs', 0, 100000000, 0),
+    lostFramesCount: Math.round(_num(_d0, 'lostFramesCount', 0, 10000, 0)),
+    penaltyCreditPct: _num(_d0, 'penaltyCreditPct', 0, 100, 0),
+    penaltyPkr: _num(_d0, 'penaltyPkr', 0, 100000000, 0),
+    subscribersCount: Math.round(_num(_d0, 'subscribersCount', 0, 1000000, 0)),
+    delayCompliant: _ev.delayCompliant, flrCompliant: _ev.flrCompliant };
   const {
     service,
     slaProfile,
@@ -438,9 +546,9 @@ export function renderY1731DiagramSvg(dynamics, options = {}) {
     delayMarginMs
   } = dynamics;
 
-  const width = options.width || 760;
-  const height = options.height || 420;
-  const isDark = options.isDarkMode !== false;
+  const width = Math.round(_num(options, 'width', 320, 1200, 760));
+  const height = Math.round(_num(options, 'height', 240, 800, 420));
+  const isDark = _gv(options, 'isDarkMode', true) !== false;
 
   // Palettes
   const bg = isDark ? '#0f172a' : '#f8fafc';
@@ -494,7 +602,7 @@ export function renderY1731DiagramSvg(dynamics, options = {}) {
   const slaThresholdX = panelX + 15 + +((slaProfile.maxDelayMs / maxScaleMs) * barW).toFixed(1);
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="y1731-svg" role="img" aria-label="ITU-T Y.1731 Carrier Ethernet OAM and Performance Monitoring Diagram">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="y1731-svg" dir="ltr" role="img" aria-label="ITU-T Y.1731 Carrier Ethernet OAM and Performance Monitoring Diagram">
       <defs>
         <linearGradient id="y1731GradSurface" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="${surface}" />
@@ -637,11 +745,72 @@ export function renderY1731DiagramSvg(dynamics, options = {}) {
  * @returns {string} Formatted audit report text
  */
 export function generateY1731Report(metrics) {
-  if (!metrics || typeof metrics !== 'object') return 'Y.1731 report unavailable: invalid metrics.';
-  const d = metrics.dynamics || metrics;
-  if (!d || !d.service || !d.slaProfile || !d.propagationDelay || !d.ccmInterval) return 'Y.1731 report unavailable: invalid metrics.';
-  const s = d.service;
-  const sla = d.slaProfile;
+  if (!_plainObj(metrics)) return 'Y.1731 report unavailable: invalid metrics.';
+
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _derive = (d0) => {
+    const _sla0 = _plainObj(_gv(d0, 'slaProfile', {})) ? _gv(d0, 'slaProfile', {}) : {};
+    const maxDelayMs = _num(_sla0, 'maxDelayMs', 0.1, 1000, 4);
+    const maxDelayVariationMs = _num(_sla0, 'maxDelayVariationMs', 0.1, 1000, 1);
+    const maxFlrPct = _num(_sla0, 'maxFlrPct', 0, 100, 0.001);
+    const oneWayDelayMs = _num(d0, 'oneWayDelayMs', 0, 100000, 0);
+    const peakJitter99thMs = _num(d0, 'peakJitter99thMs', 0, 100000, 0);
+    const flrPct = _num(d0, 'flrPct', 0, 100, 0);
+    if (_gv(d0, 'invalid', false) === true) _invalid = true;
+    const delayCompliant = oneWayDelayMs <= maxDelayMs;
+    const jitterCompliant = peakJitter99thMs <= maxDelayVariationMs;
+    const flrCompliant = flrPct <= maxFlrPct;
+    const breach = flrPct >= 50;
+    const bad = breach || !delayCompliant || !jitterCompliant || !flrCompliant;
+    return { slaId: _safeText(_gv(_sla0, 'id', undefined), 'invalid'), maxDelayMs, maxDelayVariationMs, maxFlrPct,
+      minAvailabilityPct: _num(_sla0, 'minAvailabilityPct', 0, 100, 99.99),
+      oneWayDelayMs, peakJitter99thMs, flrPct, delayCompliant, jitterCompliant, flrCompliant,
+      availabilityState: breach ? 'UNAVAILABLE' : (bad || _invalid) ? 'DEGRADED' : 'AVAILABLE',
+      slaVerdict: breach ? 'SLA_BREACH_OUTAGE' : (bad || _invalid) ? 'SLA_VIOLATION_MARGINAL' : 'SLA_COMPLIANT_OPTIMAL',
+      slaVerdictLabel: breach ? 'Critical Outage (FLR >= 50%)' : bad ? 'SLA Metric Exceeded' : _invalid ? 'Invalid Input — SLA Cannot Be Certified' : 'Full SLA Compliance' };
+  };
+  const _d0 = _plainObj(_gv(metrics, 'dynamics', null)) ? _gv(metrics, 'dynamics', null) : metrics;
+  const _svc0 = _gv(_d0, 'service', null);
+  const _sla0 = _gv(_d0, 'slaProfile', null);
+  const _prop0 = _gv(_d0, 'propagationDelay', null);
+  const _ccm0 = _gv(_d0, 'ccmInterval', null);
+  if (!_plainObj(_svc0) || !_plainObj(_sla0) || !_plainObj(_prop0) || !_plainObj(_ccm0)) return 'Y.1731 report unavailable: invalid metrics.';
+  const _ev = _derive(_d0);
+  const _src0 = _plainObj(_gv(_svc0, 'sourceMep', {})) ? _gv(_svc0, 'sourceMep', {}) : {};
+  const _tgt0 = _plainObj(_gv(_svc0, 'targetMep', {})) ? _gv(_svc0, 'targetMep', {}) : {};
+  const _mep = (o) => ({ id: _safeText(_gv(o, 'id', undefined), '-'), name: _safeText(_gv(o, 'name', undefined), '-'),
+    port: _safeText(_gv(o, 'port', undefined), '-'), domain: _safeText(_gv(o, 'domain', undefined), '-') });
+  const s = { name: _safeText(_gv(_svc0, 'name', undefined), 'Unknown service'),
+    id: _safeText(_gv(_svc0, 'id', undefined), '-'),
+    primaryArea: _safeText(_gv(_svc0, 'primaryArea', undefined), '-'),
+    secondaryAreas: _cleanAreas(_gv(_svc0, 'secondaryAreas', [])),
+    spanLengthKm: _num(_svc0, 'spanLengthKm', 0, 1000, 0),
+    sourceMep: _mep(_src0), targetMep: _mep(_tgt0),
+    intermediateMips: Math.round(_num(_svc0, 'intermediateMips', 0, 100, 0)),
+    committedThroughputMbps: _num(_svc0, 'committedThroughputMbps', 0, 1000000, 0),
+    monthlyRevenuePkr: _num(_svc0, 'monthlyRevenuePkr', 0, 100000000, 0) };
+  const sla = { maxDelayMs: _ev.maxDelayMs, maxDelayVariationMs: _ev.maxDelayVariationMs,
+    maxFlrPct: _ev.maxFlrPct, minAvailabilityPct: _ev.minAvailabilityPct };
+  const d = { subscribersCount: Math.round(_num(_d0, 'subscribersCount', 0, 1000000, 0)),
+    twoWayDelayMs: _num(_d0, 'twoWayDelayMs', 0, 100000, 0), twoWayDelayUs: _num(_d0, 'twoWayDelayUs', 0, 100000000, 0),
+    oneWayDelayMs: _ev.oneWayDelayMs, oneWayDelayUs: _num(_d0, 'oneWayDelayUs', 0, 100000000, 0),
+    delayCompliant: _ev.delayCompliant, delayMarginMs: _num(_d0, 'delayMarginMs', -100000, 100000, 0),
+    meanJitterMs: _num(_d0, 'meanJitterMs', 0, 100000, 0), meanJitterUs: _num(_d0, 'meanJitterUs', 0, 100000000, 0),
+    peakJitter99thMs: _ev.peakJitter99thMs, peakJitter99thUs: _num(_d0, 'peakJitter99thUs', 0, 100000000, 0),
+    jitterCompliant: _ev.jitterCompliant,
+    sentFramesCount: Math.round(_num(_d0, 'sentFramesCount', 0, 10000, 0)),
+    receivedFramesCount: Math.round(_num(_d0, 'receivedFramesCount', 0, 10000, 0)),
+    lostFramesCount: Math.round(_num(_d0, 'lostFramesCount', 0, 10000, 0)),
+    flrPct: _ev.flrPct, flrCompliant: _ev.flrCompliant,
+    availabilityState: _ev.availabilityState, slaVerdict: _ev.slaVerdict, slaVerdictLabel: _ev.slaVerdictLabel,
+    penaltyCreditPct: _num(_d0, 'penaltyCreditPct', 0, 100, 0),
+    penaltyPkr: _num(_d0, 'penaltyPkr', 0, 100000000, 0),
+    propagationDelay: { oneWayUs: _num(_prop0, 'oneWayUs', 0, 100000000, 0),
+      hopsTransitDelayUs: _num(_prop0, 'hopsTransitDelayUs', 0, 100000000, 0),
+      queueDelayUs: _num(_prop0, 'queueDelayUs', 0, 100000000, 0) },
+    ccmInterval: { label: _safeText(_gv(_ccm0, 'label', undefined), '-') } };
 
   return `========================================================================
 SHAHDARA ISP CARRIER ETHERNET OAM & PM AUDIT REPORT (ITU-T Y.1731 / 802.1ag)
@@ -704,37 +873,63 @@ Recommendations:
  * @returns {string} JSON formatted string
  */
 export function exportY1731Json(metrics) {
-  const d = (metrics && typeof metrics === 'object' && metrics.dynamics) || metrics || {};
-  const _svc = (d.service && typeof d.service === 'object') ? d.service : {};
-  const _sla = (d.slaProfile && typeof d.slaProfile === 'object') ? d.slaProfile : {};
+
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _derive = (d0) => {
+    const _sla0 = _plainObj(_gv(d0, 'slaProfile', {})) ? _gv(d0, 'slaProfile', {}) : {};
+    const maxDelayMs = _num(_sla0, 'maxDelayMs', 0.1, 1000, 4);
+    const maxDelayVariationMs = _num(_sla0, 'maxDelayVariationMs', 0.1, 1000, 1);
+    const maxFlrPct = _num(_sla0, 'maxFlrPct', 0, 100, 0.001);
+    const oneWayDelayMs = _num(d0, 'oneWayDelayMs', 0, 100000, 0);
+    const peakJitter99thMs = _num(d0, 'peakJitter99thMs', 0, 100000, 0);
+    const flrPct = _num(d0, 'flrPct', 0, 100, 0);
+    if (_gv(d0, 'invalid', false) === true) _invalid = true;
+    const delayCompliant = oneWayDelayMs <= maxDelayMs;
+    const jitterCompliant = peakJitter99thMs <= maxDelayVariationMs;
+    const flrCompliant = flrPct <= maxFlrPct;
+    const breach = flrPct >= 50;
+    const bad = breach || !delayCompliant || !jitterCompliant || !flrCompliant;
+    return { slaId: _safeText(_gv(_sla0, 'id', undefined), 'invalid'), maxDelayMs, maxDelayVariationMs, maxFlrPct,
+      minAvailabilityPct: _num(_sla0, 'minAvailabilityPct', 0, 100, 99.99),
+      oneWayDelayMs, peakJitter99thMs, flrPct, delayCompliant, jitterCompliant, flrCompliant,
+      availabilityState: breach ? 'UNAVAILABLE' : (bad || _invalid) ? 'DEGRADED' : 'AVAILABLE',
+      slaVerdict: breach ? 'SLA_BREACH_OUTAGE' : (bad || _invalid) ? 'SLA_VIOLATION_MARGINAL' : 'SLA_COMPLIANT_OPTIMAL',
+      slaVerdictLabel: breach ? 'Critical Outage (FLR >= 50%)' : bad ? 'SLA Metric Exceeded' : _invalid ? 'Invalid Input — SLA Cannot Be Certified' : 'Full SLA Compliance' };
+  };
+  const _root = _plainObj(metrics) ? metrics : {};
+  const _d0 = _plainObj(_gv(_root, 'dynamics', null)) ? _gv(_root, 'dynamics', null) : _root;
+  const _ev = _derive(_d0);
+  const _svc0 = _plainObj(_gv(_d0, 'service', {})) ? _gv(_d0, 'service', {}) : {};
   return JSON.stringify({
     timestamp: new Date().toISOString(),
     standard: 'ITU-T Y.1731 / IEEE 802.1ag Carrier Ethernet OAM',
     service: {
-      id: _svc.id ?? null,
-      name: _svc.name ?? null,
-      primaryArea: _svc.primaryArea ?? null,
-      spanLengthKm: _fin(_svc.spanLengthKm),
-      slaProfile: _sla.id ?? null
+      id: _safeText(_gv(_svc0, 'id', undefined), '') || null,
+      name: _safeText(_gv(_svc0, 'name', undefined), '') || null,
+      primaryArea: _safeText(_gv(_svc0, 'primaryArea', undefined), '') || null,
+      spanLengthKm: _num(_svc0, 'spanLengthKm', 0, 1000, 0),
+      slaProfile: _ev.slaId
     },
     performance: {
-      twoWayDelayMs: d.twoWayDelayMs,
-      oneWayDelayMs: d.oneWayDelayMs,
-      peakJitter99thMs: d.peakJitter99thMs,
-      flrPct: d.flrPct,
-      availabilityState: d.availabilityState,
-      slaVerdict: d.slaVerdict
+      twoWayDelayMs: _num(_d0, 'twoWayDelayMs', 0, 100000, 0),
+      oneWayDelayMs: _ev.oneWayDelayMs,
+      peakJitter99thMs: _ev.peakJitter99thMs,
+      flrPct: _ev.flrPct,
+      availabilityState: _ev.availabilityState,
+      slaVerdict: _ev.slaVerdict
     },
     compliance: {
-      delayCompliant: d.delayCompliant,
-      jitterCompliant: d.jitterCompliant,
-      flrCompliant: d.flrCompliant,
-      delayMarginMs: d.delayMarginMs
+      delayCompliant: _ev.delayCompliant,
+      jitterCompliant: _ev.jitterCompliant,
+      flrCompliant: _ev.flrCompliant,
+      delayMarginMs: _num(_d0, 'delayMarginMs', -100000, 100000, 0)
     },
     exposure: {
-      penaltyCreditPct: d.penaltyCreditPct,
-      penaltyPkr: d.penaltyPkr,
-      monthlyRevenuePkr: d.monthlyRevenuePkr
+      penaltyCreditPct: _num(_d0, 'penaltyCreditPct', 0, 100, 0),
+      penaltyPkr: _num(_d0, 'penaltyPkr', 0, 100000000, 0),
+      monthlyRevenuePkr: _num(_d0, 'monthlyRevenuePkr', 0, 100000000, 0)
     }
   }, null, 2);
 }
@@ -745,8 +940,36 @@ export function exportY1731Json(metrics) {
  * @returns {string} CSV formatted string
  */
 export function exportY1731Csv(metrics) {
-  const d = (metrics && typeof metrics === 'object' && metrics.dynamics) || metrics || {};
-  const s = (d.service && typeof d.service === 'object') ? d.service : {};
+
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _derive = (d0) => {
+    const _sla0 = _plainObj(_gv(d0, 'slaProfile', {})) ? _gv(d0, 'slaProfile', {}) : {};
+    const maxDelayMs = _num(_sla0, 'maxDelayMs', 0.1, 1000, 4);
+    const maxDelayVariationMs = _num(_sla0, 'maxDelayVariationMs', 0.1, 1000, 1);
+    const maxFlrPct = _num(_sla0, 'maxFlrPct', 0, 100, 0.001);
+    const oneWayDelayMs = _num(d0, 'oneWayDelayMs', 0, 100000, 0);
+    const peakJitter99thMs = _num(d0, 'peakJitter99thMs', 0, 100000, 0);
+    const flrPct = _num(d0, 'flrPct', 0, 100, 0);
+    if (_gv(d0, 'invalid', false) === true) _invalid = true;
+    const delayCompliant = oneWayDelayMs <= maxDelayMs;
+    const jitterCompliant = peakJitter99thMs <= maxDelayVariationMs;
+    const flrCompliant = flrPct <= maxFlrPct;
+    const breach = flrPct >= 50;
+    const bad = breach || !delayCompliant || !jitterCompliant || !flrCompliant;
+    return { slaId: _safeText(_gv(_sla0, 'id', undefined), 'invalid'), maxDelayMs, maxDelayVariationMs, maxFlrPct,
+      minAvailabilityPct: _num(_sla0, 'minAvailabilityPct', 0, 100, 99.99),
+      oneWayDelayMs, peakJitter99thMs, flrPct, delayCompliant, jitterCompliant, flrCompliant,
+      availabilityState: breach ? 'UNAVAILABLE' : (bad || _invalid) ? 'DEGRADED' : 'AVAILABLE',
+      slaVerdict: breach ? 'SLA_BREACH_OUTAGE' : (bad || _invalid) ? 'SLA_VIOLATION_MARGINAL' : 'SLA_COMPLIANT_OPTIMAL',
+      slaVerdictLabel: breach ? 'Critical Outage (FLR >= 50%)' : bad ? 'SLA Metric Exceeded' : _invalid ? 'Invalid Input — SLA Cannot Be Certified' : 'Full SLA Compliance' };
+  };
+  const _root = _plainObj(metrics) ? metrics : {};
+  const d = _plainObj(_gv(_root, 'dynamics', null)) ? _gv(_root, 'dynamics', null) : _root;
+  const _ev = _derive(d);
+  const s = _plainObj(_gv(d, 'service', {})) ? _gv(d, 'service', {}) : {};
+  const _ccm0 = _plainObj(_gv(d, 'ccmInterval', {})) ? _gv(d, 'ccmInterval', {}) : {};
   const _csv = v => { let str = String(v ?? '').replace(/[\r\n]+/g, ' '); if (/^[=+\-@\t]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) str = "'" + str; return '"' + str.replace(/"/g, '""') + '"'; };
 
   const headers = [
@@ -769,11 +992,13 @@ export function exportY1731Csv(metrics) {
   ];
 
   const values = [
-    _csv(s.id), _csv(s.name), _csv(s.primaryArea), _fin(s.spanLengthKm),
-    _csv(d.slaProfile && d.slaProfile.id), _csv(d.ccmInterval && d.ccmInterval.id),
-    _fin(d.twoWayDelayMs), _fin(d.oneWayDelayMs), _fin(d.peakJitter99thMs), _fin(d.flrPct),
-    _csv(d.availabilityState), _csv(d.slaVerdict), _fin(d.delayMarginMs),
-    _fin(d.penaltyCreditPct), _fin(d.penaltyPkr), _fin(d.monthlyRevenuePkr)
+    _csv(_safeText(_gv(s, 'id', undefined), '')), _csv(_safeText(_gv(s, 'name', undefined), '')),
+    _csv(_safeText(_gv(s, 'primaryArea', undefined), '')), _num(s, 'spanLengthKm', 0, 1000, 0),
+    _csv(_ev.slaId), _csv(_safeText(_gv(_ccm0, 'id', undefined), '')),
+    _num(d, 'twoWayDelayMs', 0, 100000, 0), _ev.oneWayDelayMs, _ev.peakJitter99thMs, _ev.flrPct,
+    _csv(_ev.availabilityState), _csv(_ev.slaVerdict), _num(d, 'delayMarginMs', -100000, 100000, 0),
+    _num(d, 'penaltyCreditPct', 0, 100, 0), _num(d, 'penaltyPkr', 0, 100000000, 0),
+    _num(d, 'monthlyRevenuePkr', 0, 100000000, 0)
   ];
 
   return `${headers.join(',')}\r\n${values.join(',')}\r\n`;

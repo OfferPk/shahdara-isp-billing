@@ -1,15 +1,38 @@
 import { formatPKR } from './core.js';
-
-const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
 const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
 const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
-const _flag=v=>v===true||(typeof v==='string'&&['true','yes','1'].includes(_foldDigits(v).trim().toLowerCase()));
-const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
-const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
-const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
-const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _flag=v=>_flagState(v)===true;
+const _clean=v=>_canon(v);
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+const _area=v=>_isPlaceholder(v)?'':_canon(v);
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _safeText=(v,fb='')=>{if(typeof v!=='string'&&typeof v!=='number')return fb;const s=String(v).replace(/[\r\n]+/g,' ').trim();return s||fb;};
+const _esc=v=>_safeText(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
 const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _cleanAreas=list=>{if(!Array.isArray(list))return [];const seen=new Set();const out=[];for(const a of list){const t=_safeText(a);if(!t||_isPlaceholder(t))continue;const k=_canon(t);if(seen.has(k))continue;seen.add(k);out.push(t);}return out;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _statusState=(cust,missingActive=false)=>{if(_getterFailed(cust,'serviceStatus'))return 'neither';const raw=_safeGet(cust,'serviceStatus',undefined);if(raw===undefined||raw===null||raw==='')return missingActive?'active':'neither';if(typeof raw==='boolean')return 'neither';const s=_canonWord(raw);if(!s)return missingActive?'active':'neither';if(s.includes('/')||(s.includes('active')&&s.includes('offline')))return 'neither';if(['active','online','connected'].includes(s))return 'active';if(['offline','inactive','disconnected'].includes(s))return 'offline';return missingActive?'active':'neither';};
+const _archivedState=cust=>{if(_getterFailed(cust,'archived')||_getterFailed(cust,'isArchived'))return null;let raw=_safeGet(cust,'archived',undefined);if(raw===undefined||raw===null)raw=_safeGet(cust,'isArchived',undefined);if(raw===undefined||raw===null)return false;return _flagState(raw);};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canon(v);if(!key)return null;const hits=list.filter(x=>_canon(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;if(_own(obj,v))return v;const key=_canon(v);if(!key)return null;const hits=Object.keys(obj).filter(k=>_canon(k)===key);return hits.length===1?hits[0]:null;};
+const _sanNum=(v,min,max,fb)=>{if(v===undefined)return{value:fb,invalid:false};const n=_strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _moneyVal=v=>{const n=_strictMoney(v);return(n===null||n>1000000)?null:n;};
 
 /**
  * Optical Fiber Nonlinear Kerr Effects (Self-Phase Modulation - SPM,
@@ -186,9 +209,9 @@ export function getKerrSelectedLink() {
 }
 
 export function setKerrSelectedLink(id) {
-  if (SHAHDARA_KERR_LINKS.some(link => link.id === id)) {
-    simSelectedLinkId = id;
-    const link = SHAHDARA_KERR_LINKS.find(l => l.id === id);
+  const link = _matchById(SHAHDARA_KERR_LINKS, id);
+  if (link) {
+    simSelectedLinkId = link.id;
     if (link) {
       simSelectedFiberKey = link.defaultFiberKey;
       simLaunchPowerDbm = link.defaultLaunchPowerDbm;
@@ -203,8 +226,9 @@ export function getKerrSelectedFiberType() {
 }
 
 export function setKerrSelectedFiberType(key) {
-  if (_own(FIBER_PROFILES, key)) {
-    simSelectedFiberKey = key;
+  const matched = _matchKey(FIBER_PROFILES, key);
+  if (matched) {
+    simSelectedFiberKey = matched;
   }
 }
 
@@ -254,21 +278,24 @@ export function resetKerrSimState() {
  * Calculates physical Kerr nonlinear parameters (SPM, XPM, FWM) for a given span.
  */
 export function calculateKerrDynamics(params = {}) {
-  if (!params || typeof params !== 'object') params = {};
+  if (!_plainObj(params)) params = {};
   let _invalid = false;
-  const _lenRaw = _strictNum(params.lengthKm ?? 28.5);
+  const _gv = (k, fb) => { try { const v = params[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _lenRaw = _strictNum(_gv('lengthKm', 28.5));
   if (_lenRaw === null || _lenRaw <= 0 || _lenRaw > 200) _invalid = true;
   const lengthKm = Math.min(200, Math.max(0.1, _lenRaw ?? 28.5));
-  if (params.fiberKey !== undefined && !_own(FIBER_PROFILES, params.fiberKey)) _invalid = true;
-  const fiberKey = _own(FIBER_PROFILES, params.fiberKey) ? params.fiberKey : KERR_CONSTANTS.DEFAULT_FIBER_KEY;
+  const _fiberRaw = _gv('fiberKey', undefined);
+  const _fiberMatched = _matchKey(FIBER_PROFILES, _fiberRaw);
+  if (_fiberRaw !== undefined && !_fiberMatched) _invalid = true;
+  const fiberKey = _fiberMatched || KERR_CONSTANTS.DEFAULT_FIBER_KEY;
   const fiber = FIBER_PROFILES[fiberKey];
-  const _powRaw = _strictNum(params.launchPowerDbm ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM);
+  const _powRaw = _strictNum(_gv('launchPowerDbm', KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM));
   if (_powRaw === null || _powRaw < -20 || _powRaw > 30) _invalid = true;
   const launchPowerDbm = Math.min(30, Math.max(-20, _powRaw ?? KERR_CONSTANTS.DEFAULT_LAUNCH_POWER_DBM));
-  const _chRaw = _strictNum(params.channels ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT);
+  const _chRaw = _strictNum(_gv('channels', KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT));
   if (_chRaw === null || !Number.isInteger(_chRaw) || _chRaw < 1 || _chRaw > 48) _invalid = true;
   const channels = Math.min(48, Math.max(1, Math.round(_chRaw ?? KERR_CONSTANTS.DEFAULT_CHANNEL_COUNT)));
-  const _gridRaw = _strictNum(params.gridGhz ?? KERR_CONSTANTS.DEFAULT_GRID_SPACING_GHZ);
+  const _gridRaw = _strictNum(_gv('gridGhz', KERR_CONSTANTS.DEFAULT_GRID_SPACING_GHZ));
   if (_gridRaw === null || ![50, 100, 200].includes(_gridRaw)) _invalid = true;
   const gridGhz = [50, 100, 200].includes(_gridRaw) ? _gridRaw : KERR_CONSTANTS.DEFAULT_GRID_SPACING_GHZ;
 
@@ -419,6 +446,7 @@ export function calculateKerrDynamics(params = {}) {
     fwmCrosstalkDbc,
     totalNonlinearPhaseRad,
     osnrPenaltyDb,
+    invalid: _invalid,
     status,
     statusReason
   };
@@ -428,16 +456,19 @@ export function calculateKerrDynamics(params = {}) {
  * Correlates Kerr dynamics with live Shahdara subscriber state and recurring revenue.
  */
 export function calculateKerrMetrics(state = {}, options = {}) {
-  if (!state || typeof state !== 'object') state = {};
-  if (!options || typeof options !== 'object') options = {};
-  const linkId = options.linkId || simSelectedLinkId;
-  const link = SHAHDARA_KERR_LINKS.find(l => l.id === linkId) || SHAHDARA_KERR_LINKS[0];
-  const _unknownLink = options.linkId !== undefined && !SHAHDARA_KERR_LINKS.some(l => l.id === options.linkId);
+  if (!_plainObj(state)) state = {};
+  if (!_plainObj(options)) options = {};
+  let _optInvalid = false;
+  const _gv = (k, fb) => { try { const v = options[k]; return v === undefined ? fb : v; } catch { _optInvalid = true; return fb; } };
+  const _linkRaw = _gv('linkId', undefined);
+  const _linkMatched = _linkRaw === undefined ? null : _matchById(SHAHDARA_KERR_LINKS, _linkRaw);
+  const link = _linkMatched || SHAHDARA_KERR_LINKS.find(l => l.id === simSelectedLinkId) || SHAHDARA_KERR_LINKS[0];
+  const _unknownLink = _linkRaw !== undefined && !_linkMatched;
 
-  const fiberKey = options.fiberKey !== undefined ? options.fiberKey : simSelectedFiberKey;
-  const launchPowerDbm = options.launchPowerDbm !== undefined ? options.launchPowerDbm : simLaunchPowerDbm;
-  const channels = options.channels !== undefined ? options.channels : simChannelCount;
-  const gridGhz = options.gridGhz !== undefined ? options.gridGhz : simGridSpacingGhz;
+  const fiberKey = _gv('fiberKey', simSelectedFiberKey);
+  const launchPowerDbm = _gv('launchPowerDbm', simLaunchPowerDbm);
+  const channels = _gv('channels', simChannelCount);
+  const gridGhz = _gv('gridGhz', simGridSpacingGhz);
 
   const dynamics = calculateKerrDynamics({
     lengthKm: link.lengthKm,
@@ -446,9 +477,9 @@ export function calculateKerrMetrics(state = {}, options = {}) {
     channels,
     gridGhz
   });
-  if (_unknownLink) { dynamics.status = KERR_CONSTANTS.STATUS.CRITICAL; dynamics.statusReason = 'Unknown Kerr link — cannot certify this span healthy.'; }
+  if (_unknownLink || _optInvalid) { dynamics.invalid = true; dynamics.status = KERR_CONSTANTS.STATUS.CRITICAL; dynamics.statusReason = 'Unknown Kerr link or invalid options — cannot certify this span healthy.'; }
 
-  const customers = Array.isArray(state.customers) ? state.customers : [];
+  const customers = Array.isArray(_safeGet(state, 'customers', [])) ? _safeGet(state, 'customers', []) : [];
   const primaryArea = link.primaryArea;
   const secondaryAreas = link.secondaryAreas || [];
   const allAffectedAreas = [primaryArea, ...secondaryAreas];
@@ -460,21 +491,28 @@ export function calculateKerrMetrics(state = {}, options = {}) {
   const _seenCust = new Set();
   const _areaSet = new Set(allAffectedAreas.map(_area).filter(Boolean));
   for (const c of customers) {
-    if (!c || typeof c !== 'object' || _flag(c.archived)) continue;
+    if (!_plainObj(c)) continue;
+    if (_getterFailed(c, 'id') || _getterFailed(c, 'archived') || _getterFailed(c, 'isArchived') || _getterFailed(c, 'area') || _getterFailed(c, 'mohalla') || _getterFailed(c, 'status') || _getterFailed(c, 'serviceStatus')) continue;
+    if (_archivedState(c) !== false) continue;
     const _cid = _idKey(c);
     if (_cid) { if (_seenCust.has(_cid)) continue; _seenCust.add(_cid); }
-    if (!_areaSet.has(_area(c.area))) continue;
+    if (!_areaSet.has(_areaKeyOf(c))) continue;
     totalLinkedSubscribers++;
-    if (_clean(c.serviceStatus) === 'active') {
+    if (_statusState(c) === 'active') {
       activeLinkedSubscribers++;
-      const bills = Array.isArray(c.bills) ? c.bills : [];
+      const bills = Array.isArray(_safeGet(c, 'bills', [])) ? _safeGet(c, 'bills', []) : [];
       const _seenBill = new Set();
       for (let i = bills.length - 1; i >= 0; i--) {
         const bill = bills[i];
-        if (!bill || typeof bill !== 'object' || _flag(bill.voided)) continue;
+        if (!_plainObj(bill)) continue;
+        if (_getterFailed(bill, 'id') || _getterFailed(bill, 'voided') || _getterFailed(bill, 'status') || _getterFailed(bill, 'dueAmount')) continue;
+        const _voidRaw = _safeGet(bill, 'voided', undefined);
+        if (_voidRaw !== undefined && _voidRaw !== null && _flagState(_voidRaw) !== false) continue;
+        const _billStatus = _canonWord(_safeGet(bill, 'status', ''));
+        if (_billStatus && (_billStatus.includes('/') || ['voided', 'void', 'cancelled', 'canceled'].includes(_billStatus))) continue;
         const _bid = _idKey(bill);
         if (_bid) { if (_seenBill.has(_bid)) continue; _seenBill.add(_bid); }
-        const amt = _strictMoney(bill.dueAmount);
+        const amt = _moneyVal(_safeGet(bill, 'dueAmount', undefined));
         if (amt !== null && amt > 0) { monthlyRecurringRevenuePkr += amt; break; }
       }
     }
@@ -505,18 +543,35 @@ export function calculateKerrMetrics(state = {}, options = {}) {
  * XPM modulation envelope, FWM intermodulation products, and Kerr phase threshold.
  */
 export function renderKerrDiagramSvg(metrics, options = {}) {
-  if (!metrics || typeof metrics !== 'object') metrics = {};
-  if (!options || typeof options !== 'object') options = {};
-  const isCompact = !!options.compact;
-  const _d0 = (metrics.dynamics && typeof metrics.dynamics === 'object') ? metrics.dynamics : {};
-  const dynamics = { ..._d0, status: typeof _d0.status === 'string' && _d0.status ? _d0.status : 'Critical',
-    gridGhz: [50,100,200].includes(_fin(_d0.gridGhz,100)) ? _fin(_d0.gridGhz,100) : 100,
-    channels: Math.min(48, Math.max(1, Math.round(_fin(_d0.channels,16)))),
-    phiSpmRad: _fin(_d0.phiSpmRad), phiXpmRad: _fin(_d0.phiXpmRad), fwmCrosstalkDbc: _fin(_d0.fwmCrosstalkDbc,-60),
-    osnrPenaltyDb: _fin(_d0.osnrPenaltyDb), spmThresholdDbm: _fin(_d0.spmThresholdDbm), spmThresholdMarginDb: _fin(_d0.spmThresholdMarginDb),
-    launchPowerDbm: _fin(_d0.launchPowerDbm),
-    fiber: (_d0.fiber && typeof _d0.fiber === 'object' && typeof _d0.fiber.name === 'string') ? _d0.fiber : { name: 'Unknown fiber' } };
-  const link = (metrics.link && typeof metrics.link === 'object') ? metrics.link : { name: 'Unknown link' };
+  if (!_plainObj(metrics)) metrics = {};
+  if (!_plainObj(options)) options = {};
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const isCompact = !!_gv(options, 'compact', false);
+  const _d0 = _plainObj(_gv(metrics, 'dynamics', {})) ? _gv(metrics, 'dynamics', {}) : {};
+  const _num = (k, min, max, fb) => { const r = _sanNum(_gv(_d0, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  const _gridRaw = _strictNum(_gv(_d0, 'gridGhz', undefined));
+  if (_gridRaw !== null && ![50, 100, 200].includes(_gridRaw)) _invalid = true;
+  if (_gv(_d0, 'invalid', false) === true) _invalid = true;
+  const _fiber0 = _plainObj(_gv(_d0, 'fiber', {})) ? _gv(_d0, 'fiber', {}) : {};
+  const dynamics = {
+    gridGhz: [50, 100, 200].includes(_gridRaw) ? _gridRaw : 100,
+    channels: Math.round(_num('channels', 1, 48, 16)),
+    phiSpmRad: _num('phiSpmRad', 0, 10, 0), phiXpmRad: _num('phiXpmRad', 0, 10, 0),
+    fwmCrosstalkDbc: _num('fwmCrosstalkDbc', -120, 0, -60),
+    osnrPenaltyDb: _num('osnrPenaltyDb', 0, 20, 0), spmThresholdDbm: _num('spmThresholdDbm', -50, 50, 0),
+    spmThresholdMarginDb: _num('spmThresholdMarginDb', -100, 100, 0),
+    launchPowerDbm: _num('launchPowerDbm', -50, 50, 0),
+    fiber: { name: _safeText(_gv(_fiber0, 'name', undefined), 'Unknown fiber') } };
+  const _written = _canonWord(_gv(_d0, 'status', ''));
+  if (_written && !['optimal', 'warning', 'critical'].includes(_written)) _invalid = true;
+  dynamics.status = (_invalid || dynamics.phiSpmRad >= KERR_CONSTANTS.SPM_PHASE_THRESHOLD_RAD || dynamics.fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_CRITICAL_DBC || dynamics.osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_CRITICAL_DB || _written === 'critical')
+    ? KERR_CONSTANTS.STATUS.CRITICAL
+    : (dynamics.phiSpmRad >= KERR_CONSTANTS.SPM_OPTIMAL_PHASE_RAD || dynamics.fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_WARNING_DBC || dynamics.osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_WARNING_DB || _written === 'warning')
+      ? KERR_CONSTANTS.STATUS.WARNING : KERR_CONSTANTS.STATUS.OPTIMAL;
+  const _link0 = _plainObj(_gv(metrics, 'link', {})) ? _gv(metrics, 'link', {}) : {};
+  const _linkName = _safeText(_gv(_link0, 'name', undefined), 'Unknown link');
+  const link = { name: _linkName };
   const width = isCompact ? 720 : 860;
   const height = isCompact ? 300 : 380;
 
@@ -609,7 +664,7 @@ export function renderKerrDiagramSvg(metrics, options = {}) {
   const footerY = height - 12;
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="kerr-diagram-svg dash-svg-card">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" class="kerr-diagram-svg dash-svg-card" dir="ltr">
       <!-- Title Header -->
       <text x="${graphX}" y="${titleY}" fill="var(--ink, #182e2a)" font-size="13" font-weight="700">
         Optical Kerr Nonlinear Spectrum &amp; Intermodulation Matrix: ${_esc(link.name)}
@@ -655,10 +710,56 @@ export function renderKerrDiagramSvg(metrics, options = {}) {
  * Generates comprehensive engineering briefing text for clipboard copying.
  */
 export function generateKerrReport(metrics) {
-  if (!metrics || typeof metrics !== 'object' || !metrics.dynamics || !metrics.link) return 'Kerr report unavailable: invalid metrics.';
-  const d = metrics.dynamics;
-  const l = metrics.link;
-  if (!d.fiber || typeof d.fiber !== 'object') return 'Kerr report unavailable: invalid fiber data.';
+  if (!_plainObj(metrics)) return 'Kerr report unavailable: invalid metrics.';
+  let _invalid = false;
+  const _gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { _invalid = true; return fb; } };
+  const _d0 = _gv(metrics, 'dynamics', null);
+  const _l0 = _gv(metrics, 'link', null);
+  if (!_plainObj(_d0) || !_plainObj(_l0)) return 'Kerr report unavailable: invalid metrics.';
+  const _f0 = _gv(_d0, 'fiber', null);
+  if (!_plainObj(_f0)) return 'Kerr report unavailable: invalid fiber data.';
+  const _num = (o, k, min, max, fb) => { const r = _sanNum(_gv(o, k, undefined), min, max, fb); if (r.invalid) _invalid = true; return r.value; };
+  if (_gv(_d0, 'invalid', false) === true) _invalid = true;
+  const _gridRaw = _strictNum(_gv(_d0, 'gridGhz', undefined));
+  if (_gridRaw !== null && ![50, 100, 200].includes(_gridRaw)) _invalid = true;
+  const d = {
+    fiber: { name: _safeText(_gv(_f0, 'name', undefined), 'Unknown fiber'),
+      effectiveAreaUm2: _num(_f0, 'effectiveAreaUm2', 0, 1000, 80),
+      attenuationDbPerKm: _num(_f0, 'attenuationDbPerKm', 0, 10, 0.2),
+      chromaticDispersionPsNmKm: _num(_f0, 'chromaticDispersionPsNmKm', 0, 100, 17) },
+    alphaNp: _num(_d0, 'alphaNp', 0, 10, 0), leffKm: _num(_d0, 'leffKm', 0, 1000, 0),
+    lengthKm: _num(_d0, 'lengthKm', 0, 200, 0), gammaKm: _num(_d0, 'gammaKm', 0, 100, 0),
+    channels: Math.round(_num(_d0, 'channels', 1, 48, 16)),
+    gridGhz: [50, 100, 200].includes(_gridRaw) ? _gridRaw : 100,
+    launchPowerDbm: _num(_d0, 'launchPowerDbm', -50, 50, 0),
+    powerW: _num(_d0, 'powerW', 0, 100, 0), totalPowerDbm: _num(_d0, 'totalPowerDbm', -50, 100, 0),
+    totalPowerW: _num(_d0, 'totalPowerW', 0, 1000, 0),
+    phiSpmRad: _num(_d0, 'phiSpmRad', 0, 10, 0), spmThresholdDbm: _num(_d0, 'spmThresholdDbm', -50, 50, 0),
+    spmThresholdMarginDb: _num(_d0, 'spmThresholdMarginDb', -100, 100, 0),
+    phiXpmRad: _num(_d0, 'phiXpmRad', 0, 10, 0), etaFwm: _num(_d0, 'etaFwm', 0, 1, 0),
+    totalFwmProducts: Math.round(_num(_d0, 'totalFwmProducts', 0, 100000, 0)),
+    fwmCrosstalkDbc: _num(_d0, 'fwmCrosstalkDbc', -120, 0, -60),
+    totalNonlinearPhaseRad: _num(_d0, 'totalNonlinearPhaseRad', 0, 20, 0),
+    osnrPenaltyDb: _num(_d0, 'osnrPenaltyDb', 0, 20, 0) };
+  const _written = _canonWord(_gv(_d0, 'status', ''));
+  if (_written && !['optimal', 'warning', 'critical'].includes(_written)) _invalid = true;
+  d.status = (_invalid || d.phiSpmRad >= KERR_CONSTANTS.SPM_PHASE_THRESHOLD_RAD || d.fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_CRITICAL_DBC || d.osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_CRITICAL_DB || _written === 'critical')
+    ? KERR_CONSTANTS.STATUS.CRITICAL
+    : (d.phiSpmRad >= KERR_CONSTANTS.SPM_OPTIMAL_PHASE_RAD || d.fwmCrosstalkDbc >= KERR_CONSTANTS.FWM_CROSSTALK_WARNING_DBC || d.osnrPenaltyDb >= KERR_CONSTANTS.OSNR_PENALTY_WARNING_DB || _written === 'warning')
+      ? KERR_CONSTANTS.STATUS.WARNING : KERR_CONSTANTS.STATUS.OPTIMAL;
+  d.statusReason = _canonWord(d.status) === _written
+    ? _safeText(_gv(_d0, 'statusReason', undefined), 'Kerr evidence assessed from measured phase, crosstalk and OSNR penalty.')
+    : 'Invalid or critical Kerr evidence — written status cannot certify this span healthy.';
+  const l = { id: _safeText(_gv(_l0, 'id', undefined), '-'), name: _safeText(_gv(_l0, 'name', undefined), 'Unknown link'),
+    lengthKm: _num(_l0, 'lengthKm', 0, 200, 0),
+    operationalRole: _safeText(_gv(_l0, 'operationalRole', undefined), '-'),
+    equipmentType: _safeText(_gv(_l0, 'equipmentType', undefined), '-'),
+    primaryArea: _safeText(_gv(_l0, 'primaryArea', undefined), '-') };
+  metrics = { allAffectedAreas: _cleanAreas(_gv(metrics, 'allAffectedAreas', [])),
+    activeLinkedSubscribers: Math.round(_num(metrics, 'activeLinkedSubscribers', 0, 1000000, 0)),
+    totalLinkedSubscribers: Math.round(_num(metrics, 'totalLinkedSubscribers', 0, 1000000, 0)),
+    monthlyRecurringRevenuePkr: _num(metrics, 'monthlyRecurringRevenuePkr', 0, 100000000, 0),
+    revenueAtRiskPkr: _num(metrics, 'revenueAtRiskPkr', 0, 100000000, 0) };
 
   return `========================================================================
 SHAHDARA METRO OPTICAL TRANSPORT - KERR NONLINEARITY BRIEFING

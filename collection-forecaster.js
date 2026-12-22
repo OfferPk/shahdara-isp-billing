@@ -125,13 +125,21 @@ function cleanText(value) {
     ? stripBidiControls(value.normalize('NFKC')).replace(/\s+/g, ' ').trim() : '';
 }
 function isPlaceholderText(value) {
-  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase().replace(/\.+$/, ''));
+  const text = cleanText(value).toLowerCase().replace(/\u0640/g, '');
+  if (PLACEHOLDER_TEXT.has(text.replace(/\.+$/, ''))) return true;
+  // Compound placeholder ('unknown - n/a', 'n/a/unknown') names
+  // nobody either; a pure Urdu word or a single 'A'/'N' is a real
+  // name and never a placeholder.
+  const parts = text.replace(/n\/a/g, 'n_a')
+    .split(/[\s\-\u2013\u2014|\\/,;]+/).filter(Boolean);
+  return parts.length > 1 && parts.every(part =>
+    part === 'n_a' || PLACEHOLDER_TEXT.has(part.replace(/\.+$/, '')));
 }
 // Canonical identity key: case, Urdu/Arabic/fullwidth digits, bidi and
 // spacing variants of one id are one id; a placeholder is no id.
 function canonicalKey(value) {
-  const text = foldDigits(cleanText(value)).toLowerCase();
-  return PLACEHOLDER_TEXT.has(text.replace(/\.+$/, '')) ? '' : text;
+  const text = foldDigits(cleanText(value)).toLowerCase().replace(/\u0640/g, '');
+  return isPlaceholderText(value) ? '' : text;
 }
 function safeGet(object, key) {
   try { return object?.[key]; } catch { return undefined; }
@@ -148,8 +156,15 @@ function plainAmountCents(value) {
   if (typeof value !== 'string') return 0;
   // Arabic thousands/decimal separators read as written; lakh
   // grouping (1,50,000) reads beside western grouping (150,000).
-  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
-    .replace(/٬/g, ',').replace(/٫/g, '.').trim();
+  let text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/٬/g, ',').replace(/٫/g, '.').replace(/\u0640/g, '').trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '');
+  // Space-grouped thousands ('5 000') read as written; a dollar
+  // sign is never replaced or guessed at.
+  if (/^\d{1,3}(?: \d{3})+(?:\.\d{1,2})?$/.test(text)
+    || /^\d{1,2}(?: \d{2})+ \d{3}(?:\.\d{1,2})?$/.test(text)) {
+    text = text.replace(/ /g, '');
+  }
   if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,2})?$/.test(text)) return 0;
   const amount = Number(text.replace(/,/g, ''));
   return amount <= MAX_AMOUNT_RUPEES ? Math.round(amount * 100) : 0;
@@ -165,9 +180,50 @@ function safeCents(value) {
 // digits normalise; anything else (2026-00, 2026-13, words) is null.
 function normalizeMonth(value) {
   if (typeof value !== 'string') return null;
-  const text = foldDigits(stripBidiControls(value.normalize('NFKC'))).trim();
-  // Year 0000 is no month a bill can belong to.
-  return MONTH_RE.test(text) && !text.startsWith('0000-') ? text : null;
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/\u0640/g, '').trim();
+  // Slash/dot and one-digit months ('2026/9') canonicalise; a
+  // reversed or worded month is ambiguous and stays rejected.
+  const match = /^(\d{4})([-/.])(\d{1,2})$/.exec(text);
+  // Hyphen form stays canonical-exact ('2026-9' is pinned malformed).
+  if (!match || (match[2] === '-' && match[3].length !== 2)) return null;
+  const year = Number(match[1]);
+  const month = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12) return null;
+  return `${match[1]}-${String(month).padStart(2, '0')}`;
+}
+// Stored/imported date as written: slash/dot and one-digit forms
+// canonicalise to ISO; impossible days settle nothing.
+function normalizeDateText(value) {
+  if (typeof value !== 'string') return '';
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/\u0640/g, '').trim();
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  if (!match || (match[2] === '-' && (match[3].length !== 2 || match[4].length !== 2))) return '';
+  const year = Number(match[1]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
+  if (year < 1 || month < 1 || month > 12 || day < 1
+    || day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return '';
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+// Fallback field spellings rescue a missing/placeholder primary
+// stamp; a readable primary always wins and nothing is rewritten.
+function amountField(object, keys) {
+  for (const key of keys) {
+    const value = safeGet(object, key);
+    if (value === undefined || value === null
+      || (typeof value === 'string' && isPlaceholderText(value))) continue;
+    return plainAmountCents(value);
+  }
+  return 0;
+}
+function identityField(object, keys) {
+  for (const key of keys) {
+    const value = safeGet(object, key);
+    if (canonicalKey(value)) return value;
+  }
+  return undefined;
 }
 // Duplicate rows never double the pool: the same customer (id as
 // string or number, else customerNumber) counts once, first row wins
@@ -175,8 +231,8 @@ function normalizeMonth(value) {
 function uniqueCustomers(customers) {
   const seen = new Set();
   return customers.filter((customer, index) => {
-    const id = canonicalKey(safeGet(customer, 'id'));
-    const number = canonicalKey(safeGet(customer, 'customerNumber'));
+    const id = canonicalKey(identityField(customer, ['id', 'customer_id', 'customerId']));
+    const number = canonicalKey(identityField(customer, ['customerNumber', 'customer_number']));
     const key = id ? `id:${id}` : number ? `number:${number}` : `row:${index}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -189,14 +245,16 @@ function uniqueCustomers(customers) {
 function revisionStamp(value) {
   if (typeof value !== 'string') return '';
   const text = foldDigits(stripBidiControls(value.normalize('NFKC'))).trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/.exec(text);
-  if (!match) return '';
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})((?:[T ].*)?)$/.exec(
+    text.replace(/\u0640/g, ''));
+  if (!match || (match[2] === '-' && (match[3].length !== 2 || match[4].length !== 2))) return '';
   const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
   if (year < 1 || month < 1 || month > 12 || day < 1
     || day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return '';
-  return text;
+  // Canonical form only for comparison; the stored stamp is kept.
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}${match[5].replace(/^ /, 'T')}`;
 }
 function billRevision(bill) {
   const history = Array.isArray(safeGet(bill, 'amountHistory')) ? safeGet(bill, 'amountHistory') : [];
@@ -338,17 +396,11 @@ export function buildCollectionForecast(state, month, referenceDate = new Date()
   // the arrears pool at the month's start (definition 2).
   const appliedBeforeMonth = new Map();
   for (const ledger of allocations.byPaymentId.values()) {
-    const date = typeof ledger?.date === 'string'
-      ? foldDigits(stripBidiControls(ledger.date.normalize('NFKC'))).trim() : '';
     // A real calendar day only (2026-09-31, 2026-02-30, year 0000
-    // never settle arrears); the engine's own balance basis is
-    // otherwise kept.
-    if (!DATE_RE.test(date) || date >= firstOfMonth) continue;
-    const ledgerYear = Number(date.slice(0, 4));
-    const ledgerMonth = Number(date.slice(5, 7));
-    const ledgerDay = Number(date.slice(8, 10));
-    if (ledgerYear < 1 || ledgerMonth < 1 || ledgerMonth > 12 || ledgerDay < 1
-      || ledgerDay > new Date(Date.UTC(ledgerYear, ledgerMonth, 0)).getUTCDate()) continue;
+    // never settle arrears), in ISO or slash/dot written form; the
+    // engine's own balance basis is otherwise kept.
+    const date = normalizeDateText(ledger?.date);
+    if (!date || date >= firstOfMonth) continue;
     for (const allocation of (Array.isArray(ledger.allocations) ? ledger.allocations : [])) {
       const allocationMonth = allocation ? normalizeMonth(allocation.month) : null;
       if (!allocationMonth || allocationMonth >= selected) continue;
@@ -400,8 +452,8 @@ export function buildCollectionForecast(state, month, referenceDate = new Date()
         // Arrears: earlier bills, net of what was already applied
         // before this month began (definition 2).
         const settledBefore = (appliedBeforeMonth.get(`${safeGet(customer, 'id')}|${billMonth}`) ?? 0)
-          + plainAmountCents(safeGet(bill, 'depositOffsetAmount'))
-          + plainAmountCents(safeGet(bill, 'badDebtWriteOffAmount'));
+          + amountField(bill, ['depositOffsetAmount', 'deposit_offset_amount', 'depositOffset'])
+          + amountField(bill, ['badDebtWriteOffAmount', 'bad_debt_write_off_amount', 'badDebtWriteOff']);
         add('arrearsCents', Math.max(0, summary.billAmountCents - settledBefore));
       }
       // Outstanding: the engine's live balance on every pool bill

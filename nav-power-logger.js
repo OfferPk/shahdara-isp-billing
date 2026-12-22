@@ -11,12 +11,64 @@
  */
 
 
-function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
+function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
 function finiteOr(v,f){const n=strictNum(v);return n===null?f:n;}
-function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return (!s||['-','--','n/a','null','undefined'].includes(s.toLowerCase()))?f:s.slice(0,160);}
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return _isPlaceholder(s)?f:s.slice(0,160);}
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _spreadBad=o=>{if(!_plainObj(o))return false;try{void {...o};return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _bound=(v,min,max,fb)=>{if(v===undefined||v===null||v==='')return{value:fb,invalid:false,missing:true};const n=strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _boundReq=(v,min,max,fb)=>{const b=_bound(v,min,max,fb);return b.missing?{value:fb,invalid:true}:b;};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
 function escapeXml(v){return cleanText(v,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
 
 export const POWER_LOGGER_STORAGE_KEY = 'shahdara_power_logger_audits_v1';
+
+function _sanitizePowerMetrics(rawM){
+  const m = _plainObj(rawM) ? rawM : {};
+  let invalid = !_plainObj(rawM) || _spreadBad(m) || _flagState(_safeGet(m,'invalidEvidence',false)) === true;
+  const mg = k => _safeGet(m, k, undefined);
+  const bd = (k,min,max,fb) => { const b=_boundReq(mg(k),min,max,fb); if (b.invalid) invalid=true; return b.value; };
+  const out = {
+    sampleCount: bd('sampleCount',0,100000,0), durationSec: bd('durationSec',0,1000000,0),
+    samplingIntervalSec: (()=>{const b=_bound(mg('samplingIntervalSec'),0.1,60,1); if(b.invalid&&!b.missing)invalid=true; return b.value;})(),
+    receiverSensitivityDbm: (()=>{const b=_bound(mg('receiverSensitivityDbm'),-60,10,-27); if(b.invalid&&!b.missing)invalid=true; return b.value;})(),
+    avgPowerDbm: bd('avgPowerDbm',-60,10,0), minPowerDbm: bd('minPowerDbm',-60,10,0), maxPowerDbm: bd('maxPowerDbm',-60,10,0),
+    powerRippleDb: bd('powerRippleDb',0,70,0), stdDevDb: bd('stdDevDb',0,70,0),
+    flappingEventsCount: bd('flappingEventsCount',0,100000,0), dropoutsCount: bd('dropoutsCount',0,100000,0)
+  };
+  const written = ['PASS','WARNING','FAIL'].includes(mg('status')) ? mg('status') : null;
+  let status;
+  if (invalid || out.sampleCount <= 0 || out.dropoutsCount > 0 || out.powerRippleDb >= 2.0 || out.flappingEventsCount > 2) status = 'FAIL';
+  else if (written === 'FAIL' || written === null) status = 'FAIL';
+  else if (written === 'WARNING' || out.flappingEventsCount > 0 || out.powerRippleDb > 0.40 || out.stdDevDb > 0.15) status = 'WARNING';
+  else status = 'PASS';
+  out.status = status;
+  out.invalidEvidence = invalid;
+  out.statusClass = status === 'PASS' ? 'status-pass' : status === 'WARNING' ? 'status-warning' : 'status-fail';
+  out.statusLabel = status === 'PASS' ? cleanText(mg('statusLabel'),'STABLE: High Quality Optical Core')
+    : status === 'WARNING' ? cleanText(mg('statusLabel'),'MARGINAL: Optical Flutter / Micro-Bending')
+    : (invalid || out.sampleCount <= 0 ? 'CRITICAL: Invalid telemetry - verify' : 'CRITICAL: Severe Optical Flapping / Dropouts');
+  if (status === 'PASS' && /critical|fail|invalid/i.test(out.statusLabel)) out.statusLabel = 'STABLE: High Quality Optical Core';
+  return out;
+}
+
 
 export const POWER_LOGGER_PRESETS = [
   {
@@ -94,129 +146,77 @@ export const POWER_LOGGER_PRESETS = [
 /**
  * Calculates continuous optical power stability metrics, ripple, sigma, and flapping events.
  */
-export function calculatePowerLoggerMetrics({
-  samplesDbm = [],
-  samplingIntervalSec = 1.0,
-  receiverSensitivityDbm = -27.0
-} = {}) {
-  const interval = Math.max(0.1, Math.min(60, finiteOr(samplingIntervalSec,1.0)));
-  const sensitivity = Math.max(-60, Math.min(10, finiteOr(receiverSensitivityDbm,-27.0)));
+export function calculatePowerLoggerMetrics(input = {}) {
+  const opts = _plainObj(input) ? input : {};
+  let invalid = !_plainObj(input) && input !== undefined ? true : _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  const samplesDbm = og('samplesDbm', []);
+  const intervalB = _bound(og('samplingIntervalSec', undefined), 0.1, 60, 1.0);
+  const sensB = _bound(og('receiverSensitivityDbm', undefined), -60, 10, -27.0);
+  if (intervalB.invalid && !intervalB.missing) invalid = true;
+  if (sensB.invalid && !sensB.missing) invalid = true;
+  const interval = intervalB.value;
+  const sensitivity = sensB.value;
 
   if (!Array.isArray(samplesDbm) || samplesDbm.length === 0) {
     return {
-      sampleCount: 0,
-      durationSec: 0,
-      samplingIntervalSec: interval,
-      receiverSensitivityDbm: sensitivity,
-      avgPowerDbm: -99,
-      minPowerDbm: -99,
-      maxPowerDbm: -99,
-      powerRippleDb: 0,
-      stdDevDb: 0,
-      flappingEventsCount: 0,
-      dropoutsCount: 0,
-      status: 'FAIL',
-      statusClass: 'status-fail',
-      statusLabel: 'No Telemetry Data',
-      flappingIndices: [],
-      dropoutIndices: [],
-      processedSamples: []
+      sampleCount: 0, durationSec: 0, samplingIntervalSec: interval, receiverSensitivityDbm: sensitivity,
+      avgPowerDbm: -99, minPowerDbm: -99, maxPowerDbm: -99, powerRippleDb: 0, stdDevDb: 0,
+      flappingEventsCount: 0, dropoutsCount: 0, status: 'FAIL', statusClass: 'status-fail',
+      statusLabel: 'No Telemetry Data', invalidEvidence: true,
+      flappingIndices: [], dropoutIndices: [], processedSamples: []
     };
   }
 
-  const validSamples = samplesDbm.map(s => strictNum(s)).filter(s => s !== null && s >= -60 && s <= 10);
-  if (validSamples.length === 0) return calculatePowerLoggerMetrics({samplesDbm:[],samplingIntervalSec:interval,receiverSensitivityDbm:sensitivity});
+  const validSamples = [];
+  for (const raw of samplesDbm) {
+    const n = strictNum(raw);
+    if (n !== null && n >= -60 && n <= 10) validSamples.push(n);
+  }
+  if (validSamples.length === 0) {
+    return { sampleCount:0, durationSec:0, samplingIntervalSec:interval, receiverSensitivityDbm:sensitivity,
+      avgPowerDbm:-99, minPowerDbm:-99, maxPowerDbm:-99, powerRippleDb:0, stdDevDb:0,
+      flappingEventsCount:0, dropoutsCount:0, status:'FAIL', statusClass:'status-fail',
+      statusLabel:'No Telemetry Data', invalidEvidence:true,
+      flappingIndices:[], dropoutIndices:[], processedSamples:[] };
+  }
   const sampleCount = validSamples.length;
   const durationSec = Math.round((sampleCount - 1) * interval * 10) / 10;
-
-  let sum = 0;
-  let minP = 999;
-  let maxP = -999;
-  validSamples.forEach(p => {
-    sum += p;
-    if (p < minP) minP = p;
-    if (p > maxP) maxP = p;
-  });
-
+  let sum = 0, minP = 999, maxP = -999;
+  validSamples.forEach(p => { sum += p; if (p < minP) minP = p; if (p > maxP) maxP = p; });
   const avgPowerDbm = Math.round((sum / sampleCount) * 100) / 100;
   const minPowerDbm = Math.round(minP * 100) / 100;
   const maxPowerDbm = Math.round(maxP * 100) / 100;
   const powerRippleDb = Math.round((maxPowerDbm - minPowerDbm) * 100) / 100;
-
-  // Standard deviation (sigma)
   let varSum = 0;
-  validSamples.forEach(p => {
-    varSum += Math.pow(p - avgPowerDbm, 2);
-  });
+  validSamples.forEach(p => { varSum += Math.pow(p - avgPowerDbm, 2); });
   const stdDevDb = Math.round(Math.sqrt(varSum / sampleCount) * 100) / 100;
 
-  // Flapping detection: delta >= 1.5 dB between adjacent points
-  const flappingIndices = [];
-  const dropoutIndices = [];
-  const processedSamples = [];
-
+  const flappingIndices = [], dropoutIndices = [], processedSamples = [];
   for (let i = 0; i < sampleCount; i++) {
     const cur = validSamples[i];
     let isFlap = false;
-    let isDropout = cur < sensitivity;
-
-    if (isDropout) {
-      dropoutIndices.push(i);
-    }
-
-    if (i > 0) {
-      const prev = validSamples[i - 1];
-      const delta = Math.abs(cur - prev);
-      if (delta >= 1.5) {
-        isFlap = true;
-        flappingIndices.push(i);
-      }
-    }
-
-    processedSamples.push({
-      index: i,
-      timeSec: Math.round(i * interval * 10) / 10,
-      powerDbm: cur,
-      isFlap,
-      isDropout
-    });
+    const isDropout = cur < sensitivity;
+    if (isDropout) dropoutIndices.push(i);
+    if (i > 0 && Math.abs(cur - validSamples[i - 1]) >= 1.5) { isFlap = true; flappingIndices.push(i); }
+    processedSamples.push({ index: i, timeSec: Math.round(i * interval * 10) / 10, powerDbm: cur, isFlap, isDropout });
   }
-
   const flappingEventsCount = flappingIndices.length;
   const dropoutsCount = dropoutIndices.length;
 
-  let status = 'PASS';
-  let statusClass = 'status-pass';
-  let statusLabel = 'STABLE: High Quality Optical Core';
-
-  if (flappingEventsCount > 2 || dropoutsCount > 0 || powerRippleDb >= 2.0) {
-    status = 'FAIL';
-    statusClass = 'status-fail';
-    statusLabel = 'CRITICAL: Severe Optical Flapping / Dropouts';
+  let status = 'PASS', statusClass = 'status-pass', statusLabel = 'STABLE: High Quality Optical Core';
+  if (invalid || flappingEventsCount > 2 || dropoutsCount > 0 || powerRippleDb >= 2.0) {
+    status = 'FAIL'; statusClass = 'status-fail';
+    statusLabel = invalid ? 'CRITICAL: Invalid telemetry - verify' : 'CRITICAL: Severe Optical Flapping / Dropouts';
   } else if (flappingEventsCount > 0 || powerRippleDb > 0.40 || stdDevDb > 0.15) {
-    status = 'WARNING';
-    statusClass = 'status-warning';
-    statusLabel = 'MARGINAL: Optical Flutter / Micro-Bending';
+    status = 'WARNING'; statusClass = 'status-warning'; statusLabel = 'MARGINAL: Optical Flutter / Micro-Bending';
   }
 
   return {
-    sampleCount,
-    durationSec,
-    samplingIntervalSec: interval,
-    receiverSensitivityDbm: sensitivity,
-    avgPowerDbm,
-    minPowerDbm,
-    maxPowerDbm,
-    powerRippleDb,
-    stdDevDb,
-    flappingEventsCount,
-    dropoutsCount,
-    flappingIndices,
-    dropoutIndices,
-    status,
-    statusClass,
-    statusLabel,
-    processedSamples
+    sampleCount, durationSec, samplingIntervalSec: interval, receiverSensitivityDbm: sensitivity,
+    avgPowerDbm, minPowerDbm, maxPowerDbm, powerRippleDb, stdDevDb,
+    flappingEventsCount, dropoutsCount, flappingIndices, dropoutIndices,
+    status, statusClass, statusLabel, invalidEvidence: invalid, processedSamples
   };
 }
 
@@ -224,11 +224,31 @@ export function calculatePowerLoggerMetrics({
  * Generates pure-vector SVG oscilloscope strip-chart of optical power over time.
  */
 export function renderPowerLoggerSvg(metrics, options = {}) {
-  const opts = options && typeof options==='object' ? options : {};
-  const width = Math.max(320, Math.min(960, finiteOr(opts.width,720)));
-  const height = Math.max(180, Math.min(420, finiteOr(opts.height,280)));
-  if (metrics && typeof metrics==='object' && Array.isArray(metrics.processedSamples)) {
-    metrics = {...metrics, receiverSensitivityDbm:finiteOr(metrics.receiverSensitivityDbm,-27), minPowerDbm:finiteOr(metrics.minPowerDbm,-30), maxPowerDbm:finiteOr(metrics.maxPowerDbm,-15), avgPowerDbm:finiteOr(metrics.avgPowerDbm,-20), stdDevDb:finiteOr(metrics.stdDevDb,0), powerRippleDb:finiteOr(metrics.powerRippleDb,0), flappingEventsCount:finiteOr(metrics.flappingEventsCount,0), durationSec:Math.max(0,finiteOr(metrics.durationSec,0)), sampleCount:finiteOr(metrics.sampleCount,metrics.processedSamples.length), status:['PASS','WARNING','FAIL'].includes(metrics.status)?metrics.status:'FAIL', processedSamples:metrics.processedSamples.filter(s=>s&&typeof s==='object'&&strictNum(s.powerDbm)!==null).map(s=>({timeSec:Math.max(0,finiteOr(s.timeSec,0)),powerDbm:strictNum(s.powerDbm),isFlap:!!s.isFlap,isDropout:!!s.isDropout}))};
+  const opts = _plainObj(options) ? options : {};
+  const width = Math.max(320, Math.min(960, finiteOr(_safeGet(opts,'width',undefined),720)));
+  const height = Math.max(180, Math.min(420, finiteOr(_safeGet(opts,'height',undefined),280)));
+  if (_plainObj(metrics) && Array.isArray(_safeGet(metrics,'processedSamples',null))) {
+    const rawSamples = _safeGet(metrics,'processedSamples',[]);
+    let sampleInvalid = _spreadBad(metrics);
+    const processedSamples = [];
+    for (const sm of rawSamples) {
+      if (!_plainObj(sm) || _spreadBad(sm)) { sampleInvalid = true; continue; }
+      const pw = _boundReq(_safeGet(sm,'powerDbm',undefined),-60,10,null);
+      if (pw.invalid) { sampleInvalid = true; continue; }
+      const tm = _bound(_safeGet(sm,'timeSec',undefined),0,1000000,0);
+      if (tm.invalid && !tm.missing) sampleInvalid = true;
+      processedSamples.push({ timeSec: tm.value, powerDbm: pw.value,
+        isFlap: _flagState(_safeGet(sm,'isFlap',false)) === true,
+        isDropout: _flagState(_safeGet(sm,'isDropout',false)) === true });
+    }
+    const clean = _sanitizePowerMetrics(metrics);
+    // evidence in the samples themselves can only lower the verdict
+    const sens = clean.receiverSensitivityDbm;
+    let evidenceFail = sampleInvalid || processedSamples.some(x => x.powerDbm < sens);
+    for (const x of processedSamples) if (x.powerDbm < sens) x.isDropout = true;
+    metrics = { ...clean, processedSamples,
+      status: evidenceFail ? 'FAIL' : clean.status,
+      sampleCount: clean.sampleCount || processedSamples.length };
   }
   if (!metrics || !Array.isArray(metrics.processedSamples) || metrics.processedSamples.length === 0) {
     return `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="No Power Logger Data">
@@ -338,10 +358,13 @@ export function renderPowerLoggerSvg(metrics, options = {}) {
  * Formats bilingual WhatsApp field dispatch message (English / Urdu).
  */
 export function formatPowerLoggerWhatsApp(record) {
-  const rec = record && typeof record==='object' ? record : {};
-  const rawM = rec.metrics && typeof rec.metrics==='object' ? rec.metrics : {};
-  const m = {...rawM, status:['PASS','WARNING','FAIL'].includes(rawM.status)?rawM.status:'FAIL', statusLabel:cleanText(rawM.statusLabel,'No telemetry'), durationSec:finiteOr(rawM.durationSec,0), sampleCount:finiteOr(rawM.sampleCount,0), samplingIntervalSec:finiteOr(rawM.samplingIntervalSec,1), avgPowerDbm:finiteOr(rawM.avgPowerDbm,0), minPowerDbm:finiteOr(rawM.minPowerDbm,0), maxPowerDbm:finiteOr(rawM.maxPowerDbm,0), powerRippleDb:finiteOr(rawM.powerRippleDb,0), stdDevDb:finiteOr(rawM.stdDevDb,0), flappingEventsCount:finiteOr(rawM.flappingEventsCount,0), dropoutsCount:finiteOr(rawM.dropoutsCount,0), receiverSensitivityDbm:finiteOr(rawM.receiverSensitivityDbm,-27)};
-  record = {...rec, area:cleanText(rec.area,'Shahdara Network'), wavelengthNm:finiteOr(rec.wavelengthNm,1490), technician:cleanText(rec.technician,'Shahdara Field Tech'), notes:cleanText(rec.notes,'Routine continuous optical power stability inspection.'), timestamp:cleanText(rec.timestamp,new Date().toISOString())};
+  const rec = _plainObj(record) ? record : {};
+  const m = _sanitizePowerMetrics(_safeGet(rec,'metrics',null));
+  const wl = _bound(_safeGet(rec,'wavelengthNm',undefined),100,10000,1490);
+  record = { area:cleanText(_safeGet(rec,'area',undefined),'Shahdara Network'), wavelengthNm:wl.value,
+    technician:cleanText(_safeGet(rec,'technician',undefined),'Shahdara Field Tech'),
+    notes:cleanText(_safeGet(rec,'notes',undefined),'Routine continuous optical power stability inspection.'),
+    timestamp:cleanText(_safeGet(rec,'timestamp',undefined),new Date().toISOString()) };
   const statusEmoji = m.status === 'PASS' ? '✅' : m.status === 'WARNING' ? '⚠️' : '🚨';
 
   return `📊 *SHAHDARA ISP - OPTICAL POWER LOG & FLAPPING REPORT* 📊
@@ -383,40 +406,44 @@ export function generatePowerLoggerCsv(records = []) {
   ];
 
   const escapeField = str => {
-    let val = str === null || str === undefined ? '' : String(str);
-    if (/^[=+\-@|%]/.test(val.trim())) val = "'" + val;
+    let val = str === null || str === undefined ? '' : String(str).replace(/[\r\n]+/g, m0 => m0.includes('\r') && !m0.includes('\n') ? '\r' : ' ');
+    if (/^[=+\-@|%]/.test(_foldFw(val).trim())) val = "'" + val;
     if (val.includes(',') || val.includes('"') || val.includes('\n') || val.includes('\r')) {
       return `"${val.replace(/"/g, '""')}"`;
     }
     return val;
   };
 
-  const rows = (Array.isArray(records)?records:[]).filter(r=>r&&typeof r==='object').map(r => {
-    const m = r.metrics || {};
+  const rows = (Array.isArray(records)?records:[]).filter(_plainObj).map(r => {
+    const rawM = _safeGet(r,'metrics',null);
+    const m = _sanitizePowerMetrics(rawM);
+    const cell = (k,min,max) => { const raw=_safeGet(rawM,k,undefined); return strictNum(raw)===null ? '' : _bound(raw,min,max,0).value; };
+    const wl = _bound(_safeGet(r,'wavelengthNm',undefined),100,10000,1490);
+    const ct = k => { const v=_safeGet(r,k,undefined); return (typeof v==='string'||typeof v==='number') && !_isPlaceholder(v) ? String(v).trim() : ''; };
     return [
-      r.id || '',
-      r.timestamp || '',
-      r.area || '',
-      r.wavelengthNm || 1490,
-      r.technician || '',
-      m.sampleCount || 0,
-      m.durationSec || 0,
-      m.avgPowerDbm || '',
-      m.minPowerDbm || '',
-      m.maxPowerDbm || '',
-      m.powerRippleDb || '',
-      m.stdDevDb || '',
-      m.flappingEventsCount || 0,
-      m.dropoutsCount || 0,
-      m.status || '',
-      r.notes || ''
+      ct('id'),
+      ct('timestamp'),
+      ct('area'),
+      wl.value,
+      ct('technician'),
+      m.sampleCount,
+      m.durationSec,
+      cell('avgPowerDbm',-60,10),
+      cell('minPowerDbm',-60,10),
+      cell('maxPowerDbm',-60,10),
+      cell('powerRippleDb',0,70),
+      cell('stdDevDb',0,70),
+      m.flappingEventsCount,
+      m.dropoutsCount,
+      m.status,
+      ct('notes')
     ].map(escapeField).join(',');
   });
 
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
 
-function sanitizeAuditLog(parsed){if(!Array.isArray(parsed))return[];const seen=new Set(),out=[];for(const r of parsed){if(!r||typeof r!=='object'||Array.isArray(r))continue;const id=(typeof r.id==='string'||typeof r.id==='number')?String(r.id).trim():'';if(!id||seen.has(id)||!r.metrics||typeof r.metrics!=='object')continue;seen.add(id);out.push({...r,id,area:cleanText(r.area,'Shahdara Network'),technician:cleanText(r.technician,'Technician'),notes:cleanText(r.notes,'')});}return out;}
+function sanitizeAuditLog(parsed){if(!Array.isArray(parsed))return[];const seen=new Set(),out=[];for(const r of parsed){if(!_plainObj(r))continue;const rawId=_safeGet(r,'id',undefined);const id=(typeof rawId==='string'||typeof rawId==='number')?String(rawId).trim():'';const key=_isPlaceholder(id)?null:_canon(id);const rawM=_safeGet(r,'metrics',null);if(!key||seen.has(key)||!_plainObj(rawM))continue;seen.add(key);const clean=_sanitizePowerMetrics(rawM);const metrics={};for(const k of ['sampleCount','durationSec','samplingIntervalSec','receiverSensitivityDbm','avgPowerDbm','minPowerDbm','maxPowerDbm','powerRippleDb','stdDevDb','flappingEventsCount','dropoutsCount']){if(_safeGet(rawM,k,undefined)!==undefined)metrics[k]=clean[k];}metrics.status=clean.status;metrics.statusClass=clean.statusClass;metrics.statusLabel=clean.statusLabel;const wl=_bound(_safeGet(r,'wavelengthNm',undefined),100,10000,1490);out.push({id,timestamp:cleanText(_safeGet(r,'timestamp',undefined),''),area:cleanText(_safeGet(r,'area',undefined),'Shahdara Network'),wavelengthNm:wl.value,technician:cleanText(_safeGet(r,'technician',undefined),'Technician'),notes:cleanText(_safeGet(r,'notes',undefined),''),metrics});}return out;}
 export function loadPowerLoggerAuditLog(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
   if (!storage) return [];
   try {

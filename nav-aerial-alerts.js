@@ -110,13 +110,35 @@ export const SHAHDARA_AERIAL_SECTORS = [
 ];
 
 
-function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=v.trim().replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0)).replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
+function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
 function finiteOr(v,f){const n=strictNum(v);return n===null?f:n;}
-function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return (!s||['-','--','n/a','null','undefined'].includes(s.toLowerCase()))?f:s.slice(0,160);}
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+function cleanText(v,f=''){if(typeof v!=='string'&&typeof v!=='number')return f;const s=String(v).replace(/[\r\n]+/g,' ').trim();return _isPlaceholder(s)?f:s.slice(0,160);}
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _spreadBad=o=>{if(!_plainObj(o))return false;try{void {...o};return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _bound=(v,min,max,fb)=>{if(v===undefined||v===null||v==='')return{value:fb,invalid:false,missing:true};const n=strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _boundReq=(v,min,max,fb)=>{const b=_bound(v,min,max,fb);return b.missing?{value:fb,invalid:true}:b;};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
 function escapeXml(v){return cleanText(v,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
 
-function validIso(v){if(typeof v!=='string')return null;const d=new Date(v);return isNaN(d)?null:d.toISOString();}
-function sanitizeInspections(raw){const out={};if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;for(const sec of SHAHDARA_AERIAL_SECTORS){const e=raw[sec.id];if(!e||typeof e!=='object'||Array.isArray(e))continue;const at=validIso(e.resolvedAt);if(!at)continue;out[sec.id]={resolvedAt:at,inspector:cleanText(e.inspector,'Lineman On Duty'),actionTaken:cleanText(e.actionTaken,'Cable re-tensioned and dead-end clamp secured'),notes:cleanText(e.notes,'Routine clearance restored.')};}
+function validIso(v){if(typeof v!=='string')return null;const f=_foldDigits(v).trim();const m=f.match(/^(\d{4})-(\d{2})-(\d{2})/);if(m){const chk=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));if(chk.getUTCFullYear()!==+m[1]||chk.getUTCMonth()!==+m[2]-1||chk.getUTCDate()!==+m[3]||+m[1]<2000)return null;}const d=new Date(f);return isNaN(d)?null:d.toISOString();}
+function sanitizeInspections(raw){const out={};if(!_plainObj(raw))return out;let keys=[];try{keys=Object.keys(raw);}catch{return out;}for(const key of keys){const sec=_matchById(SHAHDARA_AERIAL_SECTORS,key);if(!sec||out[sec.id])continue;let e;try{e=raw[key];}catch{continue;}if(!_plainObj(e))continue;const at=validIso(_safeGet(e,'resolvedAt',undefined));if(!at)continue;out[sec.id]={resolvedAt:at,inspector:cleanText(_safeGet(e,'inspector',undefined),'Lineman On Duty'),actionTaken:cleanText(_safeGet(e,'actionTaken',undefined),'Cable re-tensioned and dead-end clamp secured'),notes:cleanText(_safeGet(e,'notes',undefined),'Routine clearance restored.')};}
 return out;}
 /**
  * Retrieves the persistent inspection and hazard resolution store from localStorage.
@@ -129,7 +151,7 @@ export function getAerialInspectionsStore(storage) {
     if (!raw) return { inspections: {}, lastUpdated: null };
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { inspections: {}, lastUpdated: null };
-    return { inspections: sanitizeInspections(parsed.inspections), lastUpdated: validIso(parsed.lastUpdated) };
+    return { inspections: sanitizeInspections(_safeGet(parsed,'inspections',null)), lastUpdated: validIso(_safeGet(parsed,'lastUpdated',undefined)) };
   } catch {
     return { inspections: {}, lastUpdated: null };
   }
@@ -143,7 +165,7 @@ export function saveAerialInspectionsStore(store, storage) {
   if (!s || !store || typeof store !== 'object' || Array.isArray(store)) return false;
   try {
     const payload = {
-      inspections: sanitizeInspections(store.inspections),
+      inspections: sanitizeInspections(_safeGet(store,'inspections',null)),
       lastUpdated: new Date().toISOString()
     };
     s.setItem(AERIAL_ALERTS_STORAGE_KEY, JSON.stringify(payload));
@@ -157,15 +179,16 @@ export function saveAerialInspectionsStore(store, storage) {
  * Records a resolution or inspection action for an aerial sector.
  */
 export function recordAerialInspection(sectorId, details = {}, storage) {
-  const id = typeof sectorId === 'string' ? sectorId.trim() : '';
-  if (!SHAHDARA_AERIAL_SECTORS.some(s=>s.id===id)) return null;
-  const d = details && typeof details==='object' && !Array.isArray(details) ? details : {};
+  const sec = _matchById(SHAHDARA_AERIAL_SECTORS, sectorId);
+  if (!sec) return null;
+  const id = sec.id;
+  const d = _plainObj(details) ? details : {};
   const store = getAerialInspectionsStore(storage);
   store.inspections[id] = {
     resolvedAt: new Date().toISOString(),
-    inspector: cleanText(d.inspector,'Lineman On Duty'),
-    actionTaken: cleanText(d.actionTaken,'Cable re-tensioned and dead-end clamp secured'),
-    notes: cleanText(d.notes,'Routine clearance restored.')
+    inspector: cleanText(_safeGet(d,'inspector',undefined),'Lineman On Duty'),
+    actionTaken: cleanText(_safeGet(d,'actionTaken',undefined),'Cable re-tensioned and dead-end clamp secured'),
+    notes: cleanText(_safeGet(d,'notes',undefined),'Routine clearance restored.')
   };
   saveAerialInspectionsStore(store, storage);
   return store.inspections[id];
@@ -189,42 +212,45 @@ export function clearAerialInspectionsStore(storage) {
  * Calculates catenary sag, thermal expansion elongation, and net road clearance.
  */
 export function calculateCatenarySag(sector, options = {}) {
-  const opts = options && typeof options==='object' ? options : {};
-  const tempC = Math.max(-10, Math.min(60, finiteOr(opts.temperatureC,28)));
-  const windKmh = Math.max(0, Math.min(150, finiteOr(opts.windSpeedKmh,15)));
-  const req=['spanLengthMeters','baseGroundClearance','minRoadClearanceRequired','normalSag','criticalSagThreshold','thermalExpansionAlpha'];
-  const damaged = !sector || typeof sector!=='object' || req.some(k=>strictNum(sector[k])===null||strictNum(sector[k])<0);
-  const sec = damaged ? {...SHAHDARA_AERIAL_SECTORS[0], ...(sector&&typeof sector==='object'?sector:{}), spanLengthMeters:finiteOr(sector&&sector.spanLengthMeters,50), baseGroundClearance:finiteOr(sector&&sector.baseGroundClearance,5), minRoadClearanceRequired:finiteOr(sector&&sector.minRoadClearanceRequired,4), normalSag:finiteOr(sector&&sector.normalSag,0.5), criticalSagThreshold:finiteOr(sector&&sector.criticalSagThreshold,1), thermalExpansionAlpha:finiteOr(sector&&sector.thermalExpansionAlpha,0.000012)} : sector;
+  const opts = _plainObj(options) ? options : {};
+  let invalid = _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  const tempB = _bound(og('temperatureC', undefined), -10, 60, 28);
+  const windB = _bound(og('windSpeedKmh', undefined), 0, 150, 15);
+  // empty/missing weather keeps the documented defaults; absurd/invalid is evidence failure
+  if (tempB.invalid && !tempB.missing) invalid = true;
+  if (windB.invalid && !windB.missing) invalid = true;
+  const tempC = tempB.value;
+  const windKmh = windB.value;
+  const rawSec = _plainObj(sector) ? sector : {};
+  if (!_plainObj(sector) || _spreadBad(rawSec)) invalid = true;
+  const sg = k => _safeGet(rawSec, k, undefined);
+  const field = (k,min,max,fb) => { const b=_boundReq(sg(k),min,max,fb); if (b.invalid) invalid=true; return b.value; };
+  const sec = { id: cleanText(sg('id'),'aer-gt-01'), code: cleanText(sg('code'),'AER'), name: cleanText(sg('name'),'Aerial sector'),
+    area: cleanText(sg('area'),'Shahdara'), aliasAreas: Array.isArray(sg('aliasAreas')) ? sg('aliasAreas') : [],
+    polesCount: field('polesCount',0,100000,0), cableType: cleanText(sg('cableType'),'Fiber cable'),
+    linemanTeam: cleanText(sg('linemanTeam'),'Lineman team'),
+    spanLengthMeters: field('spanLengthMeters',0,1000,50),
+    baseGroundClearance: field('baseGroundClearance',0,100,5),
+    minRoadClearanceRequired: field('minRoadClearanceRequired',0,100,4),
+    normalSag: field('normalSag',0,100,0.5),
+    criticalSagThreshold: field('criticalSagThreshold',0,100,1),
+    thermalExpansionAlpha: field('thermalExpansionAlpha',0,0.001,0.000012) };
+  if (sec.spanLengthMeters <= 0 || sec.baseGroundClearance <= 0 || sec.normalSag <= 0 || sec.criticalSagThreshold <= 0) invalid = true;
+  const damaged = invalid;
 
-  // Temperature expansion calculation:
-  // Base calibration reference temperature is 20°C
   const deltaT = tempC - 20;
-  const thermalExpansion = 1 + (sec.thermalExpansionAlpha * deltaT * 40); // amplified elongation under span self-weight
-
-  // Wind load transverse deflection ratio
-  const windDeflectionRatio = windKmh > 25
-    ? 1 + ((windKmh - 25) * 0.012)
-    : 1.0;
-
-  // Vertical thermal sag
+  const thermalExpansion = 1 + (sec.thermalExpansionAlpha * deltaT * 40);
+  const windDeflectionRatio = windKmh > 25 ? 1 + ((windKmh - 25) * 0.012) : 1.0;
   const verticalSagM = Math.round((sec.normalSag * Math.sqrt(Math.max(0.7, thermalExpansion))) * 100) / 100;
-  // Effective sag under wind transverse deflection
   const effectiveSagM = Math.round((verticalSagM * windDeflectionRatio) * 100) / 100;
-
-  // Net clearance above road surface (meters)
   const netClearanceM = Math.round((sec.baseGroundClearance - effectiveSagM) * 100) / 100;
-
-  // Clearance margin above statutory required minimum
   const clearanceMarginM = Math.round((netClearanceM - sec.minRoadClearanceRequired) * 100) / 100;
-
-  // Pole mechanical dead-end anchor tension load (Newtons)
-  // Gravity tension T_g = (w * L^2) / (8 * verticalSag)
   const baseTensionN = 750 * (sec.spanLengthMeters / 50);
   const gravityTension = baseTensionN / Math.max(0.4, verticalSagM);
   const windTensionMultiplier = 1 + (Math.pow(windKmh / 50, 1.6) * 0.45);
   const tensionN = Math.round(gravityTension * windTensionMultiplier);
 
-  // Status classification
   let status = 'OPTIMAL';
   let statusLabel = 'Safe Road Clearance';
   let badgeClass = 'badge-success';
@@ -248,6 +274,7 @@ export function calculateCatenarySag(sector, options = {}) {
     netClearanceM: finiteOr(netClearanceM,0),
     clearanceMarginM: finiteOr(clearanceMarginM,0),
     tensionN: finiteOr(tensionN,0),
+    invalidEvidence: invalid,
     status,
     statusLabel,
     badgeClass
@@ -258,11 +285,11 @@ export function calculateCatenarySag(sector, options = {}) {
  * Calculates aggregate aerial alerts metrics across all Shahdara sectors.
  */
 export function calculateAerialAlertsSummary(state, options = {}) {
-  const opts = options && typeof options==='object' ? options : {};
-  const storage = opts.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const opts = _plainObj(options) ? options : {};
+  const storage = _safeGet(opts,'storage',null) || (typeof localStorage !== 'undefined' ? localStorage : null);
   const store = getAerialInspectionsStore(storage);
-  const tempC = opts.temperatureC;
-  const windKmh = opts.windSpeedKmh;
+  const tempC = _safeGet(opts,'temperatureC',undefined);
+  const windKmh = _safeGet(opts,'windSpeedKmh',undefined);
 
   const evaluations = SHAHDARA_AERIAL_SECTORS.map((sec) => {
     const evalData = calculateCatenarySag(sec, { temperatureC: tempC, windSpeedKmh: windKmh });
@@ -291,14 +318,22 @@ export function calculateAerialAlertsSummary(state, options = {}) {
  * Pure SVG visualizer for Aerial Cable Catenary Sag & Vehicle Clearance Profile.
  */
 export function renderAerialCatenarySvg(evaluation) {
-  if (!evaluation || !evaluation.sector) {
+  const rawSec = _safeGet(evaluation,'sector',null);
+  if (!_plainObj(rawSec)) {
     return `<div class="chart-empty-state"><p>No aerial span data available.</p></div>`;
   }
-
-  const rawSec = evaluation.sector;
-  const sector = {...rawSec, name:cleanText(rawSec.name,'Aerial sector'), cableType:cleanText(rawSec.cableType,'Fiber cable'), spanLengthMeters:finiteOr(rawSec.spanLengthMeters,0), baseGroundClearance:Math.max(0,finiteOr(rawSec.baseGroundClearance,5)), minRoadClearanceRequired:Math.max(0,finiteOr(rawSec.minRoadClearanceRequired,4))};
-  const effectiveSagM=finiteOr(evaluation.effectiveSagM,0), netClearanceM=finiteOr(evaluation.netClearanceM,0), clearanceMarginM=finiteOr(evaluation.clearanceMarginM,0), temperatureC=finiteOr(evaluation.temperatureC,28), windSpeedKmh=Math.max(0,finiteOr(evaluation.windSpeedKmh,15));
-  const status = ['CRITICAL','ELEVATED','OPTIMAL'].includes(evaluation.status) ? evaluation.status : 'CRITICAL';
+  let invalid = _spreadBad(evaluation) || _spreadBad(rawSec) || _flagState(_safeGet(evaluation,'invalidEvidence',false)) === true;
+  const sg = k => _safeGet(rawSec, k, undefined);
+  const eg = k => _safeGet(evaluation, k, undefined);
+  const bd = (v,min,max,fb) => { const b=_boundReq(v,min,max,fb); if (b.invalid) invalid=true; return b.value; };
+  const sector = { name:cleanText(sg('name'),'Aerial sector'), cableType:cleanText(sg('cableType'),'Fiber cable'),
+    spanLengthMeters:bd(sg('spanLengthMeters'),0,1000,0), baseGroundClearance:bd(sg('baseGroundClearance'),0,100,5),
+    minRoadClearanceRequired:bd(sg('minRoadClearanceRequired'),0,100,4), criticalSagThreshold:bd(sg('criticalSagThreshold'),0,100,1) };
+  const effectiveSagM=bd(eg('effectiveSagM'),-100,100,0), netClearanceM=bd(eg('netClearanceM'),-100,100,0),
+    clearanceMarginM=bd(eg('clearanceMarginM'),-100,100,0), temperatureC=bd(eg('temperatureC'),-10,60,28), windSpeedKmh=bd(eg('windSpeedKmh'),0,150,15);
+  let status = ['CRITICAL','ELEVATED','OPTIMAL'].includes(eg('status')) ? eg('status') : 'CRITICAL';
+  if (invalid || clearanceMarginM <= 0.08 || effectiveSagM >= sector.criticalSagThreshold) status = 'CRITICAL';
+  else if (status === 'OPTIMAL' && clearanceMarginM <= 0.35) status = 'ELEVATED';
 
   const width = 720;
   const height = 260;
@@ -390,12 +425,22 @@ export function renderAerialCatenarySvg(evaluation) {
  * Generates plain-text dispatch slip for field linemen.
  */
 export function generateAerialHazardWorkOrder(sector, evaluation, date = '2026-10-16') {
-  if (!sector || typeof sector!=='object' || !evaluation || typeof evaluation!=='object') return 'No aerial dispatch data available.';
-  const dm = typeof date==='string' ? date.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (!_plainObj(sector) || !_plainObj(evaluation)) return 'No aerial dispatch data available.';
+  const foldedDate = typeof date==='string' ? _foldDigits(date).trim() : '';
+  const dm = foldedDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   let safeDate='2026-10-16';
-  if(dm){const chk=new Date(Date.UTC(+dm[1],+dm[2]-1,+dm[3]));if(chk.getUTCFullYear()===+dm[1]&&chk.getUTCMonth()===+dm[2]-1&&chk.getUTCDate()===+dm[3]&&+dm[1]>=2000)safeDate=date.trim();}
-  sector={...sector,code:cleanText(sector.code,'AER'),name:cleanText(sector.name,'Aerial sector'),area:cleanText(sector.area,'Shahdara'),linemanTeam:cleanText(sector.linemanTeam,'Lineman team'),cableType:cleanText(sector.cableType,'Fiber cable'),spanLengthMeters:finiteOr(sector.spanLengthMeters,0),polesCount:finiteOr(sector.polesCount,0),baseGroundClearance:finiteOr(sector.baseGroundClearance,0),minRoadClearanceRequired:finiteOr(sector.minRoadClearanceRequired,0),criticalSagThreshold:finiteOr(sector.criticalSagThreshold,0),normalSag:finiteOr(sector.normalSag,0)};
-  evaluation={...evaluation,temperatureC:finiteOr(evaluation.temperatureC,28),windSpeedKmh:finiteOr(evaluation.windSpeedKmh,15),effectiveSagM:finiteOr(evaluation.effectiveSagM,0),netClearanceM:finiteOr(evaluation.netClearanceM,0),clearanceMarginM:finiteOr(evaluation.clearanceMarginM,0),tensionN:finiteOr(evaluation.tensionN,0),status:['CRITICAL','ELEVATED','OPTIMAL'].includes(evaluation.status)?evaluation.status:'CRITICAL',statusLabel:cleanText(evaluation.statusLabel,'Verify span')};
+  if(dm){const chk=new Date(Date.UTC(+dm[1],+dm[2]-1,+dm[3]));if(chk.getUTCFullYear()===+dm[1]&&chk.getUTCMonth()===+dm[2]-1&&chk.getUTCDate()===+dm[3]&&+dm[1]>=2000)safeDate=foldedDate;}
+  let invalid = _spreadBad(sector) || _spreadBad(evaluation) || _flagState(_safeGet(evaluation,'invalidEvidence',false)) === true;
+  const sg = k => _safeGet(sector, k, undefined);
+  const eg = k => _safeGet(evaluation, k, undefined);
+  const bd = (v,min,max,fb) => { const b=_boundReq(v,min,max,fb); if (b.invalid) invalid=true; return b.value; };
+  sector={code:cleanText(sg('code'),'AER'),name:cleanText(sg('name'),'Aerial sector'),area:cleanText(sg('area'),'Shahdara'),linemanTeam:cleanText(sg('linemanTeam'),'Lineman team'),cableType:cleanText(sg('cableType'),'Fiber cable'),spanLengthMeters:bd(sg('spanLengthMeters'),0,1000,0),polesCount:bd(sg('polesCount'),0,100000,0),baseGroundClearance:bd(sg('baseGroundClearance'),0,100,0),minRoadClearanceRequired:bd(sg('minRoadClearanceRequired'),0,100,0),criticalSagThreshold:bd(sg('criticalSagThreshold'),0,100,0),normalSag:bd(sg('normalSag'),0,100,0)};
+  let woStatus = ['CRITICAL','ELEVATED','OPTIMAL'].includes(eg('status')) ? eg('status') : 'CRITICAL';
+  const woMargin = bd(eg('clearanceMarginM'),-100,100,0);
+  const woSag = bd(eg('effectiveSagM'),-100,100,0);
+  if (invalid || woMargin <= 0.08 || (sector.criticalSagThreshold > 0 && woSag >= sector.criticalSagThreshold)) woStatus = 'CRITICAL';
+  else if (woStatus === 'OPTIMAL' && woMargin <= 0.35) woStatus = 'ELEVATED';
+  evaluation={temperatureC:bd(eg('temperatureC'),-10,60,28),windSpeedKmh:bd(eg('windSpeedKmh'),0,150,15),effectiveSagM:woSag,netClearanceM:bd(eg('netClearanceM'),-100,100,0),clearanceMarginM:woMargin,tensionN:bd(eg('tensionN'),0,10000000,0),status:woStatus,statusLabel:woStatus==='CRITICAL'?'Verify span':cleanText(eg('statusLabel'),'Verify span')};
   date=safeDate;
 
   let out = '';

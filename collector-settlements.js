@@ -44,35 +44,100 @@
 
 function foldDigits(value) {
   // NFKC first: fullwidth digits/hyphen/dot/comma read as typed.
-  return String(value).normalize('NFKC')
-    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+  // Keycap/Indic digits read as the same figure.
+  return String(value).normalize('NFKC').replace(/\uFE0F?\u20E3/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+      if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+      if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
+      return String(code - 0x09e6);
+    })
     .replace(/\u066B/g, '.')
     .replace(/\u066C/g, ',');
+}
+const stripMarks = text => text.replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+const arabicFold = text => text.replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9').replace(/[\u0629\u0647]/g, '\u06c1');
+// A placeholder is an exact word, never a substring: Urdu/compound
+// spellings (نامعلوم۔, معلوم نہیں, unknown:) are nobody, while a
+// single-letter collector like "A" is a real collector.
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'nil', 'tbd', 'undefined', '?', 'نامعلوم', 'معلوم نہیں', 'not recorded', 'not available']);
+function placeholderKey(value) {
+  return arabicFold(stripMarks(String(value).normalize('NFKC'))).trim().toLowerCase()
+    .replace(/\s+/g, ' ').replace(/[\s.:۔!]+$/g, '');
+}
+const isPlaceholderText = value => typeof value === 'string' && PLACEHOLDERS.has(placeholderKey(value));
+const canonicalStatus = value => typeof value === 'string'
+  ? arabicFold(stripMarks(value.normalize('NFKC'))).trim().toLowerCase().replace(/[\s.:۔!]+$/g, '') : '';
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+// Alternate stored keys are read separately: a throwing, blank or
+// placeholder primary field never hides the value underneath.
+function pickField(obj, keys) {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value === undefined || value === null || value === '') continue;
+    if (isPlaceholderText(value)) continue;
+    return value;
+  }
+  return undefined;
+}
+// Typed money reads whole or not at all: Rs:/PKR, valid comma or space
+// grouping, lakh/hazar words and keycap/Indic digits read; malformed
+// grouping (1,00,0 / 3 00) is ambiguous and refuses, never stripped.
+function parseTypedAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  let folded = stripMarks(foldDigits(value.trim())).trim();
+  folded = folded.replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '').replace(/\s*(?:\/-|روپے)$/i, '').trim();
+  let multiplier = 1;
+  const word = folded.match(/\s*(lakh|lac|لاکھ|crore|کروڑ|hazar|hazaar|ہزار)$/i);
+  if (word) {
+    multiplier = /lakh|lac|لاکھ/i.test(word[1]) ? 100000 : /crore|کروڑ/i.test(word[1]) ? 10000000 : 1000;
+    folded = folded.slice(0, word.index).trim();
+  }
+  const sign = folded.startsWith('-') ? -1 : 1;
+  if (sign < 0) folded = folded.slice(1).trim();
+  const plain = /^\d+(?:\.\d+)?$|^\.\d+$/.test(folded);
+  const comma = /^\d{1,3}(?:,\d{2,3})+(?:\.\d+)?$/.test(folded);
+  const space = /^(?:\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3})(?:\.\d+)?$/.test(folded);
+  if (!plain && !comma && !space) return null;
+  const n = sign * multiplier * Number(folded.replace(/[, ]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+// Stored slash/single-digit spellings canonicalise on reading; the
+// strict validators above stay strict.
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})[-\/](\d{1,2})$/.exec(foldDigits(value).trim());
+  if (!match || match[1] === '0000') return null;
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? `${match[1]}-${String(month).padStart(2, '0')}` : null;
+}
+function canonicalDate(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})$/.exec(foldDigits(value).trim());
+  if (!match) return null;
+  return validSettlementDate(`${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`);
 }
 
 // Western (1,000,000) and lakh (10,00,000) grouping both read as typed;
 // malformed grouping (1,00,0) is still not a figure.
 const PLAIN_NUMBER_RE = /^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
 const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
-const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed']);
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed', 'منسوخ', 'حذف شدہ', 'محفوظ شدہ']);
 function flagOn(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.normalize('NFKC').trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', 'on', '1', 'ہاں', 'جی ہاں', '✓'].includes(canonicalStatus(value));
 }
 function isGoneRecord(record) {
-  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
-  const status = typeof record.status === 'string' ? record.status.normalize('NFKC').trim().toLowerCase() : '';
-  const state = typeof record.state === 'string' ? record.state.normalize('NFKC').trim().toLowerCase() : '';
-  return GONE_STATUS.has(status) || GONE_STATUS.has(state);
+  for (const key of ['deleted', 'isDeleted', 'archived', 'isArchived', 'voided', 'isVoided']) {
+    if (flagOn(safeGet(record, key))) return true;
+  }
+  return GONE_STATUS.has(canonicalStatus(pickField(record, ['status', 'state'])));
 }
 
 function parsePlainNumber(value) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value !== 'string') return null;
-  const text = foldDigits(value).trim();
-  if (!PLAIN_NUMBER_RE.test(text)) return null;
-  const n = Number(text.replace(/,/g, ''));
-  return Number.isFinite(n) ? n : null;
+  return parseTypedAmount(value);
 }
 
 function isLeapYear(year) {
@@ -112,32 +177,39 @@ function cleanText(value) {
 }
 
 function foldCollector(value) {
-  return cleanText(value).toLowerCase();
+  return arabicFold(cleanText(value)).toLowerCase();
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDER_RE.test(cleanText(value));
+  return isPlaceholderText(cleanText(value));
 }
 
 /** Canonical id: case, underscore/space and fullwidth variants are one id. */
 function foldId(value) {
-  return cleanText(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
+  return foldDigits(cleanText(value)).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
 }
 
 // A single statement figure above PKR 100,000,000 is damaged data, not
 // a collection: refused outright instead of proving a false identity.
 const MAX_SETTLEMENT_CENTS = 100_000_000 * 100;
 
+const AMOUNT_ALTERNATES = {
+  collectedCents: ['collected_cents'], collected: ['collected_amount'],
+  handedOverCents: ['handed_over_cents'], handedOver: ['handed_over_amount', 'handed_over'],
+  pendingCents: ['pending_cents'], pending: ['pending_amount'],
+  cashInHandCents: ['cash_in_hand_cents'], cashInHand: ['cash_in_hand_amount', 'cash_in_hand'],
+  amountCents: ['amount_cents'], amount: ['amount_rupees'],
+};
 function amountCentsFor(record, centsKey, rupeesKey) {
   if (!record || typeof record !== 'object') return null;
-  const centsRaw = record[centsKey];
+  const centsRaw = pickField(record, [centsKey, ...(AMOUNT_ALTERNATES[centsKey] || [])]);
   if (centsRaw !== undefined && centsRaw !== null && centsRaw !== '') {
     // A stated *Cents figure is never reinterpreted in another unit:
     // fractional/boolean/hex/unsafe cents are refused, not guessed.
     const cents = parsePlainNumber(centsRaw);
     return cents !== null && Number.isSafeInteger(cents) && Math.abs(cents) <= MAX_SETTLEMENT_CENTS ? cents : null;
   }
-  const rupees = parsePlainNumber(record[rupeesKey]);
+  const rupees = parsePlainNumber(pickField(record, [rupeesKey, ...(AMOUNT_ALTERNATES[rupeesKey] || [])]));
   if (rupees === null) return null;
   const cents = Math.round(rupees * 100);
   return Number.isSafeInteger(cents) && Math.abs(cents) <= MAX_SETTLEMENT_CENTS ? cents : null;
@@ -173,10 +245,10 @@ export function normalizeSettlement(record) {
 
 function normalizeSettlementInner(record) {
   if (isGoneRecord(record)) return null; // archived/deleted never re-enters
-  const id = cleanText(record.id);
-  const collector = cleanText(record.collector);
-  const period = validSettlementMonth(record.period);
-  const statementDate = validSettlementDate(record.statementDate);
+  const id = cleanText(pickField(record, ['id', 'settlementId', 'settlement_id']));
+  const collector = cleanText(pickField(record, ['collector', 'collectorId', 'collector_id']));
+  const period = canonicalMonth(pickField(record, ['period', 'periodMonth', 'period_month', 'month']));
+  const statementDate = canonicalDate(pickField(record, ['statementDate', 'statement_date', 'date']));
   const collectedCents = amountCentsFor(record, 'collectedCents', 'collected');
   const handedOverCents = amountCentsFor(record, 'handedOverCents', 'handedOver');
   const pendingCents = amountCentsFor(record, 'pendingCents', 'pending');
@@ -185,27 +257,26 @@ function normalizeSettlementInner(record) {
   if (isPlaceholder(id) || isPlaceholder(collector)) return null;
   if (collectedCents === null || handedOverCents === null || pendingCents === null || cashInHandCents === null) return null;
   if (collectedCents < 0 || handedOverCents < 0 || pendingCents < 0 || cashInHandCents < 0) return null;
-  const signedDate = record.signedDate === '' || record.signedDate === null || record.signedDate === undefined
-    ? ''
-    : validSettlementDate(record.signedDate);
-  if (record.signedDate !== '' && record.signedDate !== null && record.signedDate !== undefined && !signedDate) return null;
-  const signedBy = cleanText(record.signedBy);
+  const signedDateRaw = pickField(record, ['signedDate', 'signed_date']);
+  const signedDate = signedDateRaw === undefined ? '' : canonicalDate(signedDateRaw);
+  if (signedDateRaw !== undefined && !signedDate) return null;
+  const signedBy = cleanText(pickField(record, ['signedBy', 'signed_by']));
   if (signedBy && isPlaceholder(signedBy)) return null;
   if ((signedBy && !signedDate) || (!signedBy && signedDate)) return null;
   const out = {
     id,
     collector,
-    collectorName: cleanText(record.collectorName),
+    collectorName: cleanText(pickField(record, ['collectorName', 'collector_name'])),
     period,
     statementDate,
     collectedCents,
     handedOverCents,
     pendingCents,
     cashInHandCents,
-    preparedBy: cleanText(record.preparedBy),
+    preparedBy: cleanText(pickField(record, ['preparedBy', 'prepared_by'])),
     signedBy,
     signedDate,
-    note: cleanText(record.note),
+    note: cleanText(pickField(record, ['note', 'notes', 'remarks'])),
   };
   // Prove the fence: the normalised record carries exactly the
   // allowed keys, nothing more.
@@ -262,7 +333,7 @@ export function findSettlement(list, id) {
 
 export function settlementForCollectorPeriod(list, collector, period) {
   const wantedCollector = cleanText(collector);
-  const wantedPeriod = validSettlementMonth(period);
+  const wantedPeriod = canonicalMonth(period);
   if (!wantedCollector || !wantedPeriod) return null;
   return normalizeSettlementList(list).find(
     (item) => foldCollector(item.collector) === foldCollector(wantedCollector) && item.period === wantedPeriod,
@@ -358,7 +429,7 @@ export function signSettlement(list, id, signer, date) {
   const base = normalizeSettlementList(list);
   const wanted = cleanText(id);
   const signedBy = cleanText(signer);
-  const signedDate = validSettlementDate(date);
+  const signedDate = canonicalDate(date);
   if (!wanted || !signedBy || isPlaceholder(signedBy) || !signedDate) return base;
   return base.map((item) => {
     if (foldId(item.id) !== foldId(wanted)) return item;

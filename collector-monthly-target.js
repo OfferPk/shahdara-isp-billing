@@ -45,26 +45,90 @@ const MONTHS_IN_YEAR = 12;
 
 function foldDigits(value) {
   // NFKC first: fullwidth digits/hyphen/dot/comma read as typed.
-  return String(value).normalize('NFKC')
-    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) % 16))
+  // Keycap/Indic digits read as the same figure.
+  return String(value).normalize('NFKC').replace(/\uFE0F?\u20E3/g, '')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF]/g, (ch) => {
+      const code = ch.codePointAt(0);
+      if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+      if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+      if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
+      return String(code - 0x09e6);
+    })
     .replace(/\u066B/g, '.')
     .replace(/\u066C/g, ',');
+}
+const stripMarks = text => text.replace(/[\u00AD\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
+const arabicFold = text => text.replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9').replace(/[\u0629\u0647]/g, '\u06c1');
+// A placeholder is an exact word, never a substring: Urdu/compound
+// spellings (نامعلوم۔, معلوم نہیں, unknown:) are nobody, while a
+// single-letter collector like "A" is a real collector.
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'nil', 'tbd', 'undefined', '?', 'نامعلوم', 'معلوم نہیں', 'not recorded', 'not available']);
+function placeholderKey(value) {
+  return arabicFold(stripMarks(String(value).normalize('NFKC'))).trim().toLowerCase()
+    .replace(/\s+/g, ' ').replace(/[\s.:۔!]+$/g, '');
+}
+const isPlaceholderText = value => typeof value === 'string' && PLACEHOLDERS.has(placeholderKey(value));
+const canonicalStatus = value => typeof value === 'string'
+  ? arabicFold(stripMarks(value.normalize('NFKC'))).trim().toLowerCase().replace(/[\s.:۔!]+$/g, '') : '';
+const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+// Alternate stored keys are read separately: a throwing, blank or
+// placeholder primary field never hides the value underneath.
+function pickField(obj, keys) {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value === undefined || value === null || value === '') continue;
+    if (isPlaceholderText(value)) continue;
+    return value;
+  }
+  return undefined;
+}
+// Typed money reads whole or not at all: Rs:/PKR, valid comma or space
+// grouping, lakh/hazar words and keycap/Indic digits read; malformed
+// grouping (1,00,0 / 3 00) is ambiguous and refuses, never stripped.
+function parseTypedAmount(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  let folded = stripMarks(foldDigits(value.trim())).trim();
+  folded = folded.replace(/^(?:rs\.?|pkr)\s*:?\s*/i, '').replace(/\s*(?:\/-|روپے)$/i, '').trim();
+  let multiplier = 1;
+  const word = folded.match(/\s*(lakh|lac|لاکھ|crore|کروڑ|hazar|hazaar|ہزار)$/i);
+  if (word) {
+    multiplier = /lakh|lac|لاکھ/i.test(word[1]) ? 100000 : /crore|کروڑ/i.test(word[1]) ? 10000000 : 1000;
+    folded = folded.slice(0, word.index).trim();
+  }
+  const sign = folded.startsWith('-') ? -1 : 1;
+  if (sign < 0) folded = folded.slice(1).trim();
+  const plain = /^\d+(?:\.\d+)?$|^\.\d+$/.test(folded);
+  const comma = /^\d{1,3}(?:,\d{2,3})+(?:\.\d+)?$/.test(folded);
+  const space = /^(?:\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3})(?:\.\d+)?$/.test(folded);
+  if (!plain && !comma && !space) return null;
+  const n = sign * multiplier * Number(folded.replace(/[, ]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+// Stored slash/single-digit month spellings canonicalise on reading;
+// the strict month validator stays strict.
+function canonicalMonth(value) {
+  if (typeof value !== 'string') return '';
+  const match = /^(\d{4})[-\/](\d{1,2})$/.exec(foldDigits(value).trim());
+  if (!match || match[1] === '0000') return '';
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12 ? `${match[1]}-${String(month).padStart(2, '0')}` : '';
 }
 
 // Western (1,000,000) and lakh (10,00,000) grouping both read as typed;
 // malformed grouping (1,00,0) is still not a figure.
 const PLAIN_NUMBER_RE = /^-?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/;
 const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
-const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed']);
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'refunded', 'bounced', 'failed', 'inactive', 'cancelled', 'canceled', 'removed', 'منسوخ', 'حذف شدہ', 'محفوظ شدہ']);
 function flagOn(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(value.normalize('NFKC').trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', 'on', '1', 'ہاں', 'جی ہاں', '✓'].includes(canonicalStatus(value));
 }
 function isGoneRecord(record) {
-  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
-  const status = typeof record.status === 'string' ? record.status.normalize('NFKC').trim().toLowerCase() : '';
-  const state = typeof record.state === 'string' ? record.state.normalize('NFKC').trim().toLowerCase() : '';
-  return GONE_STATUS.has(status) || GONE_STATUS.has(state);
+  for (const key of ['deleted', 'isDeleted', 'archived', 'isArchived', 'voided', 'isVoided']) {
+    if (flagOn(safeGet(record, key))) return true;
+  }
+  return GONE_STATUS.has(canonicalStatus(pickField(record, ['status', 'state'])));
 }
 
 function text(value) {
@@ -76,19 +140,19 @@ function text(value) {
 }
 
 function isPlaceholder(value) {
-  return PLACEHOLDER_RE.test(text(value));
+  return isPlaceholderText(text(value));
 }
 
 /** Canonical id: case, underscore/space and fullwidth variants are one id. */
 function foldId(value) {
-  return text(value).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
+  return foldDigits(text(value)).toLowerCase().replace(/[\s_]+/g, '-').replace(/-{2,}/g, '-');
 }
 
 // A monthly target above PKR 100,000,000 is damaged data, not a target.
 const MAX_TARGET_RUPEES = 100_000_000;
 
 function lower(value) {
-  return text(value).toLowerCase();
+  return arabicFold(text(value)).toLowerCase();
 }
 
 /** Strict month: YYYY-MM with a real month, or false. */
@@ -101,20 +165,13 @@ export function validCollectorMonthlyTargetMonth(value) {
 }
 
 function foldedMonth(value) {
-  return typeof value === 'string' ? foldDigits(value).trim() : '';
+  return canonicalMonth(value);
 }
 
 /** Whole rupees only: an integer number, or a string of digits, or null. */
 function wholeRupees(value) {
-  if (typeof value === 'number') return Number.isSafeInteger(value) ? value : null;
-  if (typeof value === 'string') {
-    const cleaned = foldDigits(value).trim();
-    if (/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)$/.test(cleaned)) {
-      const n = Number(cleaned.replace(/,/g, ''));
-      return Number.isSafeInteger(n) ? n : null;
-    }
-  }
-  return null;
+  const n = parseTypedAmount(value);
+  return n !== null && Number.isSafeInteger(n) ? n : null;
 }
 
 /** Whole rupees or nothing: an empty value reads as no achieved figure yet. */
@@ -143,19 +200,20 @@ export function normalizeCollectorMonthlyTarget(raw) {
 
 function normalizeCollectorMonthlyTargetInner(raw) {
   if (isGoneRecord(raw)) return null; // archived/deleted never re-enters
-  const id = text(raw.id);
-  const collector = text(raw.collector);
-  const month = foldedMonth(raw.month);
-  const target = text(raw.target);
-  const targetAmount = wholeRupees(raw.targetAmount);
-  const achievedAmount = optionalWholeRupees(raw.achievedAmount);
+  const id = text(pickField(raw, ['id', 'targetId', 'target_id']));
+  const collector = text(pickField(raw, ['collector', 'collectorName', 'collector_name']));
+  const month = foldedMonth(pickField(raw, ['month', 'targetMonth', 'target_month']));
+  const target = text(pickField(raw, ['target', 'targetText', 'target_text']));
+  const targetAmount = wholeRupees(pickField(raw, ['targetAmount', 'target_amount']));
+  const achievedRaw = pickField(raw, ['achievedAmount', 'achieved_amount']);
+  const achievedAmount = optionalWholeRupees(achievedRaw);
   if (!id || isPlaceholder(id)) return null;
   if (!collector || isPlaceholder(collector)) return null;
   if (!validCollectorMonthlyTargetMonth(month)) return null;
   if (!target || isPlaceholder(target)) return null;
   if (targetAmount === null || targetAmount < 1 || targetAmount > MAX_TARGET_RUPEES) return null;
-  if (raw.achievedAmount !== null && raw.achievedAmount !== undefined
-    && !(typeof raw.achievedAmount === 'string' && raw.achievedAmount.trim() === '')
+  if (achievedRaw !== null && achievedRaw !== undefined
+    && !(typeof achievedRaw === 'string' && achievedRaw.trim() === '')
     && achievedAmount === null) return null;
   if (achievedAmount !== null && (achievedAmount < 0 || achievedAmount > MAX_TARGET_RUPEES)) return null;
   return {

@@ -38,6 +38,9 @@ const MOHALLA_ALIASES = Object.freeze({
   bani: 'BANII',
   kishti: 'KISHTII',
   chamyaa: 'CHAMYAAA',
+  'بنی': 'BANII',
+  'کشتی': 'KISHTII',
+  'چمیا': 'CHAMYAAA',
   // Owner-confirmed 2026-11-11: JABBIYAAA is the same mohalla as
   // JABBIYAA. Charyaa is NOT an alias — it is its own mohalla.
   jabbiyaaa: 'JABBIYAA',
@@ -49,7 +52,28 @@ const MOHALLA_ALIASES = Object.freeze({
 const stripBidiControls = text => text.replace(/[\u0000-\u001f\u007f\u00ad\u0640\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '');
 // A placeholder word never names a mohalla, a collector, or an id.
 const PLACEHOLDER_RE = /^(?:[-\u2013\u2014_.?]+|n\/?a|na|unknown|none|null|nil|tbd)$/i;
-const isPlaceholder = value => PLACEHOLDER_RE.test(typeof value === 'string' ? stripBidiControls(value.normalize('NFKC')).trim() : '');
+// A placeholder is an exact word, never a substring: Urdu/compound
+// spellings (نامعلوم۔, معلوم نہیں, unknown:) are nobody, while a
+// single-letter collector like "A" is a real collector.
+const PLACEHOLDERS = new Set(['', '-', '--', 'n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'nil', 'tbd', 'undefined', '?', 'نامعلوم', 'معلوم نہیں', 'not recorded', 'not available']);
+const arabicFold = text => text.replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9').replace(/[\u0629\u0647]/g, '\u06c1');
+function placeholderKey(value) {
+  return arabicFold(stripBidiControls(String(value).normalize('NFKC'))).trim().toLowerCase()
+    .replace(/\s+/g, ' ').replace(/[\s.:۔!]+$/g, '');
+}
+const isPlaceholder = value => typeof value === 'string' && PLACEHOLDERS.has(placeholderKey(value));
+// Keycap/Indic digit respellings are one assignment id.
+function foldDigits(value) {
+  return String(value).normalize('NFKC').replace(/\uFE0F?\u20E3/g, '').replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
+    if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
+    return String(code - 0x09e6);
+  });
+}
+const canonicalStatus = value => typeof value === 'string'
+  ? arabicFold(stripBidiControls(value.normalize('NFKC'))).trim().toLowerCase().replace(/[\s.:۔!]+$/g, '') : '';
 // Name identity fold: tatweel/diacritics and Arabic/Urdu letter
 // variants (ي/ی, ك/ک, ة/ه/ہ) never split one collector into two.
 const foldNameKey = value => stripBidiControls(String(value).normalize('NFKC'))
@@ -58,26 +82,42 @@ const foldNameKey = value => stripBidiControls(String(value).normalize('NFKC'))
   .replace(/[\u0629\u0647]/g, '\u06c1')
   .trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 const flagOn = value => value === true || value === 1
-  || (typeof value === 'string' && ['true', 'yes', 'on', '1'].includes(stripBidiControls(value.normalize('NFKC')).trim().toLowerCase()));
-const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'inactive', 'cancelled', 'canceled', 'removed']);
-function isGoneRecord(record) {
-  if (flagOn(record.deleted) || flagOn(record.archived) || flagOn(record.voided)) return true;
-  const status = typeof record.status === 'string' ? stripBidiControls(record.status.normalize('NFKC')).trim().toLowerCase() : '';
-  return GONE_STATUS.has(status);
-}
+  || (typeof value === 'string' && ['true', 'yes', 'on', '1', 'ہاں', 'جی ہاں', '✓'].includes(canonicalStatus(value)));
+const GONE_STATUS = new Set(['deleted', 'archived', 'voided', 'void', 'inactive', 'cancelled', 'canceled', 'removed', 'منسوخ', 'حذف شدہ', 'محفوظ شدہ']);
 const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefined; } };
+// Alternate stored keys are read separately: a throwing, blank or
+// placeholder primary field never hides the value underneath.
+function pickField(obj, keys) {
+  for (const key of keys) {
+    const value = safeGet(obj, key);
+    if (value === undefined || value === null || value === '') continue;
+    if (isPlaceholder(value)) continue;
+    return value;
+  }
+  return undefined;
+}
+function isGoneRecord(record) {
+  for (const key of ['deleted', 'isDeleted', 'archived', 'isArchived', 'voided', 'isVoided']) {
+    if (flagOn(safeGet(record, key))) return true;
+  }
+  return GONE_STATUS.has(canonicalStatus(pickField(record, ['status', 'state'])));
+}
 
 export function canonicalCollectorMohalla(value) {
   if (typeof value !== 'string') return null;
   let key = stripBidiControls(value.normalize('NFKC')).trim().toLocaleUpperCase().replace(/\s+/g, ' ');
-  if (!key || PLACEHOLDER_RE.test(key)) return null;
+  if (!key || isPlaceholder(key)) return null;
   // The generic word alone names nothing, and a repeated prefix is
-  // still just the prefix ("Mohalla Mohalla Bani" is BANII).
-  while (key === 'MOHALLA' || key.startsWith('MOHALLA ')) {
-    key = key.slice('MOHALLA'.length).trim();
+  // still just the prefix ("Mohalla Mohalla Bani" is BANII). A
+  // punctuated or Urdu prefix (Mohalla: Bani, محلہ بنی) is the same.
+  for (;;) {
+    const prefix = /^(?:MOHALLA|محلہ)(?:[\s:.-]+|$)/.exec(key);
+    if (!prefix) break;
+    key = key.slice(prefix[0].length).trim();
     if (!key) return null;
   }
-  const folded = MOHALLA_ALIASES[key.toLocaleLowerCase()];
+  if (isPlaceholder(key)) return null;
+  const folded = MOHALLA_ALIASES[key.toLocaleLowerCase()] ?? MOHALLA_ALIASES[key];
   return folded ?? key;
 }
 
@@ -93,14 +133,12 @@ function cleanId(value) {
   if (typeof value !== 'string') return '';
   // Fullwidth/Urdu-digit respellings are one assignment id, and a
   // placeholder id names no record.
-  const id = cleanText(value)
-    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
-  return PLACEHOLDER_RE.test(id) ? '' : id;
+  const id = foldDigits(cleanText(value));
+  return isPlaceholder(id) ? '' : id;
 }
 function cleanCollectorName(value) {
   const name = cleanText(value);
-  return PLACEHOLDER_RE.test(name) ? '' : name;
+  return isPlaceholder(name) ? '' : name;
 }
 // A caller-supplied area order must never crash or scramble the
 // owner view: a throwing/NaN comparator falls back to A–Z.
@@ -130,9 +168,9 @@ export function normalizeAssignment(record) {
     // A gone (archived/deleted/voided) assignment never re-enters,
     // and a throwing getter is damaged input, never a crash.
     if (isGoneRecord(record)) return null;
-    const id = cleanId(record.id);
-    const mohalla = canonicalCollectorMohalla(record.mohalla);
-    const collector = cleanCollectorName(record.collector);
+    const id = cleanId(pickField(record, ['id', 'assignmentId', 'assignment_id']));
+    const mohalla = canonicalCollectorMohalla(pickField(record, ['mohalla', 'area', 'mohallaName', 'mohalla_name']));
+    const collector = cleanCollectorName(pickField(record, ['collector', 'collectorName', 'collector_name']));
     if (!id || !mohalla || !collector) return null;
     return { id, mohalla, collector };
   } catch {
@@ -239,7 +277,11 @@ export function unassignedMohallas(allMohallas, list, compareAreas = null) {
   const out = [];
   const seen = new Set();
   for (const raw of Array.isArray(allMohallas) ? allMohallas : []) {
-    const key = canonicalCollectorMohalla(raw);
+    // A caller list of area objects ({name}/{mohalla}) reads the same
+    // as a list of written names.
+    const written = raw && typeof raw === 'object'
+      ? pickField(raw, ['mohalla', 'name', 'area', 'mohallaName']) : raw;
+    const key = canonicalCollectorMohalla(written);
     if (!key || assigned.has(key) || seen.has(key)) continue;
     seen.add(key);
     out.push(key);
@@ -253,7 +295,7 @@ export function itemMohalla(item) {
   // The first written name wins: a blank or non-text mohalla falls
   // back to the area fields instead of hiding the entry from its
   // collector.
-  for (const value of [safeGet(item, 'mohalla'), safeGet(item, 'area'), safeGet(item, 'customerMohalla')]) {
+  for (const value of [safeGet(item, 'mohalla'), safeGet(item, 'area'), safeGet(item, 'customerMohalla'), safeGet(item, 'customer_area'), safeGet(item, 'mohalla_name')]) {
     // A placeholder mohalla names no street: fall back to the area
     // fields instead of hiding the entry from its collector.
     if (typeof value === 'string' && stripBidiControls(value.normalize('NFKC')).trim() && !isPlaceholder(value)) return value;

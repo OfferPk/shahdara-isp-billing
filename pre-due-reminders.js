@@ -42,6 +42,42 @@
 // clock, or the network. Every timestamp in the send log is
 // caller-supplied, so a logged send always carries a real send time.
 
+
+// Dues re-audit 2: stored/imported spellings rescue. Slash/dot/
+// single-digit dates, tatweel/bracket/fullwidth canonical keys,
+// compound placeholders, fallback fields and Rs/PKR amounts read
+// plainly. Canonical exact values win first, ambiguous text
+// refuses, pure Urdu is never a placeholder, a stored spelling is
+// never rewritten, and strict public validators stay strict.
+function foldFullwidthAscii(value) {
+  return String(value).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function unwrapText(value) {
+  const raw = foldFullwidthAscii(String(value)).replace(/[\u0640\u00ad]/g, '').trim();
+  const hadLead = /^[\[({]/.test(raw);
+  const noLead = raw.replace(/^[\[({\s]+/, '');
+  return (hadLead ? noLead.replace(/[\])}\s.\u06d4]+$/, '') : noLead.replace(/[.:\u06d4]+$/, '')).trim();
+}
+function isCompoundPlaceholder(value) {
+  if (typeof value !== 'string') return false;
+  const cleaned = unwrapText(value).toLowerCase();
+  if (!cleaned) return true;
+  const bad = new Set(['null', 'undefined', 'nan', 'none', 'na', 'unknown', 'tbd', '__proto__', 'constructor', 'prototype', '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+  if (!/[\s\/\-–—|,;:]/.test(cleaned)) return bad.has(cleaned);
+  const tokens = cleaned.replace(/n\/a/g, ' na ').split(/[\s\/\-–—|,;:]+/).filter(Boolean);
+  return tokens.length > 0 && tokens.every((t) => bad.has(t));
+}
+function stripCurrency(value) {
+  return foldFullwidthAscii(String(value)).trim()
+    .replace(/^(?:rs\.?|pkr\.?|rupees?|\u20a8|\u0631\u0648\u067e\u06d2)\s*[:.]?\s*/i, '')
+    .replace(/\s*(?:rs\.?|pkr\.?|rupees?|\u20a8|\u0631\u0648\u067e\u06d2)\s*[:.]?$/i, '').trim();
+}
+function canonicalDateText(value) {
+  const s = unwrapText(value);
+  return s.replace(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?=$|[T ])/,
+    (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
+}
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const MONTH_NAMES = [
@@ -68,17 +104,17 @@ function idText(value) {
   return foldDigits(cleanText(value));
 }
 const PLACEHOLDERS = new Set(['', '—', '-', '–', 'n/a', 'na', 'null', 'undefined', 'unknown', 'none', 'no name', 'نامعلوم']);
-function isPlaceholder(value) { return PLACEHOLDERS.has(cleanText(value).toLowerCase().replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim()); }
-function canonKey(value) { const key = cleanText(value).toLowerCase().replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim(); return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key; }
+function isPlaceholder(value) { return PLACEHOLDERS.has(unwrapText(cleanText(value)).toLowerCase()) || isCompoundPlaceholder(value); }
+function canonKey(value) { const key = unwrapText(foldDigits(cleanText(value))).toLowerCase(); return /^\d+$/.test(key) ? key.replace(/^0+(?=\d)/, '') : key; }
 function isGone(value) {
   if (!value || typeof value !== 'object') return false;
-  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y', '\u06c1\u0627\u06ba'].includes(cleanText(v).toLowerCase().replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim()));
+  const flag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', '1', 'on', 'y', '\u06c1\u0627\u06ba'].includes(unwrapText(cleanText(v)).toLowerCase()));
   if (flag(value.deleted) || flag(value.cancelled) || flag(value.canceled) || flag(value.archived) || flag(value.optOut) || flag(value.optedOut) || flag(value.isDeleted) || flag(value.voided) || flag(value.reversed)) return true;
-  const status = cleanText(value.status || value.state).toLowerCase().replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '').trim().replace(/[\s_]+/g, '-');
+  const status = unwrapText(cleanText(value.status || value.state)).toLowerCase().replace(/[\s_]+/g, '-');
   return ['deleted', 'cancelled', 'canceled', 'archived', 'opt-out', 'optout', 'inactive', 'void', 'voided', 'reversed', 'refunded', 'settled', 'paid', 'closed', 'removed'].includes(status);
 }
 function datePart(value) {
-  const s = foldDigits(cleanText(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?=$|[T ])/, '$1-$2-$3');
+  const s = canonicalDateText(foldDigits(cleanText(value)));
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-](\d{2}):?(\d{2}))?)?$/.exec(s);
   if (!m) return '';
   if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
@@ -99,7 +135,7 @@ export function isValidPreDueDate(value) {
 export function normalizePreDueWindowDays(value) {
   let n = null;
   if (typeof value === 'number' && Number.isFinite(value)) n = value;
-  else if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(foldDigits(value).trim())) n = Number(foldDigits(value).trim());
+  else if (typeof value === 'string') { const w = unwrapText(foldDigits(value)).replace(/\s*(?:days?|\u062f\u0646)$/i, ''); if (/^\d+(\.\d+)?$/.test(w)) n = Number(w); }
   if (n === null) return DEFAULT_PRE_DUE_WINDOW_DAYS;
   const days = Math.floor(n);
   return days > 0 ? Math.min(days, 366) : DEFAULT_PRE_DUE_WINDOW_DAYS;
@@ -123,7 +159,7 @@ export function addPreDueDays(dateStr, days) {
   const date = parseDate(dateStr);
   let n = null;
   if (typeof days === 'number' && Number.isInteger(days)) n = days;
-  else if (typeof days === 'string' && /^-?\d+$/.test(foldDigits(days).trim())) n = Number(foldDigits(days).trim());
+  else if (typeof days === 'string' && /^-?\d+$/.test(unwrapText(foldDigits(days)))) n = Number(unwrapText(foldDigits(days)));
   if (!date || n === null || Math.abs(n) > 36600) return null;
   days = n;
   date.setUTCDate(date.getUTCDate() + days);
@@ -161,7 +197,7 @@ function text(value) {
 }
 
 function moneyText(value) {
-  return foldDigits(value).replace(/\u00a0/g, ' ').trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/[\u066b\uff0e]/g, '.');
+  return stripCurrency(foldDigits(value).replace(/\u00a0/g, ' ').trim().replace(/[\u066c\u060c\uff0c]/g, ',').replace(/[\u066b\uff0e]/g, '.'));
 }
 const GROUPED = '(\\d+|\\d{1,3}(,\\d{3})+|\\d{1,2}(,\\d{2})*,\\d{3}|\\d{1,3}( \\d{3})+|\\d{1,2}( \\d{2})* \\d{3})';
 
@@ -181,7 +217,7 @@ function escapeHtml(value) {
 }
 
 function csvCell(value) {
-  let str = String(value ?? '');
+  let str = String(value ?? '').replace(/[\u0640\u00ad]/g, '');
   if (typeof value === 'string' && /^[\s\ufeff\u200b-\u200f\u202a-\u202e\u2060]*[=+\-@\t\r\uff1d\uff0b\uff0d\uff20]/.test(str)) str = `'${str}`;
   return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
 }
@@ -213,17 +249,18 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     let bill;
     try { bill = billList[billIndex]; } catch { counts.totalBills += 1; counts.excludedInvalid += 1; continue; }
     counts.totalBills += 1;
-    const customerId = idText(bill?.customerId);
+    const customerId = idText([bill?.customerId, bill?.customer_id, bill?.customerID].find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v))));
     if (!customerId || isPlaceholder(customerId) || isGone(bill)) { counts.excludedInvalid += 1; continue; }
-    const balanceDue = money(bill?.balanceDue);
+    const balanceDue = money(bill?.balanceDue) ?? money(bill?.amountDue) ?? money(bill?.amount);
     if (balanceDue === null) { counts.excludedInvalid += 1; continue; }
     if (!(balanceDue > 0)) { counts.excludedZeroBalance += 1; continue; }
-    const dueRaw = text(bill?.dueDate);
+    const dueRaw = text([bill?.dueDate, bill?.due_date, bill?.due].find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v))));
     if (!dueRaw || isPlaceholder(dueRaw)) { counts.excludedUndated += 1; continue; }
     const dueDate = datePart(dueRaw);
     if (!dueDate) { counts.excludedUnparseable += 1; continue; }
     const customerKey = canonKey(customerId);
-    const billKey = [customerKey, canonKey(idText(bill?.id || bill?.billId)), text(bill?.billMonth), dueDate, balanceDue].join('|');
+    const billMonth = text(bill?.billMonth ?? bill?.month);
+    const billKey = [customerKey, canonKey(idText(bill?.id || bill?.billId)), billMonth, dueDate, balanceDue].join('|');
     if (seenBills.has(billKey)) { counts.excludedInvalid += 1; continue; }
     seenBills.add(billKey);
     const daysLeft = preDueDaysBetween(todayPart, dueDate);
@@ -234,8 +271,8 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     if (!row) {
       row = {
         customerId,
-        customerName: isPlaceholder(bill?.customerName) ? '—' : text(bill?.customerName),
-        mohalla: isPlaceholder(bill?.mohalla) ? '' : text(bill?.mohalla),
+        customerName: (() => { const n = [bill?.customerName, bill?.name].find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v))); return n == null ? '—' : unwrapText(text(n)); })(),
+        mohalla: (() => { const m = [bill?.mohalla, bill?.area].find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v))); return m == null ? '' : unwrapText(text(m)); })(),
         amount: 0,
         dueDate,
         daysLeft,
@@ -246,10 +283,10 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
     }
     row.amount += balanceDue;
     row.billCount += 1;
-    row.bills.push({ billMonth: text(bill?.billMonth), dueDate, amount: balanceDue });
+    row.bills.push({ billMonth, dueDate, amount: balanceDue });
     if (dueDate < row.dueDate) { row.dueDate = dueDate; row.daysLeft = daysLeft; }
-    if (!row.mohalla && !isPlaceholder(bill?.mohalla)) row.mohalla = text(bill?.mohalla);
-    if (row.customerName === '—' && !isPlaceholder(bill?.customerName)) row.customerName = text(bill?.customerName);
+    if (!row.mohalla) { const m = [bill?.mohalla, bill?.area].find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v))); if (m != null) row.mohalla = unwrapText(text(m)); }
+    if (row.customerName === '—') { const n = [bill?.customerName, bill?.name].find((v) => v != null && v !== '' && !(typeof v === 'string' && isPlaceholder(v))); if (n != null) row.customerName = unwrapText(text(n)); }
   }
   const rows = [...byCustomer.values()].sort((a, b) => {
     if (a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
@@ -270,11 +307,11 @@ export function buildPreDueReminderQueue({ today, windowDays, bills } = {}) {
 }
 
 export function buildPreDueReminderDraft(row, variant = PRE_DUE_DRAFT_VARIANTS.ROMAN) {
-  const name = isPlaceholder(row?.customerName) ? '—' : text(row?.customerName);
+  const name = isPlaceholder(row?.customerName) ? '—' : unwrapText(text(row?.customerName));
   const rawAmount = money(row?.amount);
   const amount = rawAmount !== null && rawAmount < 0 ? '' : formatPreDueAmount(row?.amount);
   const due = formatPreDueDate(row?.dueDate);
-  const variantKey = text(variant).toLowerCase().replace(/[\s_-]+/g, '').replace(/^[.!?\u06d4,;:]+|[.!?\u06d4,;:]+$/g, '');
+  const variantKey = unwrapText(text(variant)).toLowerCase().replace(/[\s_-]+/g, '');
   if (variantKey === PRE_DUE_DRAFT_VARIANTS.URDU || variantKey === 'urduscript' || variantKey === 'اردو') {
     return {
       variant: PRE_DUE_DRAFT_VARIANTS.URDU,
@@ -292,7 +329,7 @@ export function buildPreDueReminderDraft(row, variant = PRE_DUE_DRAFT_VARIANTS.R
 // here touches no payment, no Waada, and no bill. Returns a NEW array;
 // a log entry without a customer or a send time is not recorded.
 function validSentAt(value) {
-  const s = foldDigits(text(value)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})(?=$|[T ])/, '$1-$2-$3');
+  const s = canonicalDateText(foldDigits(text(value)));
   return Boolean(datePart(s)) && (/^\d{4}-\d{2}-\d{2}$/.test(s) || /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) ? s : '';
 }
 export function logReminderSent(log, { customerId, sentAt, channel } = {}) {
@@ -300,8 +337,8 @@ export function logReminderSent(log, { customerId, sentAt, channel } = {}) {
   const id = idText(customerId);
   const time = validSentAt(sentAt);
   if (!id || isPlaceholder(id) || !time) return list;
-  const chan = isPlaceholder(channel) ? 'whatsapp' : text(channel);
-  if (list.some((e) => canonKey(idText(e?.customerId)) === canonKey(id) && validSentAt(e?.sentAt) === time && text(e?.channel).toLowerCase() === chan.toLowerCase())) return list;
+  const chan = isPlaceholder(channel) ? 'whatsapp' : unwrapText(text(channel));
+  if (list.some((e) => canonKey(idText(e?.customerId)) === canonKey(id) && validSentAt(e?.sentAt) === time && unwrapText(text(e?.channel)).toLowerCase() === chan.toLowerCase())) return list;
   list.push({ customerId: id, sentAt: time, channel: chan });
   return list;
 }

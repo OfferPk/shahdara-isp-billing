@@ -1,59 +1,73 @@
 import { formatPKR } from './core.js';
 // Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
-// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
-function strictNum(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  if (typeof v !== 'string') return null;
-  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
-    const c = ch.codePointAt(0);
-    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
-  });
-  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy/optimal nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
+function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+function canonKey(v){return _canon(v);}
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+function strictFlag(v,fallback=false){const s=_flagState(v);return s===null?fallback:s;}
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+function safeText(v,fallback=''){if(typeof v!=='string'&&typeof v!=='number')return fallback;const s=String(v).replace(/[\r\n]+/g,' ').trim();return _isPlaceholder(s)?fallback:s.slice(0,160);}
+function escHtml(v){return safeText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function plainObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+function nonNeg(v,fallback=0){const n=strictNum(v);return n===null?fallback:Math.max(0,n);}
+function fin(v,fallback=0){const n=strictNum(v);return n===null?fallback:n;}
+const _hasGetter=o=>{if(!plainObj(o)&&!Array.isArray(o))return false;try{return Object.values(Object.getOwnPropertyDescriptors(o)).some(d=>typeof d.get==='function');}catch{return true;}};
+const _safeGet=(o,k,fb)=>{try{if(!plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _bound=(v,min,max,fb)=>{if(v===undefined||v===null||v==='')return{value:fb,invalid:false,missing:true};const n=strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{const key=_canonWord(v).toUpperCase();if(!key||key.includes('/'))return null;return Object.prototype.hasOwnProperty.call(obj,key)?key:null;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _statusWord=c=>_canonWord(_safeGet(c,'status',undefined));
+function isArchivedRow(c){
+  if(_getterFailed(c,'archived')||_getterFailed(c,'isArchived'))return true;
+  const vals=[_safeGet(c,'archived',undefined),_safeGet(c,'isArchived',undefined)].filter(v=>v!==undefined&&v!==null);
+  if(!vals.length)return false;
+  return vals.some(v=>_flagState(v)!==false);
 }
-function strictFlag(v, fallback = false) {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'string') {
-    const s = v.trim().toLowerCase();
-    if (['true', 'yes', '1'].includes(s)) return true;
-    if (['false', 'no', '0', ''].includes(s)) return false;
-  }
-  if (v === 1) return true;
-  if (v === 0) return false;
-  return fallback;
+function isVoidedRow(b){
+  if(_getterFailed(b,'status')||_getterFailed(b,'voided'))return true;
+  const st=_canonWord(_safeGet(b,'status',undefined));
+  if(['voided','void','cancelled','canceled'].includes(st))return true;
+  if(st.includes('/')&&/(void|cancel)/.test(st))return true;
+  const v=_safeGet(b,'voided',undefined);
+  return v!==undefined&&v!==null&&_flagState(v)!==false;
 }
-function canonKey(v) {
-  if (typeof v !== 'string' && typeof v !== 'number') return '';
-  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
-    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
-    .trim().replace(/\s+/g, ' ').toLowerCase();
-}
-function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
-function fin(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : n; }
-function safeText(v, fallback = '') {
-  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
-  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
-  return s || fallback;
-}
-function escHtml(v) {
-  return safeText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function isArchivedRow(c) { return strictFlag(c.isArchived, false) || strictFlag(c.archived, false); }
-function isVoidedRow(b) {
-  return ['voided', 'void', 'cancelled', 'canceled'].includes(canonKey(b.status)) || strictFlag(b.voided, false);
-}
-function dedupeRows(rows) {
-  const seen = new Set(); const out = [];
-  for (const r of rows) {
-    if (!plainObj(r)) continue;
-    const key = canonKey(r.id);
-    if (key && seen.has(key)) continue;
-    if (key) seen.add(key);
+function dedupeRows(rows){
+  if(!Array.isArray(rows))return [];
+  const seen=new Set();const out=[];
+  for(const r of rows){
+    if(!plainObj(r))continue;
+    if(_getterFailed(r,'id'))continue;
+    const key=_idKey(r);
+    if(key!==null){if(seen.has(key))continue;seen.add(key);}
     out.push(r);
   }
   return out;
 }
+const _parseDate=v=>{
+  if(v instanceof Date)return isNaN(v)?{date:null,invalid:true}:{date:v,invalid:false};
+  if(typeof v!=='string')return{date:null,invalid:true};
+  const folded=_foldDigits(v).trim();
+  const m=folded.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const d=new Date(folded);
+  if(!m||isNaN(d))return{date:null,invalid:true};
+  const chk=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  if(chk.getUTCFullYear()!==+m[1]||chk.getUTCMonth()!==+m[2]-1||chk.getUTCDate()!==+m[3]||+m[1]<2000)return{date:null,invalid:true};
+  return{date:d,invalid:false};
+};
+
+
 
 
 /**
@@ -175,172 +189,187 @@ let selectedIptvChannelId = null;
 let simFastLeaveEnabled = true;
 let simGopSizeSec = null;
 let simFccAssist = false;
+const iptvInvalid = new Set();
 
 export function getIptvSelectedChannel() {
   return selectedIptvChannelId || SHAHDARA_IPTV_CHANNELS[0].id;
 }
-
 export function setIptvSelectedChannel(id) {
-  const key = safeText(id);
-  if (SHAHDARA_IPTV_CHANNELS.some(c => c.id === key)) selectedIptvChannelId = key;
+  const match = _matchById(SHAHDARA_IPTV_CHANNELS, id);
+  if (match) { selectedIptvChannelId = match.id; iptvInvalid.delete('channel'); }
+  else iptvInvalid.add('channel');
 }
-
-export function getIptvFastLeaveEnabled() {
-  return simFastLeaveEnabled;
-}
-
+export function getIptvFastLeaveEnabled() { return simFastLeaveEnabled; }
 export function setIptvFastLeaveEnabled(enabled) {
-  simFastLeaveEnabled = strictFlag(enabled, simFastLeaveEnabled);
+  const f = _flagState(enabled);
+  if (f === null) iptvInvalid.add('fastLeave');
+  else { simFastLeaveEnabled = f; iptvInvalid.delete('fastLeave'); }
 }
-
-export function getIptvGopSizeSec() {
-  return simGopSizeSec;
-}
-
+export function getIptvGopSizeSec() { return simGopSizeSec; }
 export function setIptvGopSizeSec(sec) {
+  if (sec === null || sec === undefined) { simGopSizeSec = null; iptvInvalid.delete('gop'); return; }
   const n = strictNum(sec);
-  simGopSizeSec = n === null ? null : Math.max(0.5, Math.min(3.0, n));
+  if (n === null) { simGopSizeSec = null; iptvInvalid.add('gop'); return; }
+  if (n < 0.5 || n > 3.0) iptvInvalid.add('gop'); else iptvInvalid.delete('gop');
+  simGopSizeSec = Math.max(0.5, Math.min(3.0, n));
 }
-
-export function getIptvFccAssist() {
-  return simFccAssist;
-}
-
+export function getIptvFccAssist() { return simFccAssist; }
 export function setIptvFccAssist(enabled) {
-  simFccAssist = strictFlag(enabled, simFccAssist);
+  const f = _flagState(enabled);
+  if (f === null) iptvInvalid.add('fcc');
+  else { simFccAssist = f; iptvInvalid.delete('fcc'); }
 }
-
 export function resetIptvSimState() {
   selectedIptvChannelId = null;
   simFastLeaveEnabled = true;
   simGopSizeSec = null;
   simFccAssist = false;
+  iptvInvalid.clear();
 }
 
 /**
  * Calculates zapping time breakdown for an IPTV channel.
  */
 export function calculateZappingLatency(channel, options = {}) {
+  let invalid = _hasGetter(channel) || _hasGetter(options);
   const ch = plainObj(channel) ? channel : SHAHDARA_IPTV_CHANNELS[0];
+  if (channel !== undefined && !plainObj(channel)) invalid = true;
   const opts = plainObj(options) ? options : {};
-  const fastLeave = opts.fastLeaveEnabled !== undefined ? strictFlag(opts.fastLeaveEnabled, simFastLeaveEnabled) : simFastLeaveEnabled;
-  const gopRaw = opts.gopSec !== undefined && opts.gopSec !== null ? strictNum(opts.gopSec) : null;
-  const baseGop = strictNum(ch.baseGopSec);
-  const gopSec = Math.max(0.5, Math.min(3.0, gopRaw !== null && gopRaw > 0 ? gopRaw : (baseGop !== null && baseGop > 0 ? baseGop : 1.5)));
-  const fccAssist = opts.fccAssist !== undefined ? strictFlag(opts.fccAssist, simFccAssist) : simFccAssist;
+  if (options !== undefined && options !== null && !plainObj(options)) invalid = true;
+  const og = k => _safeGet(opts, k, undefined);
+  const cg = k => _safeGet(ch, k, undefined);
+  let fastLeave = simFastLeaveEnabled;
+  if (og('fastLeaveEnabled') !== undefined) {
+    const f = _flagState(og('fastLeaveEnabled'));
+    if (f === null) { fastLeave = false; invalid = true; } else fastLeave = f;
+  }
+  let fccAssist = simFccAssist;
+  if (og('fccAssist') !== undefined) {
+    const f = _flagState(og('fccAssist'));
+    if (f === null) { fccAssist = false; invalid = true; } else fccAssist = f;
+  }
+  const baseGopB = _bound(cg('baseGopSec'), 0.5, 3.0, 1.5);
+  let gopSec = baseGopB.value;
+  if (cg('baseGopSec') !== undefined && baseGopB.invalid) invalid = true;
+  if (og('gopSec') !== undefined && og('gopSec') !== null) {
+    const b = _bound(og('gopSec'), 0.5, 3.0, gopSec);
+    gopSec = b.value;
+    if (b.invalid) invalid = true;
+  }
   const tLeave = fastLeave ? IPTV_CONSTANTS.FAST_LEAVE_LATENCY_MS : IPTV_CONSTANTS.QUERY_TIMEOUT_LEAVE_LATENCY_MS;
-  const joinRaw = strictNum(ch.baseJoinMs);
-  const tJoin = joinRaw !== null && joinRaw > 0 ? Math.round(joinRaw) : 110;
+  const stage = (raw, fb) => {
+    if (raw === undefined || raw === null) return fb;
+    const n = strictNum(raw);
+    if (n === null || n <= 0) { invalid = true; return fb; }
+    if (n > 5000) { invalid = true; return 5000; }
+    return Math.round(n);
+  };
+  const tJoin = stage(cg('baseJoinMs'), 110);
   const tGop = Math.round((gopSec * 1000) / 2);
-  const bufRaw = strictNum(ch.baseBufferMs);
-  const tBuffer = bufRaw !== null && bufRaw > 0 ? Math.round(bufRaw) : 140;
+  const tBuffer = stage(cg('baseBufferMs'), 140);
   const rawZapMs = tLeave + tJoin + tGop + tBuffer;
   const totalZapMs = fccAssist ? Math.round(rawZapMs * IPTV_CONSTANTS.FCC_ACCELERATION_FACTOR) : rawZapMs;
-  return { tLeave, tJoin, tGop, tBuffer, rawZapMs, totalZapMs, fastLeave, gopSec, fccAssist };
+  return { tLeave, tJoin, tGop, tBuffer, rawZapMs, totalZapMs, fastLeave, gopSec, fccAssist,
+    invalidEvidence: invalid, verdict: invalid ? 'INVALID' : (totalZapMs <= IPTV_CONSTANTS.OPTIMAL_ZAP_THRESHOLD_MS ? 'OPTIMAL' : 'DEGRADED') };
 }
 
 /**
  * Calculates complete IPTV multicast distribution metrics, subscriber exposure, and bandwidth rollups.
  */
 export function calculateIptvMulticastMetrics(state = {}, options = {}) {
-  const selectedId = getIptvSelectedChannel();
-  const fastLeave = simFastLeaveEnabled;
-  const fccAssist = simFccAssist;
-
-  const customers = dedupeRows(Array.isArray(state?.customers) ? state.customers : []);
-  const bills = dedupeRows(Array.isArray(state?.bills) ? state.bills : []);
+  let invalid = iptvInvalid.size > 0;
+  const opts = plainObj(options) ? options : {};
+  if (options !== undefined && options !== null && !plainObj(options)) invalid = true;
+  const og = k => { if (_getterFailed(opts, k)) invalid = true; return _safeGet(opts, k, undefined); };
+  let selectedId = getIptvSelectedChannel();
+  const chanRaw = og('selectedChannelId') !== undefined ? og('selectedChannelId') : og('channelId');
+  if (chanRaw !== undefined) {
+    const match = _matchById(SHAHDARA_IPTV_CHANNELS, chanRaw);
+    if (match) selectedId = match.id; else invalid = true;
+  }
+  let fastLeave = simFastLeaveEnabled;
+  if (og('fastLeaveEnabled') !== undefined) {
+    const f = _flagState(og('fastLeaveEnabled'));
+    if (f === null) { fastLeave = false; invalid = true; } else fastLeave = f;
+  }
+  let fccAssist = simFccAssist;
+  if (og('fccAssist') !== undefined) {
+    const f = _flagState(og('fccAssist'));
+    if (f === null) { fccAssist = false; invalid = true; } else fccAssist = f;
+  }
+  let gopOpt;
+  if (og('gopSec') !== undefined && og('gopSec') !== null) {
+    const b = _bound(og('gopSec'), 0.5, 3.0, 1.5);
+    gopOpt = b.value;
+    if (b.invalid) invalid = true;
+  }
+  if (_getterFailed(state, 'customers') || _getterFailed(state, 'bills')) invalid = true;
+  const customers = dedupeRows(Array.isArray(_safeGet(state, 'customers', [])) ? _safeGet(state, 'customers', []) : []);
+  const bills = dedupeRows(Array.isArray(_safeGet(state, 'bills', [])) ? _safeGet(state, 'bills', []) : []);
   const areaRevenueMap = {};
   const areaCustMap = {};
   const liveById = new Map();
+  const liveAreaById = new Map();
   customers.forEach(cust => {
     if (isArchivedRow(cust)) return;
-    const area = canonKey(cust.area) || 'unknown';
+    const area = _areaKeyOf(cust) || 'unknown';
     areaCustMap[area] = (areaCustMap[area] || 0) + 1;
-    const key = canonKey(cust.id);
-    if (key) liveById.set(key, cust);
+    const key = _idKey(cust);
+    if (key !== null) { liveById.set(key, cust); liveAreaById.set(key, area); }
   });
   bills.forEach(bill => {
     if (isVoidedRow(bill)) return;
-    const cust = liveById.get(canonKey(bill.customerId));
-    if (!cust) return;
-    const area = canonKey(cust.area) || 'unknown';
-    areaRevenueMap[area] = (areaRevenueMap[area] || 0) + nonNeg(bill.balance);
+    if (_getterFailed(bill, 'customerId') || _getterFailed(bill, 'balance') || _getterFailed(bill, 'amount')) return;
+    const custRaw = _safeGet(bill, 'customerId', undefined);
+    if (_isPlaceholder(custRaw)) return;
+    const custKey = _canon(custRaw);
+    if (!liveById.has(custKey)) return;
+    const area = liveAreaById.get(custKey) || 'unknown';
+    const raw = _safeGet(bill, 'balance', undefined) !== undefined ? _safeGet(bill, 'balance', undefined) : _safeGet(bill, 'amount', undefined);
+    if (raw === undefined) return;
+    const b = _bound(raw, 0, 10000000, 0);
+    if (b.invalid) invalid = true;
+    areaRevenueMap[area] = (areaRevenueMap[area] || 0) + b.value;
   });
 
-  let totalChannels = SHAHDARA_IPTV_CHANNELS.length;
   let totalActiveViewers = 0;
   let totalMulticastBandwidthMbps = 0;
   let degradedChannelsCount = 0;
 
   const evaluatedChannels = SHAHDARA_IPTV_CHANNELS.map(ch => {
     const isSelected = ch.id === selectedId;
-    const gopSec = (isSelected && simGopSizeSec !== null) ? simGopSizeSec : ch.baseGopSec;
-
-    const zap = calculateZappingLatency(ch, {
-      fastLeaveEnabled: fastLeave,
-      gopSec,
-      fccAssist
-    });
-
+    const gopSec = isSelected ? (gopOpt !== undefined ? gopOpt : (simGopSizeSec !== null ? simGopSizeSec : ch.baseGopSec)) : ch.baseGopSec;
+    const zap = calculateZappingLatency(ch, { fastLeaveEnabled: fastLeave, gopSec, fccAssist });
     totalActiveViewers += ch.baseViewers;
     totalMulticastBandwidthMbps += ch.bitrateMbps;
-
     let linkedSubscribers = 0;
     let linkedDues = 0;
-
     const matchedAreas = [...new Set((Array.isArray(ch.aliasAreas) && ch.aliasAreas.length ? ch.aliasAreas : [ch.primaryArea]).map(canonKey).filter(Boolean))];
     matchedAreas.forEach(areaKey => {
       linkedSubscribers += (areaCustMap[areaKey] || 0);
       linkedDues += (areaRevenueMap[areaKey] || 0);
     });
-
-    const isDegraded = zap.totalZapMs > IPTV_CONSTANTS.DEGRADED_ZAP_THRESHOLD_MS;
-    const isOptimal = zap.totalZapMs <= IPTV_CONSTANTS.OPTIMAL_ZAP_THRESHOLD_MS;
-
-    if (isDegraded) {
-      degradedChannelsCount++;
-    }
-
+    linkedDues = Math.min(linkedDues, 100000000);
+    const bad = invalid || zap.invalidEvidence;
+    const isDegraded = bad || zap.totalZapMs > IPTV_CONSTANTS.DEGRADED_ZAP_THRESHOLD_MS;
+    const isOptimal = !bad && zap.totalZapMs <= IPTV_CONSTANTS.OPTIMAL_ZAP_THRESHOLD_MS;
+    if (isDegraded) degradedChannelsCount++;
     let qualityTier = 'Optimal';
     let statusClass = 'badge-success';
-    if (isDegraded) {
-      qualityTier = 'Slow Zapping';
-      statusClass = 'badge-danger';
-    } else if (!isOptimal) {
-      qualityTier = 'Acceptable';
-      statusClass = 'badge-warning';
-    }
-
-    return {
-      ...ch,
-      isSelected,
-      zap,
-      linkedSubscribers,
-      linkedDues,
-      isDegraded,
-      isOptimal,
-      qualityTier,
-      statusClass
-    };
+    if (bad) { qualityTier = 'Verify'; statusClass = 'badge-danger'; }
+    else if (isDegraded) { qualityTier = 'Slow Zapping'; statusClass = 'badge-danger'; }
+    else if (!isOptimal) { qualityTier = 'Acceptable'; statusClass = 'badge-warning'; }
+    return { ...ch, isSelected, zap, linkedSubscribers, linkedDues, isDegraded, isOptimal, qualityTier, statusClass };
   });
 
   const selectedChannelData = evaluatedChannels.find(c => c.id === selectedId) || evaluatedChannels[0];
-  const avgZappingTimeMs = Math.round(
-    evaluatedChannels.reduce((acc, c) => acc + c.zap.totalZapMs, 0) / evaluatedChannels.length
-  );
-
-  const totalDuesAtRisk = evaluatedChannels
-    .filter(c => c.isDegraded)
-    .reduce((acc, c) => acc + c.linkedDues, 0);
-
-  const totalSubscribersAtRisk = evaluatedChannels
-    .filter(c => c.isDegraded)
-    .reduce((acc, c) => acc + c.linkedSubscribers, 0);
-
+  const avgZappingTimeMs = Math.round(evaluatedChannels.reduce((acc, c) => acc + c.zap.totalZapMs, 0) / evaluatedChannels.length);
+  const totalDuesAtRisk = evaluatedChannels.filter(c => c.isDegraded).reduce((acc, c) => acc + c.linkedDues, 0);
+  const totalSubscribersAtRisk = evaluatedChannels.filter(c => c.isDegraded).reduce((acc, c) => acc + c.linkedSubscribers, 0);
   return {
     channels: evaluatedChannels,
     selectedChannel: selectedChannelData,
-    totalChannels,
+    totalChannels: SHAHDARA_IPTV_CHANNELS.length,
     totalActiveViewers,
     totalMulticastBandwidthMbps: Number(totalMulticastBandwidthMbps.toFixed(1)),
     avgZappingTimeMs,
@@ -348,7 +377,8 @@ export function calculateIptvMulticastMetrics(state = {}, options = {}) {
     totalDuesAtRisk,
     totalSubscribersAtRisk,
     fastLeaveEnabled: fastLeave,
-    fccAssist
+    fccAssist,
+    invalidEvidence: invalid
   };
 }
 
@@ -356,20 +386,42 @@ export function calculateIptvMulticastMetrics(state = {}, options = {}) {
  * Generates pure offline responsive SVG visualization for IPTV multicast zapping.
  */
 export function renderIptvMulticastSvg(metrics, options = {}) {
-  const compact = strictFlag(plainObj(options) ? options.compact : false, false);
+  const opts = plainObj(options) ? options : {};
+  let invalid = _getterFailed(opts, 'compact');
+  const compactRaw = _safeGet(opts, 'compact', undefined);
+  const compactF = compactRaw === undefined ? false : _flagState(compactRaw);
+  const compact = compactF === true;
+  if (compactRaw !== undefined && compactF === null) invalid = true;
   const rawM = plainObj(metrics) ? metrics : calculateIptvMulticastMetrics({});
-  const rawCh = plainObj(rawM.selectedChannel) ? rawM.selectedChannel : SHAHDARA_IPTV_CHANNELS[0];
-  const rawZap = plainObj(rawCh.zap) ? rawCh.zap : {};
-  const zap = { ...rawZap, tLeave: nonNeg(rawZap.tLeave), tJoin: nonNeg(rawZap.tJoin), tGop: nonNeg(rawZap.tGop),
-    tBuffer: nonNeg(rawZap.tBuffer), rawZapMs: nonNeg(rawZap.rawZapMs), totalZapMs: nonNeg(rawZap.totalZapMs),
-    gopSec: fin(rawZap.gopSec, 1.5), fccAssist: strictFlag(rawZap.fccAssist, false) };
-  const ch = { ...rawCh, name: escHtml(rawCh.name), multicastIp: escHtml(rawCh.multicastIp), codec: escHtml(rawCh.codec),
-    resolution: escHtml(rawCh.resolution), primaryArea: escHtml(rawCh.primaryArea),
-    qualityTier: safeText(rawCh.qualityTier, 'Acceptable'), baseViewers: nonNeg(rawCh.baseViewers),
-    bitrateMbps: nonNeg(rawCh.bitrateMbps), packetLossPct: nonNeg(rawCh.packetLossPct),
-    linkedSubscribers: nonNeg(rawCh.linkedSubscribers), linkedDues: nonNeg(rawCh.linkedDues), zap };
-  metrics = { ...rawM, totalActiveViewers: nonNeg(rawM.totalActiveViewers),
-    totalMulticastBandwidthMbps: nonNeg(rawM.totalMulticastBandwidthMbps), totalChannels: nonNeg(rawM.totalChannels) };
+  if (metrics !== undefined && metrics !== null && !plainObj(metrics)) invalid = true;
+  invalid = invalid || _hasGetter(rawM) || _safeGet(rawM, 'invalidEvidence', false) === true;
+  const rawCh0 = _safeGet(rawM, 'selectedChannel', undefined);
+  const rawCh = plainObj(rawCh0) ? rawCh0 : SHAHDARA_IPTV_CHANNELS[0];
+  if (rawCh0 !== undefined && !plainObj(rawCh0)) invalid = true;
+  invalid = invalid || _hasGetter(rawCh);
+  const rawZap0 = _safeGet(rawCh, 'zap', undefined);
+  const rawZap = plainObj(rawZap0) ? rawZap0 : {};
+  if (rawCh0 !== undefined && !plainObj(rawZap0)) invalid = true;
+  invalid = invalid || _hasGetter(rawZap) || _safeGet(rawZap, 'invalidEvidence', false) === true;
+  const B = (o, k, min, max, fb) => { const b = _bound(_safeGet(o, k, undefined), min, max, fb); if (b.invalid) invalid = true; return b.value; };
+  const fccRaw = _safeGet(rawZap, 'fccAssist', undefined);
+  const fccF = fccRaw === undefined ? false : _flagState(fccRaw);
+  if (fccRaw !== undefined && fccF === null) invalid = true;
+  const zap = { tLeave: B(rawZap,'tLeave',0,10000,0), tJoin: B(rawZap,'tJoin',0,10000,0), tGop: B(rawZap,'tGop',0,10000,0),
+    tBuffer: B(rawZap,'tBuffer',0,10000,0), rawZapMs: B(rawZap,'rawZapMs',0,20000,0), totalZapMs: B(rawZap,'totalZapMs',0,20000,0),
+    gopSec: B(rawZap,'gopSec',0.5,3.0,1.5), fccAssist: fccF === true };
+  const qualityTier = invalid ? 'Verify' : (zap.totalZapMs <= IPTV_CONSTANTS.OPTIMAL_ZAP_THRESHOLD_MS ? 'Optimal'
+    : (zap.totalZapMs <= IPTV_CONSTANTS.DEGRADED_ZAP_THRESHOLD_MS ? 'Acceptable' : 'Slow Zapping'));
+  const ch = { name: escHtml(safeText(_safeGet(rawCh,'name',undefined), 'Unknown Channel')),
+    multicastIp: escHtml(_safeGet(rawCh,'multicastIp',undefined)), codec: escHtml(_safeGet(rawCh,'codec',undefined)),
+    resolution: escHtml(_safeGet(rawCh,'resolution',undefined)), primaryArea: escHtml(_safeGet(rawCh,'primaryArea',undefined)),
+    qualityTier, isDegraded: qualityTier === 'Verify' || qualityTier === 'Slow Zapping', isOptimal: qualityTier === 'Optimal',
+    baseViewers: B(rawCh,'baseViewers',0,1000000,0), bitrateMbps: B(rawCh,'bitrateMbps',0,100000,0),
+    packetLossPct: B(rawCh,'packetLossPct',0,100,0), linkedSubscribers: B(rawCh,'linkedSubscribers',0,1000000,0),
+    linkedDues: B(rawCh,'linkedDues',0,100000000,0), zap };
+  metrics = { totalActiveViewers: B(rawM,'totalActiveViewers',0,1000000,0),
+    totalMulticastBandwidthMbps: B(rawM,'totalMulticastBandwidthMbps',0,100000,0), totalChannels: B(rawM,'totalChannels',0,1000,0) };
+  if (invalid) { ch.qualityTier = 'Verify'; ch.isDegraded = true; ch.isOptimal = false; }
 
   if (compact) {
     const width = 480;
@@ -529,36 +581,70 @@ export function renderIptvMulticastSvg(metrics, options = {}) {
  * Formats executive plain text briefing for clipboard export.
  */
 export function generateIptvMulticastReport(metrics, options = {}) {
+  const opts = plainObj(options) ? options : {};
+  let invalid = _getterFailed(opts, 'referenceDate');
   const rawM = plainObj(metrics) ? metrics : calculateIptvMulticastMetrics({});
-  const rawCh = plainObj(rawM.selectedChannel) ? rawM.selectedChannel : SHAHDARA_IPTV_CHANNELS[0];
-  const rawZap = plainObj(rawCh.zap) ? rawCh.zap : {};
-  const zap = { ...rawZap, tLeave: nonNeg(rawZap.tLeave), tJoin: nonNeg(rawZap.tJoin), tGop: nonNeg(rawZap.tGop),
-    tBuffer: nonNeg(rawZap.tBuffer), totalZapMs: nonNeg(rawZap.totalZapMs), gopSec: fin(rawZap.gopSec, 1.5),
-    fastLeave: strictFlag(rawZap.fastLeave, false), fccAssist: strictFlag(rawZap.fccAssist, false) };
-  const ch = { ...rawCh, name: safeText(rawCh.name), multicastIp: safeText(rawCh.multicastIp), sourceIp: safeText(rawCh.sourceIp),
-    primaryArea: safeText(rawCh.primaryArea), resolution: safeText(rawCh.resolution), codec: safeText(rawCh.codec),
-    qualityTier: safeText(rawCh.qualityTier, 'Acceptable'), bitrateMbps: nonNeg(rawCh.bitrateMbps),
-    baseViewers: nonNeg(rawCh.baseViewers), packetLossPct: nonNeg(rawCh.packetLossPct),
-    linkedDues: nonNeg(rawCh.linkedDues), linkedSubscribers: nonNeg(rawCh.linkedSubscribers),
-    aliasAreas: Array.isArray(rawCh.aliasAreas) ? rawCh.aliasAreas.map(a => safeText(a)).filter(Boolean) : [], zap };
-  metrics = { ...rawM, totalChannels: nonNeg(rawM.totalChannels), totalMulticastBandwidthMbps: nonNeg(rawM.totalMulticastBandwidthMbps),
-    totalActiveViewers: nonNeg(rawM.totalActiveViewers), avgZappingTimeMs: nonNeg(rawM.avgZappingTimeMs),
-    degradedChannelsCount: nonNeg(rawM.degradedChannelsCount), totalDuesAtRisk: nonNeg(rawM.totalDuesAtRisk),
-    totalSubscribersAtRisk: nonNeg(rawM.totalSubscribersAtRisk),
-    fastLeaveEnabled: strictFlag(rawM.fastLeaveEnabled, false), fccAssist: strictFlag(rawM.fccAssist, false),
-    channels: (Array.isArray(rawM.channels) ? rawM.channels : []).filter(plainObj).map(c => ({
-      ...c, name: safeText(c.name), multicastIp: safeText(c.multicastIp), qualityTier: safeText(c.qualityTier, 'Acceptable'),
-      bitrateMbps: nonNeg(c.bitrateMbps), baseViewers: nonNeg(c.baseViewers),
-      zap: { totalZapMs: nonNeg(plainObj(c.zap) ? c.zap.totalZapMs : 0) } })) };
-  const ref = plainObj(options) ? options.referenceDate : null;
-  const parsedRef = ref ? new Date(ref) : null;
-  const timestamp = parsedRef && !Number.isNaN(parsedRef.getTime()) ? parsedRef.toISOString() : new Date().toISOString();
+  if (metrics !== undefined && metrics !== null && !plainObj(metrics)) invalid = true;
+  invalid = invalid || _hasGetter(rawM) || _safeGet(rawM, 'invalidEvidence', false) === true;
+  const rawCh0 = _safeGet(rawM, 'selectedChannel', undefined);
+  const rawCh = plainObj(rawCh0) ? rawCh0 : SHAHDARA_IPTV_CHANNELS[0];
+  if (rawCh0 !== undefined && !plainObj(rawCh0)) invalid = true;
+  invalid = invalid || _hasGetter(rawCh);
+  const rawZap0 = _safeGet(rawCh, 'zap', undefined);
+  const rawZap = plainObj(rawZap0) ? rawZap0 : {};
+  if (rawCh0 !== undefined && !plainObj(rawZap0)) invalid = true;
+  invalid = invalid || _hasGetter(rawZap) || _safeGet(rawZap, 'invalidEvidence', false) === true;
+  const B = (o, k, min, max, fb) => { const b = _bound(_safeGet(o, k, undefined), min, max, fb); if (b.invalid) invalid = true; return b.value; };
+  const flag = (o, k) => { const raw = _safeGet(o, k, undefined); if (raw === undefined) return false;
+    const f = _flagState(raw); if (f === null) { invalid = true; return false; } return f; };
+  const zap = { tLeave: B(rawZap,'tLeave',0,10000,0), tJoin: B(rawZap,'tJoin',0,10000,0), tGop: B(rawZap,'tGop',0,10000,0),
+    tBuffer: B(rawZap,'tBuffer',0,10000,0), totalZapMs: B(rawZap,'totalZapMs',0,20000,0), gopSec: B(rawZap,'gopSec',0.5,3.0,1.5),
+    fastLeave: flag(rawZap,'fastLeave'), fccAssist: flag(rawZap,'fccAssist') };
+  const tierOf = (total, bad) => bad ? 'Verify' : (total <= IPTV_CONSTANTS.OPTIMAL_ZAP_THRESHOLD_MS ? 'Optimal'
+    : (total <= IPTV_CONSTANTS.DEGRADED_ZAP_THRESHOLD_MS ? 'Acceptable' : 'Slow Zapping'));
+  const aliasRaw = _safeGet(rawCh, 'aliasAreas', undefined);
+  const ch = { name: safeText(_safeGet(rawCh,'name',undefined), 'Unknown Channel'),
+    multicastIp: safeText(_safeGet(rawCh,'multicastIp',undefined)), sourceIp: safeText(_safeGet(rawCh,'sourceIp',undefined)),
+    primaryArea: safeText(_safeGet(rawCh,'primaryArea',undefined)), resolution: safeText(_safeGet(rawCh,'resolution',undefined)),
+    codec: safeText(_safeGet(rawCh,'codec',undefined)), qualityTier: tierOf(zap.totalZapMs, invalid),
+    bitrateMbps: B(rawCh,'bitrateMbps',0,100000,0), baseViewers: B(rawCh,'baseViewers',0,1000000,0),
+    packetLossPct: B(rawCh,'packetLossPct',0,100,0), linkedDues: B(rawCh,'linkedDues',0,100000000,0),
+    linkedSubscribers: B(rawCh,'linkedSubscribers',0,1000000,0),
+    aliasAreas: Array.isArray(aliasRaw) ? aliasRaw.map(a => safeText(a)).filter(Boolean) : [], zap };
+  const rawChannels = _safeGet(rawM, 'channels', undefined);
+  const channels = (Array.isArray(rawChannels) ? rawChannels : []).filter(c => plainObj(c) && !_hasGetter(c)).map(c => {
+    const cz = plainObj(_safeGet(c,'zap',undefined)) ? _safeGet(c,'zap',undefined) : {};
+    let rowBad = _hasGetter(cz) || _safeGet(cz,'invalidEvidence',false) === true;
+    const tb = _bound(_safeGet(cz,'totalZapMs',undefined), 0, 20000, 0);
+    if (tb.invalid) rowBad = true;
+    const bb = _bound(_safeGet(c,'bitrateMbps',undefined), 0, 100000, 0);
+    const vb = _bound(_safeGet(c,'baseViewers',undefined), 0, 1000000, 0);
+    if (bb.invalid || vb.invalid) rowBad = true;
+    return { name: safeText(_safeGet(c,'name',undefined), 'Unknown Channel'),
+      multicastIp: safeText(_safeGet(c,'multicastIp',undefined)), qualityTier: tierOf(tb.value, rowBad || invalid),
+      bitrateMbps: bb.value, baseViewers: vb.value, zap: { totalZapMs: tb.value } };
+  });
+  metrics = { totalChannels: B(rawM,'totalChannels',0,1000,0),
+    totalMulticastBandwidthMbps: B(rawM,'totalMulticastBandwidthMbps',0,100000,0),
+    totalActiveViewers: B(rawM,'totalActiveViewers',0,1000000,0), avgZappingTimeMs: B(rawM,'avgZappingTimeMs',0,20000,0),
+    degradedChannelsCount: B(rawM,'degradedChannelsCount',0,1000,0), totalDuesAtRisk: B(rawM,'totalDuesAtRisk',0,100000000,0),
+    totalSubscribersAtRisk: B(rawM,'totalSubscribersAtRisk',0,1000000,0),
+    fastLeaveEnabled: flag(rawM,'fastLeaveEnabled'), fccAssist: flag(rawM,'fccAssist'), channels };
+  if (invalid && metrics.degradedChannelsCount === 0) metrics.degradedChannelsCount = 1;
+  const refRaw = _safeGet(opts, 'referenceDate', undefined);
+  let timestamp = new Date().toISOString();
+  if (refRaw !== undefined && refRaw !== null) {
+    const parsed = _parseDate(refRaw);
+    if (parsed.invalid) invalid = true; else timestamp = parsed.date.toISOString();
+  }
+  if (invalid) ch.qualityTier = 'Verify';
 
   const lines = [
     '=========================================================================',
     '   SHAHDARA DOWNSTREAM IPTV MULTICAST & ZAPPING AUDIT BRIEFING           ',
     '=========================================================================',
     `Generated: ${timestamp}`,
+    ...(invalid ? ['Telemetry: INVALID - VERIFY'] : []),
     `Total Multicast Channels: ${metrics.totalChannels} IGMP Streams`,
     `Aggregated Multicast Bandwidth: ${metrics.totalMulticastBandwidthMbps} Mbps`,
     `Total Active Set-Top Box Viewers: ${metrics.totalActiveViewers} STBs`,
@@ -597,7 +683,7 @@ export function generateIptvMulticastReport(metrics, options = {}) {
 
   lines.push('');
   lines.push('OPERATIONAL MITIGATION ACTIONS:');
-  if (metrics.degradedChannelsCount > 0 || !metrics.fastLeaveEnabled) {
+  if (invalid || metrics.degradedChannelsCount > 0 || !metrics.fastLeaveEnabled) {
     lines.push('1. [RECOMMENDED] Enable IGMP Fast-Leave across all OLT PON interfaces to drop 900ms leave timeout.');
     lines.push('2. Tune video encoder GOP size from 2.0s down to 1.0s or 0.5s for rapid keyframe acquisition.');
     lines.push('3. Deploy Fast Channel Change (FCC) unicast burst server to accelerate initial stream playback.');

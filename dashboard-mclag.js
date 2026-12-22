@@ -1,59 +1,73 @@
 import { formatPKR } from './core.js';
 // Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
-// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
-function strictNum(v) {
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  if (typeof v !== 'string') return null;
-  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
-    const c = ch.codePointAt(0);
-    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
-  });
-  return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy/optimal nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
+function strictNum(v){if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null;}
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+function canonKey(v){return _canon(v);}
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+function strictFlag(v,fallback=false){const s=_flagState(v);return s===null?fallback:s;}
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+function safeText(v,fallback=''){if(typeof v!=='string'&&typeof v!=='number')return fallback;const s=String(v).replace(/[\r\n]+/g,' ').trim();return _isPlaceholder(s)?fallback:s.slice(0,160);}
+function escHtml(v){return safeText(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function plainObj(v){return v!==null&&typeof v==='object'&&!Array.isArray(v);}
+function nonNeg(v,fallback=0){const n=strictNum(v);return n===null?fallback:Math.max(0,n);}
+function fin(v,fallback=0){const n=strictNum(v);return n===null?fallback:n;}
+const _hasGetter=o=>{if(!plainObj(o)&&!Array.isArray(o))return false;try{return Object.values(Object.getOwnPropertyDescriptors(o)).some(d=>typeof d.get==='function');}catch{return true;}};
+const _safeGet=(o,k,fb)=>{try{if(!plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _bound=(v,min,max,fb)=>{if(v===undefined||v===null||v==='')return{value:fb,invalid:false,missing:true};const n=strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{const key=_canonWord(v).toUpperCase();if(!key||key.includes('/'))return null;return Object.prototype.hasOwnProperty.call(obj,key)?key:null;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _statusWord=c=>_canonWord(_safeGet(c,'status',undefined));
+function isArchivedRow(c){
+  if(_getterFailed(c,'archived')||_getterFailed(c,'isArchived'))return true;
+  const vals=[_safeGet(c,'archived',undefined),_safeGet(c,'isArchived',undefined)].filter(v=>v!==undefined&&v!==null);
+  if(!vals.length)return false;
+  return vals.some(v=>_flagState(v)!==false);
 }
-function strictFlag(v, fallback = false) {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'string') {
-    const s = v.trim().toLowerCase();
-    if (['true', 'yes', '1'].includes(s)) return true;
-    if (['false', 'no', '0', ''].includes(s)) return false;
-  }
-  if (v === 1) return true;
-  if (v === 0) return false;
-  return fallback;
+function isVoidedRow(b){
+  if(_getterFailed(b,'status')||_getterFailed(b,'voided'))return true;
+  const st=_canonWord(_safeGet(b,'status',undefined));
+  if(['voided','void','cancelled','canceled'].includes(st))return true;
+  if(st.includes('/')&&/(void|cancel)/.test(st))return true;
+  const v=_safeGet(b,'voided',undefined);
+  return v!==undefined&&v!==null&&_flagState(v)!==false;
 }
-function canonKey(v) {
-  if (typeof v !== 'string' && typeof v !== 'number') return '';
-  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
-    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
-    .trim().replace(/\s+/g, ' ').toLowerCase();
-}
-function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
-function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
-function fin(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : n; }
-function safeText(v, fallback = '') {
-  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
-  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
-  return s || fallback;
-}
-function escHtml(v) {
-  return safeText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-function isArchivedRow(c) { return strictFlag(c.isArchived, false) || strictFlag(c.archived, false); }
-function isVoidedRow(b) {
-  return ['voided', 'void', 'cancelled', 'canceled'].includes(canonKey(b.status)) || strictFlag(b.voided, false);
-}
-function dedupeRows(rows) {
-  const seen = new Set(); const out = [];
-  for (const r of rows) {
-    if (!plainObj(r)) continue;
-    const key = canonKey(r.id);
-    if (key && seen.has(key)) continue;
-    if (key) seen.add(key);
+function dedupeRows(rows){
+  if(!Array.isArray(rows))return [];
+  const seen=new Set();const out=[];
+  for(const r of rows){
+    if(!plainObj(r))continue;
+    if(_getterFailed(r,'id'))continue;
+    const key=_idKey(r);
+    if(key!==null){if(seen.has(key))continue;seen.add(key);}
     out.push(r);
   }
   return out;
 }
+const _parseDate=v=>{
+  if(v instanceof Date)return isNaN(v)?{date:null,invalid:true}:{date:v,invalid:false};
+  if(typeof v!=='string')return{date:null,invalid:true};
+  const folded=_foldDigits(v).trim();
+  const m=folded.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const d=new Date(folded);
+  if(!m||isNaN(d))return{date:null,invalid:true};
+  const chk=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+  if(chk.getUTCFullYear()!==+m[1]||chk.getUTCMonth()!==+m[2]-1||chk.getUTCDate()!==+m[3]||+m[1]<2000)return{date:null,invalid:true};
+  return{date:d,invalid:false};
+};
+
+
 
 
 /**
@@ -173,103 +187,115 @@ let currentSelectedRole = 'CLUSTER';
 let currentFailureScenario = 'NORMAL';
 let currentTrafficLoadGbps = 120;
 let currentIccpIntervalMs = 100;
+const mclagInvalid = new Set();
 
-export function getMclagSelectedTrunk() {
-  return currentSelectedTrunkId;
-}
-
+export function getMclagSelectedTrunk() { return currentSelectedTrunkId; }
 export function setMclagSelectedTrunk(id) {
-  const match = SHAHDARA_MCLAG_TRUNKS.find(t => t.id === safeText(id));
+  const match = _matchById(SHAHDARA_MCLAG_TRUNKS, id);
   if (match) {
     currentSelectedTrunkId = match.id;
     currentTrafficLoadGbps = match.defaultTrafficGbps;
-  }
+    mclagInvalid.delete('trunk'); mclagInvalid.delete('traffic');
+  } else mclagInvalid.add('trunk');
   return currentSelectedTrunkId;
 }
-
-export function getMclagSelectedRole() {
-  return currentSelectedRole;
-}
-
+export function getMclagSelectedRole() { return currentSelectedRole; }
 export function setMclagSelectedRole(role) {
-  const key = safeText(role).toUpperCase();
-  if (Object.prototype.hasOwnProperty.call(MCLAG_CONSTANTS.CHASSIS_ROLES, key)) {
-    currentSelectedRole = key;
-  }
+  const key = _matchKey(MCLAG_CONSTANTS.CHASSIS_ROLES, role);
+  if (key) { currentSelectedRole = key; mclagInvalid.delete('role'); }
+  else mclagInvalid.add('role');
   return currentSelectedRole;
 }
-
-export function getMclagFailureScenario() {
-  return currentFailureScenario;
-}
-
+export function getMclagFailureScenario() { return currentFailureScenario; }
 export function setMclagFailureScenario(scenario) {
-  const key = safeText(scenario).toUpperCase();
-  if (Object.prototype.hasOwnProperty.call(MCLAG_CONSTANTS.FAILURE_SCENARIOS, key)) {
-    currentFailureScenario = key;
-  }
+  const key = _matchKey(MCLAG_CONSTANTS.FAILURE_SCENARIOS, scenario);
+  if (key) { currentFailureScenario = key; mclagInvalid.delete('scenario'); }
+  else mclagInvalid.add('scenario');
   return currentFailureScenario;
 }
-
-export function getMclagTrafficLoadGbps() {
-  return currentTrafficLoadGbps;
-}
-
+export function getMclagTrafficLoadGbps() { return currentTrafficLoadGbps; }
 export function setMclagTrafficLoadGbps(gbps) {
-  const num = strictNum(gbps);
-  if (num !== null) {
-    currentTrafficLoadGbps = Math.max(
-      MCLAG_CONSTANTS.MIN_TRAFFIC_LOAD_GBPS,
-      Math.min(MCLAG_CONSTANTS.MAX_TRAFFIC_LOAD_GBPS, num)
-    );
-  }
+  const n = strictNum(gbps);
+  if (n === null) { mclagInvalid.add('traffic'); return currentTrafficLoadGbps; }
+  if (n < MCLAG_CONSTANTS.MIN_TRAFFIC_LOAD_GBPS || n > MCLAG_CONSTANTS.MAX_TRAFFIC_LOAD_GBPS) mclagInvalid.add('traffic');
+  else mclagInvalid.delete('traffic');
+  currentTrafficLoadGbps = Math.max(MCLAG_CONSTANTS.MIN_TRAFFIC_LOAD_GBPS,
+    Math.min(MCLAG_CONSTANTS.MAX_TRAFFIC_LOAD_GBPS, n));
   return currentTrafficLoadGbps;
 }
-
-export function getMclagIccpIntervalMs() {
-  return currentIccpIntervalMs;
-}
-
+export function getMclagIccpIntervalMs() { return currentIccpIntervalMs; }
 export function setMclagIccpIntervalMs(ms) {
-  const num = strictNum(ms);
-  if (MCLAG_CONSTANTS.ICCP_INTERVALS_MS.includes(num)) {
-    currentIccpIntervalMs = num;
-  }
+  const n = strictNum(ms);
+  if (n !== null && MCLAG_CONSTANTS.ICCP_INTERVALS_MS.includes(n)) {
+    currentIccpIntervalMs = n; mclagInvalid.delete('iccp');
+  } else mclagInvalid.add('iccp');
   return currentIccpIntervalMs;
 }
-
 export function resetMclagSimState() {
   currentSelectedTrunkId = 'mclag-trunk-01';
   currentSelectedRole = 'CLUSTER';
   currentFailureScenario = 'NORMAL';
   currentTrafficLoadGbps = 120;
   currentIccpIntervalMs = 100;
+  mclagInvalid.clear();
 }
 
 /**
  * Calculates physical link member statuses, traffic forwarding distribution,
  * failover switching latency, and packet loss rate.
  */
-export function calculateTrunkForwardingDynamics(trunk, {
-  scenario = 'NORMAL',
-  trafficLoadGbps = 120,
-  iccpIntervalMs = 100
-} = {}) {
+export function calculateTrunkForwardingDynamics(trunk, options = {}) {
+  let invalid = _hasGetter(trunk) || _hasGetter(options);
   const rawT = plainObj(trunk) ? trunk : SHAHDARA_MCLAG_TRUNKS[0];
-  const bwRaw = strictNum(rawT.bandwidthGbps);
-  const linksRaw = strictNum(rawT.memberLinksCount);
-  const memberLinksCount = linksRaw !== null && linksRaw >= 2 ? Math.max(2, Math.floor(linksRaw / 2) * 2) : 4;
-  const t = { ...rawT, bandwidthGbps: bwRaw !== null && bwRaw > 0 ? bwRaw : 400,
-    memberLinksCount, iclBandwidthGbps: nonNeg(rawT.iclBandwidthGbps),
-    switchA: safeText(rawT.switchA), switchB: safeText(rawT.switchB) };
-  const knownScenario = Object.prototype.hasOwnProperty.call(MCLAG_CONSTANTS.FAILURE_SCENARIOS, safeText(scenario).toUpperCase());
-  scenario = knownScenario ? safeText(scenario).toUpperCase() : 'UNKNOWN';
-  const loadRaw = strictNum(trafficLoadGbps);
-  const load = Math.max(0, Math.min(loadRaw === null ? 120 : loadRaw, t.bandwidthGbps * 1.5));
-  const iccpRaw = strictNum(iccpIntervalMs);
-  iccpIntervalMs = iccpRaw !== null && iccpRaw > 0 ? iccpRaw : 100;
+  if (trunk !== undefined && trunk !== null && !plainObj(trunk)) invalid = true;
+  const opts = plainObj(options) ? options : {};
+  if (options !== undefined && options !== null && !plainObj(options)) invalid = true;
+  const tg = k => _safeGet(rawT, k, undefined);
+  const og = k => _safeGet(opts, k, undefined);
+  const bwN = strictNum(tg('bandwidthGbps'));
+  let bandwidthGbps = 400;
+  if (bwN !== null && bwN > 0) {
+    bandwidthGbps = Math.min(bwN, 10000);
+    if (bwN > 10000) invalid = true;
+  } else if (tg('bandwidthGbps') !== undefined) invalid = true;
+  const linksN = strictNum(tg('memberLinksCount'));
+  let memberLinksCount = 4;
+  if (linksN !== null && linksN >= 2) {
+    memberLinksCount = Math.max(2, Math.floor(Math.min(linksN, 32) / 2) * 2);
+    if (linksN > 32) invalid = true;
+  } else if (tg('memberLinksCount') !== undefined) invalid = true;
+  const iclB = _bound(tg('iclBandwidthGbps'), 0, 10000, 0);
+  if (iclB.invalid) invalid = true;
+  const t = { id: safeText(tg('id'), SHAHDARA_MCLAG_TRUNKS[0].id),
+    name: safeText(tg('name'), 'Unknown Trunk'), role: safeText(tg('role')),
+    primaryArea: safeText(tg('primaryArea')),
+    aliasAreas: Array.isArray(tg('aliasAreas')) ? tg('aliasAreas') : [],
+    bandwidthGbps, switchA: safeText(tg('switchA'), 'Unknown Switch'),
+    switchB: safeText(tg('switchB'), 'Unknown Switch'),
+    memberLinksCount, iclBandwidthGbps: iclB.value,
+    defaultTrafficGbps: _bound(tg('defaultTrafficGbps'), 0, 10000, 120).value,
+    syncMacCount: _bound(tg('syncMacCount'), 0, 10000000, 0).value };
+  let scenario = 'NORMAL';
+  if (og('scenario') !== undefined) {
+    const key = _matchKey(MCLAG_CONSTANTS.FAILURE_SCENARIOS, og('scenario'));
+    if (key) scenario = key; else { scenario = 'UNKNOWN'; invalid = true; }
+  }
+  let load = 120;
+  if (og('trafficLoadGbps') !== undefined) {
+    const n = strictNum(og('trafficLoadGbps'));
+    if (n === null) invalid = true;
+    else {
+      load = Math.max(0, Math.min(n, t.bandwidthGbps * 1.5));
+      if (n < 0 || n > t.bandwidthGbps * 1.5) invalid = true;
+    }
+  }
+  let iccpIntervalMs = 100;
+  if (og('iccpIntervalMs') !== undefined) {
+    const n = strictNum(og('iccpIntervalMs'));
+    if (n === null || n <= 0) invalid = true;
+    else { iccpIntervalMs = Math.min(n, 3000); if (n > 3000) invalid = true; }
+  }
   const halfCount = t.memberLinksCount / 2;
-
   const memberLinks = [];
   let switchALinksUp = halfCount;
   let switchBLinksUp = halfCount;
@@ -283,71 +309,59 @@ export function calculateTrunkForwardingDynamics(trunk, {
   let statusLevel = scenario === 'UNKNOWN' ? MCLAG_CONSTANTS.STATUS.WARNING : MCLAG_CONSTANTS.STATUS.OPTIMAL;
 
   if (scenario === 'MEMBER_LINK_FAIL') {
-    // 1 member link on Switch A is severed
     switchALinksUp = Math.max(0, halfCount - 1);
     operationalState = 'DEGRADED ACTIVE-ACTIVE';
     statusLevel = MCLAG_CONSTANTS.STATUS.WARNING;
-    failoverTimeMs = 18; // Local LACP link failover
-    packetLossPercent = 0.02; // Transient sub-second frame drop
-
-    // Traffic intended for failed link on A bypasses over ICL to B
+    failoverTimeMs = 18;
+    packetLossPercent = 0.02;
     const orphanedTraffic = switchALinksUp === 0 ? load / 2 : (load / 2) / halfCount;
     iclBypassTrafficGbps = Number(orphanedTraffic.toFixed(1));
     switchATrafficGbps = Number((load / 2 - orphanedTraffic).toFixed(1));
     switchBTrafficGbps = Number((load / 2 + orphanedTraffic).toFixed(1));
   } else if (scenario === 'ICL_BREAK') {
-    // ICL Peer link severed -> Split-brain prevention
     iclLinkUp = false;
     operationalState = 'SPLIT-BRAIN ISOLATION';
     statusLevel = MCLAG_CONSTANTS.STATUS.CRITICAL;
-    failoverTimeMs = iccpIntervalMs * 2; // Keepalive timeout
+    failoverTimeMs = iccpIntervalMs * 2;
     packetLossPercent = 0.85;
-
-    // Switch A continues forwarding; Switch B shuts down its downstream MC-LAG ports to prevent loops
     switchBLinksUp = 0;
     switchATrafficGbps = load;
     switchBTrafficGbps = 0;
     iclBypassTrafficGbps = 0;
   } else if (scenario === 'NODE_A_FAIL') {
-    // Total failure of chassis A
     switchALinksUp = 0;
     operationalState = 'FAILOVER TO CHASSIS B';
     statusLevel = MCLAG_CONSTANTS.STATUS.CRITICAL;
-    failoverTimeMs = 38; // Chassis heartbeat timeout & LACP state machine transition
+    failoverTimeMs = 38;
     packetLossPercent = 0.12;
-
     switchATrafficGbps = 0;
     switchBTrafficGbps = load;
     iclBypassTrafficGbps = 0;
   }
+  if (invalid) {
+    statusLevel = MCLAG_CONSTANTS.STATUS.CRITICAL;
+    if (scenario === 'NORMAL' || scenario === 'UNKNOWN') operationalState = 'UNKNOWN TELEMETRY';
+  }
 
-  // Populate individual member links
   for (let i = 1; i <= halfCount; i++) {
     const isUpA = i <= switchALinksUp;
     memberLinks.push({
-      id: `link-a-${i}`,
-      portName: `Te1/0/${i}`,
-      chassis: 'Switch A',
-      chassisName: t.switchA,
+      id: `link-a-${i}`, portName: `Te1/0/${i}`, chassis: 'Switch A', chassisName: t.switchA,
       speedGbps: t.bandwidthGbps / t.memberLinksCount,
       lacpState: isUpA ? 'Collecting / Distributing (Sync)' : 'Down / Detached',
-      trafficGbps: isUpA ? Number((switchATrafficGbps / switchALinksUp).toFixed(1)) : 0.0,
-      hashRatioPercent: isUpA ? Number((100 / (switchALinksUp + switchBLinksUp)).toFixed(1)) : 0.0,
+      trafficGbps: isUpA && switchALinksUp > 0 ? Number((switchATrafficGbps / switchALinksUp).toFixed(1)) : 0.0,
+      hashRatioPercent: isUpA && (switchALinksUp + switchBLinksUp) > 0 ? Number((100 / (switchALinksUp + switchBLinksUp)).toFixed(1)) : 0.0,
       isUp: isUpA
     });
   }
-
   for (let j = 1; j <= halfCount; j++) {
     const isUpB = j <= switchBLinksUp;
     memberLinks.push({
-      id: `link-b-${j}`,
-      portName: `Te2/0/${j}`,
-      chassis: 'Switch B',
-      chassisName: t.switchB,
+      id: `link-b-${j}`, portName: `Te2/0/${j}`, chassis: 'Switch B', chassisName: t.switchB,
       speedGbps: t.bandwidthGbps / t.memberLinksCount,
       lacpState: isUpB ? 'Collecting / Distributing (Sync)' : (scenario === 'ICL_BREAK' ? 'Standby Isolated (Split-Brain Prevention)' : 'Down / Detached'),
-      trafficGbps: isUpB ? Number((switchBTrafficGbps / switchBLinksUp).toFixed(1)) : 0.0,
-      hashRatioPercent: isUpB ? Number((100 / (switchALinksUp + switchBLinksUp)).toFixed(1)) : 0.0,
+      trafficGbps: isUpB && switchBLinksUp > 0 ? Number((switchBTrafficGbps / switchBLinksUp).toFixed(1)) : 0.0,
+      hashRatioPercent: isUpB && (switchALinksUp + switchBLinksUp) > 0 ? Number((100 / (switchALinksUp + switchBLinksUp)).toFixed(1)) : 0.0,
       isUp: isUpB
     });
   }
@@ -358,26 +372,14 @@ export function calculateTrunkForwardingDynamics(trunk, {
   const iclUtilizationPercent = t.iclBandwidthGbps > 0 ? Number(((iclBypassTrafficGbps / t.iclBandwidthGbps) * 100).toFixed(1)) : 0.0;
 
   return {
-    trunk: t,
-    scenario,
-    operationalState,
-    statusLevel,
-    switchALinksUp,
-    switchBLinksUp,
-    activeLinksCount,
-    totalLinksCount: t.memberLinksCount,
-    iclLinkUp,
-    activeBandwidthGbps,
-    totalBandwidthGbps: t.bandwidthGbps,
-    trafficLoadGbps: load,
-    switchATrafficGbps,
-    switchBTrafficGbps,
-    iclBypassTrafficGbps,
-    utilizationPercent,
-    iclUtilizationPercent,
-    failoverTimeMs,
-    packetLossPercent,
-    memberLinks
+    trunk: t, scenario, operationalState, statusLevel,
+    switchALinksUp, switchBLinksUp, activeLinksCount,
+    totalLinksCount: t.memberLinksCount, iclLinkUp,
+    activeBandwidthGbps, totalBandwidthGbps: t.bandwidthGbps,
+    trafficLoadGbps: load, switchATrafficGbps, switchBTrafficGbps,
+    iclBypassTrafficGbps, utilizationPercent, iclUtilizationPercent,
+    failoverTimeMs, packetLossPercent, memberLinks,
+    invalidEvidence: invalid
   };
 }
 
@@ -386,65 +388,97 @@ export function calculateTrunkForwardingDynamics(trunk, {
  * and revenue correlation.
  */
 export function calculateMclagMetrics(state, options = {}) {
+  let invalid = mclagInvalid.size > 0;
   const opts = plainObj(options) ? options : {};
-  const selectedTrunkId = safeText(opts.selectedTrunkId) || currentSelectedTrunkId;
-  const trunk = SHAHDARA_MCLAG_TRUNKS.find(t => t.id === selectedTrunkId) || SHAHDARA_MCLAG_TRUNKS[0];
-  const roleKey = safeText(opts.role).toUpperCase();
-  const role = Object.prototype.hasOwnProperty.call(MCLAG_CONSTANTS.CHASSIS_ROLES, roleKey) ? roleKey : currentSelectedRole;
-  const scenKey = safeText(opts.scenario).toUpperCase();
-  const scenario = Object.prototype.hasOwnProperty.call(MCLAG_CONSTANTS.FAILURE_SCENARIOS, scenKey) ? scenKey : currentFailureScenario;
-  const trafficRaw = opts.trafficLoadGbps !== undefined ? strictNum(opts.trafficLoadGbps) : null;
-  const trafficLoadGbps = trafficRaw === null ? currentTrafficLoadGbps : Math.max(MCLAG_CONSTANTS.MIN_TRAFFIC_LOAD_GBPS, Math.min(MCLAG_CONSTANTS.MAX_TRAFFIC_LOAD_GBPS, trafficRaw));
-  const iccpRaw = opts.iccpIntervalMs !== undefined ? strictNum(opts.iccpIntervalMs) : null;
-  const iccpIntervalMs = iccpRaw !== null && MCLAG_CONSTANTS.ICCP_INTERVALS_MS.includes(iccpRaw) ? iccpRaw : currentIccpIntervalMs;
+  if (options !== undefined && options !== null && !plainObj(options)) invalid = true;
+  const og = k => { if (_getterFailed(opts, k)) invalid = true; return _safeGet(opts, k, undefined); };
+  let trunk = SHAHDARA_MCLAG_TRUNKS.find(t => t.id === currentSelectedTrunkId) || SHAHDARA_MCLAG_TRUNKS[0];
+  const trunkRaw = og('selectedTrunkId') !== undefined ? og('selectedTrunkId') : og('trunkId');
+  if (trunkRaw !== undefined) {
+    const match = _matchById(SHAHDARA_MCLAG_TRUNKS, trunkRaw);
+    if (match) trunk = match; else invalid = true;
+  }
+  let role = currentSelectedRole;
+  if (og('role') !== undefined) {
+    const key = _matchKey(MCLAG_CONSTANTS.CHASSIS_ROLES, og('role'));
+    if (key) role = key; else invalid = true;
+  }
+  let scenario = currentFailureScenario;
+  if (og('scenario') !== undefined) {
+    const key = _matchKey(MCLAG_CONSTANTS.FAILURE_SCENARIOS, og('scenario'));
+    if (key) scenario = key; else invalid = true;
+  }
+  let trafficLoadGbps = currentTrafficLoadGbps;
+  if (og('trafficLoadGbps') !== undefined) {
+    const b = _bound(og('trafficLoadGbps'), MCLAG_CONSTANTS.MIN_TRAFFIC_LOAD_GBPS, MCLAG_CONSTANTS.MAX_TRAFFIC_LOAD_GBPS, currentTrafficLoadGbps);
+    trafficLoadGbps = b.value;
+    if (b.invalid) invalid = true;
+  }
+  let iccpIntervalMs = currentIccpIntervalMs;
+  if (og('iccpIntervalMs') !== undefined) {
+    const n = strictNum(og('iccpIntervalMs'));
+    if (n !== null && MCLAG_CONSTANTS.ICCP_INTERVALS_MS.includes(n)) iccpIntervalMs = n;
+    else invalid = true;
+  }
 
-  const dynamics = calculateTrunkForwardingDynamics(trunk, {
-    scenario,
-    trafficLoadGbps,
-    iccpIntervalMs
-  });
+  let dynamics = calculateTrunkForwardingDynamics(trunk, { scenario, trafficLoadGbps, iccpIntervalMs });
+  if (dynamics.invalidEvidence) invalid = true;
+  if (invalid) {
+    dynamics = { ...dynamics, statusLevel: MCLAG_CONSTANTS.STATUS.CRITICAL, invalidEvidence: true,
+      operationalState: (scenario === 'NORMAL') ? 'UNKNOWN TELEMETRY' : dynamics.operationalState };
+  }
 
-  // Calculate customer impact in the serving area
-  const customers = dedupeRows(Array.isArray(state?.customers) ? state.customers : []);
-  const areaMatches = (c) => {
-    if (isArchivedRow(c)) return false;
-    const cArea = canonKey(c.area);
-    if (!cArea) return false;
-    if (cArea === canonKey(trunk.primaryArea)) return true;
-    return (Array.isArray(trunk.aliasAreas) ? trunk.aliasAreas : []).some(alias => canonKey(alias) === cArea);
-  };
-
+  if (_getterFailed(state, 'customers')) invalid = true;
+  const customers = dedupeRows(Array.isArray(_safeGet(state, 'customers', [])) ? _safeGet(state, 'customers', []) : []);
+  const trunkAreas = new Set([trunk.primaryArea, ...(Array.isArray(trunk.aliasAreas) ? trunk.aliasAreas : [])].map(canonKey).filter(Boolean));
   let totalAreaSubscribers = 0;
   let activeSubscribers = 0;
   let monthlyBilledRevenue = 0;
   let delinquentSubscribers = 0;
 
   for (const c of customers) {
-    if (areaMatches(c)) {
-      totalAreaSubscribers++;
-      const isOnline = canonKey(c.status) !== 'offline';
-      if (isOnline) {
-        activeSubscribers++;
-      }
-      const liveBills = dedupeRows(Array.isArray(c.bills) ? c.bills : []).filter(b => !isVoidedRow(b));
-      const lastBill = liveBills[liveBills.length - 1];
-      const billRaw = lastBill ? strictNum(lastBill.dueAmount !== undefined ? lastBill.dueAmount : lastBill.totalAmount) : null;
-      const billVal = billRaw !== null && billRaw > 0 ? billRaw : nonNeg(c.packagePrice);
-      monthlyBilledRevenue += billVal;
-      if (canonKey(c.status) === 'delinquent' || nonNeg(c.balance) > 0) {
-        delinquentSubscribers++;
+    if (isArchivedRow(c)) continue;
+    if (_getterFailed(c, 'status') || _getterFailed(c, 'bills')) continue;
+    if (!trunkAreas.has(_areaKeyOf(c))) continue;
+    totalAreaSubscribers++;
+    const st = _statusWord(c);
+    const isOnline = st === '' || (!st.includes('/') && !['offline','inactive','disconnected','suspended'].includes(st) && !_isPlaceholder(st));
+    if (isOnline) activeSubscribers++;
+    const rawBills = _safeGet(c, 'bills', []);
+    const liveBills = dedupeRows(Array.isArray(rawBills) ? rawBills : [])
+      .filter(b => !isVoidedRow(b) && !_getterFailed(b, 'dueAmount') && !_getterFailed(b, 'totalAmount') && !_getterFailed(b, 'amount'));
+    const lastBill = liveBills[liveBills.length - 1];
+    let billVal = 0;
+    let billRaw;
+    if (lastBill) {
+      billRaw = _safeGet(lastBill, 'dueAmount', undefined) !== undefined ? _safeGet(lastBill, 'dueAmount', undefined)
+        : (_safeGet(lastBill, 'totalAmount', undefined) !== undefined ? _safeGet(lastBill, 'totalAmount', undefined)
+        : _safeGet(lastBill, 'amount', undefined));
+    }
+    const billN = billRaw === undefined ? null : strictNum(billRaw);
+    if (billN !== null && billN > 0) {
+      billVal = Math.min(billN, 10000000);
+      if (billN > 10000000) invalid = true;
+    } else {
+      if (_getterFailed(c, 'packagePrice')) billVal = 0;
+      else {
+        const pb = _bound(_safeGet(c, 'packagePrice', undefined), 0, 10000000, 0);
+        billVal = pb.value;
+        if (pb.invalid && _safeGet(c, 'packagePrice', undefined) !== undefined) invalid = true;
       }
     }
+    monthlyBilledRevenue += billVal;
+    const balN = _getterFailed(c, 'balance') ? null : strictNum(_safeGet(c, 'balance', undefined));
+    if (st === 'delinquent' || (balN !== null && balN > 0)) delinquentSubscribers++;
+  }
+  monthlyBilledRevenue = Math.min(monthlyBilledRevenue, 100000000);
+  if (invalid && dynamics.statusLevel !== MCLAG_CONSTANTS.STATUS.CRITICAL) {
+    dynamics = { ...dynamics, statusLevel: MCLAG_CONSTANTS.STATUS.CRITICAL, invalidEvidence: true,
+      operationalState: scenario === 'NORMAL' ? 'UNKNOWN TELEMETRY' : dynamics.operationalState };
   }
 
-  // MC-LAG provides high resilience:
-  // - Normal: 0 revenue at risk
-  // - Member link fail: 0 (sub-30ms bypass, 0 outage)
-  // - ICL break (Split-brain isolation): 25% throughput constraint on peak hours
-  // - Total Node A fail: 10% risk if capacity congested, otherwise resilient
   let revenueRiskMultiplier = 0.0;
   let affectedSubscribers = 0;
-
   if (scenario === 'ICL_BREAK') {
     revenueRiskMultiplier = 0.25;
     affectedSubscribers = Math.round(activeSubscribers * 0.25);
@@ -457,7 +491,6 @@ export function calculateMclagMetrics(state, options = {}) {
       affectedSubscribers = Math.round(activeSubscribers * 0.05);
     }
   }
-
   const monthlyRevenueAtRiskPkr = Math.round(monthlyBilledRevenue * revenueRiskMultiplier);
   const revenueProtectionRate = monthlyBilledRevenue > 0
     ? Number((((monthlyBilledRevenue - monthlyRevenueAtRiskPkr) / monthlyBilledRevenue) * 100).toFixed(1))
@@ -467,48 +500,70 @@ export function calculateMclagMetrics(state, options = {}) {
     const isSelected = t.id === trunk.id;
     const tScenario = isSelected ? scenario : 'NORMAL';
     const dyn = calculateTrunkForwardingDynamics(t, {
-      scenario: tScenario,
-      trafficLoadGbps: t.defaultTrafficGbps,
-      iccpIntervalMs: 100
+      scenario: tScenario, trafficLoadGbps: t.defaultTrafficGbps, iccpIntervalMs: 100
     });
     return {
-      id: t.id,
-      name: t.name,
-      primaryArea: t.primaryArea,
-      bandwidthGbps: t.bandwidthGbps,
-      operationalState: dyn.operationalState,
-      statusLevel: dyn.statusLevel,
-      activeLinksCount: dyn.activeLinksCount,
-      totalLinksCount: dyn.totalLinksCount,
-      utilizationPercent: dyn.utilizationPercent,
-      isSelected
+      id: t.id, name: t.name, primaryArea: t.primaryArea, bandwidthGbps: t.bandwidthGbps,
+      operationalState: isSelected && invalid && scenario === 'NORMAL' ? 'UNKNOWN TELEMETRY' : dyn.operationalState,
+      statusLevel: isSelected && invalid ? MCLAG_CONSTANTS.STATUS.CRITICAL : dyn.statusLevel,
+      activeLinksCount: dyn.activeLinksCount, totalLinksCount: dyn.totalLinksCount,
+      utilizationPercent: dyn.utilizationPercent, isSelected
     };
   });
 
   return {
-    selectedTrunk: trunk,
-    selectedRole: role,
-    selectedScenario: scenario,
-    trafficLoadGbps: dynamics.trafficLoadGbps,
-    iccpIntervalMs,
-    dynamics,
-    totalAreaSubscribers,
-    activeSubscribers,
-    affectedSubscribers,
-    monthlyBilledRevenue,
-    monthlyRevenueAtRiskPkr,
-    revenueProtectionRate,
-    delinquentSubscribers,
-    trunksSummary
+    selectedTrunk: trunk, selectedRole: role, selectedScenario: scenario,
+    trafficLoadGbps: dynamics.trafficLoadGbps, iccpIntervalMs, dynamics,
+    totalAreaSubscribers, activeSubscribers, affectedSubscribers,
+    monthlyBilledRevenue, monthlyRevenueAtRiskPkr, revenueProtectionRate,
+    delinquentSubscribers, trunksSummary, invalidEvidence: invalid
   };
 }
 
 /**
  * Pure offline SVG generator for MC-LAG dual-chassis architecture & traffic flow diagram.
  */
-export function renderMclagDiagramSvg(metrics, { compact = false } = {}) {
-  const m = metrics || calculateMclagMetrics({});
-  const dyn = m.dynamics;
+export function renderMclagDiagramSvg(metrics, options = {}) {
+  const opts = plainObj(options) ? options : {};
+  let invalid = _getterFailed(opts, 'compact');
+  const compactRaw = _safeGet(opts, 'compact', undefined);
+  const compactF = compactRaw === undefined ? false : _flagState(compactRaw);
+  const compact = compactF === true;
+  if (compactRaw !== undefined && compactF === null) invalid = true;
+  const rawM = plainObj(metrics) ? metrics : calculateMclagMetrics({});
+  if (metrics !== undefined && metrics !== null && !plainObj(metrics)) invalid = true;
+  invalid = invalid || _hasGetter(rawM) || _safeGet(rawM, 'invalidEvidence', false) === true;
+  const rawDyn0 = _safeGet(rawM, 'dynamics', undefined);
+  const rawDyn = plainObj(rawDyn0) ? rawDyn0 : {};
+  if (rawDyn0 !== undefined && !plainObj(rawDyn0)) invalid = true;
+  invalid = invalid || _hasGetter(rawDyn) || _safeGet(rawDyn, 'invalidEvidence', false) === true;
+  const rawTrunk0 = _safeGet(rawM, 'selectedTrunk', undefined);
+  const rawTrunk = plainObj(rawTrunk0) ? rawTrunk0 : SHAHDARA_MCLAG_TRUNKS[0];
+  if (rawTrunk0 !== undefined && !plainObj(rawTrunk0)) invalid = true;
+  invalid = invalid || _hasGetter(rawTrunk);
+  const B = (o, k, min, max, fb) => { const b = _bound(_safeGet(o, k, undefined), min, max, fb); if (b.invalid) invalid = true; return b.value; };
+  const iclRaw = _safeGet(rawDyn, 'iclLinkUp', undefined);
+  const iclF = iclRaw === undefined ? false : _flagState(iclRaw);
+  if (iclRaw !== undefined && iclF === null) invalid = true;
+  const dyn = { operationalState: safeText(_safeGet(rawDyn,'operationalState',undefined), 'UNKNOWN TELEMETRY'),
+    statusLevel: safeText(_safeGet(rawDyn,'statusLevel',undefined), 'Warning'),
+    switchALinksUp: B(rawDyn,'switchALinksUp',0,32,0), switchBLinksUp: B(rawDyn,'switchBLinksUp',0,32,0),
+    totalLinksCount: B(rawDyn,'totalLinksCount',0,64,4),
+    switchATrafficGbps: B(rawDyn,'switchATrafficGbps',0,10000,0), switchBTrafficGbps: B(rawDyn,'switchBTrafficGbps',0,10000,0),
+    trafficLoadGbps: B(rawDyn,'trafficLoadGbps',0,10000,0), activeBandwidthGbps: B(rawDyn,'activeBandwidthGbps',0,10000,0),
+    iclLinkUp: iclF === true, iclBypassTrafficGbps: B(rawDyn,'iclBypassTrafficGbps',0,10000,0),
+    failoverTimeMs: B(rawDyn,'failoverTimeMs',0,10000,0), packetLossPercent: B(rawDyn,'packetLossPercent',0,100,0) };
+  const switchShort = k => escHtml(safeText(String(_safeGet(rawTrunk,k,undefined) ?? '').split('(')[0].trim(), 'Unknown Switch'));
+  const m = { selectedScenario: safeText(_safeGet(rawM,'selectedScenario',undefined)),
+    activeSubscribers: B(rawM,'activeSubscribers',0,1000000,0),
+    revenueProtectionRate: B(rawM,'revenueProtectionRate',0,100,0),
+    monthlyBilledRevenue: B(rawM,'monthlyBilledRevenue',0,100000000,0),
+    monthlyRevenueAtRiskPkr: B(rawM,'monthlyRevenueAtRiskPkr',0,100000000,0),
+    selectedTrunk: { switchA: switchShort('switchA'), switchB: switchShort('switchB'),
+      primaryArea: escHtml(_safeGet(rawTrunk,'primaryArea',undefined)),
+      bandwidthGbps: B(rawTrunk,'bandwidthGbps',1,10000,400) },
+    dynamics: dyn };
+  if (invalid) { dyn.operationalState = 'VERIFY'; dyn.statusLevel = 'Critical'; }
   const width = compact ? 560 : 780;
   const height = compact ? 220 : 340;
 
@@ -639,33 +694,59 @@ export function renderMclagDiagramSvg(metrics, { compact = false } = {}) {
  */
 export function generateMclagReport(metrics) {
   const rawM = plainObj(metrics) ? metrics : calculateMclagMetrics({});
-  const rawDyn = plainObj(rawM.dynamics) ? rawM.dynamics : {};
-  const rawTrunk = plainObj(rawM.selectedTrunk) ? rawM.selectedTrunk : SHAHDARA_MCLAG_TRUNKS[0];
-  const dyn = { ...rawDyn, operationalState: safeText(rawDyn.operationalState), statusLevel: safeText(rawDyn.statusLevel, 'Warning'),
-    activeLinksCount: nonNeg(rawDyn.activeLinksCount), totalLinksCount: nonNeg(rawDyn.totalLinksCount),
-    switchALinksUp: nonNeg(rawDyn.switchALinksUp), switchBLinksUp: nonNeg(rawDyn.switchBLinksUp),
-    switchATrafficGbps: nonNeg(rawDyn.switchATrafficGbps), switchBTrafficGbps: nonNeg(rawDyn.switchBTrafficGbps),
-    iclBypassTrafficGbps: nonNeg(rawDyn.iclBypassTrafficGbps), iclLinkUp: strictFlag(rawDyn.iclLinkUp, false),
-    trafficLoadGbps: nonNeg(rawDyn.trafficLoadGbps), utilizationPercent: nonNeg(rawDyn.utilizationPercent),
-    failoverTimeMs: nonNeg(rawDyn.failoverTimeMs), packetLossPercent: nonNeg(rawDyn.packetLossPercent),
-    memberLinks: (Array.isArray(rawDyn.memberLinks) ? rawDyn.memberLinks : []).filter(plainObj).map(l => ({
-      portName: safeText(l.portName), chassis: safeText(l.chassis), speedGbps: nonNeg(l.speedGbps),
-      lacpState: safeText(l.lacpState), trafficGbps: nonNeg(l.trafficGbps), isUp: strictFlag(l.isUp, false) })) };
-  const m = { ...rawM, selectedScenario: safeText(rawM.selectedScenario), iccpIntervalMs: nonNeg(rawM.iccpIntervalMs),
-    totalAreaSubscribers: nonNeg(rawM.totalAreaSubscribers), activeSubscribers: nonNeg(rawM.activeSubscribers),
-    affectedSubscribers: nonNeg(rawM.affectedSubscribers), monthlyBilledRevenue: nonNeg(rawM.monthlyBilledRevenue),
-    monthlyRevenueAtRiskPkr: nonNeg(rawM.monthlyRevenueAtRiskPkr), revenueProtectionRate: nonNeg(rawM.revenueProtectionRate),
-    selectedTrunk: { ...rawTrunk, name: safeText(rawTrunk.name), switchA: safeText(rawTrunk.switchA), switchB: safeText(rawTrunk.switchB),
-      primaryArea: safeText(rawTrunk.primaryArea), bandwidthGbps: nonNeg(rawTrunk.bandwidthGbps),
-      memberLinksCount: nonNeg(rawTrunk.memberLinksCount), iclBandwidthGbps: nonNeg(rawTrunk.iclBandwidthGbps),
-      syncMacCount: nonNeg(rawTrunk.syncMacCount) }, dynamics: dyn };
+  let invalid = _hasGetter(rawM) || _safeGet(rawM, 'invalidEvidence', false) === true;
+  if (metrics !== undefined && metrics !== null && !plainObj(metrics)) invalid = true;
+  const rawDyn0 = _safeGet(rawM, 'dynamics', undefined);
+  const rawDyn = plainObj(rawDyn0) ? rawDyn0 : {};
+  if (rawDyn0 !== undefined && !plainObj(rawDyn0)) invalid = true;
+  invalid = invalid || _hasGetter(rawDyn) || _safeGet(rawDyn, 'invalidEvidence', false) === true;
+  const rawTrunk0 = _safeGet(rawM, 'selectedTrunk', undefined);
+  const rawTrunk = plainObj(rawTrunk0) ? rawTrunk0 : SHAHDARA_MCLAG_TRUNKS[0];
+  if (rawTrunk0 !== undefined && !plainObj(rawTrunk0)) invalid = true;
+  invalid = invalid || _hasGetter(rawTrunk);
+  const B = (o, k, min, max, fb) => { const b = _bound(_safeGet(o, k, undefined), min, max, fb); if (b.invalid) invalid = true; return b.value; };
+  const flag = (o, k) => { const raw = _safeGet(o, k, undefined); if (raw === undefined) return false;
+    const f = _flagState(raw); if (f === null) { invalid = true; return false; } return f; };
+  const rawLinks = _safeGet(rawDyn, 'memberLinks', undefined);
+  const memberLinks = (Array.isArray(rawLinks) ? rawLinks : []).filter(l => plainObj(l) && !_hasGetter(l)).map(l => ({
+    portName: safeText(_safeGet(l,'portName',undefined)), chassis: safeText(_safeGet(l,'chassis',undefined)),
+    speedGbps: B(l,'speedGbps',0,10000,0), lacpState: safeText(_safeGet(l,'lacpState',undefined)),
+    trafficGbps: B(l,'trafficGbps',0,10000,0), isUp: flag(l,'isUp') }));
+  const dyn = { operationalState: safeText(_safeGet(rawDyn,'operationalState',undefined), 'UNKNOWN TELEMETRY'),
+    statusLevel: safeText(_safeGet(rawDyn,'statusLevel',undefined), 'Warning'),
+    activeLinksCount: B(rawDyn,'activeLinksCount',0,64,0), totalLinksCount: B(rawDyn,'totalLinksCount',0,64,0),
+    switchALinksUp: B(rawDyn,'switchALinksUp',0,32,0), switchBLinksUp: B(rawDyn,'switchBLinksUp',0,32,0),
+    switchATrafficGbps: B(rawDyn,'switchATrafficGbps',0,10000,0), switchBTrafficGbps: B(rawDyn,'switchBTrafficGbps',0,10000,0),
+    iclBypassTrafficGbps: B(rawDyn,'iclBypassTrafficGbps',0,10000,0), iclLinkUp: flag(rawDyn,'iclLinkUp'),
+    trafficLoadGbps: B(rawDyn,'trafficLoadGbps',0,10000,0), utilizationPercent: B(rawDyn,'utilizationPercent',0,1000,0),
+    failoverTimeMs: B(rawDyn,'failoverTimeMs',0,10000,0), packetLossPercent: B(rawDyn,'packetLossPercent',0,100,0),
+    memberLinks };
+  const m = { selectedScenario: safeText(_safeGet(rawM,'selectedScenario',undefined)),
+    iccpIntervalMs: B(rawM,'iccpIntervalMs',0,3000,0),
+    totalAreaSubscribers: B(rawM,'totalAreaSubscribers',0,1000000,0),
+    activeSubscribers: B(rawM,'activeSubscribers',0,1000000,0),
+    affectedSubscribers: B(rawM,'affectedSubscribers',0,1000000,0),
+    monthlyBilledRevenue: B(rawM,'monthlyBilledRevenue',0,100000000,0),
+    monthlyRevenueAtRiskPkr: B(rawM,'monthlyRevenueAtRiskPkr',0,100000000,0),
+    revenueProtectionRate: B(rawM,'revenueProtectionRate',0,100,0),
+    selectedTrunk: { name: safeText(_safeGet(rawTrunk,'name',undefined), 'Unknown Trunk'),
+      switchA: safeText(_safeGet(rawTrunk,'switchA',undefined), 'Unknown Switch'),
+      switchB: safeText(_safeGet(rawTrunk,'switchB',undefined), 'Unknown Switch'),
+      primaryArea: safeText(_safeGet(rawTrunk,'primaryArea',undefined)),
+      bandwidthGbps: B(rawTrunk,'bandwidthGbps',0,10000,0),
+      memberLinksCount: B(rawTrunk,'memberLinksCount',0,64,0),
+      iclBandwidthGbps: B(rawTrunk,'iclBandwidthGbps',0,10000,0),
+      syncMacCount: B(rawTrunk,'syncMacCount',0,10000000,0) },
+    dynamics: dyn };
+  if (invalid) { dyn.operationalState = 'VERIFY'; dyn.statusLevel = 'Critical'; }
   const lines = [];
 
   lines.push('================================================================');
   lines.push('SHAHDARA ISP · MC-LAG DUAL-CHASSIS REDUNDANCY AUDIT BRIEFING');
-  lines.push('RFC 7275 ICCP / IEEE 802.1AX ACTIVE-ACTIVE CLUSTER TELEMETRY');
+  lines.push(invalid ? 'RFC 7275 ICCP / IEEE 802.1AX CLUSTER TELEMETRY - VERIFY' : 'RFC 7275 ICCP / IEEE 802.1AX ACTIVE-ACTIVE CLUSTER TELEMETRY');
   lines.push('================================================================');
   lines.push(`Generated: ${new Date().toISOString()}`);
+  if (invalid) lines.push('Telemetry: INVALID - VERIFY');
   lines.push(`Monitored Trunk: ${m.selectedTrunk.name}`);
   lines.push(`Primary Chassis A: ${m.selectedTrunk.switchA}`);
   lines.push(`Secondary Chassis B: ${m.selectedTrunk.switchB}`);
@@ -717,7 +798,9 @@ export function generateMclagReport(metrics) {
   lines.push(`Revenue Protection Rate: ${m.revenueProtectionRate}%`);
   lines.push('================================================================');
   lines.push('NETWORK OPERATION RECOMMENDATION:');
-  if (m.selectedScenario === 'ICL_BREAK') {
+  if (invalid) {
+    lines.push('[CRITICAL] Telemetry invalid - verify MC-LAG evidence before trusting forwarding state.');
+  } else if (m.selectedScenario === 'ICL_BREAK') {
     lines.push('[CRITICAL] Inspect ICL physical fiber patch between Switch A and Switch B.');
     lines.push('Split-brain isolation active: ensure standby node keepalive connection stays live.');
   } else if (m.selectedScenario === 'MEMBER_LINK_FAIL') {

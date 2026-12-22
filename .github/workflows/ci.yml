@@ -37,7 +37,10 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 169 specs, workers:1 — the suite outgrew 30m and every recent
+    # run (incl. main aa24222) ended cancelled at the cap, which is
+    # not a pass. 60m lets the full suite finish and report honestly.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js

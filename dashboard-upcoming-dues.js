@@ -127,18 +127,20 @@ export function formatDayLabel(ymd) {
 
 const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660).replace(/[０-９]/g,(d)=>d.charCodeAt(0)-0xff10);
 const flagOn=(v)=>v===true||v===1||(typeof v==='string'&&/^(true|0*1|on|yes|y|enabled)$/i.test(v.trim()));
-const idKey=(v)=>{const s=cleanText(v).normalize('NFC').trim().toLowerCase();return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
+const foldFw=(s)=>String(s).replace(/[\uff01-\uff5e]/g,(c)=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/\u3000/g,' ');
+const stripBracket=(s)=>/^[\[\(\{]/.test(s)?s.replace(/^[\[\(\{]+/,'').replace(/[\]\)\}]+[.,;:]*$/,'').trim():s.trim();
+const idKey=(v)=>{const s=stripBracket(foldFw(cleanText(v)).normalize('NFC').trim().toLowerCase());return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
 const safeList=(fn)=>{try{const v=fn();return Array.isArray(v)?v:[];}catch{return[];}};
 const safeCustomersOf=(state)=>safeList(()=>state?.customers).filter((c)=>c&&typeof c==='object').map((c)=>{try{return {...c,bills:safeList(()=>c.bills).filter((b)=>b&&typeof b==='object')};}catch{return null;}}).filter(Boolean);
 const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
-const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim().replace(/^(?:rs\.?|pkr|₨|rupees?)\s*/i,'').replace(/\s*(?:rs\.?|pkr|₨|rupees?|\/-)$/i,'').replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldFw(foldDigits(v)).trim().replace(/^(?:rs\.?|pkr|₨|rupees?|روپے)\s*:?\s*/i,'').replace(/\s*:?\s*(?:rs\.?|pkr|₨|rupees?|روپے|\/-)$/i,'').replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
 const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
 const safeCents=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.round(v)):0);
 const cleanText=(v)=>textVal(v).replace(/[\u0640\u00ad\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'');
-const isPlaceholder=(v)=>{const s=cleanText(v).trim().toLowerCase();return !s||/^(?:[-—–_.?]+|n\/?a|na|null|none|nil)$/.test(s);};
-const displayText=(v)=>isPlaceholder(v)?'':cleanText(v).trim();
-const normDateText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{2})[-/.／](\d{2})$/.exec(s);return m?`${m[1]}-${m[2]}-${m[3]}`:s;};
-const normMonthText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{2})$/.exec(s);return m?`${m[1]}-${m[2]}`:s;};
+const isPlaceholder=(v)=>{if(typeof v!=='string')return !textVal(v).trim();const s=stripBracket(cleanText(v).trim().toLowerCase());if(!s)return true;const tok=/^(?:[-—–_.?]+|n\/?a|na|null|none|nil|unknown|missing|blank|tbd)$/;return s.replace(/n\/a/g,'na').split(/[\s]*[-\/|,]+[\s]*/).filter(Boolean).every((p)=>tok.test(p));};
+const displayText=(v)=>isPlaceholder(v)?'':stripBracket(cleanText(v).trim());
+const normDateText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{1,2})[-/.／](\d{1,2})$/.exec(s);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:s;};
+const normMonthText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{1,2})$/.exec(s);return m?`${m[1]}-${m[2].padStart(2,'0')}`:s;};
 const safeVal=(fn,fb)=>{try{return fn();}catch{return fb;}};
 const allocFor=(allocations,id,monthKey,rawMonth)=>safeVal(()=>allocations.forMonth?.(id,monthKey),undefined)??safeVal(()=>allocations.forMonth?.(id,rawMonth),undefined);
 
@@ -186,23 +188,25 @@ export function calculateUpcomingDues(state, referenceDate) {
   const seenCustomers = new Set();
   for (const customer of safeCustomers) {
     if (!customer || typeof customer !== 'object' || flagOn(customer.archived) || flagOn(customer.isFreeConnection)) continue;
-    const customerKey = idKey(customer.id);
+    const custId = customer.id ?? customer.customerId ?? customer.customer_id;
+    const customerKey = idKey(custId);
     if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     const seenMonths = new Set();
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object') continue;
-      const monthKey = normMonthText(bill.month);
+      const rawMonth = bill.month ?? bill.billMonth ?? bill.monthKey;
+      const monthKey = normMonthText(rawMonth);
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
-      const slot = byDate.get(normDateText(bill.dueDate));
+      const slot = byDate.get(normDateText(bill.dueDate ?? bill.due_date ?? bill.due));
       if (!slot) continue;
-      const allocation = allocFor(allocations, customer.id, monthKey, bill.month);
-      const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : amountCents(bill.dueAmount));
+      const allocation = allocFor(allocations, custId, monthKey, rawMonth);
+      const cents = balanceCents(allocation?.balanceDueCents) ?? (typeof allocation?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amountDue) ?? amountCents(bill.amount)));
       if (!cents) continue;
       seenMonths.add(monthKey);
       slot.bills.push({
-        customerId: customer.id,
-        customerName: displayText(customer.name),
+        customerId: custId,
+        customerName: displayText(customer.name) || displayText(customer.customerName),
         mohalla: displayText(customer.mohalla) || displayText(customer.area),
         month: monthKey,
         amountCents: cents

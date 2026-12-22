@@ -24,21 +24,23 @@ import { canonicalMohalla } from './phase3.js';
 
 const foldDigits=(s)=>String(s).replace(/[۰-۹]/g,(d)=>d.charCodeAt(0)-0x6f0).replace(/[٠-٩]/g,(d)=>d.charCodeAt(0)-0x660).replace(/[０-９]/g,(d)=>d.charCodeAt(0)-0xff10);
 const flagOn=(v)=>v===true||v===1||(typeof v==='string'&&/^(true|0*1|on|yes|y|enabled)$/i.test(v.trim()));
-const idKey=(v)=>{const s=cleanText(v).normalize('NFC').trim().toLowerCase();return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
+const foldFw=(s)=>String(s).replace(/[\uff01-\uff5e]/g,(c)=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/\u3000/g,' ');
+const stripBracket=(s)=>/^[\[\(\{]/.test(s)?s.replace(/^[\[\(\{]+/,'').replace(/[\]\)\}]+[.,;:]*$/,'').trim():s.trim();
+const idKey=(v)=>{const s=stripBracket(foldFw(cleanText(v)).normalize('NFC').trim().toLowerCase());return /^\d+$/.test(s)?(s.replace(/^0+(?=\d)/,'')||'0'):s;};
 const safeList=(fn)=>{try{const v=fn();return Array.isArray(v)?v:[];}catch{return[];}};
 const safeCustomersOf=(state)=>safeList(()=>state?.customers).filter((c)=>c&&typeof c==='object').map((c)=>{try{return {...c,bills:safeList(()=>c.bills).filter((b)=>b&&typeof b==='object')};}catch{return null;}}).filter(Boolean);
 const pctVal=(v)=>(typeof v==='number'&&Number.isFinite(v)?Math.min(100,Math.max(0,v)):0);
 const oneLine=(v)=>cleanText(v).replace(/[\r\n\v\f\u0085\u2028\u2029]+/g,' ').trim();
 const textVal=(v)=>(typeof v==='string'||(typeof v==='number'&&Number.isFinite(v)))?String(v):'';
-const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldDigits(v).trim().replace(/^(?:rs\.?|pkr|₨|rupees?)\s*/i,'').replace(/\s*(?:rs\.?|pkr|₨|rupees?|\/-)$/i,'').replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
+const amountCents=(v)=>{let n=null;if(typeof v==='number'&&Number.isFinite(v))n=v;else if(typeof v==='string'){const s=foldFw(foldDigits(v)).trim().replace(/^(?:rs\.?|pkr|₨|rupees?|روپے)\s*:?\s*/i,'').replace(/\s*:?\s*(?:rs\.?|pkr|₨|rupees?|روپے|\/-)$/i,'').replace(/[,،٬，\s]/g,'').replace('٫','.');if(/^\d+(\.\d{1,2})?$/.test(s))n=Number(s);}if(n===null)return null;const c=Math.round(n*100);return c>0&&Number.isSafeInteger(c)?c:null;};
 const balanceCents=(v)=>{if(typeof v!=='number'||!Number.isFinite(v))return null;const c=Math.round(v);return c>0&&Number.isSafeInteger(c)?c:null;};
 const safeCount=(v)=>{const n=typeof v==='number'&&Number.isFinite(v)?Math.trunc(v):0;return Math.max(0,n);};
 const safeMoney=(v)=>{const n=typeof v==='number'&&Number.isFinite(v)?Math.round(v):0;return Math.max(0,n);};
 const cleanText=(v)=>textVal(v).replace(/[\u0640\u00ad\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'');
-const isPlaceholder=(v)=>{const s=cleanText(v).trim().toLowerCase();return !s||/^(?:[-—–_.?]+|n\/?a|na|null|none|nil)$/.test(s);};
-const displayText=(v)=>isPlaceholder(v)?'':cleanText(v).trim();
-const normDateText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{2})[-/.／](\d{2})$/.exec(s);return m?`${m[1]}-${m[2]}-${m[3]}`:s;};
-const normMonthText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{2})$/.exec(s);return m?`${m[1]}-${m[2]}`:s;};
+const isPlaceholder=(v)=>{if(typeof v!=='string')return !textVal(v).trim();const s=stripBracket(cleanText(v).trim().toLowerCase());if(!s)return true;const tok=/^(?:[-—–_.?]+|n\/?a|na|null|none|nil|unknown|missing|blank|tbd)$/;return s.replace(/n\/a/g,'na').split(/[\s]*[-\/|,]+[\s]*/).filter(Boolean).every((p)=>tok.test(p));};
+const displayText=(v)=>isPlaceholder(v)?'':stripBracket(cleanText(v).trim());
+const normDateText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{1,2})[-/.／](\d{1,2})$/.exec(s);return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:s;};
+const normMonthText=(v)=>{const s=typeof v==='string'?foldDigits(v).trim():'';const m=/^(\d{4})[-/.／](\d{1,2})$/.exec(s);return m?`${m[1]}-${m[2].padStart(2,'0')}`:s;};
 const safeVal=(fn,fb)=>{try{return fn();}catch{return fb;}};
 const allocFor=(allocations,id,monthKey,rawMonth)=>safeVal(()=>allocations.forMonth?.(id,monthKey),undefined)??safeVal(()=>allocations.forMonth?.(id,rawMonth),undefined);
 
@@ -135,14 +137,14 @@ export function formatDateYmd(date) {
  */
 export function parseBillDueDate(bill) {
   if (!bill || typeof bill !== 'object') return null;
-  const dueText = normDateText(safeVal(() => bill.dueDate, ''));
+  const dueText = normDateText(safeVal(() => bill.dueDate ?? bill.due_date ?? bill.due, ''));
   const dueMatch = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.exec(dueText);
   if (dueMatch) {
     const y = Number(dueMatch[1]); const m = Number(dueMatch[2]) - 1; const d = Number(dueMatch[3]);
     const date = new Date(Date.UTC(y, m, d, 7, 0, 0));
     if (date.getUTCFullYear() === y && date.getUTCMonth() === m && date.getUTCDate() === d) return date;
   }
-  const monthText = normMonthText(safeVal(() => bill.month, ''));
+  const monthText = normMonthText(safeVal(() => bill.month ?? bill.billMonth ?? bill.monthKey, ''));
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(monthText)) {
     const [y, m] = monthText.split('-');
     // Sharafat 37: house rule is the 5th (DEFAULT_BILL_DUE_DAY), not the 10th.
@@ -243,7 +245,8 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
   const seenCustomers = new Set();
   for (const c of safeCustomers) {
     if (!c || typeof c !== 'object' || flagOn(c.archived) || flagOn(c.isFreeConnection)) continue;
-    const customerKey = idKey(c.id);
+    const custId = c.id ?? c.customerId ?? c.customer_id;
+    const customerKey = idKey(custId);
     if (customerKey) { if (seenCustomers.has(customerKey)) continue; seenCustomers.add(customerKey); }
 
     let customerDueCents = 0;
@@ -261,7 +264,8 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
     const seenMonths = new Set();
     for (const bill of (Array.isArray(c.bills) ? c.bills : [])) {
       if (!bill || typeof bill !== 'object') continue;
-      const monthKey = normMonthText(bill.month);
+      const rawMonth = bill.month ?? bill.billMonth ?? bill.monthKey;
+      const monthKey = normMonthText(rawMonth);
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
       seenMonths.add(monthKey);
       if (!retainedMonths.has(monthKey)) {
@@ -269,20 +273,20 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
         // exactly 24 months back is OUT. Accumulate its remaining balance
         // (the allocation when present, else the house fallback below) so the
         // exclusion line can name it; a fully-paid old bill is not dues.
-        const oldAlloc = allocFor(allocations, c.id, monthKey, bill.month);
-        const oldBalanceCents = balanceCents(oldAlloc?.balanceDueCents) ?? (typeof oldAlloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
+        const oldAlloc = allocFor(allocations, custId, monthKey, rawMonth);
+        const oldBalanceCents = balanceCents(oldAlloc?.balanceDueCents) ?? (typeof oldAlloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amountDue) ?? amountCents(bill.amount)));
         if (oldBalanceCents) {
           excludedBillsCount++;
           excludedAmountCents += oldBalanceCents;
         }
         continue;
       }
-      const alloc = allocFor(allocations, c.id, monthKey, bill.month);
+      const alloc = allocFor(allocations, custId, monthKey, rawMonth);
       // Sharafat 42: house pattern — dueAmount first, legacy amount kept. A
       // bare bill.dueAmount swap would make a legacy amount-only bill age at
       // 0; the fallback fires only for unpriced bills, where dueAmount is
       // definitionally absent, so the swap would change nothing for them.
-      const balanceDueCents = balanceCents(alloc?.balanceDueCents) ?? (typeof alloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amount)));
+      const balanceDueCents = balanceCents(alloc?.balanceDueCents) ?? (typeof alloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amountDue) ?? amountCents(bill.amount)));
 
       if (balanceDueCents) {
         customerDueCents += balanceDueCents;
@@ -301,7 +305,7 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
 
         unpaidBills.push({
           month: monthKey,
-          dueAmount: ((amountCents(bill.dueAmount) ?? amountCents(bill.amount) ?? 0) / 100),
+          dueAmount: ((amountCents(bill.dueAmount) ?? amountCents(bill.amountDue) ?? amountCents(bill.amount) ?? 0) / 100),
           balanceDue: Math.round(balanceDueCents / 100),
           // Sharafat 37: derive the row's due date from parseBillDueDate so it
           // can never drift from the helper again (was a hardcoded `${month}-10`).
@@ -351,9 +355,9 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
     else if (b31_60 > 0) primaryBucket = 'b31_60';
 
     const customerSummary = {
-      id: c.id,
+      id: custId,
       customerNumber: displayText(c.customerNumber),
-      name: displayText(c.name) || 'Unnamed',
+      name: displayText(c.name) || displayText(c.customerName) || 'Unnamed',
       // Sharafat 41: group ageing areas through canonicalMohalla (label-only,
       // area-first) so spelling variants of one mohalla fold to one row —
       // 'Charyaa' / 'Mohalla Charyaa' / 'CHARYAA' all become 'Charyaa'. Every
@@ -385,22 +389,22 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
     if (b0_30 > 0) {
       const b = bucketMap.get('b0_30');
       b.totalOverdue += b0_30;
-      b.customerIds.add(c.id);
+      b.customerIds.add(custId);
     }
     if (b31_60 > 0) {
       const b = bucketMap.get('b31_60');
       b.totalOverdue += b31_60;
-      b.customerIds.add(c.id);
+      b.customerIds.add(custId);
     }
     if (b61_90 > 0) {
       const b = bucketMap.get('b61_90');
       b.totalOverdue += b61_90;
-      b.customerIds.add(c.id);
+      b.customerIds.add(custId);
     }
     if (b90_plus > 0) {
       const b = bucketMap.get('b90_plus');
       b.totalOverdue += b90_plus;
-      b.customerIds.add(c.id);
+      b.customerIds.add(custId);
     }
 
     // Area aggregation
@@ -613,7 +617,7 @@ export function generateDuesAgingCsv(agingData, referenceDate = new Date()) {
     .map((c) => ({ id: safeVal(() => c.id, ''), customerNumber: safeVal(() => c.customerNumber, ''), name: safeVal(() => c.name, ''), area: safeVal(() => c.area, ''), mohalla: safeVal(() => c.mohalla, ''), phone: safeVal(() => c.phone, ''), package: safeVal(() => c.package, ''), serviceStatus: safeVal(() => c.serviceStatus, ''), b0_30: safeVal(() => c.b0_30, 0), b31_60: safeVal(() => c.b31_60, 0), b61_90: safeVal(() => c.b61_90, 0), b90_plus: safeVal(() => c.b90_plus, 0), totalDue: safeVal(() => c.totalDue, 0), oldestOverdueDays: safeVal(() => c.oldestOverdueDays, 0), oldestDueDate: safeVal(() => c.oldestDueDate, ''), unpaidBills: safeVal(() => c.unpaidBills, null) }));
   function csvEscape(val) {
     if (val === null || val === undefined) return '""';
-    let s = cleanText(val);
+    let s = typeof val === 'string' ? stripBracket(cleanText(val).trim()) : cleanText(val);
     if (typeof val === 'string' && /^\s*[=+\-@\t\r＝＋－＠]/.test(s)) s = `'${s}`;
     if (s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')) {
       return `"${s.replace(/"/g, '""')}"`;
@@ -754,7 +758,7 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     lines.push(`  No delinquent accounts recorded`);
   } else {
     customersB.slice(0, 10).forEach((c, idx) => {
-      lines.push(`  ${idx + 1}. ${oneLine(c.name)} (${oneLine(c.area)}) - ${formatPKR(safeMoney(c.totalDue))} [${safeCount(c.oldestOverdueDays)}d overdue, ${oneLine(displayText(c.phone)) || 'No phone'}]`);
+      lines.push(`  ${idx + 1}. ${oneLine(displayText(c.name))} (${oneLine(displayText(c.area))}) - ${formatPKR(safeMoney(c.totalDue))} [${safeCount(c.oldestOverdueDays)}d overdue, ${oneLine(displayText(c.phone)) || 'No phone'}]`);
     });
   }
 
@@ -764,7 +768,7 @@ export function generateDuesAgingBriefing(agingData, referenceDate = new Date())
     lines.push(`  No area data`);
   } else {
     areasB.slice(0, 5).forEach((a, idx) => {
-      lines.push(`  ${idx + 1}. ${oneLine(a.areaName)}: ${formatPKR(safeMoney(a.totalDue))} across ${safeCount(a.customerCount)} accounts`);
+      lines.push(`  ${idx + 1}. ${oneLine(displayText(a.areaName))}: ${formatPKR(safeMoney(a.totalDue))} across ${safeCount(a.customerCount)} accounts`);
     });
   }
 

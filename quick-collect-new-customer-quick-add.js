@@ -39,12 +39,13 @@ const QUICK_ADD_PHONE_CAP = 40;
 // stored phone is the same number however it was typed; control and
 // invisible characters never reach a stored name/mohalla or a summary.
 function foldDigits(value) {
-  return String(value).replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+  return String(value).replace(/[٠-٩۰-۹０-９\u0966-\u096F]/g, (ch) => {
     const code = ch.codePointAt(0);
     if (code >= 0x06f0 && code <= 0x06f9) return String(code - 0x06f0);
     if (code >= 0x0660 && code <= 0x0669) return String(code - 0x0660);
+    if (code >= 0x0966 && code <= 0x096f) return String(code - 0x0966);
     return String(code - 0xff10);
-  });
+  }).replace(/[\u20E3\uFE0F]/g, '');
 }
 function cleanLineText(value) {
   return String(value ?? '').normalize('NFKC')
@@ -60,9 +61,16 @@ function quickAddFigure(value) {
   if (typeof value !== 'string') return null;
   const folded = foldDigits(value.normalize('NFKC')
     .replace(/[\u00ad\u061c\u0640\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, ''))
-    .trim().replace(/^(?:pkr|rs\.?|روپے)[\s]*/i, '')
-    .replace(/[\s]*(?:pkr|rs\.?|روپے|\/-)\s*$/i, '')
+    .trim().replace(/^(?:pkr|rs\.?|روپے)\s*:?\s*/i, '')
+    .replace(/[\s]*(?:pkr|rs\.?|روپے|\/-)\s*[:۔.]?\s*$/i, '')
     .replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/\s/g, '');
+  // A ہزار/لاکھ word figure is the same fee/bill in words.
+  const wordFigure = /^([-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?)(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار)$/i.exec(folded);
+  if (wordFigure) {
+    const multiplier = /lakhs?|لاکھ|لاكھ/i.test(wordFigure[2]) ? 100000 : 1000;
+    const n = Number(wordFigure[1].replace(/,/g, '')) * multiplier;
+    return Number.isFinite(n) ? n : null;
+  }
   if (!/^[-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(folded)) return null;
   const n = Number(folded.replace(/,/g, ''));
   return Number.isFinite(n) ? n : null;
@@ -96,7 +104,7 @@ export function formatQuickAddAmount(amount) {
   // currency spelling of the same figure reads as that figure.
   // A plain numeric string is not a figure here (pinned); only a
   // currency spelling of the figure reads.
-  if (typeof amount === 'string' && !/(?:pkr|rs\.?|روپے|\/-)/i.test(amount)) return 'Not set';
+  if (typeof amount === 'string' && !/(?:pkr|rs\.?|روپے|ہزار|هزار|لاکھ|لاكھ|lakh|thousand|\/-)/i.test(amount)) return 'Not set';
   amount = quickAddFigure(amount);
   if (amount === null) return 'Not set';
   if (amount < 0 || amount > 999999999) return 'Not set';
@@ -118,10 +126,13 @@ const QUICK_ADD_PLACEHOLDERS = new Set([
   'null', 'undefined', 'none', 'not set', 'not-set', 'unknown', 'tbd',
   'unassigned', 'customer', 'mohalla', 'no package', 'no package yet',
   'نامعلوم', 'کوئی نہیں', 'کوئی پیکیج نہیں', 'درج نہیں', 'خالی', 'گاہک', 'محلہ',
+  'معلوم نہیں', 'not recorded',
 ]);
 function isQuickAddPlaceholder(value) {
   return typeof value !== 'string'
-    || QUICK_ADD_PLACEHOLDERS.has(cleanLineText(foldDigits(value)).toLowerCase().replace(/[.!؟?،,؛;:]+$/u, '').trim());
+    || QUICK_ADD_PLACEHOLDERS.has(cleanLineText(foldDigits(value))
+      .replace(/\u0643/g, '\u06A9').replace(/\u064A/g, '\u06CC').replace(/\u0647/g, '\u06C1')
+      .toLowerCase().replace(/[.!؟?،,؛;:۔]+$/u, '').trim());
 }
 
 function cleanQuickAddText(value) {
@@ -156,7 +167,7 @@ export function validateQuickAddCustomer(input = {}) {
   const errors = {};
   const values = { name: '', phone: '', mohalla: '', packageId: '', package: null };
 
-  const rawName = safeField(input, 'name');
+  const rawName = safeField(input, 'name') ?? safeField(input, 'customer_name') ?? safeField(input, 'customerName');
   const nameCheck = isQuickAddPlaceholder(rawName)
     ? { valid: false, message: 'Customer name is required.' }
     : validateCustomerName(cleanLineText(rawName));
@@ -166,7 +177,7 @@ export function validateQuickAddCustomer(input = {}) {
     values.name = nameCheck.cleanName;
   }
 
-  const rawPhone = safeField(input, 'phone');
+  const rawPhone = safeField(input, 'phone') ?? safeField(input, 'phone_number') ?? safeField(input, 'phoneNumber');
   const phone = foldDigits(cleanLineText(
     typeof rawPhone === 'number' && Number.isSafeInteger(rawPhone) ? String(rawPhone) : rawPhone,
   )).replace(/[\uFF08\uFF09]/g, (ch) => (ch === '\uFF08' ? '(' : ')'));
@@ -188,7 +199,7 @@ export function validateQuickAddCustomer(input = {}) {
     }
   }
 
-  const mohallaRaw = cleanLineText(safeField(input, 'mohalla'));
+  const mohallaRaw = cleanLineText(safeField(input, 'mohalla') ?? safeField(input, 'mohalla_name') ?? safeField(input, 'mohallaName'));
   if (!mohallaRaw || isQuickAddPlaceholder(mohallaRaw) || /^[\-\u2013\u2014_./\\|]+$/.test(mohallaRaw)) {
     errors.mohalla = 'Mohalla is required.';
   } else if (mohallaRaw.length > QUICK_ADD_MOHALLA_CAP) {
@@ -197,7 +208,7 @@ export function validateQuickAddCustomer(input = {}) {
     values.mohalla = cleanLineText(canonicalMohalla(mohallaRaw)?.stored ?? mohallaRaw) || mohallaRaw;
   }
 
-  const packageRaw = safeField(input, 'packageId');
+  const packageRaw = safeField(input, 'packageId') ?? safeField(input, 'package_id');
   const packageId = cleanQuickAddText(packageRaw);
   if (packageRaw !== undefined && packageRaw !== null && typeof packageRaw !== 'string') {
     errors.package = 'Choose one of the available packages.';
@@ -300,16 +311,16 @@ export function quickAddCustomer(state, input, referenceDate) {
 export function quickAddCustomerSummaryText(result) {
   if (!result || safeField(result, 'ok') !== true || !safeField(result, 'customer')) return '';
   const customer = safeField(result, 'customer');
-  const rawNumber = safeField(customer, 'customerNumber');
+  const rawNumber = safeField(customer, 'customerNumber') ?? safeField(customer, 'customer_number');
   const numberText = typeof rawNumber === 'string'
     ? foldDigits(cleanLineText(rawNumber)).replace(/^#/, '').trim() : '';
   const numberFigure = typeof rawNumber === 'number' ? rawNumber
     : /^\d+$/.test(numberText) ? Number(numberText) : null;
   const number = numberFigure !== null && Number.isSafeInteger(numberFigure) && numberFigure > 0
     ? `#${numberFigure} ` : '';
-  const rawName = safeField(customer, 'name');
+  const rawName = safeField(customer, 'name') ?? safeField(customer, 'customer_name') ?? safeField(customer, 'customerName');
   const name = isQuickAddPlaceholder(rawName) ? 'Customer' : cleanLineText(rawName);
-  const rawMohalla = safeField(customer, 'mohalla');
+  const rawMohalla = safeField(customer, 'mohalla') ?? safeField(customer, 'mohalla_name') ?? safeField(customer, 'mohallaName');
   const mohalla = isQuickAddPlaceholder(rawMohalla) ? 'Mohalla not recorded' : cleanLineText(rawMohalla);
   const base = `New customer ${number}${name} (${mohalla}) added`;
   const plan = safeField(result, 'package');
@@ -319,9 +330,9 @@ export function quickAddCustomerSummaryText(result) {
   if (plan && planLabel && billed) {
     // Money fields are read separately: a damaged dueAmount falls
     // back to the stored dueAmountCents, never to a guessed figure.
-    const dueFigure = quickAddFigure(safeField(billed, 'dueAmount'));
+    const dueFigure = quickAddFigure(safeField(billed, 'dueAmount') ?? safeField(billed, 'due_amount'));
     const billAmount = dueFigure !== null ? dueFigure
-      : quickAddCentsFigure(safeField(billed, 'dueAmountCents'));
+      : quickAddCentsFigure(safeField(billed, 'dueAmountCents') ?? safeField(billed, 'due_amount_cents'));
     return `${base} · ${planLabel} — ${formatQuickAddAmount(safeField(plan, 'price'))}/month · This month's bill ${formatQuickAddAmount(billAmount)}`;
   }
   if (plan && planLabel) {

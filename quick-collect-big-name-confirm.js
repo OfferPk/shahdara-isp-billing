@@ -36,11 +36,15 @@ export const BIG_NAME_CONFIRM_UNASSIGNED_MOHALLA = 'Unassigned';
 
 const BIG_NAME_PLACEHOLDERS = new Set([
   '', 'n/a', 'na', 'unknown', 'tbd', '-', '--', 'none', 'null',
-  'undefined', 'not set', 'not-set', 'unassigned',
-  'نامعلوم', 'کوئی نہیں', 'درج نہیں', 'خالی',
+  'undefined', 'not set', 'not-set', 'unassigned', 'not recorded',
+  'نامعلوم', 'کوئی نہیں', 'درج نہیں', 'خالی', 'معلوم نہیں',
 ]);
 function isBigNamePlaceholder(text) {
-  return BIG_NAME_PLACEHOLDERS.has(text.toLowerCase().replace(/[.!؟?،,؛;:]+$/u, '').trim());
+  // Arabic kaf/yeh/heh spellings of an Urdu placeholder are the
+  // same placeholder; a single-letter name/mohalla stays real.
+  const folded = text.replace(/\u0643/g, '\u06A9').replace(/\u064A/g, '\u06CC')
+    .replace(/\u0647/g, '\u06C1');
+  return BIG_NAME_PLACEHOLDERS.has(folded.toLowerCase().replace(/[.!؟?،,؛;:۔]+$/u, '').trim());
 }
 function cleanBigNameConfirmText(value) {
   if (typeof value === 'string') {
@@ -58,7 +62,9 @@ function cleanBigNameConfirmText(value) {
 function foldBigNameDigits(text) {
   return text
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
-    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
+    .replace(/[\u0966-\u096F]/g, (ch) => String(ch.codePointAt(0) - 0x0966))
+    .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10))
+    .replace(/[\u20E3\uFE0F]/g, '');
 }
 function safeBigNameGet(object, key) {
   try { return { ok: true, value: object?.[key] }; } catch { return { ok: false, value: undefined }; }
@@ -72,7 +78,7 @@ function bigNameFlagOn(value) {
   if (value === true || value === 1) return true;
   if (typeof value === 'string') {
     return ['true', 'yes', 'y', '1', 'archived', 'deleted', 'cancelled', 'canceled', 'ہاں', 'منسوخ', 'حذف']
-      .includes(cleanBigNameConfirmText(value).toLowerCase().replace(/[.!؟?،,؛;:]+$/u, '').trim());
+      .includes(cleanBigNameConfirmText(value).toLowerCase().replace(/[.!؟?،,؛;:۔]+$/u, '').trim());
   }
   return false;
 }
@@ -85,11 +91,13 @@ function bigNameGone(customer) {
     if (!got.ok) return null;
     if (bigNameFlagOn(got.value)) return true;
   }
-  const status = safeBigNameGet(customer, 'status');
-  if (!status.ok) return null;
-  if (typeof status.value === 'string'
-    && ['archived', 'deleted', 'cancelled', 'canceled', 'void', 'voided', 'منسوخ', 'حذف']
-      .includes(cleanBigNameConfirmText(status.value).toLowerCase().replace(/[.!؟?،,؛;:]+$/u, '').trim())) return true;
+  for (const key of ['status', 'state']) {
+    const status = safeBigNameGet(customer, key);
+    if (!status.ok) return null;
+    if (typeof status.value === 'string'
+      && ['archived', 'deleted', 'cancelled', 'canceled', 'void', 'voided', 'منسوخ', 'حذف']
+        .includes(cleanBigNameConfirmText(status.value).toLowerCase().replace(/[.!؟?،,؛;:۔]+$/u, '').trim())) return true;
+  }
   return false;
 }
 
@@ -111,8 +119,16 @@ export function bigNameConfirmFigure(value) {
   // ceiling is a damaged record, never dues to confirm.
   const folded = foldBigNameDigits(value.normalize('NFKC')
     .replace(/[\u00AD\u061C\u0640\u180E\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, ''))
-    .trim().replace(/^(?:pkr|rs\.?|روپے)[\s]*/i, '').replace(/[\s]*(?:pkr|rs\.?|روپے|\/-)\s*$/i, '')
+    .trim().replace(/^(?:pkr|rs\.?|روپے)\s*:?\s*/i, '').replace(/[\s]*(?:pkr|rs\.?|روپے|\/-)\s*[:۔.]?\s*$/i, '')
     .replace(/\u066C/g, ',').replace(/\u066B/g, '.').replace(/\s/g, '');
+  // A ہزار/لاکھ word figure is the same dues in words.
+  const wordFigure = /^([-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?)(lakhs?|لاکھ|لاكھ|thousands?|ہزار|هزار)$/i.exec(folded);
+  if (wordFigure) {
+    const multiplier = /lakhs?|لاکھ|لاكھ/i.test(wordFigure[2]) ? 100000 : 1000;
+    const n = Math.abs(Number(wordFigure[1].replace(/,/g, ''))) * multiplier
+      * (wordFigure[1].startsWith('-') ? -1 : 1);
+    return Number.isFinite(n) && Math.abs(n) <= BIG_NAME_CONFIRM_MAX_RUPEES ? n : null;
+  }
   if (!/^[-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d+)?$/.test(folded)) return null;
   const n = Number(folded.replace(/,/g, ''));
   return Number.isFinite(n) && Math.abs(n) <= BIG_NAME_CONFIRM_MAX_RUPEES ? n : null;
@@ -141,7 +157,8 @@ function cappedText(value, cap) {
 // the header above it never disagree about where the customer is.
 export function bigNameConfirmMohalla(customer) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return BIG_NAME_CONFIRM_UNASSIGNED_MOHALLA;
-  const mohalla = cappedText(safeBigNameGet(customer, 'mohalla').value, BIG_NAME_CONFIRM_MOHALLA_CAP);
+  const mohalla = cappedText(safeBigNameGet(customer, 'mohalla').value, BIG_NAME_CONFIRM_MOHALLA_CAP)
+    || cappedText(safeBigNameGet(customer, 'mohalla_name').value, BIG_NAME_CONFIRM_MOHALLA_CAP);
   if (mohalla) return mohalla;
   const area = cappedText(safeBigNameGet(customer, 'area').value, BIG_NAME_CONFIRM_MOHALLA_CAP);
   if (area) return area;
@@ -162,20 +179,23 @@ export function bigNameConfirmMohalla(customer) {
 export function bigNameConfirmLine(customer, duesRupees) {
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
   if (bigNameGone(customer) !== false) return null;
-  const customerId = canonicalBigNameId(safeBigNameGet(customer, 'id').value);
+  const customerId = canonicalBigNameId(safeBigNameGet(customer, 'id').value)
+    || canonicalBigNameId(safeBigNameGet(customer, 'customer_id').value)
+    || canonicalBigNameId(safeBigNameGet(customer, 'customerId').value);
   if (!customerId) return null;
   // A placeholder name is no name: the recorded customerName, when
   // present, is the name worth confirming. An unreadable name field
   // falls back the same way instead of crashing the sheet.
   const name = cappedText(safeBigNameGet(customer, 'name').value, BIG_NAME_CONFIRM_NAME_CAP)
-    || cappedText(safeBigNameGet(customer, 'customerName').value, BIG_NAME_CONFIRM_NAME_CAP);
+    || cappedText(safeBigNameGet(customer, 'customerName').value, BIG_NAME_CONFIRM_NAME_CAP)
+    || cappedText(safeBigNameGet(customer, 'customer_name').value, BIG_NAME_CONFIRM_NAME_CAP);
   if (!name) return null;
   let duesFigure = bigNameConfirmFigure(duesRupees);
   if (duesFigure === null) {
     // Money fields are read separately: an unusable dues figure
     // falls back to the stored cents fields, each on its own, so a
     // throwing totalDuesCents read still leaves duesCents readable.
-    for (const key of ['totalDuesCents', 'duesCents']) {
+    for (const key of ['totalDuesCents', 'duesCents', 'total_dues_cents', 'dues_cents']) {
       const got = safeBigNameGet(customer, key);
       if (!got.ok) continue;
       const text = typeof got.value === 'string' ? foldBigNameDigits(got.value.trim()) : '';

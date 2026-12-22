@@ -11,6 +11,8 @@
 // or on Done — never on opening the modal, never on Close.
 import { RECEIPT_SUPPORT_LINE } from './receipt-terms.js';
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
+import { BUILTIN_BILL_REMINDER_STYLES, computeStyledBillReminderLayout, loadBillReminderDesigns, saveBillReminderDesigns, resolveBillReminderStyle, sectionPrefsForStyle, upsertBillReminderTemplate, deleteBillReminderTemplate, setDefaultBillReminderStyle, resetBillReminderDesignToClassic, setBillReminderSectionPref, sanitizeBillReminderTemplate } from './bill-reminder-design.js';
+export { BUILTIN_BILL_REMINDER_STYLES } from './bill-reminder-design.js';
 import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml } from './bill-reminder-tracker.js';
 export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, escapeReminderHtml };
 
@@ -256,7 +258,9 @@ const lriIsolate = (value) => `\u2066${value}\u2069`;
  * or clips. Height grows only for the conditional
  * waada/note strips (hidden completely when empty).
  */
-export function computeBillReminderLayout(model) {
+export function computeBillReminderLayout(model, opts = {}) {
+  const showPackageDetails = opts?.showPackageDetails !== false;
+  const showDueAmount = opts?.showDueAmount !== false;
   if (!model || typeof model !== 'object' || !model.theme) model = buildBillReminderModel(null);
   const W = BILL_REMINDER_DESIGN_WIDTH;
   const pad = 64;
@@ -290,15 +294,18 @@ export function computeBillReminderLayout(model) {
   const meta = [model.accountNo ? `Account #${lriIsolate(model.accountNo)}` : '', model.area, model.phone ? lriIsolate(model.phone) : ''].filter(Boolean).join(' · ');
   push({ type: 'text', text: meta, x: pad, y: y + 132, font: `500 34px ${FONT_LATIN}`, fill: MUTED, align: 'left', maxWidth: W - pad * 2 });
   y += 168;
-  if (model.packageLabel) {
+  if (showPackageDetails && model.packageLabel) {
     push({ type: 'pill', text: model.packageLabel, x: pad, y, h: 56, fill: '#eef6f3', color: EMERALD, font: `700 32px ${FONT_LATIN}`, align: 'left', maxWidth: W - pad * 2 });
     y += 84;
   }
-  // Hero due amount box.
-  push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 220, r: 28, fill: model.stage === 3 ? '#fef2f2' : '#f7f5ff', stroke: model.theme.accent });
-  push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `700 38px ${FONT_URDU}`, fill: MUTED, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: '#dc2626', align: 'center', maxWidth: W - pad * 2 - 48 });
-  y += 252;
+  // Hero due amount box (Phase 2 section toggle: hidden = no
+  // commands, no height, everything below shifts up — no gap).
+  if (showDueAmount) {
+    push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 220, r: 28, fill: model.stage === 3 ? '#fef2f2' : '#f7f5ff', stroke: model.theme.accent });
+    push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `700 38px ${FONT_URDU}`, fill: MUTED, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+    push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: '#dc2626', align: 'center', maxWidth: W - pad * 2 - 48 });
+    y += 252;
+  }
   // Conditional strips — only when populated.
   if (model.waada) {
     push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 84, r: 42, fill: '#fffbeb', stroke: '#f59e0b' });
@@ -404,6 +411,17 @@ export function renderBillReminder(ctx, layout) {
       ctx.fillStyle = c.color; ctx.textAlign = 'center'; ctx.direction = /[\u0600-\u06FF]/.test(c.text) ? 'rtl' : 'ltr';
       ctx.fillText(c.text, x + w / 2, c.y + c.h / 2 + 13, Math.max(0, w - 32));
       ctx.direction = 'ltr';
+    } else if (c.type === 'flag') {
+      // Pakistan flag (styled cards only; Classic never emits it):
+      // green field, white hoist stripe, crescent + star.
+      ctx.fillStyle = '#01411c'; ctx.fillRect(c.x, c.y, c.w, c.h);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(c.x, c.y, c.w * 0.25, c.h);
+      const cx = c.x + c.w * 0.66, cy = c.y + c.h / 2, r = c.h * 0.3;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + r * 0.38, cy - r * 0.22, r * 0.82, 0, Math.PI * 2); ctx.fillStyle = '#01411c'; ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = `${Math.round(c.h * 0.34)}px ${FONT_LATIN}`; ctx.textAlign = 'center';
+      ctx.fillText('★', cx + r * 0.95, cy - r * 0.55);
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2; ctx.strokeRect(c.x, c.y, c.w, c.h);
     } else if (c.type === 'text') {
       ctx.font = c.font; ctx.fillStyle = c.fill; ctx.textAlign = c.align;
       ctx.direction = c.rtl ? 'rtl' : 'ltr';
@@ -415,10 +433,24 @@ export function renderBillReminder(ctx, layout) {
   if (scaled && typeof ctx.restore === 'function') ctx.restore();
 }
 
+/** Layout for a chosen style: Classic delegates to the original
+ *  renderer path; every other style uses the design module. */
+export function computeBillReminderLayoutForStyle(model, style, opts = {}) {
+  if (!style || style.id === 'classic') return computeBillReminderLayout(model, opts);
+  return computeStyledBillReminderLayout(model, style, {
+    ...opts, wrap: wrapReminderText, formatAmount: formatPKR,
+    lines: {
+      support: BILL_REMINDER_SUPPORT_LINE, helpline: BILL_REMINDER_HELPLINE,
+      billing: BILL_REMINDER_BILLING_LINE, billingNumber: model?.billingNumber || billReminderBillingNumber(),
+      payment: BILL_REMINDER_PAYMENT_LINE
+    }
+  });
+}
+
 /** Browser entry: model -> HD PNG { blob, dataUrl, width, height, filename }. */
-export async function generateBillReminderPNG(model, { documentRef = globalThis.document, fonts = globalThis.document?.fonts } = {}) {
+export async function generateBillReminderPNG(model, { documentRef = globalThis.document, fonts = globalThis.document?.fonts, layout: givenLayout = null } = {}) {
   if (!model || typeof model !== 'object' || !model.theme) model = buildBillReminderModel(null);
-  const layout = computeBillReminderLayout(model);
+  const layout = givenLayout && Array.isArray(givenLayout.commands) ? givenLayout : computeBillReminderLayout(model);
   try { await fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`); await fonts?.ready; } catch { /* fallback stack still renders */ }
   if (!documentRef?.createElement) throw new Error('canvas unavailable');
   const canvas = documentRef.createElement('canvas');
@@ -528,6 +560,24 @@ dialog.bill-reminder-overlay::backdrop{background:rgba(10,10,20,.55)}
 .bill-reminder-edit-row input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:44px}
 .bill-reminder-edit-hint{font-size:12px;font-weight:600;opacity:.75}
 [dir="rtl"] .bill-reminder-edit-row{flex-direction:row-reverse}
+.bill-reminder-styles{display:flex;gap:8px;overflow-x:auto;padding:4px 2px;scrollbar-width:thin;max-width:100%}
+.bill-reminder-style{flex:0 0 auto;min-height:48px;padding:10px 14px;border-radius:999px;border:2px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+.bill-reminder-style[aria-pressed="true"]{border-color:var(--green,#0e7a5f);box-shadow:inset 0 0 0 2px var(--green,#0e7a5f)}
+.bill-reminder-style--new{border-style:dashed}
+.bill-reminder-sections{display:flex;flex-direction:column;gap:4px;border:1px solid var(--border,#d8dee0);border-radius:14px;padding:8px 12px}
+.bill-reminder-sections .bill-reminder-check{min-height:48px}
+.bill-reminder-section-hint{font-size:12px;font-weight:700;color:var(--ds-danger-strong,#dc2626)}
+.bill-reminder-design-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bill-reminder-design-actions .bill-reminder-chip{min-height:48px}
+.bill-reminder-builder{display:flex;flex-direction:column;gap:12px;border:1px solid var(--border,#d8dee0);border-radius:14px;padding:12px}
+.bill-reminder-builder[hidden]{display:none}
+.bill-reminder-builder input[type="text"],.bill-reminder-builder select,.bill-reminder-builder textarea{padding:11px 12px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:var(--surface,#fff);color:inherit;font-size:16px;min-height:48px;width:100%;box-sizing:border-box}
+.bill-reminder-swatches{display:flex;gap:8px;flex-wrap:wrap}
+.bill-reminder-swatch{width:48px;height:48px;border-radius:12px;border:2px solid var(--border,#d8dee0);cursor:pointer;padding:0}
+.bill-reminder-color-row{display:flex;gap:10px;flex-wrap:wrap}
+.bill-reminder-color-row label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
+.bill-reminder-color-row input[type="color"]{width:64px;height:48px;border:1px solid var(--border,#d8dee0);border-radius:12px;background:transparent;padding:2px;cursor:pointer}
+.bill-reminder-builder .bill-reminder-check{min-height:48px}
 `;
 
 /**
@@ -584,7 +634,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     // stale model must never paint over the fresh preview.
     if (seq !== previewSeq || overlay !== forOverlay || !current) return;
     const model = currentModel();
-    const layout = computeBillReminderLayout(model);
+    const layout = computeBillReminderLayoutForStyle(model, activeStyle(), { showPackageDetails: current.showPackageDetails, showDueAmount: current.showDueAmount });
     canvas.width = layout.width; canvas.height = layout.height;
     const ctx = canvas.getContext?.('2d');
     if (ctx) {
@@ -612,6 +662,93 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     onAfterChange?.();
     const countEl = overlay?.querySelector('.bill-reminder-count');
     if (countEl) countEl.textContent = `Sent this month: ${billReminderCount(customer, snap.month)}`;
+  };
+
+  // Phase 2 design state: saved designs + live style/draft. Style
+  // switching never touches customer/amount/note/waada/stage and
+  // never counts a reminder — it only changes the picture shape.
+  const activeStyle = () => current?.draft
+    ?? resolveBillReminderStyle(current.designs, current.styleId);
+  const persistDesigns = () => {
+    const result = saveBillReminderDesigns(current.designs);
+    if (result.ok) current.designs = result.state;
+    return result;
+  };
+  const designFeedback = (msg) => {
+    const el = overlay?.querySelector('[data-br-design-live]');
+    if (el) el.textContent = msg;
+    onToast?.(msg);
+  };
+  const styleBarHtml = () => {
+    const pills = [...BUILTIN_BILL_REMINDER_STYLES, ...current.designs.templates].map((st) => {
+      const selected = !current.draft && current.styleId === st.id;
+      const isDefault = current.designs.defaultStyleId === st.id;
+      return `<button type="button" class="bill-reminder-style" data-br-style="${escapeReminderHtml(st.id)}" aria-pressed="${selected}">${selected ? '✓ ' : ''}${escapeReminderHtml(st.name)}${isDefault ? ' ★' : ''}</button>`;
+    }).join('');
+    return `${pills}<button type="button" class="bill-reminder-style bill-reminder-style--new" data-br-custom-new aria-pressed="${Boolean(current.draft)}">+ Custom Style</button>`;
+  };
+  const refreshDesignUi = () => {
+    const bar = overlay?.querySelector('[data-br-style-bar]');
+    if (bar) bar.innerHTML = styleBarHtml();
+    overlay?.querySelectorAll('[data-br-section]').forEach((el) => {
+      el.checked = el.dataset.brSection === 'package' ? current.showPackageDetails : current.showDueAmount;
+    });
+    const pkgHint = overlay?.querySelector('[data-br-pkg-hint]');
+    if (pkgHint) pkgHint.hidden = current.showPackageDetails;
+    const dueHint = overlay?.querySelector('[data-br-due-hint]');
+    if (dueHint) dueHint.hidden = current.showDueAmount;
+    overlay?.querySelectorAll('[data-br-undo-delete]').forEach((el) => { el.hidden = !current.lastDeleted; });
+  };
+  const builderHtml = () => {
+    const d = current.draft;
+    if (!d) return '';
+    const swatches = [
+      ['#0f172a', '#1e293b', '#f59e0b', '#f59e0b'], ['#064e3b', '#047857', '#047857', '#047857'],
+      ['#2e1065', '#4c1d95', '#4c1d95', '#dc2626'], ['#7f1d1d', '#dc2626', '#dc2626', '#dc2626'],
+      ['#0c4a6e', '#0284c7', '#0284c7', '#0369a1'], ['#831843', '#db2777', '#db2777', '#be185d']
+    ].map(([f, t, a, amt]) => `<button type="button" class="bill-reminder-swatch" data-brb-swatch="${f},${t},${a},${amt}" style="background:linear-gradient(135deg,${f},${t})" aria-label="Rang ${f} se ${t}"></button>`).join('');
+    const check = (key, label) => `<label class="bill-reminder-check"><input type="checkbox" data-brb-toggle="${key}" ${d[key] !== false ? 'checked' : ''}> ${label}</label>`;
+    const opts = (values, labels, currentValue) => values.map((v, i) => `<option value="${v}" ${v === currentValue ? 'selected' : ''}>${labels[i]}</option>`).join('');
+    return `
+      <label class="bill-reminder-field">Template Name / نام
+        <input type="text" maxlength="40" data-brb-name value="${escapeReminderHtml(d.name)}"></label>
+      <div class="bill-reminder-field">Header Rang (swatch ya picker)
+        <div class="bill-reminder-swatches">${swatches}</div>
+        <div class="bill-reminder-color-row">
+          <label>Header start<input type="color" data-brb-color="headerFrom" value="${d.headerFrom}"></label>
+          <label>Header end<input type="color" data-brb-color="headerTo" value="${d.headerTo}"></label>
+          <label>Accent<input type="color" data-brb-color="accent" value="${d.accent}"></label>
+          <label>Amount<input type="color" data-brb-color="amountColor" value="${d.amountColor}"></label>
+        </div></div>
+      <label class="bill-reminder-field">Background
+        <select data-brb-select="bgMode">${opts(['light', 'tint', 'dark'], ['Light', 'Soft Tint', 'Dark'], d.bgMode)}</select></label>
+      <label class="bill-reminder-field">Layout
+        <select data-brb-select="layout">${opts(['classic-header', 'framed', 'official-table', 'minimal'], ['Classic Header', 'Framed', 'Official Table', 'Minimal'], d.layout)}</select></label>
+      <label class="bill-reminder-field">Corner / Border
+        <select data-brb-select="radius">${opts(['rounded', 'sharp', 'shadow'], ['Rounded', 'Sharp', 'Shadow'], d.radius)}</select></label>
+      <label class="bill-reminder-field">Urdu Font
+        <select data-brb-urdu>${opts(['bold', 'standard'], ['Bold Nastaliq 700', 'Urdu Standard'], d.urduBold === false ? 'standard' : 'bold')}</select></label>
+      ${check('showFlag', 'Pakistan flag dikhayein')}
+      ${check('showOverdue', 'Overdue badge dikhayein')}
+      ${check('showPaymentMethods', 'Payment methods (Cash · Easypaisa · JazzCash)')}
+      ${check('showContacts', 'Contact footer (Saad & Aqib Abbasi)')}
+      ${check('showPackageDetails', 'Package Details dikhayein')}
+      ${check('showDueAmount', 'Due Amount dikhayein')}
+      <label class="bill-reminder-field">Subtitle (optional)
+        <input type="text" maxlength="60" data-brb-subtitle value="${escapeReminderHtml(d.subtitle ?? '')}"></label>
+      <label class="bill-reminder-field">Custom Message (khaali = automatic Urdu)
+        <textarea maxlength="400" rows="3" data-brb-message>${escapeReminderHtml(d.messageOverride ?? '')}</textarea></label>
+      <div class="bill-reminder-design-actions">
+        <button type="button" class="bill-reminder-chip" data-br-builder-save>💾 Save Template</button>
+        <button type="button" class="bill-reminder-chip" data-br-builder-delete>🗑 Delete</button>
+        ${current.lastDeleted ? '<button type="button" class="bill-reminder-chip" data-br-undo-delete>↩ Undo Delete</button>' : ''}
+      </div>`;
+  };
+  const refreshBuilder = () => {
+    const panel = overlay?.querySelector('[data-br-builder]');
+    if (!panel) return;
+    panel.hidden = !current.draft;
+    panel.innerHTML = current.draft ? builderHtml() : '';
   };
 
   const phoneSectionHtml = () => {
@@ -662,8 +799,17 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       // Pencil edits live only in this modal/share — the customer
       // record itself is never renamed from here.
       displayName: '',
-      reminderLabel: ''
+      reminderLabel: '',
+      designs: loadBillReminderDesigns(),
+      styleId: 'classic',
+      draft: null,
+      lastDeleted: null,
+      designBusy: false
     };
+    current.styleId = current.designs.defaultStyleId;
+    const sectionPrefs = sectionPrefsForStyle(current.designs, current.styleId);
+    current.showPackageDetails = sectionPrefs.showPackageDetails;
+    current.showDueAmount = sectionPrefs.showDueAmount;
     // Native <dialog> + showModal: entry points live inside other
     // native dialogs (Top Defaulters, Quick Collect), whose top
     // layer renders above any z-indexed div — a plain overlay div
@@ -678,7 +824,24 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           <button type="button" class="bill-reminder-close" data-br-close aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="bill-reminder-body">
+          <div class="bill-reminder-field">Card Style / کارڈ کا انداز
+            <div class="bill-reminder-styles" data-br-style-bar role="group" aria-label="Card Style">${styleBarHtml()}</div>
+            <div class="bill-reminder-design-actions">
+              <button type="button" class="bill-reminder-chip" data-br-set-default>★ Set as Default</button>
+              <button type="button" class="bill-reminder-chip" data-br-reset-classic>↩ Reset to Classic</button>
+              <button type="button" class="bill-reminder-chip" data-br-builder-edit>✏️ Edit Custom</button>
+              <button type="button" class="bill-reminder-chip" data-br-undo-delete hidden>↩ Undo Delete</button>
+            </div>
+            <span class="bill-reminder-edit-hint" data-br-design-live aria-live="polite"></span>
+          </div>
           <canvas class="bill-reminder-preview" aria-label="Bill reminder card preview"></canvas>
+          <div class="bill-reminder-sections" aria-label="Card Sections">
+            <label class="bill-reminder-check"><input type="checkbox" data-br-section="package" ${current.showPackageDetails ? 'checked' : ''}> Package Details dikhayein / پیکیج کی تفصیل</label>
+            <span class="bill-reminder-section-hint" data-br-pkg-hint ${current.showPackageDetails ? 'hidden' : ''}>Package Details tasaveer mein nahi dikhega</span>
+            <label class="bill-reminder-check"><input type="checkbox" data-br-section="due" ${current.showDueAmount ? 'checked' : ''}> Due Amount dikhayein / واجب الادا رقم</label>
+            <span class="bill-reminder-section-hint" data-br-due-hint ${current.showDueAmount ? 'hidden' : ''}>Due Amount tasaveer mein nahi dikhega</span>
+          </div>
+          <div class="bill-reminder-builder" data-br-builder hidden></div>
           <div class="bill-reminder-field">Customer Name / گاہک کا نام
             <div class="bill-reminder-edit-row">
               <span class="bill-reminder-edit-value" data-br-name-value>${escapeReminderHtml(text(customer.name) || 'Subscriber')}</span>
@@ -726,6 +889,99 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     else overlay.setAttribute('open', '');
     overlay.addEventListener('cancel', () => close());
     overlay.addEventListener('click', async (event) => {
+      // Phase 2 design controls. Sending lock + designBusy guard:
+      // double-tap kabhi do dafa save/delete/default nahi karega,
+      // aur counter in sab se achhoota hai.
+      const styleBtn = event.target.closest('[data-br-style]');
+      const designAction = event.target.closest('[data-br-custom-new],[data-br-set-default],[data-br-reset-classic],[data-br-builder-edit],[data-br-builder-save],[data-br-builder-delete],[data-br-undo-delete],[data-brb-swatch]');
+      if (styleBtn || designAction) {
+        if (current?.sending || current?.designBusy) return;
+        if (styleBtn) {
+          current.styleId = styleBtn.dataset.brStyle;
+          current.draft = null;
+          const prefs = sectionPrefsForStyle(current.designs, current.styleId);
+          current.showPackageDetails = prefs.showPackageDetails;
+          current.showDueAmount = prefs.showDueAmount;
+          refreshBuilder(); refreshDesignUi(); drawPreview();
+          return;
+        }
+        current.designBusy = true;
+        try {
+          if (event.target.closest('[data-br-custom-new]')) {
+            const from = activeStyle();
+            current.draft = sanitizeBillReminderTemplate({
+              ...from, id: `custom-${Date.now().toString(36)}`, name: 'My Style',
+              showPackageDetails: current.showPackageDetails, showDueAmount: current.showDueAmount
+            }) ?? { ...from, id: `custom-${Date.now().toString(36)}`, name: 'My Style', builtin: false };
+            refreshBuilder(); refreshDesignUi(); drawPreview();
+          } else if (event.target.closest('[data-br-builder-edit]')) {
+            const tpl = current.designs.templates.find((t) => t.id === current.styleId);
+            if (!tpl) { designFeedback('Pehle koi custom style chunein, phir Edit karein. Built-in style edit nahi hota.'); return; }
+            current.draft = { ...tpl };
+            refreshBuilder(); refreshDesignUi(); drawPreview();
+          } else if (event.target.closest('[data-br-set-default]')) {
+            if (current.draft) { designFeedback('Pehle Save Template karein, phir Set as Default.'); return; }
+            const result = setDefaultBillReminderStyle(current.designs, current.styleId);
+            if (!result.ok) { designFeedback('Ye style default nahi ban saka.'); return; }
+            current.designs = result.state;
+            const saved = persistDesigns();
+            refreshDesignUi();
+            designFeedback(saved.ok ? 'Default style save ho gaya.' : 'Default save nahi ho saka — storage full ho sakti hai.');
+          } else if (event.target.closest('[data-br-reset-classic]')) {
+            current.designs = resetBillReminderDesignToClassic(current.designs);
+            current.styleId = 'classic'; current.draft = null;
+            current.showPackageDetails = true; current.showDueAmount = true;
+            persistDesigns(); refreshBuilder(); refreshDesignUi(); drawPreview();
+            designFeedback('Classic (Default) wapas aa gaya — dono sections ON hain.');
+          } else if (event.target.closest('[data-br-builder-save]')) {
+            if (!current.draft) return;
+            const result = upsertBillReminderTemplate(current.designs, current.draft);
+            if (!result.ok) { designFeedback('Template ka naam likhein, phir Save karein.'); return; }
+            current.designs = result.state;
+            const saved = persistDesigns();
+            if (!saved.ok) { designFeedback('Save nahi ho saka — storage full hai. Draft screen par mehfooz hai.'); return; }
+            current.styleId = result.template.id;
+            current.showPackageDetails = result.template.showPackageDetails;
+            current.showDueAmount = result.template.showDueAmount;
+            current.draft = { ...result.template };
+            refreshBuilder(); refreshDesignUi(); drawPreview();
+            designFeedback(`Template "${result.template.name}" save ho gaya.`);
+          } else if (event.target.closest('[data-br-builder-delete]')) {
+            const targetId = current.draft?.id ?? current.styleId;
+            const result = deleteBillReminderTemplate(current.designs, targetId);
+            if (!result.ok) {
+              designFeedback(result.reason === 'builtin'
+                ? 'Built-in style delete nahi ho sakta. Sirf custom template delete hota hai.'
+                : 'Ye template pehle save karein, phir delete hoga.');
+              return;
+            }
+            current.lastDeleted = current.designs.templates.find((t) => t.id === targetId) ?? null;
+            current.designs = result.state;
+            persistDesigns();
+            current.draft = null; current.styleId = current.designs.defaultStyleId;
+            const prefs = sectionPrefsForStyle(current.designs, current.styleId);
+            current.showPackageDetails = prefs.showPackageDetails;
+            current.showDueAmount = prefs.showDueAmount;
+            refreshBuilder(); refreshDesignUi(); drawPreview();
+            designFeedback('Custom template delete ho gaya. Undo button se wapas aa sakta hai.');
+          } else if (event.target.closest('[data-br-undo-delete]')) {
+            if (!current.lastDeleted) return;
+            const result = upsertBillReminderTemplate(current.designs, current.lastDeleted);
+            if (result.ok) {
+              current.designs = result.state; persistDesigns();
+              current.styleId = result.template.id; current.lastDeleted = null;
+              refreshBuilder(); refreshDesignUi(); drawPreview();
+              designFeedback('Template wapas aa gaya.');
+            }
+          } else if (event.target.closest('[data-brb-swatch]')) {
+            if (!current.draft) return;
+            const [headerFrom, headerTo, accent, amountColor] = event.target.closest('[data-brb-swatch]').dataset.brbSwatch.split(',');
+            Object.assign(current.draft, { headerFrom, headerTo, accent, amountColor });
+            refreshBuilder(); drawPreview();
+          }
+        } finally { if (current) current.designBusy = false; }
+        return;
+      }
       const stageBtn = event.target.closest('[data-br-stage]');
       if (stageBtn) {
         current.stage = Number(stageBtn.dataset.brStage);
@@ -825,10 +1081,15 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         btn.disabled = true;
         overlay.querySelectorAll('[data-br-done],[data-br-close]').forEach((b) => { b.disabled = true; });
         try {
-          const png = cachedPng ?? await generateBillReminderPNG(buildBillReminderModel(snap.customer, {
+          const snapModel = buildBillReminderModel(snap.customer, {
             month: snap.month, stage: snap.stage, amount: snap.amount, waada: snap.waada, note: snap.note,
             displayName: snap.displayName, reminderLabel: snap.reminderLabel
-          }));
+          });
+          const png = cachedPng ?? await generateBillReminderPNG(snapModel, {
+            layout: computeBillReminderLayoutForStyle(snapModel,
+              snap.draft ?? resolveBillReminderStyle(snap.designs, snap.styleId),
+              { showPackageDetails: snap.showPackageDetails, showDueAmount: snap.showDueAmount })
+          });
           const result = await shareOrDownloadBillReminder(png);
           if (result === 'cancelled') { onToast?.('Share cancelled — reminder not counted.'); return; }
           if (result === 'error') { onToast?.('Could not generate the reminder image.'); return; }
@@ -848,6 +1109,45 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       }
     });
     overlay.addEventListener('input', (event) => {
+      if (event.target.matches('[data-br-section]')) {
+        if (current?.sending) { refreshDesignUi(); return; }
+        const isPackage = event.target.dataset.brSection === 'package';
+        if (isPackage) current.showPackageDetails = event.target.checked;
+        else current.showDueAmount = event.target.checked;
+        if (current.draft) {
+          if (isPackage) current.draft.showPackageDetails = current.showPackageDetails;
+          else current.draft.showDueAmount = current.showDueAmount;
+          refreshBuilder();
+        } else if (current.designs.templates.some((t) => t.id === current.styleId)) {
+          // Custom style par toggle foran preview mein; template
+          // mein save Edit -> Save se hota hai.
+        } else {
+          current.designs = setBillReminderSectionPref(current.designs, current.styleId, current);
+          persistDesigns();
+        }
+        cachedPng = null;
+        refreshDesignUi(); drawPreview();
+        return;
+      }
+      if (event.target.matches('[data-brb-name],[data-brb-subtitle],[data-brb-message],[data-brb-color],[data-brb-select],[data-brb-urdu],[data-brb-toggle]')) {
+        if (!current.draft || current?.sending) return;
+        const el = event.target;
+        if (el.matches('[data-brb-name]')) current.draft.name = el.value;
+        else if (el.matches('[data-brb-subtitle]')) current.draft.subtitle = el.value;
+        else if (el.matches('[data-brb-message]')) current.draft.messageOverride = el.value;
+        else if (el.matches('[data-brb-color]')) current.draft[el.dataset.brbColor] = el.value;
+        else if (el.matches('[data-brb-select]')) current.draft[el.dataset.brbSelect] = el.value;
+        else if (el.matches('[data-brb-urdu]')) current.draft.urduBold = el.value !== 'standard';
+        else if (el.matches('[data-brb-toggle]')) {
+          current.draft[el.dataset.brbToggle] = el.checked;
+          if (el.dataset.brbToggle === 'showPackageDetails') current.showPackageDetails = el.checked;
+          if (el.dataset.brbToggle === 'showDueAmount') current.showDueAmount = el.checked;
+          refreshDesignUi();
+        }
+        cachedPng = null;
+        drawPreview();
+        return;
+      }
       if (event.target.matches('[data-br-name-input]')) {
         current.displayName = event.target.value;
         const value = overlay.querySelector('[data-br-name-value]');

@@ -10,27 +10,86 @@ import { triggerHaptic } from './nav.js';
 
 export const VEHICLE_STORAGE_KEY = 'shahdara_tech_vehicle_inventory_v1';
 
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy/optimal nahi banta.
+const _foldFw = v => String(v).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+const _foldDigits = v => _foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => { const c = ch.codePointAt(0); return String(c >= 0x06F0 ? c - 0x06F0 : c - 0x0660); }).replace(/\u066B/g, '.').replace(/\u066C/g, ',').replace(/\u2212/g, '-');
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const s = v.trim().replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g, '.');
+  const s = _foldDigits(v).trim();
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+const _canon = v => {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9').trim().replace(/\s+/g, ' ').toLowerCase();
+};
+const _canonWord = v => _canon(v).replace(/[.!]+$/, '').trim();
+const _flagState = v => {
+  if (typeof v === 'boolean') return v;
+  if (v === 1) return true;
+  if (v === 0) return false;
+  if (typeof v !== 'string') return null;
+  const s = _canonWord(v);
+  if (s.includes('/')) return null;
+  if (['true', 'yes', '1', 'on', 'enabled'].includes(s)) return true;
+  if (['false', 'no', '0', 'off', 'disabled', ''].includes(s)) return false;
+  return null;
+};
+const _isPlaceholder = v => {
+  if (typeof v !== 'string' && typeof v !== 'number') return true;
+  const s = _canonWord(v);
+  if (s === 'a' || s === 'n') return false;
+  if (/[\u0600-\u06FF]/.test(String(v))) return false;
+  if (!s) return true;
+  const set = new Set(['n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'undefined', 'tbd', 'not available', 'no area', '-', '--']);
+  if (set.has(s)) return true;
+  const parts = s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every(p => set.has(p) || p === 'n' || p === 'a');
+};
+const _safeGet = (o, k, fb) => {
+  try {
+    if (!o || typeof o !== 'object') return fb;
+    const v = o[k];
+    return v === undefined ? fb : v;
+  } catch { return fb; }
+};
+const _getterFailed = (o, k) => { try { void o[k]; return false; } catch { return true; } };
+const _matchById = (list, v) => {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const exact = list.find(x => x.id === v);
+  if (exact) return exact;
+  const key = _canonWord(v).replace(/[\s_]+/g, '-');
+  if (!key || key.includes('/')) return null;
+  const hits = list.filter(x => _canonWord(x.id).replace(/[\s_]+/g, '-') === key);
+  return hits.length === 1 ? hits[0] : null;
+};
 function validLat(v) { const n = strictNum(v); return n !== null && n >= -90 && n <= 90 ? n : null; }
 function validLng(v) { const n = strictNum(v); return n !== null && n >= -180 && n <= 180 ? n : null; }
-function cleanText(v, fallback) { const s = String(v ?? '').replace(/[\r\n]+/g, ' ').trim(); return s && s !== '-' ? s : fallback; }
+function cleanText(v, fallback) {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
+  return _isPlaceholder(s) ? fallback : s.slice(0, 200);
+}
 function validIso(v) {
   if (typeof v !== 'string') return null;
-  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const folded = _foldDigits(v);
+  const m = folded.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return null;
   const check = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (check.getUTCFullYear() !== +m[1] || check.getUTCMonth() !== +m[2] - 1 || check.getUTCDate() !== +m[3]) return null;
-  const d = new Date(v);
+  const d = new Date(folded);
   return isNaN(d) ? null : d.toISOString();
 }
-function flagVal(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
+function flagVal(v) { return _flagState(v) === true; }
 
 
 export const SHAHDARA_VEHICLE_FLEET = [
@@ -169,6 +228,61 @@ function escapeXml(str) {
   })[c]);
 }
 
+
+const _clampQty = v => { const n = strictNum(v); return n === null || n < 1 ? null : Math.min(10000, Math.floor(n)); };
+function _sanitizeVehicleStore(parsed) {
+  const seen = new Set(); const transfers = [];
+  const rawTransfers = _safeGet(parsed, 'transfers', null);
+  if (Array.isArray(rawTransfers)) {
+    for (const tr of rawTransfers) {
+      if (!tr || typeof tr !== 'object') continue;
+      const tid = _safeGet(tr, 'id', null);
+      if (typeof tid !== 'string' || !tid) continue;
+      if (!_isPlaceholder(tid)) { const key = _canon(tid); if (seen.has(key)) continue; seen.add(key); }
+      const quantity = _clampQty(_safeGet(tr, 'quantity', null));
+      if (quantity === null) continue;
+      const srcIn = _safeGet(tr, 'sourceVehicleId', null);
+      const dstIn = _safeGet(tr, 'destVehicleId', null);
+      const itemIn = _safeGet(tr, 'itemId', null);
+      const src = _isPlaceholder(srcIn) ? SHAHDARA_VEHICLE_FLEET[0] : _matchById(SHAHDARA_VEHICLE_FLEET, srcIn);
+      const dst = _isPlaceholder(dstIn) ? SHAHDARA_VEHICLE_FLEET[1] : _matchById(SHAHDARA_VEHICLE_FLEET, dstIn);
+      const item = _matchById(SHAHDARA_STANDARD_HARDWARE, itemIn);
+      if (!src || !dst || !item) continue;
+      transfers.push({ ...tr, sourceVehicleId: src.id, destVehicleId: dst.id, itemId: item.id, quantity });
+    }
+  }
+  const overrides = {};
+  const rawOverrides = _safeGet(parsed, 'vehicleStockOverrides', null);
+  if (rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)) {
+    const entries = Object.entries(rawOverrides);
+    const knownKey = key => {
+      for (const v of SHAHDARA_VEHICLE_FLEET) for (const h of SHAHDARA_STANDARD_HARDWARE) {
+        const canonical = `${v.id}_${h.id}`;
+        if (key === canonical) return canonical;
+        if (_canon(key).replace(/[\s]+/g, '-') === _canon(canonical)) return canonical;
+      }
+      return null;
+    };
+    // Exact shape pehle, canonical alias baad mein sirf khaali jagah par.
+    for (const pass of [0, 1]) {
+      for (const [key, value] of entries) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+        if (_isPlaceholder(key)) continue;
+        const known = knownKey(key);
+        const isExact = known !== null && key === known;
+        if (pass === 0 && !isExact && known !== null) continue;
+        if (pass === 1 && isExact) continue;
+        const n = strictNum(value);
+        if (n === null || n < 0) continue;
+        const outKey = known || key;
+        if (outKey in overrides) continue;
+        overrides[outKey] = Math.min(10000, Math.floor(n));
+      }
+    }
+  }
+  return { transfers: transfers.slice(0, 100), vehicleStockOverrides: overrides };
+}
+
 /**
  * Loads the technician vehicle inventory store from local storage.
  */
@@ -177,38 +291,10 @@ export function getVehicleInventoryStore(storage = null) {
   if (!storeApi) {
     return { transfers: [], vehicleStockOverrides: {} };
   }
-
   try {
     const raw = storeApi.getItem(VEHICLE_STORAGE_KEY);
     if (!raw) return { transfers: [], vehicleStockOverrides: {} };
-    const parsed = JSON.parse(raw);
-    const seen = new Set(); const transfers = [];
-    if (Array.isArray(parsed?.transfers)) {
-      for (const tr of parsed.transfers) {
-        if (!tr || typeof tr !== 'object' || typeof tr.id !== 'string' || !tr.id) continue;
-        if (seen.has(tr.id)) continue;
-        const qty = strictNum(tr.quantity);
-        if (qty === null || qty < 1) continue;
-        const sourceVehicleId = tr.sourceVehicleId === undefined || tr.sourceVehicleId === null || tr.sourceVehicleId === '' ? 'warehouse' : tr.sourceVehicleId;
-        const destVehicleId = tr.destVehicleId === undefined || tr.destVehicleId === null || tr.destVehicleId === '' ? 'van-01' : tr.destVehicleId;
-        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === sourceVehicleId)) continue;
-        if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === destVehicleId)) continue;
-        if (!SHAHDARA_STANDARD_HARDWARE.some(h => h.id === tr.itemId)) continue;
-        seen.add(tr.id);
-        transfers.push({ ...tr, sourceVehicleId, destVehicleId, quantity: Math.floor(qty) });
-      }
-    }
-    const overrides = {};
-    const rawOverrides = parsed?.vehicleStockOverrides;
-    if (rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)) {
-      for (const [key, value] of Object.entries(rawOverrides)) {
-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
-        const n = strictNum(value);
-        if (n === null || n < 0) continue;
-        overrides[key] = Math.floor(n);
-      }
-    }
-    return { transfers: transfers.slice(0, 100), vehicleStockOverrides: overrides };
+    return _sanitizeVehicleStore(JSON.parse(raw));
   } catch {
     return { transfers: [], vehicleStockOverrides: {} };
   }
@@ -219,11 +305,17 @@ export function getVehicleInventoryStore(storage = null) {
  */
 export function saveVehicleInventoryStore(store, storage = null) {
   if (!store || typeof store !== 'object' || Array.isArray(store)) return false;
+  if (_getterFailed(store, 'transfers') || _getterFailed(store, 'vehicleStockOverrides')) return false;
   const storeApi = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!storeApi) return false;
-
   try {
-    storeApi.setItem(VEHICLE_STORAGE_KEY, JSON.stringify(store));
+    const clean = _sanitizeVehicleStore(store);
+    const cleanEmpty = clean.transfers.length === 0 && Object.keys(clean.vehicleStockOverrides).length === 0;
+    if (cleanEmpty) {
+      const existing = getVehicleInventoryStore(storage);
+      if (existing.transfers.length > 0 || Object.keys(existing.vehicleStockOverrides).length > 0) return false;
+    }
+    storeApi.setItem(VEHICLE_STORAGE_KEY, JSON.stringify(clean));
     return true;
   } catch {
     return false;
@@ -235,14 +327,20 @@ export function saveVehicleInventoryStore(store, storage = null) {
  */
 export function recordVehicleTransfer(transferInput, storage = null) {
   if (!transferInput || typeof transferInput !== 'object') return null;
-  const sourceVehicleId = cleanText(transferInput.sourceVehicleId, 'warehouse');
-  const destVehicleId = cleanText(transferInput.destVehicleId, 'van-01');
-  const itemId = cleanText(transferInput.itemId, 'onu-gpon');
-  if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === sourceVehicleId)) return null;
-  if (!SHAHDARA_VEHICLE_FLEET.some(v => v.id === destVehicleId)) return null;
-  if (!SHAHDARA_STANDARD_HARDWARE.some(h => h.id === itemId)) return null;
+  if (_getterFailed(transferInput, 'quantity')) return null;
+  const srcIn = _safeGet(transferInput, 'sourceVehicleId', null);
+  const dstIn = _safeGet(transferInput, 'destVehicleId', null);
+  const itemIn = _safeGet(transferInput, 'itemId', null);
+  const srcMatch = _isPlaceholder(srcIn) ? SHAHDARA_VEHICLE_FLEET[0] : _matchById(SHAHDARA_VEHICLE_FLEET, srcIn);
+  const dstMatch = _isPlaceholder(dstIn) ? SHAHDARA_VEHICLE_FLEET[1] : _matchById(SHAHDARA_VEHICLE_FLEET, dstIn);
+  const itemMatch = _isPlaceholder(itemIn) ? SHAHDARA_STANDARD_HARDWARE[0] : _matchById(SHAHDARA_STANDARD_HARDWARE, itemIn);
+  if (!srcMatch || !dstMatch || !itemMatch) return null;
+  const sourceVehicleId = srcMatch.id;
+  const destVehicleId = dstMatch.id;
+  const itemId = itemMatch.id;
   if (sourceVehicleId === destVehicleId) return null;
-  const qtyRaw = strictNum(transferInput.quantity === undefined ? 1 : transferInput.quantity);
+  const qtyIn = _safeGet(transferInput, 'quantity', null);
+  const qtyRaw = strictNum(qtyIn === null ? 1 : qtyIn);
   if (qtyRaw === null || qtyRaw < 1) return null;
   const store = getVehicleInventoryStore(storage);
   const sKey0 = `${sourceVehicleId}_${itemId}`;
@@ -255,13 +353,13 @@ export function recordVehicleTransfer(transferInput, storage = null) {
   const id = `txf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const transfer = {
     id,
-    timestamp: validIso(transferInput.timestamp) || now.toISOString(),
+    timestamp: validIso(_safeGet(transferInput, 'timestamp', null)) || now.toISOString(),
     sourceVehicleId,
     destVehicleId,
     itemId,
     quantity,
-    transferNote: cleanText(transferInput.transferNote, ''),
-    authorizedBy: cleanText(transferInput.authorizedBy, 'Duty Dispatcher')
+    transferNote: cleanText(_safeGet(transferInput, 'transferNote', null), ''),
+    authorizedBy: cleanText(_safeGet(transferInput, 'authorizedBy', null), 'Duty Dispatcher')
   };
 
   store.transfers.unshift(transfer);
@@ -300,7 +398,7 @@ function getBaseQuantity(vehicleId, itemId) {
  */
 export function calculateVehicleStock(state, vehicleId = 'van-01', storage = null) {
   const store = getVehicleInventoryStore(storage);
-  const vehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === vehicleId) || SHAHDARA_VEHICLE_FLEET[1];
+  const vehicle = _matchById(SHAHDARA_VEHICLE_FLEET, vehicleId) || SHAHDARA_VEHICLE_FLEET[1];
 
   let totalItemsCount = 0;
   let totalValuePkr = 0;
@@ -312,7 +410,7 @@ export function calculateVehicleStock(state, vehicleId = 'van-01', storage = nul
     const rawOnHand = store.vehicleStockOverrides[overrideKey];
     const parsedOnHand = strictNum(rawOnHand);
     let onHand = parsedOnHand !== null && parsedOnHand >= 0
-      ? Math.floor(parsedOnHand)
+      ? Math.min(10000, Math.floor(parsedOnHand))
       : getBaseQuantity(vehicle.id, hardware.id);
 
     const minSafe = vehicle.id === 'bike-saad'
@@ -380,32 +478,56 @@ export function calculateVehicleStock(state, vehicleId = 'van-01', storage = nul
  * Generates an accessible, theme-aware pure SVG diagram depicting technician van cargo bay rack shelves.
  */
 export function renderVehicleInventorySvg(summary) {
-  if (!summary || typeof summary !== 'object' || !summary.vehicle || typeof summary.vehicle !== 'object') {
+  if (!summary || typeof summary !== 'object' || !_safeGet(summary, 'vehicle', null) || typeof _safeGet(summary, 'vehicle', null) !== 'object') {
     return `<div class="chart-empty-state">No vehicle inventory summary available.</div>`;
   }
-  const vehicle = summary.vehicle;
-  const vehicleStatus = summary.vehicleStatus;
-  const rawRows = Array.isArray(summary.stockRows) ? summary.stockRows : [];
-  const stockRows = rawRows.filter(row => row && typeof row === 'object' && row.hardware && typeof row.hardware === 'object').map(row => {
-    const onHandRaw = strictNum(row.onHand);
-    const minSafeRaw = strictNum(row.minSafe);
-    const valueRaw = strictNum(row.itemValue);
-    const fillRaw = strictNum(row.fillRatio);
-    const onHand = onHandRaw !== null && onHandRaw >= 0 ? Math.floor(onHandRaw) : 0;
+  const vehicleIn = _safeGet(summary, 'vehicle', {});
+  const vehicle = {
+    name: cleanText(_safeGet(vehicleIn, 'name', null), 'Vehicle'),
+    code: cleanText(_safeGet(vehicleIn, 'code', null), 'VAN'),
+    licensePlate: cleanText(_safeGet(vehicleIn, 'licensePlate', null), 'N/A'),
+    primarySector: cleanText(_safeGet(vehicleIn, 'primarySector', null), 'Shahdara'),
+    technician: cleanText(_safeGet(vehicleIn, 'technician', null), 'Field Team')
+  };
+  const writtenStatus = _canonWord(_safeGet(summary, 'vehicleStatus', null));
+  const rawRows = Array.isArray(_safeGet(summary, 'stockRows', null)) ? _safeGet(summary, 'stockRows', []) : [];
+  const stockRows = rawRows.filter(row => row && typeof row === 'object'
+    && _safeGet(row, 'hardware', null) && typeof _safeGet(row, 'hardware', null) === 'object'
+    && !_getterFailed(row, 'onHand')).map(row => {
+    const hardwareIn = _safeGet(row, 'hardware', {});
+    const onHandRaw = strictNum(_safeGet(row, 'onHand', null));
+    const minSafeRaw = strictNum(_safeGet(row, 'minSafe', null));
+    const valueRaw = strictNum(_safeGet(row, 'itemValue', null));
+    const fillRaw = strictNum(_safeGet(row, 'fillRatio', null));
+    const onHand = onHandRaw !== null && onHandRaw >= 0 ? Math.min(10000, Math.floor(onHandRaw)) : 0;
+    const minSafe = minSafeRaw !== null && minSafeRaw >= 0 ? Math.min(10000, Math.floor(minSafeRaw)) : 0;
+    const derived = onHand === 0 ? 'depleted' : (minSafe > 0 && onHand < minSafe ? 'low-stock' : 'optimal');
+    const written = _canonWord(_safeGet(row, 'itemStatus', null));
+    const rank = { depleted: 0, 'low-stock': 1, optimal: 2 };
+    const itemStatus = written in rank && rank[written] < rank[derived] ? written : derived;
     return {
-      ...row,
+      hardware: {
+        name: cleanText(_safeGet(hardwareIn, 'name', null), 'Unknown item'),
+        unit: cleanText(_safeGet(hardwareIn, 'unit', null), 'units')
+      },
       onHand,
-      minSafe: minSafeRaw !== null && minSafeRaw >= 0 ? Math.floor(minSafeRaw) : 0,
-      itemStatus: ['depleted', 'low-stock', 'optimal'].includes(row.itemStatus) ? row.itemStatus : (onHand === 0 ? 'depleted' : 'optimal'),
-      itemValue: valueRaw !== null && valueRaw >= 0 ? valueRaw : 0,
+      minSafe,
+      itemStatus,
+      itemValue: valueRaw !== null && valueRaw >= 0 ? Math.min(100000000, valueRaw) : 0,
       fillRatio: fillRaw !== null ? Math.max(0, Math.min(2, fillRaw)) : 0
     };
   });
-  const statusLabel = escapeXml(cleanText(summary.statusLabel, 'Well Stocked'));
-  const lowRaw = strictNum(summary.lowStockCount);
-  const depRaw = strictNum(summary.depletedCount);
-  const lowStockCount = lowRaw !== null && lowRaw >= 0 ? Math.floor(lowRaw) : 0;
-  const depletedCount = depRaw !== null && depRaw >= 0 ? Math.floor(depRaw) : 0;
+  const lowRaw = strictNum(_safeGet(summary, 'lowStockCount', null));
+  const depRaw = strictNum(_safeGet(summary, 'depletedCount', null));
+  const lowStockCount = lowRaw !== null && lowRaw >= 0 ? Math.min(10000, Math.floor(lowRaw)) : 0;
+  const depletedCount = depRaw !== null && depRaw >= 0 ? Math.min(10000, Math.floor(depRaw)) : 0;
+  const derivedStatus = depletedCount > 0 || stockRows.some(r => r.itemStatus === 'depleted') ? 'depleted'
+    : (lowStockCount > 0 || stockRows.some(r => r.itemStatus === 'low-stock') ? 'low-stock' : 'optimal');
+  const rankV = { depleted: 0, 'low-stock': 1, optimal: 2 };
+  const vehicleStatus = writtenStatus in rankV && rankV[writtenStatus] < rankV[derivedStatus] ? writtenStatus : derivedStatus;
+  const derivedLabel = vehicleStatus === 'depleted' ? 'Critical Stock Depleted'
+    : (vehicleStatus === 'low-stock' ? 'Restock Recommended' : 'Well Stocked');
+  const statusLabel = escapeXml(cleanText(_safeGet(summary, 'statusLabel', null), derivedLabel));
   const width = 560;
   const height = 300;
 
@@ -432,10 +554,10 @@ export function renderVehicleInventorySvg(summary) {
       <g class="van-shelf-bin" transform="translate(${x}, ${y})">
         <!-- Shelf Compartment Box -->
         <rect x="0" y="0" width="235" height="58" rx="6" fill="var(--bg-card, #ffffff)" stroke="var(--line, #e2e8f0)" stroke-width="1.2" />
-        
+
         <!-- Bin Title & SKU -->
         <text x="10" y="18" font-family="'Manrope', system-ui, sans-serif" font-size="11" font-weight="700" fill="var(--ink, #0f172a)">
-          ${escapeXml(String(row.hardware.name ?? '').length > 25 ? String(row.hardware.name).slice(0, 24) + '…' : String(row.hardware.name ?? ''))}
+          ${escapeXml(row.hardware.name.length > 25 ? row.hardware.name.slice(0, 24) + '…' : row.hardware.name)}
         </text>
         <text x="10" y="32" font-family="'DM Sans', system-ui, sans-serif" font-size="9" fill="var(--muted, #64748b)">
           Min Safe: ${row.minSafe} ${escapeXml(row.hardware.unit)} | Value: ${formatPKR(row.itemValue)}
@@ -496,18 +618,18 @@ export function renderVehicleInventorySvg(summary) {
  */
 export function generateVehicleTransferReceipt(transfer) {
   if (!transfer || typeof transfer !== 'object') return 'No transfer record available.';
-  const qtyRaw = strictNum(transfer.quantity);
-  const quantity = qtyRaw !== null && qtyRaw >= 1 ? Math.floor(qtyRaw) : 1;
-  const sVehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === transfer.sourceVehicleId) || { name: cleanText(transfer.sourceVehicleId, 'Unknown'), technician: 'Unknown' };
-  const dVehicle = SHAHDARA_VEHICLE_FLEET.find(v => v.id === transfer.destVehicleId) || { name: cleanText(transfer.destVehicleId, 'Unknown'), technician: 'Unknown' };
-  const hardware = SHAHDARA_STANDARD_HARDWARE.find(h => h.id === transfer.itemId) || { name: cleanText(transfer.itemId, 'Unknown item'), unit: 'units', unitValuePkr: 0, category: 'General' };
+  const qtyRaw = strictNum(_safeGet(transfer, 'quantity', null));
+  const quantity = qtyRaw !== null && qtyRaw >= 1 ? Math.min(10000, Math.floor(qtyRaw)) : 1;
+  const sVehicle = _matchById(SHAHDARA_VEHICLE_FLEET, _safeGet(transfer, 'sourceVehicleId', null)) || { name: cleanText(_safeGet(transfer, 'sourceVehicleId', null), 'Unknown'), technician: 'Unknown' };
+  const dVehicle = _matchById(SHAHDARA_VEHICLE_FLEET, _safeGet(transfer, 'destVehicleId', null)) || { name: cleanText(_safeGet(transfer, 'destVehicleId', null), 'Unknown'), technician: 'Unknown' };
+  const hardware = _matchById(SHAHDARA_STANDARD_HARDWARE, _safeGet(transfer, 'itemId', null)) || { name: cleanText(_safeGet(transfer, 'itemId', null), 'Unknown item'), unit: 'units', unitValuePkr: 0, category: 'General' };
   const unitRaw = strictNum(hardware.unitValuePkr);
   const estValuePkr = (unitRaw !== null && unitRaw >= 0 ? unitRaw : 0) * quantity;
-  const iso = validIso(transfer.timestamp) || new Date().toISOString();
+  const iso = validIso(_safeGet(transfer, 'timestamp', null)) || new Date().toISOString();
   const dateStr = iso.replace('T', ' ').slice(0, 19);
-  const refId = cleanText(transfer.id, 'N/A');
-  const note = cleanText(transfer.transferNote, 'Road-side emergency restock during active work order.');
-  const approvedBy = cleanText(transfer.authorizedBy, 'Duty Dispatcher');
+  const refId = cleanText(_safeGet(transfer, 'id', null), 'N/A');
+  const note = cleanText(_safeGet(transfer, 'transferNote', null), 'Road-side emergency restock during active work order.');
+  const approvedBy = cleanText(_safeGet(transfer, 'authorizedBy', null), 'Duty Dispatcher');
 
   return [
     `================================================================`,
@@ -541,12 +663,10 @@ export function generateVehicleTransferReceipt(transfer) {
  */
 export function setupVehicleTransferModal(options = {}) {
   options = options && typeof options === 'object' ? options : {};
-  const {
-    getState = () => ({}),
-    storage = null,
-    onToast = null,
-    clipboard = null
-  } = options;
+  const getState = _safeGet(options, 'getState', () => ({}));
+  const storage = _safeGet(options, 'storage', null);
+  const onToast = _safeGet(options, 'onToast', null);
+  const clipboard = _safeGet(options, 'clipboard', null);
 
   if (typeof document === 'undefined') return { open: () => {}, close: () => {} };
 

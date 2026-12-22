@@ -9,27 +9,87 @@
 
 export const GPS_BREADCRUMBS_STORAGE_KEY = 'shahdara_technician_gps_breadcrumbs_v1';
 
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy/optimal nahi banta.
+const _foldFw = v => String(v).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+const _foldDigits = v => _foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => { const c = ch.codePointAt(0); return String(c >= 0x06F0 ? c - 0x06F0 : c - 0x0660); }).replace(/\u066B/g, '.').replace(/\u066C/g, ',').replace(/\u2212/g, '-');
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const s = v.trim().replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/٫/g, '.');
+  const s = _foldDigits(v).trim();
   if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+const _canon = v => {
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g, '')
+    .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9').trim().replace(/\s+/g, ' ').toLowerCase();
+};
+const _canonWord = v => _canon(v).replace(/[.!]+$/, '').trim();
+const _flagState = v => {
+  if (typeof v === 'boolean') return v;
+  if (v === 1) return true;
+  if (v === 0) return false;
+  if (typeof v !== 'string') return null;
+  const s = _canonWord(v);
+  if (s.includes('/')) return null;
+  if (['true', 'yes', '1', 'on', 'enabled'].includes(s)) return true;
+  if (['false', 'no', '0', 'off', 'disabled', ''].includes(s)) return false;
+  return null;
+};
+const _isPlaceholder = v => {
+  if (typeof v !== 'string' && typeof v !== 'number') return true;
+  const s = _canonWord(v);
+  if (s === 'a' || s === 'n') return false;
+  if (/[\u0600-\u06FF]/.test(String(v))) return false;
+  if (!s) return true;
+  const set = new Set(['n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'undefined', 'tbd', 'not available', 'no area', '-', '--']);
+  if (set.has(s)) return true;
+  const parts = s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every(p => set.has(p) || p === 'n' || p === 'a');
+};
+const _safeGet = (o, k, fb) => {
+  try {
+    if (!o || typeof o !== 'object') return fb;
+    const v = o[k];
+    return v === undefined ? fb : v;
+  } catch { return fb; }
+};
+const _getterFailed = (o, k) => { try { void o[k]; return false; } catch { return true; } };
+const _matchById = (list, v) => {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const exact = list.find(x => x.id === v);
+  if (exact) return exact;
+  const key = _canonWord(v).replace(/[\s_]+/g, '-');
+  if (!key || key.includes('/')) return null;
+  const hits = list.filter(x => _canonWord(x.id).replace(/[\s_]+/g, '-') === key);
+  return hits.length === 1 ? hits[0] : null;
+};
 function validLat(v) { const n = strictNum(v); return n !== null && n >= -90 && n <= 90 ? n : null; }
 function validLng(v) { const n = strictNum(v); return n !== null && n >= -180 && n <= 180 ? n : null; }
-function cleanText(v, fallback) { const s = String(v ?? '').replace(/[\r\n]+/g, ' ').trim(); return s && s !== '-' ? s : fallback; }
+function cleanText(v, fallback) {
+  if (typeof v !== 'string' && typeof v !== 'number') return fallback;
+  const s = String(v).replace(/[\r\n]+/g, ' ').trim();
+  return _isPlaceholder(s) ? fallback : s.slice(0, 200);
+}
 function validIso(v) {
   if (typeof v !== 'string') return null;
-  const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const folded = _foldDigits(v);
+  const m = folded.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return null;
   const check = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   if (check.getUTCFullYear() !== +m[1] || check.getUTCMonth() !== +m[2] - 1 || check.getUTCDate() !== +m[3]) return null;
-  const d = new Date(v);
+  const d = new Date(folded);
   return isNaN(d) ? null : d.toISOString();
 }
-function flagVal(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
+function flagVal(v) { return _flagState(v) === true; }
+
 
 
 /**
@@ -164,11 +224,12 @@ export function calculateBearingDegrees(lat1, lon1, lat2, lon2) {
  */
 export function evaluateNodeGeofence(techLat, techLng, node, overrideRadius = null) {
   const oRadius = strictNum(overrideRadius);
-  const nRadius = node && typeof node === 'object' ? strictNum(node.radiusMeters) : null;
-  const threshold = oRadius !== null && oRadius > 0 ? oRadius : (nRadius !== null && nRadius > 0 ? nRadius : 60);
+  const nRadius = strictNum(_safeGet(node, 'radiusMeters', null));
+  const rawThreshold = oRadius !== null && oRadius > 0 ? oRadius : (nRadius !== null && nRadius > 0 ? nRadius : 60);
+  const threshold = Math.min(5000, rawThreshold);
   const lat = validLat(techLat); const lng = validLng(techLng);
-  const nodeLat = node && typeof node === 'object' ? validLat(node.lat) : null;
-  const nodeLng = node && typeof node === 'object' ? validLng(node.lng) : null;
+  const nodeLat = validLat(_safeGet(node, 'lat', null));
+  const nodeLng = validLng(_safeGet(node, 'lng', null));
   if (lat === null || lng === null || nodeLat === null || nodeLng === null) {
     return { isInside: false, distanceMeters: 0, thresholdMeters: threshold };
   }
@@ -197,8 +258,10 @@ export function findNearestFieldNode(lat, lng, nodesList = SHAHDARA_FIELD_NODES)
   let minDistance = Infinity;
 
   for (const node of nodesList) {
-    if (!node || typeof node !== 'object' || typeof node.lat !== 'number' || typeof node.lng !== 'number' || validLat(node.lat) === null || validLng(node.lng) === null) continue;
-    const dist = haversineDistanceMeters(lat, lng, node.lat, node.lng);
+    if (!node || typeof node !== 'object') continue;
+    const nLat = _safeGet(node, 'lat', null); const nLng = _safeGet(node, 'lng', null);
+    if (typeof nLat !== 'number' || typeof nLng !== 'number' || validLat(nLat) === null || validLng(nLng) === null) continue;
+    const dist = haversineDistanceMeters(lat, lng, nLat, nLng);
     if (dist < minDistance) {
       minDistance = dist;
       nearest = node;
@@ -210,7 +273,7 @@ export function findNearestFieldNode(lat, lng, nodesList = SHAHDARA_FIELD_NODES)
   }
 
   const geofence = evaluateNodeGeofence(lat, lng, nearest);
-  const bearing = calculateBearingDegrees(lat, lng, nearest.lat, nearest.lng);
+  const bearing = calculateBearingDegrees(lat, lng, _safeGet(nearest, 'lat', null), _safeGet(nearest, 'lng', null));
 
   return {
     node: nearest,
@@ -245,9 +308,11 @@ export function getGpsBreadcrumbsStore(storage = null) {
     const seen = new Set(); const clean = [];
     for (const pt of parsed) {
       if (!pt || typeof pt !== 'object') continue;
-      if (typeof pt.lat !== 'number' || typeof pt.lng !== 'number') continue;
-      if (validLat(pt.lat) === null || validLng(pt.lng) === null) continue;
-      if (pt.id !== undefined && pt.id !== null) { if (seen.has(String(pt.id))) continue; seen.add(String(pt.id)); }
+      const pLat = _safeGet(pt, 'lat', null); const pLng = _safeGet(pt, 'lng', null);
+      if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+      if (validLat(pLat) === null || validLng(pLng) === null) continue;
+      const pid = _safeGet(pt, 'id', null);
+      if (!_isPlaceholder(pid)) { const key = _canon(pid); if (seen.has(key)) continue; seen.add(key); }
       clean.push(pt);
     }
     return clean.slice(-200);
@@ -268,7 +333,14 @@ export function saveGpsBreadcrumbsStore(breadcrumbs, storage = null) {
   if (!store) return false;
   if (!Array.isArray(breadcrumbs)) return false;
   try {
-    const list = breadcrumbs.filter(pt => pt && typeof pt === 'object' && validLat(pt.lat) !== null && validLng(pt.lng) !== null).slice(-200);
+    const seenSave = new Set();
+    const list = breadcrumbs.filter(pt => {
+      if (!pt || typeof pt !== 'object') return false;
+      if (validLat(_safeGet(pt, 'lat', null)) === null || validLng(_safeGet(pt, 'lng', null)) === null) return false;
+      const pid = _safeGet(pt, 'id', null);
+      if (!_isPlaceholder(pid)) { const key = _canon(pid); if (seenSave.has(key)) return false; seenSave.add(key); }
+      return true;
+    }).slice(-200);
     store.setItem(GPS_BREADCRUMBS_STORAGE_KEY, JSON.stringify(list));
     return true;
   } catch (err) {
@@ -303,32 +375,33 @@ export function clearGpsBreadcrumbsStore(storage = null) {
  */
 export function recordGpsBreadcrumb(fix, storage = null, options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const lat = fix && typeof fix === 'object' ? validLat(fix.lat) : null;
-  const lng = fix && typeof fix === 'object' ? validLng(fix.lng) : null;
+  const lat = validLat(_safeGet(fix, 'lat', null));
+  const lng = validLng(_safeGet(fix, 'lng', null));
   if (lat === null || lng === null) {
     return { success: false, point: null, reason: 'Invalid coordinates' };
   }
-  const maxRaw = strictNum(opts.maxAccuracyMeters);
-  const maxAccuracy = maxRaw !== null && maxRaw > 0 ? maxRaw : 75;
-  const accuracy = fix.accuracy === undefined || fix.accuracy === null ? 10 : strictNum(fix.accuracy);
+  const maxRaw = strictNum(_safeGet(opts, 'maxAccuracyMeters', null));
+  const maxAccuracy = maxRaw !== null && maxRaw > 0 ? Math.min(5000, maxRaw) : 75;
+  const accIn = _safeGet(fix, 'accuracy', null);
+  const accuracy = accIn === null ? 10 : strictNum(accIn);
   if (accuracy === null || accuracy < 0 || accuracy > maxAccuracy) {
     return { success: false, point: null, reason: `Fix accuracy ${accuracy}m exceeds threshold ${maxAccuracy}m` };
   }
   const nearest = findNearestFieldNode(lat, lng);
-  const speedRaw = strictNum(fix.speed);
-  const headingRaw = strictNum(fix.heading);
-  const batteryRaw = strictNum(fix.batteryLevel);
+  const speedRaw = strictNum(_safeGet(fix, 'speed', null));
+  const headingRaw = strictNum(_safeGet(fix, 'heading', null));
+  const batteryRaw = strictNum(_safeGet(fix, 'batteryLevel', null));
   const breadcrumb = {
     id: `fix-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     lat: Math.round(lat * 1000000) / 1000000,
     lng: Math.round(lng * 1000000) / 1000000,
     accuracy: Math.round(accuracy * 10) / 10,
-    speed: speedRaw !== null && speedRaw >= 0 ? Math.round(speedRaw * 10) / 10 : null,
+    speed: speedRaw !== null && speedRaw >= 0 && speedRaw <= 300 ? Math.round(speedRaw * 10) / 10 : null,
     heading: headingRaw !== null ? ((Math.round(headingRaw) % 360) + 360) % 360 : null,
     batteryLevel: batteryRaw !== null ? Math.max(0, Math.min(100, Math.round(batteryRaw))) : null,
-    technicianId: cleanText(fix.technicianId, 'TECH-SHAH-01'),
-    activeOrderId: cleanText(fix.activeOrderId, null),
-    timestamp: validIso(fix.timestamp) || new Date().toISOString(),
+    technicianId: cleanText(_safeGet(fix, 'technicianId', null), 'TECH-SHAH-01'),
+    activeOrderId: cleanText(_safeGet(fix, 'activeOrderId', null), null),
+    timestamp: validIso(_safeGet(fix, 'timestamp', null)) || new Date().toISOString(),
     nearestNodeId: nearest.node ? nearest.node.id : null,
     nearestNodeDistanceMeters: nearest.distanceMeters,
     isInsideGeofence: nearest.isWithinGeofence
@@ -347,8 +420,15 @@ export function recordGpsBreadcrumb(fix, storage = null, options = {}) {
  * @returns {object} Telemetry summary
  */
 export function calculateBreadcrumbMetrics(breadcrumbs) {
+  const seenMetric = new Set();
   const points = Array.isArray(breadcrumbs)
-    ? breadcrumbs.filter(pt => pt && typeof pt === 'object' && validLat(pt.lat) !== null && validLng(pt.lng) !== null)
+    ? breadcrumbs.filter(pt => {
+        if (!pt || typeof pt !== 'object') return false;
+        if (validLat(_safeGet(pt, 'lat', null)) === null || validLng(_safeGet(pt, 'lng', null)) === null) return false;
+        const pid = _safeGet(pt, 'id', null);
+        if (!_isPlaceholder(pid)) { const key = _canon(pid); if (seenMetric.has(key)) return false; seenMetric.add(key); }
+        return true;
+      })
     : [];
   breadcrumbs = points;
   if (breadcrumbs.length === 0) {
@@ -372,18 +452,18 @@ export function calculateBreadcrumbMetrics(breadcrumbs) {
 
   for (let i = 0; i < breadcrumbs.length; i++) {
     const pt = breadcrumbs[i];
-    if (flagVal(pt.isInsideGeofence)) {
+    if (flagVal(_safeGet(pt, 'isInsideGeofence', null))) {
       geofenceCount++;
     }
-    const spd = strictNum(pt.speed);
-    if (spd !== null && spd > 0) {
+    const spd = strictNum(_safeGet(pt, 'speed', null));
+    if (spd !== null && spd > 0 && spd <= 300) {
       speedSum += spd;
       speedCount++;
     }
 
     if (i > 0) {
       const prev = breadcrumbs[i - 1];
-      const dist = haversineDistanceMeters(prev.lat, prev.lng, pt.lat, pt.lng);
+      const dist = haversineDistanceMeters(_safeGet(prev, 'lat', null), _safeGet(prev, 'lng', null), _safeGet(pt, 'lat', null), _safeGet(pt, 'lng', null));
       totalDistance += dist;
     }
   }
@@ -392,13 +472,13 @@ export function calculateBreadcrumbMetrics(breadcrumbs) {
   const latestFix = breadcrumbs[breadcrumbs.length - 1];
 
   let durationMinutes = 0;
-  const iso0 = validIso(firstFix.timestamp); const iso1 = validIso(latestFix.timestamp);
+  const iso0 = validIso(_safeGet(firstFix, 'timestamp', null)); const iso1 = validIso(_safeGet(latestFix, 'timestamp', null));
   if (iso0 && iso1) {
     const t0 = new Date(iso0).getTime(); const t1 = new Date(iso1).getTime();
     if (t1 >= t0) durationMinutes = Math.round((t1 - t0) / 60000 * 10) / 10;
   }
   let batteryDrain = 0;
-  const bat0 = strictNum(firstFix.batteryLevel); const bat1 = strictNum(latestFix.batteryLevel);
+  const bat0 = strictNum(_safeGet(firstFix, 'batteryLevel', null)); const bat1 = strictNum(_safeGet(latestFix, 'batteryLevel', null));
   if (bat0 !== null && bat1 !== null) {
     const c0 = Math.max(0, Math.min(100, bat0)); const c1 = Math.max(0, Math.min(100, bat1));
     batteryDrain = Math.max(0, c0 - c1);
@@ -425,25 +505,27 @@ export function calculateBreadcrumbMetrics(breadcrumbs) {
  * @returns {string} WhatsApp-ready text with Google Maps hyperlink
  */
 export function generateTechnicianLocationShare(fix, nearestNode = null, activeOrderId = null) {
-  const lat = fix && typeof fix === 'object' ? validLat(fix.lat) : null;
-  const lng = fix && typeof fix === 'object' ? validLng(fix.lng) : null;
+  const lat = validLat(_safeGet(fix, 'lat', null));
+  const lng = validLng(_safeGet(fix, 'lng', null));
   if (lat === null || lng === null) {
     return 'Technician location not available.';
   }
-  const techId = cleanText(fix.technicianId, 'Field Lineman');
-  const orderTag = cleanText(activeOrderId, null) || cleanText(fix.activeOrderId, null) || 'General Patrol';
-  const nodeOk = nearestNode && typeof nearestNode === 'object' && validLat(nearestNode.lat) !== null && validLng(nearestNode.lng) !== null;
+  const techId = cleanText(_safeGet(fix, 'technicianId', null), 'Field Lineman');
+  const orderTag = cleanText(activeOrderId, null) || cleanText(_safeGet(fix, 'activeOrderId', null), null) || 'General Patrol';
+  const nodeLat = validLat(_safeGet(nearestNode, 'lat', null));
+  const nodeLng = validLng(_safeGet(nearestNode, 'lng', null));
+  const nodeOk = nodeLat !== null && nodeLng !== null;
   const nodeInfo = nodeOk
-    ? `${cleanText(nearestNode.name, 'Shahdara Network Zone')} (${Math.round(haversineDistanceMeters(lat, lng, nearestNode.lat, nearestNode.lng))}m)`
+    ? `${cleanText(_safeGet(nearestNode, 'name', null), 'Shahdara Network Zone')} (${Math.round(haversineDistanceMeters(lat, lng, nodeLat, nodeLng))}m)`
     : 'Shahdara Network Zone';
-  const iso = validIso(fix.timestamp);
+  const iso = validIso(_safeGet(fix, 'timestamp', null));
   const timeStr = iso
     ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : 'Just now';
-  const batRaw = strictNum(fix.batteryLevel);
+  const batRaw = strictNum(_safeGet(fix, 'batteryLevel', null));
   const batStr = batRaw !== null ? `${Math.max(0, Math.min(100, Math.round(batRaw)))}%` : 'N/A';
-  const accRaw = strictNum(fix.accuracy);
-  const accStr = accRaw !== null && accRaw >= 0 ? `±${Math.round(accRaw * 10) / 10}m` : 'GPS Standard';
+  const accRaw = strictNum(_safeGet(fix, 'accuracy', null));
+  const accStr = accRaw !== null && accRaw >= 0 && accRaw <= 1000 ? `±${Math.round(accRaw * 10) / 10}m` : 'GPS Standard';
 
   return `📍 *Shahdara ISP Field Dispatch - Live Location*
 👤 *Tech:* ${techId}
@@ -462,12 +544,12 @@ export function generateTechnicianLocationShare(fix, nearestNode = null, activeO
  */
 export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
-  const wRaw = strictNum(opts.width); const hRaw = strictNum(opts.height);
+  const wRaw = strictNum(_safeGet(opts, 'width', null)); const hRaw = strictNum(_safeGet(opts, 'height', null));
   const width = Math.round(Math.max(280, Math.min(1200, wRaw !== null ? wRaw : 420)));
   const height = Math.round(Math.max(180, Math.min(780, hRaw !== null ? hRaw : 260)));
   const validPoints = (Array.isArray(breadcrumbs) ? breadcrumbs : [])
-    .filter(b => b && typeof b === 'object' && validLat(b.lat) !== null && validLng(b.lng) !== null)
-    .map(b => ({ ...b, lat: validLat(b.lat), lng: validLng(b.lng) }));
+    .filter(b => b && typeof b === 'object' && validLat(_safeGet(b, 'lat', null)) !== null && validLng(_safeGet(b, 'lng', null)) !== null)
+    .map(b => ({ lat: validLat(_safeGet(b, 'lat', null)), lng: validLng(_safeGet(b, 'lng', null)), heading: _safeGet(b, 'heading', null) }));
   breadcrumbs = validPoints;
   const allPoints = [...SHAHDARA_FIELD_NODES, ...validPoints.map(b => ({ lat: b.lat, lng: b.lng }))];
 
@@ -557,8 +639,8 @@ export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
   let latestMarker = '';
   if (latestPoint) {
     const { px, py, pt } = latestPoint;
-    const headingRaw = strictNum(pt.heading);
-    const heading = headingRaw !== null ? ((Math.round(headingRaw) % 360) + 360) % 360 : 0;
+    const headingRaw = strictNum(_safeGet(pt, 'heading', null));
+    const heading = headingRaw !== null && Math.abs(headingRaw) <= 720 ? ((Math.round(headingRaw) % 360) + 360) % 360 : 0;
     latestMarker = `
       <g class="gps-svg-live-tech" transform="translate(${px}, ${py})">
         <circle cx="0" cy="0" r="14" fill="#10b981" fill-opacity="0.25">
@@ -618,12 +700,12 @@ export function renderMobileGpsBreadcrumbsSvg(breadcrumbs = [], options = {}) {
 export function setupMobileGpsBreadcrumbsModal(options = {}) {
   const opts = options && typeof options === 'object' ? options : {};
   options = opts;
-  const modal = opts.modalElement || (typeof document !== 'undefined' ? document.getElementById('mobileGpsBreadcrumbsModal') : null);
+  const modal = _safeGet(opts, 'modalElement', null) || (typeof document !== 'undefined' ? document.getElementById('mobileGpsBreadcrumbsModal') : null);
   if (!modal) return;
   if (modal.dataset && modal.dataset.gpsWired === '1') return;
   if (modal.dataset) modal.dataset.gpsWired = '1';
 
-  const storage = options.storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const storage = _safeGet(options, 'storage', null) || (typeof localStorage !== 'undefined' ? localStorage : null);
 
   const containerSvg = modal.querySelector('#gpsModalSvgContainer');
   const statsFixes = modal.querySelector('#gpsStatFixes');

@@ -72,11 +72,12 @@ function safeGet(record, key) {
 }
 function isArchivedVariant(record) {
   const truthy = (v) => v === true || v === 1
-    || ['true', 'yes', 'archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'ہاں', 'جی ہاں', 'منسوخ', 'حذف'].includes(foldKey(v));
-  return truthy(safeGet(record, 'archived')) || truthy(safeGet(record, 'deleted'))
-    || truthy(safeGet(record, 'cancelled')) || truthy(safeGet(record, 'canceled'))
-    || ['archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(record, 'status')))
-    || ['archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(record, 'state')));
+    || ['true', 'yes', 'archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'void', 'voided', 'gone', 'inactive', 'ہاں', 'جی ہاں', 'منسوخ', 'حذف', 'ختم', 'بند'].includes(foldKey(v));
+  return ['archived', 'isArchived', 'is_archived', 'deleted', 'isDeleted', 'is_deleted',
+    'cancelled', 'isCancelled', 'is_canceled', 'canceled', 'voided', 'isVoided', 'is_voided',
+    'void', 'gone', 'inactive', 'isInactive'].some((key) => truthy(safeGet(record, key)))
+    || ['archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'void', 'voided', 'gone', 'inactive', 'removed', 'closed', 'منسوخ', 'حذف', 'ختم', 'بند'].includes(foldKey(safeGet(record, 'status')))
+    || ['archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'void', 'voided', 'gone', 'inactive', 'removed', 'closed', 'منسوخ', 'حذف', 'ختم', 'بند'].includes(foldKey(safeGet(record, 'state')));
 }
 function foldDigits(value) {
   return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
@@ -89,8 +90,8 @@ function foldDigits(value) {
 }
 function stripCurrency(text) {
   let out = text.trim();
-  out = out.replace(/^(?:rs\.?\s*:?|pkr\s*:?|روپے|روپیہ|روپيہ)\s*:?\s*/i, '');
-  out = out.replace(/\s*(?:rs\.?|pkr|روپے|روپیہ|روپيہ)(?:\s*[:۔.]|\s*\/-)?$/i, '');
+  out = out.replace(/^(?:rs\.?\s*:?|pkr\s*(?:\/-)?\s*:?|rupees?|روپے|روپیہ|روپيہ)\s*:?\s*/i, '');
+  out = out.replace(/\s*(?:rs\.?|pkr|rupees?|روپے|روپیہ|روپيہ)(?:\s*[:۔.]|\s*\/-)?$/i, '');
   out = out.replace(/\s*(?:\/-)$/i, '');
   return out.trim();
 }
@@ -100,10 +101,10 @@ function strictMoneyText(value) {
   if (typeof value !== 'string') return null;
   const text = stripCurrency(foldDigits(value).trim()).replace(/\s+/g, ' ');
   // A lakh/hazar word figure reads whole; a glued suffix refuses.
-  const word = /^(ڈیڑھ|\d{1,3}(?:[ ,]\d{3})+|\d+(?:\.\d{1,2})?)\s*(lakhs?|lacs?|لاکھ|لاكھ|thousands?|hazar|ہزار|هزار)$/i.exec(text);
+  const word = /^(ڈیڑھ|ڈھائی|\d{1,3}(?:[ ,]\d{3})+|\d+(?:\.\d{1,2})?)\s*(lakhs?|lacs?|لاکھ|لاكھ|thousands?|hazar|ہزار|هزار|hundreds?|سو)$/i.exec(text);
   if (word) {
-    const baseFigure = word[1] === 'ڈیڑھ' ? 1.5 : Number(word[1].replace(/[ ,]/g, ''));
-    return baseFigure * (/lakh|lac|لاکھ|لاكھ/i.test(word[2]) ? 100000 : 1000);
+    const baseFigure = word[1] === 'ڈیڑھ' ? 1.5 : word[1] === 'ڈھائی' ? 2.5 : Number(word[1].replace(/[ ,]/g, ''));
+    return baseFigure * (/lakh|lac|لاکھ|لاكھ/i.test(word[2]) ? 100000 : /hundred|سو/i.test(word[2]) ? 100 : 1000);
   }
   // Space grouping is validated western/lakh, like comma grouping;
   // a damaged space grouping never merges its digits. A second
@@ -135,18 +136,37 @@ const METHOD_CANONICAL = new Map([
   ['cash', 'Cash'], ['easypaisa', 'Easypaisa'], ['jazzcash', 'JazzCash'],
   ['nayapay', 'NayaPay'], ['raast', 'Raast'], ['bank transfer', 'Bank Transfer'],
 ]);
+// A method may ride as a plain name or a { name } record; an empty
+// or placeholder primary falls to the alternate key.
+function methodTextOf(value) {
+  if (typeof value === 'string' || typeof value === 'number') return cleanText(value);
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of ['name', 'method', 'value', 'label', 'payment_method', 'paymentMethod']) {
+      const text = methodTextOf(safeGet(value, key));
+      if (text && !isPlaceholder(text)) return text;
+    }
+  }
+  return '';
+}
+const METHOD_COMPACT_KEYS = new Map([
+  ['jazzcash', 'jazzcash'], ['easypaisa', 'easypaisa'], ['nayapay', 'nayapay'],
+  ['banktransfer', 'bank transfer'], ['نیاپے', 'nayapay'], ['بینک', 'bank transfer'],
+  ['جازکیش', 'jazzcash'], ['ایزیپیسہ', 'easypaisa'],
+]);
 function methodKey(value) {
-  const key = foldKey(value);
-  return METHOD_URDU_KEYS.get(key) ?? key;
+  const key = foldKey(methodTextOf(value) || value);
+  const urdu = METHOD_URDU_KEYS.get(key);
+  if (urdu) return urdu;
+  return METHOD_COMPACT_KEYS.get(key.replace(/[\s-]+/g, '')) ?? key;
 }
 function canonicalMethodName(value) {
-  const text = cleanText(value ?? '').replace(/[.!؟۔:]+$/g, '').trim();
+  const text = methodTextOf(value).replace(/[.!؟۔:]+$/g, '').trim();
   return METHOD_CANONICAL.get(methodKey(text)) ?? text;
 }
 
 function customerDisplayName(customer) {
   if (!customer || typeof customer !== 'object') return '';
-  for (const key of ['name', 'customerName', 'customer_name']) {
+  for (const key of ['name', 'customerName', 'customer_name', 'fullName', 'full_name']) {
     const name = cleanText(safeGet(customer, key) ?? '');
     if (name && !isPlaceholder(name)) return name;
   }
@@ -155,7 +175,7 @@ function customerDisplayName(customer) {
 
 function customerDisplayNumber(customer) {
   if (!customer || typeof customer !== 'object') return '';
-  for (const key of ['customerNumber', 'number', 'customer_number']) {
+  for (const key of ['customerNumber', 'number', 'customer_number', 'accountNumber', 'account_number', 'customer_no']) {
     const text = foldDigits(cleanText(safeGet(customer, key) ?? '')).replace(/^#+/, '').trim();
     if (text && !isPlaceholder(text)) return text;
   }
@@ -203,7 +223,7 @@ export function quickCollectOneScreenMethodOptions(methods) {
   const options = [];
   const seenMethods = new Set();
   for (const method of list) {
-    const rawValue = cleanText(method ?? '').replace(/[.!؟۔:]+$/g, '').trim();
+    const rawValue = methodTextOf(method).replace(/[.!؟۔:]+$/g, '').trim();
     if (isPlaceholder(rawValue)) continue;
     const key = methodKey(rawValue);
     if (seenMethods.has(key)) continue;
@@ -306,7 +326,10 @@ export function quickCollectOneScreenDraft(input = {}) {
   const firstField = (keys) => {
     for (const key of keys) {
       const value = safeGet(input, key);
-      if (value !== undefined && value !== null && value !== '') return value;
+      if (value === undefined || value === null || value === '') continue;
+      // A placeholder primary is no value: the alternate key counts.
+      if (typeof value === 'string' && isPlaceholder(value)) continue;
+      return value;
     }
     return safeGet(input, keys[0]);
   };
@@ -314,7 +337,7 @@ export function quickCollectOneScreenDraft(input = {}) {
   const amountText = firstField(['amountText', 'amount']);
   const method = firstField(['method', 'payment_method', 'paymentMethod']);
   const methods = firstField(['methods', 'payment_methods', 'paymentMethods']);
-  const dateText = firstField(['dateText', 'payment_date', 'date']);
+  const dateText = firstField(['dateText', 'payment_date', 'paymentDate', 'date']);
   const month = firstField(['month', 'bill_month', 'billMonth']);
   const customer = cleanText(customerId ?? '');
   if (isPlaceholder(customer)) {
@@ -324,12 +347,12 @@ export function quickCollectOneScreenDraft(input = {}) {
   if (amountCents === null) {
     return { ok: false, field: 'amount', reason: QUICK_COLLECT_ONE_SCREEN_NO_AMOUNT_TEXT };
   }
-  let pickedMethod = cleanText(method ?? '').replace(/[.!؟۔:]+$/g, '').trim();
+  let pickedMethod = methodTextOf(method).replace(/[.!؟۔:]+$/g, '').trim();
   if (isPlaceholder(pickedMethod)) {
     return { ok: false, field: 'method', reason: QUICK_COLLECT_ONE_SCREEN_NO_METHOD_TEXT };
   }
   if (Array.isArray(methods) && methods.length > 0) {
-    const offered = methods.map((entry) => cleanText(entry ?? '').replace(/[.!؟۔:]+$/g, '').trim()).filter((entry) => !isPlaceholder(entry));
+    const offered = methods.map((entry) => methodTextOf(entry).replace(/[.!؟۔:]+$/g, '').trim()).filter((entry) => !isPlaceholder(entry));
     const canonical = offered.find((entry) => methodKey(entry) === methodKey(pickedMethod));
     if (!canonical) {
       return { ok: false, field: 'method', reason: QUICK_COLLECT_ONE_SCREEN_NO_METHOD_TEXT };
@@ -399,9 +422,19 @@ function comboboxDues(entry) {
   return null;
 }
 
+function textOfValue(value) {
+  if (typeof value === 'string' || typeof value === 'number') return cleanText(value);
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const key of ['name', 'mohalla', 'mohalla_name', 'value', 'label']) {
+      const text = textOfValue(safeGet(value, key));
+      if (text && !isPlaceholder(text)) return text;
+    }
+  }
+  return '';
+}
 function comboboxMohalla(entry) {
-  for (const key of ['mohalla', 'area', 'mohalla_name']) {
-    const value = cleanText(safeGet(entry, key) ?? '');
+  for (const key of ['mohalla', 'mohalla_name', 'mohallaName', 'area', 'area_name', 'areaName']) {
+    const value = textOfValue(safeGet(entry, key));
     if (value && foldKey(value) !== 'unassigned' && !isPlaceholder(value)) return value;
   }
   return 'Not recorded';
@@ -458,18 +491,26 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
   if (!normalized) return [...list];
   return list.filter((choice) => {
     if (!choice || typeof choice !== 'object') return false;
-    const number = foldDigits(cleanText(safeGet(choice, 'number') ?? '')).replace(/^#+/, '');
-    return foldKey(safeGet(choice, 'name') ?? '').includes(normalized)
-      || number.includes(normalized)
-      || `#${number}`.includes(normalized)
-      || foldKey(safeGet(choice, 'mohalla') ?? '').includes(normalized);
+    const number = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? '')).replace(/^#+/, '');
+    const value = foldDigits(cleanText(safeGet(choice, 'value') ?? safeGet(choice, 'id') ?? '')).replace(/^#+/, '');
+    return foldKey(safeGet(choice, 'name') ?? safeGet(choice, 'fullName') ?? '').includes(normalized)
+      || (number !== '' && (number.includes(normalized) || `#${number}`.includes(normalized)))
+      || (value !== '' && (value === normalized.replace(/^#+/, '') || `#${value}` === normalized))
+      || foldKey(textOfValue(safeGet(choice, 'mohalla'))).includes(normalized);
   });
 }
 
 function comboboxBadgeHtml(choice) {
   if (!choice || typeof choice !== 'object') return '';
-  const rawDues = safeGet(choice, 'totalDues');
-  const dues = typeof rawDues === 'number' ? rawDues : strictMoneyText(rawDues);
+  let rawDues = safeGet(choice, 'totalDues');
+  if (rawDues === undefined || rawDues === null || rawDues === '' || (typeof rawDues === 'string' && isPlaceholder(rawDues))) rawDues = safeGet(choice, 'total_dues');
+  let dues = typeof rawDues === 'number' ? rawDues : strictMoneyText(rawDues);
+  if (typeof dues !== 'number' || !Number.isFinite(dues)) {
+    for (const key of ['totalDuesCents', 'duesCents', 'total_dues_cents', 'dues_cents']) {
+      const cents = strictCents(safeGet(choice, key));
+      if (cents !== null && cents >= 0) { dues = cents / 100; break; }
+    }
+  }
   if (typeof dues !== 'number' || !Number.isFinite(dues)) return '';
   // A negative, absurd, or sub-paisa figure is damaged: no badge,
   // never a green Paid or a fantasy Due figure.
@@ -489,11 +530,11 @@ function comboboxBadgeHtml(choice) {
 // escaped.
 export function quickCollectOneScreenComboboxOptionHtml(choice, selected = false) {
   if (!choice || typeof choice !== 'object') return '';
-  const number = foldDigits(cleanText(safeGet(choice, 'number') ?? '')).replace(/^#+/, '');
-  const name = cleanText(safeGet(choice, 'name') ?? '');
+  const number = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? safeGet(choice, 'customer_number') ?? '')).replace(/^#+/, '');
+  const name = customerDisplayName(choice) || cleanText(safeGet(choice, 'name') ?? '');
   if (!name || isPlaceholder(name)) return '';
   const label = number ? `#${number} · ${name}` : name;
-  return `<li class="qos-combobox-option" role="option" aria-selected="${selected ? 'true' : 'false'}" data-qos-customer-id="${escapeHtml(safeGet(choice, 'value'))}"><span class="qos-option-main"><span class="qos-option-name">${escapeHtml(label)}</span><span class="qos-option-mohalla">${escapeHtml(safeGet(choice, 'mohalla'))}</span></span>${comboboxBadgeHtml(choice)}</li>`;
+  return `<li class="qos-combobox-option" role="option" aria-selected="${selected ? 'true' : 'false'}" data-qos-customer-id="${escapeHtml(safeGet(choice, 'value'))}"><span class="qos-option-main"><span class="qos-option-name">${escapeHtml(label)}</span><span class="qos-option-mohalla">${escapeHtml(textOfValue(safeGet(choice, 'mohalla')) || safeGet(choice, 'mohalla'))}</span></span>${comboboxBadgeHtml(choice)}</li>`;
 }
 
 // The combobox itself: a text input the operator types into, a
@@ -549,7 +590,7 @@ export function quickCollectOneScreenMethodKind(method) {
 // shop instead of falling back to Cash. The stored values are never
 // renamed — a new pick simply submits the canonical method.
 function canonicalShopMethod(value) {
-  const text = cleanText(value ?? '').replace(/[.!؟۔:]+$/g, '').trim();
+  const text = methodTextOf(value).replace(/[.!؟۔:]+$/g, '').trim();
   const lower = text.toLowerCase();
   if (lower === 'cash at hassan shop' || lower === 'cash at balla shop'
     || lower === 'cash at hassan balla shop') return 'Cash at Hassan Balla shop';

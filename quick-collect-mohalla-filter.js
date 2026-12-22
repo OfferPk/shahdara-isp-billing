@@ -49,6 +49,7 @@ function foldMohallaDigits(text) {
   return text.replace(/[\uFE0F\u20E3]/g, '')
     .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.codePointAt(0) % 16))
     .replace(/[\u0966-\u096F]/g, (ch) => String(ch.codePointAt(0) - 0x0966))
+    .replace(/[\u09E6-\u09EF]/g, (ch) => String(ch.codePointAt(0) - 0x09E6))
     .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.codePointAt(0) - 0xFF10));
 }
 // A dues figure counts only as a real number or strict grouped /
@@ -60,15 +61,15 @@ function mohallaStrictFigure(value) {
   let folded = foldMohallaDigits(value).replace(/[．٫]/g, '.').replace(/\u0640/g, '')
     .replace(/ي|ى/g, 'ی').replace(/ك/g, 'ک').replace(/ة|ه/g, 'ہ').trim();
   for (let i = 0; i < 3; i += 1) {
-    folded = folded.replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
-      .replace(/[\s]*(?:pkr|rs\.?|روپے|روپیہ|\/-)\s*:?\s*$/i, '').trim();
+    folded = folded.replace(/^(?:pkr\s*(?:\/-)?|rs\.?|rupees?|روپے|روپیہ)\s*:?\s*/i, '')
+      .replace(/[\s]*(?:pkr|rs\.?|rupees?|روپے|روپیہ|\/-)\s*:?\s*$/i, '').trim();
   }
   // A typed lakh/hazar figure is that many of the figure before
   // it; ڈیڑھ is one and a half of the unit.
-  const word = /^(.+?)\s*(لاکھ|ہزار|lakhs?|lac|hazar|thousands?)$/i.exec(folded);
+  const word = /^(.+?)\s*(لاکھ|ہزار|سو|lakhs?|lac|hazar|thousands?|hundreds?)$/i.exec(folded);
   if (word) {
-    const inner = word[1].trim() === 'ڈیڑھ' ? 1.5 : mohallaStrictFigure(word[1]);
-    const mult = /لاکھ|lakh|lac/i.test(word[2]) ? 100000 : 1000;
+    const inner = word[1].trim() === 'ڈیڑھ' ? 1.5 : word[1].trim() === 'ڈھائی' ? 2.5 : mohallaStrictFigure(word[1]);
+    const mult = /لاکھ|lakh|lac/i.test(word[2]) ? 100000 : /سو|hundred/i.test(word[2]) ? 100 : 1000;
     return inner === null ? null : inner * mult;
   }
   // Grouping must be western (1,500) or lakh (1,50,000) style; a
@@ -109,7 +110,7 @@ function mohallaEntryDues(entry) {
   if (strict !== null && strict >= 0 && Math.abs(strict * 100 - Math.round(strict * 100)) <= 1e-6) {
     return mohallaDuesFigure(raw);
   }
-  const cents = mohallaStrictFigure(mohallaReadAny(entry, ['totalDuesCents', 'total_dues_cents']));
+  const cents = mohallaStrictFigure(mohallaReadAny(entry, ['totalDuesCents', 'total_dues_cents', 'duesCents', 'dues_cents']));
   if (cents === null || !Number.isInteger(cents) || cents <= 0 || cents > 99999999900) return 0;
   return cents / 100;
 }
@@ -130,7 +131,13 @@ function mohallaSafeRead(entry, field) {
 }
 // Alternate keys are read past a throwing or absent primary.
 function mohallaReadAny(entry, fields) {
-  for (const field of fields) { const v = mohallaSafeRead(entry, field); if (v !== undefined) return v; }
+  for (const field of fields) {
+    const v = mohallaSafeRead(entry, field);
+    if (v === undefined || v === null || v === '') continue;
+    // A placeholder primary is no value: the alternate key counts.
+    if (typeof v === 'string' && mohallaIsPlaceholder(cleanKey(v))) continue;
+    return v;
+  }
   return undefined;
 }
 // A mohalla may ride as a plain name or as a { name } record from
@@ -144,12 +151,12 @@ function mohallaNameOf(value) {
   return '';
 }
 function mohallaArchived(entry) {
-  for (const field of ['archived', 'deleted', 'cancelled', 'canceled']) {
+  for (const field of ['archived', 'isArchived', 'is_archived', 'deleted', 'isDeleted', 'is_deleted', 'cancelled', 'isCancelled', 'is_canceled', 'canceled', 'voided', 'isVoided', 'is_voided', 'void', 'gone', 'inactive', 'isInactive']) {
     const v = mohallaSafeRead(entry, field);
     if (v === true || v === 1) return true;
-    if (typeof v === 'string' && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'cancelled', 'ہاں', 'جی ہاں', 'منسوخ'].includes(cleanKey(v).replace(/[!.,:،۔;]+$/, ''))) return true;
+    if (typeof v === 'string' && ['true', 'yes', 'y', '1', 'archived', 'deleted', 'cancelled', 'voided', 'void', 'gone', 'inactive', 'ہاں', 'جی ہاں', 'منسوخ', 'ختم', 'بند'].includes(cleanKey(v).replace(/[!.,:،۔;]+$/, ''))) return true;
   }
-  return ['archived', 'deleted', 'inactive', 'cancelled', 'canceled', 'منسوخ', 'حذف']
+  return ['archived', 'deleted', 'inactive', 'cancelled', 'canceled', 'void', 'voided', 'gone', 'removed', 'closed', 'منسوخ', 'حذف', 'ختم', 'بند']
     .some((word) => [mohallaSafeRead(entry, 'status'), mohallaSafeRead(entry, 'state')]
       .some((v) => cleanKey(v).replace(/[!.,:،۔;]+$/, '') === word));
 }
@@ -159,7 +166,7 @@ function mohallaArchived(entry) {
 function mohallaEntryIdentity(entry) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
   const id = cleanKey(mohallaReadAny(entry, ['id', 'customer_id', 'customerId']));
-  const name = cleanKey(mohallaReadAny(entry, ['name', 'customer_name', 'customerName']));
+  const name = cleanKey(mohallaReadAny(entry, ['name', 'customer_name', 'customerName', 'fullName', 'full_name']));
   if (!id || !name || mohallaIsPlaceholder(id) || mohallaIsPlaceholder(name)) return '';
   // #12, 12, CUST-013 and cust_13 are the same customer twice over.
   return id.replace(/^#+/, '').replace(/[-_\s]+/g, '')
@@ -247,7 +254,7 @@ function customerNumberOrZero(entry) {
 }
 
 function entryName(entry) {
-  return cleanKey(mohallaReadAny(entry, ['name', 'customer_name', 'customerName']));
+  return cleanKey(mohallaReadAny(entry, ['name', 'customer_name', 'customerName', 'fullName', 'full_name']));
 }
 
 /**
@@ -296,7 +303,7 @@ export function filterQuickCollectByMohalla(entries, mohalla) {
  *  No trailing period (same polish). */
 export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPkr) {
   const count = Array.isArray(matches) ? matches.length : 0;
-  const rawPlace = (typeof mohalla === 'string' || typeof mohalla === 'number' ? String(mohalla) : '').normalize('NFKC')
+  const rawPlace = mohallaNameOf(mohalla).normalize('NFKC')
     .replace(/\u0640/g, '')
     .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
     .replace(/\s+/gu, ' ').trim();

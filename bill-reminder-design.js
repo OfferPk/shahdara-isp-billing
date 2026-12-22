@@ -250,13 +250,13 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
   push({ type: 'gradientRect', x: 0, y: 0, w: W, h: headerH, from: s.headerFrom, to: s.headerTo });
   push({ type: 'rect', x: 0, y: headerH, w: W, h: 10, fill: s.accent });
   const headerInk = s.id === 'soft-minimal' ? '#0f3d2e' : '#ffffff';
-  push({ type: 'text', text: 'SHAHDARA FIBER NETWORK', x: s.showFlag !== false ? W / 2 - 64 : W / 2, y: 92, font: `800 54px ${FONT_LATIN}`, fill: headerInk, align: 'center', maxWidth: W - pad * 2 - 120 });
+  push({ type: 'text', text: 'SHAHDARA FIBER NETWORK', x: W / 2, y: 92, font: `800 54px ${FONT_LATIN}`, fill: headerInk, align: 'center', maxWidth: W - pad * 2 - (s.showFlag !== false ? 240 : 0) });
   push({
     type: 'text', text: cleanText(s.subtitle, 60) || 'BILL REMINDER / ماہانہ بل کی یاد دہانی',
-    x: s.showFlag !== false ? W / 2 - 64 : W / 2, y: 168, font: `${urduWeight} 40px ${FONT_URDU}`, fill: headerInk, align: 'center', rtl: true, maxWidth: W - pad * 2 - 120
+    x: W / 2, y: 168, font: `${urduWeight} 40px ${FONT_URDU}`, fill: headerInk, align: 'center', rtl: true, maxWidth: W - pad * 2 - 120
   });
   push({ type: 'pill', text: model.badge || model.theme?.badge || '', cx: W / 2, y: headerH - 95, h: 62, fill: '#ffffff', color: s.accent, font: `${urduWeight} 34px ${FONT_URDU}`, maxWidth: W - pad * 2 });
-  if (s.showFlag !== false) push({ type: 'flag', x: W - pad - 104, y: 30, w: 104, h: 70 });
+  if (s.showFlag !== false) push({ type: 'flag', x: W - pad - 104, y: 38, w: 104, h: 70 });
   let y = headerH + 10;
   if (s.id === 'high-alert') {
     push({ type: 'rect', x: 0, y, w: W, h: 84, fill: '#991b1b' });
@@ -295,7 +295,11 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
       push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: pad + 36, y: y + 72, font: `${urduWeight} 38px ${FONT_URDU}`, fill: muted, align: 'left', rtl: true, maxWidth: W - pad * 2 - 72 });
       push({ type: 'text', text: format(model.amount), x: W - pad - 36, y: y + 186, font: `800 84px ${FONT_LATIN}`, fill: s.amountColor, align: 'right', maxWidth: W - pad * 2 - 72 });
     } else if (s.layout === 'minimal') {
-      push({ type: 'pill', text: `DUE AMOUNT / واجب الادا رقم  ${format(model.amount)}`, cx: W / 2, y: y + 30, h: 160, fill: s.accent, color: '#ffffff', font: `800 64px ${FONT_LATIN}`, maxWidth: W - pad * 2 });
+      // Do satar: chhota label upar, bari raqam neeche (ek satar
+      // mein label+raqam sikud kar chhota ho jata tha).
+      box(pad, y, W - pad * 2, 220, s.accent, s.accent);
+      push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `${urduWeight} 38px ${FONT_URDU}`, fill: '#ffffff', align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+      push({ type: 'text', text: format(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: '#ffffff', align: 'center', maxWidth: W - pad * 2 - 48 });
     } else {
       box(pad, y, W - pad * 2, 220, dark ? '#0f172a' : s.id === 'high-alert' ? '#fef2f2' : paper, s.amountColor);
       push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `${urduWeight} 38px ${FONT_URDU}`, fill: muted, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
@@ -320,7 +324,7 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
   const urduH = 64 + urduLines.length * 88 + payH;
   box(pad, y, W - pad * 2, urduH, paper, hair);
   urduLines.forEach((line, i) => {
-    push({ type: 'text', text: line, x: W - pad - 36, y: y + 92 + i * 88, font: `${urduWeight} 40px ${FONT_URDU}`, fill: ink, align: 'right', rtl: true, maxWidth: W - pad * 2 - 72 });
+    push({ type: 'text', text: line, x: W / 2, y: y + 92 + i * 88, font: `${urduWeight} 40px ${FONT_URDU}`, fill: ink, align: 'center', rtl: true, maxWidth: W - pad * 2 - 72 });
   });
   if (s.showPaymentMethods !== false) {
     push({ type: 'text', text: 'Cash · Easypaisa · JazzCash', x: W / 2, y: y + urduH - 28, font: `700 34px ${FONT_LATIN}`, fill: s.accent, align: 'center', maxWidth: W - pad * 2 - 72 });

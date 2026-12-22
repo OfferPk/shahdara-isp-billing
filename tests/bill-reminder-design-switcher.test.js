@@ -45,20 +45,20 @@ const customTpl = (extra = {}) => ({
   showDueAmount: true, subtitle: '', messageOverride: '', ...extra
 });
 
-// Classic zero regression: baseline captured on main d24a7e38
-// before any Phase 2 edit (pattern-fake model above).
-test('1 Classic default exact purana card (teeno stage hash barabar)', () => {
+// Classic polish baseline (Chief 2026-12-22: title darmiyan,
+// Pakistan jhanda barabar, Urdu darmiyan) — pattern-fake model.
+test('1 Classic default polish card (teeno stage hash barabar)', () => {
   const expected = {
-    1: '7afbb927e88cdf9847b8647cc2d420854cd465afc67005dc7b729679a57dae47',
-    2: 'eb2e0bf4b5825d80992f85d4084c99c1866693a59e8cd07ae6a57f4e4543e214',
-    3: 'db322c6f78e0e1124ce03c0ae6bebbb6625a4ef75cb508b7a3eba358c144097f'
+    1: '00cd0fdeb9618d9a882150353f9c77190a71c140c104b3c4742d3afb7696db34',
+    2: '6a3c7b19b63b73374b2bc65db349efd867c06f05b2d35edfbe6a9ec18c86200b',
+    3: '64bf486cd4fde9d8884ac91226849760e31957342604c9f439bee7f736a71798'
   };
   for (const stage of [1, 2, 3]) {
     const layout = computeBillReminderLayout(model({ stage }));
     assert.equal(layout.width, 1600);
     assert.equal(layout.height, 3019);
     assert.equal(hash(layout.commands), expected[stage], `stage ${stage}`);
-    assert.ok(!layout.commands.some((c) => c.type === 'flag'), 'Classic mein flag kabhi nahi');
+    assert.ok(layout.commands.some((c) => c.type === 'flag'), 'Classic mein bhi Pakistan jhanda');
   }
 });
 

@@ -278,7 +278,11 @@ export function computeBillReminderLayout(model, opts = {}) {
   // Header banner (stage gradient) + emerald rule.
   push({ type: 'gradientRect', x: 0, y: 0, w: W, h: 300, from: model.theme.headerFrom, to: model.theme.headerTo });
   push({ type: 'rect', x: 0, y: 300, w: W, h: 10, fill: EMERALD });
-  push({ type: 'text', text: 'SHAHDARA FIBER NETWORK', x: W / 2, y: 92, font: `800 54px ${FONT_LATIN}`, fill: PAPER, align: 'center', maxWidth: W - pad * 2 });
+  // Title darmiyan, Pakistan jhanda dayein title wali satar ke
+  // barabar (Chief polish 2026-12-22; pehle Classic mein jhanda
+  // tha hi nahi, styled mein title bayein khiska hua tha).
+  push({ type: 'text', text: 'SHAHDARA FIBER NETWORK', x: W / 2, y: 92, font: `800 54px ${FONT_LATIN}`, fill: PAPER, align: 'center', maxWidth: W - pad * 2 - 240 });
+  push({ type: 'flag', x: W - pad - 104, y: 38, w: 104, h: 70 });
   push({ type: 'text', text: 'BILL REMINDER / ماہانہ بل کی یاد دہانی', x: W / 2, y: 168, font: `700 40px ${FONT_URDU}`, fill: PAPER, align: 'center', rtl: true, maxWidth: W - pad * 2 });
   push({ type: 'pill', text: model.badge || model.theme.badge, cx: W / 2, y: 205, h: 62, fill: PAPER, color: model.theme.accent, font: `700 34px ${FONT_URDU}`, maxWidth: W - pad * 2 });
   y = 310;
@@ -330,7 +334,7 @@ export function computeBillReminderLayout(model, opts = {}) {
   const urduH = 64 + urduLines.length * 88 + 76;
   push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: urduH, r: 24, fill: PAPER, stroke: HAIRLINE });
   urduLines.forEach((line, i) => {
-    push({ type: 'text', text: line, x: W - pad - 36, y: y + 92 + i * 88, font: `700 40px ${FONT_URDU}`, fill: INK, align: 'right', rtl: true, maxWidth: W - pad * 2 - 72 });
+    push({ type: 'text', text: line, x: W / 2, y: y + 92 + i * 88, font: `700 40px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 72 });
   });
   push({ type: 'text', text: 'Cash · Easypaisa · JazzCash', x: W / 2, y: y + urduH - 28, font: `700 34px ${FONT_LATIN}`, fill: EMERALD, align: 'center', maxWidth: W - pad * 2 - 72 });
   y += urduH + 28;
@@ -420,16 +424,18 @@ export function renderBillReminder(ctx, layout) {
       ctx.fillText(c.text, x + w / 2, c.y + c.h / 2 + 13, Math.max(0, w - 32));
       ctx.direction = 'ltr';
     } else if (c.type === 'flag') {
-      // Pakistan flag (styled cards only; Classic never emits it):
-      // green field, white hoist stripe, crescent + star.
+      // Pakistan flag: green field, white hoist stripe, crescent
+      // + star. Stub ctx par bhi crash nahi (guard har call par).
       ctx.fillStyle = '#01411c'; ctx.fillRect(c.x, c.y, c.w, c.h);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(c.x, c.y, c.w * 0.25, c.h);
       const cx = c.x + c.w * 0.66, cy = c.y + c.h / 2, r = c.h * 0.3;
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
-      ctx.beginPath(); ctx.arc(cx + r * 0.38, cy - r * 0.22, r * 0.82, 0, Math.PI * 2); ctx.fillStyle = '#01411c'; ctx.fill();
+      if (typeof ctx.arc === 'function' && typeof ctx.beginPath === 'function') {
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.beginPath(); ctx.arc(cx + r * 0.38, cy - r * 0.22, r * 0.82, 0, Math.PI * 2); ctx.fillStyle = '#01411c'; ctx.fill();
+      }
       ctx.fillStyle = '#ffffff'; ctx.font = `${Math.round(c.h * 0.34)}px ${FONT_LATIN}`; ctx.textAlign = 'center';
       ctx.fillText('★', cx + r * 0.95, cy - r * 0.55);
-      ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2; ctx.strokeRect(c.x, c.y, c.w, c.h);
+      if (typeof ctx.strokeRect === 'function') { ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 2; ctx.strokeRect(c.x, c.y, c.w, c.h); }
     } else if (c.type === 'text') {
       ctx.font = c.font; ctx.fillStyle = c.fill; ctx.textAlign = c.align;
       ctx.direction = c.rtl ? 'rtl' : 'ltr';
@@ -459,7 +465,7 @@ export function computeBillReminderLayoutForStyle(model, style, opts = {}) {
 export async function generateBillReminderPNG(model, { documentRef = globalThis.document, fonts = globalThis.document?.fonts, layout: givenLayout = null } = {}) {
   if (!model || typeof model !== 'object' || !model.theme) model = buildBillReminderModel(null);
   const layout = givenLayout && Array.isArray(givenLayout.commands) ? givenLayout : computeBillReminderLayout(model);
-  try { await fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`); await fonts?.ready; } catch { /* fallback stack still renders */ }
+  try { await Promise.all([fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`), fonts?.load?.(`400 40px 'Noto Nastaliq Urdu'`)]); await fonts?.ready; } catch { /* fallback stack still renders */ }
   if (!documentRef?.createElement) throw new Error('canvas unavailable');
   const canvas = documentRef.createElement('canvas');
   canvas.width = layout.width;
@@ -545,10 +551,10 @@ const MODAL_CSS = `
 .bill-reminder-chip{padding:8px 12px;border-radius:999px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:700;cursor:pointer;min-height:38px}
 .bill-reminder-check{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;min-height:44px}
 .bill-reminder-check input[type="checkbox"]{width:18px;height:18px;min-height:18px;flex:none;accent-color:var(--green)}
-.bill-reminder-actions{flex:0 0 auto;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border,#d8dee0);background:var(--surface,#fff)}
-.bill-reminder-share{flex:1.4;padding:13px;border:0;border-radius:14px;background:#0e7a5f;color:#fff;font-weight:800;font-size:16px;cursor:pointer;min-height:50px}
-.bill-reminder-done{flex:1;padding:13px;border-radius:14px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:800;cursor:pointer;min-height:50px}
-.bill-reminder-cancel{flex:.7;padding:13px;border-radius:14px;border:1px solid var(--border,#d8dee0);background:transparent;color:inherit;font-weight:700;cursor:pointer;min-height:50px}
+.bill-reminder-actions{flex:0 0 auto;display:flex;gap:8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--border,#d8dee0);background:var(--surface,#fff)}
+.bill-reminder-share{flex:1.4;padding:0 8px;border:0;border-radius:12px;background:#0e7a5f;color:#fff;font-weight:800;font-size:15px;cursor:pointer;height:40px;min-height:40px;white-space:nowrap}
+.bill-reminder-done{flex:1;padding:0 8px;border-radius:12px;border:1px solid var(--border,#d8dee0);background:var(--surface-muted,#f8fafc);color:inherit;font-weight:800;font-size:15px;cursor:pointer;height:40px;min-height:40px;white-space:nowrap}
+.bill-reminder-cancel{flex:.7;padding:0 8px;border-radius:12px;border:1px solid var(--border,#d8dee0);background:transparent;color:inherit;font-weight:700;font-size:15px;cursor:pointer;height:40px;min-height:40px;white-space:nowrap}
 .reminder-count-badge{flex:0 0 auto;min-width:22px;height:22px;box-sizing:border-box;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;border:1px solid currentColor;font-size:.78rem;font-weight:800;line-height:1;pointer-events:none}
 .reminder-count-badge--zero{background:#e2e8f0;color:#475569}.reminder-count-badge--one{background:#ede9fe;color:#6d28d9}.reminder-count-badge--two{background:#fef3c7;color:#92400e}.reminder-count-badge--many{background:#fee2e2;color:#991b1b}
 @media(prefers-color-scheme:dark){.reminder-count-badge{border-color:rgba(255,255,255,.65)}}
@@ -659,9 +665,13 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
   const drawPreview = async () => {
     const canvas = overlay?.querySelector('.bill-reminder-preview');
     if (!canvas || !current) return;
+    // Har tabdeeli (stage/style/input) par purani tasaveer foran
+    // khatam — tez Share par purani stage ki Urdu kabhi na jaye
+    // (patti Third, Urdu doosri wali ghalti ki jarr yahi thi).
+    cachedPng = null;
     const seq = ++previewSeq;
     const forOverlay = overlay;
-    try { await document.fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`); } catch { /* fallback */ }
+    try { await Promise.all([document.fonts?.load?.(`700 40px 'Noto Nastaliq Urdu'`), document.fonts?.load?.(`400 40px 'Noto Nastaliq Urdu'`)]); } catch { /* fallback */ }
     // A newer input/stage (or a reopen) supersedes this draw; the
     // stale model must never paint over the fresh preview.
     if (seq !== previewSeq || overlay !== forOverlay || !current) return;
@@ -770,7 +780,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       <label class="bill-reminder-field">Subtitle (optional)
         <input type="text" maxlength="60" data-brb-subtitle value="${escapeReminderHtml(d.subtitle ?? '')}"></label>
       <label class="bill-reminder-field">Custom Message (khaali = automatic Urdu)
-        <textarea maxlength="400" rows="3" data-brb-message>${escapeReminderHtml(d.messageOverride ?? '')}</textarea></label>
+        <textarea maxlength="400" rows="3" data-brb-message>${escapeReminderHtml(d.messageOverride ?? '')}</textarea>
+        <span class="bill-reminder-edit-hint">Khaali rakhein to Urdu stage ke saath badlegi (pehli/doosri/aakhri). Likha hua paigham har stage par waisa hi rahega.</span></label>
       <div class="bill-reminder-design-actions">
         <button type="button" class="bill-reminder-chip" data-br-builder-save>💾 Save Template</button>
         <button type="button" class="bill-reminder-chip" data-br-builder-delete>🗑 Delete</button>
@@ -934,9 +945,9 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           </label>
         </div>
         <div class="bill-reminder-actions">
-          <button type="button" class="bill-reminder-share" data-br-share>📤 Tasaveer Share karein</button>
-          <button type="button" class="bill-reminder-done" data-br-done>✓ Done</button>
-          <button type="button" class="bill-reminder-cancel" data-br-close>Close</button>
+          <button type="button" class="bill-reminder-share" data-br-share aria-label="Tasaveer Share karein">📤 Share</button>
+          <button type="button" class="bill-reminder-done" data-br-done aria-label="Done — reminder logged">✓ Done</button>
+          <button type="button" class="bill-reminder-cancel" data-br-close aria-label="Close without counting">Close</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);

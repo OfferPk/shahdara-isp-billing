@@ -83,6 +83,20 @@ function canonicalSummaryDate(value) {
 export function isStrictEndOfDaySummaryDate(value) {
   return canonicalSummaryDate(value) !== '';
 }
+// A stored row/today date may be slash single-digit or Indic-digit
+// typed; it reads as the same day while the strict validator above
+// stays strict. Impossible days still refuse.
+function looseSummaryDate(value) {
+  if (typeof value !== 'string') return '';
+  const clean = value.normalize('NFKC').replace(/[\uFE0F\u20E3]/g, '')
+    .replace(/[\u00ad\u061c\u0640\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x966)).trim();
+  const m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(clean);
+  if (!m) return canonicalSummaryDate(value);
+  return canonicalSummaryDate(`${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`);
+}
 
 // A damaged row (a throwing field) is skipped, never a crash that
 // loses the whole day's summary.
@@ -100,13 +114,15 @@ function num(value) {
 // a string "true" void, a placeholder method, a bidi control in a
 // name, or Urdu/fullwidth digits must never change the day's money.
 const EOD_BIDI = /[\u00ad\u061c\u0640\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
-const EOD_PLACEHOLDERS = new Set(['', '—', '–', '-', '--', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', 'null', 'undefined', 'none', 'not set', 'not-set', 'نامعلوم']);
+const EOD_PLACEHOLDERS = new Set(['', '—', '–', '-', '--', 'n/a', 'na', 'n.a.', 'unknown', 'tbd', 'null', 'undefined', 'none', 'not set', 'not-set', 'نامعلوم', 'معلوم نہیں', 'not recorded', 'not-recorded']);
 function eodClean(value) {
   // Fullwidth spellings fold to plain letters; tatweel, soft hyphen
   // and isolate marks inside a word drop outright, so a disguised
   // method or status reads as what it is.
   return typeof value === 'string'
-    ? value.normalize('NFKC').replace(EOD_BIDI, '').trim().replace(/\s+/g, ' ')
+    ? value.normalize('NFKC').replace(EOD_BIDI, '')
+      .replace(/ي|ى/g, 'ی').replace(/ك/g, 'ک').replace(/ة/g, 'ہ').replace(/ه/g, 'ہ')
+      .trim().replace(/\s+/g, ' ')
     : '';
 }
 function eodIsPlaceholder(value) {
@@ -120,16 +136,18 @@ function eodFlagTrue(value) {
   if (value === true || value === 1) return true;
   if (typeof value !== 'string') return false;
   const clean = eodClean(value).toLowerCase().replace(/[!.,:،۔;]+$/, '');
-  return ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted', 'ہاں', 'جی ہاں', 'منسوخ'].includes(clean);
+  return ['true', 'yes', 'y', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'canceled', 'ہاں', 'جی ہاں', 'منسوخ'].includes(clean);
 }
 function eodRowExcluded(row) {
-  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive']) {
+  for (const field of ['voided', 'deleted', 'archived', 'gone', 'inactive', 'cancelled', 'canceled']) {
     if (eodFlagTrue(readField(row, field))) return true;
   }
-  const rawStatus = eodClean(readField(row, 'status')).toLowerCase().replace(/[!.,:،۔;]+$/, '');
-  if (['منسوخ', 'ختم', 'بند'].includes(rawStatus)) return true;
-  const status = rawStatus.replace(/[^a-z]/g, '');
-  return ['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'gone', 'inactive', 'removed', 'closed'].includes(status);
+  for (const field of ['status', 'state']) {
+    const rawStatus = eodClean(readField(row, field)).toLowerCase().replace(/[!.,:،۔;]+$/, '');
+    if (['منسوخ', 'ختم', 'بند', 'حذف'].includes(rawStatus)) return true;
+    if (['void', 'voided', 'deleted', 'archived', 'cancelled', 'canceled', 'gone', 'inactive', 'removed', 'closed'].includes(rawStatus.replace(/[^a-z]/g, ''))) return true;
+  }
+  return false;
 }
 // No single recorded payment exceeds ten crore rupees; beyond that
 // the row's figure is damaged and moves no total.
@@ -141,17 +159,21 @@ function eodParseAmount(value) {
     return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 1e-9 ? cents / 100 : null;
   }
   if (typeof value !== 'string') return null;
-  const text = value.normalize('NFKC').replace(EOD_BIDI, '').trim()
+  let text = value.normalize('NFKC').replace(EOD_BIDI, '').replace(/[\uFE0F\u20E3]/g, '').trim()
     .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
     .replace(/\u066C/g, ',').replace(/\u066B/g, '.')
     // Currency spellings ride on the same figure: Rs. 1,500/- and
     // ۱۵۰۰ روپے read; a damaged grouping under them still refuses.
     .replace(/^(?:pkr|rs\.?|روپے|روپیہ)\s*:?\s*/i, '')
     .replace(/\s*(?:pkr|rs\.?|روپے|روپیہ|\/-)$/i, '')
     .replace(/\s*\/-$/, '').trim();
-  // Western grouping (1,000,000) and lakh grouping (10,00,000) are
-  // both read; a malformed grouping is refused, never guessed.
+  const hazar = /^(.+?)\s*ہزار$/.exec(text);
+  if (hazar) { const inner = eodParseAmount(hazar[1]); return inner === null ? null : eodParseAmount(inner * 1000); }
+  // Western grouping (1,000,000), lakh grouping (10,00,000) and the
+  // same groupings typed with spaces are read; malformed refuses.
+  if (/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) text = text.replace(/ /g, '');
   if (!/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})(\.\d{1,2})?$/.test(text)) return null;
   const parsed = Number(text.replace(/,/g, ''));
   return Number.isFinite(parsed) && Math.abs(parsed) <= EOD_MAX_AMOUNT
@@ -164,9 +186,10 @@ function eodParseCents(value) {
   let cents = null;
   if (typeof value === 'number' && Number.isFinite(value)) cents = value;
   if (typeof value === 'string') {
-    const text = value.normalize('NFKC').replace(EOD_BIDI, '').trim()
+    const text = value.normalize('NFKC').replace(EOD_BIDI, '').replace(/[\uFE0F\u20E3]/g, '').trim()
       .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
       .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
       .replace(/\u066C/g, ',');
     if (/^-?(\d+|\d{1,3}(,\d{3})+|\d{1,2}(,\d{2})*,\d{3})$/.test(text)) cents = Number(text.replace(/,/g, ''));
   }
@@ -176,7 +199,8 @@ function eodParseCents(value) {
 function eodAmountOf(row, rowAmount) {
   const amount = rowAmount === EOD_THROWN ? null : eodParseAmount(rowAmount);
   if (amount !== null) return amount;
-  const centsField = tryField(row, 'amountCents');
+  let centsField = tryField(row, 'amountCents');
+  if (centsField === EOD_THROWN || centsField === undefined) centsField = tryField(row, 'amount_cents');
   return centsField === EOD_THROWN ? null : eodParseCents(centsField);
 }
 
@@ -257,7 +281,7 @@ function methodKey(label) {
  * storage, the clock, or the network, and never mutates an input.
  */
 export function quickCollectEndOfDaySummary(rows, todayKey) {
-  const date = canonicalSummaryDate(todayKey);
+  const date = looseSummaryDate(todayKey);
   const empty = { date, count: 0, total: 0, cashTotal: 0, cashCount: 0, methods: [] };
   if (!date || !Array.isArray(rows)) return empty;
   const byMethod = new Map();
@@ -272,26 +296,30 @@ export function quickCollectEndOfDaySummary(rows, todayKey) {
     let row;
     try { row = rows[i]; } catch { continue; }
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
-    const rowDate = tryField(row, 'date');
-    const rowAmount = tryField(row, 'amount');
-    const rowMethod = tryField(row, 'method');
+    let rowDate = tryField(row, 'date');
+    if (rowDate === EOD_THROWN || rowDate === undefined) rowDate = tryField(row, 'payment_date');
+    let rowAmount = tryField(row, 'amount');
+    if (rowAmount === EOD_THROWN || rowAmount === undefined) { const alt = tryField(row, 'payment_amount'); if (alt !== EOD_THROWN && alt !== undefined) rowAmount = alt; }
+    let rowMethod = tryField(row, 'method');
+    if (rowMethod === EOD_THROWN || rowMethod === undefined) rowMethod = tryField(row, 'payment_method');
     if (rowDate === EOD_THROWN || rowMethod === EOD_THROWN) continue;
-    if (canonicalSummaryDate(rowDate) !== date) continue;
+    if (looseSummaryDate(rowDate) !== date) continue;
     if (eodRowExcluded(row)) continue;
     const amount = eodAmountOf(row, rowAmount);
     // A throwing amount getter with no usable cents field skips the
     // row (pinned); a readable cents field still counts the taking.
     if (rowAmount === EOD_THROWN && amount === null) continue;
     const idField = readField(row, 'id');
-    const paymentIdField = readField(row, 'paymentId');
+    const paymentIdField = readField(row, 'paymentId') ?? readField(row, 'payment_id');
     const rawId = typeof idField === 'string' || typeof idField === 'number' ? idField
       : typeof paymentIdField === 'string' || typeof paymentIdField === 'number' ? paymentIdField : '';
     // The same payment under a natural, fullwidth or Urdu-digit id
     // spelling is still one payment; a placeholder id identifies
     // nothing, so placeholder rows never dedupe against each other.
-    const foldedId = eodClean(String(rawId)).toLowerCase().replace(/^#+/, '')
+    const foldedId = eodClean(String(rawId)).toLowerCase().replace(/^#+/, '').replace(/[\uFE0F\u20E3]/g, '')
       .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
       .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+      .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x966))
       .replace(/[\s_-]+/g, '')
       .replace(/\d+/g, (run) => String(Number(run)));
     if (foldedId && !eodIsPlaceholder(String(rawId))) {

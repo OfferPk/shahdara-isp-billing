@@ -55,10 +55,15 @@ function safeGet(record, key) {
   try { return record?.[key]; } catch { return undefined; }
 }
 function foldDigits(value) {
-  return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '')
+  return String(value ?? '').normalize('NFKC').replace(/\u0640/g, '').replace(/[\uFE0F\u20E3]/g, '')
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966))
     .replace(/\u066c/g, ',').replace(/\u066b/g, '.');
+}
+function readAny(record, keys) {
+  for (const key of keys) { const v = safeGet(record, key); if (v !== undefined) return v; }
+  return undefined;
 }
 function stripCurrency(text) {
   let out = text.trim();
@@ -78,6 +83,8 @@ function strictMoney(value) {
   let sign = 1;
   const accounting = /^\((.+)\)$/.exec(text) || /^(.+)-$/.exec(text);
   if (accounting && !text.startsWith('-')) { sign = -1; text = accounting[1].trim(); }
+  const hazar = /^(.+?)\s*ہزار$/.exec(text);
+  if (hazar) { const inner = strictMoney(hazar[1]); return Number.isFinite(inner) ? sign * inner * 1000 : NaN; }
   if (/^-?(\d{1,3}( \d{3})+|\d{1,2}( \d{2})* \d{3})(\.\d{1,2})?$/.test(text)) {
     return sign * Number(text.replace(/ /g, ''));
   }
@@ -94,9 +101,11 @@ function strictCentsFigure(value) {
 }
 function isVoidedRow(row) {
   const truthy = (v) => v === true || v === 1
-    || ['true', 'yes', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'ہاں', 'جی ہاں'].includes(foldKey(v));
+    || ['true', 'yes', 'voided', 'void', 'archived', 'deleted', 'cancelled', 'canceled', 'cancel', 'ہاں', 'جی ہاں', 'منسوخ'].includes(foldKey(v));
   return truthy(safeGet(row, 'voided')) || truthy(safeGet(row, 'archived')) || truthy(safeGet(row, 'deleted'))
-    || ['voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'منسوخ', 'حذف'].includes(foldKey(safeGet(row, 'status')));
+    || truthy(safeGet(row, 'cancelled')) || truthy(safeGet(row, 'canceled'))
+    || ['voided', 'void', 'archived', 'deleted', 'cancelled', 'cancel', 'منسوخ', 'حذف']
+      .some((w) => foldKey(safeGet(row, 'status')) === w || foldKey(safeGet(row, 'state')) === w);
 }
 
 export function isFiniteRoundInstant(value) {
@@ -124,7 +133,8 @@ export function roundStampMs(stamp) {
   if (/^\d+$/.test(digits) && Number.isSafeInteger(Number(digits))) {
     return epochSeconds(Number(digits));
   }
-  const text = foldDigits(cleanText(stamp)).replace(/^(\d{4})[/.](\d{2})[/.](\d{2})/, '$1-$2-$3');
+  const text = foldDigits(cleanText(stamp))
+    .replace(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
   // An impossible calendar day must not roll into the next month.
   const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   if (day) {
@@ -168,11 +178,11 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
   for (const row of rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
     if (isVoidedRow(row)) continue;
-    const recordedMs = roundStampMs(safeGet(row, 'recordedAt'));
+    const recordedMs = roundStampMs(readAny(row, ['recordedAt', 'recorded_at']));
     if (recordedMs === null || recordedMs < startedAtMs) continue;
     // The same payment projected twice counts once; a placeholder
     // id is no identity, so those rows are never merged together.
-    const rawId = safeGet(row, 'id') ?? safeGet(row, 'paymentId') ?? '';
+    const rawId = readAny(row, ['id', 'paymentId', 'payment_id']) ?? '';
     const id = foldDigits(cleanText(rawId)).replace(/^#+/, '').trim();
     if (!isPlaceholder(id)) {
       // A prefixed id canonicalises across separators and leading
@@ -185,9 +195,9 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
     count += 1;
     // A boolean/hex/exponent/sub-cent amount is not a recorded
     // figure: the row still counts, but it never moves the total.
-    let amount = strictMoney(safeGet(row, 'amount'));
+    let amount = strictMoney(readAny(row, ['amount', 'payment_amount']));
     if (!Number.isFinite(amount)) {
-      const cents = strictCentsFigure(safeGet(row, 'amountCents'));
+      const cents = strictCentsFigure(readAny(row, ['amountCents', 'amount_cents']));
       if (Number.isFinite(cents)) amount = cents / 100;
     }
     if (Number.isFinite(amount)) total += amount;
@@ -204,7 +214,12 @@ export function quickCollectRoundTotals(rows, roundStartMs) {
  * figure is the round total, exactly as before, only shorter.
  */
 export function quickCollectRoundTotalsText(totals) {
-  const count = safeGet(totals, 'count');
+  const rawCount = safeGet(totals, 'count');
+  // A plain string count stays forged (pinned); a count typed in
+  // Urdu/Indic/keycap digits is the same count.
+  const count = typeof rawCount === 'string' && /[^\x00-\x7F]/.test(rawCount)
+    && /^-?\d+$/.test(foldDigits(rawCount).trim())
+    ? Number(foldDigits(rawCount).trim()) : rawCount;
   if (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0) return 'Round: 0';
   return `Round: ${count} · ${formatRoundTotalsAmount(safeGet(totals, 'total'))}`;
 }

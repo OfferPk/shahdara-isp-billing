@@ -65,6 +65,7 @@ import { sanitizeMonthlyClosingNotes } from './monthly-closing-notes.js';import 
 import { sanitizeSplitterBoxGps } from './gps-pin-helper.js';
 import { sanitizeWaTemplates } from './whatsapp-templates.js';
 import { sanitizeBillReminderDesigns, isDefaultBillReminderDesigns } from './bill-reminder-design.js';
+import { sanitizePackagePriceOverrides, mergePackagePricesFromBackup } from './packages-list.js';
 import { sanitizeBillReminders } from './bill-reminder.js';
 import { sanitizePackageReminders, sanitizePackageReminderMonths } from './package-reminder-counter.js';
 import { validateUpstreamLink, normalizeFiberZone } from './outage-impact.js';
@@ -5860,6 +5861,17 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
       document.settings = { ...(document.settings || {}), billReminderDesigns: cleaned };
     }
   }
+  // Packages list: owner-edited package prices (localStorage key
+  // sisp_package_prices_v1) travel in optional settings.packagePrices,
+  // written only when a price differs from the catalogue; older
+  // readers ignore the unknown field, old backups restore unchanged.
+  if (options && typeof options === 'object' && options.packagePrices
+      && typeof options.packagePrices === 'object' && !Array.isArray(options.packagePrices)) {
+    const cleanedPrices = sanitizePackagePriceOverrides(options.packagePrices);
+    if (Object.keys(cleanedPrices).length) {
+      document.settings = { ...(document.settings || {}), packagePrices: cleanedPrices };
+    }
+  }
   // Saad visit log: visits + payments live outside the ledger state
   // (localStorage keys sisp_saad_visits_v1 / sisp_saad_payments_v1), so
   // they travel in optional `settings.saadVisits` / `settings.saadPayments`
@@ -6484,7 +6496,7 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
   const receiptDelta = computeReceiptDelta(existingState, incomingState);
   const current = deepCopy(existingState);
   const conflicts = [];
-  const counts = { addedCustomers:0, mergedCustomers:0, addedBills:0, addedPayments:0, addedIncidents:0, addedInventoryItems:0, addedInventoryMovements:0, addedExpenses:0, addedSaadAttendanceDays:0, addedUmairWorkdays:0, addedMonthlyClosings:0, filledProfileFields:0, digitalPaymentsSettingsRestored:0, receiptFooterRestored:0, shopSettlementsRestored:0, complaintsRestored:0, roznamchaDaysRestored:0, ticketsRestored:0, monthlyClosingNotesRestored:0, emergencyRunbookRestored:0, splitterBoxGpsRestored:0, partnerLedgerRestored:0, partnerSettlementsRestored:0, charityReserveRestored:0, partnerSettingsRestored:0, voidPaymentsRestored:0, homeBudgetRestored:0, waTemplatesRestored:0, billReminderDesignsRestored:0, splitterPolishRestored:0, commissionRulesRestored:0, changes:0 };  const addConflict = (customer, field) => conflicts.push({ customerNumber:customer.customerNumber, name:customer.name, field });  const nonempty = value => !(value === null || value === undefined || value === '');  const mergeField = (target, source, key, customer) => {
+  const counts = { addedCustomers:0, mergedCustomers:0, addedBills:0, addedPayments:0, addedIncidents:0, addedInventoryItems:0, addedInventoryMovements:0, addedExpenses:0, addedSaadAttendanceDays:0, addedUmairWorkdays:0, addedMonthlyClosings:0, filledProfileFields:0, digitalPaymentsSettingsRestored:0, receiptFooterRestored:0, shopSettlementsRestored:0, complaintsRestored:0, roznamchaDaysRestored:0, ticketsRestored:0, monthlyClosingNotesRestored:0, emergencyRunbookRestored:0, splitterBoxGpsRestored:0, partnerLedgerRestored:0, partnerSettlementsRestored:0, charityReserveRestored:0, partnerSettingsRestored:0, voidPaymentsRestored:0, homeBudgetRestored:0, waTemplatesRestored:0, billReminderDesignsRestored:0, packagePricesRestored:0, packagePricesConflicts:0, packagePricesSkipped:0, splitterPolishRestored:0, commissionRulesRestored:0, changes:0 };  const addConflict = (customer, field) => conflicts.push({ customerNumber:customer.customerNumber, name:customer.name, field });  const nonempty = value => !(value === null || value === undefined || value === '');  const mergeField = (target, source, key, customer) => {
 
     const oldValue = target[key]; const newValue = source[key];
     if (sameJson(oldValue, newValue) || (!nonempty(oldValue) && !nonempty(newValue))) return;
@@ -7033,6 +7045,27 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       counts.changes++;
     } else if (!isDefaultBillReminderDesigns(incomingDesigns)) {
       conflicts.push({ customerNumber:null, name:'', field:'Bill Reminder card designs differ from this device' });
+    }
+  }
+  // Packages list prices: merge, never crush a local edit silently.
+  // Invalid incoming prices are skipped (counted), valid differing
+  // prices against a local edit are conflicts (local kept).
+  let packagePrices = null;
+  const rawIncomingPrices = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.packagePrices : undefined;
+  if (rawIncomingPrices && typeof rawIncomingPrices === 'object' && !Array.isArray(rawIncomingPrices)) {
+    const mergedPrices = mergePackagePricesFromBackup(
+      (options && typeof options === 'object') ? options.currentPackagePrices : null,
+      rawIncomingPrices);
+    counts.packagePricesSkipped = mergedPrices.skipped.length;
+    counts.packagePricesConflicts = mergedPrices.conflicts.length;
+    if (mergedPrices.applied.length) {
+      packagePrices = mergedPrices.overrides;
+      counts.packagePricesRestored = mergedPrices.applied.length;
+      counts.changes++;
+    }
+    if (mergedPrices.conflicts.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Package prices differ from this device' });
     }
   }
   // Saad visit log: optional visit + payment sections (see createJsonBackup).
@@ -8604,5 +8637,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, packagePrices, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

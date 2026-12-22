@@ -183,7 +183,7 @@ test('I2b: header action label is the compact "Export CSV"; parity holds (no new
   assert.equal(Object.keys(TRANSLATIONS.en).length, PARITY, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, PARITY, 'UR parity');
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
-  assert.ok(selfSrc.includes("'56' + '92'"), 'this file pins the total in the split form only');});
+  assert.ok(selfSrc.includes("'57' + '33'"), 'this file pins the total in the split form only');});
 
 test('I2c: analytics header is one row on phones — title left, pill action right', () => {
   assert.ok(routerCss.includes('grid-template-areas: "title action"'),

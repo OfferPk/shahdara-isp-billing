@@ -1,18 +1,43 @@
 import { formatPKR } from './core.js';
-
-const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
 const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
-const _strictMoney=v=>{const n=_strictNum(typeof v==='string'?_foldDigits(v).replace(/,/g,''):v);return n!==null&&n>=0?n:null};
-const _flagOrNull=v=>{if(v===true||v===1)return true;if(v===false||v===0)return false;if(typeof v==='string'){const s=_foldDigits(v).trim().toLowerCase();if(['true','yes','1'].includes(s))return true;if(['false','no','0'].includes(s))return false}return null};
-const _flag=v=>_flagOrNull(v)===true;
-const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
-const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
-const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
-const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _flagOrNull=_flagState;
+const _flag=v=>_flagState(v)===true;
+const _clean=v=>_canon(v);
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+const _area=v=>_isPlaceholder(v)?'':_canon(v);
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _obj=v=>_plainObj(v)?v:{};
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _spreadBad=o=>{if(!_plainObj(o))return false;try{void {...o};return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _safeText=(v,fb='')=>{if(typeof v!=='string'&&typeof v!=='number')return fb;const s=String(v).replace(/[\r\n]+/g,' ').trim();return s||fb;};
+const _esc=v=>_safeText(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
 const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
-const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
-const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+const _csvCell=(v,force=false)=>{let s=_safeText(v);if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _cleanAreas=list=>{if(!Array.isArray(list))return [];const seen=new Set();const out=[];for(const a of list){const t=_safeText(a);if(!t||_isPlaceholder(t))continue;const k=_canon(t);if(seen.has(k))continue;seen.add(k);out.push(t);}return out;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _archivedState=cust=>{if(_getterFailed(cust,'archived')||_getterFailed(cust,'isArchived'))return null;let raw=_safeGet(cust,'archived',undefined);if(raw===undefined||raw===null)raw=_safeGet(cust,'isArchived',undefined);if(raw===undefined||raw===null)return false;return _flagState(raw);};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchValue=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x===v);if(exact!==undefined)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;if(_own(obj,v))return v;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=Object.keys(obj).filter(k=>_canonWord(k)===key);return hits.length===1?hits[0]:null;};
+const _bound=(v,min,max,fb)=>{if(v===undefined)return{value:fb,invalid:false};const n=_strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _moneyVal=v=>{const n=_strictMoney(v);return(n===null||n>1000000)?null:n;};
 
 /**
  * Carrier Segment Routing Flexible Algorithm (Flex-Algo - RFC 9350 / RFC 9351) Matrix
@@ -170,7 +195,7 @@ export function getFlexAlgoExcludeMicrowave() {
 }
 
 export function setFlexAlgoExcludeMicrowave(enabled) {
-  const f = _flagOrNull(enabled);
+  const f = _flagState(enabled);
   if (f !== null) simExcludeMicrowave = f;
 }
 
@@ -179,7 +204,7 @@ export function getFlexAlgoExcludeSrlg() {
 }
 
 export function setFlexAlgoExcludeSrlg(enabled) {
-  const f = _flagOrNull(enabled);
+  const f = _flagState(enabled);
   if (f !== null) simExcludeSrlg = f;
 }
 
@@ -188,7 +213,7 @@ export function getFlexAlgoStrictEncryption() {
 }
 
 export function setFlexAlgoStrictEncryption(enabled) {
-  const f = _flagOrNull(enabled);
+  const f = _flagState(enabled);
   if (f !== null) simStrictEncryption = f;
 }
 
@@ -206,18 +231,15 @@ export function resetFlexAlgoSimState() {
 export function calculateFlexAlgoPathLatency(baselineLatencyMs = 0.82, hops = 2, loadGbps = 8, capacityGbps = 20) {
   const baseRaw = _strictNum(baselineLatencyMs);
   const baseValid = baseRaw !== null && baseRaw >= 0;
-  baselineLatencyMs = baseValid ? baseRaw : 999;
+  const baseline = !baseValid ? 999 : Math.min(1000, baseRaw);
   const loadRaw = _strictNum(loadGbps);
   const capRaw = _strictNum(capacityGbps);
   const loadValid = loadRaw !== null && loadRaw >= 0 && capRaw !== null && capRaw > 0;
-  const loadRatio = loadValid ? _clamp(loadRaw / capRaw, 0, 1.0) : 1.0;
-  // Queuing delay increases non-linearly above 70% link utilization (M/M/1 queue model)
+  const loadRatio = loadValid ? _clamp(Math.min(1000, loadRaw) / Math.min(1000, capRaw), 0, 1.0) : 1.0;
   const queuingDelayMs = loadRatio > 0.70 ? Number((((loadRatio - 0.70) / 0.30) * 0.45).toFixed(3)) : 0;
-  const pathLatencyMs = Number((baselineLatencyMs + queuingDelayMs).toFixed(3));
+  const pathLatencyMs = Math.min(1000, Number((baseline + queuingDelayMs).toFixed(3)));
   return {
-    baselineLatencyMs,
-    queuingDelayMs,
-    pathLatencyMs,
+    baselineLatencyMs: baseline, queuingDelayMs, pathLatencyMs,
     loadRatio: Number((loadRatio * 100).toFixed(1))
   };
 }
@@ -228,7 +250,7 @@ export function calculateFlexAlgoPathLatency(baselineLatencyMs = 0.82, hops = 2,
 export function calculateFlexAlgoLatencyReduction(flexLatencyMs = 0.82, defaultSpfLatencyMs = 2.45) {
   const flex = _strictNum(flexLatencyMs);
   const spf = _strictNum(defaultSpfLatencyMs);
-  if (flex === null || flex < 0 || spf === null || spf <= 0) return 0;
+  if (flex === null || flex < 0 || flex > 1000 || spf === null || spf <= 0 || spf > 1000) return 0;
   const reduction = ((spf - flex) / spf) * 100;
   return Number(_clamp(reduction, 0, 100).toFixed(1));
 }
@@ -237,32 +259,40 @@ export function calculateFlexAlgoLatencyReduction(flexLatencyMs = 0.82, defaultS
  * Calculate complete Flex-Algo topology dynamics and status evaluation.
  */
 export function calculateFlexAlgoDynamics(algo, options = {}) {
-  const opts = _obj(options);
-  let invalid = false;
+  const opts = _plainObj(options) ? options : {};
+  let invalid = _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  if (_flagState(og('invalidEvidence', false)) === true) invalid = true;
   let selectedAlgo;
   if (algo === null || algo === undefined) {
     selectedAlgo = SHAHDARA_FLEX_ALGOS.find(a => a.id === selectedFlexAlgoId) || SHAHDARA_FLEX_ALGOS[0];
-  } else if (typeof algo === 'object' && SHAHDARA_FLEX_ALGOS.some(a => a.id === _strictNum(algo.id))) {
-    selectedAlgo = SHAHDARA_FLEX_ALGOS.find(a => a.id === _strictNum(algo.id));
+  } else if (_plainObj(algo)) {
+    if (_spreadBad(algo)) invalid = true;
+    const idRaw = _safeGet(algo, 'id', undefined);
+    const idNum = _strictNum(idRaw);
+    const found = idNum !== null && Number.isInteger(idNum)
+      ? SHAHDARA_FLEX_ALGOS.find(a => a.id === idNum) : null;
+    if (found) selectedAlgo = found;
+    else { invalid = true; selectedAlgo = SHAHDARA_FLEX_ALGOS[0]; }
   } else {
-    invalid = true;
-    selectedAlgo = SHAHDARA_FLEX_ALGOS[0];
+    invalid = true; selectedAlgo = SHAHDARA_FLEX_ALGOS[0];
   }
   let trafficLoad = simTrafficLoadGbps;
-  if (opts.trafficLoadGbps !== undefined) {
-    const n = _strictNum(opts.trafficLoadGbps);
-    if (n !== null && n >= 0) trafficLoad = n;
-    else { invalid = true; trafficLoad = selectedAlgo.capacityGbps + 1; }
+  const loadRaw = og('trafficLoadGbps', undefined);
+  if (loadRaw !== undefined) {
+    const b = _bound(loadRaw, 0, 1000, selectedAlgo.capacityGbps + 1);
+    trafficLoad = b.value; if (b.invalid) invalid = true;
   }
-  const flagOpt = (v, fallback, failValue) => {
+  const flagOpt = (k, fallback, failValue) => {
+    const v = og(k, undefined);
     if (v === undefined) return fallback;
-    const f = _flagOrNull(v);
+    const f = _flagState(v);
     if (f === null) { invalid = true; return failValue; }
     return f;
   };
-  const excludeMicrowave = flagOpt(opts.excludeMicrowave, simExcludeMicrowave, false);
-  const excludeSrlg = flagOpt(opts.excludeSrlg, simExcludeSrlg, false);
-  const strictEncryption = flagOpt(opts.strictEncryption, simStrictEncryption, true);
+  const excludeMicrowave = flagOpt('excludeMicrowave', simExcludeMicrowave, false);
+  const excludeSrlg = flagOpt('excludeSrlg', simExcludeSrlg, false);
+  const strictEncryption = flagOpt('strictEncryption', simStrictEncryption, true);
   const latencyData = calculateFlexAlgoPathLatency(
     selectedAlgo.baselineLatencyMs, selectedAlgo.primaryLinkHops, trafficLoad, selectedAlgo.capacityGbps);
   const latencySavingsPercent = calculateFlexAlgoLatencyReduction(latencyData.pathLatencyMs, selectedAlgo.defaultSpfLatencyMs);
@@ -292,60 +322,44 @@ export function calculateFlexAlgoDynamics(algo, options = {}) {
  * Calculate multi-plane aggregate metrics across all Shahdara Flex-Algos.
  */
 export function calculateFlexAlgoMetrics(state = {}, options = {}) {
-  options = _obj(options);
+  const stateBad = _spreadBad(_plainObj(state) ? state : {});
+  let currentDynamics;
+  if (stateBad) {
+    const opts = _plainObj(options) ? options : {};
+    const clean = { invalidEvidence: true };
+    for (const k of ['trafficLoadGbps', 'excludeMicrowave', 'excludeSrlg', 'strictEncryption']) {
+      const v = _safeGet(opts, k, undefined); if (v !== undefined) clean[k] = v;
+    }
+    currentDynamics = calculateFlexAlgoDynamics(null, clean);
+  } else {
+    currentDynamics = calculateFlexAlgoDynamics(null, options);
+  }
   const algos = SHAHDARA_FLEX_ALGOS;
-  const currentDynamics = calculateFlexAlgoDynamics(null, options);
-
-  let totalCapacityGbps = 0;
-  let totalRevenuePkr = 0;
-  let totalSubscribers = 0;
-
+  let totalCapacityGbps = 0; let totalRevenuePkr = 0; let totalSubscribers = 0;
   algos.forEach(a => {
     totalCapacityGbps += a.capacityGbps;
     totalRevenuePkr += a.monthlyRevenuePkr;
     totalSubscribers += a.subscribersCount;
   });
-
   const avgLatencySavings = Number(
     (algos.filter(a => a.id > 0).reduce((acc, a) => acc + calculateFlexAlgoLatencyReduction(a.baselineLatencyMs, a.defaultSpfLatencyMs), 0) / (algos.length - 1)).toFixed(1)
   );
-
-  return {
-    totalPlanes: algos.length,
-    totalCapacityGbps,
-    totalRevenuePkr,
-    totalSubscribers,
-    avgLatencySavings,
-    currentDynamics
-  };
+  return { totalPlanes: algos.length, totalCapacityGbps, totalRevenuePkr,
+    totalSubscribers, avgLatencySavings, currentDynamics };
 }
 
 /**
  * Pure-vector SVG visualizer for Multi-Plane Flex-Algo Topology and Path Routing.
  */
 export function renderFlexAlgoDiagramSvg(dynamics, options = {}) {
-  const opts = _obj(options);
-  const d0 = dynamics && typeof dynamics === 'object' && dynamics.algo && typeof dynamics.algo === 'object'
-    ? dynamics : calculateFlexAlgoDynamics();
-  const a0 = _obj(d0.algo);
-  const a = { ...a0,
-    id: _fin(a0.id, -1), name: typeof a0.name === 'string' ? a0.name : 'UNKNOWN Flex-Algo plane',
-    srv6Locator: typeof a0.srv6Locator === 'string' ? a0.srv6Locator : 'UNKNOWN',
-    metricType: typeof a0.metricType === 'string' ? a0.metricType : 'UNKNOWN',
-    nodes: Array.isArray(a0.nodes) ? a0.nodes.filter(n => typeof n === 'string') : [],
-    excludedLinks: Array.isArray(a0.excludedLinks) ? a0.excludedLinks : [],
-    capacityGbps: _fin(a0.capacityGbps, 0), defaultSpfLatencyMs: _fin(a0.defaultSpfLatencyMs, 0),
-    monthlyRevenuePkr: _fin(a0.monthlyRevenuePkr, 0), subscribersCount: _fin(a0.subscribersCount, 0),
-    srlgExclusionApplied: _flag(a0.srlgExclusionApplied) };
-  const statusKnown = Object.values(FLEX_ALGO_CONSTANTS.STATUS).includes(d0.status);
-  const d = { ...d0, algo: a,
-    status: statusKnown ? d0.status : 'UNKNOWN (invalid evidence)',
-    statusClass: statusKnown && ['optimal', 'degraded', 'critical'].includes(d0.statusClass) ? d0.statusClass : 'critical',
-    excludeSrlg: _flag(d0.excludeSrlg), trafficLoadGbps: _fin(d0.trafficLoadGbps, 0),
-    headroomGbps: _fin(d0.headroomGbps, 0), latencySavingsPercent: _clamp(_fin(d0.latencySavingsPercent, 0), 0, 100),
-    latencyData: { pathLatencyMs: _clamp(_fin(_obj(d0.latencyData).pathLatencyMs, 999), 0, 1000),
-      loadRatio: _clamp(_fin(_obj(d0.latencyData).loadRatio, 100), 0, 100) } };
-  const isDark = _flag(opts.isDark);
+  const opts = _plainObj(options) ? options : {};
+  let optInvalid = _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { optInvalid = true; return fb; } };
+  const safe = _flexSafe(dynamics);
+  const a = safe.a;
+  const d = optInvalid
+    ? { ...safe.d, status: 'UNKNOWN (invalid evidence)', statusClass: 'critical' } : safe.d;
+  const isDark = _flagState(og('isDark', false)) === true;
 
   const bg = isDark ? '#0f172a' : '#ffffff';
   const textMain = isDark ? '#f8fafc' : '#0f172a';
@@ -464,32 +478,73 @@ export function renderFlexAlgoDiagramSvg(dynamics, options = {}) {
  * Generate formatted ASCII audit report for Flex-Algo telemetry.
  */
 const _flexSafe = dynamics => {
-  const d0 = dynamics && typeof dynamics === 'object' && dynamics.algo && typeof dynamics.algo === 'object'
+  const d0 = _plainObj(dynamics) && _plainObj(_safeGet(dynamics, 'algo', undefined))
     ? dynamics : calculateFlexAlgoDynamics();
-  const catalog = SHAHDARA_FLEX_ALGOS.find(x => x.id === _strictNum(_obj(d0.algo).id));
-  const a0 = { ...(catalog || {}), ..._obj(d0.algo) };
-  const a = { ...a0,
-    id: _fin(a0.id, -1), name: typeof a0.name === 'string' ? a0.name : 'UNKNOWN Flex-Algo plane',
-    calculationType: _fin(a0.calculationType, 0),
-    metricType: typeof a0.metricType === 'string' ? a0.metricType : 'UNKNOWN',
-    srv6Locator: typeof a0.srv6Locator === 'string' ? a0.srv6Locator : 'UNKNOWN',
-    primaryArea: typeof a0.primaryArea === 'string' ? a0.primaryArea : 'UNKNOWN',
-    targetArea: typeof a0.targetArea === 'string' ? a0.targetArea : 'UNKNOWN',
-    nodes: Array.isArray(a0.nodes) ? a0.nodes.filter(n => typeof n === 'string') : [],
-    excludedLinks: Array.isArray(a0.excludedLinks) ? a0.excludedLinks.filter(n => typeof n === 'string') : [],
-    capacityGbps: _fin(a0.capacityGbps, 0), defaultSpfLatencyMs: _fin(a0.defaultSpfLatencyMs, 0),
-    monthlyRevenuePkr: _fin(a0.monthlyRevenuePkr, 0), subscribersCount: _fin(a0.subscribersCount, 0),
-    srlgExclusionApplied: _flag(a0.srlgExclusionApplied) };
-  const d = { ...d0, algo: a,
-    status: Object.values(FLEX_ALGO_CONSTANTS.STATUS).includes(d0.status) ? d0.status : 'UNKNOWN (invalid evidence)',
-    trafficLoadGbps: _fin(d0.trafficLoadGbps, 0), headroomGbps: _fin(d0.headroomGbps, 0),
-    latencySavingsPercent: _clamp(_fin(d0.latencySavingsPercent, 0), 0, 100),
-    excludeSrlg: _flag(d0.excludeSrlg), excludeMicrowave: _flag(d0.excludeMicrowave),
-    strictEncryption: _flag(d0.strictEncryption),
-    latencyData: { pathLatencyMs: _clamp(_fin(_obj(d0.latencyData).pathLatencyMs, 999), 0, 1000),
-      queuingDelayMs: _clamp(_fin(_obj(d0.latencyData).queuingDelayMs, 0), 0, 1000),
-      loadRatio: _clamp(_fin(_obj(d0.latencyData).loadRatio, 100), 0, 100) } };
-  return { d, a };
+  let invalid = _spreadBad(d0);
+  const dg = (k, fb) => { try { const v = d0[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  if (_flagState(dg('invalidEvidence', false)) === true) invalid = true;
+  const algoRaw = _plainObj(dg('algo', undefined)) ? dg('algo', {}) : {};
+  if (_spreadBad(algoRaw)) invalid = true;
+  const ag = (k, fb) => { try { const v = algoRaw[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  const catalog = SHAHDARA_FLEX_ALGOS.find(x => x.id === _strictNum(ag('id', undefined)));
+  const idB = _bound(ag('id', -1), -1, 100000, -1); if (idB.invalid) invalid = true;
+  const capB = _bound(ag('capacityGbps', catalog ? catalog.capacityGbps : 0), 0, 1000, 0); if (capB.invalid) invalid = true;
+  const spfB = _bound(ag('defaultSpfLatencyMs', catalog ? catalog.defaultSpfLatencyMs : 0), 0, 1000, 0); if (spfB.invalid) invalid = true;
+  const revB = _bound(ag('monthlyRevenuePkr', catalog ? catalog.monthlyRevenuePkr : 0), 0, 100000000, 0); if (revB.invalid) invalid = true;
+  const subsB = _bound(ag('subscribersCount', catalog ? catalog.subscribersCount : 0), 0, 100000, 0); if (subsB.invalid) invalid = true;
+  const calcB = _bound(ag('calculationType', catalog ? catalog.calculationType : 0), 0, 100, 0); if (calcB.invalid) invalid = true;
+  const textList = v => (Array.isArray(v) ? v : []).map(x => _safeText(x)).filter(Boolean);
+  const a = { id: idB.value,
+    name: _safeText(ag('name', ''), 'UNKNOWN Flex-Algo plane'),
+    calculationType: calcB.value,
+    metricType: _safeText(ag('metricType', ''), 'UNKNOWN'),
+    srv6Locator: _safeText(ag('srv6Locator', ''), 'UNKNOWN'),
+    primaryArea: _safeText(ag('primaryArea', ''), 'UNKNOWN'),
+    targetArea: _safeText(ag('targetArea', ''), 'UNKNOWN'),
+    nodes: textList(ag('nodes', catalog ? catalog.nodes : [])),
+    excludedLinks: textList(ag('excludedLinks', catalog ? catalog.excludedLinks : [])),
+    capacityGbps: capB.value, defaultSpfLatencyMs: spfB.value,
+    monthlyRevenuePkr: revB.value, subscribersCount: subsB.value,
+    srlgExclusionApplied: _flagState(ag('srlgExclusionApplied', catalog ? catalog.srlgExclusionApplied : false)) === true };
+  const latRaw = _plainObj(dg('latencyData', undefined)) ? dg('latencyData', {}) : {};
+  if (_spreadBad(latRaw)) invalid = true;
+  const pathB = _bound(_safeGet(latRaw, 'pathLatencyMs', 999), 0, 1000, 999); if (pathB.invalid) invalid = true;
+  const queueB = _bound(_safeGet(latRaw, 'queuingDelayMs', 0), 0, 1000, 0); if (queueB.invalid) invalid = true;
+  const ratioB = _bound(_safeGet(latRaw, 'loadRatio', 100), 0, 100, 100); if (ratioB.invalid) invalid = true;
+  const trafficB = _bound(dg('trafficLoadGbps', 0), 0, 1000, 0); if (trafficB.invalid) invalid = true;
+  const headB = _bound(dg('headroomGbps', 0), 0, 1000, 0); if (headB.invalid) invalid = true;
+  const flagField = (k, fb) => {
+    const v = dg(k, undefined);
+    if (v === undefined) return fb;
+    const f = _flagState(v);
+    if (f === null) { invalid = true; return false; }
+    return f;
+  };
+  const excludeSrlg = flagField('excludeSrlg', false);
+  const excludeMicrowave = flagField('excludeMicrowave', false);
+  const strictEncryption = flagField('strictEncryption', false);
+  const written = _matchValue(Object.values(FLEX_ALGO_CONSTANTS.STATUS), dg('status', undefined));
+  if (!written) invalid = true;
+  const evidenceBad = invalid || trafficB.value > a.capacityGbps
+    || pathB.value > 10 || ratioB.value >= 100
+    || (written === FLEX_ALGO_CONSTANTS.STATUS.OPTIMAL_COMPLIANT && (!excludeSrlg || !a.srlgExclusionApplied));
+  let status = written || 'UNKNOWN (invalid evidence)';
+  let statusClass = 'critical';
+  if (evidenceBad) {
+    status = invalid ? 'UNKNOWN (invalid evidence)' : FLEX_ALGO_CONSTANTS.STATUS.LATENCY_ELEVATED;
+    statusClass = 'critical';
+  } else if (status === FLEX_ALGO_CONSTANTS.STATUS.OPTIMAL_COMPLIANT) statusClass = 'optimal';
+  else statusClass = 'degraded';
+  const savings = evidenceBad ? 0
+    : calculateFlexAlgoLatencyReduction(pathB.value, a.defaultSpfLatencyMs);
+  const d = { algo: a, status, statusClass,
+    trafficLoadGbps: trafficB.value,
+    headroomGbps: evidenceBad ? Math.max(0, Math.min(headB.value, a.capacityGbps)) : headB.value,
+    latencySavingsPercent: savings,
+    excludeSrlg, excludeMicrowave, strictEncryption,
+    latencyData: { pathLatencyMs: pathB.value, queuingDelayMs: queueB.value, loadRatio: ratioB.value },
+    invalidEvidence: invalid };
+  return { d, a, invalid };
 };
 export function generateFlexAlgoReport(dynamics, options = {}) {
   const { d, a } = _flexSafe(dynamics);

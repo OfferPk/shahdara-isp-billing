@@ -1,18 +1,43 @@
 import { formatPKR } from './core.js';
-
-const _foldDigits=v=>String(v).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/٫/g,'.').replace(/٬/g,',');
+// Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+const _foldFw=v=>String(v).replace(/[\uFF01-\uFF5E]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0)).replace(/\u3000/g,' ');
+const _foldDigits=v=>_foldFw(v).replace(/[\u06F0-\u06F9\u0660-\u0669]/g,ch=>{const c=ch.codePointAt(0);return String(c>=0x06F0?c-0x06F0:c-0x0660);}).replace(/\u066B/g,'.').replace(/\u066C/g,',').replace(/\u2212/g,'-');
 const _strictNum=v=>{if(typeof v==='number')return Number.isFinite(v)?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim();return /^-?\d+(\.\d+)?$/.test(s)?Number(s):null};
-const _strictMoney=v=>{const n=_strictNum(typeof v==='string'?_foldDigits(v).replace(/,/g,''):v);return n!==null&&n>=0?n:null};
-const _flagOrNull=v=>{if(v===true||v===1)return true;if(v===false||v===0)return false;if(typeof v==='string'){const s=_foldDigits(v).trim().toLowerCase();if(['true','yes','1'].includes(s))return true;if(['false','no','0'].includes(s))return false}return null};
-const _flag=v=>_flagOrNull(v)===true;
-const _clean=v=>typeof v==='string'?v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().toLowerCase():'';
-const _area=v=>{const a=_clean(v);return ['','n/a','na','-','unknown','null','undefined','none','tbd'].includes(a)?'':a};
-const _idKey=c=>{const id=c&&(typeof c.id==='string'||typeof c.id==='number')?_clean(String(c.id)):'';return ['','n/a','na','-','unknown'].includes(id)?null:id};
-const _esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _strictMoney=v=>{if(typeof v==='number')return Number.isFinite(v)&&v>=0?v:null;if(typeof v!=='string')return null;const s=_foldDigits(v).trim().replace(/,/g,'');return /^\d+(\.\d{1,2})?$/.test(s)?Number(s):null};
+const _canon=v=>{if(typeof v!=='string'&&typeof v!=='number')return '';return _foldDigits(String(v)).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\u0640\uFEFF]/g,'').replace(/\u064A/g,'\u06CC').replace(/\u0643/g,'\u06A9').trim().replace(/\s+/g,' ').toLowerCase();};
+const _canonWord=v=>_canon(v).replace(/[.!]+$/,'').trim();
+const _flagState=v=>{if(typeof v==='boolean')return v;if(v===1)return true;if(v===0)return false;if(typeof v!=='string')return null;const s=_canonWord(v);if(s.includes('/'))return null;if(['true','yes','1','on','enabled'].includes(s))return true;if(['false','no','0','off','disabled',''].includes(s))return false;return null;};
+const _flagOrNull=_flagState;
+const _flag=v=>_flagState(v)===true;
+const _clean=v=>_canon(v);
+const _isPlaceholder=v=>{if(typeof v!=='string'&&typeof v!=='number')return true;const s=_canonWord(v);if(s==='a'||s==='n')return false;if(/[\u0600-\u06FF]/.test(String(v)))return false;if(!s)return true;const set=new Set(['n/a','na','n.a','unknown','none','null','undefined','tbd','not available','no area','-','--']);if(set.has(s))return true;const parts=s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);return parts.length>1&&parts.every(p=>set.has(p)||p==='n'||p==='a');};
+const _area=v=>_isPlaceholder(v)?'':_canon(v);
+const _plainObj=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const _obj=v=>_plainObj(v)?v:{};
+const _safeGet=(o,k,fb)=>{try{if(!_plainObj(o)&&!Array.isArray(o))return fb;const v=o[k];return v===undefined?fb:v;}catch{return fb;}};
+const _getterFailed=(o,k)=>{try{void o[k];return false;}catch{return true;}};
+const _spreadBad=o=>{if(!_plainObj(o))return false;try{void {...o};return false;}catch{return true;}};
+const _idKey=c=>{const id=_safeGet(c,'id',undefined);return _isPlaceholder(id)?null:_canon(id);};
+const _safeText=(v,fb='')=>{if(typeof v!=='string'&&typeof v!=='number')return fb;const s=String(v).replace(/[\r\n]+/g,' ').trim();return s||fb;};
+const _esc=v=>_safeText(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const _fin=(v,f=0)=>{const n=_strictNum(v);return n===null?f:n};
 const _clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
-const _csvCell=(v,force=false)=>{let s=String(v??'').replace(/[\r\n]+/g,' ');if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
-const _obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+const _csvCell=(v,force=false)=>{let s=_safeText(v);if(/^[=+\-@\t]/.test(s.trimStart())&&!/^-\d+(\.\d+)?$/.test(s.trim()))s="'"+s;return (force||/[",]/.test(s))?'"'+s.replace(/"/g,'""')+'"':s};
+const _own=(o,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(o,k);
+const _cleanAreas=list=>{if(!Array.isArray(list))return [];const seen=new Set();const out=[];for(const a of list){const t=_safeText(a);if(!t||_isPlaceholder(t))continue;const k=_canon(t);if(seen.has(k))continue;seen.add(k);out.push(t);}return out;};
+const _areaKeyOf=cust=>{if(_getterFailed(cust,'area'))return '';const area=_safeGet(cust,'area',undefined);if(!_isPlaceholder(area))return _canon(area);const mohalla=_safeGet(cust,'mohalla',undefined);if(!_isPlaceholder(mohalla))return _canon(mohalla);return '';};
+const _archivedState=cust=>{if(_getterFailed(cust,'archived')||_getterFailed(cust,'isArchived'))return null;let raw=_safeGet(cust,'archived',undefined);if(raw===undefined||raw===null)raw=_safeGet(cust,'isArchived',undefined);if(raw===undefined||raw===null)return false;return _flagState(raw);};
+const _matchById=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x.id===v);if(exact)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x.id)===key);return hits.length===1?hits[0]:null;};
+const _matchValue=(list,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;const exact=list.find(x=>x===v);if(exact!==undefined)return exact;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=list.filter(x=>_canonWord(x)===key);return hits.length===1?hits[0]:null;};
+const _matchKey=(obj,v)=>{if(typeof v!=='string'&&typeof v!=='number')return null;if(_own(obj,v))return v;const key=_canonWord(v);if(!key||key.includes('/'))return null;const hits=Object.keys(obj).filter(k=>_canonWord(k)===key);return hits.length===1?hits[0]:null;};
+const _bound=(v,min,max,fb)=>{if(v===undefined)return{value:fb,invalid:false};const n=_strictNum(v);if(n===null)return{value:fb,invalid:true};if(n<min)return{value:min,invalid:true};if(n>max)return{value:max,invalid:true};return{value:n,invalid:false};};
+const _moneyVal=v=>{const n=_strictMoney(v);return(n===null||n>1000000)?null:n;};
 
 /**
  * Carrier Ethernet E-Line / E-LAN (MEF 6.2 / MEF 10.3 / MEF 23.1 Class of Service)
@@ -126,135 +151,93 @@ export const SHAHDARA_MEF_SERVICES = [
  * Calculates RFC 2698 / RFC 4115 two-rate three-color token bucket conditioning dynamics.
  */
 export function calculateMefEthernetDynamics(params = {}) {
-  const opts = _obj(params);
-  let invalid = false;
-  const serviceId = (typeof opts.serviceId === 'string' && opts.serviceId.trim())
-    ? opts.serviceId.trim() : MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID;
-  const foundService = SHAHDARA_MEF_SERVICES.find(s => s.id === serviceId);
+  const opts = _plainObj(params) ? params : {};
+  let invalid = _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  if (_flagState(og('invalidEvidence', false)) === true) invalid = true;
+  const serviceRaw = og('serviceId', undefined);
+  const foundService = serviceRaw === undefined
+    ? SHAHDARA_MEF_SERVICES[0] : _matchById(SHAHDARA_MEF_SERVICES, serviceRaw);
   if (!foundService) invalid = true;
   const service = foundService || SHAHDARA_MEF_SERVICES[0];
-  const numParam = (v, fallback, min, exclusiveMin = false) => {
+  const serviceId = foundService ? foundService.id : _safeText(serviceRaw, MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID);
+  const numParam = (k, fallback, min, exclusiveMin = false) => {
+    const v = og(k, undefined);
     if (v === undefined) return fallback;
     const n = _strictNum(v);
     if (n === null || (exclusiveMin ? n <= min : n < min)) { invalid = true; return fallback; }
+    if (n > 100000) { invalid = true; return 100000; }
     return n;
   };
-  const cirMbps = numParam(opts.cirMbps, service.cirMbps, 0);
-  const eirMbps = numParam(opts.eirMbps, service.eirMbps, 0);
-  const cbsKbytes = numParam(opts.cbsKbytes, service.cbsKbytes, 0, true);
-  const ebsKbytes = numParam(opts.ebsKbytes, service.ebsKbytes, 0, true);
-  const offeredMbps = numParam(opts.offeredMbps, service.baselineOfferedMbps, 0);
-  const flagParam = (v, fallback, failValue) => {
+  const cirMbps = numParam('cirMbps', service.cirMbps, 0);
+  const eirMbps = numParam('eirMbps', service.eirMbps, 0);
+  const cbsKbytes = numParam('cbsKbytes', service.cbsKbytes, 0, true);
+  const ebsKbytes = numParam('ebsKbytes', service.ebsKbytes, 0, true);
+  const offeredMbps = numParam('offeredMbps', service.baselineOfferedMbps, 0);
+  const flagParam = (k, fallback, failValue) => {
+    const v = og(k, undefined);
     if (v === undefined) return fallback;
-    const f = _flagOrNull(v);
+    const f = _flagState(v);
     if (f === null) { invalid = true; return failValue; }
     return f;
   };
-  const couplingFlag = flagParam(opts.couplingFlag, false, false);
-  const colorAware = flagParam(opts.colorAware, true, true);
-
-  // Effective EIR with coupling flag: if CF=1 and CIR is underutilized, unused CIR capacity spills into EIR
+  const couplingFlag = flagParam('couplingFlag', false, false);
+  const colorAware = flagParam('colorAware', true, true);
   const unusedCirMbps = Math.max(0, cirMbps - offeredMbps);
   const effectiveEirMbps = couplingFlag ? eirMbps + unusedCirMbps : eirMbps;
-
-  // Throughput color decomposition (RFC 2698 / RFC 4115 trTCM)
   const greenMbps = Math.min(offeredMbps, cirMbps);
   const remainingOffered = Math.max(0, offeredMbps - greenMbps);
   const yellowMbps = Math.min(remainingOffered, effectiveEirMbps);
   const redDropMbps = Math.max(0, remainingOffered - yellowMbps);
-
   const totalForwardedMbps = greenMbps + yellowMbps;
   const dropPct = offeredMbps > 0 ? Number(((redDropMbps / offeredMbps) * 100).toFixed(2)) : 0;
   const greenPct = offeredMbps > 0 ? Number(((greenMbps / offeredMbps) * 100).toFixed(1)) : 0;
   const yellowPct = offeredMbps > 0 ? Number(((yellowMbps / offeredMbps) * 100).toFixed(1)) : 0;
   const redPct = offeredMbps > 0 ? Number(((redDropMbps / offeredMbps) * 100).toFixed(1)) : 0;
-
-  // Token Bucket Fill levels (steady state percentage under given offered rate)
   const cbsFillPct = cirMbps > 0 ? Math.max(0, Math.min(100, Number(((1 - (greenMbps / cirMbps)) * 100).toFixed(1)))) : 0;
   const ebsFillPct = effectiveEirMbps > 0 ? Math.max(0, Math.min(100, Number(((1 - (yellowMbps / effectiveEirMbps)) * 100).toFixed(1)))) : 0;
-
-  // SLA Performance metrics modeling
-  const baselineDelayMs = service.frameDelayMs;
-  // Delay increases as policing buffer queue builds up
   const queueCongestionFactor = Math.pow(offeredMbps / Math.max(1, cirMbps + eirMbps), 2);
-  const frameDelayMs = Number((baselineDelayMs * (1 + queueCongestionFactor * 0.4)).toFixed(2));
-  const frameJitterMs = Number((service.frameJitterMs * (1 + queueCongestionFactor * 0.5)).toFixed(2));
-
-  // Frame Loss Ratio for conforming traffic
+  const frameDelayMs = Math.min(1000, Number((service.frameDelayMs * (1 + queueCongestionFactor * 0.4)).toFixed(2)));
+  const frameJitterMs = Math.min(1000, Number((service.frameJitterMs * (1 + queueCongestionFactor * 0.5)).toFixed(2)));
   const flrPct = Number(dropPct.toFixed(3));
-
-  // Health Status determination
   let status = MEF_ETHERNET_CONSTANTS.STATUS.OPTIMAL;
   let slaVerdict = 'SLA_COMPLIANT';
   let badgeColor = '#10b981';
-
   if (redDropMbps > 0) {
     if (dropPct > 20) {
       status = MEF_ETHERNET_CONSTANTS.STATUS.CRITICAL;
-      slaVerdict = 'SLA_VIOLATION_RED_DROPS';
-      badgeColor = '#ef4444';
+      slaVerdict = 'SLA_VIOLATION_RED_DROPS'; badgeColor = '#ef4444';
     } else {
       status = MEF_ETHERNET_CONSTANTS.STATUS.DEGRADED;
-      slaVerdict = 'CONGESTED_BURST_DISCARD';
-      badgeColor = '#f59e0b';
+      slaVerdict = 'CONGESTED_BURST_DISCARD'; badgeColor = '#f59e0b';
     }
   } else if (yellowMbps > 0) {
     status = MEF_ETHERNET_CONSTANTS.STATUS.CONGESTED;
-    slaVerdict = 'YELLOW_BEST_EFFORT_FORWARD';
-    badgeColor = '#facc15';
+    slaVerdict = 'YELLOW_BEST_EFFORT_FORWARD'; badgeColor = '#facc15';
   } else {
     status = MEF_ETHERNET_CONSTANTS.STATUS.OPTIMAL;
-    slaVerdict = 'SLA_COMPLIANT_CONFORMING';
-    badgeColor = '#10b981';
+    slaVerdict = 'SLA_COMPLIANT_CONFORMING'; badgeColor = '#10b981';
   }
-
   if (frameDelayMs > MEF_ETHERNET_CONSTANTS.MAX_ONE_WAY_DELAY_MS
       || frameJitterMs > MEF_ETHERNET_CONSTANTS.MAX_FRAME_JITTER_MS) {
     if (status === MEF_ETHERNET_CONSTANTS.STATUS.OPTIMAL || status === MEF_ETHERNET_CONSTANTS.STATUS.CONGESTED) {
-      status = MEF_ETHERNET_CONSTANTS.STATUS.DEGRADED;
-      badgeColor = '#f59e0b';
+      status = MEF_ETHERNET_CONSTANTS.STATUS.DEGRADED; badgeColor = '#f59e0b';
     }
     if (redDropMbps === 0 && yellowMbps === 0) slaVerdict = 'SLA_VIOLATION_DELAY_JITTER';
   }
   if (invalid) {
     status = MEF_ETHERNET_CONSTANTS.STATUS.CRITICAL;
-    slaVerdict = 'SLA_VIOLATION_INVALID_EVIDENCE';
-    badgeColor = '#ef4444';
+    slaVerdict = 'SLA_VIOLATION_INVALID_EVIDENCE'; badgeColor = '#ef4444';
   }
-
   return {
-    invalidEvidence: invalid,
-    serviceId,
-    serviceName: service.name,
-    serviceType: service.serviceType,
-    primaryArea: service.primaryArea,
-    secondaryAreas: service.secondaryAreas,
-    cosProfile: service.cosProfile,
-    cirMbps,
-    eirMbps,
-    effectiveEirMbps,
-    cbsKbytes,
-    ebsKbytes,
-    offeredMbps,
-    couplingFlag,
-    colorAware,
-    greenMbps,
-    yellowMbps,
-    redDropMbps,
-    totalForwardedMbps,
-    dropPct,
-    greenPct,
-    yellowPct,
-    redPct,
-    cbsFillPct,
-    ebsFillPct,
-    frameDelayMs,
-    frameJitterMs,
-    flrPct,
-    availabilitySlaPct: service.availabilitySlaPct,
-    status,
-    slaVerdict,
-    badgeColor
+    invalidEvidence: invalid, serviceId, serviceName: service.name,
+    serviceType: service.serviceType, primaryArea: service.primaryArea,
+    secondaryAreas: service.secondaryAreas, cosProfile: service.cosProfile,
+    cirMbps, eirMbps, effectiveEirMbps, cbsKbytes, ebsKbytes, offeredMbps,
+    couplingFlag, colorAware, greenMbps, yellowMbps, redDropMbps,
+    totalForwardedMbps, dropPct, greenPct, yellowPct, redPct,
+    cbsFillPct, ebsFillPct, frameDelayMs, frameJitterMs, flrPct,
+    availabilitySlaPct: service.availabilitySlaPct, status, slaVerdict, badgeColor
   };
 }
 
@@ -262,43 +245,38 @@ export function calculateMefEthernetDynamics(params = {}) {
  * Correlates MEF services with active customer base and financial revenue at risk.
  */
 export function calculateMefEthernetMetrics(state = {}, options = {}) {
-  options = _obj(options);
-  const serviceId = options.serviceId || MEF_ETHERNET_CONSTANTS.DEFAULT_SERVICE_ID;
-  const dynamics = calculateMefEthernetDynamics({
-    serviceId,
-    cirMbps: options.cirMbps,
-    eirMbps: options.eirMbps,
-    cbsKbytes: options.cbsKbytes,
-    ebsKbytes: options.ebsKbytes,
-    offeredMbps: options.offeredMbps,
-    couplingFlag: options.couplingFlag,
-    colorAware: options.colorAware
-  });
-
-  const customers = Array.isArray(state?.customers) ? state.customers : [];
-  const areas = new Set([_area(dynamics.primaryArea), ...(dynamics.secondaryAreas || []).map(a => _area(a))].filter(Boolean));
+  const opts = _plainObj(options) ? options : {};
+  let optInvalid = _spreadBad(opts);
+  const dynParams = {};
+  for (const k of ['serviceId', 'cirMbps', 'eirMbps', 'cbsKbytes', 'ebsKbytes', 'offeredMbps', 'couplingFlag', 'colorAware']) {
+    try {
+      const v = opts[k]; if (v !== undefined) dynParams[k] = v;
+    } catch { optInvalid = true; }
+  }
+  if (optInvalid) dynParams.invalidEvidence = true;
+  const dynamics = calculateMefEthernetDynamics(dynParams);
+  const customers = _plainObj(state) && Array.isArray(_safeGet(state, 'customers', []))
+    ? _safeGet(state, 'customers', []) : [];
+  const areas = new Set([_area(dynamics.primaryArea),
+    ..._cleanAreas(dynamics.secondaryAreas).map(a => _area(a))].filter(Boolean));
   const seen = new Set();
-  const linkedCustomers = customers.filter(c => {
-    if (!c || typeof c !== 'object' || _flag(c.archived)) return false;
+  const linkedCustomers = [];
+  for (const c of customers) {
+    if (!_plainObj(c)) continue;
+    if (_getterFailed(c, 'id') || _getterFailed(c, 'archived') || _getterFailed(c, 'isArchived')
+      || _getterFailed(c, 'area') || _getterFailed(c, 'mohalla')
+      || _getterFailed(c, 'packagePrice') || _getterFailed(c, 'balance')) continue;
+    if (_archivedState(c) !== false) continue;
     const key = _idKey(c);
-    if (key) { if (seen.has(key)) return false; seen.add(key); }
-    const a = _area(c.area);
-    return a !== '' && areas.has(a);
-  });
-
-  const totalDuesPkr = linkedCustomers.reduce((acc, c) => acc + (_strictMoney(c.balance) || 0), 0);
-  const monthlyRevenuePkr = linkedCustomers.reduce((acc, c) => acc + (_strictMoney(c.packagePrice) || 0), 0);
-
-  // Revenue at risk proportional to drop rate
+    if (key) { if (seen.has(key)) continue; seen.add(key); }
+    const a = _areaKeyOf(c);
+    if (a !== '' && areas.has(a)) linkedCustomers.push(c);
+  }
+  const totalDuesPkr = linkedCustomers.reduce((acc, c) => acc + (_moneyVal(_safeGet(c, 'balance', undefined)) || 0), 0);
+  const monthlyRevenuePkr = linkedCustomers.reduce((acc, c) => acc + (_moneyVal(_safeGet(c, 'packagePrice', undefined)) || 0), 0);
   const revenueAtRiskPkr = Math.round(monthlyRevenuePkr * (dynamics.dropPct / 100));
-
-  return {
-    ...dynamics,
-    linkedCustomerCount: linkedCustomers.length,
-    monthlyRevenuePkr,
-    totalDuesPkr,
-    revenueAtRiskPkr
-  };
+  return { ...dynamics, linkedCustomerCount: linkedCustomers.length,
+    monthlyRevenuePkr, totalDuesPkr, revenueAtRiskPkr };
 }
 
 /**
@@ -306,38 +284,74 @@ export function calculateMefEthernetMetrics(state = {}, options = {}) {
  * trTCM three-color bandwidth gauge, and telemetry HUD.
  */
 const _mefSafe = metrics => {
-  const m0 = metrics && typeof metrics === 'object' && typeof metrics.serviceName === 'string'
+  const m0 = _plainObj(metrics) && typeof _safeGet(metrics, 'serviceName', undefined) === 'string'
     ? metrics : calculateMefEthernetMetrics({});
-  const pct = v => _clamp(_fin(v, 0), 0, 100);
-  return { ...m0,
-    serviceId: typeof m0.serviceId === 'string' ? m0.serviceId : 'unknown',
-    serviceName: typeof m0.serviceName === 'string' ? m0.serviceName : 'UNKNOWN MEF service',
-    serviceType: typeof m0.serviceType === 'string' ? m0.serviceType : 'UNKNOWN',
-    primaryArea: typeof m0.primaryArea === 'string' ? m0.primaryArea : 'UNKNOWN',
-    secondaryAreas: Array.isArray(m0.secondaryAreas) ? m0.secondaryAreas.filter(a => typeof a === 'string') : [],
-    cosProfile: typeof m0.cosProfile === 'string' ? m0.cosProfile : 'UNKNOWN',
-    cirMbps: _fin(m0.cirMbps, 0), eirMbps: _fin(m0.eirMbps, 0), effectiveEirMbps: _fin(m0.effectiveEirMbps, _fin(m0.eirMbps, 0)),
-    cbsKbytes: _fin(m0.cbsKbytes, 0), ebsKbytes: _fin(m0.ebsKbytes, 0),
-    offeredMbps: _fin(m0.offeredMbps, 0), greenMbps: _fin(m0.greenMbps, 0),
-    yellowMbps: _fin(m0.yellowMbps, 0), redDropMbps: _fin(m0.redDropMbps, 0),
-    totalForwardedMbps: _fin(m0.totalForwardedMbps, 0),
-    dropPct: pct(m0.dropPct), greenPct: pct(m0.greenPct), yellowPct: pct(m0.yellowPct), redPct: pct(m0.redPct),
-    cbsFillPct: pct(m0.cbsFillPct), ebsFillPct: pct(m0.ebsFillPct),
-    frameDelayMs: _fin(m0.frameDelayMs, 0), frameJitterMs: _fin(m0.frameJitterMs, 0),
-    flrPct: pct(m0.flrPct), availabilitySlaPct: _clamp(_fin(m0.availabilitySlaPct, 0), 0, 100),
-    couplingFlag: _flag(m0.couplingFlag), colorAware: _flagOrNull(m0.colorAware) !== false,
-    status: Object.values(MEF_ETHERNET_CONSTANTS.STATUS).includes(m0.status) ? m0.status : 'Critical',
-    slaVerdict: typeof m0.slaVerdict === 'string' && !/[<>]/.test(m0.slaVerdict) ? m0.slaVerdict : 'SLA_VIOLATION_INVALID_EVIDENCE',
-    badgeColor: ['#10b981', '#f59e0b', '#ef4444', '#facc15'].includes(m0.badgeColor) ? m0.badgeColor : '#ef4444',
-    linkedCustomerCount: _fin(m0.linkedCustomerCount, 0), monthlyRevenuePkr: _fin(m0.monthlyRevenuePkr, 0),
-    totalDuesPkr: _fin(m0.totalDuesPkr, 0), revenueAtRiskPkr: _fin(m0.revenueAtRiskPkr, 0) };
+  let invalid = _spreadBad(m0);
+  const mg = (k, fb) => { try { const v = m0[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  if (_flagState(mg('invalidEvidence', false)) === true) invalid = true;
+  const rate = k => { const b = _bound(mg(k, 0), 0, 100000, 0); if (b.invalid) invalid = true; return b.value; };
+  const pct = k => { const b = _bound(mg(k, 0), 0, 100, 0); if (b.invalid) invalid = true; return b.value; };
+  const delayB = _bound(mg('frameDelayMs', 0), 0, 1000, 0); if (delayB.invalid) invalid = true;
+  const jitterB = _bound(mg('frameJitterMs', 0), 0, 1000, 0); if (jitterB.invalid) invalid = true;
+  const countB = _bound(mg('linkedCustomerCount', 0), 0, 100000, 0); if (countB.invalid) invalid = true;
+  const money = k => { const b = _bound(mg(k, 0), 0, 100000000, 0); if (b.invalid) invalid = true; return b.value; };
+  const written = _matchValue(Object.values(MEF_ETHERNET_CONSTANTS.STATUS), mg('status', undefined));
+  if (!written) invalid = true;
+  const redDropMbps = rate('redDropMbps');
+  const evidenceBad = invalid || redDropMbps > 0
+    || delayB.value > MEF_ETHERNET_CONSTANTS.MAX_ONE_WAY_DELAY_MS
+    || jitterB.value > MEF_ETHERNET_CONSTANTS.MAX_FRAME_JITTER_MS;
+  let status = written || 'Critical';
+  if (evidenceBad && (status === 'Optimal' || status === 'Congested')) {
+    status = (invalid || redDropMbps > 0) ? 'Critical' : 'Degraded';
+  }
+  if (invalid) status = 'Critical';
+  const verdictRaw = _safeText(mg('slaVerdict', ''), 'SLA_VIOLATION_INVALID_EVIDENCE');
+  const slaVerdict = (status === 'Critical' && invalid)
+    ? 'SLA_VIOLATION_INVALID_EVIDENCE'
+    : (/^[A-Z0-9_]+$/.test(verdictRaw) ? verdictRaw : 'SLA_VIOLATION_INVALID_EVIDENCE');
+  const couplingRaw = mg('couplingFlag', false);
+  const colorRaw = mg('colorAware', true);
+  const coupling = _flagState(couplingRaw); const color = _flagState(colorRaw);
+  if (coupling === null || color === null) invalid = true;
+  if (invalid && status !== 'Critical') status = 'Critical';
+  return {
+    serviceId: _safeText(mg('serviceId', ''), 'unknown'),
+    serviceName: _safeText(mg('serviceName', ''), 'UNKNOWN MEF service'),
+    serviceType: _safeText(mg('serviceType', ''), 'UNKNOWN'),
+    primaryArea: _safeText(mg('primaryArea', ''), 'UNKNOWN'),
+    secondaryAreas: _cleanAreas(mg('secondaryAreas', [])),
+    cosProfile: _safeText(mg('cosProfile', ''), 'UNKNOWN'),
+    cirMbps: rate('cirMbps'), eirMbps: rate('eirMbps'),
+    effectiveEirMbps: rate('effectiveEirMbps'),
+    cbsKbytes: rate('cbsKbytes'), ebsKbytes: rate('ebsKbytes'),
+    offeredMbps: rate('offeredMbps'), greenMbps: rate('greenMbps'),
+    yellowMbps: rate('yellowMbps'), redDropMbps,
+    totalForwardedMbps: rate('totalForwardedMbps'),
+    dropPct: pct('dropPct'), greenPct: pct('greenPct'),
+    yellowPct: pct('yellowPct'), redPct: pct('redPct'),
+    cbsFillPct: pct('cbsFillPct'), ebsFillPct: pct('ebsFillPct'),
+    frameDelayMs: delayB.value, frameJitterMs: jitterB.value,
+    flrPct: pct('flrPct'), availabilitySlaPct: pct('availabilitySlaPct'),
+    couplingFlag: coupling === true, colorAware: color !== false && color !== null,
+    status, slaVerdict: invalid ? 'SLA_VIOLATION_INVALID_EVIDENCE' : slaVerdict,
+    badgeColor: status === 'Optimal' ? '#10b981' : status === 'Congested' ? '#facc15'
+      : status === 'Degraded' ? '#f59e0b' : '#ef4444',
+    linkedCustomerCount: countB.value, monthlyRevenuePkr: money('monthlyRevenuePkr'),
+    totalDuesPkr: money('totalDuesPkr'), revenueAtRiskPkr: money('revenueAtRiskPkr'),
+    invalidEvidence: invalid };
 };
 export function renderMefCarrierEthernetSvg(metrics, options = {}) {
-  const opts = _obj(options);
+  const opts = _plainObj(options) ? options : {};
+  let optInvalid = _spreadBad(opts);
+  const og = (k, fb) => { try { const v = opts[k]; return v === undefined ? fb : v; } catch { optInvalid = true; return fb; } };
   metrics = _mefSafe(metrics);
-  const isCompact = _flag(opts.compact);
-  const width = _clamp(_fin(opts.width, isCompact ? 540 : 840), 280, 1400);
-  const height = _clamp(_fin(opts.height, isCompact ? 220 : 340), 160, 900);
+  if (optInvalid && metrics.status !== 'Critical') {
+    metrics = { ...metrics, status: 'Critical', slaVerdict: 'SLA_VIOLATION_INVALID_EVIDENCE', badgeColor: '#ef4444' };
+  }
+  const isCompact = _flagState(og('compact', false)) === true;
+  const width = _bound(og('width', isCompact ? 540 : 840), 280, 1400, isCompact ? 540 : 840).value;
+  const height = _bound(og('height', isCompact ? 220 : 340), 160, 900, isCompact ? 220 : 340).value;
   const statusColor = metrics.badgeColor;
 
   if (isCompact) {
@@ -546,7 +560,8 @@ export function renderMefCarrierEthernetSvg(metrics, options = {}) {
  */
 export function generateMefEthernetReport(metrics, options = {}) {
   metrics = _mefSafe(metrics);
-  const dateStr = _obj(options).referenceDate || new Date().toISOString().slice(0, 10);
+  const dateRaw = _plainObj(options) ? _safeGet(options, 'referenceDate', undefined) : undefined;
+  const dateStr = _safeText(dateRaw) || new Date().toISOString().slice(0, 10);
 
   return `
 ================================================================================
@@ -590,9 +605,9 @@ BUSINESS & FINANCIAL EXPOSURE:
 • Revenue at Risk:           ${formatPKR(metrics.revenueAtRiskPkr)}
 
 ENGINEERING RECOMMENDATION:
-${metrics.redDropMbps > 0
-  ? `ALERT: Ingress traffic violates contracted CIR+EIR envelope by ${metrics.redDropMbps} Mbps. Recommend upgrading customer port to higher CIR tier or enabling traffic shaping queue at customer CE handoff.`
-  : `OPTIMAL: Customer traffic is fully compliant with contracted bandwidth profile. Zero packet drops observed.`}
+${metrics.status === 'Optimal' && metrics.redDropMbps === 0
+  ? `OPTIMAL: Customer traffic is fully compliant with contracted bandwidth profile. Zero packet drops observed.`
+  : `ALERT: MEF status is ${metrics.status}; ingress traffic violates or cannot certify the contracted CIR+EIR envelope (red drops ${metrics.redDropMbps} Mbps). Recommend upgrading customer port to higher CIR tier or enabling traffic shaping queue at customer CE handoff.`}
 ================================================================================
 `.trim();
 }
@@ -602,10 +617,11 @@ ${metrics.redDropMbps > 0
  */
 export function exportMefEthernetJson(metrics, options = {}) {
   metrics = _mefSafe(metrics);
-  options = _obj(options);
+  const tsRaw = _plainObj(options) ? _safeGet(options, 'timestamp', undefined) : undefined;
   const payload = {
     standard: 'MEF 6.2 / MEF 10.3 / RFC 4115',
-    timestamp: options.timestamp || new Date().toISOString(),
+    status: metrics.status,
+    timestamp: _safeText(tsRaw) || new Date().toISOString(),
     service: {
       id: metrics.serviceId,
       name: metrics.serviceName,
@@ -672,7 +688,8 @@ export function exportMefEthernetCsv(metrics) {
     'Jitter_ms',
     'Availability_Pct',
     'Verdict',
-    'Revenue_Risk_PKR'
+    'Revenue_Risk_PKR',
+    'Status'
   ];
   const row = [
     _csvCell(metrics.serviceId, true),
@@ -691,7 +708,8 @@ export function exportMefEthernetCsv(metrics) {
     metrics.frameJitterMs,
     metrics.availabilitySlaPct,
     _csvCell(metrics.slaVerdict, true),
-    metrics.revenueAtRiskPkr
+    metrics.revenueAtRiskPkr,
+    _csvCell(metrics.status, true)
   ];
   return `${headers.join(',')}\r\n${row.join(',')}`;
 }

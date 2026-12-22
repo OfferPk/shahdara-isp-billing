@@ -76,13 +76,21 @@ function cleanText(value) {
     ? stripBidiControls(value.normalize('NFKC')).replace(/\s+/g, ' ').trim() : '';
 }
 function isPlaceholderText(value) {
-  return PLACEHOLDER_TEXT.has(cleanText(value).toLowerCase().replace(/\.+$/, ''));
+  const text = cleanText(value).toLowerCase().replace(/\u0640/g, '');
+  if (PLACEHOLDER_TEXT.has(text.replace(/\.+$/, ''))) return true;
+  // Compound placeholder ('unknown - n/a', 'n/a/unknown') names
+  // nobody either; a pure Urdu word or a single 'A'/'N' is a real
+  // name and never a placeholder.
+  const parts = text.replace(/n\/a/g, 'n_a')
+    .split(/[\s\-\u2013\u2014|\\/,;]+/).filter(Boolean);
+  return parts.length > 1 && parts.every(part =>
+    part === 'n_a' || PLACEHOLDER_TEXT.has(part.replace(/\.+$/, '')));
 }
 // Canonical identity key: case, Urdu/Arabic/fullwidth digits, bidi and
 // spacing variants of one id are one id; a placeholder is no id.
 function canonicalKey(value) {
-  const text = foldDigits(cleanText(value)).toLowerCase();
-  return PLACEHOLDER_TEXT.has(text.replace(/\.+$/, '')) ? '' : text;
+  const text = foldDigits(cleanText(value)).toLowerCase().replace(/\u0640/g, '');
+  return isPlaceholderText(value) ? '' : text;
 }
 function safeGet(object, key) {
   try { return object?.[key]; } catch { return undefined; }
@@ -99,8 +107,15 @@ function plainAmountCents(value) {
   if (typeof value !== 'string') return 0;
   // Arabic thousands/decimal separators read as written; lakh
   // grouping (1,50,000) reads beside western grouping (150,000).
-  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
-    .replace(/٬/g, ',').replace(/٫/g, '.').trim();
+  let text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/٬/g, ',').replace(/٫/g, '.').replace(/\u0640/g, '').trim()
+    .replace(/^(?:rs\.?|pkr)\s*/i, '');
+  // Space-grouped thousands ('5 000') read as written; a dollar
+  // sign is never replaced or guessed at.
+  if (/^\d{1,3}(?: \d{3})+(?:\.\d{1,2})?$/.test(text)
+    || /^\d{1,2}(?: \d{2})+ \d{3}(?:\.\d{1,2})?$/.test(text)) {
+    text = text.replace(/ /g, '');
+  }
   if (!/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d+)(?:\.\d{1,2})?$/.test(text)) return 0;
   const amount = Number(text.replace(/,/g, ''));
   return amount <= MAX_AMOUNT_RUPEES ? Math.round(amount * 100) : 0;
@@ -110,40 +125,71 @@ const centsOf = plainAmountCents;
 // digits normalise; anything else is the zero model, never a guess.
 function normalizeMonth(value) {
   if (typeof value !== 'string') return '';
-  const text = foldDigits(stripBidiControls(value.normalize('NFKC'))).trim();
-  return MONTH_RE.test(text) && !text.startsWith('0000-') ? text : '';
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/\u0640/g, '').trim();
+  const match = /^(\d{4})([-/.])(\d{1,2})$/.exec(text);
+  if (!match || (match[2] === '-' && match[3].length !== 2)) return '';
+  const year = Number(match[1]);
+  const month = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12) return '';
+  return `${match[1]}-${String(month).padStart(2, '0')}`;
+}
+// Fallback field spellings rescue a missing/placeholder primary;
+// a readable primary always wins and nothing stored is rewritten.
+function fieldOf(object, keys) {
+  for (const key of keys) {
+    const value = safeGet(object, key);
+    if (value === undefined || value === null
+      || (typeof value === 'string' && isPlaceholderText(value))) continue;
+    return value;
+  }
+  return undefined;
 }
 // A gone receipt is no cash: voided (isVoidedPayment), or stamped
 // deleted/archived/cancelled, or carrying a gone status spelling.
 const GONE_STATUS = new Set(['voided', 'void', 'cancelled', 'canceled',
   'deleted', 'archived']);
 function truthyMark(value) {
-  return value === true || value === 1
-    || (typeof value === 'string'
-      && ['true', 'yes', 'on', 'y'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  // Safe written forms only ('haan', 'YES.', fullwidth); 'false'
+  // and 'nahi' stay firmly off.
+  const text = cleanText(value).toLowerCase().replace(/\u0640/g, '')
+    .replace(/[!.,]+$/, '');
+  return ['true', 'yes', 'on', 'y', 'haan', 'han'].includes(text);
 }
 function isGonePayment(payment) {
   if (isVoidedPayment(payment)) return true;
   if (truthyMark(safeGet(payment, 'deleted'))
     || truthyMark(safeGet(payment, 'archived'))
     || truthyMark(safeGet(payment, 'cancelled'))) return true;
-  const status = cleanText(safeGet(payment, 'status')).toLowerCase().replace(/\.+$/, '');
-  return GONE_STATUS.has(status);
+  const status = cleanText(fieldOf(payment, ['status', 'paymentStatus', 'state']))
+    .toLowerCase().replace(/\u0640/g, '');
+  // A compound gone stamp ('voided/deleted') is gone; a negated
+  // word ('not voided') and live words ('active'/'offline') are not.
+  const parts = status.split(/[\s\-\u2013\u2014|\\/,;]+/).filter(Boolean);
+  return parts.some((part, index) =>
+    GONE_STATUS.has(part.replace(/\.+$/, ''))
+    && parts[index - 1] !== 'not' && parts[index - 1] !== 'non');
 }
 // A payment date must be a real calendar day (2026-02-30 and
 // 2026-04-31 collect nothing), written with Latin or Urdu digits.
 function normalizeDate(value) {
   if (typeof value !== 'string') return '';
-  const text = foldDigits(stripBidiControls(value.normalize('NFKC'))).trim();
-  if (!DATE_RE.test(text)) return '';
-  const year = Number(text.slice(0, 4));
+  const text = foldDigits(stripBidiControls(value.normalize('NFKC')))
+    .replace(/\u0640/g, '').trim();
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(text);
+  // Hyphen form stays canonical-exact ('2026-10-5' pinned malformed).
+  if (!match || (match[2] === '-' && (match[3].length !== 2 || match[4].length !== 2))) return '';
+  const year = Number(match[1]);
   if (year < 1) return '';
-  const month = Number(text.slice(5, 7));
-  const day = Number(text.slice(8, 10));
+  const month = Number(match[3]);
+  const day = Number(match[4]);
   if (month < 1 || month > 12 || day < 1) return '';
   const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? text : '';
+  return day <= daysInMonth
+    ? `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : '';
 }
 // Render guards: only a finite number may print; a corrupt bucket
 // figure reads as the same dash a zero month already shows.
@@ -205,9 +251,9 @@ export function buildCollectionVelocity(state, month) {
       try {
         if (!payment || typeof payment !== 'object') continue;
         if (isGonePayment(payment)) continue;
-        const date = normalizeDate(safeGet(payment, 'date'));
+        const date = normalizeDate(fieldOf(payment, ['date', 'paymentDate', 'paidOn', 'payment_date']));
         if (!date || date.slice(0, 7) !== validMonth) continue;
-        const paymentId = canonicalKey(safeGet(payment, 'id'));
+        const paymentId = canonicalKey(fieldOf(payment, ['id', 'paymentId', 'receiptId', 'payment_id']));
         if (paymentId) {
           if (!customerIndex.has(customer)) customerIndex.set(customer, customerIndex.size);
           const key = `${customerIndex.get(customer)}|${paymentId}`;
@@ -217,7 +263,7 @@ export function buildCollectionVelocity(state, month) {
         const day = Number(date.slice(8, 10));
         const index = bucketIndexForDay(day);
         if (index < 0) continue;
-        amounts[index] += centsOf(safeGet(payment, 'amount'));
+        amounts[index] += centsOf(fieldOf(payment, ['amount', 'paidAmount', 'amountPKR', 'paid_amount']));
       } catch { continue; }
     }
   }

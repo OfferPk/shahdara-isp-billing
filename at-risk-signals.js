@@ -96,7 +96,7 @@ function plainNumber(value, { negative = false } = {}) {
     return Number.isFinite(value) && Math.abs(value) <= 1e12 && (negative || value >= 0) ? value : null;
   }
   if (typeof value !== 'string') return null;
-  const text = foldDigits(value.normalize('NFKC')).trim();
+  const text = foldDigits(value.normalize('NFKC')).replace(/\u0640/g, '').trim();
   const grouped = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text);
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   if (!grouped && !plain) return null;
@@ -119,37 +119,62 @@ function text(value) {
 const PLACEHOLDER_TEXT = new Set(['', 'n/a', 'na', 'n.a.', 'unknown', 'null',
   'undefined', 'none', '-', '--', '?', 'tbd', 'missing']);
 function isPlaceholderText(value) {
-  return PLACEHOLDER_TEXT.has(text(value).toLowerCase().replace(/\.+$/, ''));
+  const cleaned = text(value).toLowerCase().replace(/\u0640/g, '');
+  if (PLACEHOLDER_TEXT.has(cleaned.replace(/\.+$/, ''))) return true;
+  // Compound placeholder ('unknown/n/a') names nobody; a pure Urdu
+  // word or a single 'A'/'N' is a real name, never a placeholder.
+  const parts = cleaned.replace(/n\/a/g, 'n_a')
+    .split(/[\s\-\u2013\u2014|\\/,;]+/).filter(Boolean);
+  return parts.length > 1 && parts.every(part =>
+    part === 'n_a' || PLACEHOLDER_TEXT.has(part.replace(/\.+$/, '')));
 }
 function canonicalKey(value) {
-  const cleaned = foldDigits(text(value)).toLowerCase();
-  return PLACEHOLDER_TEXT.has(cleaned.replace(/\.+$/, '')) ? '' : cleaned;
+  const cleaned = foldDigits(text(value)).toLowerCase().replace(/\u0640/g, '');
+  return isPlaceholderText(value) ? '' : cleaned;
 }
+// Fallback field spellings rescue a missing/placeholder primary;
+// a readable primary always wins and nothing stored is rewritten.
+function fieldOf(object, keys) {
+  for (const key of keys) {
+    const value = safeGet(object, key);
+    if (value === undefined || value === null
+      || (typeof value === 'string' && isPlaceholderText(value))) continue;
+    return value;
+  }
+  return undefined;
+}
+const CUSTOMER_ID_KEYS = ['customerId', 'customer_id', 'id'];
 function safeGet(object, key) {
   try { return object?.[key]; } catch { return undefined; }
 }
 function truthyMark(value) {
-  return value === true || value === 1
-    || (typeof value === 'string'
-      && ['true', 'yes', 'on', 'y'].includes(value.trim().toLowerCase()));
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  const cleaned = text(value).toLowerCase().replace(/\u0640/g, '')
+    .replace(/[!.,]+$/, '');
+  return ['true', 'yes', 'on', 'y', 'haan', 'han'].includes(cleaned);
 }
 
 function asFiniteNumber(value) {
   return plainNumber(value, { negative: true });
 }
 function cleanDateText(value) {
-  return foldDigits(text(value));
+  const cleaned = foldDigits(text(value)).replace(/\u0640/g, '');
+  const match = /^(\d{4})([/.])(\d{1,2})\2(\d{1,2})$/.exec(cleaned);
+  return match
+    ? `${match[1]}-${String(Number(match[3])).padStart(2, '0')}-${String(Number(match[4])).padStart(2, '0')}`
+    : cleaned;
 }
 
 // Strict YYYY-MM-DD calendar-date check (no rollover: 2026-02-30
 // is not a date, and neither is 2026-13-01).
 export function validAtRiskDate(value) {
   if (typeof value !== 'string') return false;
-  const match = DATE_RE.exec(cleanDateText(value));
-  if (!match) return false;
+  const match = /^(\d{4})([-/.])(\d{1,2})\2(\d{1,2})$/.exec(cleanDateText(value));
+  if (!match || (match[2] === '-' && (match[3].length !== 2 || match[4].length !== 2))) return false;
   const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const built = new Date(Date.UTC(year, month - 1, day));
   return (
@@ -191,15 +216,15 @@ export function normalizeAtRiskThresholds(input) {
   // left so large that no customer could ever signal; the late-month
   // minimum can never exceed the window it is counted in.
   const recentMonths = Math.min(24,
-    asWholePositive(safeGet(raw, 'recentMonths'), DEFAULT_AT_RISK_THRESHOLDS.recentMonths));
+    asWholePositive(fieldOf(raw, ['recentMonths', 'recent_months']), DEFAULT_AT_RISK_THRESHOLDS.recentMonths));
   return {
     lateDays: Math.min(366,
-      asWholePositive(safeGet(raw, 'lateDays'), DEFAULT_AT_RISK_THRESHOLDS.lateDays)),
+      asWholePositive(fieldOf(raw, ['lateDays', 'late_days']), DEFAULT_AT_RISK_THRESHOLDS.lateDays)),
     recentMonths,
     minLateMonths: Math.min(recentMonths,
-      asWholePositive(safeGet(raw, 'minLateMonths'), DEFAULT_AT_RISK_THRESHOLDS.minLateMonths)),
+      asWholePositive(fieldOf(raw, ['minLateMonths', 'min_late_months']), DEFAULT_AT_RISK_THRESHOLDS.minLateMonths)),
     gapDays: Math.min(3650,
-      asWholePositive(safeGet(raw, 'gapDays'), DEFAULT_AT_RISK_THRESHOLDS.gapDays)),
+      asWholePositive(fieldOf(raw, ['gapDays', 'gap_days']), DEFAULT_AT_RISK_THRESHOLDS.gapDays)),
   };
 }
 
@@ -294,11 +319,11 @@ export function buildAtRiskList({
   const latenessByCustomer = new Map();
   for (const entry of Array.isArray(paymentLateness) ? paymentLateness : []) {
     if (!isPlainObject(entry)) continue;
-    const key = canonicalKey(safeGet(entry, 'customerId'));
+    const key = canonicalKey(fieldOf(entry, CUSTOMER_ID_KEYS));
     if (key === '') continue;
     // A duplicate empty row never erases the drift already recorded:
     // the row carrying more settled months wins.
-    const days = safeGet(entry, 'latenessDays');
+    const days = fieldOf(entry, ['latenessDays', 'daysLate', 'lateness']);
     const previous = latenessByCustomer.get(key);
     if (!latenessByCustomer.has(key)
       || (Array.isArray(days) ? days.length : 0)
@@ -314,9 +339,9 @@ export function buildAtRiskList({
       continue;
     }
     if (!isPlainObject(entry)) continue;
-    const key = canonicalKey(safeGet(entry, 'customerId'));
+    const key = canonicalKey(fieldOf(entry, CUSTOMER_ID_KEYS));
     if (key === '') continue;
-    const rawCount = asFiniteNumber(safeGet(entry, 'count'));
+    const rawCount = asFiniteNumber(fieldOf(entry, ['count', 'faultCount', 'ticketCount']));
     const count = rawCount !== null && Number.isSafeInteger(rawCount) && rawCount > 0 ? rawCount : null;
     const previous = repeatByCustomer.get(key);
     if (!repeatByCustomer.has(key) || (count !== null && (previous === null || count > previous))) {
@@ -328,17 +353,21 @@ export function buildAtRiskList({
     'unsatisfied', 'not happy']);
   for (const note of Array.isArray(satisfactionNotes) ? satisfactionNotes : []) {
     if (!isPlainObject(note)) continue;
-    const rating = text(safeGet(note, 'rating')).toLowerCase().replace(/\.+$/, '');
+    // Safe written forms ('Unhappy!', 'very-unhappy', fullwidth)
+    // signal; 'happy' alone never does — no substring matching.
+    const rating = text(fieldOf(note, ['rating', 'satisfaction'])).toLowerCase()
+      .replace(/\u0640/g, '').replace(/[-_]+/g, ' ').replace(/[!.,]+$/, '')
+      .replace(/\s+/g, ' ').trim();
     if (!UNHAPPY_RATINGS.has(rating)) continue;
-    const key = canonicalKey(safeGet(note, 'customerId'));
+    const key = canonicalKey(fieldOf(note, CUSTOMER_ID_KEYS));
     if (key !== '') unhappyCustomers.add(key);
   }
   const activityByCustomer = new Map();
   const todayClean = validAtRiskDate(today) ? cleanDateText(today) : null;
   for (const entry of Array.isArray(lastActivity) ? lastActivity : []) {
     if (!isPlainObject(entry)) continue;
-    const key = canonicalKey(safeGet(entry, 'customerId'));
-    const lastDate = safeGet(entry, 'lastDate');
+    const key = canonicalKey(fieldOf(entry, CUSTOMER_ID_KEYS));
+    const lastDate = fieldOf(entry, ['lastDate', 'lastActivityDate', 'activityDate']);
     if (key === '' || !validAtRiskDate(lastDate)) continue;
     const clean = cleanDateText(lastDate);
     // A forged future activity date never suppresses a real gap.
@@ -356,12 +385,17 @@ export function buildAtRiskList({
     seenCustomers.add(key);
     // Already churned/archived customers are not a drift warning,
     // under any gone spelling the record may carry.
-    const goneStatus = [safeGet(customer, 'status'), safeGet(customer, 'lifecycle')]
-      .map(value => text(value).toLowerCase().replace(/\.+$/, ''));
+    const goneWords = ['archived', 'disconnected', 'churned', 'deleted', 'closed'];
+    const goneStatus = [safeGet(customer, 'status'), safeGet(customer, 'lifecycle'),
+      safeGet(customer, 'lifecycleState')]
+      .flatMap(value => text(value).toLowerCase().replace(/\u0640/g, '')
+        .split(/[\s\-\u2013\u2014|\\/,;]+/).filter(Boolean)
+        .map(part => part.replace(/\.+$/, '')));
+    // Compound gone stamps exclude; 'active'/'offline' and a
+    // 'false'/'nahi' mark keep the customer on the list.
     if (truthyMark(safeGet(customer, 'archived'))
       || truthyMark(safeGet(customer, 'deleted'))
-      || goneStatus.some(status => ['archived', 'disconnected', 'churned',
-        'deleted', 'closed'].includes(status))) continue;
+      || goneStatus.some(status => goneWords.includes(status))) continue;
     const signals = [];
     const late = paymentLateSignal(latenessByCustomer.get(key), thresholds);
     if (late) signals.push(late);

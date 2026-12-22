@@ -1,38 +1,144 @@
 import { formatPKR } from './core.js';
 // Strict input guards: bool/array/object/hex/scientific/Infinity/NaN kabhi
-// valid reading nahi; Urdu/Arabic/fullwidth digit-string fold hoti hai.
+// valid reading nahi; Urdu/Arabic/fullwidth digit, fullwidth harf/nuqta aur
+// tatweel canonical fold hotay hain. Canonical milan exact pehle, mubham
+// reject; zakheera shuda shape rewrite nahi hoti. Absurd qadar display par
+// clamp, magar verdict invalid rehta hai. Compound placeholder reject, akela
+// a/n aur khalis Urdu naam kabhi placeholder nahi. Getter wala record akela
+// girta hai, metric invalid kabhi healthy nahi banta.
+function foldFw(v) {
+  return String(v).replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/\u3000/g, ' ');
+}
+function foldDigits(s) {
+  return s.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, ch => {
+    const c = ch.codePointAt(0);
+    return String(c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
+  });
+}
 function strictNum(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  const folded = v.trim().replace(/[\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19]/g, ch => {
-    const c = ch.codePointAt(0);
-    return String(c >= 0xFF10 ? c - 0xFF10 : c >= 0x06F0 ? c - 0x06F0 : c - 0x0660);
-  });
+  const folded = foldDigits(foldFw(v.trim())).replace(/\u2212/g, '-').replace(/\u066B/g, '.');
   return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
-}
-function strictFlag(v, fallback = false) {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'string') {
-    const s = v.trim().toLowerCase();
-    if (['true', 'yes', '1'].includes(s)) return true;
-    if (['false', 'no', '0', ''].includes(s)) return false;
-  }
-  if (v === 1) return true;
-  if (v === 0) return false;
-  return fallback;
 }
 function canonKey(v) {
   if (typeof v !== 'string' && typeof v !== 'number') return '';
-  return String(v).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
+  return foldDigits(foldFw(String(v))).replace(/[\u200B-\u200F\u202A-\u202E\u0640\uFEFF]/g, '')
     .replace(/\u064A/g, '\u06CC').replace(/\u0643/g, '\u06A9')
     .trim().replace(/\s+/g, ' ').toLowerCase();
 }
+function canonWord(v) { return canonKey(v).replace(/[.!]+$/, '').trim(); }
+function flagState(v) {
+  if (typeof v === 'boolean') return v;
+  if (v === 1) return true;
+  if (v === 0) return false;
+  if (typeof v !== 'string') return null;
+  const s = canonWord(v);
+  if (s.includes('/')) return null;
+  if (['true', 'yes', '1', 'on', 'enabled'].includes(s)) return true;
+  if (['false', 'no', '0', 'off', 'disabled', ''].includes(s)) return false;
+  return null;
+}
+function strictFlag(v, fallback = false) {
+  const s = flagState(v);
+  return s === null ? fallback : s;
+}
 function plainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function safeGet(o, k, fb) {
+  try {
+    if (!plainObj(o) && !Array.isArray(o)) return fb;
+    const v = o[k];
+    return v === undefined ? fb : v;
+  } catch { return fb; }
+}
+function getterFailed(o, k) {
+  try { void o[k]; return false; } catch { return true; }
+}
 function nonNeg(v, fallback = 0) { const n = strictNum(v); return n === null ? fallback : Math.max(0, n); }
 function safeText(v, fallback = '') {
   if (typeof v !== 'string' && typeof v !== 'number') return fallback;
   const s = String(v).replace(/[\r\n]+/g, ' ').trim();
   return s || fallback;
+}
+function escapeHtml(v) {
+  return safeText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function isPlaceholder(v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return true;
+  const s = canonWord(v);
+  if (s === 'a' || s === 'n') return false;
+  if (/[\u0600-\u06FF]/.test(String(v))) return false;
+  if (!s) return true;
+  const set = new Set(['n/a', 'na', 'n.a', 'unknown', 'none', 'null', 'undefined', 'tbd', 'not available', 'no area', '-', '--']);
+  if (set.has(s)) return true;
+  const parts = s.split(/\s*(?:\/|,|;|\|)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every(p => set.has(p) || p === 'n' || p === 'a');
+}
+function cleanAreas(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set(); const out = [];
+  for (const a of list) {
+    const t = safeText(a);
+    if (!t || isPlaceholder(t)) continue;
+    const k = canonKey(t);
+    if (seen.has(k)) continue;
+    seen.add(k); out.push(t);
+  }
+  return out;
+}
+function areaKeyOf(cust) {
+  if (getterFailed(cust, 'area')) return '';
+  const area = safeGet(cust, 'area', undefined);
+  if (!isPlaceholder(area)) return canonKey(area);
+  const mohalla = safeGet(cust, 'mohalla', undefined);
+  if (!isPlaceholder(mohalla)) return canonKey(mohalla);
+  return '';
+}
+function statusState(cust) {
+  if (getterFailed(cust, 'status') || getterFailed(cust, 'serviceStatus')) return 'neither';
+  let raw = safeGet(cust, 'status', undefined);
+  if (raw === undefined) raw = safeGet(cust, 'serviceStatus', undefined);
+  if (raw === undefined || raw === null || raw === '') return 'active';
+  if (typeof raw === 'boolean') return 'neither';
+  const s = canonWord(raw);
+  if (!s) return 'active';
+  if (s.includes('/') || (s.includes('active') && s.includes('offline'))) return 'neither';
+  if (['active', 'online', 'connected'].includes(s)) return 'active';
+  if (['offline', 'inactive', 'disconnected'].includes(s)) return 'offline';
+  return 'neither';
+}
+function archivedState(cust) {
+  if (getterFailed(cust, 'archived') || getterFailed(cust, 'isArchived')) return null;
+  let raw = safeGet(cust, 'archived', undefined);
+  if (raw === undefined) raw = safeGet(cust, 'isArchived', undefined);
+  if (raw === undefined) return false;
+  return flagState(raw);
+}
+function billVoided(b) {
+  const s = canonWord(safeGet(b, 'status', ''));
+  if (s.includes('/')) return true;
+  return ['voided', 'void', 'cancelled', 'canceled'].includes(s);
+}
+function matchById(list, v) {
+  if (typeof v !== 'string' && typeof v !== 'number') return null;
+  const exact = list.find(x => x.id === v);
+  if (exact) return exact;
+  const key = canonKey(v);
+  if (!key) return null;
+  const hits = list.filter(x => canonKey(x.id) === key);
+  return hits.length === 1 ? hits[0] : null;
+}
+function clampInfo(v, min, max, fb) {
+  const n = strictNum(v);
+  if (n === null) return { value: fb, invalid: false };
+  if (n < min) return { value: min, invalid: true };
+  if (n > max) return { value: max, invalid: true };
+  return { value: n, invalid: false };
+}
+function moneyVal(v, fb) {
+  const n = strictNum(v);
+  return (n === null || n < 0 || n > 1000000) ? fb : n;
 }
 
 
@@ -207,9 +313,11 @@ export function getEvpnSelectedVni() {
 }
 
 export function setEvpnSelectedVni(id) {
-  const v = typeof id === 'string' ? id.trim() : '';
-  const found = SHAHDARA_EVPN_VNIS.find(x => x.id === v);
+  const found = matchById(SHAHDARA_EVPN_VNIS, id);
   if (found) selectedVniId = found.id;
+}
+function canonEnum(v) {
+  return canonWord(v).replace(/[\s-]+/g, '_').toUpperCase();
 }
 
 export function getEvpnSelectedIrbMode() {
@@ -217,7 +325,7 @@ export function getEvpnSelectedIrbMode() {
 }
 
 export function setEvpnSelectedIrbMode(mode) {
-  const m = typeof mode === 'string' ? mode.trim().toUpperCase() : '';
+  const m = canonEnum(mode);
   if (Object.keys(EVPN_CONSTANTS.IRB_MODES).includes(m)) selectedIrbMode = m;
 }
 
@@ -226,7 +334,7 @@ export function getEvpnSelectedReplication() {
 }
 
 export function setEvpnSelectedReplication(rep) {
-  const r = typeof rep === 'string' ? rep.trim().toUpperCase() : '';
+  const r = canonEnum(rep);
   if (Object.keys(EVPN_CONSTANTS.REPLICATION_MODES).includes(r)) selectedReplication = r;
 }
 
@@ -235,7 +343,8 @@ export function getEvpnArpSuppression() {
 }
 
 export function setEvpnArpSuppression(enabled) {
-  arpSuppressionEnabled = strictFlag(enabled, EVPN_CONSTANTS.DEFAULT_ARP_SUPPRESSION);
+  const st = flagState(enabled);
+  if (st !== null) arpSuppressionEnabled = st;
 }
 
 export function getEvpnTrafficSurgePct() {
@@ -270,24 +379,37 @@ export function resetEvpnSimState() {
  */
 export function calculateEvpnDynamics(vniData, irbMode, replicationMode, arpSuppression, trafficSurgePct, customUnderlayMtu) {
   const rawVni = plainObj(vniData) ? vniData : SHAHDARA_EVPN_VNIS[0];
+  let invalid = false;
+  const gv = (k, fb) => { try { const v = rawVni[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  const vnum = (k, max) => { const c = clampInfo(gv(k, 0), 0, max, 0); if (c.invalid) invalid = true; return c.value; };
+  const rawLeaves = gv('vtepLeaves', undefined);
   const vni = {
-    ...rawVni,
-    vtepLeaves: Array.isArray(rawVni.vtepLeaves) && rawVni.vtepLeaves.length ? rawVni.vtepLeaves : SHAHDARA_EVPN_VNIS[0].vtepLeaves,
-    aliasAreas: Array.isArray(rawVni.aliasAreas) ? rawVni.aliasAreas : [],
-    arpRequestsSec: nonNeg(rawVni.arpRequestsSec),
-    bumTrafficMbps: nonNeg(rawVni.bumTrafficMbps),
-    baseLatencyMs: nonNeg(rawVni.baseLatencyMs),
-    totalMacsLearned: nonNeg(rawVni.totalMacsLearned)
+    id: gv('id', undefined), vni: gv('vni', undefined), l3Vni: gv('l3Vni', undefined),
+    vrf: gv('vrf', undefined), primaryArea: gv('primaryArea', undefined),
+    subnet: gv('subnet', undefined), anycastVirtualIp: gv('anycastVirtualIp', undefined),
+    anycastVirtualMac: gv('anycastVirtualMac', undefined),
+    vtepLeaves: Array.isArray(rawLeaves) ? cleanAreas(rawLeaves) : SHAHDARA_EVPN_VNIS[0].vtepLeaves,
+    aliasAreas: cleanAreas(gv('aliasAreas', [])),
+    arpRequestsSec: vnum('arpRequestsSec', 1000000),
+    bumTrafficMbps: vnum('bumTrafficMbps', 100000),
+    baseLatencyMs: vnum('baseLatencyMs', 10000),
+    totalMacsLearned: vnum('totalMacsLearned', 1000000)
   };
-  const irbRaw = typeof irbMode === 'string' ? irbMode.trim().toUpperCase() : '';
+  const irbRaw = canonEnum(irbMode);
+  if (irbMode !== undefined && irbRaw.includes('/')) invalid = true;
   const irb = Object.keys(EVPN_CONSTANTS.IRB_MODES).includes(irbRaw) ? irbRaw : EVPN_CONSTANTS.DEFAULT_IRB_MODE;
-  const repRaw = typeof replicationMode === 'string' ? replicationMode.trim().toUpperCase() : '';
+  const repRaw = canonEnum(replicationMode);
+  if (replicationMode !== undefined && repRaw.includes('/')) invalid = true;
   const rep = Object.keys(EVPN_CONSTANTS.REPLICATION_MODES).includes(repRaw) ? repRaw : EVPN_CONSTANTS.DEFAULT_REPLICATION;
-  const suppression = arpSuppression !== undefined ? strictFlag(arpSuppression, EVPN_CONSTANTS.DEFAULT_ARP_SUPPRESSION) : EVPN_CONSTANTS.DEFAULT_ARP_SUPPRESSION;
-  const surgeRaw = strictNum(trafficSurgePct);
-  const surge = surgeRaw === null ? 0 : Math.max(0, Math.min(200, surgeRaw));
+  const arpState = arpSuppression === undefined ? EVPN_CONSTANTS.DEFAULT_ARP_SUPPRESSION : flagState(arpSuppression);
+  if (arpState === null) invalid = true;
+  const suppression = arpState === null ? false : arpState;
+  const surgeC = clampInfo(trafficSurgePct, 0, 200, 0);
+  if (surgeC.invalid) invalid = true;
+  const surge = surgeC.value;
   const mtuRaw = strictNum(customUnderlayMtu);
-  const mtu = mtuRaw === null || mtuRaw <= 0 ? EVPN_CONSTANTS.DEFAULT_UNDERLAY_MTU : mtuRaw;
+  if (mtuRaw !== null && mtuRaw > 9216) invalid = true;
+  const mtu = mtuRaw === null || mtuRaw <= 0 ? EVPN_CONSTANTS.DEFAULT_UNDERLAY_MTU : Math.min(9216, mtuRaw);
 
   const surgeMultiplier = 1 + (surge / 100);
   const vtepCount = vni.vtepLeaves.length;
@@ -350,10 +472,10 @@ export function calculateEvpnDynamics(vniData, irbMode, replicationMode, arpSupp
   const latencySavedMs = Number(hairpinPenaltyMs.toFixed(2));
 
   // 4. EVPN Control Plane BGP NLRIs
-  const type2MacIpCount = Math.round(vni.totalMacsLearned * 1.05);
+  const type2MacIpCount = Math.min(1000000, Math.round(vni.totalMacsLearned * 1.05));
   const type3ImetCount = vtepCount;
   const type5PrefixCount = 8; // standard tenant subnets in VRF
-  const totalEvpnNlriCount = type2MacIpCount + type3ImetCount + type5PrefixCount;
+  const totalEvpnNlriCount = Math.min(1000000, type2MacIpCount + type3ImetCount + type5PrefixCount);
 
   // 5. ECMP Entropy Hash Space
   const entropyHashPortsAvailable = 16384; // UDP source ports (49152 - 65535)
@@ -361,7 +483,7 @@ export function calculateEvpnDynamics(vniData, irbMode, replicationMode, arpSupp
 
   // Overall Health Status
   let overallStatus = EVPN_CONSTANTS.STATUS.OPTIMAL;
-  if (fragmentationRisk || effectiveLatencyMs > 5.0) {
+  if (invalid || fragmentationRisk || effectiveLatencyMs > 5.0) {
     overallStatus = EVPN_CONSTANTS.STATUS.CRITICAL;
   } else if (mtuStatus === EVPN_CONSTANTS.STATUS.WARNING || irb === 'ASYMMETRIC_IRB' || surge > 80) {
     overallStatus = EVPN_CONSTANTS.STATUS.WARNING;
@@ -404,6 +526,7 @@ export function calculateEvpnDynamics(vniData, irbMode, replicationMode, arpSupp
     totalEvpnNlriCount,
     entropyHashPortsAvailable,
     ecmpLoadBalancingEfficiencyPct,
+    invalid,
     overallStatus
   };
 }
@@ -413,19 +536,25 @@ export function calculateEvpnDynamics(vniData, irbMode, replicationMode, arpSupp
  */
 export function calculateEvpnMetrics(state, options = {}) {
   const opts = plainObj(options) ? options : {};
-  const vniId = typeof opts.vniId === 'string' ? opts.vniId.trim() : getEvpnSelectedVni();
-  const irbMode = opts.irbMode || getEvpnSelectedIrbMode();
-  const replication = opts.replication || getEvpnSelectedReplication();
-  const arpSuppression = opts.arpSuppression !== undefined ? opts.arpSuppression : getEvpnArpSuppression();
-  const trafficSurgePct = opts.trafficSurgePct !== undefined ? opts.trafficSurgePct : getEvpnTrafficSurgePct();
-  const underlayMtu = opts.underlayMtu !== undefined ? opts.underlayMtu : getEvpnUnderlayMtu();
+  const vniFound = matchById(SHAHDARA_EVPN_VNIS, safeGet(opts, 'vniId', undefined));
+  const vniId = vniFound ? vniFound.id : getEvpnSelectedVni();
+  const irbMode = safeGet(opts, 'irbMode', undefined) || getEvpnSelectedIrbMode();
+  const replication = safeGet(opts, 'replication', undefined) || getEvpnSelectedReplication();
+  const arpOpt = safeGet(opts, 'arpSuppression', undefined);
+  const arpSuppression = arpOpt !== undefined ? arpOpt : getEvpnArpSuppression();
+  const surgeOpt = safeGet(opts, 'trafficSurgePct', undefined);
+  const trafficSurgePct = surgeOpt !== undefined ? surgeOpt : getEvpnTrafficSurgePct();
+  const mtuOpt = safeGet(opts, 'underlayMtu', undefined);
+  const underlayMtu = mtuOpt !== undefined ? mtuOpt : getEvpnUnderlayMtu();
 
   const vni = SHAHDARA_EVPN_VNIS.find(v => v.id === vniId) || SHAHDARA_EVPN_VNIS[0];
   const dynamics = calculateEvpnDynamics(vni, irbMode, replication, arpSuppression, trafficSurgePct, underlayMtu);
 
   // Cross-reference with Shahdara ISP subscribers
-  const customers = (state && Array.isArray(state.customers)) ? state.customers : [];
-  const bills = (state && Array.isArray(state.bills)) ? state.bills : [];
+  const rawCustomers = safeGet(state, 'customers', []);
+  const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
+  const rawBills = safeGet(state, 'bills', []);
+  const bills = Array.isArray(rawBills) ? rawBills : [];
 
   let matchedSubscribers = 0;
   let activeSubscribers = 0;
@@ -437,28 +566,31 @@ export function calculateEvpnMetrics(state, options = {}) {
   const seenBills = new Set();
   const cleanBills = bills.filter(b => {
     if (!plainObj(b)) return false;
-    const key = canonKey(b.id);
+    if (getterFailed(b, 'id') || getterFailed(b, 'customerId') || getterFailed(b, 'amount')) return false;
+    const key = canonKey(safeGet(b, 'id', ''));
     if (key && seenBills.has(key)) return false;
     if (key) seenBills.add(key);
-    return !['voided', 'void', 'cancelled', 'canceled'].includes(canonKey(b.status));
+    return !billVoided(b);
   });
   customers.forEach(cust => {
     if (!plainObj(cust)) return;
-    const custKey = canonKey(cust.id);
+    if (getterFailed(cust, 'id')) return;
+    const custKey = canonKey(safeGet(cust, 'id', ''));
     if (custKey && seenCust.has(custKey)) return;
     if (custKey) seenCust.add(custKey);
-    if (strictFlag(cust.archived ?? cust.isArchived, false)) return;
-    const custArea = canonKey(cust.area);
+    const arch = archivedState(cust);
+    if (arch === true || arch === null) return;
+    const custArea = areaKeyOf(cust);
     if (custArea && areaSet.has(custArea)) {
       matchedSubscribers++;
-      if (canonKey(cust.status) === 'offline') offlineSubscribers++;
-      else activeSubscribers++;
-      const custBills = cleanBills.filter(b => canonKey(b.customerId) !== '' && canonKey(b.customerId) === custKey);
+      const st = statusState(cust);
+      if (st === 'offline') offlineSubscribers++;
+      else if (st === 'active') activeSubscribers++;
+      const custBills = cleanBills.filter(b => canonKey(safeGet(b, 'customerId', '')) !== '' && canonKey(safeGet(b, 'customerId', '')) === custKey);
       if (custBills.length > 0) {
-        totalMonthlyRevenueAtRisk += nonNeg(custBills[custBills.length - 1].amount);
+        totalMonthlyRevenueAtRisk += moneyVal(safeGet(custBills[custBills.length - 1], 'amount', undefined), 0);
       } else {
-        const pkgRaw = strictNum(cust.packagePrice);
-        totalMonthlyRevenueAtRisk += pkgRaw === null || pkgRaw < 0 ? 1500 : pkgRaw;
+        totalMonthlyRevenueAtRisk += moneyVal(safeGet(cust, 'packagePrice', undefined), 1500);
       }
     }
   });
@@ -478,9 +610,78 @@ export function calculateEvpnMetrics(state, options = {}) {
 /**
  * Pure Vector SVG Visualizer for EVPN/VXLAN Leaf-Spine Overlay Topology
  */
+
+function sanitizeEvpnData(raw) {
+  const rawObj = plainObj(raw) ? raw : {};
+  let invalid = false;
+  const gv = (o, k, fb) => { try { const v = o[k]; return v === undefined ? fb : v; } catch { invalid = true; return fb; } };
+  const num = (o, k, min, max, fb = 0) => { const c = clampInfo(gv(o, k, fb), min, max, fb); if (c.invalid) invalid = true; return c.value; };
+  const rawVni = plainObj(gv(rawObj, 'vni', undefined)) ? gv(rawObj, 'vni', {}) : {};
+  const rawDyn = plainObj(gv(rawObj, 'dynamics', undefined)) ? gv(rawObj, 'dynamics', {}) : {};
+  const rawSub = plainObj(gv(rawObj, 'subscribers', undefined)) ? gv(rawObj, 'subscribers', {}) : {};
+  if (gv(rawDyn, 'invalid', false) === true) invalid = true;
+  const vni = {
+    name: safeText(gv(rawVni, 'name', '')), primaryArea: safeText(gv(rawVni, 'primaryArea', '')),
+    aliasAreas: cleanAreas(gv(rawVni, 'aliasAreas', []))
+  };
+  const dynamics = {
+    vniNumber: num(rawDyn, 'vniNumber', 0, 16777215), l3VniNumber: num(rawDyn, 'l3VniNumber', 0, 16777215),
+    vrfName: safeText(gv(rawDyn, 'vrfName', '')), primaryArea: safeText(gv(rawDyn, 'primaryArea', '')),
+    subnet: safeText(gv(rawDyn, 'subnet', '')), anycastVirtualIp: safeText(gv(rawDyn, 'anycastVirtualIp', '')),
+    anycastVirtualMac: safeText(gv(rawDyn, 'anycastVirtualMac', '')),
+    vtepCount: num(rawDyn, 'vtepCount', 0, 10000), vtepLeaves: cleanAreas(gv(rawDyn, 'vtepLeaves', [])),
+    irbMode: safeText(gv(rawDyn, 'irbMode', 'SYMMETRIC_IRB')),
+    effectiveLatencyMs: num(rawDyn, 'effectiveLatencyMs', 0, 10000),
+    latencySavedMs: num(rawDyn, 'latencySavedMs', 0, 10000),
+    underlayMtu: num(rawDyn, 'underlayMtu', 0, 9216), requiredMtu: num(rawDyn, 'requiredMtu', 0, 9216, 1550),
+    mtuHeadroom: num(rawDyn, 'mtuHeadroom', -9216, 9216),
+    entropyHashPortsAvailable: num(rawDyn, 'entropyHashPortsAvailable', 0, 65536),
+    ecmpLoadBalancingEfficiencyPct: num(rawDyn, 'ecmpLoadBalancingEfficiencyPct', 0, 100),
+    replicationMode: safeText(gv(rawDyn, 'replicationMode', 'HER')),
+    suppressionEfficiencyPct: num(rawDyn, 'suppressionEfficiencyPct', 0, 100),
+    locallySuppressedArpSec: num(rawDyn, 'locallySuppressedArpSec', 0, 1000000),
+    floodedArpRequestsSec: num(rawDyn, 'floodedArpRequestsSec', 0, 1000000),
+    totalReplicatedBumThroughputMbps: num(rawDyn, 'totalReplicatedBumThroughputMbps', 0, 1000000),
+    savedFloodingBandwidthMbps: num(rawDyn, 'savedFloodingBandwidthMbps', 0, 1000000),
+    type2MacIpCount: num(rawDyn, 'type2MacIpCount', 0, 1000000),
+    type3ImetCount: num(rawDyn, 'type3ImetCount', 0, 10000),
+    type5PrefixCount: num(rawDyn, 'type5PrefixCount', 0, 10000),
+    totalEvpnNlriCount: num(rawDyn, 'totalEvpnNlriCount', 0, 1000000)
+  };
+  const fragFlag = flagState(gv(rawDyn, 'fragmentationRisk', undefined));
+  dynamics.fragmentationRisk = fragFlag === true || (dynamics.underlayMtu > 0 && dynamics.underlayMtu < dynamics.requiredMtu);
+  const arpFlag = flagState(gv(rawDyn, 'arpSuppression', undefined));
+  dynamics.arpSuppression = arpFlag === null ? false : arpFlag;
+  dynamics.mtuStatus = dynamics.fragmentationRisk ? EVPN_CONSTANTS.STATUS.CRITICAL
+    : (dynamics.underlayMtu > 0 && dynamics.underlayMtu < 1600 ? EVPN_CONSTANTS.STATUS.WARNING : EVPN_CONSTANTS.STATUS.OPTIMAL);
+  // Likha status kharab evidence ko oopar nahi le jata.
+  if (invalid || dynamics.fragmentationRisk || dynamics.effectiveLatencyMs > 5.0) {
+    dynamics.overallStatus = EVPN_CONSTANTS.STATUS.CRITICAL;
+  } else if (dynamics.mtuStatus === EVPN_CONSTANTS.STATUS.WARNING || canonEnum(dynamics.irbMode) === 'ASYMMETRIC_IRB') {
+    dynamics.overallStatus = EVPN_CONSTANTS.STATUS.WARNING;
+  } else {
+    dynamics.overallStatus = EVPN_CONSTANTS.STATUS.OPTIMAL;
+  }
+  dynamics.invalid = invalid;
+  const subscribers = {
+    matchedSubscribers: num(rawSub, 'matchedSubscribers', 0, 1000000),
+    activeSubscribers: num(rawSub, 'activeSubscribers', 0, 1000000),
+    offlineSubscribers: num(rawSub, 'offlineSubscribers', 0, 1000000),
+    totalMonthlyRevenueAtRisk: num(rawSub, 'totalMonthlyRevenueAtRisk', 0, 1000000000)
+  };
+  return { vni, dynamics, subscribers, invalid };
+}
+
 export function renderEvpnDiagramSvg(data, options = {}) {
-  const compact = Boolean(options.compact);
-  const { vni, dynamics, subscribers } = data;
+  const compact = Boolean(safeGet(options, 'compact', false));
+  const san = sanitizeEvpnData(data);
+  const vni = { ...san.vni, name: escapeHtml(san.vni.name), primaryArea: escapeHtml(san.vni.primaryArea) };
+  const dynamics = { ...san.dynamics, vrfName: escapeHtml(san.dynamics.vrfName),
+    primaryArea: escapeHtml(san.dynamics.primaryArea), subnet: escapeHtml(san.dynamics.subnet),
+    anycastVirtualIp: escapeHtml(san.dynamics.anycastVirtualIp),
+    anycastVirtualMac: escapeHtml(san.dynamics.anycastVirtualMac),
+    irbMode: escapeHtml(san.dynamics.irbMode), replicationMode: escapeHtml(san.dynamics.replicationMode) };
+  const subscribers = san.subscribers;
 
   if (compact) {
     const width = 340;
@@ -489,7 +690,7 @@ export function renderEvpnDiagramSvg(data, options = {}) {
       : (dynamics.overallStatus === EVPN_CONSTANTS.STATUS.WARNING ? '#f59e0b' : '#ef4444');
 
     return `
-      <svg viewBox="0 0 ${width} ${height}" class="evpn-svg-compact" preserveAspectRatio="xMidYMid meet" role="img" aria-label="EVPN VXLAN Matrix Overview">
+      <svg dir="ltr" style="display:block;direction:ltr;max-width:100%;height:auto" viewBox="0 0 ${width} ${height}" class="evpn-svg-compact" preserveAspectRatio="xMidYMid meet" role="img" aria-label="EVPN VXLAN Matrix Overview">
         <defs>
           <linearGradient id="evpnCompactBg" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#0f172a" />
@@ -573,7 +774,7 @@ export function renderEvpnDiagramSvg(data, options = {}) {
     : (dynamics.overallStatus === EVPN_CONSTANTS.STATUS.WARNING ? '#f59e0b' : '#ef4444');
 
   return `
-    <svg viewBox="0 0 ${width} ${height}" class="evpn-svg-expanded" preserveAspectRatio="xMidYMid meet" role="img" aria-label="EVPN VXLAN Anycast Gateway Architecture">
+    <svg dir="ltr" style="display:block;direction:ltr;max-width:100%;height:auto" viewBox="0 0 ${width} ${height}" class="evpn-svg-expanded" preserveAspectRatio="xMidYMid meet" role="img" aria-label="EVPN VXLAN Anycast Gateway Architecture">
       <defs>
         <linearGradient id="evpnExpBg" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stop-color="#0b1329" />
@@ -710,36 +911,7 @@ export function renderEvpnDiagramSvg(data, options = {}) {
  * Generates clipboard/WhatsApp carrier engineering briefing report
  */
 export function generateEvpnReport(data) {
-  const raw = plainObj(data) ? data : {};
-  const rawVni = plainObj(raw.vni) ? raw.vni : {};
-  const rawDyn = plainObj(raw.dynamics) ? raw.dynamics : {};
-  const rawSub = plainObj(raw.subscribers) ? raw.subscribers : {};
-  const num = (v, fb = 0) => { const n = strictNum(v); return n === null ? fb : n; };
-  const vni = { ...rawVni, name: safeText(rawVni.name), aliasAreas: Array.isArray(rawVni.aliasAreas) ? rawVni.aliasAreas.map(a => safeText(a)).filter(Boolean) : [] };
-  const dynamics = {
-    ...rawDyn,
-    overallStatus: safeText(rawDyn.overallStatus, 'Optimal'), mtuStatus: safeText(rawDyn.mtuStatus, 'Optimal'),
-    vniNumber: num(rawDyn.vniNumber), l3VniNumber: num(rawDyn.l3VniNumber), vrfName: safeText(rawDyn.vrfName),
-    primaryArea: safeText(rawDyn.primaryArea), subnet: safeText(rawDyn.subnet),
-    anycastVirtualIp: safeText(rawDyn.anycastVirtualIp), anycastVirtualMac: safeText(rawDyn.anycastVirtualMac),
-    vtepCount: num(rawDyn.vtepCount), vtepLeaves: Array.isArray(rawDyn.vtepLeaves) ? rawDyn.vtepLeaves.map(a => safeText(a)).filter(Boolean) : [],
-    irbMode: safeText(rawDyn.irbMode), effectiveLatencyMs: num(rawDyn.effectiveLatencyMs),
-    latencySavedMs: num(rawDyn.latencySavedMs), underlayMtu: num(rawDyn.underlayMtu),
-    requiredMtu: num(rawDyn.requiredMtu), mtuHeadroom: num(rawDyn.mtuHeadroom),
-    fragmentationRisk: strictFlag(rawDyn.fragmentationRisk, false),
-    entropyHashPortsAvailable: num(rawDyn.entropyHashPortsAvailable),
-    ecmpLoadBalancingEfficiencyPct: num(rawDyn.ecmpLoadBalancingEfficiencyPct),
-    replicationMode: safeText(rawDyn.replicationMode), arpSuppression: strictFlag(rawDyn.arpSuppression, false),
-    suppressionEfficiencyPct: num(rawDyn.suppressionEfficiencyPct),
-    locallySuppressedArpSec: num(rawDyn.locallySuppressedArpSec), floodedArpRequestsSec: num(rawDyn.floodedArpRequestsSec),
-    totalReplicatedBumThroughputMbps: num(rawDyn.totalReplicatedBumThroughputMbps),
-    savedFloodingBandwidthMbps: num(rawDyn.savedFloodingBandwidthMbps),
-    type2MacIpCount: num(rawDyn.type2MacIpCount), type3ImetCount: num(rawDyn.type3ImetCount),
-    type5PrefixCount: num(rawDyn.type5PrefixCount), totalEvpnNlriCount: num(rawDyn.totalEvpnNlriCount)
-  };
-  const subscribers = { matchedSubscribers: num(rawSub.matchedSubscribers),
-    activeSubscribers: num(rawSub.activeSubscribers), offlineSubscribers: num(rawSub.offlineSubscribers),
-    totalMonthlyRevenueAtRisk: num(rawSub.totalMonthlyRevenueAtRisk) };
+  const { vni, dynamics, subscribers } = sanitizeEvpnData(data);
   return `=== SHAHDARA ISP CARRIER MP-BGP EVPN / VXLAN OVERLAY BRIEFING ===
 Fabric Status: ${dynamics.overallStatus.toUpperCase()}
 Timestamp: ${new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi' })} PKT
@@ -784,6 +956,7 @@ Engineering Recommendation: ${dynamics.overallStatus === 'Optimal' ? 'All Leaf V
  * Controller wiring for EVPN/VXLAN Modal Dialog
  */
 export function setupEvpnModal(state, options = {}) {
+  if (typeof document === 'undefined') return null;
   const modal = document.getElementById('dashboardEvpnModal');
   const openBtn = document.getElementById('dashboardOpenEvpnModalBtn');
   const closeBtn = document.getElementById('dashboardEvpnModalCloseBtn');

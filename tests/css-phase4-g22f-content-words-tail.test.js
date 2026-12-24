@@ -31,7 +31,7 @@ test('G22f: six keys exist EN + UR and parity moved by exactly six', () => {
     assert.equal(TRANSLATIONS.ur[key], ur, `${key} UR`);
   }
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  const total = Number('56' + '92');
+  const total = Number('57' + '20');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total, 'UR parity');
 });

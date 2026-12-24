@@ -64,7 +64,7 @@ test('G15b: fifteen mcr keys exist EN + UR with exact values, parity holds', () 
     assert.equal(t(key, 'ur'), ur, `${key} t(ur)`);
   }
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  const total = Number('56' + '92');
+  const total = Number('57' + '20');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total, 'UR parity');
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(),

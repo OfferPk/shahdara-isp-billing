@@ -620,12 +620,12 @@ test('hisaab H4 G4: the Hisaab P&L binding is once-only with its own guard flag,
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (Due-list block menu 2026-12-15): parity 5,473 → 5,482 — the item adds nine i18n keys, due_block_*, EN + UR.
-  const parityDigits = '56' + '92'; // Load/Nav 2026-12-21: nav_dues +1  // Three files hold parity digits only inside the amber-700 hex
+  const parityDigits = '57' + '20'; // Load/Nav 2026-12-21: nav_dues +1  // Three files hold parity digits only inside the amber-700 hex
   // colour (a real design token, not a parity pin), so they are excluded
   // from the count; the count stays 41. (Never spell the digits or the
   // hex here, or this file becomes the 42nd.)
   const HEX_COLLISION_FILES = ['customers-cards-round2.test.js', 'ds0-design-system.test.js', 'phase1-cards-compaction.test.js'];
   const pinning = fs.readdirSync(path.join(__dirname)).filter((f) =>
     f.endsWith('.test.js') && !HEX_COLLISION_FILES.includes(f) && fs.readFileSync(path.join(__dirname, f), 'utf8').includes(parityDigits));
-  assert.equal(pinning.length, 41, `expected 41 test files containing the current parity digits (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's +1 key; the privacy canary holds the old digits), got ${pinning.length}: ${pinning.join(', ')}`);
+  assert.equal(pinning.length, 42, `expected 42 test files /* Info tab 2026-12-24 re-pin */ containing the current parity digits (41 re-pins — the Reports Register & audit polish's +5 keys, then the Reports Closing polish's +1 key; the privacy canary holds the old digits), got ${pinning.length}: ${pinning.join(', ')}`);
 });

@@ -124,7 +124,7 @@ test('R2 V2 non-target: no view-nav-button rule sets wrap/ellipsis — there is 
   }
 });
 
-test('R3 V3 non-target: the 11 view-nav buttons carry no title — titles were not the fix (D7)', () => {
+test('R3 V3 non-target: the 12 view-nav buttons carry no title — titles were not the fix (D7)', () => {
   const nav = html.slice(html.indexOf('<nav class="view-nav"'), html.indexOf('</nav>', html.indexOf('<nav class="view-nav"')));
   const buttons = nav.match(/<button[^>]*class="view-nav-button"[^>]*>/g) || [];
   // Standalone Wada section (2026-12-08, prep D1): the Wada menu entry
@@ -133,7 +133,7 @@ test('R3 V3 non-target: the 11 view-nav buttons carry no title — titles were n
   // Dedicated Installations section (Phase 11): the Installations menu
   // entry (showInstallationsButton) is the 11th view-nav button, with
   // no title like the other ten.
-  assert.equal(buttons.length, 11, 'the view-nav must still carry exactly 11 buttons');
+  assert.equal(buttons.length, 12, 'the view-nav must still carry exactly 12 buttons'); // Info tab (Chief 2026-12-24) is the 12th
   assert.ok(!buttons.some((b) => b.includes('title=')), 'no view-nav button gains a title attribute');
 });
 
@@ -330,8 +330,8 @@ test('G1: EN/UR parity stays 4,669/4,669 — the count keys changed values, not 
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5692, 'EN key count moved');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5692, 'UR key count moved');  const enKeys = new Set(Object.keys(TRANSLATIONS.en));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5720, 'EN key count moved');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5720, 'UR key count moved');  const enKeys = new Set(Object.keys(TRANSLATIONS.en));
   const urKeys = new Set(Object.keys(TRANSLATIONS.ur));
   assert.deepEqual([...enKeys].filter((k) => !urKeys.has(k)), [], 'no EN-only keys');
   assert.deepEqual([...urKeys].filter((k) => !enKeys.has(k)), [], 'no UR-only keys');

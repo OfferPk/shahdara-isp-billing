@@ -356,7 +356,7 @@ test('every header action target is a selector, never a bare id', () => {
     }
     assert.ok(target.startsWith('#'), name);
   }
-  assert.equal(Object.keys(SCREENS).length, 18); // Standalone Wada section adds the 17th screen ('wada'); Dedicated Installations section adds the 18th ('installations')
+  assert.equal(Object.keys(SCREENS).length, 19); // Wada 17th, Installations 18th, Info tab 19th (Chief 2026-12-24)
 });
 
 test('the language-change listener reuses the header spec instead of a second copy', () => {

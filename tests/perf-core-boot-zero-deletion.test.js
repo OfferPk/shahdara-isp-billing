@@ -134,11 +134,11 @@ test('14: backup keys untouched', async () => {
 test('15: feature census equal — id/dialog/section/button, shell+fragment id multiset', async () => {
   const index = await read('index.html');
   const ids = [...index.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
-  assert.equal(ids.length, 11790, 'id total');
-  assert.equal(new Set(ids).size, 11671, 'id unique');
+  assert.equal(ids.length, 11807, 'id total');
+  assert.equal(new Set(ids).size, 11688, 'id unique');
   assert.equal((index.match(/<dialog\b/g) || []).length, 256, 'dialog census');
-  assert.equal((index.match(/<section\b/g) || []).length, 537, 'section census');
-  assert.equal((index.match(/<button\b/g) || []).length, 3314, 'button census');
+  assert.equal((index.match(/<section\b/g) || []).length, 541, 'section census');
+  assert.equal((index.match(/<button\b/g) || []).length, 3319, 'button census');
   const { html: shell, fragment } = extractLazyDialogs(index);
   const lazy = new Set(LAZY_DIALOG_IDS);
   const strip = list => list.filter(id => !lazy.has(id));

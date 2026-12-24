@@ -6159,7 +6159,7 @@ function renderGlobalSearch() {
   }));
 }
 function switchView(view, { pushHistory = true } = {}) {
-  const views = { customers:['customersView','showCustomersButton'], transactions:['transactionsView','showTransactionsButton'], reports:['billingReportsView','showReportsButton'], analytics:['analyticsView','showAnalyticsButton'], inventory:['inventoryView','showInventoryButton'], installations:['installationsView','showInstallationsButton'], expenses:['expensesView','showExpensesButton'], homeBudget:['homeBudgetView','showHomeBudgetButton'], loans:['loanView','showLoansButton'], waTemplates:['waTemplatesView','showWaTemplatesButton'], wada:['wadaView','showWadaButton'] };
+  const views = { customers:['customersView','showCustomersButton'], transactions:['transactionsView','showTransactionsButton'], reports:['billingReportsView','showReportsButton'], analytics:['analyticsView','showAnalyticsButton'], inventory:['inventoryView','showInventoryButton'], installations:['installationsView','showInstallationsButton'], expenses:['expensesView','showExpensesButton'], homeBudget:['homeBudgetView','showHomeBudgetButton'], loans:['loanView','showLoansButton'], waTemplates:['waTemplatesView','showWaTemplatesButton'], wada:['wadaView','showWadaButton'], info:['infoView','showInfoButton'] };
   if (!views[view]) view = 'customers';
   // Plan 33: in collector mode an owner-only view is unreachable, not
   // merely hidden — the navigation itself refuses it. The header mode
@@ -48654,6 +48654,7 @@ $('#showHomeBudgetButton').addEventListener('click',()=>{switchView('homeBudget'
 $('#showLoansButton').addEventListener('click',()=>{switchView('loans');renderLoans();});
 $('#showWaTemplatesButton').addEventListener('click',()=>{switchView('waTemplates');renderWaTemplates();});
 $('#showWadaButton').addEventListener('click',()=>{switchView('wada');renderWadaSection();});
+$('#showInfoButton')?.addEventListener('click',()=>{switchView('info');});
 // renderPhase3() runs in the deferred boot secondary renders above.
 // SISP-88: the group Waada chip reuses the SISP-3 Waada chip dialog,
 // created lazily so it exists only when a partial collection leaves a
@@ -53617,3 +53618,48 @@ handleCustomerDeepLink();
 // Healthy loads are untouched: persistenceBlocked is false, so this is a
 // no-op with no prompt and no delay.
 if (persistenceBlocked && typeof document !== 'undefined') { void showStorageRecoveryDialog(); }
+
+// Info tab (Chief 2026-12-24): SFP price note + router signal range.
+// Static malomat only — no customer data is read or saved here.
+function infoSignalVerdict(value) {
+  if (value === null || value === undefined || String(value).trim() === '') return 'invalid';
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 'invalid';
+  if (n >= -24 && n <= -8) return 'good';
+  if (n >= -27 && n < -24) return 'claim';
+  return 'outside';
+}
+if (typeof window !== 'undefined') window.infoSignalVerdict = infoSignalVerdict;
+$('#infoSignalForm')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const raw = $('#infoSignalInput')?.value;
+  const out = $('#infoSignalResult');
+  if (!out) return;
+  const verdict = infoSignalVerdict(raw);
+  const shown = String(raw ?? '').trim();
+  out.dataset.verdict = verdict;
+  const urdu = document.documentElement.lang === 'ur' || document.documentElement.dir === 'rtl';
+  out.textContent = verdict === 'good'
+    ? (urdu ? `${shown} dBm — یہ بہتر حد (‎-8 سے ‎-24 dBm) میں ہے۔ راؤٹر سپورٹ کرتا ہے۔` : `${shown} dBm — this is in the better range (-8 to -24 dBm). The router supports it.`)
+    : verdict === 'claim'
+      ? (urdu ? `${shown} dBm — یہ ‎-24 سے ‎-27 dBm والی حد ہے۔ یہ صرف کمپنی کا دعویٰ ہے، سگنل ‎-24 dBm تک لانا بہتر ہے۔` : `${shown} dBm — this is the -24 to -27 dBm range. That is only the company claim; bringing signal to -24 dBm is better.`)
+      : verdict === 'outside'
+        ? (urdu ? `${shown} dBm — یہ بتائی گئی حد (‎-8 سے ‎-27 dBm) سے باہر ہے۔ سگنل ٹھیک کرنا ضروری ہے۔` : `${shown} dBm — this is outside the stated range (-8 to -27 dBm). The signal needs fixing.`)
+        : (urdu ? 'پہلے سگنل کی قیمت لکھیں، مثلاً ‎-20۔' : 'Type the signal value first, for example -20.');
+});
+function infoShareText() {
+  const heading = $('#infoHeading')?.textContent?.trim() || 'Info';
+  const sfp = $('#infoSfpBody')?.textContent?.trim() || '';
+  const router = $('#infoRouterBody')?.textContent?.trim() || '';
+  return [heading, '', sfp, '', router].join('\n');
+}
+$('#infoCopyBtn')?.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(infoShareText()); toast('Malomat copy ho gayi.'); }
+  catch { toast('Copy nahi ho saka.'); }
+});
+$('#infoShareBtn')?.addEventListener('click', async () => {
+  try {
+    if (navigator.share) { await navigator.share({ text: infoShareText() }); return; }
+    await navigator.clipboard.writeText(infoShareText()); toast('Malomat copy ho gayi — WhatsApp mein paste kar dein');
+  } catch { /* user cancelled share */ }
+});

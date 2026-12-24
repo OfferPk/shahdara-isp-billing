@@ -31,8 +31,8 @@ test('qc search placeholder drops to 14px at phone width, input stays 16px', () 
 });
 
 test('qc labels: 3 new keys both languages, parity equal both sides', () => {
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '92'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '92'), 'UR parity');
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('57' + '20'), 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('57' + '20'), 'UR parity');
   assert.equal(t('qc3_bill_reminder', 'en'), 'Bill Reminder');
   assert.equal(t('qc3_due_tag', 'en'), 'DUE');
   assert.equal(t('qc3_settled_tag', 'en'), 'SETTLED');

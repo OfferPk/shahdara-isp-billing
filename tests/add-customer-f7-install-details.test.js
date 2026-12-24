@@ -89,6 +89,6 @@ test('F7: three install-details keys in both dictionaries, parity holds', () => 
   assert.equal(t('addcust_install_details', 'en'), 'Installation details');
   assert.equal(t('addcust_install_details_filled', 'en', { count: 3 }), '3 filled');
   assert.equal(t('addcust_install_details_filled', 'ur', { count: 3 }), '3 بھرے ہوئے');
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('56' + '92'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('56' + '92'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('57' + '20'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('57' + '20'));
 });

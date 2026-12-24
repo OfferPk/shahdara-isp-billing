@@ -70,7 +70,10 @@ export const SCREENS = {
   // would be the third copy of it. The shorter subtitle fits the phone
   // header without clipping ('Easypaisa transaction emails &
   // statements' ellipsised to '...stat...').
-  easypaisa: { view: 'easypaisaView', title: 'Payments Inbox', subtitle: 'Easypaisa emails & statements' }
+  easypaisa: { view: 'easypaisaView', title: 'Payments Inbox', subtitle: 'Easypaisa emails & statements' },
+  // Info tab (Chief 2026-12-24): static field malomat, no header action
+  // (the copy/share actions live inside the view).
+  info: { view: 'infoView', tab: 'showInfoButton', title: 'Info', subtitle: 'OLT SFP qeemat aur router signal hadd', action: { label: 'Signal Check', focus: '#infoSignalInput' } }
 };
 
 export const HOME = 'home';
@@ -676,7 +679,8 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     ['loanView', 'showLoansButton'],
     ['homeBudgetView', 'showHomeBudgetButton'],
     ['waTemplatesView', 'showWaTemplatesButton'],
-    ['wadaView', 'showWadaButton']
+    ['wadaView', 'showWadaButton'],
+    ['infoView', 'showInfoButton']
   ];
   const SCREEN_VIEW = {
     customers: 'customersView',
@@ -701,7 +705,8 @@ export function setupScreenRouter({ doc = document, win = window } = {}) {
     loans: 'loanView',
     homeBudget: 'homeBudgetView',
     waTemplates: 'waTemplatesView',
-    wada: 'wadaView'
+    wada: 'wadaView',
+    info: 'infoView'
   };
   function syncViewState(screen) {
     const activeView = SCREEN_VIEW[screen] || null;

@@ -135,6 +135,6 @@ test('section markup + host wiring + i18n keys exist EN+UR', () => {
   // Parity: fourteen new keys on both sides (split arithmetic — the
   // bare total digits stay out of this file, plan591 sweep rule).
   // Re-pin (Add Customer F7 install-details): three addcust_install_details keys EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5400 + 292 /* Load/Nav nav_dues +1 */);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5400 + 292 /* Load/Nav nav_dues +1 */);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5400 + 320 /* Info tab +28 */ /* Load/Nav nav_dues +1 */);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 5400 + 320 /* Info tab +28 */ /* Load/Nav nav_dues +1 */);
 });

@@ -460,6 +460,10 @@ const IFNW_TEXT = {
     profile: 'Open profile',
     edit: 'Edit',
     writtenList: 'Fees already written',
+    graphTitle: 'Written fees by amount',
+    graphOthers: 'Others',
+    graphUsers: (n) => (n === 1 ? '1 user' : `${n} users`),
+    graphTotalUsers: 'Total written users',
     remainingList: 'Still to write — tap a name',
     total: 'Total installation fee',
     reconTitle: 'Written fee vs cash collected',
@@ -511,6 +515,10 @@ const IFNW_TEXT = {
     profile: 'پروفائل کھولیں',
     edit: 'بدلیں',
     writtenList: 'لکھی ہوئی فیس',
+    graphTitle: 'لکھی فیس رقم کے حساب سے',
+    graphOthers: 'دیگر',
+    graphUsers: (n) => `${n} صارف`,
+    graphTotalUsers: 'کل لکھی فیس والے صارف',
     remainingList: 'ابھی لکھنی ہے — نام پر دبائیں',
     total: 'کل انسٹالیشن فیس',
     reconTitle: 'لکھی فیس اور وصول شدہ نقدی کا ملان',
@@ -620,6 +628,39 @@ export function installationFeeQueueProgress(customers) {
     remaining: rows.length - written,
     percent: rows.length > 0 ? Math.round((written / rows.length) * 100) : 0,
     totalFees
+  };
+}
+
+/**
+ * Written fees grouped for the amount graph (Chief, 2026-12-25):
+ * exactly Rs 20,000, exactly Rs 15,000, exactly Rs 10,000, and
+ * Others for every other written fee (a written Rs 0 included).
+ * Only written fees count, under the same recorded-fee rule as the
+ * queue, so the bucket counts always add up to progress.written
+ * and the bucket totals to progress.totalFees. Shares are whole
+ * percents of the written users and always add to 100. Pure:
+ * inputs are never mutated, nothing is stored.
+ */
+export function installationFeeAmountGraph(customers) {
+  const written = installationFeeQueueRows(customers).filter((row) => row.fee !== null);
+  const buckets = [20000, 15000, 10000, null].map((fee) => ({
+    key: fee === null ? 'others' : String(fee),
+    fee,
+    count: 0,
+    total: 0,
+    share: 0
+  }));
+  for (const row of written) {
+    const bucket = buckets.find((entry) => entry.fee === row.fee) || buckets[3];
+    bucket.count += 1;
+    bucket.total = roundMoney(bucket.total + row.fee);
+  }
+  const shares = reconciledShares(buckets.map((bucket) => bucket.count), written.length);
+  buckets.forEach((bucket, index) => { bucket.share = shares[index]; });
+  return {
+    buckets,
+    totalUsers: written.length,
+    totalFees: roundMoney(buckets.reduce((sum, bucket) => sum + bucket.total, 0))
   };
 }
 
@@ -1117,6 +1158,22 @@ function reconciliationHtml(customers, text, dir) {
     + '</div>';
 }
 
+function feeAmountGraphHtml(customers, text, dir) {
+  const graph = installationFeeAmountGraph(customers);
+  if (!graph.totalUsers) return '';
+  const label = (bucket) => (bucket.fee === null ? text.graphOthers : formatRupees(bucket.fee));
+  const summary = graph.buckets
+    .map((bucket) => `${label(bucket)}: ${text.graphUsers(bucket.count)} (${bucket.share}%), ${formatRupees(bucket.total)}`)
+    .join('; ');
+  const rows = graph.buckets.map((bucket) => '<div class="ifnw-graph-row" data-ifnw-graph-bucket="' + bucket.key + '">'
+    + `<span class="ifnw-graph-label"><strong>${escapeHtml(label(bucket))}</strong> — ${escapeHtml(text.graphUsers(bucket.count))} (${bucket.share}%) · <strong>${escapeHtml(formatRupees(bucket.total))}</strong></span>`
+    + `<div class="ifnw-graph-track"><div class="ifnw-graph-fill" data-ifnw-graph-share="${bucket.share}"></div></div></div>`).join('');
+  return `<div class="ifnw-graph"${dir} role="img" aria-label="${escapeHtml(`${text.graphTitle}: ${summary}`)}">`
+    + `<strong>${escapeHtml(text.graphTitle)}</strong>`
+    + rows
+    + `<p class="ifnw-graph-total">${escapeHtml(text.graphTotalUsers)}: <strong>${graph.totalUsers}</strong> · ${escapeHtml(text.total)}: <strong>${escapeHtml(formatRupees(graph.totalFees))}</strong></p></div>`;
+}
+
 /**
  * The queue screen: progress, the current customer with the fee
  * box, Save & next / Skip / Back / Undo / profile, the remaining
@@ -1150,7 +1207,9 @@ export function installationFeeQueueHtml({ customers, session, lang, error } = {
       + '</div></div>';
   };
   const writtenList = written.length
-    ? `<h4${dir}>${escapeHtml(text.writtenList)} (${written.length})</h4><div class="ifnw-written">`
+    ? `<h4${dir}>${escapeHtml(text.writtenList)} (${written.length})</h4>`
+      + feeAmountGraphHtml(customers, text, dir)
+      + '<div class="ifnw-written">'
       + written.map((row) => '<div class="ifnw-written-row">'
         + `<span>${escapeHtml(row.name)} — <strong>${escapeHtml(formatRupees(row.fee))}</strong> · ${escapeHtml(collectedStatusText(row, text))}</span>`
         + `<button type="button" class="secondary-button ifnw-collect" data-ifnw-collect="${escapeHtml(row.id)}">${escapeHtml(text.recordCollected)}</button>`

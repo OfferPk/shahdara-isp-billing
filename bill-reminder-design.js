@@ -268,16 +268,21 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
     y += 84;
   }
   // Meta row (due date yellow, today below — same reading order).
-  push({ type: 'text', text: `Billing Month: ${model.monthLabel}`, x: pad, y: y + 58, font: `600 34px ${FONT_LATIN}`, fill: ink, align: 'left', maxWidth: (W - pad * 2) / 2 - 12 });
-  push({ type: 'roundRect', x: W - pad - 392, y: y + 14, w: 392, h: 60, r: 14, fill: '#fde047', stroke: '#eab308' });
-  push({ type: 'text', text: `Due Date: ${model.dueDate}`, x: W - pad - 20, y: y + 57, font: `800 34px ${FONT_LATIN}`, fill: '#111827', align: 'right', maxWidth: 356 });
+  // Lamba do-mahina Billing Month label full-width line leta hai,
+  // due/today/din neeche shift; default layout purana wala.
+  const monthText = `Billing Month: ${model.monthLabel}`;
+  const monthLong = [...monthText].length > 32;
+  const metaShift = monthLong ? 52 : 0;
+  push({ type: 'text', text: monthText, x: pad, y: y + 58, font: `600 ${monthLong ? 32 : 34}px ${FONT_LATIN}`, fill: ink, align: 'left', maxWidth: monthLong ? W - pad * 2 : (W - pad * 2) / 2 - 12 });
+  push({ type: 'roundRect', x: W - pad - 392, y: y + 14 + metaShift, w: 392, h: 60, r: 14, fill: '#fde047', stroke: '#eab308' });
+  push({ type: 'text', text: `Due Date: ${model.dueDate}`, x: W - pad - 20, y: y + 57 + metaShift, font: `800 34px ${FONT_LATIN}`, fill: '#111827', align: 'right', maxWidth: 356 });
   if (model.todayDate) {
-    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad, y: y + 122, font: `700 34px ${FONT_LATIN}`, fill: dark ? '#ffffff' : '#000000', align: 'right', maxWidth: (W - pad * 2) / 2 - 12 });
+    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad, y: y + 122 + metaShift, font: `700 34px ${FONT_LATIN}`, fill: dark ? '#ffffff' : '#000000', align: 'right', maxWidth: (W - pad * 2) / 2 - 12 });
   }
   if (s.showOverdue !== false && model.overdueLabel) {
-    push({ type: 'pill', text: `⚠️ ${model.overdueLabel}`, x: pad, y: y + 82, h: 66, fill: '#fef3c7', color: '#92400e', font: `${urduWeight} 30px ${FONT_URDU}`, align: 'left', maxWidth: (W - pad * 2) / 2 + 40 });
+    push({ type: 'pill', text: `⚠️ ${model.overdueLabel}`, x: pad, y: y + 82 + metaShift, h: 66, fill: '#fef3c7', color: '#92400e', font: `${urduWeight} 30px ${FONT_URDU}`, align: 'left', maxWidth: (W - pad * 2) / 2 + 40 });
   }
-  y += 156;
+  y += 156 + metaShift;
   push({ type: 'line', x1: pad, x2: W - pad, y, stroke: hair });
   // Subscriber.
   push({ type: 'text', text: model.name, x: pad, y: y + 76, font: `800 52px ${FONT_LATIN}`, fill: ink, align: 'left', maxWidth: W - pad * 2 });

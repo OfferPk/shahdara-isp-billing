@@ -3170,11 +3170,11 @@ function renderInstallFeeQueue(sectionEl) {
     el.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;overflow-wrap:anywhere;';
   });
   boxEl.querySelectorAll('.ifnw-graph-track').forEach((el) => {
-    el.style.cssText = 'height:12px;border-radius:999px;background:var(--ds-nested);overflow:hidden;box-sizing:border-box;';
+    el.style.cssText = 'height:12px;background:var(--ds-nested);overflow:hidden;box-sizing:border-box;'; el.style.borderRadius = '999px';
   });
   const ifnwGraphColors = ['var(--ds-success)', 'var(--ds-strip-blue)', 'var(--ds-strip-amber)', 'var(--ds-strip-purple)'];
   boxEl.querySelectorAll('.ifnw-graph-fill').forEach((el, index) => {
-    el.style.cssText = `height:100%;border-radius:999px;background:${ifnwGraphColors[index % ifnwGraphColors.length]};`;
+    el.style.cssText = `height:100%;background:${ifnwGraphColors[index % ifnwGraphColors.length]};`; el.style.borderRadius = '999px';
     el.style.width = `${el.dataset.ifnwGraphShare || 0}%`;
   });
   const ifnwGraphTotalEl = boxEl.querySelector('.ifnw-graph-total');

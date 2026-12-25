@@ -177,6 +177,20 @@ export function billReminderMonthLabel(month) {
   return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 }
 
+/** Do mahinay wala label (Chief 2026-12-25): pichla + maujooda
+ *  mahina, masalan 'November and December 2026'; saal kinare par
+ *  'December 2025 and January 2026'. Ghalat month par ''. */
+export function billReminderTwoMonthLabel(month) {
+  if (!MONTH_KEY.test(month ?? '')) return '';
+  const year = Number(month.slice(0, 4));
+  const mon = Number(month.slice(5, 7));
+  const prevMon = mon === 1 ? 12 : mon - 1;
+  const prevYear = mon === 1 ? year - 1 : year;
+  return prevYear === year
+    ? `${MONTH_NAMES[prevMon - 1]} and ${MONTH_NAMES[mon - 1]} ${year}`
+    : `${MONTH_NAMES[prevMon - 1]} ${prevYear} and ${MONTH_NAMES[mon - 1]} ${year}`;
+}
+
 /** Pure card model. Amount/waada/note are the modal's live values. */
 const validDateKey = (value) => {
   if (!DATE_KEY.test(value)) return false;
@@ -187,7 +201,7 @@ const validDateKey = (value) => {
 const safeFilenamePart = (value, fallback) => String(value ?? '')
   .replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '') || fallback;
 
-export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', daysOverdueOverride = null, packageLabelOverride = '', today = null, billingNumber = '' } = {}) {
+export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', daysOverdueOverride = null, packageLabelOverride = '', billingMonthOverride = '', today = null, billingNumber = '' } = {}) {
   const theme = BILL_REMINDER_STAGES[[1, 2, 3].includes(Number(stage)) ? Number(stage) : 1];
   const safeMonth = MONTH_KEY.test(String(month ?? '')) ? String(month) : billReminderMonthKey();
   const accountNo = (typeof customer?.customerNumber === 'string' || typeof customer?.customerNumber === 'number')
@@ -219,7 +233,13 @@ export function buildBillReminderModel(customer, { month = billReminderMonthKey(
     label,
     badge,
     month: safeMonth,
-    monthLabel: billReminderMonthLabel(safeMonth),
+    // Billing Month pencil edit (Chief 2026-12-25): do mahinay ka
+    // bill ho to 'November and December 2026' haath se likha ja
+    // sakta hai. Sirf is reminder ki tasaveer badalti hai — counter
+    // wala month, due date aur asal record achhootay hain; khaali
+    // edit par default mahina wapas.
+    monthLabel: [...text(billingMonthOverride)].slice(0, 60).join('') || billReminderMonthLabel(safeMonth),
+    monthLabelEdited: Boolean(text(billingMonthOverride) && text(billingMonthOverride) !== billReminderMonthLabel(safeMonth)),
     dueDate: `05/${safeMonth.slice(5, 7)}/${safeMonth.slice(0, 4)}`,
     dueDateKey,
     todayKey,
@@ -285,17 +305,24 @@ export function computeBillReminderLayout(model, opts = {}) {
   // Meta row. Owner spec 2026-12-18: Due Date peelay rang mein taake
   // foran nazar aaye, us ke neeche Today Date kaale rang mein, aur
   // due guzar chuki ho to guzray din saaf likhay hon.
-  push({ type: 'text', text: `Billing Month: ${model.monthLabel}`, x: pad, y: y + 58, font: `600 34px ${FONT_LATIN}`, fill: INK, align: 'left', maxWidth: (W - pad * 2) / 2 - 12 });
+  // Lamba (do-mahina) label aadhi chauraai mein sikud kar naqabil-e-
+  // parhat ho jata tha, is liye woh apni full-width line leta hai
+  // aur due/today/din neeche shift ho jate hain. Default ek-mahina
+  // label ka layout bilkul purana wala hai.
+  const monthText = `Billing Month: ${model.monthLabel}`;
+  const monthLong = [...monthText].length > 32;
+  const metaShift = monthLong ? 52 : 0;
+  push({ type: 'text', text: monthText, x: pad, y: y + 58, font: `600 ${monthLong ? 32 : 34}px ${FONT_LATIN}`, fill: INK, align: 'left', maxWidth: monthLong ? W - pad * 2 : (W - pad * 2) / 2 - 12 });
   const dueText = `Due Date: ${model.dueDate}`;
-  push({ type: 'roundRect', x: W - pad - 392, y: y + 14, w: 392, h: 60, r: 14, fill: '#fde047', stroke: '#eab308' });
-  push({ type: 'text', text: dueText, x: W - pad - 20, y: y + 57, font: `800 34px ${FONT_LATIN}`, fill: '#111827', align: 'right', maxWidth: 356 });
+  push({ type: 'roundRect', x: W - pad - 392, y: y + 14 + metaShift, w: 392, h: 60, r: 14, fill: '#fde047', stroke: '#eab308' });
+  push({ type: 'text', text: dueText, x: W - pad - 20, y: y + 57 + metaShift, font: `800 34px ${FONT_LATIN}`, fill: '#111827', align: 'right', maxWidth: 356 });
   if (model.todayDate) {
-    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad, y: y + 122, font: `700 34px ${FONT_LATIN}`, fill: '#000000', align: 'right', maxWidth: (W - pad * 2) / 2 - 12 });
+    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad, y: y + 122 + metaShift, font: `700 34px ${FONT_LATIN}`, fill: '#000000', align: 'right', maxWidth: (W - pad * 2) / 2 - 12 });
   }
   if (model.overdueLabel) {
-    push({ type: 'pill', text: `⚠️ ${model.overdueLabel}`, x: pad, y: y + 82, h: 66, fill: '#fef3c7', color: '#92400e', font: `700 30px ${FONT_URDU}`, align: 'left', maxWidth: (W - pad * 2) / 2 + 40 });
+    push({ type: 'pill', text: `⚠️ ${model.overdueLabel}`, x: pad, y: y + 82 + metaShift, h: 66, fill: '#fef3c7', color: '#92400e', font: `700 30px ${FONT_URDU}`, align: 'left', maxWidth: (W - pad * 2) / 2 + 40 });
   }
-  y += 156;
+  y += 156 + metaShift;
   push({ type: 'line', x1: pad, x2: W - pad, y, stroke: HAIRLINE });
   // Subscriber block.
   push({ type: 'text', text: model.name, x: pad, y: y + 76, font: `800 52px ${FONT_LATIN}`, fill: INK, align: 'left', maxWidth: W - pad * 2 });
@@ -646,7 +673,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     month: current.month, stage: current.stage,
     amount: current.amount, waada: current.waada, note: current.note,
     displayName: current.displayName, reminderLabel: current.reminderLabel,
-    daysOverdueOverride: current.daysOverride, packageLabelOverride: current.packageOverride
+    daysOverdueOverride: current.daysOverride, packageLabelOverride: current.packageOverride,
+    billingMonthOverride: current.billingMonthOverride
   });
 
   let previewSeq = 0;
@@ -835,6 +863,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
       reminderLabel: '',
       daysOverride: '',
       packageOverride: '',
+      billingMonthOverride: '',
       designs: loadBillReminderDesigns(),
       styleId: 'classic',
       draft: null,
@@ -891,6 +920,18 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
               <input type="text" maxlength="40" data-br-label-input value="${escapeReminderHtml(BILL_REMINDER_STAGES[current.stage].label)}" aria-label="Reminder label" hidden>
               <button type="button" class="bill-reminder-pencil" data-br-label-pencil aria-label="Edit reminder label">✏️</button>
             </div>
+          </div>
+          <div class="bill-reminder-field">Billing Month / بل کا مہینہ
+            <div class="bill-reminder-edit-row">
+              <span class="bill-reminder-edit-value" data-br-month-value>${escapeReminderHtml(billReminderMonthLabel(month))}</span>
+              <input type="text" maxlength="60" data-br-month-input value="${escapeReminderHtml(billReminderMonthLabel(month))}" aria-label="Billing month for this reminder" hidden>
+              <button type="button" class="bill-reminder-pencil" data-br-month-pencil aria-label="Edit billing month for this reminder">✏️</button>
+            </div>
+            <div class="bill-reminder-chips">
+              <button type="button" class="bill-reminder-chip" data-br-month-two>+ Pichla mahina jodein (2 months)</button>
+              <button type="button" class="bill-reminder-chip" data-br-month-reset>↩ Default mahina</button>
+            </div>
+            <span class="bill-reminder-edit-hint">Do mahinay ka bill ho to dono mahinay likhein, masalan November and December 2026. Sirf is reminder ke liye — asal record nahi badlega. / صرف اس یاد دہانی کے لیے</span>
           </div>
           <div class="bill-reminder-field">Din / دن (Days overdue)
             <div class="bill-reminder-edit-row">
@@ -1062,13 +1103,23 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         if (input && value) { input.hidden = !input.hidden; value.hidden = !input.hidden; if (!input.hidden) { input.focus(); input.select?.(); } }
         return;
       }
-      for (const [pencil, inputSel, valueSel] of [['[data-br-days-pencil]', '[data-br-days-input]', '[data-br-days-value]'], ['[data-br-package-pencil]', '[data-br-package-input]', '[data-br-package-value]'], ['[data-br-amount-pencil]', '[data-br-amount]', '[data-br-amount-value]']]) {
+      for (const [pencil, inputSel, valueSel] of [['[data-br-month-pencil]', '[data-br-month-input]', '[data-br-month-value]'], ['[data-br-days-pencil]', '[data-br-days-input]', '[data-br-days-value]'], ['[data-br-package-pencil]', '[data-br-package-input]', '[data-br-package-value]'], ['[data-br-amount-pencil]', '[data-br-amount]', '[data-br-amount-value]']]) {
         if (event.target.closest(pencil)) {
           const input = overlay.querySelector(inputSel);
           const value = overlay.querySelector(valueSel);
           if (input && value) { input.hidden = !input.hidden; value.hidden = !input.hidden; if (!input.hidden) { input.focus(); input.select?.(); } }
           return;
         }
+      }
+      if (event.target.closest('[data-br-month-two],[data-br-month-reset]')) {
+        const two = Boolean(event.target.closest('[data-br-month-two]'));
+        current.billingMonthOverride = two ? billReminderTwoMonthLabel(current.month) : '';
+        const input = overlay.querySelector('[data-br-month-input]');
+        const value = overlay.querySelector('[data-br-month-value]');
+        if (input) input.value = currentModel().monthLabel;
+        if (value) value.textContent = currentModel().monthLabel;
+        drawPreview();
+        return;
       }
       const plus = event.target.closest('[data-br-waada-plus]');
       if (plus) {
@@ -1147,7 +1198,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           const snapModel = buildBillReminderModel(snap.customer, {
             month: snap.month, stage: snap.stage, amount: snap.amount, waada: snap.waada, note: snap.note,
             displayName: snap.displayName, reminderLabel: snap.reminderLabel,
-            daysOverdueOverride: snap.daysOverride, packageLabelOverride: snap.packageOverride
+            daysOverdueOverride: snap.daysOverride, packageLabelOverride: snap.packageOverride,
+            billingMonthOverride: snap.billingMonthOverride
           });
           const png = cachedPng ?? await generateBillReminderPNG(snapModel, {
             layout: computeBillReminderLayoutForStyle(snapModel,
@@ -1222,6 +1274,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         current.reminderLabel = event.target.value;
         const value = overlay.querySelector('[data-br-label-value]');
         if (value) value.textContent = text(event.target.value) || BILL_REMINDER_STAGES[current.stage].label;
+      }
+      else if (event.target.matches('[data-br-month-input]')) {
+        current.billingMonthOverride = event.target.value;
+        const value = overlay.querySelector('[data-br-month-value]');
+        if (value) value.textContent = currentModel().monthLabel;
       }
       else if (event.target.matches('[data-br-days-input]')) {
         current.daysOverride = event.target.value;

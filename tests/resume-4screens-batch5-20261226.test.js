@@ -51,8 +51,8 @@ test('QC: phonetic Wasim finds Waseem', () => {
 // 5. Picker dues context built once per render, shared by both lists.
 test('QC: shared picker context wiring', () => {
   assert.match(qc, /const sharedPickerContext = pickerLookupDuesContext\(getState\(\)\);/);
-  assert.match(qc, /renderNamePrefixList\(sharedPickerContext\);/);
-  assert.match(qc, /renderLastFourList\(sharedPickerContext\);/);
+  assert.match(qc, /renderNamePrefixList\(sharedPickerContext, poolIds\);/); // Batch8 chip parity
+  assert.match(qc, /renderLastFourList\(sharedPickerContext, poolIds\);/); // Batch8 chip parity
   assert.equal((qc.match(/pickerLookupDuesContext\(state\)/g) || []).length, 3);
 });
 
@@ -72,7 +72,7 @@ test('Due: phone-like query gate', () => {
 test('Due: latestReceiptFor shared + allocations reuse', () => {
   assert.match(owner, /const latestReceiptFor=customer=>/);
   assert.match(owner, /const lastPaid=latestReceiptFor\(customer\);/);
-  assert.match(owner, /followupFor\(row,'friendly',sharedAllocations,new Date\(\),customer,lastPaid\)/);
+  assert.match(owner, /followupFor\(row,chosenTemplate,sharedAllocations,new Date\(\),customer,lastPaid\)/); // Batch8 lazy+remembered template
   assert.match(owner, /if\(!lastRecoveryShared\)lastRecoveryShared=/);
   assert.match(owner, /lastRecoveryShared=null;/);
 });

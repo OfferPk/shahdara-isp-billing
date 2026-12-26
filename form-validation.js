@@ -672,7 +672,13 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     'Connection Date',
     'Outstanding Total (PKR)',
     'Manual Baqaya (PKR)',
-    'Receipts Count'
+    'Receipts Count',
+    // Batch8 Customers: archived identity append-only, same schema
+    // for active and archived exports. Free-text disconnect note
+    // and passwords never export.
+    'Archived',
+    'Archived Date',
+    'Disconnect Reason'
   ];
 
   const escapeCsv = val => {
@@ -736,7 +742,10 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
         return sum + (typeof balance === 'number' && balance > 0 ? balance : 0);
       }, 0) + manualBaqayaOutstandingCents(cust)) / 100),
       escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
-      escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0))
+      escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0)),
+      escapeCsv(cust.archived ? 'Yes' : 'No'),
+      escapeCsv(cust.archived && typeof cust.archivedAt === 'string' ? cust.archivedAt.slice(0, 10) : ''),
+      escapeCsv(cust.archived ? (cust.disconnectReason || '') : '')
     ].join(',');
   });
 

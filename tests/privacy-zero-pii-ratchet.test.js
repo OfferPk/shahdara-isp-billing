@@ -210,7 +210,7 @@ test('privacy ratchet: the disclosed exemptions are exactly the known values, ea
 // ---------------------------------------------------------------------------
 
 const CANARY_NAME = 'Canary Test Person';
-const CANARY_PHONE = '0324-8157469'; // invented digits; verified non-pattern below
+const CANARY_PHONE = '0324-8157609'; // invented digits; verified non-pattern below
 const CANARY_CNIC = '35202-4815162-3'; // invented digits; verified non-pattern below
 
 test('canary fixtures are synthetic and non-pattern (so the teeth tests are honest)', () => {

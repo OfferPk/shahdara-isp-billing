@@ -3225,7 +3225,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
         <button type="button"
                 class="qc3-card-main"
                 data-customer-id="${escapeHtml(c.id)}"
-                aria-label="Pick ${escapeHtml(c.name)} with dues PKR ${c.totalDues}">
+                aria-label="${escapeHtml(t('qc_pick_aria', null, { number: c.customerNumber, name: c.name, area: qcCardAreaDisplay(c.area), amount: c.totalDues }))}">
           <div class="qc-card-left">
             <span class="qc-cust-num">#${escapeHtml(String(c.customerNumber))}</span>
             <div class="qc-cust-info">
@@ -5784,9 +5784,16 @@ export function setupQuickCollectModal({
       }
     }
     const sharedPickerContext = pickerLookupDuesContext(getState());
-    renderNamePrefixList(sharedPickerContext);
-    renderLastFourList(sharedPickerContext);
-    renderRecentQuickPick();
+    // Batch8 QC: lookup rows follow the active chip too — on the
+    // Paid chip the dues lookup rows above the paid list were a
+    // contradiction. The pool ids are the filter's own set.
+    const poolIds = new Set((picked.customers ?? []).map((entry) => entry.id));
+    renderNamePrefixList(sharedPickerContext, poolIds);
+    renderLastFourList(sharedPickerContext, poolIds);
+    // Batch8 QC: while searching, Recent is noise and a second
+    // full pool walk — skip it until the query clears.
+    if (query.trim()) { if (recentQuickPickList) recentQuickPickList.innerHTML = ''; }
+    else renderRecentQuickPick();
   }
 
   // Plan 488: the dues-and-status context for the picker lookup
@@ -5813,7 +5820,7 @@ export function setupQuickCollectModal({
   // too, so the lookup never surfaces a customer outside the round.
   // Plan 488: each row also shows that customer's dues in PKR and
   // status in plain words beside the name and mohalla.
-  function renderNamePrefixList(sharedContext) {
+  function renderNamePrefixList(sharedContext, poolIds) {
     if (!namePrefixList) return;
     const state = getState();
     const query = searchInput?.value ?? '';
@@ -5825,7 +5832,7 @@ export function setupQuickCollectModal({
       namePrefixList.innerHTML = hint;
       return;
     }
-    const matches = filterQuickCollectByMohalla(namePrefixLookupMatches(state?.customers ?? [], query), activeMohallaFilter);
+    const matches = filterQuickCollectByMohalla(namePrefixLookupMatches(state?.customers ?? [], query), activeMohallaFilter).filter((c) => !poolIds || poolIds.has(c.id));
     // Batch5 QC speed: one shared dues context per render (was four
     // full allocation runs), and none at all when nothing matches.
     const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
@@ -5838,11 +5845,11 @@ export function setupQuickCollectModal({
   // Plan 446: a chosen mohalla narrows it too, like the picker list.
   // Plan 488: each row also shows that customer's dues in PKR and
   // status in plain words beside the name and mohalla.
-  function renderLastFourList(sharedContext) {
+  function renderLastFourList(sharedContext, poolIds) {
     if (!lastFourList) return;
     const state = getState();
     const query = searchInput?.value ?? '';
-    const matches = filterQuickCollectByMohalla(findCustomersByLastFourDigits(state?.customers ?? [], query), activeMohallaFilter);
+    const matches = filterQuickCollectByMohalla(findCustomersByLastFourDigits(state?.customers ?? [], query), activeMohallaFilter).filter((c) => !poolIds || poolIds.has(c.id));
     const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
     lastFourList.innerHTML = lastFourDigitsHtml(matches, query, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20);
   }
@@ -6754,7 +6761,23 @@ export function setupQuickCollectModal({
     advance: !!advanceCheckbox?.checked, advanceTarget: advanceTargetSelect?.value ?? '',
     split: !!splitToggle?.checked, splitAmount: splitAmountInput?.value ?? '',
     splitMethod: splitMethodSelect?.value ?? '',
-    splitTransactionId: splitTransactionIdInput?.value ?? ''
+    splitTransactionId: splitTransactionIdInput?.value ?? '',
+    // Batch8 QC: the whole form rides the draft — cross-payer,
+    // excess purpose, approver, tag, promise, contributor and the
+    // split sender/override fields used to fall off on restore
+    // while the banner still said the draft was restored.
+    crossPayer: crossPayerSelect?.value ?? '',
+    crossPayerName: crossPayerNameInput?.value ?? '',
+    crossRelationship: crossRelationshipInput?.value ?? '',
+    excessPurpose: excessCashPurposeSelect?.value ?? '',
+    largeCashApprover: largeCashApproverInput?.value ?? '',
+    categoryTag: categoryTagSelect?.value ?? '',
+    promiseLink: promiseLinkSelect?.value ?? '',
+    contributor: contributorSelect?.value ?? '',
+    overrideReason: overrideReasonInput?.value ?? '',
+    splitSenderName: splitSenderNameInput?.value ?? '',
+    splitSenderDigits: splitSenderDigitsInput?.value ?? '',
+    splitOverrideReason: splitOverrideReasonInput?.value ?? ''
   });
   const clearQuickCollectDraft = () => {
     try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
@@ -6792,6 +6815,21 @@ export function setupQuickCollectModal({
     if (splitToggle) splitToggle.checked = !!f.split;
     setVal(splitAmountInput, f.splitAmount); setVal(splitMethodSelect, f.splitMethod);
     setVal(splitTransactionIdInput, f.splitTransactionId);
+    // Batch8 QC: restore the fields above too; an old draft without
+    // them leaves the form defaults exactly as they were.
+    setVal(crossPayerSelect, f.crossPayer);
+    setVal(crossPayerNameInput, f.crossPayerName);
+    setVal(crossRelationshipInput, f.crossRelationship);
+    setVal(excessCashPurposeSelect, f.excessPurpose);
+    setVal(largeCashApproverInput, f.largeCashApprover);
+    setVal(categoryTagSelect, f.categoryTag);
+    setVal(promiseLinkSelect, f.promiseLink);
+    setVal(contributorSelect, f.contributor);
+    setVal(overrideReasonInput, f.overrideReason);
+    setVal(splitSenderNameInput, f.splitSenderName);
+    setVal(splitSenderDigitsInput, f.splitSenderDigits);
+    setVal(splitOverrideReasonInput, f.splitOverrideReason);
+    renderMonthNoteConditionals();
     if (typeof updateDigitalVisibility === 'function') updateDigitalVisibility(methodSelect?.value ?? '');
     if (typeof updateSplitVisibility === 'function') updateSplitVisibility();
     // Batch3 QC: the restored draft re-runs the whole amount-listener
@@ -8160,16 +8198,25 @@ export function setupQuickCollectModal({
     renderList();
   });
 
-  // Wire search input
+  // Wire search input. Batch8 QC: 150ms debounce like Due List —
+  // every keystroke used to run the whole pool/scorer/render set.
+  // Enter and clear flush first, so Enter never picks a stale card.
+  let qcSearchTimer = null;
+  const flushQcSearch = () => {
+    if (qcSearchTimer === null) return false;
+    clearTimeout(qcSearchTimer); qcSearchTimer = null; renderList(); return true;
+  };
   searchInput?.addEventListener('input', () => {
     qcShownLimit = 100;
     if (searchClearBtn) searchClearBtn.hidden = !searchInput.value;
-    renderList();
+    if (qcSearchTimer !== null) clearTimeout(qcSearchTimer);
+    qcSearchTimer = setTimeout(() => { qcSearchTimer = null; renderList(); }, 150);
   });
   // Batch2 QC: Enter picks the first visible result (never saves).
   searchInput?.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.isComposing) return;
     if (!searchInput.value.trim()) return;
+    flushQcSearch();
     const first = customerListContainer?.querySelector('.qc-customer-card');
     if (!first) return;
     event.preventDefault();
@@ -8177,6 +8224,7 @@ export function setupQuickCollectModal({
   });
 
   searchClearBtn?.addEventListener('click', () => {
+    if (qcSearchTimer !== null) { clearTimeout(qcSearchTimer); qcSearchTimer = null; }
     if (searchInput) searchInput.value = '';
     searchClearBtn.hidden = true;
     searchInput?.focus();

@@ -78,7 +78,7 @@ test('Customers export append columns, order preserved, no passwords', () => {
   const csv = generateCustomerRosterCsv([cust], { billingMonth: '2026-12' });
   const [header, row] = csv.replace(/^\uFEFF/, '').split('\r\n');
   assert.ok(header.startsWith('"Customer #","Customer Name","Phone"'));
-  assert.match(header, /"Outstanding Total \(PKR\)","Manual Baqaya \(PKR\)","Receipts Count"$/);
+  assert.match(header, /"Outstanding Total \(PKR\)","Manual Baqaya \(PKR\)","Receipts Count","Archived","Archived Date","Disconnect Reason"$/); // Batch8 append
   assert.match(row, /"علی","03009998888","03415556666","Father Fake","2025-01-15"/);
   assert.doesNotMatch(csv, /secret-fake/);
 });

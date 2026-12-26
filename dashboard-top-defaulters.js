@@ -1044,7 +1044,9 @@ export function setupTopDefaultersModal(state, {
     // re-rendered on every renderContent, so an Add Amount save that
     // refreshes the modal moves it immediately.
     // Amount only: the label lives in the balance strip markup.
-    if (headerTotal) headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString('en-PK')}`;
+    // Batch8 Dashboard: header carries the account count too, so
+    // the KPI count and the list it opens can be compared at a glance.
+    if (headerTotal) headerTotal.textContent = `PKR ${metrics.headerTotalDues.toLocaleString('en-PK')} · ${t('dash_today_dues_count', null, { count: metrics.totalDefaultersCount })}`;
     // Blocked total + split, live on every render (block / unblock /
     // auto-unblock after full payment all refresh through here).
     if (blockedSummary) {
@@ -1756,6 +1758,22 @@ export function setupTopDefaultersModal(state, {
     open: () => {
       showModalOnce();
       // A date left from yesterday must not stamp today's bakaya.
+      if (manualDate && (!manualDate.value || manualDate.value < formatDateYmd(new Date()))) manualDate.value = formatDateYmd(new Date());
+      populateManualCustomers();
+      renderContent();
+    },
+    // Batch8 Dashboard: KPI tap lands clean — stale search/area/
+    // risk/waada/lock/hide-contacted never shrink the landing
+    // below the KPI figure (Month/Active taps already reset).
+    openClean: () => {
+      if (searchInput) searchInput.value = '';
+      if (areaSelect) areaSelect.value = 'all';
+      if (riskSelect) riskSelect.value = 'all';
+      if (waadaSelect) waadaSelect.value = 'all';
+      if (limitSelect) limitSelect.value = '0';
+      lockDueOnly = false;
+      hideContactedOnly = false;
+      showModalOnce();
       if (manualDate && (!manualDate.value || manualDate.value < formatDateYmd(new Date()))) manualDate.value = formatDateYmd(new Date());
       populateManualCustomers();
       renderContent();

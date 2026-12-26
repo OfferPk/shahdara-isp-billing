@@ -424,7 +424,7 @@ test('wiring: the pick step renders the quick-pick row on every list render', ()
   // (2026-11-19, item 2) lengthened it again — the summary line now
   // carries the pool/row PKR in a 3-arg call — so the window is
   // 2200; the call itself sits ~1880 chars in.
-  const block = wiring.slice(start, start + 2600); // batch5 shared-context line
+  const block = wiring.slice(start, start + 3000); // batch5 shared-context + batch8 poolIds/recent-skip lines
   assert.match(block, /renderRecentQuickPick\(\)/);
 });
 

@@ -60,7 +60,7 @@ test('Customers: export shares screen pipeline incl pill/search-field/area/relev
   assert.equal((app.match(/filteredCustomerRoster\(/g) || []).length, 3); // def + render + export
   assert.match(app, /applyRosterPillFilter\(active, rosterPillSummary, customerRosterPill\)/);
   assert.match(app, /rankCustomerSearchResults\(active, customerQuery\)/);
-  const exportBlock = app.slice(app.indexOf("$('#exportCustomerRosterCsvBtn')"));
+  const exportBlock = app.slice(app.indexOf('function exportCustomerRosterCsv')); // Batch8 shared helper
   assert.match(exportBlock.slice(0, 600), /filteredCustomerRoster\(allocations\)/);
 });
 

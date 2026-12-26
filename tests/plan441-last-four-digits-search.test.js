@@ -312,7 +312,7 @@ test('wiring: the pick step renders the lookup list on every list render', () =>
   // carries the pool/row PKR in a 3-arg call — so the window is
   // 2200; the call itself sits ~1850 chars in.
   const block = wiring.slice(start, start + 2600); // batch5 shared-context line
-  assert.match(block, /renderLastFourList\(sharedPickerContext\)/);
+  assert.match(block, /renderLastFourList\(sharedPickerContext, poolIds\)/);
 });
 
 test('wiring: tapping a lookup row opens the customer payment form', () => {

@@ -510,15 +510,32 @@ export function healthyPickerState(state) {
     return { healthyState: state, skippedDamaged: 0 };
   }
   const version = getLedgerVersion();
+  // Cheap mutation fingerprint: in-place edits (a payment pushed
+  // without persist) must not serve a stale memo — the old fresh
+  // subset identity recomputed allocations every render.
+  let fingerprint = state.customers.length;
+  for (const customer of state.customers) {
+    const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+    fingerprint += bills.length * 1000003;
+    for (const bill of bills) {
+      fingerprint += (Number(bill?.dueAmount) || 0);
+      const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+      fingerprint += payments.length * 1009;
+      for (const payment of payments) fingerprint += Number(payment?.amount) || 0;
+    }
+  }
   const hit = healthyPickerCache.get(state);
-  if (hit && hit.version === version && hit.customersRef === state.customers) return hit.entry;
+  if (hit && hit.version === version && hit.customersRef === state.customers && hit.fingerprint === fingerprint) return hit.entry;
   const healthyCustomers = state.customers.filter((c) => !isDamagedPickerCustomer(c));
   const skippedDamaged = state.customers.filter((c) => !c?.archived && isDamagedPickerCustomer(c)).length;
-  const healthyState = healthyCustomers.length === state.customers.length
+  // Fingerprint moved since the cached entry (in-place edit): a
+  // fresh wrapper identity evicts the allocations/scorer memos.
+  const mutated = Boolean(hit && hit.fingerprint !== fingerprint);
+  const healthyState = healthyCustomers.length === state.customers.length && !mutated
     ? state
     : { ...state, customers: healthyCustomers };
   const entry = { healthyState, skippedDamaged };
-  healthyPickerCache.set(state, { version, customersRef: state.customers, entry });
+  healthyPickerCache.set(state, { version, customersRef: state.customers, fingerprint, entry });
   return entry;
 }
 

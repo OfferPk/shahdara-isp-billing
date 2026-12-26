@@ -2,13 +2,12 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
 import { areaFilterKey, customerInArea } from './area-operations.js';
 import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 import { isVoidedPayment } from './payment-void-audit.js';
-import { totalOutstandingFigures } from './manual-baqaya.js';
 
 // Slot D Add Customer: an Urdu/Arabic keyboard types Eastern Arabic
 // digits (U+06F0 block) or Arabic-Indic digits (U+0660 block). The
@@ -730,8 +729,13 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       escapeCsv(cust.alternatePhone || ''),
       escapeCsv(cust.fatherOrReferenceName || ''),
       escapeCsv(cust.connectionDate || ''),
-      escapeCsv(totalOutstandingFigures(cust, allocations).totalCents / 100),
-      escapeCsv(totalOutstandingFigures(cust, allocations).manualBaqayaCents / 100),
+      // Inline shared figure (engine balances + manual baqaya);
+      // importing manual-baqaya here would close an import cycle.
+      escapeCsv(((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => {
+        const balance = allocations?.forMonth?.(cust.id, bill?.month)?.balanceDueCents;
+        return sum + (typeof balance === 'number' && balance > 0 ? balance : 0);
+      }, 0) + manualBaqayaOutstandingCents(cust)) / 100),
+      escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
       escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0))
     ].join(',');
   });

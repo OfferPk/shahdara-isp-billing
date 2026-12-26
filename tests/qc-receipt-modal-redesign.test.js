@@ -313,7 +313,7 @@ test('§8.9 ratchet: styles.css still 557 distinct hex; no new store key or elem
   // save is stored once and prefilled on the next customer's fresh
   // open. The ratchet still guards the set — a key added without a
   // spec decision must fail here, not ride along silently.
-  assert.deepEqual(storeKeys, ['shahdara_quick_collect_audits_v1', 'shahdara_quick_collect_last_collector_v1', 'shahdara_quick_collect_last_used_v1'], 'controller must add no store key beyond the Plan 632 remembered-collector key');
+  assert.deepEqual(storeKeys, ['shahdara_quick_collect_audits_v1', 'shahdara_quick_collect_draft_v1', 'shahdara_quick_collect_last_collector_v1', 'shahdara_quick_collect_last_used_v1'], 'controller store keys pinned (Chief 2026-12-26 batch2 adds device-local draft key, 24h expiry, never in backup)');
   // The success step's element ids are exactly the known set (parsed
   // by div depth — the header buttons live outside the step, and the
   // pre-existing pcfSuccessPendingClearanceFlag + sccSecondConnectionStep

@@ -4630,6 +4630,65 @@ function renderDashboard() {
   if (kpiTodayEl) {
     kpiTodayEl.textContent = todayPayments ? formatAmount(totals.todayCollection) : 'PKR 0';
   }
+  // Batch2 Dashboard: Today sub-line — count + cash/digital split from
+  // the same non-voided today payments the headline sums, so
+  // cash + digital always equals the headline figure.
+  const kpiTodaySubEl = $('#kpiTodaySub');
+  if (kpiTodaySubEl) {
+    const todayKey = totals.today ?? null;
+    let todayCount = 0, todayCashCents = 0, todayDigitalCents = 0;
+    for (const payment of allPayments) {
+      if (!payment || payment.voided === true) continue;
+      if (todayKey ? payment.date !== todayKey : payment.date !== getPakistanLocalDate()) continue;
+      const cents = Math.round(Number(payment.amount || 0) * 100);
+      todayCount++;
+      if (isCashPaymentMethod(payment.method)) todayCashCents += cents; else todayDigitalCents += cents;
+    }
+    const todayCashText = formatAmount(todayCashCents / 100);
+    const todayDigitalText = formatAmount(todayDigitalCents / 100);
+    kpiTodaySubEl.textContent = todayCount
+      ? `${t(todayCount === 1 ? 'dash_methodstrip_payments_sing' : 'dash_methodstrip_payments_plur', null, { count: todayCount })} · ${t('dash_today_cash_digital', null, { cash: todayCashText, digital: todayDigitalText })}`
+      : t('dash_kpi_today_sub');
+  }
+  // Batch2 Dashboard: the five KPI cards are tappable (button role,
+  // keyboard Enter/Space), each opening its own detail surface.
+  const wireKpiCard = (id, action) => {
+    const card = document.getElementById(id);
+    if (!card || card.dataset.kpiWired) return;
+    card.dataset.kpiWired = 'true';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.style.cursor = 'pointer';
+    card.addEventListener('click', action);
+    card.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action(); }
+    });
+  };
+  wireKpiCard('kpiCardToday', () => {
+    const dateInput = $('#transactionDateFilter');
+    if (dateInput) dateInput.value = totals.today ?? getPakistanLocalDate();
+    switchView('transactions');
+    renderTransactions();
+  });
+  wireKpiCard('kpiCardMonth', () => {
+    setBillingMonth(monthsForHistory()[0]);
+    switchView('reports');
+    renderMonthlyReport();
+  });
+  wireKpiCard('kpiCardDues', () => {
+    if (topDefaultersModalController?.open) topDefaultersModalController.open();
+    else $('#quickActionTopDefaulters')?.click();
+  });
+  wireKpiCard('kpiCardCash', () => {
+    if (dailyClosingModalController?.open) dailyClosingModalController.open();
+    else $('#dailyClosingModal')?.showModal?.();
+  });
+  wireKpiCard('kpiCardActive', () => {
+    selectedServiceFilter = 'active';
+    customerCurrentPage = 1;
+    switchView('customers');
+    renderCustomers();
+  });
   const kpiMonthEl = $('#kpiMonthCollectionBilled');
   if (kpiMonthEl) {
     const collStr = formatAmount(kpis.currentMonthCollection || 0);
@@ -4930,6 +4989,7 @@ function renderDashboard() {
       }
     },
     onToast: toast,
+    onOpenCustomer: (customerId) => selectCustomer(customerId),
     doc: document,
     win: window
   });
@@ -5402,6 +5462,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   metaLineSegments.push(`<span class="customer-card-lifetime-pill customer-card-meta-chip customer-card-meta-chip--lifetime">${escapeHtml(t('cust_card_lifetime_label'))}: <bdi>${escapeHtml(receiptValue)}${receipts.receiptCount ? ` (${receipts.receiptCount})` : ''}</bdi></span>`);
   const metaLineHtml = metaLineSegments.join('');
   const callHref = contactActionTargets(customer.phone)?.tel ?? null;
+  const cardWhatsApp = typeof formatWhatsAppUrl === 'function' && typeof whatsappPhoneFor === 'function' ? formatWhatsAppUrl(whatsappPhoneFor(customer)) : { validPhone: false, url: '' };
   // Badge strip (R1): the number-line badges lose their home when the
   // Customer N pill is deleted — they render here, under the header,
   // only when at least one exists (all of them are plain spans, so the
@@ -5424,7 +5485,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // gone from the card — the read-only badge above replaces it and the
   // set control lives in the profile edit form. The live-session line
   // is gone from the card too — it lives in the profile uptime panel.
-  return `<li class="customer-item customer-card${cardAccentClass}${archived ? ' archived-customer-item' : ''}"><button class="customer-select customer-profile-card-open" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-current="${customer.id === selectedCustomerId}" title="${escapeHtml(openLabel)}"><span class="customer-card-heading"><span class="customer-id-pill${idPillClass ? ` ${idPillClass}` : ''}">#${escapeHtml(String(customer.customerNumber))}</span><span class="customer-card-name ${nameStatusClass}" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>${showCardClearDues ? `<span class="customer-card-clear-dues" role="button" tabindex="0" data-clear-dues-card="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_clear_dues'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('prof_action_clear_dues'))}</span>` : `<span class="customer-billing-badge ${billing.className}">${isFeeSet ? escapeHtml(chipText).split(escapeHtml(formatAmount(customer.monthlySellingAmount))).join(`<bdi>${escapeHtml(formatAmount(customer.monthlySellingAmount))}</bdi>`) : escapeHtml(chipText)}</span>`}</span>${badgeStripInner.trim() ? `<span class="customer-card-badge-strip">${badgeStripInner}</span>` : ''}<span class="customer-card-meta-line">${metaLineHtml}</span></button><div class="customer-card-rows" data-customer-id="${escapeHtml(customer.id)}"><span class="customer-card-pill-row customer-card-pill-row--spread"><span class="customer-card-health-pill${healthBandClass ? ` ${healthBandClass}` : ''}${healthCatClass}">${escapeHtml(healthPillText).split(escapeHtml(`${health?.score}/100`)).join(`<bdi>${escapeHtml(`${health?.score}/100`)}</bdi>`)}</span>${tenureRaw.status === 'not-recorded' ? '' : `<span class="customer-card-tenure-pill">${tenureRaw.status === 'current' ? escapeHtml(tenurePillText).replace(escapeHtml(String(tenureRaw.serviceMonths)), `<bdi>${escapeHtml(String(tenureRaw.serviceMonths))}</bdi>`) : escapeHtml(tenurePillText)}</span>`}${additionalButton}${deleteButton}</span>${outstanding.totalCents > 0 ? `<span class="customer-card-row"><span class="customer-card-row-label">${t('cust_card_row_outstanding')}</span><span class="customer-card-row-value"><span class="customer-card-row-amount"><strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong></span>${outstanding.manualBaqayaCents > 0 ? `<small class="customer-card-row-sub">${escapeHtml(t('addpend_breakdown', null, { bill: '\u0001', additional: '\u0002' })).replace('\u0001', `<bdi>${escapeHtml(formatPKR(outstanding.billDues))}</bdi>`).replace('\u0002', `<bdi>${escapeHtml(formatPKR(outstanding.manualBaqaya))}</bdi>`)}</small>` : ''}</span></span>` : ''}<div class="customer-card-actions">${callHref ? `<a class="customer-card-action-btn customer-card-action-call" href="${escapeHtml(callHref)}" data-card-call="${escapeHtml(customer.id)}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></a>` : `<button type="button" class="customer-card-action-btn customer-card-action-call" data-card-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></button>`}<button type="button" class="customer-card-action-btn customer-card-action-collect" data-card-collect="${escapeHtml(customer.id)}"${archived ? ' disabled aria-disabled="true"' : ''}>${dsIcon('CreditCard', 18)}<span>${escapeHtml(t('qc3_collect'))}</span></button><button type="button" class="customer-card-action-btn customer-card-action-profile" data-card-open-profile="${escapeHtml(customer.id)}">${dsIcon('IdCard', 18)}<span>${escapeHtml(t('cust_card_open_profile'))}</span></button></div>${archived || typeof packageReminderButtonMarkup !== 'function' ? '' : `<div class="package-reminder-row">${packageReminderButtonMarkup(customer)}</div>`}</div>${archived ? `<button class="archived-unarchive-button" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}</li>`;
+  return `<li class="customer-item customer-card${cardAccentClass}${archived ? ' archived-customer-item' : ''}"><button class="customer-select customer-profile-card-open" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-current="${customer.id === selectedCustomerId}" title="${escapeHtml(openLabel)}"><span class="customer-card-heading"><span class="customer-id-pill${idPillClass ? ` ${idPillClass}` : ''}">#${escapeHtml(String(customer.customerNumber))}</span><span class="customer-card-name ${nameStatusClass}" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>${showCardClearDues ? `<span class="customer-card-clear-dues" role="button" tabindex="0" data-clear-dues-card="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_clear_dues'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('prof_action_clear_dues'))}</span>` : `<span class="customer-billing-badge ${billing.className}">${isFeeSet ? escapeHtml(chipText).split(escapeHtml(formatAmount(customer.monthlySellingAmount))).join(`<bdi>${escapeHtml(formatAmount(customer.monthlySellingAmount))}</bdi>`) : escapeHtml(chipText)}</span>`}</span>${badgeStripInner.trim() ? `<span class="customer-card-badge-strip">${badgeStripInner}</span>` : ''}<span class="customer-card-meta-line">${metaLineHtml}</span></button><div class="customer-card-rows" data-customer-id="${escapeHtml(customer.id)}"><span class="customer-card-pill-row customer-card-pill-row--spread"><span class="customer-card-health-pill${healthBandClass ? ` ${healthBandClass}` : ''}${healthCatClass}">${escapeHtml(healthPillText).split(escapeHtml(`${health?.score}/100`)).join(`<bdi>${escapeHtml(`${health?.score}/100`)}</bdi>`)}</span>${tenureRaw.status === 'not-recorded' ? '' : `<span class="customer-card-tenure-pill">${tenureRaw.status === 'current' ? escapeHtml(tenurePillText).replace(escapeHtml(String(tenureRaw.serviceMonths)), `<bdi>${escapeHtml(String(tenureRaw.serviceMonths))}</bdi>`) : escapeHtml(tenurePillText)}</span>`}${additionalButton}${deleteButton}</span>${outstanding.totalCents > 0 ? `<span class="customer-card-row"><span class="customer-card-row-label">${t('cust_card_row_outstanding')}</span><span class="customer-card-row-value"><span class="customer-card-row-amount"><strong><bdi>${escapeHtml(formatAmount(outstanding.total))}</bdi></strong></span>${outstanding.manualBaqayaCents > 0 ? `<small class="customer-card-row-sub">${escapeHtml(t('addpend_breakdown', null, { bill: '\u0001', additional: '\u0002' })).replace('\u0001', `<bdi>${escapeHtml(formatPKR(outstanding.billDues))}</bdi>`).replace('\u0002', `<bdi>${escapeHtml(formatPKR(outstanding.manualBaqaya))}</bdi>`)}</small>` : ''}</span></span>` : ''}<div class="customer-card-actions">${callHref ? `<a class="customer-card-action-btn customer-card-action-call" href="${escapeHtml(callHref)}" data-card-call="${escapeHtml(customer.id)}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></a>` : `<button type="button" class="customer-card-action-btn customer-card-action-call" data-card-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)}<span>${escapeHtml(t('qc3_call'))}</span></button>`}${cardWhatsApp.validPhone ? `<a class="customer-card-action-btn customer-card-action-whatsapp" style="flex:0 0 auto;padding-inline:10px" href="${escapeHtml(cardWhatsApp.url)}" target="_blank" rel="noopener noreferrer" data-card-whatsapp="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}" title="${escapeHtml(t('prof_view_whatsapp'))}">${dsIcon('MessageCircle', 18)}</a>` : `<button type="button" class="customer-card-action-btn customer-card-action-whatsapp" style="flex:0 0 auto;padding-inline:10px" data-card-whatsapp="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('dft_no_whatsapp_number'))}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}">${dsIcon('MessageCircle', 18)}</button>`}<button type="button" class="customer-card-action-btn customer-card-action-collect" data-card-collect="${escapeHtml(customer.id)}"${archived ? ' disabled aria-disabled="true"' : ''}>${dsIcon('CreditCard', 18)}<span>${escapeHtml(t('qc3_collect'))}</span></button><button type="button" class="customer-card-action-btn customer-card-action-profile" data-card-open-profile="${escapeHtml(customer.id)}">${dsIcon('IdCard', 18)}<span>${escapeHtml(t('cust_card_open_profile'))}</span></button></div>${archived || typeof packageReminderButtonMarkup !== 'function' ? '' : `<div class="package-reminder-row">${packageReminderButtonMarkup(customer)}</div>`}</div>${archived ? `<button class="archived-unarchive-button" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}</li>`;
 }
 let customerCurrentPage = 1;
 let customerPageSize = 15;
@@ -5698,6 +5759,45 @@ function resetCustomerRosterFilters() {
   archivedRosterShown = 100;
   renderCustomers();
 }
+// Batch2 Customers: ONE filtered-roster pipeline shared by the screen
+// and the CSV export, so pill / search-field / canonical area /
+// relevance can never drift between what is shown and what is exported.
+function filteredCustomerRoster(healthAllocations) {
+  const customerQuery = customerListQuery();
+  const fieldScopedSearch = customerSearchField !== 'name' && customerQuery.trim() !== '';
+  let filtered = filterCustomersByStatus(state, { serviceStatus:selectedServiceFilter, billingStatus:selectedBillingFilter, month:selectedBillingMonth, customerQuery: fieldScopedSearch ? '' : customerQuery });
+  if (fieldScopedSearch) {
+    filtered = customerSearchField === UNIFIED_IDENTIFIER_FIELD_ID
+      ? filterCustomersByUnifiedIdentifier(filtered, customerQuery)
+      : filterCustomersBySearchField(filtered, customerSearchField, customerQuery);
+  }
+  if (customerAreaFilter !== 'all') {
+    filtered = filterCustomersByArea(filtered, customerAreaFilter);
+  }
+  let active = filtered.filter(customer => !customer.archived);
+  let archived = filtered.filter(customer => customer.archived);
+  const rosterPillSummary = buildRosterPillSummary(active, healthAllocations, { month: selectedBillingMonth });
+  active = applyRosterPillFilter(active, rosterPillSummary, customerRosterPill);
+  active = sortCustomerRoster(active, { sortBy: customerSortBy, billingMonth: selectedBillingMonth, allocations: healthAllocations });
+  archived = sortCustomerRoster(archived, { sortBy: customerSortBy, billingMonth: selectedBillingMonth, allocations: healthAllocations });
+  if (customerQuery.trim() !== '' && (customerSearchField === 'name' || customerSearchField === UNIFIED_IDENTIFIER_FIELD_ID)) {
+    active = rankCustomerSearchResults(active, customerQuery);
+    archived = rankCustomerSearchResults(archived, customerQuery);
+  }
+  return { customerQuery, fieldScopedSearch, active, archived, rosterPillSummary };
+}
+// Batch2 Customers: collapsed-filters summary parts — only non-default
+// choices inside the disclosure, so a narrowed roster is never hidden.
+function customerFiltersActiveSummaryParts() {
+  const parts = [];
+  if (selectedBillingMonth && selectedBillingMonth !== monthsForHistory()[0]) parts.push(`${t('cust_billing_month')}: ${displayMonthName(selectedBillingMonth)}`);
+  if (selectedServiceFilter !== 'all') parts.push(`${t('cust_service_label')}: ${t(selectedServiceFilter === 'active' ? 'cust_service_active' : selectedServiceFilter === 'offline' ? 'cust_service_offline' : 'cust_not_set')}`);
+  if (selectedBillingFilter !== 'all') parts.push(`${t('cust_bill_status_label')}: ${t(selectedBillingFilter === 'paid' ? 'cust_bill_paid' : selectedBillingFilter === 'pending' ? 'cust_bill_pending' : selectedBillingFilter === 'partial' ? 'cust_bill_partial' : 'cust_not_set')}`);
+  if (customerSearchField !== UNIFIED_IDENTIFIER_FIELD_ID) parts.push(`${t('cust_search_field_label')}: ${t('cust_search_field_' + customerSearchField)}`);
+  if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : customerAreaFilter}`);
+  if (customerSortBy !== 'mohalla-asc') parts.push(`${t('cust_sort_label')}: ${t('cust_sort_' + customerSortBy.replace(/-/g, '_'))}`);
+  return parts;
+}
 function renderCustomers() {
   const customerQuery = customerListQuery();
   const healthAllocations = calculatePaymentAllocations(state);
@@ -5756,52 +5856,14 @@ function renderCustomers() {
   const searchFieldSelect = $('#customerSearchField');
   if (searchFieldSelect) searchFieldSelect.value = customerSearchField;
 
-  // Owner feature: with a non-Name field picked, the typed query matches
-  // ONLY that field (mobile digits / user ID / mohalla), so the broad
-  // all-fields matcher is bypassed and the field filter runs on the
-  // status-filtered roster instead. Name keeps the historical behaviour.
-  // Plan 456: the unified "Any identifier" field runs the same way —
-  // the box works out the identifier itself (name, phone digits, or a
-  // full ID) instead of the operator picking a field first.
-  const fieldScopedSearch = customerSearchField !== 'name' && customerQuery.trim() !== '';
-  let filtered = filterCustomersByStatus(state, { serviceStatus:selectedServiceFilter, billingStatus:selectedBillingFilter, month:selectedBillingMonth, customerQuery: fieldScopedSearch ? '' : customerQuery });
-  if (fieldScopedSearch) {
-    filtered = customerSearchField === UNIFIED_IDENTIFIER_FIELD_ID
-      ? filterCustomersByUnifiedIdentifier(filtered, customerQuery)
-      : filterCustomersBySearchField(filtered, customerSearchField, customerQuery);
-  }
-  if (customerAreaFilter !== 'all') {
-    filtered = filterCustomersByArea(filtered, customerAreaFilter);
-  }
-
-  let active = filtered.filter(customer => !customer.archived);
-  let archived = filtered.filter(customer => customer.archived);
-
-  // SISP-136: 1-tap financial/status pills. The summary runs over the
-  // currently filtered ACTIVE pool (after status, search and area
-  // filters above), so pill counts describe exactly the roster on
-  // screen; the selected pill then narrows that pool — AND-composed
-  // with every existing filter, including the Mohalla card
-  // click-through (which arrives here as the Area field search). The
-  // archived panel is not pill-filtered.
-  const rosterPillSummary = buildRosterPillSummary(active, healthAllocations, { month: selectedBillingMonth });
+  const { fieldScopedSearch, active, archived, rosterPillSummary } = filteredCustomerRoster(healthAllocations);
   renderRosterPillBar(rosterPillSummary);
-  active = applyRosterPillFilter(active, rosterPillSummary, customerRosterPill);
-
-  // Apply Sorting
-  active = sortCustomerRoster(active, { sortBy: customerSortBy, billingMonth: selectedBillingMonth, allocations: healthAllocations });
-  archived = sortCustomerRoster(archived, { sortBy: customerSortBy, billingMonth: selectedBillingMonth, allocations: healthAllocations });
-
-  // Plan 457: with a name search typed, relevance ranks the results —
-  // the exact name first, then names starting with the typed text,
-  // then names containing it, then nickname matches; anything that
-  // matched by another field keeps the roster order above. The sort
-  // control still governs the roster when no query is typed, and a
-  // field-scoped search by phone, ID, area, or identity is never
-  // reordered by name relevance.
-  if (customerQuery.trim() !== '' && (customerSearchField === 'name' || customerSearchField === UNIFIED_IDENTIFIER_FIELD_ID)) {
-    active = rankCustomerSearchResults(active, customerQuery);
-    archived = rankCustomerSearchResults(archived, customerQuery);
+  const filtersSummaryEl = $('#customerFiltersActiveSummary');
+  if (filtersSummaryEl) {
+    const summaryParts = customerFiltersActiveSummaryParts();
+    filtersSummaryEl.textContent = summaryParts.join(' · ');
+    filtersSummaryEl.title = summaryParts.join(' · ');
+    filtersSummaryEl.hidden = summaryParts.length === 0;
   }
 
   const searched = fieldScopedSearch
@@ -6057,6 +6119,7 @@ function renderCustomers() {
   // Collect is disabled on archived cards (D-B4), so the handler never
   // fires there — it must not widen the record-on-archived trap.
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-call]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); }));
+  for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-whatsapp]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); }));
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-collect]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); const customerId = button.dataset.cardCollect; if (window.quickCollectModalController?.selectAndOpen) window.quickCollectModalController.selectAndOpen(customerId); else selectCustomer(customerId); }));
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-open-profile]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); selectCustomer(button.dataset.cardOpenProfile); }));
   // Card Delete (user decision 2026-12-02): the red Delete pill on
@@ -16960,24 +17023,11 @@ $('#customerTableExpandBtn')?.addEventListener('click', () => {
   }
 });
 $('#exportCustomerRosterCsvBtn')?.addEventListener('click', () => {
-  const activeCustomers = state.customers.filter(c => !c.archived);
-  const areaFiltered = filterCustomersByArea(activeCustomers, customerAreaFilter);
-  // Read the live roster query at click time (#235: `customerQuery` only exists inside renderCustomers).
-  const query = customerListQuery().trim();
-  const searchFiltered = query ? searchCustomers(state, query).filter(c => !c.archived && (customerAreaFilter === 'all' || (customerAreaFilter === NO_AREA_FILTER_VALUE ? !(c.mohalla || c.area || '').trim() : (c.mohalla || c.area || '') === customerAreaFilter))) : areaFiltered;
-  const statusFiltered = filterCustomersByStatus(state, {
-    serviceStatus: selectedServiceFilter,
-    billingStatus: selectedBillingFilter,
-    month: selectedBillingMonth,
-    customerQuery: query
-  });
-  const targetList = activeCustomers.filter(c => searchFiltered.some(sf => sf.id === c.id) && statusFiltered.some(st => st.id === c.id));
+  // Batch2: export uses the SAME filtered pipeline as the screen
+  // (pill, search-field, canonical area, relevance) — full filtered
+  // active set, never the page slice, archived stays out as before.
   const allocations = calculatePaymentAllocations(state);
-  const sorted = sortCustomerRoster(targetList, {
-    sortBy: customerSortBy,
-    billingMonth: selectedBillingMonth,
-    allocations
-  });
+  const { active: sorted } = filteredCustomerRoster(allocations);
   const csv = generateCustomerRosterCsv(sorted, {
     billingMonth: selectedBillingMonth,
     allocations

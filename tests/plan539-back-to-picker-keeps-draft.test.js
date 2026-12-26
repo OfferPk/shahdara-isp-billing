@@ -374,7 +374,7 @@ test('plan 539 wiring: Back captures, the open restores, close and both success 
   assert.ok(qc.includes('options.emptyAmount === true || (options.amountOverride !== undefined && options.amountOverride !== null)'), 'restore carves out amountOverride and emptyAmount');
   // No persistence, no new store, no new element id.
   const captureBody = qc.slice(qc.indexOf('function captureBackToPickDraft()'), qc.indexOf('function restoreBackToPickDraft'));
-  const restoreBody = qc.slice(qc.indexOf('function restoreBackToPickDraft'), qc.indexOf('function openCustomerCollectionForm'));
+  const restoreBody = qc.slice(qc.indexOf('function restoreBackToPickDraft'), qc.indexOf('const QUICK_COLLECT_DRAFT_KEY')); // Chief 2026-12-26: separate device-local draft helpers follow; back-to-pick itself still never persists
   assert.ok(!captureBody.includes('localStorage'), 'capture never persists');
   assert.ok(!restoreBody.includes('localStorage'), 'restore never persists');
   assert.ok(!qc.includes('shahdara_back_to_pick'), 'no new store key');

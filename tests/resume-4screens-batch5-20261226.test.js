@@ -91,7 +91,7 @@ test('Customers table: icon actions with labels and aria', () => {
   );
   assert.match(html, /table-action-label/);
   assert.match(html, /aria-label="[^"]*— Ali Fake"/);
-  assert.ok((html.match(/<svg/g) || []).length >= 4);
+  assert.ok((html.match(/aria-hidden="true">[☎💬👁↩]/g) || []).length >= 4);
   assert.match(css, /\.customer-roster-table td\.col-action \{\s*display: flex;\s*flex-wrap: wrap;/);
   assert.match(css, /\.table-action-label \{\s*display: none;/);
 });

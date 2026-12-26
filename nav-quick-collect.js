@@ -522,6 +522,11 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
   const normalizedQuery = String(query ?? '').normalize('NFKC').trim().toLowerCase();
 
   const list = [];
+  // Batch3 QC: exact-match rank per customer for a typed query —
+  // exact #ID first, exact phone next, name-prefix next, the rest
+  // after; dues order inside each group (sort below). Empty query
+  // never ranks, so the old order is untouched.
+  const qcRankById = new Map();
   for (const customer of healthyCustomers) {
     if (customer.archived) continue;
 
@@ -629,6 +634,12 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
         (customer.mohalla && customer.mohalla.toLowerCase().includes(normalizedQuery)) ||
         (customer.address && customer.address.toLowerCase().includes(normalizedQuery));
       if (!match) continue;
+      const queryDigitsExact = normalizedQuery.replace(/\D/g, '');
+      const exactId = normalizedQuery === numStr || normalizedQuery === `#${numStr}`;
+      const exactPhone = queryDigitsExact.length >= 3 && [customer.phone, customer.whatsappPhone]
+        .some(v => String(v ?? '').replace(/\D/g, '') === queryDigitsExact);
+      const namePrefix = customer.name.toLowerCase().startsWith(normalizedQuery);
+      qcRankById.set(customer.id, exactId ? 0 : exactPhone ? 1 : namePrefix ? 2 : 3);
     }
 
     list.push({
@@ -668,8 +679,15 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     });
   }
 
-  // Sort: highest total dues first, then customer number ascending
+  // Sort: highest total dues first, then customer number ascending.
+  // Batch3 QC: with a typed query the exact-match rank leads and
+  // dues order decides inside each rank group; an empty query keeps
+  // the old order exactly.
   list.sort((a, b) => {
+    if (normalizedQuery) {
+      const rankDiff = (qcRankById.get(a.id) ?? 3) - (qcRankById.get(b.id) ?? 3);
+      if (rankDiff !== 0) return rankDiff;
+    }
     if (b.totalDues !== a.totalDues) {
       return b.totalDues - a.totalDues;
     }
@@ -2801,10 +2819,15 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
   // the list in their existing relative order — the spellings are
   // kept, so the rows still match the pool.
   const mohallaCounts = quickCollectMohallaPendingCounts(pool, sortMohallaNamesByNumberedOrder(DEFAULT_MOHALLAS), mohallaFilter);
-  const customers = qc2SortCollectionEntries(
-    filterQuickCollectByMohalla(pool, mohallaFilter),
-    sortOrder,
-  );
+  // Batch3 QC: a typed query keeps the pool's exact-match ranking
+  // (Enter picks the first visible card); the oldest-first sort
+  // still orders the unsearched list exactly as before.
+  const customers = String(query ?? '').trim()
+    ? filterQuickCollectByMohalla(pool, mohallaFilter)
+    : qc2SortCollectionEntries(
+      filterQuickCollectByMohalla(pool, mohallaFilter),
+      sortOrder,
+    );
   // QC-2: the existing dues-recovery score, flattened by customer id
   // so each card can surface its tier + reason. The caller owns the
   // clock (today); a customer with no scorer row gets no badge.
@@ -6671,13 +6694,19 @@ export function setupQuickCollectModal({
       }));
     } catch {}
   };
-  const restoreQuickCollectDraft = (customerId) => {
+  const restoreQuickCollectDraft = (customerId, options = {}) => {
+    // Batch3 QC: a package-change reopen (amountOverride) and a
+    // repeat payment (emptyAmount) own the amount — the saved draft
+    // never overrides them, same carve-out as the Back-to-pick draft.
+    if (options && (options.emptyAmount === true || (options.amountOverride !== undefined && options.amountOverride !== null))) return;
     let draft = null;
     try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
     if (!draft) { clearQuickCollectDraft(); return; }
     if (draft.customerId !== customerId) { if (qcDraftBanner) qcDraftBanner.hidden = true; return; }
     const f = draft.fields ?? {};
-    const setVal = (el, v) => { if (el && v !== undefined && v !== null && v !== '') el.value = v; };
+    // Batch3 QC: an empty saved value restores as empty — the draft
+    // is what the operator left, blank fields included.
+    const setVal = (el, v) => { if (el && v !== undefined && v !== null) el.value = v; };
     setVal(amountInput, f.amount); setVal(methodSelect, f.method);
     setVal(dateInput, f.date); setVal(monthSelect, f.month);
     setVal(urduNoteInput, f.note); setVal(paidByInput, f.paidBy);
@@ -6691,7 +6720,24 @@ export function setupQuickCollectModal({
     setVal(splitTransactionIdInput, f.splitTransactionId);
     if (typeof updateDigitalVisibility === 'function') updateDigitalVisibility(methodSelect?.value ?? '');
     if (typeof updateSplitVisibility === 'function') updateSplitVisibility();
+    // Batch3 QC: the restored draft re-runs the whole amount-listener
+    // render set plus method/date chip sync and the bill-month line,
+    // exactly as typing those values would — never words alone.
+    syncMethodChips(methodSelect?.value ?? '');
+    syncDateChips();
+    if (typeof syncDateInputVisibility === 'function') syncDateInputVisibility();
     renderAmountWordsLine();
+    syncDirectSaveButton();
+    renderSettlementPreview();
+    renderOverpaymentChoice();
+    renderUnderpaymentWarning();
+    renderRemainingLine();
+    renderOverpaymentWarningLine();
+    renderRemainderWaadaRow();
+    renderSplitLeg2Remaining();
+    renderSplitTotal();
+    renderCashChange();
+    renderBillMonthLine();
     if (qcDraftBanner) qcDraftBanner.hidden = false;
   };
   paymentForm?.addEventListener('input', saveQuickCollectDraft);
@@ -7165,7 +7211,7 @@ export function setupQuickCollectModal({
       // carve-outs, and for dropping the draft on a different
       // customer).
       restoreBackToPickDraft(customerId, options);
-      restoreQuickCollectDraft(customerId);
+      restoreQuickCollectDraft(customerId, options);
 
       showStep('form');
       setTimeout(() => {
@@ -7706,6 +7752,13 @@ export function setupQuickCollectModal({
     if (defaultCustomerId) {
       openCustomerCollectionForm(defaultCustomerId);
     } else {
+      // Batch3 QC: a fresh picker open starts clean — last round's
+      // search and mohalla never hide this round's customers. The
+      // sort order and Next Customer behaviour stay as they were.
+      if (searchInput) searchInput.value = '';
+      if (searchClearBtn) searchClearBtn.hidden = true;
+      activeMohallaFilter = '';
+      if (mohallaFilterSelect) mohallaFilterSelect.value = '';
       showStep('pick');
       // Default to pending customers only (fully paid ones are hidden; "All" shows them).
       // When nothing is pending the picker shows "Sab ka bill wusool ho gaya" instead of

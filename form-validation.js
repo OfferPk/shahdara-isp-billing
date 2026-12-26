@@ -652,7 +652,11 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
 
   const escapeCsv = val => {
     if (val === null || val === undefined) return '""';
-    const str = String(val);
+    // Batch3 Customers: formula-injection guard — a text cell
+    // starting with = + - @ tab or CR gets a leading apostrophe so
+    // a spreadsheet never runs it as a formula. Numbers stay numbers.
+    const raw = String(val);
+    const str = typeof val === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
       return `"${str.replace(/"/g, '""')}"`;
     }
@@ -684,14 +688,16 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       escapeCsv(cust.name || ''),
       escapeCsv(cust.phone || ''),
       escapeCsv(cust.cnic || ''),
-      escapeCsv(cust.mohalla || cust.area || ''),
+      escapeCsv(canonicalMohalla(cust.mohalla || cust.area || '')?.label ?? (cust.mohalla || cust.area || '')),
       escapeCsv(cust.zone || ''),
       escapeCsv(cust.address || ''),
       escapeCsv(cust.packageSpeed || 'Not set'),
       escapeCsv(cust.monthlySellingAmount ?? ''),
       escapeCsv(service),
       escapeCsv(billStatus),
-      escapeCsv(balance),
+      // Batch3 Customers: a not-set month has no balance to state —
+      // the cell stays empty instead of a misleading figure.
+      escapeCsv(billStatus === 'Not set' ? '' : balance),
       escapeCsv(collections)
     ].join(',');
   });

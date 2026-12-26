@@ -325,7 +325,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const currentMonth=monthsForHistory(referenceDate)[0],current=customer.bills.find(row=>row.month===currentMonth);
     const currentCents=current?allocations.forMonth(customer.id,currentMonth)?.balanceDueCents??Math.round(Number(current.dueAmount||0)*100):0;
     const previousCents=Math.max(0,customerRow.outstandingCents-currentCents);
-    const receipts=(customer.bills??[]).flatMap(bill=>(bill.payments??[]).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>b.date.localeCompare(a.date));
+    // Batch3 Due BUG fix: a voided payment is history, never the
+    // confirmation draft's latest receipt; String() keeps a
+    // dateless record from throwing the sort.
+    const receipts=(customer.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>payment&&payment.voided!==true).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
     const latest=receipts[0];
     // Dues Recovery Overhaul: the draft goes to the customer's
     // WhatsApp number (whatsappPhone preferred, primary fallback —
@@ -358,9 +361,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     if(match)return`Due ${names[Number(match[2])-1]} ${Number(match[3])}`;
     return'Not recorded';
   };
-  const recoveryRowMatches=(row,customerById)=>{
-    if(recoveryFilter.priority==='waada'&&!row.waadaDue)return false;
-    if(recoveryFilter.priority!=='all'&&recoveryFilter.priority!=='waada'&&row.group!==recoveryFilter.priority)return false;
+  const recoveryRowMatches=(row,customerById,ignorePriority=false)=>{
+    if(!ignorePriority&&recoveryFilter.priority==='waada'&&!row.waadaDue)return false;
+    if(!ignorePriority&&recoveryFilter.priority!=='all'&&recoveryFilter.priority!=='waada'&&row.group!==recoveryFilter.priority)return false;
     if(recoveryFilter.mohalla!=='all'){
       const rank=recoveryMohallaRank(row.area);
       if(recoveryFilter.mohalla.startsWith('n')){
@@ -376,9 +379,14 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     if(String(row.name??'').toLowerCase().includes(query))return true;
     if(String(row.area??'').toLowerCase().includes(query))return true;
     if(String(row.package??'').toLowerCase().includes(query))return true;
+    // Batch3 Due: search parity — father/reference, guarantor and
+    // search aliases match like the Customers search.
+    const customer=customerById.get(row.customerId);
+    const aliasFields=[customer?.fatherOrReferenceName,customer?.landlordOrGuarantorName,
+      ...(Array.isArray(customer?.searchAliases)?customer.searchAliases:[])];
+    if(aliasFields.some(value=>String(value??'').toLowerCase().includes(query)))return true;
     const digits=query.replace(/\D/g,'');
-    if(digits){
-      const customer=customerById.get(row.customerId);
+    if(digits.length>=3){
       const numbers=[row.phone,customer?.phone,customer?.whatsappPhone].map(value=>String(value??'').replace(/\D/g,''));
       if(numbers.some(value=>value&&value.includes(digits)))return true;
     }
@@ -400,17 +408,23 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       else if(recoveryFilter.sort==='days')sorted.sort((a,b)=>(b.longestOverdueDays??-1)-(a.longestOverdueDays??-1));
       return sorted;
     };
-    let recoveryShownCount=0,recoveryShownCents=0;
+    let recoveryShownCount=0,recoveryShownCents=0,recoveryShownArrearsCents=0,recoveryShownCurrentCents=0;
     const groupsHtml=result.groups.map(group=>{
       const visible=sortRecoveryRows(group.customers.filter(row=>recoveryRowMatches(row,customerById)));
       recoveryShownCount+=visible.length;
       recoveryShownCents+=visible.reduce((sum,row)=>sum+row.outstandingCents,0);
+      recoveryShownArrearsCents+=visible.reduce((sum,row)=>sum+(row.arrearsCents||0),0);
+      recoveryShownCurrentCents+=visible.reduce((sum,row)=>sum+(row.currentMonthCents||0),0);
       if(!visible.length)return'';
       return `<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visible.length} customer(s) · ${escapeHtml(formatAmount(visible.reduce((sum,row)=>sum+row.outstandingCents,0)/100))} recoverable</span></div><div class="recovery-customer-list">${visible.map(row=>{
         const customer=customerById.get(row.customerId)??null;
         const savedPhone=customer?whatsappPhoneFor(customer):'';
         const lastPaid=(customer?.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>payment&&payment.voided!==true).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]??null;
         const lastPaidLine=lastPaid?t('due_last_payment',null,{date:formatHisaabDate(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
+        // Batch3 Due: Waada chip inline with the last-paid line —
+        // overdue red, today, or a future promise date.
+        const waadaToday=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
+        const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:formatHisaabDate(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:formatHisaabDate(row.promiseDate)}))}</span>`:'';
         const templateOptions=sharedTemplateOptions;
         const draft=followupFor(row,'friendly',sharedAllocations,new Date());
         const tagTone=row.healthTag?.tone==='paid'?'ds-chip--paid':row.healthTag?.tone==='overdue'?'ds-chip--overdue':'ds-chip--info';
@@ -427,12 +441,25 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="Mobile number" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
           :`<button class="secondary-button recovery-add-phone" type="button" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
         else contact='<span class="recovery-no-contact">A saved full international WhatsApp number is required.</span>';
-        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?' · Archived':''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>WhatsApp text (fallback) ▾</summary><div class="recovery-whatsapp-row"><label>Draft template<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>Why this priority?</summary><ul>${row.reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?' · Archived':''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>WhatsApp text (fallback) ▾</summary><div class="recovery-whatsapp-row"><label>Draft template<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>Why this priority?</summary><ul>${row.reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     host.innerHTML=groupsHtml||'<p class="empty-state">No customers match this filter.</p>';
     const showingEl=$('#recoveryShowingLine');
-    if(showingEl)showingEl.textContent=`${t('cust_roster_showing',null,{shown:recoveryShownCount,total:result.totalCustomers})} · ${formatAmount(recoveryShownCents/100)}`;
+    // Batch3 Due: the showing line splits the FILTERED total into
+    // arrears vs current month; the summary grand total above is
+    // untouched.
+    if(showingEl)showingEl.textContent=`${t('cust_roster_showing',null,{shown:recoveryShownCount,total:result.totalCustomers})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100)})}`;
+    // Batch3 Due: count badges on the priority pills — counts follow
+    // the search/mohalla filter, priority itself ignored so every
+    // pill stays honest; data values untouched.
+    const pillBaseRows=result.groups.flatMap(group=>group.customers).filter(row=>recoveryRowMatches(row,customerById,true));
+    document.querySelectorAll('[data-recovery-priority]').forEach(button=>{
+      if(!button.dataset.baseLabel)button.dataset.baseLabel=button.textContent.trim();
+      const key=button.dataset.recoveryPriority;
+      const count=key==='all'?pillBaseRows.length:key==='waada'?pillBaseRows.filter(row=>row.waadaDue).length:pillBaseRows.filter(row=>row.group===key).length;
+      button.textContent=`${button.dataset.baseLabel} (${count})`;
+    });
     const clearBtn=$('#recoveryClearFilters');
     if(clearBtn)clearBtn.hidden=!(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all'||recoveryFilter.sort!=='priority');
     // Reports Status polish: keep the WhatsApp / Remind toggle open

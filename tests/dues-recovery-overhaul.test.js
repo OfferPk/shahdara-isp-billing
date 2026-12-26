@@ -215,7 +215,7 @@ test('overhaul structure: the recovery panel renders first on the recovery scree
   for (const id of ['recoverySummaryBar', 'recoverySearchInput', 'recoveryMohallaFilter', 'recoveryPriorityPills', 'duesRecoveryGroups']) {
     assert.ok(index.includes(`id="${id}"`), `${id} is present`);
   }
-  assert.ok(index.includes('placeholder="Search name, #ID or phone"'), 'search covers name, #ID and phone');
+  assert.ok(index.includes('placeholder="Search name, #ID, phone, area or package"'), 'search covers name, #ID, phone, area and package (batch3)');
   for (const pill of ['data-recovery-priority="all"', 'data-recovery-priority="High Priority"', 'data-recovery-priority="Medium Priority"', 'data-recovery-priority="Low Priority"', 'data-recovery-priority="waada"']) {
     assert.ok(index.includes(pill), `missing priority pill ${pill}`);
   }

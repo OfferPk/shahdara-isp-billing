@@ -335,7 +335,7 @@ export function renderHomeTodaySummary(doc = document, summary) {
             <div class="overdue-item-info">
               <span class="overdue-item-badge">#${c.customerNumber}</span>
               <div class="overdue-item-text">
-                <strong class="overdue-item-name" dir="auto">${displayCustomerName(c, overdueLang)}</strong>
+                <button type="button" class="overdue-item-name overdue-item-name-btn" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-align:start;cursor:pointer" dir="auto" data-top-overdue-profile="${c.id}">${displayCustomerName(c, overdueLang)}</button>
                 <span class="overdue-item-sub">${subParts.join(' · ')}</span>
               </div>
             </div>
@@ -357,7 +357,7 @@ export function renderHomeTodaySummary(doc = document, summary) {
  *
  * @param {Object} options
  */
-export function setupHomeTodaySection({ getState, getRefDate = () => new Date(), getBriefingExtras = null, onBriefingNavigate = null, onToast = null, doc = document, win = window } = {}) {
+export function setupHomeTodaySection({ getState, getRefDate = () => new Date(), getBriefingExtras = null, onBriefingNavigate = null, onToast = null, onOpenCustomer = null, doc = document, win = window } = {}) {
   const computeBriefing = () => {
     const state = getState ? getState() : {};
     const refDate = getRefDate();
@@ -480,6 +480,15 @@ export function setupHomeTodaySection({ getState, getRefDate = () => new Date(),
   if (overdueListEl2 && !overdueListEl2._langWired) {
     overdueListEl2._langWired = true;
     if (typeof win.addEventListener === 'function') win.addEventListener('shahdara:language-change', update);
+  }
+  if (overdueListEl2 && !overdueListEl2._profileWired) {
+    overdueListEl2._profileWired = true;
+    overdueListEl2.addEventListener('click', (event) => {
+      const btn = event.target?.closest?.('[data-top-overdue-profile]');
+      if (!btn || typeof onOpenCustomer !== 'function') return;
+      event.preventDefault();
+      onOpenCustomer(btn.getAttribute('data-top-overdue-profile'));
+    });
   }
   if (overdueListEl2 && !overdueListEl2._collectWired) {
     overdueListEl2._collectWired = true;

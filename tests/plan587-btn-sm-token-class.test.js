@@ -133,12 +133,12 @@ test('G1: index.html carries 1,316 standalone btn-sm tags (and 81 action-btn-sm 
   // Re-pin (CSS Phase 4 G15b thead i18n 2026-12-11): parity 5,449 → 5,464 — the item adds fifteen i18n keys, mcr_*, EN + UR.
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
-  assert.equal(countClassToken(html, 'btn-sm'), 1316, 'standalone btn-sm class tokens in index.html');
+  assert.equal(countClassToken(html, 'btn-sm'), 1318, 'standalone btn-sm class tokens in index.html');
   assert.equal(countClassToken(html, 'action-btn-sm'), 81, 'action-btn-sm tags (a different class, own rule)');
-  assert.equal(btnSmButtons.length, 1316, 'btn-sm <button> tags in index.html');
+  assert.equal(btnSmButtons.length, 1318, 'btn-sm <button> tags in index.html');
   // Substring counts are reported alongside so the two numbers never get
   // confused again: 1,396 substring occurrences on 821 lines.
-  assert.equal((html.match(/btn-sm/g) || []).length, 1397, 'substring btn-sm occurrences in index.html');
+  assert.equal((html.match(/btn-sm/g) || []).length, 1399, 'substring btn-sm occurrences in index.html');
 });
 
 test('G1: the token counter itself is token-exact (btn-sm vs action-btn-sm)', () => {
@@ -289,7 +289,7 @@ test('G4: the 938 buttons that carried no inline size now resolve to the class s
   // post-fix the stripped buttons are indistinguishable from the
   // originally-unstyled ones, which is exactly the point of the class.
   const unstyledHtml = btnSmButtons.filter((b) => b.style === null);
-  assert.equal(unstyledHtml.length, 1307, '1,307 btn-sm buttons in index.html carry no style attribute (863 base-unstyled + 442 stripped + 1 scan button + 1 Gemini Show button)');
+  assert.equal(unstyledHtml.length, 1309, '1,309 btn-sm buttons in index.html carry no style attribute (863 base-unstyled + 442 stripped + 1 scan button + 1 Gemini Show button + 2 Chief 2026-12-26 batch2 clear/discard)');
   assert.equal(btnSmButtons.filter((b) => b.style !== null).length, 9, 'only 9 btn-sm buttons still carry a style attribute (1 margin-top + 8 mixed)');
   // The class they resolve to is 11px / 4px 10px (G2) with height 44px
   // via the floor — so these buttons now render at that size.

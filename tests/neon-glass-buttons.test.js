@@ -333,7 +333,7 @@ test('neon glassy: shared rules, token values and hex ratchets unchanged', () =>
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   const btnSmCount = [...indexHtml.matchAll(/class="([^"]*)"/g)]
     .flatMap((m) => m[1].split(/\s+/)).filter((t) => t === 'btn-sm').length;
-  assert.equal(btnSmCount, 1316, `.btn-sm count: ${btnSmCount}, expected 1316`);
+  assert.equal(btnSmCount, 1318, `.btn-sm count: ${btnSmCount}, expected 1318`); // +2 Chief 2026-12-26 batch2 clear/discard
   // Hex ratchets: styles 596 / nav 162 / dark 8 / components 0 / tokens 128 (608 → 610 is the Customers List Cards polish, D2).
   // Pending Actions modal layout 2026-12-06 re-pins nav.css 163 -> 162: the close adopts the sweep token --color-slate-100 and the old #f0f4f2 fallback is dropped (its only occurrence).  // Customers stat cards (2026-11-21): tokens 117 → 121 — four new
   // distinct hexes for the roster pill tints (--roster-sky-900

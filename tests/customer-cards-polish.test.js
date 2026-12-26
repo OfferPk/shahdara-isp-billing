@@ -143,7 +143,7 @@ test('polish: the action row is the only new control — no service toggle', () 
   assert.ok(buttonClasses.length > 0, 'card buttons found');
   for (const cls of buttonClasses) {
     assert.ok(
-      cls.includes('customer-select') || cls.includes('additional-pending-btn') || cls.includes('customer-card-delete-btn') || cls.includes('archived-unarchive-button') || cls.includes('customer-card-action-call') || cls.includes('customer-card-action-collect') || cls.includes('customer-card-action-profile'),
+      cls.includes('customer-select') || cls.includes('additional-pending-btn') || cls.includes('customer-card-delete-btn') || cls.includes('archived-unarchive-button') || cls.includes('customer-card-action-call') || cls.includes('customer-card-action-collect') || cls.includes('customer-card-action-profile') || cls.includes('customer-card-action-whatsapp'),
       `no new button class on the card: ${cls}`
     );
   }
@@ -155,7 +155,7 @@ test('polish: the action row is the only new control — no service toggle', () 
   assert.ok(!card.includes('customer-card-open-hint'), 'open hint is gone (Full Profile is the action)');
   assert.ok(card.includes("const callHref = contactActionTargets(customer.phone)?.tel ?? null;"), 'Call href comes from the tel: contact target');
   for (const anchor of card.matchAll(/<a [^>]*>/g)) {
-    assert.ok(anchor[0].includes('href="${escapeHtml(callHref)}"'), `card links use the tel: callHref: ${anchor[0]}`);
+    assert.ok(anchor[0].includes('href="${escapeHtml(callHref)}"') || anchor[0].includes('href="${escapeHtml(cardWhatsApp.url)}"'), `card links use the tel: callHref or the validated wa.me WhatsApp url (Chief 2026-12-26): ${anchor[0]}`);
   }
   assert.doesNotMatch(card, /<input|<select/i, 'no input/select in the card');
   assert.doesNotMatch(card, /customer-service-toggle|toggleService|onchange|onclick/i, 'no toggle wiring in the card');

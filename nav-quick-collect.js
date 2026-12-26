@@ -257,6 +257,18 @@ export const QUICK_COLLECT_AUDIT_KEY = 'shahdara_quick_collect_audits_v1';
 // above: it is NOT part of the ledger backup, so after a restore, or
 // on a new device, the operator re-types once.
 export const QUICK_COLLECT_LAST_COLLECTOR_KEY = 'shahdara_quick_collect_last_collector_v1';
+// Batch2 QC: device-local payment-form draft (24h). Device key only —
+// never in the ledger backup, cleared on save/discard/expiry.
+export const QUICK_COLLECT_DRAFT_KEY = 'shahdara_quick_collect_draft_v1';
+export const QUICK_COLLECT_DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+export function parseQuickCollectDraft(raw, now = Date.now()) {
+  try {
+    const draft = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!draft || typeof draft !== 'object' || !draft.customerId) return null;
+    if (!Number.isFinite(draft.savedAt) || now - draft.savedAt > QUICK_COLLECT_DRAFT_TTL_MS || draft.savedAt > now) return null;
+    return draft;
+  } catch { return null; }
+}
 
 // Plan 632: read the remembered operator — '' when nothing was ever
 // saved, or when the operator cleared the field and saved (a cleared
@@ -6633,6 +6645,62 @@ export function setupQuickCollectModal({
     }
   }
 
+  // Batch2 QC draft persist/restore.
+  const qcDraftBanner = document.getElementById('quickCollectDraftBanner');
+  const qcDraftFields = () => ({
+    amount: amountInput?.value ?? '', method: methodSelect?.value ?? '',
+    date: dateInput?.value ?? '', month: monthSelect?.value ?? '',
+    note: urduNoteInput?.value ?? '', paidBy: paidByInput?.value ?? '',
+    collectedBy: collectedByInput?.value ?? '',
+    transactionId: transactionIdInput?.value ?? '',
+    senderName: senderNameInput?.value ?? '', senderDigits: senderDigitsInput?.value ?? '',
+    advance: !!advanceCheckbox?.checked, advanceTarget: advanceTargetSelect?.value ?? '',
+    split: !!splitToggle?.checked, splitAmount: splitAmountInput?.value ?? '',
+    splitMethod: splitMethodSelect?.value ?? '',
+    splitTransactionId: splitTransactionIdInput?.value ?? ''
+  });
+  const clearQuickCollectDraft = () => {
+    try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
+    if (qcDraftBanner) qcDraftBanner.hidden = true;
+  };
+  const saveQuickCollectDraft = () => {
+    if (!activeCustomerId) return;
+    try {
+      localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify({
+        customerId: activeCustomerId, savedAt: Date.now(), fields: qcDraftFields()
+      }));
+    } catch {}
+  };
+  const restoreQuickCollectDraft = (customerId) => {
+    let draft = null;
+    try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
+    if (!draft) { clearQuickCollectDraft(); return; }
+    if (draft.customerId !== customerId) { if (qcDraftBanner) qcDraftBanner.hidden = true; return; }
+    const f = draft.fields ?? {};
+    const setVal = (el, v) => { if (el && v !== undefined && v !== null && v !== '') el.value = v; };
+    setVal(amountInput, f.amount); setVal(methodSelect, f.method);
+    setVal(dateInput, f.date); setVal(monthSelect, f.month);
+    setVal(urduNoteInput, f.note); setVal(paidByInput, f.paidBy);
+    setVal(collectedByInput, f.collectedBy);
+    setVal(transactionIdInput, f.transactionId);
+    setVal(senderNameInput, f.senderName); setVal(senderDigitsInput, f.senderDigits);
+    if (advanceCheckbox) advanceCheckbox.checked = !!f.advance;
+    setVal(advanceTargetSelect, f.advanceTarget);
+    if (splitToggle) splitToggle.checked = !!f.split;
+    setVal(splitAmountInput, f.splitAmount); setVal(splitMethodSelect, f.splitMethod);
+    setVal(splitTransactionIdInput, f.splitTransactionId);
+    if (typeof updateDigitalVisibility === 'function') updateDigitalVisibility(methodSelect?.value ?? '');
+    if (typeof updateSplitVisibility === 'function') updateSplitVisibility();
+    renderAmountWordsLine();
+    if (qcDraftBanner) qcDraftBanner.hidden = false;
+  };
+  paymentForm?.addEventListener('input', saveQuickCollectDraft);
+  paymentForm?.addEventListener('change', saveQuickCollectDraft);
+  document.getElementById('quickCollectDraftDiscardBtn')?.addEventListener('click', () => {
+    clearQuickCollectDraft();
+    if (activeCustomerId) openCustomerCollectionForm(activeCustomerId);
+  });
+
   function openCustomerCollectionForm(customerId, options = {}) {
     const state = getState();
     if (!state) return;
@@ -7097,6 +7165,7 @@ export function setupQuickCollectModal({
       // carve-outs, and for dropping the draft on a different
       // customer).
       restoreBackToPickDraft(customerId, options);
+      restoreQuickCollectDraft(customerId);
 
       showStep('form');
       setTimeout(() => {
@@ -7967,6 +8036,15 @@ export function setupQuickCollectModal({
   searchInput?.addEventListener('input', () => {
     if (searchClearBtn) searchClearBtn.hidden = !searchInput.value;
     renderList();
+  });
+  // Batch2 QC: Enter picks the first visible result (never saves).
+  searchInput?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    if (!searchInput.value.trim()) return;
+    const first = customerListContainer?.querySelector('.qc-customer-card');
+    if (!first) return;
+    event.preventDefault();
+    first.click();
   });
 
   searchClearBtn?.addEventListener('click', () => {
@@ -10158,6 +10236,7 @@ export function setupQuickCollectModal({
           // Plan 539: a saved payment drops the Back draft — a later
           // "Collect again" opens a fresh form, not the just-saved one.
           backToPickDraft = null;
+          clearQuickCollectDraft();
           showStep('success');
           updateCounts();
           announcePaymentSuccess(activeReceipt);
@@ -10348,6 +10427,7 @@ export function setupQuickCollectModal({
       // Plan 539: a saved payment drops the Back draft — a later
       // "Collect again" opens a fresh form, not the just-saved one.
       backToPickDraft = null;
+          clearQuickCollectDraft();
       showStep('success');
       updateCounts();
 

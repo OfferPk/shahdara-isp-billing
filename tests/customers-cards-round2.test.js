@@ -557,7 +557,7 @@ test('r2 R5e: the row still fits at 360px — Collect flex:1 absorbs the rename'
   const actionsAt = html.indexOf('customer-card-actions');
   assert.ok(actionsAt > -1, 'action row exists');
   const actions = html.slice(actionsAt);
-  assert.equal((actions.match(/customer-card-action-btn/g) || []).length, 3, 'exactly three action buttons');
+  assert.equal((actions.match(/customer-card-action-btn/g) || []).length, 4, 'four action buttons (Chief 2026-12-26 batch2: WhatsApp icon joined Call/Collect/Profile)');
 });
 
 // ---------- R6 — geometry + guards (4) ----------

@@ -86,7 +86,7 @@ test('customers batch: stack panels sit behind closed disclosures, mount outside
   // Summary is outside the render mount, so innerHTML re-renders of
   // the new-customers panel cannot remove it or reset its state.
   assert.ok(html.includes('<details class="cust-bulk-tools cust-stack-disclosure"><summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_new_customers_by_month">New customers by month</span></summary><section id="newCustomersPanel"'));
-  assert.ok(html.includes('<details class="cust-bulk-tools cust-stack-disclosure"><summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT</span></summary><section class="customer-filter-panel"'));
+  assert.ok(html.includes('<details class="cust-bulk-tools cust-stack-disclosure"><summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT</span><span id="customerFiltersActiveSummary" class="cust-filters-active-summary" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;opacity:.75;margin-inline-start:8px" hidden></span></summary><section class="customer-filter-panel"'));
   assert.ok(html.includes('</section></details>\n        <div class="customer-list-search">'));
   // Filter heading appears once in static markup: the summary carries
   // it and the old eyebrow inside the panel head is gone.

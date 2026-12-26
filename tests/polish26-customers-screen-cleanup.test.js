@@ -217,7 +217,7 @@ test('filter panel: FILTERS & SORT heading on the stack summary, panel behind it
   // the panel is gone so the title never repeats when open.
   assert.match(
     html,
-    /<summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT<\/span><\/summary><section class="customer-filter-panel"/,
+    /<summary class="cust-bulk-tools-summary cust-stack-summary"><span data-i18n="cust_filters_sort_heading">FILTERS &amp; SORT<\/span><span id="customerFiltersActiveSummary" class="cust-filters-active-summary" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;opacity:.75;margin-inline-start:8px" hidden><\/span><\/summary><section class="customer-filter-panel"/,
     'summary heading directly before the panel'
   );
   const panel = html.match(/<section class="customer-filter-panel"[^>]*>([\s\S]*?)<\/section>/);

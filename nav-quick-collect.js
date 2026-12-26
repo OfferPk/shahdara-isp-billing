@@ -640,7 +640,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       const qcPhoneMatch = (digits) => digits.length >= 3
         && [customer.phone, customer.whatsappPhone].some((v) => phoneDigitsMatch(v, digits));
       const qcTextMatch = (text) => searchFieldsMatchQuery(qcFields, text)
-        || fuzzyCustomerNameMatches(customer, text);
+        || (text.replace(/\s/g, '').length >= 4 && fuzzyCustomerNameMatches(customer, text));
       const match = (qcDigitTokens.length && qcLetterTokens.length && qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join('').length >= 3)
         ? qcTextMatch(qcLetterTokens.join(' ')) && qcPhoneMatch(qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join(''))
         : qcTextMatch(normalizedQuery) ||

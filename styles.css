@@ -17924,7 +17924,7 @@ dialog.help-guide-modal.billing-modal {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    padding-inline: var(--space-2);
+    padding-inline: 6px;
     min-width: 96px;
   }
   .col-action .secondary-button {

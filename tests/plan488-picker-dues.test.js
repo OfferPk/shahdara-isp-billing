@@ -370,9 +370,9 @@ test('wiring: the controller imports the picker-dues module and passes the line 
   // passes the status labels beside the dues text, so the row can
   // colour itself by state — the window is 1100 because the
   // two-line why-comment above the call lengthened the function.
-  assert.match(namePrefix.slice(0, 1400), /namePrefixLookupHtml\(matches, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches, context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches, context\) : undefined\)/); // batch5: one shared context
+  assert.match(namePrefix.slice(0, 1400), /namePrefixLookupHtml\(matches, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, 20\)/); // batch5: one shared context
   const lastFour = wiring.slice(wiring.indexOf('function renderLastFourList(sharedContext)')); // batch5 shared context
-  assert.match(lastFour.slice(0, 1100), /lastFourDigitsHtml\(matches, query, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches, context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches, context\) : undefined\)/); // batch5: one shared context
+  assert.match(lastFour.slice(0, 1100), /lastFourDigitsHtml\(matches, query, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, 20\)/); // batch5: one shared context
   // Exactly three uses of the map builder: the import and the two
   // lookup renders — the main list and the recent row are untouched,
   // so no third render ever picks the line up.
@@ -385,9 +385,9 @@ test('wiring: the controller imports the picker-dues module and passes the line 
 
 test('wiring: the lookup modules take the dues map and the status map, and the app shell does not', () => {
   const namePrefix = readFileSync(new URL('../name-prefix-lookup.js', import.meta.url), 'utf8');
-  assert.match(namePrefix, /namePrefixLookupHtml\(matches, duesTextById, statusLabelsById\)/);
+  assert.match(namePrefix, /namePrefixLookupHtml\(matches, duesTextById, statusLabelsById, limit = Infinity\)/);
   const lastFour = readFileSync(new URL('../last-four-digits-search.js', import.meta.url), 'utf8');
-  assert.match(lastFour, /lastFourDigitsHtml\(matches, query, duesTextById, statusLabelsById\)/);
+  assert.match(lastFour, /lastFourDigitsHtml\(matches, query, duesTextById, statusLabelsById, limit = Infinity\)/);
   // Plan 488 wires the Quick Collect picker only — the app shell
   // and the main list renderer never import the picker-dues module.
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');

@@ -148,8 +148,8 @@ test('18: queued open/refresh/recalculate + census + backup keys (zero deletion)
   }
   const index = await read('index.html');
   const ids = [...index.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
-  assert.equal(ids.length, 11815, 'id total');
-  assert.equal(new Set(ids).size, 11696, 'id unique');
+  assert.equal(ids.length, 11816, 'id total');
+  assert.equal(new Set(ids).size, 11697, 'id unique');
   assert.equal((index.match(/<dialog\b/g) || []).length, 256, 'dialog census');
   assert.equal((index.match(/<section\b/g) || []).length, 541, 'section census');
   assert.equal((index.match(/<button\b/g) || []).length, 3321, 'button census');

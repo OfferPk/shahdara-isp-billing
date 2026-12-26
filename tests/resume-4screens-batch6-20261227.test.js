@@ -91,7 +91,7 @@ test('Customers: ali bani, ali digits AND, WhatsApp search', () => {
 // 7. Customers archived reset + reset re-renders + table escape.
 test('Customers: archived page reset, table number escaped', () => {
   assert.match(app, /archivedCurrentPage = 1;/);
-  assert.match(app, /clearCustomerListSearch'\)\) \$\('#clearCustomerListSearch'\)\.hidden = true/);
+  assert.match(app, /getElementById\('clearCustomerListSearch'\); if \(listClearBtn\) listClearBtn\.hidden = true/);
   const html = renderCustomerTableRowMarkup(
     { id: 'e1', customerNumber: '<img src=x>', name: 'Fake', mohalla: 'Bani', bills: [] },
     { selectedBillingMonth: '2026-12' });

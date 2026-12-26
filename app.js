@@ -5806,7 +5806,7 @@ function resetCustomerRosterFilters() {
   archivedRosterShown = 100;
   // Batch6 Customers: the cleared global box now re-renders the
   // surfaces that read it, and the list clear button hides.
-  if ($('#clearCustomerListSearch')) $('#clearCustomerListSearch').hidden = true;
+  const listClearBtn = document.getElementById('clearCustomerListSearch'); if (listClearBtn) listClearBtn.hidden = true;
   renderGlobalSearch();
   renderTransactions();
   renderMonthlyReport();

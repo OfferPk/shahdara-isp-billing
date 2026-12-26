@@ -1288,6 +1288,9 @@ let selectedReportFilter = 'all';
 let includeArchivedInReport = false;
 let reportAreaFilter = null;
 let recentPaymentsFilter = RECENT_PAYMENTS_ALL_FILTER;
+// Batch3 Dashboard: PKT date the dashboard last rendered for —
+// the existing 60s/visibility checks re-render once when it rolls.
+let lastDashboardPktDate = null;
 let selectedServiceFilter = 'all';
 let selectedBillingFilter = 'all';
 let selectedBillingMonth = monthsForHistory()[0];
@@ -3574,6 +3577,7 @@ function scheduleFieldDaySheetSetup(getState, options) {
 
 function renderDashboard() {
   const referenceDate = new Date();
+  lastDashboardPktDate = pktDateKey();
   // SISP-27: upstream bandwidth bill due banner.
   const overheadBannerEl = $('#overheadsDueBanner');
   if (overheadBannerEl) {
@@ -3696,7 +3700,7 @@ function renderDashboard() {
     const recentAllBtn = $('#recentPaymentsAllBtn');
     if (recentAllBtn && !recentAllBtn.dataset.wired) {
       recentAllBtn.dataset.wired = 'true';
-      recentAllBtn.addEventListener('click', () => { switchView('transactions'); renderTransactions(); });
+      recentAllBtn.addEventListener('click', () => { resetTransactionFilterState(); switchView('transactions'); renderTransactions(); });
     }
   }
   // SISP-186: Expired Vacation Holds alert queue — customers whose
@@ -4664,11 +4668,12 @@ function renderDashboard() {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); action(); }
     });
   };
+  // Batch3 Dashboard: reuse the Transactions Today pill — it resets
+  // every other filter and stamps the FRESH PKT date at tap time,
+  // never this render's closure totals.today.
   wireKpiCard('kpiCardToday', () => {
-    const dateInput = $('#transactionDateFilter');
-    if (dateInput) dateInput.value = totals.today ?? getPakistanLocalDate();
     switchView('transactions');
-    renderTransactions();
+    applyTransactionQuickPill('today');
   });
   wireKpiCard('kpiCardMonth', () => {
     setBillingMonth(monthsForHistory()[0]);
@@ -16559,6 +16564,7 @@ $('#clearCustomerListSearch').addEventListener('click', () => {
   // report, clearing only the list box must leave that filter alone.
   const globalIsActiveFilter = $('#customerListSearch').value.trim() === '' && searchQuery().trim() !== '';
   $('#customerListSearch').value = '';
+  customerCurrentPage = 1;
   // Sharafat 84: clearing the box widens the roster again — both shown counts restart at 100 (D4).
   customerRosterShown = 100;
   archivedRosterShown = 100;
@@ -16587,10 +16593,30 @@ $('#clearCustomerListSearch').addEventListener('click', () => {
 $('#customerListSearch').addEventListener('input', () => {
   $('#clearCustomerListSearch').hidden = $('#customerListSearch').value.trim() === '';
 });
+// Batch3 Customers: Enter opens the first visible ACTIVE result.
+// The pending debounce flushes first so the list on screen is the
+// list Enter reads; an archived-only match opens nothing.
+$('#customerListSearch').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  if (!$('#customerListSearch').value.trim()) return;
+  event.preventDefault();
+  if (listSearchDebounceTimer) {
+    clearTimeout(listSearchDebounceTimer);
+    listSearchDebounceTimer = null;
+    lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+    customerRosterShown = 100;
+    archivedRosterShown = 100;
+    customerCurrentPage = 1;
+    renderCustomers();
+  }
+  const firstVisible = [...document.querySelectorAll('#customerList [data-customer-id], #customerTableBody [data-customer-id]')]
+    .find(el => !el.closest('[hidden]') && el.getClientRects().length > 0);
+  if (firstVisible) selectCustomer(firstVisible.dataset.customerId);
+});
 // Sharafat 31: the chip's × clears the global query exactly like
 // #clearGlobalSearch — the full four-call mirror, not just the box —
 // and returns focus to the list box.
-$('#clearGlobalSearchChip')?.addEventListener('click', () => { $('#globalCustomerSearch').value = ''; lastRenderedGlobalQuery = ''; lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase(); customerRosterShown = 100; archivedRosterShown = 100; renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); $('#customerListSearch').focus(); });
+$('#clearGlobalSearchChip')?.addEventListener('click', () => { $('#globalCustomerSearch').value = ''; lastRenderedGlobalQuery = ''; lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase(); customerCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); $('#customerListSearch').focus(); });
 // Sharafat 35: the cards-mode reset button is static markup (a sibling of
 // #noSearchResults — never inside it, see the toggle in renderCustomers),
 // so it is wired ONCE here at module setup, never inside renderCustomers()
@@ -16985,6 +17011,7 @@ $('#reportPageSize').addEventListener('change', event => { reportPageSize = even
 $('#customerFilterArea')?.addEventListener('change', event => {
   customerAreaFilter = event.currentTarget.value;
   customerCurrentPage = 1;
+  archivedCurrentPage = 1;
   // Sharafat 84: the area narrows the filtered list — both shown counts restart at 100 (D4).
   customerRosterShown = 100;
   archivedRosterShown = 100;
@@ -16993,6 +17020,7 @@ $('#customerFilterArea')?.addEventListener('change', event => {
 $('#customerSortSelect')?.addEventListener('change', event => {
   customerSortBy = event.currentTarget.value;
   customerCurrentPage = 1;
+  archivedCurrentPage = 1;
   // Sharafat 84: the sort re-orders the list, so the first-100 slice is a new set — both shown counts restart at 100 (D4).
   customerRosterShown = 100;
   archivedRosterShown = 100;
@@ -17099,6 +17127,7 @@ document.querySelectorAll('[data-sort-cust]').forEach(th => {
     const select = $('#customerSortSelect');
     if (select) select.value = customerSortBy;
     customerCurrentPage = 1;
+    archivedCurrentPage = 1;
     // Sharafat 84: the sort re-orders the list, so the first-100 slice is a new set — both shown counts restart at 100 (D4).
     customerRosterShown = 100;
     archivedRosterShown = 100;
@@ -17109,6 +17138,7 @@ document.querySelectorAll('[data-sort-cust]').forEach(th => {
 function setBillingMonth(month) {
   if (!monthsForHistory().includes(month)) return;
   selectedBillingMonth = month;
+  customerCurrentPage = 1;
   reportAreaFilter = null;
   $('#reportMonth').value = month;
   $('#customerFilterMonth').value = month;
@@ -17120,8 +17150,8 @@ function setBillingMonth(month) {
 }
 $('#reportMonth').addEventListener('change', event => setBillingMonth(event.currentTarget.value));
 $('#customerFilterMonth').addEventListener('change', event => setBillingMonth(event.currentTarget.value));
-document.querySelectorAll('[data-customer-service-filter]').forEach(button => button.addEventListener('click', () => { selectedServiceFilter = button.dataset.customerServiceFilter; customerCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderCustomers(); }));
-document.querySelectorAll('[data-customer-billing-filter]').forEach(button => button.addEventListener('click', () => { selectedBillingFilter = button.dataset.customerBillingFilter; customerCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderCustomers(); }));
+document.querySelectorAll('[data-customer-service-filter]').forEach(button => button.addEventListener('click', () => { selectedServiceFilter = button.dataset.customerServiceFilter; customerCurrentPage = 1; archivedCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderCustomers(); }));
+document.querySelectorAll('[data-customer-billing-filter]').forEach(button => button.addEventListener('click', () => { selectedBillingFilter = button.dataset.customerBillingFilter; customerCurrentPage = 1; archivedCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderCustomers(); }));
 document.querySelectorAll('[data-report-filter]').forEach(button => button.addEventListener('click', () => { selectedReportFilter = button.dataset.reportFilter; reportCurrentPage = 1; renderMonthlyReport(); }));
 // Sharafat 45: the Archived toggle is a separate boolean, not a status —
 // it flips the builder's includeArchived option and re-renders the report.
@@ -18949,8 +18979,18 @@ $('#backButton').addEventListener('click', () => {
 window.addEventListener('resize', () => { if (window.innerWidth > 620) appShell.classList.remove('show-detail'); });
 window.addEventListener('focus', () => { checkMonthlyBilling(); void checkAutomaticBackup(); });
 window.addEventListener('pageshow', () => { checkMonthlyBilling(); void checkAutomaticBackup(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkMonthlyBilling(); void checkAutomaticBackup(); } });
-window.setInterval(checkMonthlyBilling, 60_000);
+// Batch3 Dashboard: date rollover rides the existing 60s interval
+// and visibility check — no new interval. One renderDashboard when
+// the PKT date moves past the last rendered date.
+function checkDashboardDateRollover() {
+  const today = pktDateKey();
+  if (lastDashboardPktDate && today !== lastDashboardPktDate) {
+    lastDashboardPktDate = today;
+    renderDashboard();
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkMonthlyBilling(); checkDashboardDateRollover(); void checkAutomaticBackup(); } });
+window.setInterval(() => { checkMonthlyBilling(); checkDashboardDateRollover(); }, 60_000);
 // Live status-session counters: ONE shared per-minute ticker for the
 // whole app (the customers list and the profile are shown/hidden, not
 // unmounted, so a per-view interval would only multiply timers). It

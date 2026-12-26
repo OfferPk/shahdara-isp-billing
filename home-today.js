@@ -11,7 +11,8 @@
  * - setupHomeTodaySection: binds WhatsApp dispatch button and live event listeners.
  */
 
-import { formatPKR, calculateDashboard, calculatePaymentAllocations } from './core.js';
+import { formatPKR, calculateDashboard, calculatePaymentAllocations, whatsappPhoneFor } from './core.js';
+import { canonicalMohalla } from './phase3.js';
 import { totalOutstandingFigures } from './manual-baqaya.js';
 import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
 import { pkrNoteChipsMarkup } from './pkr-notes.js';
@@ -20,6 +21,8 @@ import { buildMorningBriefing, buildMorningBriefingText, renderMorningBriefing }
 import { t } from './nav-language.js';
 
 export const OWNER_WHATSAPP_PHONE_KEY = 'shahdara_owner_whatsapp_phone';
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
 // Type-strict money: a real number, or a plain digit string (Urdu/Arabic/
 // fullwidth digits folded, comma groups allowed). Boolean/array/hex/
@@ -165,8 +168,10 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
         customerNumber: c.customerNumber,
         name: c.name,
         nameUrdu: c.nameUrdu || ' ',
-        phone: c.phone || '',
-        mohalla: c.mohalla || c.zone || 'Shahdara',
+        // Batch3 Dashboard: dedicated WhatsApp number first, and the
+        // mohalla in its canonical label like every other surface.
+        phone: whatsappPhoneFor(c),
+        mohalla: canonicalMohalla(c.mohalla || c.zone || '')?.label ?? (c.mohalla || c.zone || 'Shahdara'),
         balanceDue: Math.round(custTotalDueCents / 100)
       });
     }
@@ -326,23 +331,23 @@ export function renderHomeTodaySummary(doc = document, summary) {
         // <span>, not a <div>, so the sub stays a <span> — valid
         // nesting, no div needed.
         const subParts = [
-          c.mohalla,
+          escapeHtml(c.mohalla),
           `<strong class="overdue-item-amount">${formatPKR(c.balanceDue)}</strong>`,
           pkrNoteChipsMarkup(c.balanceDue)
         ].filter(Boolean);
         return `
-          <li class="home-overdue-item" data-customer-id="${c.id}">
+          <li class="home-overdue-item" data-customer-id="${escapeHtml(c.id)}">
             <div class="overdue-item-info">
-              <span class="overdue-item-badge">#${c.customerNumber}</span>
+              <span class="overdue-item-badge">#${escapeHtml(c.customerNumber)}</span>
               <div class="overdue-item-text">
-                <button type="button" class="overdue-item-name overdue-item-name-btn" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-align:start;cursor:pointer" dir="auto" data-top-overdue-profile="${c.id}">${displayCustomerName(c, overdueLang)}</button>
+                <button type="button" class="overdue-item-name overdue-item-name-btn" style="background:none;border:0;padding:0;font:inherit;color:inherit;text-align:start;cursor:pointer" dir="auto" data-top-overdue-profile="${escapeHtml(c.id)}">${escapeHtml(displayCustomerName(c, overdueLang))}</button>
                 <span class="overdue-item-sub">${subParts.join(' · ')}</span>
               </div>
             </div>
             <div class="overdue-item-right">
               <div class="overdue-item-actions">
-                ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener noreferrer" class="overdue-wa-link" title="${t('dash_today_wa_title')}" aria-label="${t('dash_today_wa_link_aria', null, { name: c.name })}">💬 WhatsApp</a>` : ''}
-                <a href="#quick-collect/${c.id}" class="overdue-collect-link" title="${t('dash_today_collect_title')}" aria-label="${t('dash_today_collect_aria', null, { name: c.name })}">${t('dash_today_collect_text')}</a>
+                ${waLink ? `<a href="${waLink}" target="_blank" rel="noopener noreferrer" class="overdue-wa-link" title="${t('dash_today_wa_title')}" aria-label="${t('dash_today_wa_link_aria', null, { name: escapeHtml(c.name) })}">💬 WhatsApp</a>` : ''}
+                <a href="#quick-collect/${escapeHtml(c.id)}" class="overdue-collect-link" title="${t('dash_today_collect_title')}" aria-label="${t('dash_today_collect_aria', null, { name: escapeHtml(c.name) })}">${t('dash_today_collect_text')}</a>
               </div>
             </div>
           </li>

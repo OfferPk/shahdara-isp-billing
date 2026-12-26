@@ -215,8 +215,9 @@ test('G3 settled: the Advance button is a distinct tonal pill, not a Collect res
 
 test('G3 settled: the Advance button still posts through the collect action', () => {
   const at = wiring.indexOf('function renderQuickCollectCustomerListHtml');
-  // Same 10000 window as the G3 label test above (rebase #1610).
-  const tpl = wiring.slice(at, at + 10000);
+  // Window widened in batch4: the 100-card cap footer sits before
+  // the card template inside this function.
+  const tpl = wiring.slice(at, at + 14000);
   assert.ok(tpl.includes('class="qc3-action-btn ${collectClass}" data-qc3-action="collect"'),
     'settled button keeps data-qc3-action="collect"');
 });

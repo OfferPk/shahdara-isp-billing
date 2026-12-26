@@ -208,6 +208,7 @@ import { requiresLargeCashApproval, LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from '.
 import { underpaymentWarning, underpaymentWarningLineText, underpaymentRemainingCents } from './underpayment-warning.js';
 import { openSuspensionFor, suspendedWarningLineText } from './suspended-warning.js';
 import { formatWhatsAppUrl, normalizePakistaniWhatsAppPhone, paymentSaveErrorMessage, validatePakistanPhone, wirePaymentFieldGuidance } from './form-validation.js';
+import { searchFieldsMatchQuery } from './customer-search-filter.js';
 import { contributorSnapshotFor, subContributorsOf } from './shared-router-contributors.js';
 import { thermalPrinter, buildEscPosReceipt, isWebBluetoothAvailable } from './thermal-printer.js?v=1.11.0';
 import {
@@ -623,22 +624,23 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       const queryDigits = normalizedQuery.replace(/\D/g, '');
       const aliasFields = [customer.fatherOrReferenceName, customer.landlordOrGuarantorName,
         ...(Array.isArray(customer.searchAliases) ? customer.searchAliases : [])];
+      // Batch4 QC: Urdu-script name + multi-word free text through
+      // the shared Customers matcher (word order free, Urdu variant
+      // folding) — "ali bani" and the Urdu name find the customer.
       const match =
-        customer.name.toLowerCase().includes(normalizedQuery) ||
+        searchFieldsMatchQuery([customer.name, customer.nameUrdu, ...aliasFields,
+          customer.area, customer.mohalla, customer.address], normalizedQuery) ||
         numStr.includes(normalizedQuery) ||
         `#${numStr}`.includes(normalizedQuery) ||
         (customer.phone && customer.phone.toLowerCase().includes(normalizedQuery)) ||
-        (queryDigits.length >= 3 && [customer.phone, customer.whatsappPhone].some(v => String(v ?? '').replace(/\D/g, '').includes(queryDigits))) ||
-        aliasFields.some(v => String(v ?? '').toLowerCase().includes(normalizedQuery)) ||
-        (customer.area && customer.area.toLowerCase().includes(normalizedQuery)) ||
-        (customer.mohalla && customer.mohalla.toLowerCase().includes(normalizedQuery)) ||
-        (customer.address && customer.address.toLowerCase().includes(normalizedQuery));
+        (queryDigits.length >= 3 && [customer.phone, customer.whatsappPhone].some(v => String(v ?? '').replace(/\D/g, '').includes(queryDigits)));
       if (!match) continue;
       const queryDigitsExact = normalizedQuery.replace(/\D/g, '');
       const exactId = normalizedQuery === numStr || normalizedQuery === `#${numStr}`;
       const exactPhone = queryDigitsExact.length >= 3 && [customer.phone, customer.whatsappPhone]
         .some(v => String(v ?? '').replace(/\D/g, '') === queryDigitsExact);
-      const namePrefix = customer.name.toLowerCase().startsWith(normalizedQuery);
+      const namePrefix = customer.name.toLowerCase().startsWith(normalizedQuery)
+        || String(customer.nameUrdu ?? '').startsWith(normalizedQuery);
       qcRankById.set(customer.id, exactId ? 0 : exactPhone ? 1 : namePrefix ? 2 : 3);
     }
 
@@ -2889,7 +2891,7 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
     mohallaCounts,
     html: needsSetup
       ? damagedListNote + renderQuickCollectNeedsSetupHtml(withoutFee)
-      : allCollected ? damagedListNote + renderQuickCollectAllCollectedHtml() : paidEmpty ? damagedListNote + renderQuickCollectPaidEmptyHtml(neverBilled) : paidListNote + damagedListNote + renderQuickCollectCustomerListHtml(customers, activeCustomerId, sameNameBadges, mohallaFilter, priorityById)
+      : allCollected ? damagedListNote + renderQuickCollectAllCollectedHtml() : paidEmpty ? damagedListNote + renderQuickCollectPaidEmptyHtml(neverBilled) : paidListNote + damagedListNote + renderQuickCollectCustomerListHtml(customers, activeCustomerId, sameNameBadges, mohallaFilter, priorityById, options?.shownLimit)
   };
 }
 
@@ -2969,7 +2971,7 @@ function speedEmojiForPackage(packageName) {
   return '🛸';
 }
 
-export function renderQuickCollectCustomerListHtml(customers, activeCustomerId = null, sameNameBadges = null, mohallaFilter = '', priorityById = null) {
+export function renderQuickCollectCustomerListHtml(customers, activeCustomerId = null, sameNameBadges = null, mohallaFilter = '', priorityById = null, shownLimit = 100) {
   if (!customers || customers.length === 0) {
     // Plan 542: when a mohalla filter is what emptied the list, name
     // the mohalla and offer a one-tap clear — the generic message
@@ -3002,7 +3004,16 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     `;
   }
 
-  return customers.map(c => {
+  // Batch4 QC: render cap — first 100 cards, Show More adds 100.
+  // The pool/order/search are untouched; only DOM cards are capped
+  // so a long list stays fast on the phone. Enter still picks the
+  // first visible card, exactly as before.
+  const cap = Math.max(1, Math.floor(Number(shownLimit) || 100));
+  const visibleCustomers = customers.slice(0, cap);
+  const capFooter = customers.length > visibleCustomers.length
+    ? `<p class="qc-list-cap-note">${escapeHtml(t('cust_roster_showing', null, { shown: visibleCustomers.length, total: customers.length }))}</p><button type="button" class="secondary-button qc-show-more-btn" data-qc-show-more>${escapeHtml(t('cust_roster_show_more'))}</button>`
+    : '';
+  return visibleCustomers.map(c => {
     const isSelected = c.id === activeCustomerId;
     const hasDues = c.totalDues > 0;
     const dueClass = hasDues ? 'qc-has-dues' : 'qc-settled';
@@ -3173,7 +3184,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
         <div class="package-reminder-row">${packageReminderButtonMarkup(c, 'qc3-action-btn package-reminder-btn')}</div>
       </div>
     `;
-  }).join('');
+  }).join('') + capFooter;
 }
 
 /**
@@ -4865,6 +4876,8 @@ export function setupQuickCollectModal({
   // because a round is worked in one mohalla; only picking "All
   // mohallas" clears it.
   let activeMohallaFilter = '';
+  // Batch4 QC: list render cap, reset whenever the list narrows.
+  let qcShownLimit = 100;
   // SISP-101: the operator's waiver tick for the currently open form.
   // Kept outside the waiver box's DOM because the box re-renders on
   // every amount keystroke; reset per customer and per month change.
@@ -5676,7 +5689,7 @@ export function setupQuickCollectModal({
     const state = getState();
     if (!state || !customerListContainer) return;
     const query = searchInput?.value ?? '';
-    const picked = renderQuickCollectPickerHtml(state, query, activeFilter, activeCustomerId, activeMohallaFilter, { sortOrder: activeSortOrder });
+    const picked = renderQuickCollectPickerHtml(state, query, activeFilter, activeCustomerId, activeMohallaFilter, { sortOrder: activeSortOrder, shownLimit: qcShownLimit });
     customerListContainer.innerHTML = picked.html;
     // QC-4: the mohalla select carries the live per-mohalla counts
     // from the same pool the list above was built from — a count
@@ -5799,6 +5812,7 @@ export function setupQuickCollectModal({
   }
 
   function setFilter(filter) {
+    qcShownLimit = 100;
     activeFilter = filter || 'all-dues';
     filterChips.forEach(c => {
       const isActive = c.getAttribute('data-filter') === activeFilter;
@@ -8080,6 +8094,7 @@ export function setupQuickCollectModal({
     // non-canonical pool mohalla — neither resolves in the
     // canonical list, so a non-blank value is taken as-is; the
     // filter matches by key either way.
+    qcShownLimit = 100;
     activeMohallaFilter = resolveQuickCollectMohallaFilter(mohallaFilterSelect.value, DEFAULT_MOHALLAS)
       ?? (quickCollectMohallaFilterKey(mohallaFilterSelect.value) ? mohallaFilterSelect.value : '');
     renderList();
@@ -8087,6 +8102,7 @@ export function setupQuickCollectModal({
 
   // Wire search input
   searchInput?.addEventListener('input', () => {
+    qcShownLimit = 100;
     if (searchClearBtn) searchClearBtn.hidden = !searchInput.value;
     renderList();
   });
@@ -8153,12 +8169,18 @@ export function setupQuickCollectModal({
   // same pool — oldest unpaid bill month first, or back to highest
   // dues first. The pool itself is never rebuilt by the sort.
   sortOrderSelect?.addEventListener('change', () => {
+    qcShownLimit = 100;
     activeSortOrder = qc2SortOrderFromValue(sortOrderSelect.value);
     renderList();
   });
 
   // Wire list card selection
   customerListContainer?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-qc-show-more]')) {
+      qcShownLimit += 100;
+      renderList();
+      return;
+    }
     if (e.target.closest('[data-qc-clear-mohalla]')) {
       // Plan 542: clear ONLY the mohalla filter — the search query
       // and the recent list are untouched — and re-render, so the

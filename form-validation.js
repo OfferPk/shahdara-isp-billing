@@ -2,7 +2,7 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
 import { areaFilterKey, customerInArea } from './area-operations.js';
 import { t } from './nav-language.js';
@@ -606,6 +606,19 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   }
 
   const safeNum = Number(balance || 0).toLocaleString();
+  // Batch4 Customers: table Call/WhatsApp parity with the card —
+  // Call dials the primary phone verbatim (sanitised), WhatsApp
+  // uses the dedicated number via whatsappPhoneFor + the shared
+  // formatter; an unusable number renders a disabled action,
+  // never a broken link and never an injected message.
+  const callCompact = String(customer.phone ?? '').replace(/[\s\-()]/g, '');
+  const callHref = /^\+?\d{3,20}$/.test(callCompact) ? `tel:${callCompact}` : null;
+  const tableWhatsApp = formatWhatsAppUrl(whatsappPhoneFor(customer));
+  const tableContactActions = `${callHref
+    ? `<a class="secondary-button table-call-btn" href="${escapeHtml(callHref)}" data-table-call="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('qc3_call'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('qc3_call'))}</a>`
+    : `<button class="secondary-button table-call-btn" type="button" data-table-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}" aria-label="${escapeHtml(t('qc3_call'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('qc3_call'))}</button>`}${tableWhatsApp.validPhone
+    ? `<a class="secondary-button table-whatsapp-btn" href="${escapeHtml(tableWhatsApp.url)}" target="_blank" rel="noopener noreferrer" data-table-whatsapp="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}" title="${escapeHtml(t('prof_view_whatsapp'))}">WhatsApp</a>`
+    : `<button class="secondary-button table-whatsapp-btn" type="button" data-table-whatsapp="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('dft_no_whatsapp_number'))}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}">WhatsApp</button>`}`;
 
   return `<tr class="customer-table-row ${isSelected ? 'is-selected' : ''} ${archived ? 'is-archived' : ''}" data-customer-row="${escapeHtml(customer.id)}">
     <td class="col-num">#${custNum}${archived ? ` ${t('cust_table_archived')}` : ''}</td>
@@ -621,6 +634,7 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
     <td class="col-billing"><span class="table-billing-badge ${billingClass}">${escapeHtml(billingLabel)}</span></td>
     <td class="col-balance font-mono ${billingStatus === 'not-set' ? 'text-muted' : balance > 0 ? 'text-due' : 'text-clear'}">${billingStatus === 'not-set' ? '—' : `<bdi>PKR ${safeNum}</bdi>`}</td>
     <td class="col-action">
+      ${tableContactActions}
       <button class="secondary-button table-select-btn" type="button" data-customer-id="${escapeHtml(customer.id)}">${t('cust_table_open')}</button>
       ${archived ? `<button class="secondary-button table-unarchive-btn" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}
     </td>

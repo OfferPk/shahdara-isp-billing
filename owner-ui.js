@@ -15,7 +15,7 @@ import { loadComplaints } from './complaint-register.js';
 import { groupAreasWithCounts, validatePakistanPhone } from './form-validation.js';
 import { t } from './nav-language.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
-import { searchFieldsMatchQuery } from './customer-search-filter.js';
+import { searchFieldsMatchQuery, phoneDigitsMatch } from './customer-search-filter.js';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const $ = (selector, root=document) => root.querySelector(selector);
@@ -367,10 +367,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   const recoveryDueBadge=row=>{
     const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const currentMonth=monthsForHistory(new Date())[0];
-    if(row.oldestBillMonth&&row.oldestBillMonth<currentMonth)return`${shortMonthLabel(row.oldestBillMonth)} Arrears`;
+    if(row.oldestBillMonth&&row.oldestBillMonth<currentMonth)return t('due_badge_arrears',null,{month:shortMonthLabel(row.oldestBillMonth)});
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestDueDate??'');
-    if(match)return`Due ${names[Number(match[2])-1]} ${Number(match[3])}`;
-    return'Not recorded';
+    if(match)return t('due_badge_due',null,{month:names[Number(match[2])-1],day:Number(match[3])});
+    return t('prof_not_recorded');
   };
   const recoveryRowMatches=(row,customerById,ignorePriority=false)=>{
     if(!ignorePriority&&recoveryFilter.priority==='waada'&&!row.waadaDue)return false;
@@ -397,9 +397,19 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // is a name being typed, not a phone search. Urdu digits fold.
     const foldedQuery=query.replace(/[\u0660-\u0669\u06F0-\u06F9]/g,ch=>String(ch.charCodeAt(0)&0xF));
     const digits=foldedQuery.replace(/\D/g,'');
+    // Batch 9 Due phone parity with Quick Collect: +92/0092 forms
+    // match the stored local number, alternate/landlord numbers are
+    // searchable, and a mixed name+digits query is an AND.
+    const phoneFields=[row.phone,customer?.phone,customer?.whatsappPhone,customer?.alternatePhone,customer?.landlordPhone];
     if(digits.length>=3&&/^[+#()\d\s-]+$/.test(foldedQuery)){
-      const numbers=[row.phone,customer?.phone,customer?.whatsappPhone].map(value=>String(value??'').replace(/[\u0660-\u0669\u06F0-\u06F9]/g,ch=>String(ch.charCodeAt(0)&0xF)).replace(/\D/g,''));
-      if(numbers.some(value=>value&&value.includes(digits)))return true;
+      if(phoneFields.some(value=>phoneDigitsMatch(value,digits)))return true;
+    }
+    const words=foldedQuery.split(/\s+/).filter(Boolean);
+    const nameWords=words.filter(word=>!/^[+#()\d-]+$/.test(word));
+    const digitWords=words.filter(word=>/^[+#()\d-]+$/.test(word)&&word.replace(/\D/g,'').length>=3);
+    if(nameWords.length&&digitWords.length){
+      return searchFieldsMatchQuery([row.name,customer?.nameUrdu,row.area,row.package,...aliasFields],nameWords.join(' '))
+        && digitWords.every(word=>phoneFields.some(value=>phoneDigitsMatch(value,word.replace(/\D/g,''))));
     }
     return false;
   };
@@ -411,7 +421,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     if(!lastRecoveryShared)lastRecoveryShared={customerById:new Map((state.customers??[]).map(customer=>[customer.id,customer])),allocations:calculatePaymentAllocations(state)};
     const customerById=lastRecoveryShared.customerById;
     const sharedAllocations=lastRecoveryShared.allocations;
-    const sharedTemplateOptions=[['friendly','Friendly reminder'],['overdue','Urgent due'],['final','Disconnection notice'],['payment-confirmation','Payment confirmation']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
+    const sharedTemplateOptions=[['friendly',t('due_template_friendly')],['overdue',t('due_template_urgent')],['final',t('due_template_final')],['payment-confirmation',t('due_template_confirm')]].map(([value,label])=>`<option value="${value}">${escapeHtml(label)}</option>`).join('');
     // Batch2 Due: sort inside each group only — group/priority order
     // stays the default and is never reordered across groups.
     const sortRecoveryRows=rows=>{
@@ -452,9 +462,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(!visible.length){
         // Batch8 Due: a filtered group past the cap keeps its
         // heading + count — it must not look vanished.
-        return visibleAll.length?`<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visibleAll.length} customer(s) · ${escapeHtml(formatAmount(groupCents/100))} recoverable</span></div><p class="recovery-list-cap-note">${escapeHtml(t('cust_roster_showing',null,{shown:0,total:visibleAll.length}))}</p></section>`:'';
+        return visibleAll.length?`<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(t({'High Priority':'due_group_high','Medium Priority':'due_group_medium','Low Priority':'due_group_low'}[group.name]??'due_group_low'))}</h4><span>${escapeHtml(t('due_group_customers',null,{count:visibleAll.length,amount:formatAmount(groupCents/100)}))}</span></div><p class="recovery-list-cap-note">${escapeHtml(t('cust_roster_showing',null,{shown:0,total:visibleAll.length}))}</p></section>`:'';
       }
-      return `<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visibleAll.length} customer(s) · ${escapeHtml(formatAmount(groupCents/100))} recoverable</span></div><div class="recovery-customer-list">${visible.map(row=>{
+      return `<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(t({'High Priority':'due_group_high','Medium Priority':'due_group_medium','Low Priority':'due_group_low'}[group.name]??'due_group_low'))}</h4><span>${escapeHtml(t('due_group_customers',null,{count:visibleAll.length,amount:formatAmount(groupCents/100)}))}</span></div><div class="recovery-customer-list">${visible.map(row=>{
         const customer=customerById.get(row.customerId)??null;
         const savedPhone=customer?whatsappPhoneFor(customer):'';
         const lastPaid=latestReceiptFor(customer);
@@ -480,10 +490,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         if(draft)contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" href="${escapeHtml(draft.url)}" target="_blank" rel="noopener noreferrer" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(!savedPhone.trim())contact=editing
-          ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="Mobile number" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
+          ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
           :`<button class="secondary-button recovery-add-phone" type="button" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
-        else contact='<span class="recovery-no-contact">A saved full international WhatsApp number is required.</span>';
-        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?' · Archived':''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>WhatsApp text (fallback) ▾</summary><div class="recovery-whatsapp-row"><label>Draft template<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>Why this priority?</summary><ul>${row.reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul></details></article>`;
+        else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
+        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${row.reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
@@ -491,14 +501,14 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const emptyHtml=result.totalCustomers===0
       ?`<p class="empty-state">${escapeHtml(t('due_empty_all_clear'))}</p>`
       :recoveryFilter.query.trim()
-        ?`<p class="empty-state">${escapeHtml(t('due_empty_search',null,{query:recoveryFilter.query.trim()}))}</p>`
+        ?`<p class="empty-state">${escapeHtml(t((recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?'due_empty_search_filtered':'due_empty_search',null,{query:recoveryFilter.query.trim()}))}</p>`
         :`<p class="empty-state">${escapeHtml(t('due_empty_no_match'))}</p>`;
     host.innerHTML=(groupsHtml||emptyHtml)+recoveryCapFooter;
     const showingEl=$('#recoveryShowingLine');
     // Batch3 Due: the showing line splits the FILTERED total into
     // arrears vs current month; the summary grand total above is
     // untouched.
-    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100)})}`;
+    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100)})}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
@@ -526,7 +536,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           const customer=customerById.get(card.dataset.recoveryCustomer)??null;
           const draft=row?followupFor(row,recoveryTemplateByCustomer.get(row.customerId)??'friendly',sharedAllocations,new Date(),customer,latestReceiptFor(customer)):null;
           if(draft)anchor.href=draft.url;
-          else anchor.outerHTML='<span class="recovery-no-contact">A saved full international WhatsApp number is required.</span>';
+          else anchor.outerHTML=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
         }
       }
       else recoveryWhatsappOpen.delete(card.dataset.recoveryCustomer);
@@ -542,12 +552,12 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     for(const row of result.groups.flatMap(group=>group.customers)){
       const rank=recoveryMohallaRank(row.area);
       if(rank){const entry=byNumber.get(rank.number)??{count:0,cents:0};entry.count++;entry.cents+=row.outstandingCents;byNumber.set(rank.number,entry);}
-      else{const canon=canonicalMohalla(row.area),key=canon?.key??'unassigned',label=canon?.label??'Area not recorded',entry=unlisted.get(key)??{label,count:0,cents:0};entry.count++;entry.cents+=row.outstandingCents;unlisted.set(key,entry);}
+      else{const canon=canonicalMohalla(row.area),key=canon?.key??'unassigned',label=canon?.label??t('daisychain_zone_none'),entry=unlisted.get(key)??{label,count:0,cents:0};entry.count++;entry.cents+=row.outstandingCents;unlisted.set(key,entry);}
     }
     const before=select.value;
-    const numbered=[...byNumber.entries()].sort((a,b)=>a[0]-b[0]).map(([number,entry])=>{const label=RECOVERY_MOHALLA_ORDER.find(item=>item.number===number)?.label??`#${number}`;return`<option value="n${number}">${number} · ${escapeHtml(label)} — ${entry.count} customer(s) · ${escapeHtml(formatAmount(entry.cents/100))}</option>`;});
-    const rest=[...unlisted.entries()].sort((a,b)=>a[1].label.localeCompare(b[1].label)).map(([key,entry])=>`<option value="k:${escapeHtml(key)}">${escapeHtml(entry.label)} — ${entry.count} customer(s) · ${escapeHtml(formatAmount(entry.cents/100))}</option>`);
-    select.innerHTML=`<option value="all">All mohallas</option>${numbered.join('')}${rest.join('')}`;
+    const numbered=[...byNumber.entries()].sort((a,b)=>a[0]-b[0]).map(([number,entry])=>{const label=RECOVERY_MOHALLA_ORDER.find(item=>item.number===number)?.label??`#${number}`;return`<option value="n${number}">${number} · ${escapeHtml(label)} — ${escapeHtml(t('due_summary_customers',null,{count:entry.count}))} · ${escapeHtml(formatAmount(entry.cents/100))}</option>`;});
+    const rest=[...unlisted.entries()].sort((a,b)=>a[1].label.localeCompare(b[1].label)).map(([key,entry])=>`<option value="k:${escapeHtml(key)}">${escapeHtml(entry.label)} — ${escapeHtml(t('due_summary_customers',null,{count:entry.count}))} · ${escapeHtml(formatAmount(entry.cents/100))}</option>`);
+    select.innerHTML=`<option value="all">${escapeHtml(t('bog_mohalla_all'))}</option>${numbered.join('')}${rest.join('')}`;
     select.value=[...select.options].some(option=>option.value===before)?before:'all';
     if(select.value!==recoveryFilter.mohalla)recoveryFilter.mohalla=select.value;
   }
@@ -560,11 +570,14 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     host.addEventListener('change',event=>{
       const select=event.target?.closest?.('[data-recovery-template]');if(!select||!lastRecoveryResult)return;
       const row=lastRecoveryResult.groups.flatMap(group=>group.customers).find(item=>item.customerId===select.dataset.recoveryTemplate),anchor=select.closest('.recovery-customer-card')?.querySelector('[data-recovery-draft]');
-      if(!row||!anchor)return;
+      if(!row)return;
+      // Batch 9: remember the template even on cards with no draft
+      // anchor (no/unusable number) — it used to reset on re-render.
       recoveryTemplateByCustomer.set(row.customerId,select.value);
+      if(!anchor)return;
       const draft=followupFor(row,select.value,lastRecoveryShared?.allocations??calculatePaymentAllocations(getState()),new Date());
       if(draft){anchor.href=draft.url;anchor.textContent=t('recovery_send_whatsapp');anchor.removeAttribute('aria-disabled');}
-      else{anchor.removeAttribute('href');anchor.setAttribute('aria-disabled','true');anchor.textContent=select.value==='payment-confirmation'?'No saved payment for confirmation':'WhatsApp details incomplete';}
+      else{anchor.removeAttribute('href');anchor.setAttribute('aria-disabled','true');anchor.textContent=select.value==='payment-confirmation'?t('due_no_saved_payment'):t('due_whatsapp_incomplete');}
     });
     host.addEventListener('click',event=>{
       const target=event.target;
@@ -577,13 +590,13 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // takes a full or partial receipt in one tap. A missing
         // opener toasts instead of silently doing nothing.
         if(typeof openCollect==='function')openCollect(collectBtn.dataset.recoveryCollect);
-        else if(typeof onToast==='function')onToast('Collection is not available right now.');
+        else if(typeof onToast==='function')onToast(t('due_collect_unavailable'));
         return;
       }
       const waadaBtn=target?.closest?.('[data-recovery-waada]');
       if(waadaBtn){
         if(typeof openWaadaDialog==='function')openWaadaDialog(waadaBtn.dataset.recoveryWaada);
-        else if(typeof onToast==='function')onToast('Waada dialog is not available.');
+        else if(typeof onToast==='function')onToast(t('due_waada_unavailable'));
         return;
       }
       const historyBtn=target?.closest?.('[data-open-recovery-customer]');
@@ -600,9 +613,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(saveBtn){
         const customerId=saveBtn.dataset.recoveryPhoneSave;
         const value=String(recoveryPhoneEditing?.value??'').trim();
-        if(!value){recoveryPhoneEditing={customerId,value:'',error:'Enter a mobile number to save.'};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
+        if(!value){recoveryPhoneEditing={customerId,value:'',error:t('due_phone_enter')};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
         const check=validatePakistanPhone(value);
-        if(!check.valid){recoveryPhoneEditing={customerId,value,error:check.message||'That number does not look right — check it and try again.'};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
+        if(!check.valid){recoveryPhoneEditing={customerId,value,error:check.message||t('due_phone_check')};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
         // Live Fix 1 phone rule, reused: save back into the field
         // that produced the displayed number (whatsappPhone when it
         // is shown, else the primary phone), through the canonical
@@ -615,7 +628,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         if(typeof onSaveState==='function')onSaveState(next);
         recoveryPhoneEditing=null;
         renderRecovery();
-        if(typeof onToast==='function')onToast('Mobile number saved to the profile.',{type:'success'});
+        if(typeof onToast==='function')onToast(t('due_phone_saved'),{type:'success'});
       }
     });
   }
@@ -668,9 +681,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const state=getState(),result=buildSmartDuesRecovery(state,new Date());
     lastRecoveryResult=result;
     lastRecoveryShared=null;
-    setText('#recoveryFormula',`${result.formula} Total recoverable: ${formatAmount(result.totalRecoverable)} across ${result.totalCustomers} customer(s).`);
+    setText('#recoveryFormula',`${result.formula} ${t('due_formula_total',null,{amount:formatAmount(result.totalRecoverable),count:result.totalCustomers})}`);
     const summary=$('#recoverySummaryBar');
-    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${result.totalCustomers} customer${result.totalCustomers === 1 ? '' : 's'}</span></div><div class="recovery-summary-stat"><span>Arrears (old)</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>Current month</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
+    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all'))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
     wireRecoveryFilterOnce();
     wireRecoverySortClearOnce();
     renderRecoveryMohallaOptions(result);

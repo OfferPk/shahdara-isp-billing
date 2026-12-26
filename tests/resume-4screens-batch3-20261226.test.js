@@ -110,7 +110,7 @@ test('Due showing arrears/current split + priority pill count badges', () => {
   assert.match(owner, /data-recovery-priority/);
   assert.match(owner, /recovery_pill_all/); // Batch7 pill labels from i18n, no stale cache
   // summary grand total line untouched
-  assert.match(owner, /Total recoverable:/);
+  assert.match(owner, /due_formula_total/); // batch9: formula total is i18n-keyed
 });
 
 // 8. Customers page-reset parity (handler-internal lines).

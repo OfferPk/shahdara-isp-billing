@@ -234,9 +234,10 @@ test('overhaul cards: Collect / Waada / History, health tag, WhatsApp row, no em
   assert.ok(ui.includes("t('recovery_history')"), 'History label is keyed');
   assert.ok(ui.includes("t('recovery_send_whatsapp')"), 'Send WhatsApp label is keyed');
   assert.ok(ui.includes("t('recovery_add_phone')"), 'Add Phone label is keyed');
-  assert.ok(ui.includes('Friendly reminder'), 'template list carries Friendly reminder');
-  assert.ok(ui.includes('Urgent due'), 'template list carries Urgent due');
-  assert.ok(ui.includes('Disconnection notice'), 'template list carries Disconnection notice');
+  // batch9: template labels are i18n-keyed (EN text lives in nav-language)
+  assert.ok(ui.includes("t('due_template_friendly')"), 'template list carries Friendly reminder key');
+  assert.ok(ui.includes("t('due_template_urgent')"), 'template list carries Urgent due key');
+  assert.ok(ui.includes("t('due_template_final')"), 'template list carries Disconnection notice key');
   assert.ok(ui.includes('healthTag'), 'cards show the actionable health tag');
   // "Insufficient history" still exists in owner-ui.js for other
   // features (payment-health answers, lifetime-value estimates) —

@@ -464,6 +464,12 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
       // Batch6 combobox: carry match-only fields (never displayed)
       // so phone last-four and the Urdu name find the customer.
       phone: textOfValue(safeGet(rawEntry, 'phone')) || textOfValue(safeGet(rawEntry, 'whatsappPhone')),
+      // Batch 9 combobox parity: a separate WhatsApp number and the
+      // alias fields are match-only, exactly like the main list.
+      whatsappPhone: textOfValue(safeGet(rawEntry, 'whatsappPhone')),
+      searchAliases: [textOfValue(safeGet(rawEntry, 'fatherOrReferenceName')),
+        textOfValue(safeGet(rawEntry, 'landlordOrGuarantorName')),
+        ...(Array.isArray(safeGet(rawEntry, 'searchAliases')) ? safeGet(rawEntry, 'searchAliases').filter((a) => typeof a === 'string') : [])].filter(Boolean),
       nameUrdu: textOfValue(safeGet(rawEntry, 'nameUrdu')) || textOfValue(safeGet(rawEntry, 'searchUrdu')),
       mohalla: comboboxMohalla(rawEntry),
       totalDues,
@@ -501,10 +507,18 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
     if (!choice || typeof choice !== 'object') return false;
     const number = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? '')).replace(/^#+/, '');
     const value = foldDigits(cleanText(safeGet(choice, 'value') ?? safeGet(choice, 'id') ?? '')).replace(/^#+/, '');
+    const aliasFields = Array.isArray(safeGet(choice, 'searchAliases')) ? safeGet(choice, 'searchAliases') : [];
     const textFields = [safeGet(choice, 'name') ?? safeGet(choice, 'fullName') ?? '',
-      safeGet(choice, 'nameUrdu') ?? '', textOfValue(safeGet(choice, 'mohalla'))]
+      safeGet(choice, 'nameUrdu') ?? '', textOfValue(safeGet(choice, 'mohalla')), ...aliasFields]
       .map((field) => foldKey(field));
-    const phoneDigits = foldDigits(cleanText(safeGet(choice, 'phone') ?? '')).replace(/\D/g, '');
+    // Batch 9: both numbers, +92/0092 folded to the local form.
+    const localDigits = (value) => {
+      let digits = foldDigits(cleanText(value ?? '')).replace(/\D/g, '');
+      if (digits.startsWith('0092')) digits = `0${digits.slice(4)}`;
+      else if (digits.startsWith('92') && digits.length >= 12) digits = `0${digits.slice(2)}`;
+      return digits;
+    };
+    const phoneDigitsList = [localDigits(safeGet(choice, 'phone')), localDigits(safeGet(choice, 'whatsappPhone'))].filter(Boolean);
     return tokens.every((token) => {
       if (token.startsWith('#')) {
         const bare = token.replace(/^#+/, '');
@@ -513,8 +527,10 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
       if (textFields.some((field) => field.includes(token))) return true;
       if (number !== '' && number.includes(token)) return true;
       if (value !== '' && value === token) return true;
-      const digits = token.replace(/\D/g, '');
-      return digits.length >= 3 && phoneDigits.includes(digits);
+      let digits = token.replace(/\D/g, '');
+      if (digits.startsWith('0092')) digits = `0${digits.slice(4)}`;
+      else if (digits.startsWith('92') && digits.length >= 12) digits = `0${digits.slice(2)}`;
+      return digits.length >= 3 && phoneDigitsList.some((stored) => stored.includes(digits));
     });
   });
 }
@@ -547,13 +563,13 @@ function comboboxBadgeHtml(choice) {
 // leads the line ('#N · NAME') so a long name can never clip it —
 // the name still ellipsises, the #ID never does. All user text is
 // escaped.
-export function quickCollectOneScreenComboboxOptionHtml(choice, selected = false) {
+export function quickCollectOneScreenComboboxOptionHtml(choice, selected = false, active = false) {
   if (!choice || typeof choice !== 'object') return '';
   const number = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? safeGet(choice, 'customer_number') ?? '')).replace(/^#+/, '');
   const name = customerDisplayName(choice) || cleanText(safeGet(choice, 'name') ?? '');
   if (!name || isPlaceholder(name)) return '';
   const label = number ? `#${number} · ${name}` : name;
-  return `<li class="qos-combobox-option" role="option" aria-selected="${selected ? 'true' : 'false'}" data-qos-customer-id="${escapeHtml(safeGet(choice, 'value'))}"><span class="qos-option-main"><span class="qos-option-name">${escapeHtml(label)}</span><span class="qos-option-mohalla">${escapeHtml(textOfValue(safeGet(choice, 'mohalla')) || safeGet(choice, 'mohalla'))}</span></span>${comboboxBadgeHtml(choice)}</li>`;
+  return `<li class="qos-combobox-option${active ? ' is-keyboard-active' : ''}" id="qos-option-${escapeHtml(safeGet(choice, 'value'))}" role="option" aria-selected="${selected ? 'true' : 'false'}" data-qos-customer-id="${escapeHtml(safeGet(choice, 'value'))}"><span class="qos-option-main"><span class="qos-option-name">${escapeHtml(label)}</span><span class="qos-option-mohalla">${escapeHtml(textOfValue(safeGet(choice, 'mohalla')) || safeGet(choice, 'mohalla'))}</span></span>${comboboxBadgeHtml(choice)}</li>`;
 }
 
 // The combobox itself: a text input the operator types into, a

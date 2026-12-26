@@ -708,6 +708,11 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       name: customer.name,
       nameUrdu: customer.nameUrdu || '',
       phone: customer.phone || customer.whatsappPhone || '',
+      // Batch 9 combobox parity (match-only, never displayed):
+      whatsappPhone: customer.whatsappPhone || '',
+      fatherOrReferenceName: customer.fatherOrReferenceName || '',
+      landlordOrGuarantorName: customer.landlordOrGuarantorName || '',
+      searchAliases: Array.isArray(customer.searchAliases) ? customer.searchAliases : [],
       area: customer.mohalla || customer.area || 'Unassigned',
       mohalla: customer.mohalla || '',
       address: customer.address || '',
@@ -7429,11 +7434,14 @@ export function setupQuickCollectModal({
     // Mohalla + Outstanding badge without recomputing the ledger.
     // The 'all' pool is every non-archived customer, settled
     // included, exactly the set the old select offered.
+    // Batch 9: the pool walk runs once per opening, shared by the
+    // HTML render and the combobox choices.
+    const oneScreenEntries = getPendingCollectionCustomers(state ?? null, '', 'all');
     stepOneScreen.innerHTML = quickCollectOneScreenHtml({
-      entries: getPendingCollectionCustomers(state ?? null, '', 'all'),
+      entries: oneScreenEntries,
       methods: PAYMENT_METHODS
     });
-    bindOneScreenControls();
+    bindOneScreenControls(oneScreenEntries);
   }
 
   // Plan 430: refresh the one screen's quick amount buttons for the
@@ -7461,7 +7469,7 @@ export function setupQuickCollectModal({
   // labels. The figures module (add-payment-dues-buttons.js) stays:
   // its figures still drive the chip row and the one screen — only
   // its Html export goes, with the row it rendered.
-  function bindOneScreenControls() {
+  function bindOneScreenControls(oneScreenEntries = null) {
     if (!stepOneScreen) return;
     // QC Modal Fix: the customer "select" is now the combobox's
     // hidden input — it carries the picked customer id, exactly as
@@ -7482,7 +7490,7 @@ export function setupQuickCollectModal({
     // + Outstanding badge. Rebuilt from the same pool the HTML was
     // rendered from, so the list and the options can never disagree.
     const comboboxChoices = quickCollectOneScreenComboboxChoices(
-      getPendingCollectionCustomers(getState(), '', 'all'),
+      oneScreenEntries ?? getPendingCollectionCustomers(getState(), '', 'all'),
       QC2_HIGH_DUES_MIN_RUPEES,
     );
     const shopMethods = quickCollectOneScreenMethodPills(PAYMENT_METHODS).shopMethods;
@@ -7529,20 +7537,38 @@ export function setupQuickCollectModal({
     // QC Modal Fix: the combobox list, re-rendered from the typed
     // query — name, #ID or mohalla. The list stays hidden until the
     // operator types or focuses the search box.
-    const renderComboboxList = (query) => {
+    // Batch 9 combobox keyboard: ArrowUp/Down move a highlight
+    // (wrap-around), Enter picks it, any filter change resets it so
+    // a stale highlight can never pick the wrong customer.
+    let comboboxActiveIndex = -1;
+    let comboboxMatches = [];
+    const renderComboboxList = (query, keepActive = false) => {
       if (!customerList) return;
-      const matches = quickCollectOneScreenComboboxFilter(comboboxChoices, query);
-      customerList.innerHTML = matches.map((choice) => quickCollectOneScreenComboboxOptionHtml(choice, choice.value === (customerSelect?.value || ''))).join('');
+      comboboxMatches = quickCollectOneScreenComboboxFilter(comboboxChoices, query);
+      if (!keepActive) comboboxActiveIndex = -1;
+      customerList.innerHTML = comboboxMatches.length
+        ? comboboxMatches.map((choice, index) => quickCollectOneScreenComboboxOptionHtml(choice, choice.value === (customerSelect?.value || ''), index === comboboxActiveIndex)).join('')
+        : `<li class="qos-combobox-empty" role="option" aria-disabled="true">${escapeHtml(t('cust_no_matching'))}</li>`;
       customerList.hidden = false;
       if (customerSearchInput && typeof customerSearchInput.setAttribute === 'function') {
         customerSearchInput.setAttribute('aria-expanded', 'true');
+        if (comboboxActiveIndex >= 0 && comboboxMatches[comboboxActiveIndex]) {
+          customerSearchInput.setAttribute('aria-activedescendant', `qos-option-${comboboxMatches[comboboxActiveIndex].value}`);
+        } else if (typeof customerSearchInput.removeAttribute === 'function') {
+          customerSearchInput.removeAttribute('aria-activedescendant');
+        }
+      }
+      if (comboboxActiveIndex >= 0) {
+        customerList.querySelector?.('.is-keyboard-active')?.scrollIntoView?.({ block: 'nearest' });
       }
     };
     const hideComboboxList = () => {
       if (!customerList) return;
+      comboboxActiveIndex = -1;
       customerList.hidden = true;
       if (customerSearchInput && typeof customerSearchInput.setAttribute === 'function') {
         customerSearchInput.setAttribute('aria-expanded', 'false');
+        customerSearchInput.removeAttribute?.('aria-activedescendant');
       }
     };
     // Pick a combobox option: the hidden input takes the id, the
@@ -7585,14 +7611,26 @@ export function setupQuickCollectModal({
         hideComboboxList();
         return;
       }
-      if (event.key !== 'Enter') return;
-      // Enter picks the first visible option — the fastest pick
-      // without reaching for the list.
-      const first = customerList?.querySelector('.qos-combobox-option');
-      if (!first) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        if (typeof event.preventDefault === 'function') event.preventDefault();
+        if (customerList?.hidden) renderComboboxList(customerSearchInput.value || '');
+        if (!comboboxMatches.length) return;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        comboboxActiveIndex = comboboxActiveIndex < 0
+          ? (step > 0 ? 0 : comboboxMatches.length - 1)
+          : (comboboxActiveIndex + step + comboboxMatches.length) % comboboxMatches.length;
+        renderComboboxList(customerSearchInput.value || '', true);
+        return;
+      }
+      if (event.key !== 'Enter' || event.isComposing) return;
+      // Enter picks the highlighted option, else the first visible.
+      const options = customerList?.querySelectorAll?.('.qos-combobox-option');
+      const target = (comboboxActiveIndex >= 0 && options?.[comboboxActiveIndex])
+        || customerList?.querySelector('.qos-combobox-option');
+      if (!target) return;
       if (typeof event.preventDefault === 'function') event.preventDefault();
-      const id = typeof first.getAttribute === 'function' ? first.getAttribute('data-qos-customer-id') : '';
-      const label = first.querySelector?.('.qos-option-name')?.textContent || '';
+      const id = typeof target.getAttribute === 'function' ? target.getAttribute('data-qos-customer-id') : '';
+      const label = target.querySelector?.('.qos-option-name')?.textContent || '';
       if (id) pickComboboxCustomer(id, label);
     });
     // The list closes a beat after the search box loses focus, so a

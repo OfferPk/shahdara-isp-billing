@@ -8,6 +8,8 @@ import { areaFilterKey, customerInArea } from './area-operations.js';
 import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 import { isVoidedPayment } from './payment-void-audit.js';
+import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
+import { knownAsNameFor } from './known-as-name.js';
 
 // Slot D Add Customer: an Urdu/Arabic keyboard types Eastern Arabic
 // digits (U+06F0 block) or Arabic-Indic digits (U+0660 block). The
@@ -572,7 +574,7 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   const custNum = customer.customerNumber || customer.id;
   const isSelected = customer.id === selectedCustomerId;
   const balance = getCustomerMonthBalance(customer, selectedBillingMonth, allocations);
-  const rawArea = customer.mohalla || customer.area || '—';
+  const rawArea = customer.mohalla || customer.area || customer.zone || '—';
   const area = canonicalMohalla(rawArea)?.label ?? rawArea;
   const plan = customer.packageSpeed || t('cust_not_set');
   const service = customer.serviceStatus || 'not-set';
@@ -624,7 +626,8 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
     <td class="col-num">#${escapeHtml(String(custNum))}${archived ? ` ${t('cust_table_archived')}` : ''}</td>
     <td class="col-name">
       <span class="customer-name-text">
-        <strong>${escapeHtml(customer.name)}</strong>
+        <strong dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</strong>
+        ${knownAsNameFor(customer) ? `<small class="cust-ref">${escapeHtml(t(String(customer?.fatherOrReferenceName ?? '').trim() ? 'cust_card_ref_short' : 'cust_card_alias_short'))}: <bdi dir="auto">${escapeHtml(knownAsNameFor(customer))}</bdi></small>` : ''}
         ${customer.phone ? `<small class="cust-phone"><bdi>${escapeHtml(customer.phone)}</bdi></small>` : ''}
       </span>
     </td>

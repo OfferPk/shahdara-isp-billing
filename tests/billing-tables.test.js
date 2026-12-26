@@ -353,7 +353,7 @@ test('renderCustomerTableRowMarkup - exactly one profile-opening control per row
   // and it is the Action column's Open button — the name cell is plain
   // text now (no button, no profile-open title).
   assert.equal((html.match(/data-customer-id="/g) || []).length, 1);
-  assert.match(html, /<button class="secondary-button table-select-btn" type="button" data-customer-id="c-one-01">/);
+  assert.match(html, /<button class="secondary-button table-select-btn" type="button" data-customer-id="c-one-01" aria-label="[^"]*" title="[^"]*">/); // batch5: aria-label on Open
   assert.doesNotMatch(html, /customer-row-btn/);
   assert.doesNotMatch(html, /Open profile for #7/);
   // The name and phone still render, as plain text.

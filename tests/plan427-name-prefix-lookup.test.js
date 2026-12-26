@@ -278,7 +278,7 @@ test('wiring: the pick step renders the lookup list on every list render', () =>
   // carries the pool/row PKR in a 3-arg call — so the window is
   // 2200; the call itself sits ~1820 chars in.
   const block = wiring.slice(start, start + 2200);
-  assert.match(block, /renderNamePrefixList\(\)/);
+  assert.match(block, /renderNamePrefixList\(sharedPickerContext\)/);
 });
 
 test('wiring: tapping a lookup row opens the customer payment form', () => {

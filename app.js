@@ -4607,7 +4607,7 @@ function renderDashboard() {
   const kpis = calculateDashboardKpis(state, referenceDate);
   const activeSubscribersEl = $('#dashboardActiveCustomers');
   if (activeSubscribersEl) {
-    activeSubscribersEl.textContent = `${kpis.activeSubscribers} (${kpis.activePercent}%)`;
+    activeSubscribersEl.textContent = `${kpis.activeSubscribers} / ${kpis.totalCustomers} (${kpis.activePercent}%)`;
     const idCounts = customerCountSummary(state);
     $('#dashboardActiveCustomersPeriod').textContent = t('dash_kpi_active_period', null, { offline: kpis.offlineSubscribers, notset: kpis.unsetSubscribers, total: idCounts.totalRecords, archived: idCounts.archivedCustomers });
   }
@@ -4684,6 +4684,8 @@ function renderDashboard() {
     reportSearchQuery = '';
     if ($('#reportCustomerSearch')) $('#reportCustomerSearch').value = '';
     if ($('#globalCustomerSearch')) $('#globalCustomerSearch').value = '';
+    if ($('#customerListSearch')) $('#customerListSearch').value = '';
+    lastRenderedListQuery = '';
     lastRenderedGlobalQuery = '';
     reportCurrentPage = 1;
     setReportsTab('status');
@@ -4705,6 +4707,8 @@ function renderDashboard() {
     // then only the active service filter is applied.
     setBillingMonth(monthsForHistory()[0]);
     resetCustomerRosterFilters();
+    reportSearchQuery = '';
+    if ($('#reportCustomerSearch')) $('#reportCustomerSearch').value = '';
     selectedServiceFilter = 'active';
     customerCurrentPage = 1;
     archivedCurrentPage = 1;
@@ -16626,7 +16630,7 @@ $('#customerListSearch').addEventListener('keydown', (event) => {
     customerCurrentPage = 1;
     renderCustomers();
   }
-  const firstVisible = [...document.querySelectorAll('#customerList [data-customer-id], #customerTableBody [data-customer-id]')]
+  const firstVisible = [...document.querySelectorAll('#customerList [data-customer-id], #customerRosterTableBody [data-customer-id]')]
     .find(el => !el.closest('[hidden]') && el.getClientRects().length > 0);
   if (firstVisible) selectCustomer(firstVisible.dataset.customerId);
 });

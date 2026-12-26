@@ -208,7 +208,8 @@ import { requiresLargeCashApproval, LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from '.
 import { underpaymentWarning, underpaymentWarningLineText, underpaymentRemainingCents } from './underpayment-warning.js';
 import { openSuspensionFor, suspendedWarningLineText } from './suspended-warning.js';
 import { formatWhatsAppUrl, normalizePakistaniWhatsAppPhone, paymentSaveErrorMessage, validatePakistanPhone, wirePaymentFieldGuidance } from './form-validation.js';
-import { searchFieldsMatchQuery } from './customer-search-filter.js';
+import { searchFieldsMatchQuery, normalizePhoneDigits, phoneDigitsMatch } from './customer-search-filter.js';
+import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
 import { contributorSnapshotFor, subContributorsOf } from './shared-router-contributors.js';
 import { thermalPrinter, buildEscPosReceipt, isWebBluetoothAvailable } from './thermal-printer.js?v=1.11.0';
 import {
@@ -520,7 +521,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
   const healthyCustomers = state.customers.filter((c) => !isDamagedPickerCustomer(c));
   const allocations = calculatePaymentAllocations({ ...state, customers: healthyCustomers });
   const currentMonth = monthsForHistory(referenceDate)[0];
-  const normalizedQuery = String(query ?? '').normalize('NFKC').trim().toLowerCase();
+  const normalizedQuery = String(query ?? '').normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF)).trim().toLowerCase();
 
   const list = [];
   // Batch3 QC: exact-match rank per customer for a typed query —
@@ -621,24 +622,36 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       // Chief 2026-12-26: Quick Collect search parity with Customers —
       // father/reference, guarantor and search aliases match too, and a
       // phone typed with dashes/spaces/+92 matches by digits alone.
-      const queryDigits = normalizedQuery.replace(/\D/g, '');
+      const queryDigits = normalizePhoneDigits(normalizedQuery);
       const aliasFields = [customer.fatherOrReferenceName, customer.landlordOrGuarantorName,
         ...(Array.isArray(customer.searchAliases) ? customer.searchAliases : [])];
       // Batch4 QC: Urdu-script name + multi-word free text through
       // the shared Customers matcher (word order free, Urdu variant
       // folding) — "ali bani" and the Urdu name find the customer.
-      const match =
-        searchFieldsMatchQuery([customer.name, customer.nameUrdu, ...aliasFields,
-          customer.area, customer.mohalla, customer.address], normalizedQuery) ||
-        numStr.includes(normalizedQuery) ||
-        `#${numStr}`.includes(normalizedQuery) ||
-        (customer.phone && customer.phone.toLowerCase().includes(normalizedQuery)) ||
-        (queryDigits.length >= 3 && [customer.phone, customer.whatsappPhone].some(v => String(v ?? '').replace(/\D/g, '').includes(queryDigits)));
+      // Batch5 QC: Urdu digits fold to ASCII, +92/0092 phone forms
+      // match the stored local number, phonetic spelling (Wasim for
+      // Waseem) matches, and a mixed name+digits query needs BOTH
+      // parts — "ali 7081" no longer lists every 7081 phone.
+      const qcFields = [customer.name, customer.nameUrdu, ...aliasFields,
+        customer.area, customer.mohalla, customer.address];
+      const qcTokens = normalizedQuery.split(/\s+/).filter(Boolean);
+      const qcDigitTokens = qcTokens.filter((tok) => /^[+#()\d-]+$/.test(tok) && normalizePhoneDigits(tok).length >= 1);
+      const qcLetterTokens = qcTokens.filter((tok) => !qcDigitTokens.includes(tok));
+      const qcPhoneMatch = (digits) => digits.length >= 3
+        && [customer.phone, customer.whatsappPhone].some((v) => phoneDigitsMatch(v, digits));
+      const qcTextMatch = (text) => searchFieldsMatchQuery(qcFields, text)
+        || fuzzyCustomerNameMatches(customer, text);
+      const match = (qcDigitTokens.length && qcLetterTokens.length && qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join('').length >= 3)
+        ? qcTextMatch(qcLetterTokens.join(' ')) && qcPhoneMatch(qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join(''))
+        : qcTextMatch(normalizedQuery) ||
+          numStr.includes(normalizedQuery) ||
+          `#${numStr}`.includes(normalizedQuery) ||
+          qcPhoneMatch(queryDigits);
       if (!match) continue;
-      const queryDigitsExact = normalizedQuery.replace(/\D/g, '');
+      const queryDigitsExact = queryDigits;
       const exactId = normalizedQuery === numStr || normalizedQuery === `#${numStr}`;
       const exactPhone = queryDigitsExact.length >= 3 && [customer.phone, customer.whatsappPhone]
-        .some(v => String(v ?? '').replace(/\D/g, '') === queryDigitsExact);
+        .some(v => normalizePhoneDigits(v) === queryDigitsExact || phoneDigitsMatch(v, queryDigitsExact) && normalizePhoneDigits(v).length === queryDigitsExact.length);
       const namePrefix = customer.name.toLowerCase().startsWith(normalizedQuery)
         || String(customer.nameUrdu ?? '').startsWith(normalizedQuery);
       qcRankById.set(customer.id, exactId ? 0 : exactPhone ? 1 : namePrefix ? 2 : 3);
@@ -5722,8 +5735,9 @@ export function setupQuickCollectModal({
         );
       }
     }
-    renderNamePrefixList();
-    renderLastFourList();
+    const sharedPickerContext = pickerLookupDuesContext(getState());
+    renderNamePrefixList(sharedPickerContext);
+    renderLastFourList(sharedPickerContext);
     renderRecentQuickPick();
   }
 
@@ -5751,7 +5765,7 @@ export function setupQuickCollectModal({
   // too, so the lookup never surfaces a customer outside the round.
   // Plan 488: each row also shows that customer's dues in PKR and
   // status in plain words beside the name and mohalla.
-  function renderNamePrefixList() {
+  function renderNamePrefixList(sharedContext) {
     if (!namePrefixList) return;
     const state = getState();
     const query = searchInput?.value ?? '';
@@ -5764,10 +5778,10 @@ export function setupQuickCollectModal({
       return;
     }
     const matches = filterQuickCollectByMohalla(namePrefixLookupMatches(state?.customers ?? [], query), activeMohallaFilter);
-    // QC search + colours (user instruction 2026-12-08): the status
-    // labels ride beside the dues text, so the row can colour
-    // itself by state (overdue amber, paid-up name green).
-    namePrefixList.innerHTML = namePrefixLookupHtml(matches, pickerDuesTextForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)), pickerRowStatusForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)));
+    // Batch5 QC speed: one shared dues context per render (was four
+    // full allocation runs), and none at all when nothing matches.
+    const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
+    namePrefixList.innerHTML = namePrefixLookupHtml(matches, context ? pickerDuesTextForMatches(state?.customers ?? [], matches, context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches, context) : undefined);
   }
 
   // Plan 441: the last-four-digits lookup — four typed digits list
@@ -5776,15 +5790,13 @@ export function setupQuickCollectModal({
   // Plan 446: a chosen mohalla narrows it too, like the picker list.
   // Plan 488: each row also shows that customer's dues in PKR and
   // status in plain words beside the name and mohalla.
-  function renderLastFourList() {
+  function renderLastFourList(sharedContext) {
     if (!lastFourList) return;
     const state = getState();
     const query = searchInput?.value ?? '';
     const matches = filterQuickCollectByMohalla(findCustomersByLastFourDigits(state?.customers ?? [], query), activeMohallaFilter);
-    // QC search + colours (user instruction 2026-12-08): the status
-    // labels ride beside the dues text, so the row can colour
-    // itself by state (overdue amber, paid-up name green).
-    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, pickerDuesTextForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)), pickerRowStatusForMatches(state?.customers ?? [], matches, pickerLookupDuesContext(state)));
+    const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
+    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, context ? pickerDuesTextForMatches(state?.customers ?? [], matches, context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches, context) : undefined);
   }
 
   // Plan 428: the recent-customers quick-pick — the last ten

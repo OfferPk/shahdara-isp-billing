@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { renderCustomerTableRowMarkup } from '../form-validation.js';
+
+const read = name => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+const app = read('app.js');
+const qc = read('nav-quick-collect.js');
+const owner = read('owner-ui.js');
+const index = read('index.html');
+
+// Chief 2026-12-26 resume: Quick Collect, Due List, Customers, Dashboard.
+// Pattern-fake data only.
+
+test('QC: method/date/other chips carry aria-pressed with is-active', () => {
+  assert.match(qc, /chip\.setAttribute\('aria-pressed', String\(isMatch\)\)/);
+  assert.match(qc, /bigWalletOtherBtn\?\.setAttribute\('aria-pressed'/);
+  assert.match(qc, /chip\.setAttribute\('aria-pressed', String\(chip\.getAttribute\('data-qc-date-chip'\)/);
+});
+
+test('QC: search matches father/alias and digit-only phone', () => {
+  assert.match(qc, /fatherOrReferenceName/);
+  assert.match(qc, /searchAliases/);
+  assert.match(qc, /queryDigits\.length >= 3/);
+});
+
+test('Due: one shared allocation hisaab, area/package search, tel link', () => {
+  assert.equal((owner.match(/calculatePaymentAllocations\(state\)/g) || []).length, 1);
+  assert.match(owner, /row\.area\?\?''\)\.toLowerCase\(\)\.includes\(query\)/);
+  assert.match(owner, /row\.package\?\?''\)\.toLowerCase\(\)\.includes\(query\)/);
+  assert.match(owner, /href="tel:/);
+});
+
+test('Customers: list search resets to page 1', () => {
+  const block = app.slice(app.indexOf("$('#customerListSearch').addEventListener"));
+  assert.match(block.slice(0, 700), /customerCurrentPage = 1;/);
+});
+
+test('Customers table: canonical area, not-set balance is dash not PKR 0', () => {
+  const row = renderCustomerTableRowMarkup(
+    { id: 'fake1', customerNumber: 1, name: 'Fake One', mohalla: 'CHARYAA', bills: [] },
+    { selectedBillingMonth: '2026-12' }
+  );
+  assert.ok(!row.includes('PKR 0'), row);
+  assert.ok(row.includes('—'), row);
+});
+
+test('Dashboard: Wada sub-line shows today/upcoming, not none', () => {
+  assert.match(app, /summary\.today\?\.length/);
+  assert.match(app, /wada_upcoming/);
+});
+
+test('Dashboard: month progress is a progressbar with remaining amount', () => {
+  assert.match(index, /home-kpi-progress" role="progressbar"/);
+  assert.match(app, /aria-valuenow/);
+  assert.match(app, /dash_monthtarget_remaining/);
+});
+
+test('Dashboard: recent payment shows bill month; share menu closes on action', () => {
+  assert.match(app, /displayMonthName\(row\.month\)/);
+  assert.match(app, /wireHomeShareMenuClose/);
+  assert.match(app, /menu\.open = false/);
+});

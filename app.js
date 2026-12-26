@@ -3547,6 +3547,20 @@ function armMorningDefer() {
   if (window.requestIdleCallback) window.requestIdleCallback(() => { flush(); }, { timeout: 2000 });
   else window.setTimeout(() => { flush(); }, 0);
 }
+// Chief 2026-12-26: Share/Digest menu band ho jaye action ke baad.
+(function wireHomeShareMenuClose() {
+  const menu = document.getElementById('homeShareMenu');
+  if (!menu || menu.dataset.closeWired) return;
+  menu.dataset.closeWired = 'true';
+  menu.querySelectorAll('.home-share-menu-item').forEach(item =>
+    item.addEventListener('click', () => { menu.open = false; }));
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary')?.focus();
+    }
+  });
+})();
 function scheduleHomeTodaySetup(options) {
   pendingMorningOptions = options;
   if (morningModule) { runMorningSetups(); return; }
@@ -3674,7 +3688,7 @@ function renderDashboard() {
     }
     recentPaymentsListEl.innerHTML = recentRows.length === 0
       ? `<li class="recent-payments-empty">${escapeHtml(t('dash_recent_empty'))}</li>`
-      : recentRows.map((row) => `<li class="recent-payment-item"><div class="recent-payment-row"><button type="button" class="recent-payment-open" data-recent-customer-id="${escapeHtml(row.customerId)}"><span class="recent-payment-main"><strong class="recent-payment-name" dir="auto">${escapeHtml(row.customerName)}</strong><span class="recent-payment-sub" dir="auto">${row.method ? `${escapeHtml(row.method)} · ` : ''}${humanDate(row.date)}</span></span></button><div class="recent-payment-right"><strong class="recent-payment-amount"><bdi>${escapeHtml(formatAmount(row.amount))}</bdi></strong><details class="recent-payment-actions-menu"><summary class="recent-payment-actions-toggle">${escapeHtml(t('dash_recent_actions'))} ▾</summary>${recentPaymentActionsMarkup(row)}</details></div></div></li>`).join('');
+      : recentRows.map((row) => `<li class="recent-payment-item"><div class="recent-payment-row"><button type="button" class="recent-payment-open" data-recent-customer-id="${escapeHtml(row.customerId)}"><span class="recent-payment-main"><strong class="recent-payment-name" dir="auto">${escapeHtml(row.customerName)}</strong><span class="recent-payment-sub" dir="auto">${row.method ? `${escapeHtml(row.method)} · ` : ''}${humanDate(row.date)}${row.month ? ` · ${escapeHtml(displayMonthName(row.month))}` : ''}</span></span></button><div class="recent-payment-right"><strong class="recent-payment-amount"><bdi>${escapeHtml(formatAmount(row.amount))}</bdi></strong><details class="recent-payment-actions-menu"><summary class="recent-payment-actions-toggle">${escapeHtml(t('dash_recent_actions'))} ▾</summary>${recentPaymentActionsMarkup(row)}</details></div></div></li>`).join('');
     recentPaymentsListEl.querySelectorAll('[data-recent-customer-id]').forEach(button => button.addEventListener('click', () => selectCustomer(button.dataset.recentCustomerId)));
     recentPaymentsListEl.querySelectorAll('[data-print-receipt]').forEach(button => button.addEventListener('click', () => printPaymentReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
     recentPaymentsListEl.querySelectorAll('[data-png-receipt]').forEach(button => button.addEventListener('click', () => downloadPngReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
@@ -4636,6 +4650,9 @@ function renderDashboard() {
     if (kpiMonthFill) {
       const pct = Math.min(100, Math.max(0, kpis.collectionRate ?? 0));
       kpiMonthFill.style.width = `${pct}%`;
+      kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
+      const remaining = Math.max(0, (kpis.currentMonthBilled || 0) - (kpis.currentMonthCollection || 0));
+      if (kpiRateSub && remaining > 0) kpiRateSub.textContent += ' · ' + t('dash_monthtarget_remaining', null, { amount: formatAmount(remaining) });
     }
   }
   const kpiDuesEl = $('#kpiTotalDue');
@@ -5994,7 +6011,7 @@ function renderCustomers() {
   const emptySearch = $('#noSearchResults');
   if (emptySearch) {
     emptySearch.textContent = unifiedEmptyText || (customerQuery.trim() || customerAreaFilter !== 'all' ? t('cust_no_matching') : t('cust_no_match_filters'));
-    emptySearch.hidden = active.length > 0 || archived.length > 0;
+    emptySearch.hidden = active.length > 0 || (archived.length > 0 && customerViewMode !== 'cards');
     // Sharafat 35: the cards-mode reset lives in a SIBLING wrapper, never
     // inside #noSearchResults — the <p> above is textContent-driven, so a
     // button nested inside it would be destroyed on the next render. It
@@ -16445,6 +16462,7 @@ $('#customerListSearch').addEventListener('input', () => {
     // Sharafat 84: the query changed, so the filtered list can change — both shown counts restart at 100 (D4).
     customerRosterShown = 100;
     archivedRosterShown = 100;
+    customerCurrentPage = 1;
     renderCustomers();
   }, 150);
 });
@@ -47232,9 +47250,13 @@ function renderWadaHomeCard() {
   // summarizeWadaPromises returns bucket LISTS, not counts.
   const kept = summary.fulfilled.length;
   const broken = summary.broken.length;
-  subEl.textContent = (kept === 0 && broken === 0)
+  const todayCount = summary.today?.length ?? 0;
+  const upcomingCount = summary.upcoming?.length ?? 0;
+  subEl.textContent = (kept === 0 && broken === 0 && todayCount === 0 && upcomingCount === 0)
     ? t('wada_home_none')
-    : `${kept} ${t('wada_kept')} · ${broken} ${t('wada_broken')}`;
+    : [`${kept} ${t('wada_kept')}`, `${broken} ${t('wada_broken')}`,
+       ...(todayCount ? [`${t('wada_today')}: ${todayCount}`] : []),
+       ...(upcomingCount ? [`${t('wada_upcoming')}: ${upcomingCount}`] : [])].join(' · ');
 }
 
 // One bucket row — the same .wada-card markup as the follow-up modal,

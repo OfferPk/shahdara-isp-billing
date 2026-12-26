@@ -600,11 +600,19 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     // Apply search query
     if (normalizedQuery) {
       const numStr = String(customer.customerNumber ?? '');
+      // Chief 2026-12-26: Quick Collect search parity with Customers —
+      // father/reference, guarantor and search aliases match too, and a
+      // phone typed with dashes/spaces/+92 matches by digits alone.
+      const queryDigits = normalizedQuery.replace(/\D/g, '');
+      const aliasFields = [customer.fatherOrReferenceName, customer.landlordOrGuarantorName,
+        ...(Array.isArray(customer.searchAliases) ? customer.searchAliases : [])];
       const match =
         customer.name.toLowerCase().includes(normalizedQuery) ||
         numStr.includes(normalizedQuery) ||
         `#${numStr}`.includes(normalizedQuery) ||
         (customer.phone && customer.phone.toLowerCase().includes(normalizedQuery)) ||
+        (queryDigits.length >= 3 && [customer.phone, customer.whatsappPhone].some(v => String(v ?? '').replace(/\D/g, '').includes(queryDigits))) ||
+        aliasFields.some(v => String(v ?? '').toLowerCase().includes(normalizedQuery)) ||
         (customer.area && customer.area.toLowerCase().includes(normalizedQuery)) ||
         (customer.mohalla && customer.mohalla.toLowerCase().includes(normalizedQuery)) ||
         (customer.address && customer.address.toLowerCase().includes(normalizedQuery));
@@ -4999,6 +5007,7 @@ export function setupQuickCollectModal({
     quickMethodChips.forEach(chip => {
       const isMatch = chip.getAttribute('data-method') === val;
       chip.classList.toggle('is-active', isMatch);
+      chip.setAttribute('aria-pressed', String(isMatch));
     });
     // Plan 438: the Other button lights exactly while the select holds
     // a valid method that is none of the three big buttons and not a
@@ -5014,6 +5023,7 @@ export function setupQuickCollectModal({
     // opening with a remembered method all land here, so the flag
     // can never sit stale beside a method it does not belong to.
     renderPendingClearanceFlag();
+    bigWalletOtherBtn?.setAttribute('aria-pressed', String(isOther));
     syncShopChips();
   }
 
@@ -5187,6 +5197,7 @@ export function setupQuickCollectModal({
     const active = paymentDateChipForDate(dateInput.value, getPakistanLocalDate());
     dateChips.forEach(chip => {
       chip.classList.toggle('is-active', chip.getAttribute('data-qc-date-chip') === active);
+      chip.setAttribute('aria-pressed', String(chip.getAttribute('data-qc-date-chip') === active));
     });
     // Plan 631: the label follows the same date the chips just lit.
     syncDateLabel();

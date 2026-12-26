@@ -365,14 +365,14 @@ test('wiring: the controller imports the picker-dues module and passes the line 
   assert.match(wiring, /pickerLookupDuesContext/);
   assert.match(wiring, /calculatePaymentAllocations\(state\)/);
   assert.match(wiring, /monthsForHistory\(referenceDate\)\[0\]/);
-  const namePrefix = wiring.slice(wiring.indexOf('function renderNamePrefixList(sharedContext)')); // batch5 shared context
+  const namePrefix = wiring.slice(wiring.indexOf('function renderNamePrefixList(sharedContext, poolIds)')); // batch5 shared context
   // QC search + colours (user instruction 2026-12-08): the render
   // passes the status labels beside the dues text, so the row can
   // colour itself by state — the window is 1100 because the
   // two-line why-comment above the call lengthened the function.
-  assert.match(namePrefix.slice(0, 1400), /namePrefixLookupHtml\(matches, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, 20\)/); // batch5: one shared context
-  const lastFour = wiring.slice(wiring.indexOf('function renderLastFourList(sharedContext)')); // batch5 shared context
-  assert.match(lastFour.slice(0, 1100), /lastFourDigitsHtml\(matches, query, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, 20\)/); // batch5: one shared context
+  assert.match(namePrefix.slice(0, 1600), /namePrefixLookupHtml\(matches, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, 20\)/); // batch5: one shared context
+  const lastFour = wiring.slice(wiring.indexOf('function renderLastFourList(sharedContext, poolIds)')); // batch5 shared context
+  assert.match(lastFour.slice(0, 1300), /lastFourDigitsHtml\(matches, query, context \? pickerDuesTextForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, context \? pickerRowStatusForMatches\(state\?\.customers \?\? \[\], matches\.slice\(0, 20\), context\) : undefined, 20\)/); // batch5: one shared context
   // Exactly three uses of the map builder: the import and the two
   // lookup renders — the main list and the recent row are untouched,
   // so no third render ever picks the line up.

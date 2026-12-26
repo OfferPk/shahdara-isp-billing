@@ -182,6 +182,9 @@ function plan542Controller(initialState) {
 async function typeQuery(h, value) {
   h.getEl('quickCollectSearchInput').value = value;
   await h.getEl('quickCollectSearchInput').dispatch('input');
+  // Batch8 QC: search renders after a 150ms debounce — wait it out
+  // so assertions read the rendered lookup, same intent as before.
+  await new Promise((resolve) => setTimeout(resolve, 170));
 }
 
 // --- Hint text: the pure rule ---

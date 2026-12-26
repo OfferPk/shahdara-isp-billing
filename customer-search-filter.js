@@ -122,6 +122,24 @@ const nameWordsMatch = (value, needle) => {
 };
 
 /**
+ * Batch4: shared free-text match for Quick Collect / Due List —
+ * the Customers name-search rules (Urdu variant folding, every
+ * typed word inside some stored word, word order free) over any
+ * field list, so "ali bani" and an Urdu-script name find the same
+ * customer on every screen. Empty query matches (callers gate).
+ */
+export function searchFieldsMatchQuery(fields, query) {
+  const needle = normalizedText(query).replace(/\s+/g, ' ');
+  if (!needle) return true;
+  const storedFields = (Array.isArray(fields) ? fields : [])
+    .map((value) => normalizedText(scalarText(value)).replace(/\s+/g, ' '))
+    .filter(Boolean);
+  if (storedFields.some((stored) => stored.includes(needle))) return true;
+  const storedWords = storedFields.flatMap((stored) => stored.split(' '));
+  return needle.split(' ').every((word) => storedWords.some((storedWord) => storedWord.includes(word)));
+}
+
+/**
  * Does one customer match the query under the chosen field only?
  * An empty query matches everyone (the unfiltered list).
  */

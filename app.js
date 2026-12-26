@@ -4676,6 +4676,17 @@ function renderDashboard() {
     applyTransactionQuickPill('today');
   });
   wireKpiCard('kpiCardMonth', () => {
+    // Batch4 Dashboard: Month tap lands on the clean current-month
+    // report — stale status filter, archived toggle, report search,
+    // page and sub-tab never shrink the landing below the KPI.
+    selectedReportFilter = 'all';
+    includeArchivedInReport = false;
+    reportSearchQuery = '';
+    if ($('#reportCustomerSearch')) $('#reportCustomerSearch').value = '';
+    if ($('#globalCustomerSearch')) $('#globalCustomerSearch').value = '';
+    lastRenderedGlobalQuery = '';
+    reportCurrentPage = 1;
+    setReportsTab('status');
     setBillingMonth(monthsForHistory()[0]);
     switchView('reports');
     renderMonthlyReport();
@@ -4689,8 +4700,14 @@ function renderDashboard() {
     else $('#dailyClosingModal')?.showModal?.();
   });
   wireKpiCard('kpiCardActive', () => {
+    // Batch4 Dashboard: Active tap lands on exactly the headline
+    // pool — roster filters reset first, current month restored,
+    // then only the active service filter is applied.
+    setBillingMonth(monthsForHistory()[0]);
+    resetCustomerRosterFilters();
     selectedServiceFilter = 'active';
     customerCurrentPage = 1;
+    archivedCurrentPage = 1;
     switchView('customers');
     renderCustomers();
   });

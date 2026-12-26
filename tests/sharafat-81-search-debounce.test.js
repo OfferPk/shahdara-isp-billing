@@ -674,10 +674,11 @@ test('Sharafat 81: the focus listener still renders on focus when a query is typ
 });
 
 test('Sharafat 81: every direct path updates the stored state (exact counts)', () => {
-  // lastRenderedGlobalQuery = '' — six paths that empty the global
+  // lastRenderedGlobalQuery = '' — seven paths that empty the global
   // box and render: clear-list (global branch), chip, clear-global,
-  // reset, transaction-filters Clear, add-customer submit.
-  assert.equal((app.match(/lastRenderedGlobalQuery = '';/g) || []).length, 6);
+  // reset, transaction-filters Clear, add-customer submit, batch4
+  // Dashboard Month KPI landing reset.
+  assert.equal((app.match(/lastRenderedGlobalQuery = '';/g) || []).length, 7);
   // lastRenderedListQuery = '' — two paths that empty both boxes and
   // render: clear-list (global branch), reset.
   assert.equal((app.match(/lastRenderedListQuery = '';/g) || []).length, 2);

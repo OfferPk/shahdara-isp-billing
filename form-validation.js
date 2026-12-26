@@ -615,10 +615,10 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   const callHref = /^\+?\d{3,20}$/.test(callCompact) ? `tel:${callCompact}` : null;
   const tableWhatsApp = formatWhatsAppUrl(whatsappPhoneFor(customer));
   const tableContactActions = `${callHref
-    ? `<a class="secondary-button table-call-btn" href="${escapeHtml(callHref)}" data-table-call="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('qc3_call'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('qc3_call'))}</a>`
-    : `<button class="secondary-button table-call-btn" type="button" data-table-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}" aria-label="${escapeHtml(t('qc3_call'))} — ${escapeHtml(customer.name)}">${escapeHtml(t('qc3_call'))}</button>`}${tableWhatsApp.validPhone
-    ? `<a class="secondary-button table-whatsapp-btn" href="${escapeHtml(tableWhatsApp.url)}" target="_blank" rel="noopener noreferrer" data-table-whatsapp="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}" title="${escapeHtml(t('prof_view_whatsapp'))}">WhatsApp</a>`
-    : `<button class="secondary-button table-whatsapp-btn" type="button" data-table-whatsapp="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('dft_no_whatsapp_number'))}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}">WhatsApp</button>`}`;
+    ? `<a class="secondary-button table-call-btn" href="${escapeHtml(callHref)}" data-table-call="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('qc3_call'))} — ${escapeHtml(customer.name)}"><span aria-hidden="true">☎</span><span class="table-action-label">${escapeHtml(t('qc3_call'))}</span></a>`
+    : `<button class="secondary-button table-call-btn" type="button" data-table-call="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}" aria-label="${escapeHtml(t('qc3_call'))} — ${escapeHtml(customer.name)}"><span aria-hidden="true">☎</span><span class="table-action-label">${escapeHtml(t('qc3_call'))}</span></button>`}${tableWhatsApp.validPhone
+    ? `<a class="secondary-button table-whatsapp-btn" href="${escapeHtml(tableWhatsApp.url)}" target="_blank" rel="noopener noreferrer" data-table-whatsapp="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}" title="${escapeHtml(t('prof_view_whatsapp'))}"><span aria-hidden="true">💬</span><span class="table-action-label">WhatsApp</span></a>`
+    : `<button class="secondary-button table-whatsapp-btn" type="button" data-table-whatsapp="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('dft_no_whatsapp_number'))}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}"><span aria-hidden="true">💬</span><span class="table-action-label">WhatsApp</span></button>`}`;
 
   return `<tr class="customer-table-row ${isSelected ? 'is-selected' : ''} ${archived ? 'is-archived' : ''}" data-customer-row="${escapeHtml(customer.id)}">
     <td class="col-num">#${custNum}${archived ? ` ${t('cust_table_archived')}` : ''}</td>
@@ -635,8 +635,8 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
     <td class="col-balance font-mono ${billingStatus === 'not-set' ? 'text-muted' : balance > 0 ? 'text-due' : 'text-clear'}">${billingStatus === 'not-set' ? '—' : `<bdi>PKR ${safeNum}</bdi>`}</td>
     <td class="col-action">
       ${tableContactActions}
-      <button class="secondary-button table-select-btn" type="button" data-customer-id="${escapeHtml(customer.id)}">${t('cust_table_open')}</button>
-      ${archived ? `<button class="secondary-button table-unarchive-btn" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}
+      <button class="secondary-button table-select-btn" type="button" data-customer-id="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('cust_table_open'))} — ${escapeHtml(customer.name)}" title="${escapeHtml(t('cust_table_open'))}"><span aria-hidden="true">👁</span><span class="table-action-label">${t('cust_table_open')}</span></button>
+      ${archived ? `<button class="secondary-button table-unarchive-btn" type="button" data-unarchive-customer="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('cust_card_unarchive'))} — ${escapeHtml(customer.name)}" title="${escapeHtml(t('cust_card_unarchive'))}"><span aria-hidden="true">↩</span><span class="table-action-label">${t('cust_card_unarchive')}</span></button>` : ''}
     </td>
   </tr>`;
 }

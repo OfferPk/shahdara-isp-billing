@@ -85,7 +85,9 @@ test('Due card Waada chip inline with last-paid line, en+ur keys', () => {
 
 // 5. Due followupFor voided bug.
 test('Due followupFor excludes voided, String date sort', () => {
-  const block = owner.slice(owner.indexOf('function followupFor'));
+  // Batch5: latest-receipt hisaab moved to latestReceiptFor helper
+  // just above followupFor; voided/String-sort literals live there.
+  const block = owner.slice(owner.indexOf('const latestReceiptFor'));
   const body = block.slice(0, block.indexOf('recoveryFilter='));
   assert.match(body, /payment\.voided!==true/);
   assert.match(body, /String\(b\.date\)\.localeCompare\(String\(a\.date\)\)/);
@@ -157,7 +159,7 @@ test('Customers Enter: composing guard, debounce flush, active list only', () =>
   assert.match(body, /event\.isComposing/);
   assert.match(body, /clearTimeout\(listSearchDebounceTimer\)/);
   assert.match(body, /renderCustomers\(\)/);
-  assert.match(body, /#customerList \[data-customer-id\], #customerTableBody \[data-customer-id\]/);
+  assert.match(body, /#customerList \[data-customer-id\], #customerRosterTableBody \[data-customer-id\]/);
   assert.ok(!body.includes('archivedCustomerList'), 'archived-only opens nothing');
 });
 

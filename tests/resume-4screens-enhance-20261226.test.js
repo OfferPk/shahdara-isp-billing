@@ -21,7 +21,7 @@ test('QC: method/date/other chips carry aria-pressed with is-active', () => {
 test('QC: search matches father/alias and digit-only phone', () => {
   assert.match(qc, /fatherOrReferenceName/);
   assert.match(qc, /searchAliases/);
-  assert.match(qc, /queryDigits\.length >= 3/);
+  assert.match(qc, /qcPhoneMatch = \(digits\) => digits\.length >= 3/); // batch5: shared phone matcher
 });
 
 test('Due: one shared allocation hisaab, area/package search, tel link', () => {

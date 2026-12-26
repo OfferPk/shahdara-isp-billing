@@ -17917,6 +17917,27 @@ dialog.help-guide-modal.billing-modal {
   .col-plan {
     display: none;
   }
+  /* Batch5 Customers: table actions icon-only at phone width —
+     44px tap targets, wrap clean, label stays for screen readers
+     via aria-label and returns on wider screens. */
+  .customer-roster-table td.col-action {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-inline: 6px;
+    min-width: 96px;
+  }
+  .col-action .secondary-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .table-action-label {
+    display: none;
+  }
 }
 
 /* Customer Roster Table Polish & Expanded Mode */

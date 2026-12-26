@@ -94,14 +94,14 @@ const localPhoneForm = (digits) => {
   if (digits.length === 10 && digits.startsWith('3')) return `0${digits}`;
   return digits;
 };
-const phoneDigitsMatch = (stored, query) => {
+export const phoneDigitsMatch = (stored, query) => {
   const storedDigits = normalizePhoneDigits(scalarText(stored));
   if (!storedDigits) return false;
   return storedDigits.includes(query)
     || localPhoneForm(storedDigits).includes(localPhoneForm(query));
 };
 
-const normalizedText = (value) => stripInvisible(value).normalize('NFKC')
+const normalizedText = (value) => asciiDigits(stripInvisible(value))
   // Urdu/Arabic spelling variants typed on different keyboards are
   // one name: Arabic yeh/kaf, teh marbuta, tatweel and harakat fold
   // to the Urdu forms before comparing.

@@ -321,16 +321,18 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     toggle.hidden=result.rows.length<=10;
     toggle.textContent=rankingsShowAll?'Show top 10 only':`Show all ${result.rows.length} rankings`;
   }
-  function followupFor(customerRow,template,allocations,referenceDate) {
-    const customer=getState().customers.find(item=>item.id===customerRow.customerId);if(!customer)return null;
+  // Batch5 Due: one latest-receipt hisaab per card, shared by the
+  // last-paid line and the WhatsApp draft (was flatMap+sort twice).
+  const latestReceiptFor=customer=>(customer?.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>payment&&payment.voided!==true).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]??null;
+  function followupFor(customerRow,template,allocations,referenceDate,knownCustomer,knownLatest) {
+    const customer=knownCustomer??getState().customers.find(item=>item.id===customerRow.customerId);if(!customer)return null;
     const currentMonth=monthsForHistory(referenceDate)[0],current=customer.bills.find(row=>row.month===currentMonth);
     const currentCents=current?allocations.forMonth(customer.id,currentMonth)?.balanceDueCents??Math.round(Number(current.dueAmount||0)*100):0;
     const previousCents=Math.max(0,customerRow.outstandingCents-currentCents);
     // Batch3 Due BUG fix: a voided payment is history, never the
     // confirmation draft's latest receipt; String() keeps a
     // dateless record from throwing the sort.
-    const receipts=(customer.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>payment&&payment.voided!==true).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-    const latest=receipts[0];
+    const latest=knownLatest!==undefined?knownLatest:latestReceiptFor(customer);
     // Dues Recovery Overhaul: the draft goes to the customer's
     // WhatsApp number (whatsappPhone preferred, primary fallback —
     // the same whatsappPhoneFor the receipt share uses), and the
@@ -355,7 +357,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   // recoveryPhoneEditing above.
   let recoveryWhatsappOpen=new Set();
   let recoveryGroupsWired=false;
+  let recoverySearchTimer=null;
+  const flushRecoverySearch=()=>{if(recoverySearchTimer){clearTimeout(recoverySearchTimer);recoverySearchTimer=null;const s=$('#recoverySearchInput');recoveryFilter.query=s?.value??recoveryFilter.query;}};
   let lastRecoveryResult=null;
+  let lastRecoveryShared=null;
   const recoveryDueBadge=row=>{
     const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const currentMonth=monthsForHistory(new Date())[0];
@@ -385,18 +390,24 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const aliasFields=[customer?.fatherOrReferenceName,customer?.landlordOrGuarantorName,
       ...(Array.isArray(customer?.searchAliases)?customer.searchAliases:[])];
     if(searchFieldsMatchQuery([row.name,customer?.nameUrdu,row.area,row.package,...aliasFields],query))return true;
-    const digits=query.replace(/\D/g,'');
-    if(digits.length>=3){
-      const numbers=[row.phone,customer?.phone,customer?.whatsappPhone].map(value=>String(value??'').replace(/\D/g,''));
+    // Batch5 Due: phone match only for a phone-like query — "abc123"
+    // is a name being typed, not a phone search. Urdu digits fold.
+    const foldedQuery=query.replace(/[\u0660-\u0669\u06F0-\u06F9]/g,ch=>String(ch.charCodeAt(0)&0xF));
+    const digits=foldedQuery.replace(/\D/g,'');
+    if(digits.length>=3&&/^[+#()\d\s-]+$/.test(foldedQuery)){
+      const numbers=[row.phone,customer?.phone,customer?.whatsappPhone].map(value=>String(value??'').replace(/[\u0660-\u0669\u06F0-\u06F9]/g,ch=>String(ch.charCodeAt(0)&0xF)).replace(/\D/g,''));
       if(numbers.some(value=>value&&value.includes(digits)))return true;
     }
     return false;
   };
   function renderRecoveryGroups(result) {
     const host=$('#duesRecoveryGroups');if(!host||!result)return;
-    const state=getState(),customerById=new Map((state.customers??[]).map(customer=>[customer.id,customer]));
-    // Chief 2026-12-26: one allocation hisaab for the whole list, not per card.
-    const sharedAllocations=calculatePaymentAllocations(state);
+    const state=getState();
+    // Batch5 Due speed: allocations + customer map once per recovery
+    // result, reused by search/filter renders (reset in renderRecovery).
+    if(!lastRecoveryShared)lastRecoveryShared={customerById:new Map((state.customers??[]).map(customer=>[customer.id,customer])),allocations:calculatePaymentAllocations(state)};
+    const customerById=lastRecoveryShared.customerById;
+    const sharedAllocations=lastRecoveryShared.allocations;
     const sharedTemplateOptions=[['friendly','Friendly reminder'],['overdue','Urgent due'],['final','Disconnection notice'],['payment-confirmation','Payment confirmation']].map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
     // Batch2 Due: sort inside each group only — group/priority order
     // stays the default and is never reordered across groups.
@@ -425,14 +436,14 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       return `<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visibleAll.length} customer(s) · ${escapeHtml(formatAmount(visibleAll.reduce((sum,row)=>sum+row.outstandingCents,0)/100))} recoverable</span></div><div class="recovery-customer-list">${visible.map(row=>{
         const customer=customerById.get(row.customerId)??null;
         const savedPhone=customer?whatsappPhoneFor(customer):'';
-        const lastPaid=(customer?.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>payment&&payment.voided!==true).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]??null;
+        const lastPaid=latestReceiptFor(customer);
         const lastPaidLine=lastPaid?t('due_last_payment',null,{date:formatHisaabDate(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
         const waadaToday=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:formatHisaabDate(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:formatHisaabDate(row.promiseDate)}))}</span>`:'';
         const templateOptions=sharedTemplateOptions;
-        const draft=followupFor(row,'friendly',sharedAllocations,new Date());
+        const draft=followupFor(row,'friendly',sharedAllocations,new Date(),customer,lastPaid);
         const tagTone=row.healthTag?.tone==='paid'?'ds-chip--paid':row.healthTag?.tone==='overdue'?'ds-chip--overdue':'ds-chip--info';
         const editing=recoveryPhoneEditing?.customerId===row.customerId;
         // The WhatsApp row: a working draft gets the green Send button
@@ -570,19 +581,21 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const search=$('#recoverySearchInput');
     if(search&&!search.dataset.wiredRecoveryFilter){
       search.dataset.wiredRecoveryFilter='true';
-      search.addEventListener('input',()=>{recoveryShownLimit=100;recoveryFilter.query=search.value??'';if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);});
+      // Batch5 Due: 150ms trailing debounce (Sharafat 81 pattern) —
+      // har harf par poora filter render nahi, fire-time value parho.
+      search.addEventListener('input',()=>{if(recoverySearchTimer)clearTimeout(recoverySearchTimer);recoverySearchTimer=setTimeout(()=>{recoverySearchTimer=null;recoveryShownLimit=100;recoveryFilter.query=search.value??'';if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);},150);});
     }
     const mohalla=$('#recoveryMohallaFilter');
     if(mohalla&&!mohalla.dataset.wiredRecoveryFilter){
       mohalla.dataset.wiredRecoveryFilter='true';
-      mohalla.addEventListener('change',()=>{recoveryShownLimit=100;recoveryFilter.mohalla=mohalla.value;if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);});
+      mohalla.addEventListener('change',()=>{flushRecoverySearch();recoveryShownLimit=100;recoveryFilter.mohalla=mohalla.value;if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);});
     }
     const pills=$('#recoveryPriorityPills');
     if(pills&&!pills.dataset.wiredRecoveryFilter){
       pills.dataset.wiredRecoveryFilter='true';
       pills.addEventListener('click',event=>{
         const pill=event.target?.closest?.('[data-recovery-priority]');if(!pill)return;
-        recoveryShownLimit=100;recoveryFilter.priority=pill.dataset.recoveryPriority;
+        flushRecoverySearch();recoveryShownLimit=100;recoveryFilter.priority=pill.dataset.recoveryPriority;
         pills.querySelectorAll('[data-recovery-priority]').forEach(button=>button.setAttribute('aria-pressed',String(button===pill)));
         if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);
       });
@@ -592,12 +605,13 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const sort=$('#recoverySortSelect');
     if(sort&&!sort.dataset.wiredRecoveryFilter){
       sort.dataset.wiredRecoveryFilter='true';
-      sort.addEventListener('change',()=>{recoveryShownLimit=100;recoveryFilter.sort=sort.value;if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);});
+      sort.addEventListener('change',()=>{flushRecoverySearch();recoveryShownLimit=100;recoveryFilter.sort=sort.value;if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);});
     }
     const clear=$('#recoveryClearFilters');
     if(clear&&!clear.dataset.wiredRecoveryFilter){
       clear.dataset.wiredRecoveryFilter='true';
       clear.addEventListener('click',()=>{
+        if(recoverySearchTimer){clearTimeout(recoverySearchTimer);recoverySearchTimer=null;}
         recoveryShownLimit=100;recoveryFilter={query:'',mohalla:'all',priority:'all',sort:'priority'};
         const search=$('#recoverySearchInput');if(search)search.value='';
         const mohalla=$('#recoveryMohallaFilter');if(mohalla)mohalla.value='all';
@@ -611,6 +625,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const host=$('#duesRecoveryGroups');if(!host)return;
     const state=getState(),result=buildSmartDuesRecovery(state,new Date());
     lastRecoveryResult=result;
+    lastRecoveryShared=null;
     setText('#recoveryFormula',`${result.formula} Total recoverable: ${formatAmount(result.totalRecoverable)} across ${result.totalCustomers} customer(s).`);
     const summary=$('#recoverySummaryBar');
     if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>Pending</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${result.totalCustomers} customer${result.totalCustomers === 1 ? '' : 's'}</span></div><div class="recovery-summary-stat"><span>Arrears (old)</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>Current month</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;

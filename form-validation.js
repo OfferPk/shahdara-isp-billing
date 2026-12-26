@@ -572,7 +572,8 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   const custNum = customer.customerNumber || customer.id;
   const isSelected = customer.id === selectedCustomerId;
   const balance = getCustomerMonthBalance(customer, selectedBillingMonth, allocations);
-  const area = customer.mohalla || customer.area || '—';
+  const rawArea = customer.mohalla || customer.area || '—';
+  const area = canonicalMohalla(rawArea)?.label ?? rawArea;
   const plan = customer.packageSpeed || t('cust_not_set');
   const service = customer.serviceStatus || 'not-set';
   const CUST_TABLE_SERVICE_WORDS = { active: 'cust_service_active', offline: 'cust_service_offline', 'not-set': 'cust_not_set' };
@@ -618,7 +619,7 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
     <td class="col-plan"><span class="table-plan-badge">${escapeHtml(plan)}</span></td>
     <td class="col-service"><span class="table-service-pill service-${escapeHtml(service)}">${escapeHtml(serviceLabel)}</span></td>
     <td class="col-billing"><span class="table-billing-badge ${billingClass}">${escapeHtml(billingLabel)}</span></td>
-    <td class="col-balance font-mono ${balance > 0 ? 'text-due' : 'text-clear'}"><bdi>PKR ${safeNum}</bdi></td>
+    <td class="col-balance font-mono ${billingStatus === 'not-set' ? 'text-muted' : balance > 0 ? 'text-due' : 'text-clear'}">${billingStatus === 'not-set' ? '—' : `<bdi>PKR ${safeNum}</bdi>`}</td>
     <td class="col-action">
       <button class="secondary-button table-select-btn" type="button" data-customer-id="${escapeHtml(customer.id)}">${t('cust_table_open')}</button>
       ${archived ? `<button class="secondary-button table-unarchive-btn" type="button" data-unarchive-customer="${escapeHtml(customer.id)}">${t('cust_card_unarchive')}</button>` : ''}

@@ -4652,7 +4652,7 @@ function renderDashboard() {
       kpiMonthFill.style.width = `${pct}%`;
       kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
       const remaining = Math.max(0, (kpis.currentMonthBilled || 0) - (kpis.currentMonthCollection || 0));
-      if (kpiRateSub && remaining > 0) kpiRateSub.textContent += ` · ${t('dash_monthtarget_remaining', null, { amount: formatAmount(remaining) })}`;
+      if (kpiRateSub && remaining > 0) kpiRateSub.textContent += ' · ' + t('dash_monthtarget_remaining', null, { amount: formatAmount(remaining) });
     }
   }
   const kpiDuesEl = $('#kpiTotalDue');

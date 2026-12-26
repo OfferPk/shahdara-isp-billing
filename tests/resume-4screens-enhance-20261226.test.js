@@ -15,7 +15,7 @@ const index = read('index.html');
 test('QC: method/date/other chips carry aria-pressed with is-active', () => {
   assert.match(qc, /chip\.setAttribute\('aria-pressed', String\(isMatch\)\)/);
   assert.match(qc, /bigWalletOtherBtn\?\.setAttribute\('aria-pressed'/);
-  assert.match(qc, /chip\.setAttribute\('aria-pressed', String\(chipActive\)\)/);
+  assert.match(qc, /chip\.setAttribute\('aria-pressed', String\(chip\.getAttribute\('data-qc-date-chip'\)/);
 });
 
 test('QC: search matches father/alias and digit-only phone', () => {

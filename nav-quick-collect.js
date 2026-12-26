@@ -5017,13 +5017,13 @@ export function setupQuickCollectModal({
     // hides again the moment a big button is picked.
     const isOther = bigWalletMethodIsOtherMethod(val, PAYMENT_METHODS, isCashPaymentMethod(val));
     bigWalletOtherBtn?.classList.toggle('is-active', isOther);
-    bigWalletOtherBtn?.setAttribute('aria-pressed', String(isOther));
     if (methodSelect) methodSelect.style.display = isOther ? '' : 'none';
     // Plan 444: every method change refreshes the pending-clearance
     // flag too — a chip tap, a shop pick, a list pick, or the form
     // opening with a remembered method all land here, so the flag
     // can never sit stale beside a method it does not belong to.
     renderPendingClearanceFlag();
+    bigWalletOtherBtn?.setAttribute('aria-pressed', String(isOther));
     syncShopChips();
   }
 
@@ -5196,9 +5196,8 @@ export function setupQuickCollectModal({
     if (!dateInput) return;
     const active = paymentDateChipForDate(dateInput.value, getPakistanLocalDate());
     dateChips.forEach(chip => {
-      const chipActive = chip.getAttribute('data-qc-date-chip') === active;
-      chip.classList.toggle('is-active', chipActive);
-      chip.setAttribute('aria-pressed', String(chipActive));
+      chip.classList.toggle('is-active', chip.getAttribute('data-qc-date-chip') === active);
+      chip.setAttribute('aria-pressed', String(chip.getAttribute('data-qc-date-chip') === active));
     });
     // Plan 631: the label follows the same date the chips just lit.
     syncDateLabel();

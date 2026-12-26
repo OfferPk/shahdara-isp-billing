@@ -461,6 +461,10 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
       value: id,
       name,
       number,
+      // Batch6 combobox: carry match-only fields (never displayed)
+      // so phone last-four and the Urdu name find the customer.
+      phone: textOfValue(safeGet(rawEntry, 'phone')) || textOfValue(safeGet(rawEntry, 'whatsappPhone')),
+      nameUrdu: textOfValue(safeGet(rawEntry, 'nameUrdu')) || textOfValue(safeGet(rawEntry, 'searchUrdu')),
       mohalla: comboboxMohalla(rawEntry),
       totalDues,
       hasDues: totalDues !== null && totalDues > 0,
@@ -489,14 +493,29 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
   const list = Array.isArray(choices) ? choices : [];
   const normalized = foldKey(foldDigits(cleanText(query ?? '')));
   if (!normalized) return [...list];
+  // Batch6 combobox: every typed token must match some field, in
+  // any order ("raza ali", "ali bani", "#1 ali") — the main Quick
+  // Collect list already works this way; the combobox was behind.
+  const tokens = normalized.split(/\s+/).filter(Boolean);
   return list.filter((choice) => {
     if (!choice || typeof choice !== 'object') return false;
     const number = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? '')).replace(/^#+/, '');
     const value = foldDigits(cleanText(safeGet(choice, 'value') ?? safeGet(choice, 'id') ?? '')).replace(/^#+/, '');
-    return foldKey(safeGet(choice, 'name') ?? safeGet(choice, 'fullName') ?? '').includes(normalized)
-      || (number !== '' && (number.includes(normalized) || `#${number}`.includes(normalized)))
-      || (value !== '' && (value === normalized.replace(/^#+/, '') || `#${value}` === normalized))
-      || foldKey(textOfValue(safeGet(choice, 'mohalla'))).includes(normalized);
+    const textFields = [safeGet(choice, 'name') ?? safeGet(choice, 'fullName') ?? '',
+      safeGet(choice, 'nameUrdu') ?? '', textOfValue(safeGet(choice, 'mohalla'))]
+      .map((field) => foldKey(field));
+    const phoneDigits = foldDigits(cleanText(safeGet(choice, 'phone') ?? '')).replace(/\D/g, '');
+    return tokens.every((token) => {
+      if (token.startsWith('#')) {
+        const bare = token.replace(/^#+/, '');
+        return (number !== '' && number === bare) || (value !== '' && value === bare);
+      }
+      if (textFields.some((field) => field.includes(token))) return true;
+      if (number !== '' && number.includes(token)) return true;
+      if (value !== '' && value === token) return true;
+      const digits = token.replace(/\D/g, '');
+      return digits.length >= 3 && phoneDigits.includes(digits);
+    });
   });
 }
 

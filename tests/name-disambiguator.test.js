@@ -160,7 +160,7 @@ test('CSS: badge uses pending theme tokens only, no hardcoded colours', () => {
 test('wiring: Customers card, Field Mode cards and QC picker all render the badge; module is not a build entry', () => {
   const app = readRepoFile('app.js');
   assert.ok(app.includes("from './name-disambiguator.js'"), 'app.js imports the module');
-  assert.ok(app.includes('${sameNameBadgeHtml(state, customer)}'), 'customer card renders the badge');
+  assert.ok(app.includes('${sameNameBadgeHtml(state, customer, new Date(), sameNameIndex)}'), 'customer card renders the badge');
   const field = readRepoFile('field-mode.js');
   assert.ok(field.includes("from './name-disambiguator.js'"), 'field-mode imports the module');
   assert.ok(field.includes('sameNameBadgeHtml(nameState'), 'field-mode cards render the badge');

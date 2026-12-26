@@ -297,7 +297,7 @@ function lastFourDigitsStatusLabels(match, statusLabelsById) {
 // line rides amber, and a paid-up name rides green. The base
 // classes never change, so the row keeps its shape and ellipsis in
 // both themes.
-export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsById) {
+export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsById, limit = Infinity) {
   const digits = lastFourDigitsQuery(query);
   if (!digits) return '';
   // Junk rows (no usable id or name) never render as pickable
@@ -324,7 +324,11 @@ export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsByI
   if (usable.length === 0) {
     return `\n      <p class="lfd-empty">${escapeHtml(lastFourDigitsSummaryText(usable, query))}</p>\n    `;
   }
-  return usable.map((match) => {
+  // Batch6: render cap only, same as the name-prefix strip.
+  const shownUsable = Number.isFinite(limit) ? usable.slice(0, Math.max(0, limit)) : usable;
+  const moreLine = usable.length > shownUsable.length
+    ? `<p class="lfd-empty">+${usable.length - shownUsable.length} more — use the mohalla filter or the list below</p>` : '';
+  return shownUsable.map((match) => {
     const duesText = lastFourDigitsDuesText(match, duesTextById);
     const labels = lastFourDigitsStatusLabels(match, statusLabelsById);
     const joinedLabels = labels.map((label) => label.replace(/\s+/g, ''));
@@ -332,5 +336,5 @@ export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsByI
     const isPaidUp = joinedLabels.includes('paidup');
     const label = duesText ? `${lastFourDigitsLineText(match)} · ${duesText}` : lastFourDigitsLineText(match);
     return `\n      <button type="button"\n              class="qc-customer-card lfd-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
-  }).join('');
+  }).join('') + moreLine;
 }

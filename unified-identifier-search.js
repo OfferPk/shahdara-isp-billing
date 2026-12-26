@@ -53,7 +53,7 @@ import {
   findCustomerById,
 } from './customer-id-lookup.js';
 import { partialPhoneMatches } from './partial-phone-search.js';
-import { customerMatchesSearchField } from './customer-search-filter.js';
+import { customerMatchesSearchField, searchFieldsMatchQuery } from './customer-search-filter.js';
 
 /**
  * The field id for the unified box — the "Any identifier" option in
@@ -183,6 +183,22 @@ export function unifiedIdentifierMatches(customer, query) {
   // match any substring of the stored number, whatever the stored
   // or typed formatting. The landlord/guarantor phone is not
   // matched here; it belongs to a different person.
+  // Batch6 Customers: mixed name+digits needs BOTH parts (Quick
+  // Collect Batch5 parity) — "ali 5277" must not list every 5277
+  // phone; and name+area ("ali bani") matches across fields.
+  const tokens = needle.split(/\s+/).filter(Boolean);
+  const digitTokens = tokens.filter((tok) => /^[+#()\d-]+$/.test(tok) && tok.replace(/\D/g, '').length >= 1);
+  const letterTokens = tokens.filter((tok) => !digitTokens.includes(tok));
+  const textFields = [customer.name, customer.nameUrdu, customer.fatherOrReferenceName,
+    customer.landlordOrGuarantorName,
+    ...(Array.isArray(customer.searchAliases) ? customer.searchAliases : []),
+    customer.mohalla, customer.area, customer.address];
+  if (digitTokens.length && letterTokens.length
+    && digitTokens.map((tok) => tok.replace(/\D/g, '')).join('').length >= 3) {
+    return searchFieldsMatchQuery(textFields, letterTokens.join(' '))
+      && partialPhoneMatches(customer, digitTokens.join(' '));
+  }
+  if (letterTokens.length > 1 && searchFieldsMatchQuery(textFields, needle)) return true;
   if (partialPhoneMatches(customer, needle)) return true;
   // The list's own name branch: plain contains over name, nameUrdu
   // and landlord/guarantor name, plus the father's/reference name,

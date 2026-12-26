@@ -1,4 +1,5 @@
 import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure } from './core.js';
+import { isVoidedPayment } from './payment-void-audit.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
 import { calculateDuesAgingBreakdown } from './dashboard-dues-aging.js';
 import { canonicalMohalla } from './phase3.js';
@@ -20,6 +21,37 @@ function escapeXml(str) {
  * Calculates extended dashboard KPIs including active subscriber breakdown,
  * bill payment status for the current month, new connections, and collection rates.
  */
+// Batch6 Dashboard: Month bridge — why the Month KPI (cash by
+// payment date, archived included) and Reports Collected (this
+// month's bills, archived excluded, any payment date) differ.
+// Exact partition in cents: Reports = KPI - otherBillMonth
+// - archivedCurrent + otherDate. Voided never counts either side.
+export function calculateMonthBridge(state, month) {
+  const centsOf = (value) => Math.round(Number(value || 0) * 100);
+  let kpiCents = 0, otherBillMonthCents = 0, archivedCents = 0, otherDateCents = 0;
+  for (const customer of state?.customers ?? []) {
+    const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+    const firstCurrent = bills.find((bill) => bill?.month === month);
+    for (const bill of bills) {
+      for (const payment of bill?.payments ?? []) {
+        if (!payment || isVoidedPayment(payment)) continue;
+        const cents = centsOf(payment.amount);
+        const paidThisMonth = typeof payment.date === 'string' && payment.date.slice(0, 7) === month;
+        if (paidThisMonth) {
+          kpiCents += cents;
+          if (bill !== firstCurrent) otherBillMonthCents += cents;
+          else if (customer.archived === true) archivedCents += cents;
+        } else if (bill === firstCurrent && customer.archived !== true) {
+          otherDateCents += cents;
+        }
+      }
+    }
+  }
+  const reportsCents = kpiCents - otherBillMonthCents - archivedCents + otherDateCents;
+  return { kpiCents, reportsCents, otherBillMonthCents, archivedCents, otherDateCents,
+    differenceCents: reportsCents - kpiCents };
+}
+
 export function calculateDashboardKpis(state, referenceDate = new Date()) {
   const totals = calculateDashboard(state, referenceDate);
   const currentMonth = totals.currentMonth;

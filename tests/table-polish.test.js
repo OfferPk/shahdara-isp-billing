@@ -189,9 +189,12 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
     assert.match(body, /selectedBillingFilter = 'all';/);
     assert.match(body, /customerCurrentPage = 1;/);
     assert.match(body, /renderCustomers\(\);/);
-    // Fork 2 (a): renderCustomers() ONLY — the global-query staleness is
-    // found-not-fixed, not widened here.
-    assert.doesNotMatch(body, /renderGlobalSearch|renderTransactions|renderMonthlyReport/);
+    // Batch6: the found-not-fixed staleness is fixed — reset now
+    // re-renders the global-query surfaces too.
+    assert.match(body, /renderGlobalSearch\(\);/);
+    assert.match(body, /renderTransactions\(\);/);
+    assert.match(body, /renderMonthlyReport\(\);/);
+    assert.match(body, /archivedCurrentPage = 1;/);
     // Month and sort are untouched, exactly as the table reset left them.
     assert.doesNotMatch(body, /selectedBillingMonth|customerSortBy/);
     // Both buttons call the one handler; the old inline body is gone.

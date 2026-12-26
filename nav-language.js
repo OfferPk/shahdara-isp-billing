@@ -2356,6 +2356,10 @@ export const TRANSLATIONS = {
     // figure only; the billed figure + rate move to the sub-line.
     dash_kpi_month_sub: 'of {billed} billed ({rate}%)',
     dash_kpi_month_sub_zero: 'of {billed} billed',
+    dash_kpi_month_bridge_head: 'Reports {reports}',
+    dash_kpi_month_bridge_other: 'other-month bills {amount}',
+    dash_kpi_month_bridge_archived: 'archived {amount}',
+    dash_kpi_month_bridge_earlier: 'paid earlier {amount}',
     dash_defaulters_sing: '{count} customer',
     dash_defaulters_plur: '{count} customers',
     dash_worklist_dues: '{amount} dues (> {days}d)',
@@ -8320,6 +8324,10 @@ export const TRANSLATIONS = {
     // figure only; the billed figure + rate move to the sub-line.
     dash_kpi_month_sub: '{billed} میں سے ({rate}%)',
     dash_kpi_month_sub_zero: '{billed} میں سے',
+    dash_kpi_month_bridge_head: 'رپورٹس {reports}',
+    dash_kpi_month_bridge_other: 'دوسرے مہینے کے بل {amount}',
+    dash_kpi_month_bridge_archived: 'محفوظ شدہ {amount}',
+    dash_kpi_month_bridge_earlier: 'پہلے ادا شدہ {amount}',
     dash_defaulters_sing: '{count} گاہک',
     dash_defaulters_plur: '{count} گاہک',
     dash_worklist_dues: '{amount} واجبات (> {days} دن)',

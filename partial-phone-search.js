@@ -162,7 +162,7 @@ export function partialPhoneMatches(customer, query) {
   else if (digits.startsWith('920')) prefixForms.push(digits.slice(3));
   else if (digits.startsWith('92')) prefixForms.push(digits.slice(2));
   else if (digits.startsWith('03')) prefixForms.push(digits.slice(1));
-  for (const value of [safeField(customer, 'phone'), safeField(customer, 'customerPhone')]) {
+  for (const value of [safeField(customer, 'phone'), safeField(customer, 'customerPhone'), safeField(customer, 'whatsappPhone'), safeField(customer, 'alternatePhone')]) {
     const stored = partialPhoneDigits(value);
     if (stored && stored.includes(digits)) return true;
     const nationalStored = partialPhoneNationalDigits(value);

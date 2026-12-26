@@ -3950,6 +3950,15 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   min-width: 0;
 }
 
+/* Batch6 Dashboard: the Month bridge line wraps instead of
+   clipping at 360px. */
+.home-kpi-bridge {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
 /* Home Dashboard polish (A1): the KPI cards are columnar — a 28px
    icon-tile header row above a full-width value, so the PKR figure
    gets the whole card width on one line instead of wrapping beside

@@ -2,7 +2,7 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
 import { areaFilterKey, customerInArea } from './area-operations.js';
 import { t } from './nav-language.js';
@@ -661,7 +661,18 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     'Service Status',
     `Billing Status (${billingMonth || 'Selected Month'})`,
     'Balance Due (PKR)',
-    'Total Collections (PKR)'
+    'Total Collections (PKR)',
+    // Batch7 Customers: append-only columns the card already shows
+    // (Urdu name, WhatsApp, kul outstanding incl. manual baqaya) —
+    // the first 13 columns keep their exact order. Passwords never.
+    'Urdu Name',
+    'WhatsApp',
+    'Alternate Phone',
+    'Father / Reference',
+    'Connection Date',
+    'Outstanding Total (PKR)',
+    'Manual Baqaya (PKR)',
+    'Receipts Count'
   ];
 
   const escapeCsv = val => {
@@ -712,7 +723,20 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       // Batch3 Customers: a not-set month has no balance to state —
       // the cell stays empty instead of a misleading figure.
       escapeCsv(billStatus === 'Not set' ? '' : balance),
-      escapeCsv(collections)
+      escapeCsv(collections),
+      escapeCsv(cust.nameUrdu || ''),
+      escapeCsv(whatsappPhoneFor(cust) || ''),
+      escapeCsv(cust.alternatePhone || ''),
+      escapeCsv(cust.fatherOrReferenceName || ''),
+      escapeCsv(cust.connectionDate || ''),
+      // Inline shared figure (engine balances + manual baqaya);
+      // importing manual-baqaya here would close an import cycle.
+      escapeCsv(((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => {
+        const balance = allocations?.forMonth?.(cust.id, bill?.month)?.balanceDueCents;
+        return sum + (typeof balance === 'number' && balance > 0 ? balance : 0);
+      }, 0) + manualBaqayaOutstandingCents(cust)) / 100),
+      escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
+      escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0))
     ].join(',');
   });
 

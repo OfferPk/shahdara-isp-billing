@@ -112,7 +112,7 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
     const csv = generateCustomerRosterCsv([voidedOnly], { billingMonth: '2026-10' });
     const lines = csv.split('\r\n');
     assert.strictEqual(lines.length, 2, 'Header plus the one customer row');
-    assert.match(lines[1], /"PENDING","2000","0"$/, 'Voided-only row: PENDING, full 2000 due, 0 collected');
+    assert.match(lines[1], /"PENDING","2000","0",/, 'Voided-only row: PENDING, full 2000 due, 0 collected');
     assert.doesNotMatch(lines[1], /"PAID"/);
 
     // Mixed case: a real 500 plus a voided 1500 on a 2000 bill → PARTIAL,
@@ -127,7 +127,7 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
       ]
     };
     const mixedCsv = generateCustomerRosterCsv([mixed], { billingMonth: '2026-10' });
-    assert.match(mixedCsv.split('\r\n')[1], /"PARTIAL","1500","500"$/);
+    assert.match(mixedCsv.split('\r\n')[1], /"PARTIAL","1500","500",/);
   });
 
   await t.test('index.html contains customerTableExpandBtn, exportCustomerRosterCsvBtn, and sortable headers', () => {

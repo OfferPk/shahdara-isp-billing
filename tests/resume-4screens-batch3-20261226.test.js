@@ -89,8 +89,8 @@ test('Due followupFor excludes voided, String date sort', () => {
   // just above followupFor; voided/String-sort literals live there.
   const block = owner.slice(owner.indexOf('const latestReceiptFor'));
   const body = block.slice(0, block.indexOf('recoveryFilter='));
-  assert.match(body, /payment\.voided!==true/);
-  assert.match(body, /String\(b\.date\)\.localeCompare\(String\(a\.date\)\)/);
+  assert.match(body, /payment\.voided===true/); // Batch7 single-pass, voided still excluded
+  assert.match(body, /String\(payment\.date\)\.localeCompare\(String\(latest\.date\)\)/);
 });
 
 // 6. Due search parity + placeholder.
@@ -108,7 +108,7 @@ test('Due showing arrears/current split + priority pill count badges', () => {
   assert.match(owner, /recoveryShownCurrentCents/);
   assert.match(owner, /due_showing_split/);
   assert.match(owner, /data-recovery-priority/);
-  assert.match(owner, /baseLabel/);
+  assert.match(owner, /recovery_pill_all/); // Batch7 pill labels from i18n, no stale cache
   // summary grand total line untouched
   assert.match(owner, /Total recoverable:/);
 });

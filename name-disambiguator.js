@@ -177,22 +177,24 @@ function nameKeysOf(customer) {
  * sharing at least one normalized name form with this one.
  */
 export function buildSameNameIndex(customers) {
+  // Batch7 speed: name keys normalized once per customer (was 3x).
   const list = (Array.isArray(customers) ? customers : [])
     .filter((customer) => customer && typeof customer === 'object' && !Array.isArray(customer)
-      && !isArchivedCustomer(customer) && canonicalCustomerId(customer) !== ''
-      && nameKeysOf(customer).length > 0);
+      && !isArchivedCustomer(customer) && canonicalCustomerId(customer) !== '')
+    .map((customer) => ({ customer, keys: nameKeysOf(customer) }))
+    .filter((entry) => entry.keys.length > 0);
   const idsByKey = new Map();
-  for (const customer of list) {
-    for (const key of nameKeysOf(customer)) {
+  for (const { customer, keys } of list) {
+    for (const key of keys) {
       if (!idsByKey.has(key)) idsByKey.set(key, new Set());
       idsByKey.get(key).add(canonicalCustomerId(customer));
     }
   }
   const index = new Map();
-  for (const customer of list) {
+  for (const { customer, keys } of list) {
     const ownId = canonicalCustomerId(customer);
     const others = new Set();
-    for (const key of nameKeysOf(customer)) {
+    for (const key of keys) {
       for (const id of idsByKey.get(key) ?? []) {
         if (id !== ownId) others.add(id);
       }

@@ -120,7 +120,7 @@ import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, assessBackupHealth,
 import { verifyBackup, describeRestoreChanges } from './backup-verification.js?v=1.11.0';
 import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaError, selectSafetySnapshotsToRotate, countLedgerRecords, verifyLiveLedger, rankRecoveryCandidates, createSaveFallbackStore } from './storage-safety.js?v=1.11.0';
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
-import { calculateDashboardKpis, calculateMonthBridge, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
+import { calculateDashboardKpis, calculateMonthBridge, calculateDuesBridge, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
 import { queueTelecomCharts, setLazyBusy } from './lazy-telecom.js';
 import { setupTotalInstallAnimation, cancelTotalInstallCountUp } from './total-install-animation.js';
 import { setupNavigationDrawer, updateNavigationBadges, setupSidebarRailToggle, setupScrollToTop, setupSpeedDialScrollHide, wireDsIcons, setupNetworkStatusIndicator, setupKeyboardShortcuts, setupMobileActionSheet, triggerHaptic, setupPullToRefresh, setupCommandPalette, setupSwipeNavigation, setupOfflineSyncBanner, setupMobileSpeedDial, setupOfflineQueueModal, setupMobileBreadcrumbs, setupTabSliderIndicator, setupCustomerEnrollmentWizard, startOfflineQueueAutoRetryEngine, setupFieldDiagnosticsModal, setupFieldRouteSheet, setupFieldWorkOrderSheet, setupSyncConflictModal, setupOpticalSignalMapModal, setupVehicleTransferModal, setupAerialAlertsModal, setupMobileOtdrTraceModal, setupMobileGpsBreadcrumbsModal, setupMobileOpmTestingModal, setupMobileVflModal, setupMobileFusionSpliceModal, setupMobileWifiSurveyModal, setupMobileOpticalBudgetModal, setupMobileFdtAllocationModal, setupMobileOntDiagnosticsModal, setupMobileFiberProbeModal, setupMobileSplitterTreeModal, setupMobileMacroBendModal, setupMobileAttenuatorModal, setupMobileOrlModal, setupMobileCleaverModal, setupMobileOltsModal, setupMobileFiberIdentifierModal, setupMobileMpoModal, setupMobileFastConnectorModal, setupMobileOtdrLaunchModal, setupMobileBareFiberAdapterModal, setupMobileSlsToneModal, setupMobileFiberTalksetModal, setupMobileWdmSpectrumModal, setupMobileMidspanAccessModal, setupMobilePowerLoggerModal, setupMobileDropRetentionModal, setupMobileRefJumpersModal, setupMobileRibbonSeparatorModal, setupMobileMechanicalSpliceModal, setupMobileFiberMicroscopeModal, setupMobileConnectorCleaningModal, setupMobileOtdrDeadzoneModal, setupMobileTubeShavingModal, setupQuickCollectModal, setupFastCustomerSearchModal, setupMobileQuickProfileModal, setupLanguageToggle, setupPendingActionsModal, setupPwaInstallPrompt, setupPwaStatusModal, setupPwaShortcuts, setupSwUpdatePrompt, createLazyModalController, deferLowPriorityInit, t } from './nav.js?v=1.11.0';
@@ -4762,7 +4762,25 @@ function renderDashboard() {
   }
   const kpiDuesEl = $('#kpiTotalDue');
   if (kpiDuesEl) {
-    kpiDuesEl.textContent = retainedBills.length === 0 ? 'PKR 0' : pricedRetainedBills.length ? formatAmount(totals.totalDue) : t('dash_not_set');
+    // Batch7 Dashboard: a real total due is never hidden behind the
+    // retained-window guard (old-bill-only dues read PKR 0 before).
+    kpiDuesEl.textContent = totals.totalDue > 0 ? formatAmount(totals.totalDue)
+      : retainedBills.length === 0 ? 'PKR 0' : pricedRetainedBills.length ? formatAmount(totals.totalDue) : t('dash_not_set');
+    const duesBridgeEl = $('#kpiDuesBridgeSub');
+    if (duesBridgeEl) {
+      const bridge = calculateDuesBridge(state, referenceDate);
+      if (bridge.differenceCents !== 0) {
+        const parts = [t('dash_dues_bridge_head', null, { list: formatAmount(bridge.listCents / 100) })];
+        if (bridge.missingCents > 0) parts.push(t('dash_dues_bridge_missing', null, { amount: formatAmount(bridge.missingCents / 100) }));
+        if (bridge.freeCents > 0) parts.push(t('dash_dues_bridge_free', null, { amount: formatAmount(bridge.freeCents / 100) }));
+        if (bridge.roundingCents !== 0) parts.push(t('dash_dues_bridge_rounding', null, { amount: formatAmount(bridge.roundingCents / 100) }));
+        duesBridgeEl.textContent = parts.join(' · ');
+        duesBridgeEl.hidden = false;
+      } else {
+        duesBridgeEl.textContent = '';
+        duesBridgeEl.hidden = true;
+      }
+    }
   }
   // Home Dashboard overhaul: the Total Dues card's sub-line is the
   // ENGINE-based accounts-with-dues count (a bill counts only when
@@ -17101,19 +17119,30 @@ $('#customerTableExpandBtn')?.addEventListener('click', () => {
     btn.title = isExpanded ? 'Restore 2-column sidebar view' : 'Maximize Table / Full Screen Width';
   }
 });
-$('#exportCustomerRosterCsvBtn')?.addEventListener('click', () => {
+$('#exportCustomerRosterCsvBtn')?.addEventListener('click', (event) => {
   // Batch2: export uses the SAME filtered pipeline as the screen
   // (pill, search-field, canonical area, relevance) — full filtered
   // active set, never the page slice, archived stays out as before.
+  const button = event?.currentTarget;
+  if (button?.disabled) return;
   const allocations = calculatePaymentAllocations(state);
   const { active: sorted } = filteredCustomerRoster(allocations);
-  const csv = generateCustomerRosterCsv(sorted, {
-    billingMonth: selectedBillingMonth,
-    allocations
-  });
-  const filename = `shahdara-customer-roster-${selectedBillingMonth || 'all'}.csv`;
-  downloadCsvFile(filename, csv);
-  toast(`Exported ${sorted.length} customer records to CSV.`);
+  // Batch7 Customers: an empty export is not a success — no file,
+  // honest toast in the current language.
+  if (!sorted.length) { toast(t('cust_export_empty')); return; }
+  if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
+  try {
+    const csv = generateCustomerRosterCsv(sorted, {
+      billingMonth: selectedBillingMonth,
+      allocations
+    });
+    const filtered = customerFiltersActiveSummaryParts().length > 0 || Boolean(customerListQuery().trim());
+    const filename = `shahdara-customer-roster-${selectedBillingMonth || 'all'}${filtered ? '_filtered' : ''}-${getPakistanLocalDate()}.csv`;
+    const ok = downloadCsvFile(filename, csv);
+    toast(ok ? t('cust_export_done', null, { count: sorted.length }) : t('cust_export_failed'));
+  } finally {
+    if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+  }
 });
 $('#customerRosterTableBody')?.addEventListener('click', event => {
   const btn = event.target.closest('[data-customer-id]');
@@ -20282,6 +20311,7 @@ window.addEventListener('shahdara:language-change', () => {
   renderDashboard();
   renderMonthlyReport();
   renderTransactions(); // G22f: page info + option labels in the new language
+  refreshOwnerCenter(); // Batch7 Due: recovery labels follow the language
   updateProfileCompletionCounter();
   syncAddInstallDetails(); // F7: badge wording follows the language
 });

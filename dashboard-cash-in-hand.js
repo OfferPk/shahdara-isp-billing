@@ -154,7 +154,7 @@ function paymentDates(state) {
  */
 export function calculateCashInHand(state, referenceDate, storage = null) {
   const today = formatDateYmd(referenceDate);
-  const summary = { today, amountCents: 0, count: 0 };
+  const summary = { today, amountCents: 0, count: 0, oldestDate: null, oldestAgeDays: 0 };
   if (!today) return summary;
   const safeState = normalizedState(state);
   const handedOverDates = new Set();
@@ -174,7 +174,11 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
       if (!Number.isSafeInteger(total)) continue;
       summary.amountCents = total;
       summary.count += 1;
+      if (!summary.oldestDate) summary.oldestDate = date;
     }
+  }
+  if (summary.oldestDate) {
+    summary.oldestAgeDays = Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${summary.oldestDate}T00:00:00Z`)) / 86400000));
   }
   return summary;
 }
@@ -205,4 +209,12 @@ export function renderDashboardCashInHand(doc, summary) {
   if (lineEl) lineEl.textContent = cashInHandCountText(summary);
   const emptyEl = doc.getElementById('cihCashEmpty');
   if (emptyEl) emptyEl.hidden = safeCount(summary.count) > 0;
+  // Batch7 Dashboard: oldest un-handed cash date + age, hidden when
+  // nothing is in hand or the oldest cash is today's.
+  const oldestEl = doc.getElementById('cihCashOldest');
+  if (oldestEl) {
+    const show = safeCount(summary.count) > 0 && summary.oldestDate && summary.oldestAgeDays > 0;
+    oldestEl.hidden = !show;
+    oldestEl.textContent = show ? t('dash_cash_oldest', null, { date: summary.oldestDate, days: summary.oldestAgeDays }) : '';
+  }
 }

@@ -34,10 +34,12 @@ const validStamp = (v) => {
 const truthyFlag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'on', '1'].includes(v.trim().toLowerCase()));
 export const escapeReminderHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+// Batch7 speed: cached formatter, output identical.
+const billReminderMonthFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' });
 /** Billing-month key (YYYY-MM) in Pakistan time for a Date. */
 export function billReminderMonthKey(date = new Date()) {
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) date = new Date();
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' }).formatToParts(date);
+  const parts = billReminderMonthFormat.formatToParts(date);
   const y = parts.find((p) => p.type === 'year')?.value;
   const m = parts.find((p) => p.type === 'month')?.value;
   return `${y}-${m}`;

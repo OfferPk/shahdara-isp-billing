@@ -39,7 +39,8 @@ import {
   prepayTermsOf,
   whatsappPhoneFor,
   receiptPhoneSaveField,
-  listTransactions
+  listTransactions,
+  getLedgerVersion
 } from './core.js';
 import { looseChangeChipsMarkup, looseChangeCreditCents } from './loose-change-credit.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
@@ -495,6 +496,49 @@ function isDamagedPickerCustomer(customer) {
   return false;
 }
 
+
+// Batch7 QC speed: stable healthy-state identity. A fresh
+// {...state, customers} subset every render defeated both the
+// scorer memo (owner-insights WeakMap by state identity) and the
+// allocations single-slot memo, so every keystroke recomputed
+// both. Cache by state identity + ledger version + customers
+// reference; when nobody is damaged the healthy state IS the
+// state itself, sharing memos with Due/Field/Owner renders.
+const healthyPickerCache = new WeakMap();
+export function healthyPickerState(state) {
+  if (!state || typeof state !== 'object' || !Array.isArray(state.customers)) {
+    return { healthyState: state, skippedDamaged: 0 };
+  }
+  const version = getLedgerVersion();
+  // Cheap mutation fingerprint: in-place edits (a payment pushed
+  // without persist) must not serve a stale memo — the old fresh
+  // subset identity recomputed allocations every render.
+  let fingerprint = state.customers.length;
+  for (const customer of state.customers) {
+    const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+    fingerprint += bills.length * 1000003;
+    for (const bill of bills) {
+      fingerprint += (Number(bill?.dueAmount) || 0);
+      const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+      fingerprint += payments.length * 1009;
+      for (const payment of payments) fingerprint += Number(payment?.amount) || 0;
+    }
+  }
+  const hit = healthyPickerCache.get(state);
+  if (hit && hit.version === version && hit.customersRef === state.customers && hit.fingerprint === fingerprint) return hit.entry;
+  const healthyCustomers = state.customers.filter((c) => !isDamagedPickerCustomer(c));
+  const skippedDamaged = state.customers.filter((c) => !c?.archived && isDamagedPickerCustomer(c)).length;
+  // Fingerprint moved since the cached entry (in-place edit): a
+  // fresh wrapper identity evicts the allocations/scorer memos.
+  const mutated = Boolean(hit && hit.fingerprint !== fingerprint);
+  const healthyState = healthyCustomers.length === state.customers.length && !mutated
+    ? state
+    : { ...state, customers: healthyCustomers };
+  const entry = { healthyState, skippedDamaged };
+  healthyPickerCache.set(state, { version, customersRef: state.customers, fingerprint, entry });
+  return entry;
+}
+
 /**
  * Retrieves unarchived customers formatted for quick field collection.
  * Sorted with largest dues first for fast field recovery.
@@ -518,8 +562,9 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
   // record either. (A bill with no month still throws in the engine
   // and in the loop's month sort — that sort is out of scope for
   // this PR, flagged in the PR body, not silently fixed.)
-  const healthyCustomers = state.customers.filter((c) => !isDamagedPickerCustomer(c));
-  const allocations = calculatePaymentAllocations({ ...state, customers: healthyCustomers });
+  const { healthyState } = healthyPickerState(state);
+  const healthyCustomers = healthyState.customers;
+  const allocations = calculatePaymentAllocations(healthyState);
   const currentMonth = monthsForHistory(referenceDate)[0];
   const normalizedQuery = String(query ?? '').normalize('NFKC').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) & 0xF)).trim().toLowerCase();
 
@@ -750,7 +795,8 @@ function neverBilledNoteText(count) {
  * @returns {number}
  */
 export function countSkippedDamagedCustomers(state) {
-  return (state?.customers ?? []).filter((c) => !c?.archived && isDamagedPickerCustomer(c)).length;
+  if (!state || typeof state !== 'object' || !Array.isArray(state.customers)) return 0;
+  return healthyPickerState(state).skippedDamaged;
 }
 
 /** Sharafat 10: the sentence the picker shows about the damaged
@@ -2851,8 +2897,8 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
   // the roster it is handed, which throws on a damaged record — so it
   // scores the damaged-free roster. Damaged customers are out of the
   // pool anyway, so no card ever misses a badge.
-  const healthyState = { ...state, customers: (state?.customers ?? []).filter((c) => !isDamagedPickerCustomer(c)) };
-  const priorityById = qc2PriorityByCustomerId(state ? buildSmartDuesRecovery(healthyState, new Date()) : null);
+  const { healthyState } = healthyPickerState(state);
+  const priorityById = customers.length && state ? qc2PriorityByCustomerId(buildSmartDuesRecovery(healthyState, new Date())) : new Map();
   const allCollected = customers.length === 0
     && (filterType === 'all-dues' || filterType === 'high-dues')
     && !String(query ?? '').trim()
@@ -2894,9 +2940,10 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
   // SISP-77: same-name badges are computed against the FULL ledger (a
   // namesake with no dues still makes this pick ambiguous), then handed
   // to the list renderer keyed by customer id.
-  const nameIndex = buildSameNameIndex(state?.customers);
-  const byId = new Map((state?.customers ?? []).map((customer) => [customer.id, customer]));
-  const sameNameBadges = new Map(customers.map((entry) => [entry.id, sameNameBadgeHtml(state, byId.get(entry.id), new Date(), nameIndex)]));
+  const cap = Math.max(1, Math.floor(Number(options?.shownLimit) || 100));
+  const nameIndex = customers.length ? buildSameNameIndex(state?.customers) : new Map();
+  const byId = customers.length ? new Map((state?.customers ?? []).map((customer) => [customer.id, customer])) : new Map();
+  const sameNameBadges = new Map(customers.slice(0, cap).map((entry) => [entry.id, sameNameBadgeHtml(state, byId.get(entry.id), new Date(), nameIndex)]));
   return {
     customers,
     allCollected,
@@ -5750,7 +5797,7 @@ export function setupQuickCollectModal({
   function pickerLookupDuesContext(state) {
     const referenceDate = new Date();
     return {
-      allocations: calculatePaymentAllocations(state),
+      allocations: calculatePaymentAllocations(healthyPickerState(state).healthyState),
       suspendedCustomerIds: typeof loadSuspensions === 'function'
         ? loadSuspensions().filter((record) => record?.status === 'open').map((record) => record.customerId)
         : [],

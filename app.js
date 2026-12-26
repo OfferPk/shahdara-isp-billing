@@ -4746,6 +4746,7 @@ function renderDashboard() {
       const pct = Math.min(100, Math.max(0, kpis.collectionRate ?? 0));
       kpiMonthFill.style.width = `${pct}%`;
       kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
+      kpiMonthFill.parentElement?.setAttribute('aria-label', t('dash_month_progress_aria'));
     }
     // Batch6 Dashboard: remaining line no longer hides inside the
     // progress-fill guard; bridge line explains KPI vs Reports.
@@ -47451,6 +47452,7 @@ let wadaQuickAddSelectedCustomerId = null;
 // Home card: one compact KPI — headline % kept, sub-line counts. Pure
 // read; never writes the store.
 function renderWadaHomeCard() {
+  $('#wadaHomeCard')?.setAttribute('aria-label', t('dash_wada_aria'));
   const percentEl = $('#wadaHomePercent');
   const subEl = $('#wadaHomeSub');
   if (!percentEl || !subEl) return;

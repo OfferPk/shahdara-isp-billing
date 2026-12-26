@@ -107,6 +107,6 @@ test('Dashboard Top-3: FREE out, missing current bill in', () => {
 test('Dashboard Today voided spelling and KPI aria refresh', () => {
   assert.match(app, /isVoidedPayment\(payment\)/);
   assert.match(app, /aria-label refreshes on every render/);
-  assert.match(index, /data-i18n-aria-label="dash_month_progress_aria"/);
-  assert.match(index, /data-i18n-aria-label="dash_wada_aria"/);
+  assert.match(app, /t\('dash_month_progress_aria'\)/);
+  assert.match(app, /t\('dash_wada_aria'\)/);
 });

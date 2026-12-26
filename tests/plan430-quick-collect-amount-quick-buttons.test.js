@@ -178,7 +178,7 @@ test('wiring: the controller imports the one-screen quick amounts module', () =>
 });
 
 test('wiring: the row is inserted after the one-screen amount field group', () => {
-  const start = wiringSrc.indexOf('function bindOneScreenControls()');
+  const start = wiringSrc.indexOf('function bindOneScreenControls(');
   assert.notEqual(start, -1);
   // QC Modal Fix item 12: the combobox + method-pills wiring now
   // sits between the bind start and the quick-amount row, so the

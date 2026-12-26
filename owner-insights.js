@@ -26,7 +26,7 @@ function pricedBill(customer, bill, allocations) {
   if (!validPrice(bill?.dueAmount)) return null;
   const dueCents=cents(bill.dueAmount), allocation=allocations.forMonth(customer.id,bill.month);
   const balanceCents=Math.max(0,allocation?.balanceDueCents ?? dueCents);
-  const payments=(bill.payments ?? []).filter(payment=>Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0);
+  const payments=(Array.isArray(bill.payments)?bill.payments:[]).filter(payment=>payment&&typeof payment==='object'&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0);
   const events=[...(allocation?.creditSources ?? []).map(source=>({date:source.paymentDate,cents:Number(source.amountCents)||0})),...payments.map(payment=>({date:payment.date,cents:cents(payment.amount)}))]
     .filter(event=>/^\d{4}-\d{2}-\d{2}$/.test(event.date ?? '')&&event.cents>0).sort((a,b)=>a.date.localeCompare(b.date));
   let funded=0,settlementDate=null;
@@ -35,11 +35,12 @@ function pricedBill(customer, bill, allocations) {
 }
 
 export function buildCustomerPaymentBehavior(state, customerOrId, referenceDate=new Date(), allocations=calculatePaymentAllocations(state)) {
-  const customer=typeof customerOrId==='string'?state.customers.find(item=>item.id===customerOrId):customerOrId;
+  const customer=typeof customerOrId==='string'?(Array.isArray(state?.customers)?state.customers:[]).find(item=>item&&item.id===customerOrId):customerOrId;
   if(!customer)return null;
   const currentMonth=monthFor(referenceDate);
-  const bills=(customer.bills ?? []).map(bill=>pricedBill(customer,bill,allocations)).filter(Boolean).sort((a,b)=>b.month.localeCompare(a.month));
-  const receipts=(customer.bills ?? []).flatMap(bill=>(bill.payments ?? []).filter(payment=>Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0).map(payment=>({...payment,month:bill.month,dueDate:/^\d{4}-\d{2}-\d{2}$/.test(bill.dueDate ?? '')?bill.dueDate:null})));
+  const safeBills=(Array.isArray(customer.bills)?customer.bills:[]).filter(bill=>bill&&typeof bill==='object'&&typeof bill.month==='string');
+  const bills=safeBills.map(bill=>pricedBill(customer,bill,allocations)).filter(Boolean).sort((a,b)=>b.month.localeCompare(a.month));
+  const receipts=safeBills.flatMap(bill=>(Array.isArray(bill.payments)?bill.payments:[]).filter(payment=>payment&&typeof payment==='object'&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0).map(payment=>({...payment,month:bill.month,dueDate:/^\d{4}-\d{2}-\d{2}$/.test(bill.dueDate ?? '')?bill.dueDate:null})));
   const receiptCents=receipts.map(row=>cents(row.amount)),totalCents=receiptCents.reduce((sum,x)=>sum+x,0);
   const billedMonths=bills.filter(row=>row.month<=currentMonth),completedBills=billedMonths.filter(row=>row.month<currentMonth).slice(0,6);
   const settledDated=billedMonths.filter(row=>row.dueDate&&row.settlementDate);
@@ -658,8 +659,9 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
   const rows=[];
   const currentMonth=monthFor(referenceDate);
   const today=dateFor(referenceDate);
-  for(const customer of state.customers){
-    const open=(customer.bills??[]).filter(bill=>validPrice(bill.dueAmount)).map(bill=>({bill,balance:Math.max(0,allocations.forMonth(customer.id,bill.month)?.balanceDueCents??cents(bill.dueAmount))})).filter(row=>row.balance>0);
+  for(const customer of (Array.isArray(state?.customers)?state.customers:[])){
+    if(!customer||typeof customer!=='object')continue;
+    const open=(Array.isArray(customer.bills)?customer.bills:[]).filter(bill=>bill&&typeof bill==='object'&&typeof bill.month==='string'&&validPrice(bill.dueAmount)).map(bill=>({bill,balance:Math.max(0,allocations.forMonth(customer.id,bill.month)?.balanceDueCents??cents(bill.dueAmount))})).filter(row=>row.balance>0);
     // Due manual-add (2026-12-16, owner rule "khata har jagah update
     // ho"): a baqaya-only customer (manually added bakaya, no open
     // bill) lists here too — the same totalOutstanding>0 rule as the
@@ -725,7 +727,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents;
     const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0);
     const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};
@@ -738,14 +740,35 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
 // allocations key their own entry; null = default for this version).
 // Consumers never mutate the shared result (sorts copy first).
 const smartDuesRecoveryMemo = new WeakMap();
+// Batch7 Due damaged guard: the allocation engine throws on a null
+// customer / non-array bills / dateless payment sort. Healthy
+// rosters pass through untouched (memo identity preserved); a
+// damaged roster is sanitized into a subset for the engine only —
+// healthy figures are per-customer and cannot move.
+function safeAllocationsState(state) {
+  const customers = Array.isArray(state?.customers) ? state.customers : null;
+  if (!customers) return { customers: [] };
+  const damaged = customers.some(customer => !customer || typeof customer !== 'object'
+    || (customer.bills !== undefined && !Array.isArray(customer.bills))
+    || (Array.isArray(customer.bills) && customer.bills.some(bill => !bill || typeof bill !== 'object'
+      || typeof bill.month !== 'string'
+      || (bill.payments !== undefined && !Array.isArray(bill.payments)))));
+  if (!damaged) return state;
+  return { ...state, customers: customers
+    .filter(customer => customer && typeof customer === 'object')
+    .map(customer => ({ ...customer, bills: (Array.isArray(customer.bills) ? customer.bills : [])
+      .filter(bill => bill && typeof bill === 'object' && typeof bill.month === 'string')
+      .map(bill => ({ ...bill, payments: Array.isArray(bill.payments) ? bill.payments.filter(payment => payment && typeof payment === 'object') : [] })) })) };
+}
 export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocations=null) {
-  if (!state || typeof state !== 'object') return buildSmartDuesRecoveryCompute(state,referenceDate,allocations ?? calculatePaymentAllocations(state));
+  const safeAllocations = () => allocations ?? calculatePaymentAllocations(safeAllocationsState(state));
+  if (!state || typeof state !== 'object') return buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations());
   let day = '';
-  try { day = dateFor(referenceDate); } catch { return buildSmartDuesRecoveryCompute(state,referenceDate,allocations ?? calculatePaymentAllocations(state)); }
+  try { day = dateFor(referenceDate); } catch { return buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations()); }
   const version = getLedgerVersion();
   const hit = smartDuesRecoveryMemo.get(state);
   if (hit && hit.version === version && hit.day === day && hit.allocations === allocations) return hit.value;
-  const value = buildSmartDuesRecoveryCompute(state,referenceDate,allocations ?? calculatePaymentAllocations(state));
+  const value = buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations());
   smartDuesRecoveryMemo.set(state,{version,day,allocations,value});
   return value;
 }

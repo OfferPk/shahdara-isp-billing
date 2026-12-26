@@ -8,6 +8,7 @@ import { areaFilterKey, customerInArea } from './area-operations.js';
 import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 import { isVoidedPayment } from './payment-void-audit.js';
+import { totalOutstandingFigures } from './manual-baqaya.js';
 
 // Slot D Add Customer: an Urdu/Arabic keyboard types Eastern Arabic
 // digits (U+06F0 block) or Arabic-Indic digits (U+0660 block). The
@@ -661,7 +662,18 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     'Service Status',
     `Billing Status (${billingMonth || 'Selected Month'})`,
     'Balance Due (PKR)',
-    'Total Collections (PKR)'
+    'Total Collections (PKR)',
+    // Batch7 Customers: append-only columns the card already shows
+    // (Urdu name, WhatsApp, kul outstanding incl. manual baqaya) —
+    // the first 13 columns keep their exact order. Passwords never.
+    'Urdu Name',
+    'WhatsApp',
+    'Alternate Phone',
+    'Father / Reference',
+    'Connection Date',
+    'Outstanding Total (PKR)',
+    'Manual Baqaya (PKR)',
+    'Receipts Count'
   ];
 
   const escapeCsv = val => {
@@ -712,7 +724,15 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       // Batch3 Customers: a not-set month has no balance to state —
       // the cell stays empty instead of a misleading figure.
       escapeCsv(billStatus === 'Not set' ? '' : balance),
-      escapeCsv(collections)
+      escapeCsv(collections),
+      escapeCsv(cust.nameUrdu || ''),
+      escapeCsv(whatsappPhoneFor(cust) || ''),
+      escapeCsv(cust.alternatePhone || ''),
+      escapeCsv(cust.fatherOrReferenceName || ''),
+      escapeCsv(cust.connectionDate || ''),
+      escapeCsv(totalOutstandingFigures(cust, allocations).totalCents / 100),
+      escapeCsv(totalOutstandingFigures(cust, allocations).manualBaqayaCents / 100),
+      escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0))
     ].join(',');
   });
 

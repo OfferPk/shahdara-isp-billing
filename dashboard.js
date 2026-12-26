@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
 import { calculateDuesAgingBreakdown } from './dashboard-dues-aging.js';
@@ -50,6 +50,43 @@ export function calculateMonthBridge(state, month) {
   const reportsCents = kpiCents - otherBillMonthCents - archivedCents + otherDateCents;
   return { kpiCents, reportsCents, otherBillMonthCents, archivedCents, otherDateCents,
     differenceCents: reportsCents - kpiCents };
+}
+
+// Batch7 Dashboard: Dues bridge — why the Total Dues KPI (all bills
+// + manual baqaya, FREE included, missing current bill excluded,
+// cents exact) and the Due List header it opens (FREE excluded,
+// missing current bill included, whole-PKR rounded per customer)
+// differ. Exact partition: list = KPI - free + missing + rounding.
+export function calculateDuesBridge(state, referenceDate = new Date()) {
+  const allocations = calculatePaymentAllocations(state || { customers: [] });
+  const currentMonth = monthsForHistory(referenceDate)[0];
+  let kpiCents = 0, freeCents = 0, missingCents = 0, listCents = 0;
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    let billCents = 0, listBillCents = 0;
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      if (!bill || typeof bill !== 'object') continue;
+      const summary = allocations.forMonth?.(customer.id, bill.month);
+      const balance = summary?.balanceDueCents;
+      if (typeof balance === 'number' && balance > 0) billCents += balance;
+      const listBalance = balance !== null && balance !== undefined
+        ? balance
+        : Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
+      if (listBalance > 0) listBillCents += listBalance;
+    }
+    const manualCents = manualBaqayaOutstandingCents(customer);
+    const contribution = billCents + manualCents;
+    kpiCents += contribution;
+    if (customer.isFreeConnection) { freeCents += contribution; continue; }
+    const missing = missingCurrentMonthBillDue(customer, currentMonth, allocations);
+    const missingAmount = missing?.amountCents > 0 ? missing.amountCents : 0;
+    missingCents += missingAmount;
+    const totalOutstanding = Math.round((listBillCents + missingAmount) / 100) + Math.round(manualCents / 100);
+    if (totalOutstanding > 0) listCents += totalOutstanding * 100;
+  }
+  const roundingCents = listCents - (kpiCents - freeCents + missingCents);
+  return { kpiCents, listCents, freeCents, missingCents, roundingCents,
+    differenceCents: listCents - kpiCents };
 }
 
 export function calculateDashboardKpis(state, referenceDate = new Date()) {

@@ -323,10 +323,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   }
   // Batch5 Due: one latest-receipt hisaab per card, shared by the
   // last-paid line and the WhatsApp draft (was flatMap+sort twice).
-  const latestReceiptFor=customer=>(customer?.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>payment&&payment.voided!==true).map(payment=>({...payment,month:bill.month}))).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]??null;
+  const latestReceiptFor=customer=>{let latest=null;for(const bill of (Array.isArray(customer?.bills)?customer.bills:[])){if(!bill||typeof bill!=='object')continue;for(const payment of (Array.isArray(bill.payments)?bill.payments:[])){if(!payment||typeof payment!=='object'||payment.voided===true)continue;if(!latest||String(payment.date).localeCompare(String(latest.date))>0)latest={...payment,month:bill.month};}}return latest;};
   function followupFor(customerRow,template,allocations,referenceDate,knownCustomer,knownLatest) {
-    const customer=knownCustomer??getState().customers.find(item=>item.id===customerRow.customerId);if(!customer)return null;
-    const currentMonth=monthsForHistory(referenceDate)[0],current=customer.bills.find(row=>row.month===currentMonth);
+    const customer=knownCustomer??(Array.isArray(getState()?.customers)?getState().customers:[]).find(item=>item&&item.id===customerRow.customerId);if(!customer)return null;
+    const currentMonth=monthsForHistory(referenceDate)[0],current=(Array.isArray(customer.bills)?customer.bills:[]).find(row=>row&&row.month===currentMonth);
     const currentCents=current?allocations.forMonth(customer.id,currentMonth)?.balanceDueCents??Math.round(Number(current.dueAmount||0)*100):0;
     const previousCents=Math.max(0,customerRow.outstandingCents-currentCents);
     // Batch3 Due BUG fix: a voided payment is history, never the
@@ -424,6 +424,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // groups; counts/totals above stay over the full filtered set,
     // the showing line names rendered vs filtered honestly.
     let recoveryRenderBudget=recoveryShownLimit,recoveryRenderedCount=0;
+    const waadaToday=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
     const groupsHtml=result.groups.map(group=>{
       const visibleAll=sortRecoveryRows(group.customers.filter(row=>recoveryRowMatches(row,customerById)));
       const visible=visibleAll.slice(0,Math.max(0,recoveryRenderBudget));
@@ -440,7 +441,6 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const lastPaidLine=lastPaid?t('due_last_payment',null,{date:formatHisaabDate(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
-        const waadaToday=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:formatHisaabDate(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:formatHisaabDate(row.promiseDate)}))}</span>`:'';
         const templateOptions=sharedTemplateOptions;
         const draft=followupFor(row,'friendly',sharedAllocations,new Date(),customer,lastPaid);
@@ -463,7 +463,12 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
       ?`<p class="recovery-list-cap-note">${escapeHtml(t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount}))}</p><button type="button" class="secondary-button recovery-show-more-btn" data-recovery-show-more>${escapeHtml(t('cust_roster_show_more'))}</button>`:'';
-    host.innerHTML=(groupsHtml||'<p class="empty-state">No customers match this filter.</p>')+recoveryCapFooter;
+    const emptyHtml=result.totalCustomers===0
+      ?`<p class="empty-state">${escapeHtml(t('due_empty_all_clear'))}</p>`
+      :recoveryFilter.query.trim()
+        ?`<p class="empty-state">${escapeHtml(t('due_empty_search',null,{query:recoveryFilter.query.trim()}))}</p>`
+        :`<p class="empty-state">${escapeHtml(t('due_empty_no_match'))}</p>`;
+    host.innerHTML=(groupsHtml||emptyHtml)+recoveryCapFooter;
     const showingEl=$('#recoveryShowingLine');
     // Batch3 Due: the showing line splits the FILTERED total into
     // arrears vs current month; the summary grand total above is
@@ -473,11 +478,11 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
     const pillBaseRows=result.groups.flatMap(group=>group.customers).filter(row=>recoveryRowMatches(row,customerById,true));
+    const pillLabelKeys={all:'recovery_pill_all','High Priority':'recovery_pill_high','Medium Priority':'recovery_pill_medium','Low Priority':'recovery_pill_low',waada:'recovery_pill_waada'};
     document.querySelectorAll('[data-recovery-priority]').forEach(button=>{
-      if(!button.dataset.baseLabel)button.dataset.baseLabel=button.textContent.trim();
       const key=button.dataset.recoveryPriority;
       const count=key==='all'?pillBaseRows.length:key==='waada'?pillBaseRows.filter(row=>row.waadaDue).length:pillBaseRows.filter(row=>row.group===key).length;
-      button.textContent=`${button.dataset.baseLabel} (${count})`;
+      button.textContent=`${t(pillLabelKeys[key]??'recovery_pill_all')} (${count})`;
     });
     const clearBtn=$('#recoveryClearFilters');
     if(clearBtn)clearBtn.hidden=!(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all'||recoveryFilter.sort!=='priority');

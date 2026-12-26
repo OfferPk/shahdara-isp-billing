@@ -190,7 +190,7 @@ test('skipped-damaged note does not render on a narrowed list, like the Sharafat
 test('damaged records are skipped before the engine runs, and the render scores the healthy roster', () => {
   assert.ok(wiringSrc.includes('function isDamagedPickerCustomer(customer)'), 'the damage predicate must exist');
   assert.ok(wiringSrc.includes('export function countSkippedDamagedCustomers(state)'), 'the skipped count must be exported');
-  assert.ok(wiringSrc.includes('calculatePaymentAllocations({ ...state, customers: healthyCustomers })'),
+  assert.ok(wiringSrc.includes('calculatePaymentAllocations(healthyState)'), // Batch7 stable healthy identity
     'the pool must run allocations on the healthy roster only — the engine sorts by month/date with no guard');
   assert.ok(wiringSrc.includes('buildSmartDuesRecovery(healthyState, new Date())'),
     'the picker render must score the healthy roster — the scorer runs the same engine over its state');

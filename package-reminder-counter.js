@@ -68,9 +68,11 @@ export function sanitizePackageReminderCount(value) {
   return Number.isSafeInteger(value) ? value : 0;
 }
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
+// Batch7 speed: cached formatter, output identical.
+const packageReminderMonthFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' });
 export function packageReminderMonthKey(date = new Date()) {
   if (!(date instanceof Date) || !Number.isFinite(date.getTime())) date = new Date();
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit' }).formatToParts(date);
+  const parts = packageReminderMonthFormat.formatToParts(date);
   return `${parts.find((p) => p.type === 'year')?.value}-${parts.find((p) => p.type === 'month')?.value}`;
 }
 /** Monthly package map; junk keys (incl. __proto__) drop, good months stay. */

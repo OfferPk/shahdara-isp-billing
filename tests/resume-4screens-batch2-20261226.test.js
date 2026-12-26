@@ -50,7 +50,7 @@ test('Due: showing line, clear filters, sort inside group, last paid', () => {
   assert.match(owner, /sortRecoveryRows/);
   assert.match(owner, /due-desc/);
   assert.match(owner, /longestOverdueDays/);
-  assert.match(owner, /voided!==true/);
+  assert.match(owner, /payment\.voided===true/); // Batch7 single-pass latest receipt
   assert.match(owner, /due_last_payment/);
   assert.match(owner, /due_never_paid/);
 });

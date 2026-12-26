@@ -212,7 +212,7 @@ test('wiring: the four programmatic leg-1 setters re-render the total the same w
   // (visibility + chips + keypad + loose change + Back-draft
   // restore). The intent (the total refreshes on every programmatic
   // amount set) is unchanged.
-  assert.equal(calls, 5, `five statement calls (visibility + chips + keypad + loose change + Back-draft restore), found ${calls}`);
+  assert.equal(calls, 6, `six statement calls (visibility + chips + keypad + loose change + Back-draft restore + batch3 payment-draft restore), found ${calls}`);
   for (const note of [
     'Plan 533: a chip-set amount',
     'Plan 533: a keypad-set amount',

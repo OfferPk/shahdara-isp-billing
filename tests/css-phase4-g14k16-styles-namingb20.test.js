@@ -25,7 +25,7 @@ const HUES = [['#eff4f1', '--color-willow-mist'],
   ['#284b3f', '--color-laurel-ink'],
   ['#7a8c84', '--color-ashfern-ink'],
   ['#cfe5d8', '--color-celadon-line'],
-  ['#725726', '--color-amberwood-ink'],
+  ['#725720', '--color-amberwood-ink'],
   ['#63766e', '--color-stonefern-ink'],
   ['#f3f8f5', '--color-meadow-mist'],
   ['#e7eeea', '--color-acacia-line']];

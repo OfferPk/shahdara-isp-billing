@@ -200,7 +200,7 @@ test('wiring: a programmatic amount set re-computes the change — concession, w
   // The count moves from 12 to 14 for those two new call sites
   // only; the intent is unchanged.
   const calls = (wiringSrc.match(/renderCashChange\(\)/g) || []).length;
-  assert.equal(calls, 14, `expected 13 renderCashChange call sites + the definition, found ${calls}`);
+  assert.equal(calls, 15, `expected 14 renderCashChange call sites + the definition (batch3 draft restore), found ${calls}`);
   for (const anchor of [
     'the concession sets the amount, so the change',
     'the waiver tick sets the amount, so the change',

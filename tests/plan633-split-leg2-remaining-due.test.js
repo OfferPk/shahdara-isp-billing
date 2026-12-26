@@ -281,8 +281,8 @@ test('C1 (source): the leg-2 line host sits in the split block, after the total 
   // Wiring: 10 call sites — 7 statements (month refresh, visibility,
   // draft restore, open, chip, keypad, loose change) + 3 listener
   // arrows (amount input, Advance change, leg-2 input).
-  assert.equal((qc.match(/renderSplitLeg2Remaining\(\);/g) || []).length, 7,
-    'seven statement calls');
+  assert.equal((qc.match(/renderSplitLeg2Remaining\(\);/g) || []).length, 8,
+    'eight statement calls (batch3 draft restore)');
   assert.equal((qc.match(/=> renderSplitLeg2Remaining\(\)\)/g) || []).length, 3,
     'three listener arrows');
 });
@@ -469,7 +469,7 @@ test('S2 (source): the 629 line, the 533 total and the 630 warning are untouched
   // The plan533 wiring pins still hold: five statement calls, five
   // split change listeners, and the 600-char visibility slice still
   // carries the total render.
-  assert.equal((qc.match(/renderSplitTotal\(\);/g) || []).length, 5, 'five renderSplitTotal statement calls, unchanged');
+  assert.equal((qc.match(/renderSplitTotal\(\);/g) || []).length, 6, 'six renderSplitTotal statement calls (batch3 draft restore)');
   assert.equal((qc.match(/splitToggle\?\.addEventListener\('change'/g) || []).length, 5, 'five split change listeners, unchanged');
   const visAt = qc.indexOf('function updateSplitVisibility()');
   assert.ok(visAt > 0, 'updateSplitVisibility exists');

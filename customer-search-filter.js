@@ -3,6 +3,7 @@ import { recoveryMohallaRank } from './owner-insights.js';
 import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
 import { identitySearchMatches } from './core.js';
 import { customerMatchesAreaFilter } from './area-operations.js';
+import { transliterateRomanToUrdu } from './urdu-names.js';
 
 /**
  * Owner feature (2026-10-29): field-scoped search for the Customers list and
@@ -131,12 +132,27 @@ const nameWordsMatch = (value, needle) => {
 export function searchFieldsMatchQuery(fields, query) {
   const needle = normalizedText(query).replace(/\s+/g, ' ');
   if (!needle) return true;
-  const storedFields = (Array.isArray(fields) ? fields : [])
+  const rawFields = Array.isArray(fields) ? fields : [];
+  // Batch6: transliteration parity (Field Mode already had it) — an
+  // Urdu-script query also matches the Roman name transliterated to
+  // Urdu, and a Roman query also matches a stored Urdu name through
+  // its transliteration, so nameUrdu need not be hand-filled.
+  const extraFields = /[\u0600-\u06FF]/.test(needle)
+    ? rawFields.map((value) => { try { return transliterateRomanToUrdu(scalarText(value)); } catch { return ''; } })
+    : [];
+  const storedFields = [...rawFields, ...extraFields]
     .map((value) => normalizedText(scalarText(value)).replace(/\s+/g, ' '))
     .filter(Boolean);
-  if (storedFields.some((stored) => stored.includes(needle))) return true;
-  const storedWords = storedFields.flatMap((stored) => stored.split(' '));
-  return needle.split(' ').every((word) => storedWords.some((storedWord) => storedWord.includes(word)));
+  const matchesNeedle = (text) => storedFields.some((stored) => stored.includes(text))
+    || text.split(' ').every((word) => storedFields.flatMap((stored) => stored.split(' '))
+      .some((storedWord) => storedWord.includes(word)));
+  if (matchesNeedle(needle)) return true;
+  if (/[A-Za-z]/.test(needle)) {
+    let urduNeedle = '';
+    try { urduNeedle = normalizedText(transliterateRomanToUrdu(needle)).replace(/\s+/g, ' '); } catch { urduNeedle = ''; }
+    if (urduNeedle && urduNeedle !== needle) return matchesNeedle(urduNeedle);
+  }
+  return false;
 }
 
 /**
@@ -153,7 +169,7 @@ export function customerMatchesSearchField(customer, field, query) {
       if (!digits) return false;
       // SISP-143: the landlord/guarantor phone matches here too, under
       // the same digit-normalized partial rule as the customer's own.
-      return ['phone', 'customerPhone', 'landlordPhone']
+      return ['phone', 'customerPhone', 'whatsappPhone', 'alternatePhone', 'landlordPhone']
         .some((key) => phoneDigitsMatch(safeGet(customer, key), digits));
     }
     case 'userid': {

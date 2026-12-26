@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, manualBaqayaOutstandingCents, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
+import { calculatePaymentAllocations, getLedgerVersion, manualBaqayaOutstandingCents, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
 import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './phase3.js';
 // The numbered mohalla order lives in phase3.js (see its note there —
 // the import-cycle ratchet); it is re-exported here so the recovery
@@ -10,12 +10,17 @@ import { countActiveCustomers } from './pending-works.js';
 const cents = value => Math.round(Number(value || 0) * 100);
 const amount = value => Number((value / 100).toFixed(2));
 const validPrice = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
-const zonedParts = (date, withDay = false) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone:'Asia/Karachi', year:'numeric', month:'2-digit', ...(withDay ? {day:'2-digit'} : {}) }).formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+// Batch6 Due speed: cached formatters — a fresh Intl construction
+// per call was the scorer's biggest cost (~28x a cached format).
+const zonedMonthFormat = new Intl.DateTimeFormat('en-US', { timeZone:'Asia/Karachi', year:'numeric', month:'2-digit' });
+const zonedDayFormat = new Intl.DateTimeFormat('en-US', { timeZone:'Asia/Karachi', year:'numeric', month:'2-digit', day:'2-digit' });
+const zonedParts = (date, withDay = false) => Object.fromEntries((withDay ? zonedDayFormat : zonedMonthFormat).formatToParts(date).filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
 const monthFor = date => { const p=zonedParts(date); return `${p.year}-${p.month}`; };
 const dateFor = date => { const p=zonedParts(date,true); return `${p.year}-${p.month}-${p.day}`; };
 const shiftMonth = (month, delta) => { const [year, n]=month.split('-').map(Number); const index=year*12+n-1+delta; return `${Math.floor(index/12)}-${String(index%12+1).padStart(2,'0')}`; };
 const daysBetween = (later, earlier) => /^\d{4}-\d{2}-\d{2}$/.test(later ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(earlier ?? '') ? Math.floor((Date.parse(`${later}T00:00:00Z`)-Date.parse(`${earlier}T00:00:00Z`))/86400000) : null;
-const pkr = value => `PKR ${new Intl.NumberFormat('en-PK').format(amount(value))}`;
+const pkrFormat = new Intl.NumberFormat('en-PK');
+const pkr = value => `PKR ${pkrFormat.format(amount(value))}`;
 
 function pricedBill(customer, bill, allocations) {
   if (!validPrice(bill?.dueAmount)) return null;
@@ -649,7 +654,7 @@ export function recoveryHealthTag(row) {
   return{tag:'1st Month Due',tone:'info'};
 }
 
-export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocations=calculatePaymentAllocations(state)) {
+function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
   const rows=[];
   const currentMonth=monthFor(referenceDate);
   const today=dateFor(referenceDate);
@@ -726,6 +731,24 @@ export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocation
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};
 }
 
+
+// Batch6 Due memo: WeakMap per state identity, keyed also by ledger
+// version (save often returns the same object), PKT day (Waada /
+// overdue are day-granular) and allocations identity (custom
+// allocations key their own entry; null = default for this version).
+// Consumers never mutate the shared result (sorts copy first).
+const smartDuesRecoveryMemo = new WeakMap();
+export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocations=null) {
+  if (!state || typeof state !== 'object') return buildSmartDuesRecoveryCompute(state,referenceDate,allocations ?? calculatePaymentAllocations(state));
+  let day = '';
+  try { day = dateFor(referenceDate); } catch { return buildSmartDuesRecoveryCompute(state,referenceDate,allocations ?? calculatePaymentAllocations(state)); }
+  const version = getLedgerVersion();
+  const hit = smartDuesRecoveryMemo.get(state);
+  if (hit && hit.version === version && hit.day === day && hit.allocations === allocations) return hit.value;
+  const value = buildSmartDuesRecoveryCompute(state,referenceDate,allocations ?? calculatePaymentAllocations(state));
+  smartDuesRecoveryMemo.set(state,{version,day,allocations,value});
+  return value;
+}
 
 function countMonthField(customers,field,month) { return customers.filter(customer=>typeof customer[field]==='string'&&customer[field].slice(0,7)===month).length; }
 function historicalPackageName(customer,bill,month,currentMonth) {

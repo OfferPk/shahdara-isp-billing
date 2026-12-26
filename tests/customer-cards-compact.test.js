@@ -167,7 +167,7 @@ test('cards: muted line is Father/ref + Mohalla · package in one line, mohalla 
   // (customer-card-meta-line) — `Charyaa • 3Mbps/100GB • Ref: …` (Customers List Cards polish: colour-coded chips now, same segments, no ' • ' join).
   assert.ok(card.includes('customer-card-meta-line'), 'muted-line class exists');
   assert.ok(!card.includes('customer-card-meta-pill'), 'meta-pill class is gone from the card');
-  assert.ok(card.includes("customer.mohalla || customer.zone"), 'mohalla falls back to zone');
+  assert.ok(card.includes("customer.mohalla || customer.area || customer.zone"), 'mohalla falls back to zone');
   assert.ok(card.includes('canonicalMohalla(mohallaRaw)?.label'), 'mohalla casing comes from canonicalMohalla().label (Title Case, not the ALL-CAPS recovery labels)');
   assert.ok(card.includes("customer.packageSpeed || t('cust_card_package_not_set')"), 'package fallback stays exactly "Package not set"');
 });

@@ -462,7 +462,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
-      ?`<p class="recovery-list-cap-note">${escapeHtml(t('cust_roster_showing',null,{shown:recoveryShownCount,total:result.totalCustomers}))}</p><button type="button" class="secondary-button recovery-show-more-btn" data-recovery-show-more>${escapeHtml(t('cust_roster_show_more'))}</button>`:'';
+      ?`<p class="recovery-list-cap-note">${escapeHtml(t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount}))}</p><button type="button" class="secondary-button recovery-show-more-btn" data-recovery-show-more>${escapeHtml(t('cust_roster_show_more'))}</button>`:'';
     host.innerHTML=(groupsHtml||'<p class="empty-state">No customers match this filter.</p>')+recoveryCapFooter;
     const showingEl=$('#recoveryShowingLine');
     // Batch3 Due: the showing line splits the FILTERED total into

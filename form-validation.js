@@ -621,7 +621,7 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
     : `<button class="secondary-button table-whatsapp-btn" type="button" data-table-whatsapp="${escapeHtml(customer.id)}" disabled aria-disabled="true" title="${escapeHtml(t('dft_no_whatsapp_number'))}" aria-label="${escapeHtml(t('prof_view_whatsapp'))} — ${escapeHtml(customer.name)}"><span aria-hidden="true">💬</span><span class="table-action-label">WhatsApp</span></button>`}`;
 
   return `<tr class="customer-table-row ${isSelected ? 'is-selected' : ''} ${archived ? 'is-archived' : ''}" data-customer-row="${escapeHtml(customer.id)}">
-    <td class="col-num">#${custNum}${archived ? ` ${t('cust_table_archived')}` : ''}</td>
+    <td class="col-num">#${escapeHtml(String(custNum))}${archived ? ` ${t('cust_table_archived')}` : ''}</td>
     <td class="col-name">
       <span class="customer-name-text">
         <strong>${escapeHtml(customer.name)}</strong>

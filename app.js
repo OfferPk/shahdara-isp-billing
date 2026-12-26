@@ -120,7 +120,7 @@ import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, assessBackupHealth,
 import { verifyBackup, describeRestoreChanges } from './backup-verification.js?v=1.11.0';
 import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaError, selectSafetySnapshotsToRotate, countLedgerRecords, verifyLiveLedger, rankRecoveryCandidates, createSaveFallbackStore } from './storage-safety.js?v=1.11.0';
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
-import { calculateDashboardKpis, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
+import { calculateDashboardKpis, calculateMonthBridge, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
 import { queueTelecomCharts, setLazyBusy } from './lazy-telecom.js';
 import { setupTotalInstallAnimation, cancelTotalInstallCountUp } from './total-install-animation.js';
 import { setupNavigationDrawer, updateNavigationBadges, setupSidebarRailToggle, setupScrollToTop, setupSpeedDialScrollHide, wireDsIcons, setupNetworkStatusIndicator, setupKeyboardShortcuts, setupMobileActionSheet, triggerHaptic, setupPullToRefresh, setupCommandPalette, setupSwipeNavigation, setupOfflineSyncBanner, setupMobileSpeedDial, setupOfflineQueueModal, setupMobileBreadcrumbs, setupTabSliderIndicator, setupCustomerEnrollmentWizard, startOfflineQueueAutoRetryEngine, setupFieldDiagnosticsModal, setupFieldRouteSheet, setupFieldWorkOrderSheet, setupSyncConflictModal, setupOpticalSignalMapModal, setupVehicleTransferModal, setupAerialAlertsModal, setupMobileOtdrTraceModal, setupMobileGpsBreadcrumbsModal, setupMobileOpmTestingModal, setupMobileVflModal, setupMobileFusionSpliceModal, setupMobileWifiSurveyModal, setupMobileOpticalBudgetModal, setupMobileFdtAllocationModal, setupMobileOntDiagnosticsModal, setupMobileFiberProbeModal, setupMobileSplitterTreeModal, setupMobileMacroBendModal, setupMobileAttenuatorModal, setupMobileOrlModal, setupMobileCleaverModal, setupMobileOltsModal, setupMobileFiberIdentifierModal, setupMobileMpoModal, setupMobileFastConnectorModal, setupMobileOtdrLaunchModal, setupMobileBareFiberAdapterModal, setupMobileSlsToneModal, setupMobileFiberTalksetModal, setupMobileWdmSpectrumModal, setupMobileMidspanAccessModal, setupMobilePowerLoggerModal, setupMobileDropRetentionModal, setupMobileRefJumpersModal, setupMobileRibbonSeparatorModal, setupMobileMechanicalSpliceModal, setupMobileFiberMicroscopeModal, setupMobileConnectorCleaningModal, setupMobileOtdrDeadzoneModal, setupMobileTubeShavingModal, setupQuickCollectModal, setupFastCustomerSearchModal, setupMobileQuickProfileModal, setupLanguageToggle, setupPendingActionsModal, setupPwaInstallPrompt, setupPwaStatusModal, setupPwaShortcuts, setupSwUpdatePrompt, createLazyModalController, deferLowPriorityInit, t } from './nav.js?v=1.11.0';
@@ -766,7 +766,7 @@ import { recordPrepay, prepayQuote, PREPAY_MONTH_OPTIONS } from './advance-prepa
 import { projectNextMonthInvoice } from './next-bill-projector.js';
 import { customerVisitWindow, VISIT_WINDOW_LABEL_KEYS } from './visit-time-window.js';
 import { planDeltaMergeSections, applyDeltaMergeSections, findIncomingVoidNotices } from './delta-merge-sync.js';
-import { sameNameBadgeHtml } from './name-disambiguator.js';
+import { sameNameBadgeHtml, buildSameNameIndex } from './name-disambiguator.js';
 import { buildSmsReceiptUrl, buildSmsReminderUrl, customerPrefersSms } from './sms-fallback.js';
 import { receiptChannelPreference } from './receipt-preferences.js';
 import { BAD_DEBTS_KEY, activeBadDebtFor, badDebtSummary, loadBadDebts, restoreBadDebt, saveBadDebts, writeOffBadDebt } from './bad-debt-ledger.js';
@@ -4681,6 +4681,9 @@ function renderDashboard() {
     // page and sub-tab never shrink the landing below the KPI.
     selectedReportFilter = 'all';
     includeArchivedInReport = false;
+    // Batch6 Dashboard: a stale mohalla drill-down area filter
+    // must not shrink the Month landing below the KPI figure.
+    reportAreaFilter = null;
     reportSearchQuery = '';
     if ($('#reportCustomerSearch')) $('#reportCustomerSearch').value = '';
     if ($('#globalCustomerSearch')) $('#globalCustomerSearch').value = '';
@@ -4736,8 +4739,25 @@ function renderDashboard() {
       const pct = Math.min(100, Math.max(0, kpis.collectionRate ?? 0));
       kpiMonthFill.style.width = `${pct}%`;
       kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
-      const remaining = Math.max(0, (kpis.currentMonthBilled || 0) - (kpis.currentMonthCollection || 0));
-      if (kpiRateSub && remaining > 0) kpiRateSub.textContent += ' · ' + t('dash_monthtarget_remaining', null, { amount: formatAmount(remaining) });
+    }
+    // Batch6 Dashboard: remaining line no longer hides inside the
+    // progress-fill guard; bridge line explains KPI vs Reports.
+    const remaining = Math.max(0, (kpis.currentMonthBilled || 0) - (kpis.currentMonthCollection || 0));
+    if (kpiRateSub && remaining > 0) kpiRateSub.textContent += ' · ' + t('dash_monthtarget_remaining', null, { amount: formatAmount(remaining) });
+    const bridgeEl = $('#kpiMonthBridgeSub');
+    if (bridgeEl) {
+      const bridge = calculateMonthBridge(state, kpis.currentMonth);
+      if (bridge.differenceCents !== 0) {
+        const parts = [t('dash_kpi_month_bridge_head', null, { reports: formatAmount(bridge.reportsCents / 100) })];
+        if (bridge.otherBillMonthCents > 0) parts.push(t('dash_kpi_month_bridge_other', null, { amount: formatAmount(bridge.otherBillMonthCents / 100) }));
+        if (bridge.archivedCents > 0) parts.push(t('dash_kpi_month_bridge_archived', null, { amount: formatAmount(bridge.archivedCents / 100) }));
+        if (bridge.otherDateCents > 0) parts.push(t('dash_kpi_month_bridge_earlier', null, { amount: formatAmount(bridge.otherDateCents / 100) }));
+        bridgeEl.textContent = parts.join(' · ');
+        bridgeEl.hidden = false;
+      } else {
+        bridgeEl.textContent = '';
+        bridgeEl.hidden = true;
+      }
     }
   }
   const kpiDuesEl = $('#kpiTotalDue');
@@ -5348,12 +5368,12 @@ function knownAsInlineHtml(customer, className) {
   return `<span class="${className}">${escapeHtml(t(knownAsLabelKeyFor(customer)))}: ${escapeHtml(knownAs)}</span>`;
 }
 
-function customerCardMarkup(customer, archived = false, allocations = calculatePaymentAllocations(state)) {
+function customerCardMarkup(customer, archived = false, allocations = calculatePaymentAllocations(state), sameNameIndex = null) {
   const receipts = summarizeCustomerReceipts(customer);
   const cardIsUr = currentAppLanguage() === 'ur';
   const tenure = cardIsUr ? buildUrduTenure(customer) : tenurePresentation(customer);
   const monthBill = (customer.bills ?? []).find(bill => bill.month === selectedBillingMonth);
-  const billing = statusPresentation(customer, monthBill);
+  const billing = statusPresentation(customer, monthBill, allocations);
   // Cards redesign (variant B): the payment pill says "Due" for the
   // pending state on the card ONLY — cust_bill_pending is untouched, so
   // reports, filters and the profile keep saying "Pending".
@@ -5381,7 +5401,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // §4: one normalized casing on every card — the canonical label
   // (Title Case, e.g. Charyaa), never the raw stored value (CHARYAA
   // vs Charyaa rendered side by side before this).
-  const mohallaRaw = (customer.mohalla || customer.zone || '').trim();
+  const mohallaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
   const mohallaPart = mohallaRaw ? (canonicalMohalla(mohallaRaw)?.label ?? mohallaRaw) : '';
   const packagePart = customer.packageSpeed || t('cust_card_package_not_set');
   // Outstanding (bills + manual baqaya, the same figure the profile
@@ -5494,7 +5514,7 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // only when at least one exists (all of them are plain spans, so the
   // strip is safe inside the whole-card <button>).
   const reminderStatusPill = !archived && !customer.isFreeConnection && typeof billReminderStatusPillHtml === 'function' ? billReminderStatusPillHtml(customer) : '';
-  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${customer.isFreeConnection ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
+  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${customer.isFreeConnection ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer, new Date(), sameNameIndex)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
   // Customer Cards 7 enhancements (item 2): the 4px left status accent
   // bar keys off the SAME billing status as the heading pill — pending +
   // partial are both "due" money (orange), paid is emerald, not-set gets
@@ -5779,10 +5799,17 @@ function resetCustomerRosterFilters() {
   selectedServiceFilter = 'all';
   selectedBillingFilter = 'all';
   customerCurrentPage = 1;
+  archivedCurrentPage = 1;
   // Sharafat 84: reset-filters widens both panels back to the full
   // roster — both shown counts restart at 100 (D4).
   customerRosterShown = 100;
   archivedRosterShown = 100;
+  // Batch6 Customers: the cleared global box now re-renders the
+  // surfaces that read it, and the list clear button hides.
+  const listClearBtn = globalThis.document?.getElementById('clearCustomerListSearch'); if (listClearBtn) listClearBtn.hidden = true;
+  renderGlobalSearch();
+  renderTransactions();
+  renderMonthlyReport();
   renderCustomers();
 }
 // Batch2 Customers: ONE filtered-roster pipeline shared by the screen
@@ -5827,6 +5854,9 @@ function customerFiltersActiveSummaryParts() {
 function renderCustomers() {
   const customerQuery = customerListQuery();
   const healthAllocations = calculatePaymentAllocations(state);
+  // Batch6 Customers speed: one same-name index per render, shared
+  // by every card (was rebuilt per card).
+  const cardSameNameIndex = buildSameNameIndex(state.customers);
 
   // Sync unique areas into dropdown
   const areaSelect = $('#customerFilterArea');
@@ -6004,7 +6034,7 @@ function renderCustomers() {
   } else {
     if (customerList) {
       customerList.hidden = false;
-      customerList.innerHTML = shownActive.map(customer => customerCardMarkup(customer, false, healthAllocations)).join('');
+      customerList.innerHTML = shownActive.map(customer => customerCardMarkup(customer, false, healthAllocations, cardSameNameIndex)).join('');
     }
     if (tableWrap) tableWrap.hidden = true;
     if (expandBtn) expandBtn.hidden = true;
@@ -6047,7 +6077,7 @@ function renderCustomers() {
   } else {
     if (archivedList) {
       archivedList.hidden = false;
-      archivedList.innerHTML = shownArchived.map(customer => customerCardMarkup(customer, true, healthAllocations)).join('');
+      archivedList.innerHTML = shownArchived.map(customer => customerCardMarkup(customer, true, healthAllocations, cardSameNameIndex)).join('');
     }
     if (archivedTableWrap) archivedTableWrap.hidden = true;
   }
@@ -16637,7 +16667,7 @@ $('#customerListSearch').addEventListener('keydown', (event) => {
 // Sharafat 31: the chip's × clears the global query exactly like
 // #clearGlobalSearch — the full four-call mirror, not just the box —
 // and returns focus to the list box.
-$('#clearGlobalSearchChip')?.addEventListener('click', () => { $('#globalCustomerSearch').value = ''; lastRenderedGlobalQuery = ''; lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase(); customerCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); $('#customerListSearch').focus(); });
+$('#clearGlobalSearchChip')?.addEventListener('click', () => { $('#globalCustomerSearch').value = ''; lastRenderedGlobalQuery = ''; lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase(); customerCurrentPage = 1; archivedCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); $('#customerListSearch').focus(); });
 // Sharafat 35: the cards-mode reset button is static markup (a sibling of
 // #noSearchResults — never inside it, see the toggle in renderCustomers),
 // so it is wired ONCE here at module setup, never inside renderCustomers()
@@ -16742,7 +16772,7 @@ $('#globalCustomerSearch').addEventListener('keydown', (event) => {
   }
 });
 $('#globalCustomerSearch').addEventListener('focus', () => { if (searchQuery().trim()) renderGlobalSearch(); });
-$('#clearGlobalSearch').addEventListener('click', () => { $('#globalCustomerSearch').value = ''; lastRenderedGlobalQuery = ''; lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase(); customerRosterShown = 100; archivedRosterShown = 100; renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); $('#globalCustomerSearch').focus(); });
+$('#clearGlobalSearch').addEventListener('click', () => { $('#globalCustomerSearch').value = ''; lastRenderedGlobalQuery = ''; lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase(); customerCurrentPage = 1; archivedCurrentPage = 1; customerRosterShown = 100; archivedRosterShown = 100; renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport(); $('#globalCustomerSearch').focus(); });
 // Plan 585 (D1(a)): Show More reveals the next 12 results — the
 // receipt-finder shape (receiptFinderShown + 25). Wired once here,
 // never inside renderGlobalSearch (which would double-bind).

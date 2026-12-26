@@ -661,7 +661,8 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       id: customer.id,
       customerNumber: customer.customerNumber,
       name: customer.name,
-      phone: customer.phone || '',
+      nameUrdu: customer.nameUrdu || '',
+      phone: customer.phone || customer.whatsappPhone || '',
       area: customer.mohalla || customer.area || 'Unassigned',
       mohalla: customer.mohalla || '',
       address: customer.address || '',
@@ -5781,7 +5782,7 @@ export function setupQuickCollectModal({
     // Batch5 QC speed: one shared dues context per render (was four
     // full allocation runs), and none at all when nothing matches.
     const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
-    namePrefixList.innerHTML = namePrefixLookupHtml(matches, context ? pickerDuesTextForMatches(state?.customers ?? [], matches, context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches, context) : undefined);
+    namePrefixList.innerHTML = namePrefixLookupHtml(matches, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20);
   }
 
   // Plan 441: the last-four-digits lookup — four typed digits list
@@ -5796,7 +5797,7 @@ export function setupQuickCollectModal({
     const query = searchInput?.value ?? '';
     const matches = filterQuickCollectByMohalla(findCustomersByLastFourDigits(state?.customers ?? [], query), activeMohallaFilter);
     const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
-    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, context ? pickerDuesTextForMatches(state?.customers ?? [], matches, context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches, context) : undefined);
+    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20);
   }
 
   // Plan 428: the recent-customers quick-pick — the last ten

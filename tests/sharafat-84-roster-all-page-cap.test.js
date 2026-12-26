@@ -386,9 +386,9 @@ test('Sharafat 84: Prev/Next stay disabled under "all" (R8)', () => {
 
 test('Sharafat 84: both .map passes run over the capped slices, in both view modes', () => {
   assert.match(app, /tableBody\.innerHTML = shownActive\.map\(customer => renderCustomerTableRowMarkup/, 'active table rows map over the capped slice');
-  assert.match(app, /customerList\.innerHTML = shownActive\.map\(customer => customerCardMarkup\(customer, false, healthAllocations\)\)/, 'active cards map over the capped slice');
+  assert.match(app, /customerList\.innerHTML = shownActive\.map\(customer => customerCardMarkup\(customer, false, healthAllocations, cardSameNameIndex\)\)/, 'active cards map over the capped slice');
   assert.match(app, /archivedTableBody\.innerHTML = shownArchived\.map\(customer => renderCustomerTableRowMarkup/, 'archived table rows map over the capped slice');
-  assert.match(app, /archivedList\.innerHTML = shownArchived\.map\(customer => customerCardMarkup\(customer, true, healthAllocations\)\)/, 'archived cards map over the capped slice');
+  assert.match(app, /archivedList\.innerHTML = shownArchived\.map\(customer => customerCardMarkup\(customer, true, healthAllocations, cardSameNameIndex\)\)/, 'archived cards map over the capped slice');
 });
 
 test('Sharafat 84: shown state starts at 100 per panel, independent (D1/D3)', () => {

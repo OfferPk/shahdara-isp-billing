@@ -356,6 +356,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   // survives re-renders in this closure set, same pattern as
   // recoveryPhoneEditing above.
   let recoveryWhatsappOpen=new Set();
+  // Batch8 Due: chosen draft template per customer survives
+  // re-renders, like the open state — it used to reset silently.
+  let recoveryTemplateByCustomer=new Map();
   let recoveryGroupsWired=false;
   let recoverySearchTimer=null;
   const flushRecoverySearch=()=>{if(recoverySearchTimer){clearTimeout(recoverySearchTimer);recoverySearchTimer=null;const s=$('#recoverySearchInput');recoveryFilter.query=s?.value??recoveryFilter.query;}};
@@ -425,16 +428,33 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // the showing line names rendered vs filtered honestly.
     let recoveryRenderBudget=recoveryShownLimit,recoveryRenderedCount=0;
     const waadaToday=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
-    const groupsHtml=result.groups.map(group=>{
-      const visibleAll=sortRecoveryRows(group.customers.filter(row=>recoveryRowMatches(row,customerById)));
-      const visible=visibleAll.slice(0,Math.max(0,recoveryRenderBudget));
+    // Batch8 Due single-pass: each row is match-checked once;
+    // pill counts, group sets and all totals come from that pass.
+    // Sort runs only for groups the render budget reaches.
+    const pillCounts={all:0,waada:0};
+    const groupData=result.groups.map(group=>{
+      const filtered=[];let cents=0,arrears=0,current=0;
+      for(const row of group.customers){
+        if(!recoveryRowMatches(row,customerById,true))continue;
+        pillCounts.all++;if(row.waadaDue)pillCounts.waada++;
+        pillCounts[row.group]=(pillCounts[row.group]??0)+1;
+        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:row.group===recoveryFilter.priority);
+        if(!priorityOk)continue;
+        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);
+      }
+      recoveryShownCount+=filtered.length;recoveryShownCents+=cents;
+      recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
+      return {group,filtered,cents};
+    });
+    const groupsHtml=groupData.map(({group,filtered:visibleAll,cents:groupCents})=>{
+      const visible=recoveryRenderBudget>0?sortRecoveryRows(visibleAll).slice(0,recoveryRenderBudget):[];
       recoveryRenderBudget-=visible.length;recoveryRenderedCount+=visible.length;
-      recoveryShownCount+=visibleAll.length;
-      recoveryShownCents+=visibleAll.reduce((sum,row)=>sum+row.outstandingCents,0);
-      recoveryShownArrearsCents+=visibleAll.reduce((sum,row)=>sum+(row.arrearsCents||0),0);
-      recoveryShownCurrentCents+=visibleAll.reduce((sum,row)=>sum+(row.currentMonthCents||0),0);
-      if(!visible.length)return'';
-      return `<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visibleAll.length} customer(s) · ${escapeHtml(formatAmount(visibleAll.reduce((sum,row)=>sum+row.outstandingCents,0)/100))} recoverable</span></div><div class="recovery-customer-list">${visible.map(row=>{
+      if(!visible.length){
+        // Batch8 Due: a filtered group past the cap keeps its
+        // heading + count — it must not look vanished.
+        return visibleAll.length?`<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visibleAll.length} customer(s) · ${escapeHtml(formatAmount(groupCents/100))} recoverable</span></div><p class="recovery-list-cap-note">${escapeHtml(t('cust_roster_showing',null,{shown:0,total:visibleAll.length}))}</p></section>`:'';
+      }
+      return `<section class="recovery-group"><div class="recovery-group-heading"><h4>${escapeHtml(group.name)}</h4><span>${visibleAll.length} customer(s) · ${escapeHtml(formatAmount(groupCents/100))} recoverable</span></div><div class="recovery-customer-list">${visible.map(row=>{
         const customer=customerById.get(row.customerId)??null;
         const savedPhone=customer?whatsappPhoneFor(customer):'';
         const lastPaid=latestReceiptFor(customer);
@@ -442,8 +462,12 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:formatHisaabDate(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:formatHisaabDate(row.promiseDate)}))}</span>`:'';
-        const templateOptions=sharedTemplateOptions;
-        const draft=followupFor(row,'friendly',sharedAllocations,new Date(),customer,lastPaid);
+        const chosenTemplate=recoveryTemplateByCustomer.get(row.customerId)??'friendly';
+        const templateOptions=sharedTemplateOptions.replace(`value="${chosenTemplate}"`,`value="${chosenTemplate}" selected`);
+        // Batch8 Due: draft text is built only when the WhatsApp
+        // details are open (or were left open) — 100 closed cards
+        // no longer each build a message nobody asked for.
+        const draft=recoveryWhatsappOpen.has(row.customerId)?followupFor(row,chosenTemplate,sharedAllocations,new Date(),customer,lastPaid):null;
         const tagTone=row.healthTag?.tone==='paid'?'ds-chip--paid':row.healthTag?.tone==='overdue'?'ds-chip--overdue':'ds-chip--info';
         const editing=recoveryPhoneEditing?.customerId===row.customerId;
         // The WhatsApp row: a working draft gets the green Send button
@@ -454,6 +478,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // never clips — the 50/50 split is the desktop shape only.)
         let contact;
         if(draft)contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" href="${escapeHtml(draft.url)}" target="_blank" rel="noopener noreferrer" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
+        else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(!savedPhone.trim())contact=editing
           ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="Mobile number" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
           :`<button class="secondary-button recovery-add-phone" type="button" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
@@ -473,16 +498,14 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch3 Due: the showing line splits the FILTERED total into
     // arrears vs current month; the summary grand total above is
     // untouched.
-    if(showingEl)showingEl.textContent=`${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100)})}`;
+    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100)})}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
-    const pillBaseRows=result.groups.flatMap(group=>group.customers).filter(row=>recoveryRowMatches(row,customerById,true));
     const pillLabelKeys={all:'recovery_pill_all','High Priority':'recovery_pill_high','Medium Priority':'recovery_pill_medium','Low Priority':'recovery_pill_low',waada:'recovery_pill_waada'};
     document.querySelectorAll('[data-recovery-priority]').forEach(button=>{
       const key=button.dataset.recoveryPriority;
-      const count=key==='all'?pillBaseRows.length:key==='waada'?pillBaseRows.filter(row=>row.waadaDue).length:pillBaseRows.filter(row=>row.group===key).length;
-      button.textContent=`${t(pillLabelKeys[key]??'recovery_pill_all')} (${count})`;
+      button.textContent=`${t(pillLabelKeys[key]??'recovery_pill_all')} (${pillCounts[key]??0})`;
     });
     const clearBtn=$('#recoveryClearFilters');
     if(clearBtn)clearBtn.hidden=!(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all'||recoveryFilter.sort!=='priority');
@@ -492,7 +515,20 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     host.querySelectorAll('.recovery-whatsapp-toggle').forEach(details => details.addEventListener('toggle', () => {
       const card = details.closest('[data-recovery-customer]');
       if (!card) return;
-      if (details.open) recoveryWhatsappOpen.add(card.dataset.recoveryCustomer);
+      if (details.open) {
+        recoveryWhatsappOpen.add(card.dataset.recoveryCustomer);
+        // Batch8 Due lazy draft: first open builds the message
+        // with the remembered template; unusable numbers swap to
+        // the same honest message the eager render showed.
+        const anchor=card.querySelector('[data-recovery-draft]');
+        if(anchor&&!anchor.getAttribute('href')&&lastRecoveryResult){
+          const row=lastRecoveryResult.groups.flatMap(group=>group.customers).find(item=>item.customerId===card.dataset.recoveryCustomer);
+          const customer=customerById.get(card.dataset.recoveryCustomer)??null;
+          const draft=row?followupFor(row,recoveryTemplateByCustomer.get(row.customerId)??'friendly',sharedAllocations,new Date(),customer,latestReceiptFor(customer)):null;
+          if(draft)anchor.href=draft.url;
+          else anchor.outerHTML='<span class="recovery-no-contact">A saved full international WhatsApp number is required.</span>';
+        }
+      }
       else recoveryWhatsappOpen.delete(card.dataset.recoveryCustomer);
     }));
     if(recoveryPhoneEditing){
@@ -525,7 +561,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       const select=event.target?.closest?.('[data-recovery-template]');if(!select||!lastRecoveryResult)return;
       const row=lastRecoveryResult.groups.flatMap(group=>group.customers).find(item=>item.customerId===select.dataset.recoveryTemplate),anchor=select.closest('.recovery-customer-card')?.querySelector('[data-recovery-draft]');
       if(!row||!anchor)return;
-      const draft=followupFor(row,select.value,calculatePaymentAllocations(getState()),new Date());
+      recoveryTemplateByCustomer.set(row.customerId,select.value);
+      const draft=followupFor(row,select.value,lastRecoveryShared?.allocations??calculatePaymentAllocations(getState()),new Date());
       if(draft){anchor.href=draft.url;anchor.textContent=t('recovery_send_whatsapp');anchor.removeAttribute('aria-disabled');}
       else{anchor.removeAttribute('href');anchor.setAttribute('aria-disabled','true');anchor.textContent=select.value==='payment-confirmation'?'No saved payment for confirmation':'WhatsApp details incomplete';}
     });
@@ -633,7 +670,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     lastRecoveryShared=null;
     setText('#recoveryFormula',`${result.formula} Total recoverable: ${formatAmount(result.totalRecoverable)} across ${result.totalCustomers} customer(s).`);
     const summary=$('#recoverySummaryBar');
-    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>Pending</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${result.totalCustomers} customer${result.totalCustomers === 1 ? '' : 's'}</span></div><div class="recovery-summary-stat"><span>Arrears (old)</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>Current month</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
+    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${result.totalCustomers} customer${result.totalCustomers === 1 ? '' : 's'}</span></div><div class="recovery-summary-stat"><span>Arrears (old)</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>Current month</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
     wireRecoveryFilterOnce();
     wireRecoverySortClearOnce();
     renderRecoveryMohallaOptions(result);

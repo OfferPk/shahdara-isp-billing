@@ -48,8 +48,29 @@ export function calculateMonthBridge(state, month) {
     }
   }
   const reportsCents = kpiCents - otherBillMonthCents - archivedCents + otherDateCents;
+  // Batch8 Dashboard: billed denominator partition — KPI billed
+  // counts every priced current bill (archived + duplicates);
+  // Reports billed is first bill per non-archived customer.
+  let kpiBilledCents = 0, archivedBilledCents = 0, duplicateBilledCents = 0;
+  for (const customer of state?.customers ?? []) {
+    let seenCurrent = false;
+    for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
+      if (!bill || bill.month !== month) continue;
+      const amount = Number(bill.dueAmount);
+      const priced = isZeroPricedBill(bill) || (bill.dueAmount !== null && bill.dueAmount !== undefined && bill.dueAmount !== '' && Number.isFinite(amount) && amount > 0);
+      if (!priced) continue;
+      const cents = centsOf(bill.dueAmount);
+      kpiBilledCents += cents;
+      if (customer.archived === true) archivedBilledCents += cents;
+      else if (seenCurrent) duplicateBilledCents += cents;
+      seenCurrent = true;
+    }
+  }
+  const reportsBilledCents = kpiBilledCents - archivedBilledCents - duplicateBilledCents;
   return { kpiCents, reportsCents, otherBillMonthCents, archivedCents, otherDateCents,
-    differenceCents: reportsCents - kpiCents };
+    differenceCents: reportsCents - kpiCents,
+    kpiBilledCents, reportsBilledCents, archivedBilledCents, duplicateBilledCents,
+    billedDifferenceCents: reportsBilledCents - kpiBilledCents };
 }
 
 // Batch7 Dashboard: Dues bridge — why the Total Dues KPI (all bills
@@ -61,6 +82,7 @@ export function calculateDuesBridge(state, referenceDate = new Date()) {
   const allocations = calculatePaymentAllocations(state || { customers: [] });
   const currentMonth = monthsForHistory(referenceDate)[0];
   let kpiCents = 0, freeCents = 0, missingCents = 0, listCents = 0;
+  let kpiCount = 0, listCount = 0, freeCount = 0, missingOnlyCount = 0, roundingOnlyCount = 0;
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object' || customer.archived) continue;
     let billCents = 0, listBillCents = 0;
@@ -77,16 +99,24 @@ export function calculateDuesBridge(state, referenceDate = new Date()) {
     const manualCents = manualBaqayaOutstandingCents(customer);
     const contribution = billCents + manualCents;
     kpiCents += contribution;
-    if (customer.isFreeConnection) { freeCents += contribution; continue; }
+    if (contribution > 0) kpiCount++;
+    if (customer.isFreeConnection) { freeCents += contribution; if (contribution > 0) freeCount++; continue; }
     const missing = missingCurrentMonthBillDue(customer, currentMonth, allocations);
     const missingAmount = missing?.amountCents > 0 ? missing.amountCents : 0;
     missingCents += missingAmount;
     const totalOutstanding = Math.round((listBillCents + missingAmount) / 100) + Math.round(manualCents / 100);
-    if (totalOutstanding > 0) listCents += totalOutstanding * 100;
+    if (totalOutstanding > 0) {
+      listCents += totalOutstanding * 100; listCount++;
+      if (contribution <= 0) missingOnlyCount++;
+    } else if (contribution > 0) roundingOnlyCount++;
   }
   const roundingCents = listCents - (kpiCents - freeCents + missingCents);
+  // Batch8 Dashboard count partition, exact by construction:
+  // listCount = kpiCount - freeCount - roundingOnlyCount + missingOnlyCount.
   return { kpiCents, listCents, freeCents, missingCents, roundingCents,
-    differenceCents: listCents - kpiCents };
+    differenceCents: listCents - kpiCents,
+    kpiCount, listCount, freeCount, missingOnlyCount, roundingOnlyCount,
+    countDifference: listCount - kpiCount };
 }
 
 export function calculateDashboardKpis(state, referenceDate = new Date()) {

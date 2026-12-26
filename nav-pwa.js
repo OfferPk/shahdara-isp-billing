@@ -324,7 +324,7 @@ export function createLazyModalController(factoryFn) {
   // Load-15: recalculate/restoreViewState queue too, so a payment
   // saved before the field-route sheet initialises still refreshes
   // it after hydration instead of being silently dropped.
-  const QUEUED = new Set(['open', 'close', 'openModal', 'closeModal', 'show', 'hide', 'toggle', 'refresh', 'render', 'update', 'updateView', 'recalculate', 'restoreViewState']);
+  const QUEUED = new Set(['open', 'openClean', 'close', 'openModal', 'closeModal', 'show', 'hide', 'toggle', 'refresh', 'render', 'update', 'updateView', 'recalculate', 'restoreViewState']);
 
   function ensureInstance() {
     if (typeof factoryFn !== 'function') return null;

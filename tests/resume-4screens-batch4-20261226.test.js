@@ -63,7 +63,7 @@ test('Due: shared matcher with nameUrdu, cap across groups, resets', () => {
   assert.match(owner, /data-recovery-show-more/);
   assert.match(owner, /recoveryShownLimit\+=100/);
   // totals over full filtered set, not the capped slice
-  assert.match(owner, /recoveryShownCount\+=visibleAll\.length/);
+  assert.match(owner, /recoveryShownCount\+=filtered\.length/); // Batch8 single-pass
 });
 
 // 5. Customers table Call/WhatsApp parity.

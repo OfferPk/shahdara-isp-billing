@@ -4656,12 +4656,14 @@ function renderDashboard() {
   }
   // Batch2 Dashboard: the five KPI cards are tappable (button role,
   // keyboard Enter/Space), each opening its own detail surface.
-  const wireKpiCard = (id, action) => {
+  const wireKpiCard = (id, action, ariaKey) => {
     const card = document.getElementById(id);
     if (!card || card.dataset.kpiWired) return;
     card.dataset.kpiWired = 'true';
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
+    // Batch8 Dashboard: screen reader hears where the tap lands.
+    if (ariaKey) card.setAttribute('aria-label', t(ariaKey));
     card.style.cursor = 'pointer';
     card.addEventListener('click', action);
     card.addEventListener('keydown', (event) => {
@@ -4674,7 +4676,7 @@ function renderDashboard() {
   wireKpiCard('kpiCardToday', () => {
     switchView('transactions');
     applyTransactionQuickPill('today');
-  });
+  }, 'dash_kpi_today_aria');
   wireKpiCard('kpiCardMonth', () => {
     // Batch4 Dashboard: Month tap lands on the clean current-month
     // report — stale status filter, archived toggle, report search,
@@ -4695,15 +4697,17 @@ function renderDashboard() {
     setBillingMonth(monthsForHistory()[0]);
     switchView('reports');
     renderMonthlyReport();
-  });
+  }, 'dash_kpi_month_aria');
   wireKpiCard('kpiCardDues', () => {
-    if (topDefaultersModalController?.open) topDefaultersModalController.open();
+    // Batch8 Dashboard: clean landing like Month/Active.
+    if (topDefaultersModalController?.openClean) topDefaultersModalController.openClean();
+    else if (topDefaultersModalController?.open) topDefaultersModalController.open();
     else $('#quickActionTopDefaulters')?.click();
-  });
+  }, 'dash_kpi_dues_aria');
   wireKpiCard('kpiCardCash', () => {
     if (dailyClosingModalController?.open) dailyClosingModalController.open();
     else $('#dailyClosingModal')?.showModal?.();
-  });
+  }, 'dash_kpi_cash_aria');
   wireKpiCard('kpiCardActive', () => {
     // Batch4 Dashboard: Active tap lands on exactly the headline
     // pool — roster filters reset first, current month restored,
@@ -4717,7 +4721,7 @@ function renderDashboard() {
     archivedCurrentPage = 1;
     switchView('customers');
     renderCustomers();
-  });
+  }, 'dash_kpi_active_aria');
   const kpiMonthEl = $('#kpiMonthCollectionBilled');
   if (kpiMonthEl) {
     const collStr = formatAmount(kpis.currentMonthCollection || 0);
@@ -4747,11 +4751,15 @@ function renderDashboard() {
     const bridgeEl = $('#kpiMonthBridgeSub');
     if (bridgeEl) {
       const bridge = calculateMonthBridge(state, kpis.currentMonth);
-      if (bridge.differenceCents !== 0) {
+      if (bridge.differenceCents !== 0 || bridge.billedDifferenceCents !== 0) {
         const parts = [t('dash_kpi_month_bridge_head', null, { reports: formatAmount(bridge.reportsCents / 100) })];
         if (bridge.otherBillMonthCents > 0) parts.push(t('dash_kpi_month_bridge_other', null, { amount: formatAmount(bridge.otherBillMonthCents / 100) }));
         if (bridge.archivedCents > 0) parts.push(t('dash_kpi_month_bridge_archived', null, { amount: formatAmount(bridge.archivedCents / 100) }));
         if (bridge.otherDateCents > 0) parts.push(t('dash_kpi_month_bridge_earlier', null, { amount: formatAmount(bridge.otherDateCents / 100) }));
+        // Batch8 Dashboard: billed denominator farq bhi naam se.
+        if (bridge.billedDifferenceCents !== 0) parts.push(t('dash_kpi_month_bridge_billed', null, { reports: formatAmount(bridge.reportsBilledCents / 100) }));
+        if (bridge.archivedBilledCents > 0) parts.push(t('dash_kpi_month_bridge_archived_billed', null, { amount: formatAmount(bridge.archivedBilledCents / 100) }));
+        if (bridge.duplicateBilledCents > 0) parts.push(t('dash_kpi_month_bridge_duplicate_billed', null, { amount: formatAmount(bridge.duplicateBilledCents / 100) }));
         bridgeEl.textContent = parts.join(' · ');
         bridgeEl.hidden = false;
       } else {
@@ -4769,8 +4777,10 @@ function renderDashboard() {
     const duesBridgeEl = $('#kpiDuesBridgeSub');
     if (duesBridgeEl) {
       const bridge = calculateDuesBridge(state, referenceDate);
-      if (bridge.differenceCents !== 0) {
+      // Batch8 Dashboard: count swap bhi dikhe, amount barabar ho tab bhi.
+      if (bridge.differenceCents !== 0 || bridge.countDifference !== 0) {
         const parts = [t('dash_dues_bridge_head', null, { list: formatAmount(bridge.listCents / 100) })];
+        if (bridge.countDifference !== 0) parts.push(t('dash_dues_bridge_count', null, { list: bridge.listCount, kpi: bridge.kpiCount }));
         if (bridge.missingCents > 0) parts.push(t('dash_dues_bridge_missing', null, { amount: formatAmount(bridge.missingCents / 100) }));
         if (bridge.freeCents > 0) parts.push(t('dash_dues_bridge_free', null, { amount: formatAmount(bridge.freeCents / 100) }));
         if (bridge.roundingCents !== 0) parts.push(t('dash_dues_bridge_rounding', null, { amount: formatAmount(bridge.roundingCents / 100) }));
@@ -6146,8 +6156,10 @@ function renderCustomers() {
   }
   const emptySearch = $('#noSearchResults');
   if (emptySearch) {
-    emptySearch.textContent = unifiedEmptyText || (customerQuery.trim() || customerAreaFilter !== 'all' ? t('cust_no_matching') : t('cust_no_match_filters'));
-    emptySearch.hidden = active.length > 0 || (archived.length > 0 && customerViewMode !== 'cards');
+    // Batch8 Customers: archived-only match says so in both modes
+    // instead of "no matching" while the match sits in the panel.
+    emptySearch.textContent = unifiedEmptyText || (active.length === 0 && archived.length > 0 ? t('cust_no_matching_archived_only', null, { count: archived.length }) : customerQuery.trim() || customerAreaFilter !== 'all' ? t('cust_no_matching') : t('cust_no_match_filters'));
+    emptySearch.hidden = active.length > 0;
     // Sharafat 35: the cards-mode reset lives in a SIBLING wrapper, never
     // inside #noSearchResults — the <p> above is textContent-driven, so a
     // button nested inside it would be destroyed on the next render. It
@@ -17119,16 +17131,25 @@ $('#customerTableExpandBtn')?.addEventListener('click', () => {
     btn.title = isExpanded ? 'Restore 2-column sidebar view' : 'Maximize Table / Full Screen Width';
   }
 });
-$('#exportCustomerRosterCsvBtn')?.addEventListener('click', (event) => {
-  // Batch2: export uses the SAME filtered pipeline as the screen
-  // (pill, search-field, canonical area, relevance) — full filtered
-  // active set, never the page slice, archived stays out as before.
+// Batch8 Customers: filename honesty — _filtered only when the
+// set actually narrowed (query/service/billing/area, plus the pill
+// for active). Sort, search-field choice and month never narrow.
+function rosterExportIsFiltered(kind) {
+  return Boolean(customerListQuery().trim())
+    || selectedServiceFilter !== 'all' || selectedBillingFilter !== 'all'
+    || customerAreaFilter !== 'all'
+    || (kind === 'active' && customerRosterPill !== 'all');
+}
+function exportCustomerRosterCsv(kind, event) {
+  // Batch2: export uses the SAME filtered pipeline as the screen —
+  // full filtered set, never the page slice. Batch8: archived gets
+  // its own button/export from the same pipeline (pill does not
+  // narrow archived, and the filename never claims it did).
   const button = event?.currentTarget;
   if (button?.disabled) return;
   const allocations = calculatePaymentAllocations(state);
-  const { active: sorted } = filteredCustomerRoster(allocations);
-  // Batch7 Customers: an empty export is not a success — no file,
-  // honest toast in the current language.
+  const roster = filteredCustomerRoster(allocations);
+  const sorted = kind === 'archived' ? roster.archived : roster.active;
   if (!sorted.length) { toast(t('cust_export_empty')); return; }
   if (button) { button.disabled = true; button.setAttribute('aria-busy', 'true'); }
   try {
@@ -17136,14 +17157,15 @@ $('#exportCustomerRosterCsvBtn')?.addEventListener('click', (event) => {
       billingMonth: selectedBillingMonth,
       allocations
     });
-    const filtered = customerFiltersActiveSummaryParts().length > 0 || Boolean(customerListQuery().trim());
-    const filename = `shahdara-customer-roster-${selectedBillingMonth || 'all'}${filtered ? '_filtered' : ''}-${getPakistanLocalDate()}.csv`;
+    const filename = `shahdara-${kind === 'archived' ? 'archived-customers' : 'customer-roster'}-${selectedBillingMonth || 'all'}${rosterExportIsFiltered(kind) ? '_filtered' : ''}-${getPakistanLocalDate()}.csv`;
     const ok = downloadCsvFile(filename, csv);
     toast(ok ? t('cust_export_done', null, { count: sorted.length }) : t('cust_export_failed'));
   } finally {
     if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
   }
-});
+}
+$('#exportCustomerRosterCsvBtn')?.addEventListener('click', (event) => exportCustomerRosterCsv('active', event));
+$('#exportArchivedCustomerRosterCsvBtn')?.addEventListener('click', (event) => exportCustomerRosterCsv('archived', event));
 $('#customerRosterTableBody')?.addEventListener('click', event => {
   const btn = event.target.closest('[data-customer-id]');
   if (btn && btn.dataset.customerId) {

@@ -11,7 +11,7 @@
  * - setupHomeTodaySection: binds WhatsApp dispatch button and live event listeners.
  */
 
-import { formatPKR, calculateDashboard, calculatePaymentAllocations, whatsappPhoneFor } from './core.js';
+import { formatPKR, calculateDashboard, calculatePaymentAllocations, whatsappPhoneFor, missingCurrentMonthBillDue } from './core.js';
 import { canonicalMohalla } from './phase3.js';
 import { totalOutstandingFigures } from './manual-baqaya.js';
 import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
@@ -135,7 +135,8 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
     // collections. The figure is already integer cents — use it
     // directly; do NOT re-derive rupees from per-bill rounding, or
     // Top 3 would disagree with the profile by paisa.
-    const custTotalDueCents = totalOutstandingFigures(c, allocations).totalCents;
+    const outstandingFig = totalOutstandingFigures(c, allocations);
+    const custTotalDueCents = outstandingFig.totalCents;
     const bills = Array.isArray(c.bills) ? c.bills : [];
     for (const b of bills) {
       // Current month billed (stays raw: it reads the bill amount
@@ -162,23 +163,52 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
       }
     }
 
-    if (custTotalDueCents > 0) {
-      overdueCustomers.push({
-        id: c.id,
-        customerNumber: c.customerNumber,
-        name: c.name,
-        nameUrdu: c.nameUrdu || ' ',
-        // Batch3 Dashboard: dedicated WhatsApp number first, and the
-        // mohalla in its canonical label like every other surface.
-        phone: whatsappPhoneFor(c),
-        mohalla: canonicalMohalla(c.mohalla || c.zone || '')?.label ?? (c.mohalla || c.zone || 'Shahdara'),
-        balanceDue: Math.round(custTotalDueCents / 100)
-      });
+    // Batch 9 Dashboard: Top-3 follows the Due List definition —
+    // FREE connections never owe (owner rule) and a missing current
+    // bill at the known price is a real due, so neither the FREE
+    // customer tops the list nor the missing-bill customer hides.
+    // Rounding matches the Due List: bill+missing rounded, manual
+    // baqaya rounded separately, then added.
+    if (!c.isFreeConnection) {
+      const missingCurrent = missingCurrentMonthBillDue(c, currentMonth, allocations);
+      const missingCents = missingCurrent?.amountCents > 0 ? missingCurrent.amountCents : 0;
+      const balanceDue = Math.round((outstandingFig.billDuesCents + missingCents) / 100)
+        + Math.round(outstandingFig.manualBaqayaCents / 100);
+      if (balanceDue > 0) {
+        // Tie-break parity with the Due List: oldest overdue days.
+        let maxOverdueDays = 0;
+        const refMs = Date.parse(`${dailySummary.todayStr}T00:00:00Z`);
+        for (const b of bills) {
+          const alloc = allocations?.forMonth?.(c.id, b?.month);
+          if (!(alloc?.balanceDueCents > 0)) continue;
+          const dueYmd = validDateKey(b.dueDate) || (/^\d{4}-\d{2}$/.test(b?.month || '') ? `${b.month}-05` : '');
+          if (dueYmd && Number.isFinite(refMs)) {
+            maxOverdueDays = Math.max(maxOverdueDays, Math.floor((refMs - Date.parse(`${dueYmd}T00:00:00Z`)) / 86400000));
+          }
+        }
+        if (missingCents > 0 && Number.isFinite(refMs)) {
+          maxOverdueDays = Math.max(maxOverdueDays, Math.floor((refMs - Date.parse(`${currentMonth}-05T00:00:00Z`)) / 86400000));
+        }
+        overdueCustomers.push({
+          id: c.id,
+          customerNumber: c.customerNumber,
+          name: c.name,
+          nameUrdu: c.nameUrdu || ' ',
+          // Batch3 Dashboard: dedicated WhatsApp number first, and the
+          // mohalla in its canonical label like every other surface.
+          phone: whatsappPhoneFor(c),
+          mohalla: canonicalMohalla(c.mohalla || c.zone || '')?.label ?? (c.mohalla || c.zone || 'Shahdara'),
+          balanceDue,
+          maxOverdueDays
+        });
+      }
     }
   }
 
   // Sort descending by balanceDue
-  overdueCustomers.sort((a, b) => b.balanceDue - a.balanceDue);
+  overdueCustomers.sort((a, b) => (b.balanceDue - a.balanceDue)
+    || ((b.maxOverdueDays || 0) - (a.maxOverdueDays || 0))
+    || ((Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0)));
   // Home shows the top 3 overdue accounts only; the full list lives
   // on the Collect tab. (The field used to be named top5Overdue and
   // sliced five; the Home Dashboard overhaul cut the preview to 3.)

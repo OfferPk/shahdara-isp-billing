@@ -146,6 +146,6 @@ test('wiring: entry points + modal semantics pinned in source', () => {
   assert.match(read('dashboard-top-defaulters.js'), /billReminderButtonMarkup\(acc, 'defaulter-reminder-btn defaulter-reminder-final', 3/);
   assert.match(read('index.html'), /sendHdReminderBtn/);
   assert.match(read('index.html'), /Send Text \(fallback\)/);
-  assert.match(read('owner-ui.js'), /WhatsApp text \(fallback\)/);
+  assert.match(read('owner-ui.js'), /due_whatsapp_fallback/); // batch9 i18n key
   assert.match(modal, /data-br-copy-text/);
 });

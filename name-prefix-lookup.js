@@ -137,7 +137,25 @@ export function namePrefixLookupMatches(customers, prefix) {
     const idKey = identityKey(id);
     if (seenIds.has(idKey)) continue;
     seenIds.add(idKey);
-    const words = normalizeName(name).split(' ');
+    // Batch 9: the strip matches the main Quick Collect list — the
+    // Urdu name, father/reference, guarantor and search aliases are
+    // word sources too, so an Urdu or alias query finds the row here
+    // exactly as it does in the list below. Display stays the name.
+    const aliasWords = [];
+    try {
+      for (const field of [customer.nameUrdu, customer.fatherOrReferenceName, customer.landlordOrGuarantorName]) {
+        const text = cleanText(field);
+        if (text && !isPlaceholderText(text)) aliasWords.push(...normalizeName(text).split(' '));
+      }
+      if (Array.isArray(customer.searchAliases)) {
+        for (const alias of customer.searchAliases) {
+          if (typeof alias !== 'string') continue;
+          const text = cleanText(alias);
+          if (text && !isPlaceholderText(text)) aliasWords.push(...normalizeName(text).split(' '));
+        }
+      }
+    } catch { /* damaged alias fields: the name alone still matches */ }
+    const words = [...normalizeName(name).split(' '), ...aliasWords];
     if (!tokens.every((token) => words.some((word) => word.startsWith(token)))) continue;
     matches.push({
       id,

@@ -54,8 +54,8 @@ test('the WhatsApp row stacks at phone widths and all four template labels survi
     styles.includes('.recovery-whatsapp-row>label,.recovery-whatsapp-row>.recovery-whatsapp,.recovery-whatsapp-row>.recovery-no-contact,.recovery-whatsapp-row>.recovery-add-phone,.recovery-whatsapp-row>.recovery-phone-editor{flex:1 1 auto;width:100%}'),
     'every row child goes full-width when stacked',
   );
-  for (const label of ['Friendly reminder', 'Urgent due', 'Disconnection notice', 'Payment confirmation']) {
-    assert.ok(ui.includes(`'${label}'`), `the template label "${label}" is intact`);
+  for (const key of ['due_template_friendly', 'due_template_urgent', 'due_template_final', 'due_template_confirm']) {
+    assert.ok(ui.includes(`t('${key}')`), `the template label key "${key}" is wired (batch9 i18n)`);
   }
 });
 

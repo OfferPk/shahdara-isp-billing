@@ -139,7 +139,7 @@ export function lastFourDigitsMatches(customer, query) {
   const digits = lastFourDigitsQuery(query);
   if (!digits) return false;
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return false;
-  for (const value of [safeField(customer, 'phone'), safeField(customer, 'customerPhone')]) {
+  for (const value of [safeField(customer, 'phone'), safeField(customer, 'customerPhone'), safeField(customer, 'whatsappPhone')]) {
     const stored = lastFourDigitsOf(value);
     if (stored && stored.endsWith(digits)) return true;
   }

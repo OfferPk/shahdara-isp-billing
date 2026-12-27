@@ -259,7 +259,7 @@ import { SHOP_SETTLEMENTS_KEY, buildShopSummaries, buildShopAging, shopAgingBadg
 import { PARTNER_LEDGER_KEY, PARTNER_SETTLEMENTS_KEY, PARTNERS, PARTNER_SETTINGS_KEY, buildPartnerSettlementReport, loadPartnerLedgerEntries, savePartnerLedgerEntries, cleanPartnerLedgerEntry, upsertPartnerLedgerEntry, deletePartnerLedgerEntry, loadPartnerSettlements, savePartnerSettlements, settlementForMonth, createPartnerSettlement, upsertPartnerSettlement, reopenPartnerSettlement, generatePartnerSettlementWhatsAppText, partnerSettlementWhatsAppUrl, loadPartnerSettings, savePartnerSettings, syncShopPickupDrawings, isShopPickupEntry } from './partner-settlement.js';
 import { CHARITY_RESERVE_KEY, loadCharityReserveSettings, saveCharityReserveSettings, sanitizeCharityReservePct } from './charity-reserve.js';
 import { computeWaadaChipDate, setupWaadaChipDialog, computeRemainderWaada, remainderWaadaChipDates, stampRemainderWaada, getWaadaTodayString, isValidWaadaDate, isWaadaDateInPast, REMAINDER_WAADA_NOTE } from './waada-queue.js';
-import { VOIDED_PAYMENTS_KEY, voidPayment, describeVoidUndo, loadVoidPayments, saveVoidPayments, voidBadgeMarkup } from './payment-void-audit.js?v=1.11.0';
+import { VOIDED_PAYMENTS_KEY, voidPayment, describeVoidUndo, loadVoidPayments, saveVoidPayments, voidBadgeMarkup, isVoidedPayment } from './payment-void-audit.js?v=1.11.0';
 import { splitBadgeMarkup } from './split-tender-collect.js';
 import { lateFeeWaiverOf } from './late-fee-waiver.js';
 import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
@@ -4642,7 +4642,7 @@ function renderDashboard() {
     const todayKey = totals.today ?? null;
     let todayCount = 0, todayCashCents = 0, todayDigitalCents = 0;
     for (const payment of allPayments) {
-      if (!payment || payment.voided === true) continue;
+      if (!payment || isVoidedPayment(payment)) continue;
       if (todayKey ? payment.date !== todayKey : payment.date !== getPakistanLocalDate()) continue;
       const cents = Math.round(Number(payment.amount || 0) * 100);
       todayCount++;
@@ -4658,12 +4658,15 @@ function renderDashboard() {
   // keyboard Enter/Space), each opening its own detail surface.
   const wireKpiCard = (id, action, ariaKey) => {
     const card = document.getElementById(id);
-    if (!card || card.dataset.kpiWired) return;
+    if (!card) return;
+    // Batch 9 Dashboard: the aria-label refreshes on every render so
+    // a language switch never leaves the screen reader in the old
+    // language; listeners still wire only once.
+    if (ariaKey) card.setAttribute('aria-label', t(ariaKey));
+    if (card.dataset.kpiWired) return;
     card.dataset.kpiWired = 'true';
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    // Batch8 Dashboard: screen reader hears where the tap lands.
-    if (ariaKey) card.setAttribute('aria-label', t(ariaKey));
     card.style.cursor = 'pointer';
     card.addEventListener('click', action);
     card.addEventListener('keydown', (event) => {
@@ -4743,6 +4746,7 @@ function renderDashboard() {
       const pct = Math.min(100, Math.max(0, kpis.collectionRate ?? 0));
       kpiMonthFill.style.width = `${pct}%`;
       kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
+      kpiMonthFill.parentElement?.setAttribute('aria-label', t('dash_month_progress_aria'));
     }
     // Batch6 Dashboard: remaining line no longer hides inside the
     // progress-fill guard; bridge line explains KPI vs Reports.
@@ -6040,11 +6044,13 @@ function renderCustomers() {
     // leaving the engine's un-interpolated value. displayMonthName is the
     // UR-aware month format the app uses for interpolated month labels
     // elsewhere ("November 2026" / "نومبر 2026").
-    const balanceHeaderLabel = document.querySelector('#customerRosterTable th[data-sort-cust="balance"] span[data-i18n="cust_th_balance"]');
     const balanceMonthLabel = displayMonthName(selectedBillingMonth);
-    if (balanceHeaderLabel && balanceMonthLabel) {
-      balanceHeaderLabel.textContent = t('cust_th_balance', null, { month: balanceMonthLabel });
-    }
+    // Batch 9: the archived table header carries the same month
+    // suffix — its rows show the selected month's balance too, and
+    // without this the language walk left a literal {month} there.
+    document.querySelectorAll('#customerRosterTable th[data-sort-cust="balance"] span[data-i18n="cust_th_balance"], #archivedCustomerTable span[data-i18n="cust_th_balance"]').forEach(balanceHeaderLabel => {
+      if (balanceMonthLabel) balanceHeaderLabel.textContent = t('cust_th_balance', null, { month: balanceMonthLabel });
+    });
     document.querySelectorAll('#customerRosterTable th[data-sort-cust]').forEach(th => {
       const field = th.dataset.sortCust;
       const icon = th.querySelector('.sort-icon');
@@ -6134,10 +6140,21 @@ function renderCustomers() {
   // archives nothing.
   const retentionContainer = $('#archivedRetentionView');
   if (retentionContainer) {
-    retentionContainer.innerHTML = retentionViewHtml(buildRetentionView(state.customers));
-    retentionContainer.querySelectorAll('[data-retention-export-year]').forEach(button => button.addEventListener('click', () => {
-      downloadCsvFile(`retention-${button.dataset.retentionExportYear}.csv`, retentionYearCsv(state.customers, button.dataset.retentionExportYear));
-    }));
+    // Batch 9: retention is a whole-ledger scan; render it only
+    // while the archived panel is open (toggle re-renders fresh, so
+    // counts are never stale — no identity cache).
+    const archivedPanel = $('#archivedCustomersPanel');
+    const renderRetention = () => {
+      retentionContainer.innerHTML = retentionViewHtml(buildRetentionView(state.customers));
+      retentionContainer.querySelectorAll('[data-retention-export-year]').forEach(button => button.addEventListener('click', () => {
+        downloadCsvFile(`retention-${button.dataset.retentionExportYear}.csv`, retentionYearCsv(state.customers, button.dataset.retentionExportYear));
+      }));
+    };
+    if (archivedPanel && !archivedPanel.dataset.retentionToggleWired) {
+      archivedPanel.dataset.retentionToggleWired = '1';
+      archivedPanel.addEventListener('toggle', () => { if (archivedPanel.open) renderCustomers(); });
+    }
+    if (!archivedPanel || archivedPanel.open) renderRetention();
   }
   // Sharafat 30: the plain branch fires only when NOTHING filters the
   // roster — no search typed (list box or global query), no pill, and
@@ -47435,6 +47452,7 @@ let wadaQuickAddSelectedCustomerId = null;
 // Home card: one compact KPI — headline % kept, sub-line counts. Pure
 // read; never writes the store.
 function renderWadaHomeCard() {
+  $('#wadaHomeCard')?.setAttribute('aria-label', t('dash_wada_aria'));
   const percentEl = $('#wadaHomePercent');
   const subEl = $('#wadaHomeSub');
   if (!percentEl || !subEl) return;

@@ -358,7 +358,7 @@ test('renderCustomerTableRowMarkup - exactly one profile-opening control per row
   assert.doesNotMatch(html, /Open profile for #7/);
   // The name and phone still render, as plain text.
   assert.match(html, /<span class="customer-name-text">/);
-  assert.match(html, /<strong>Single Opener Customer<\/strong>/);
+  assert.match(html, /<strong dir="auto">Single Opener Customer<\/strong>/); // batch9: Urdu-name parity dir
   assert.match(html, /03001234567/);
 
   // The archived row keeps exactly one opener PLUS exactly one Unarchive

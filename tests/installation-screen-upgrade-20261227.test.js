@@ -52,5 +52,5 @@ test('wiring: default All, No Cost pill, 4th card, sort, area summary', () => {
   assert.ok(index.includes('id="installationsSortSelect"'));
   assert.ok(index.includes('id="installationsAreaToggle"'));
   assert.ok(css.includes('.installations-pills { display: flex; gap: 6px; flex-wrap: nowrap;'));
-  assert.ok(css.includes('#installationsView .installations-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }'));
+  assert.ok(css.includes('#installationsView .installations-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}'));
 });

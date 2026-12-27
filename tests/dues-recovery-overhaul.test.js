@@ -115,13 +115,13 @@ test('overhaul threshold: a 70-point score with no floor signal is Medium now, n
 // --- Health tags ----------------------------------------------------------
 
 test('overhaul health tags: months unpaid, arrears, regular payer, first month', () => {
-  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: null }, latePaymentCount: 0 }), { tag: '1st Month Due', tone: 'info' });
-  assert.deepEqual(recoveryHealthTag({ openBillCount: 2, longestOverdueDays: 5, health: { score: null }, latePaymentCount: 0 }), { tag: '2 Months Unpaid', tone: 'overdue' });
-  assert.deepEqual(recoveryHealthTag({ openBillCount: 3, longestOverdueDays: 40, health: { score: 50 }, latePaymentCount: 1 }), { tag: '3 Months Unpaid', tone: 'overdue' });
-  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 45, health: { score: null }, latePaymentCount: 0 }), { tag: 'Overdue Arrears', tone: 'overdue' });
-  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: 85 }, latePaymentCount: 0 }), { tag: 'Regular Payer', tone: 'paid' });
-  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: 85 }, latePaymentCount: 2 }), { tag: '1st Month Due', tone: 'info' });
-  assert.deepEqual(recoveryHealthTag({}), { tag: '1st Month Due', tone: 'info' });
+  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: null }, latePaymentCount: 0 }), { tag: '1st Month Due', tone: 'info', key: 'due_health_first_month' });
+  assert.deepEqual(recoveryHealthTag({ openBillCount: 2, longestOverdueDays: 5, health: { score: null }, latePaymentCount: 0 }), { tag: '2 Months Unpaid', tone: 'overdue', key: 'due_health_months_unpaid', params: { count: 2 } });
+  assert.deepEqual(recoveryHealthTag({ openBillCount: 3, longestOverdueDays: 40, health: { score: 50 }, latePaymentCount: 1 }), { tag: '3 Months Unpaid', tone: 'overdue', key: 'due_health_months_unpaid', params: { count: 3 } });
+  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 45, health: { score: null }, latePaymentCount: 0 }), { tag: 'Overdue Arrears', tone: 'overdue', key: 'due_health_overdue_arrears' });
+  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: 85 }, latePaymentCount: 0 }), { tag: 'Regular Payer', tone: 'paid', key: 'due_health_regular' });
+  assert.deepEqual(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: 85 }, latePaymentCount: 2 }), { tag: '1st Month Due', tone: 'info', key: 'due_health_first_month' });
+  assert.deepEqual(recoveryHealthTag({}), { tag: '1st Month Due', tone: 'info', key: 'due_health_first_month' });
 });
 
 // --- Arrears / current-month split ----------------------------------------

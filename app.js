@@ -6145,7 +6145,14 @@ function renderCustomers() {
     // counts are never stale — no identity cache).
     const archivedPanel = $('#archivedCustomersPanel');
     const renderRetention = () => {
-      retentionContainer.innerHTML = retentionViewHtml(buildRetentionView(state.customers));
+      retentionContainer.innerHTML = retentionViewHtml(buildRetentionView(state.customers), {
+        title: t('cust_retention_title'), titleByYear: t('cust_retention_title_by_year'),
+        empty: t('cust_retention_empty'), policy: t('cust_retention_policy'),
+        colYear: t('cust_retention_col_year'), colCustomers: t('cust_retention_col_customers'),
+        colBillMonths: t('cust_retention_col_bill_months'), colPayments: t('cust_retention_col_payments'),
+        colArchived: t('cust_retention_col_archived'), colRange: t('cust_retention_col_range'),
+        colExport: t('cust_retention_col_export'), exportYear: t('cust_retention_export_year'),
+      });
       retentionContainer.querySelectorAll('[data-retention-export-year]').forEach(button => button.addEventListener('click', () => {
         downloadCsvFile(`retention-${button.dataset.retentionExportYear}.csv`, retentionYearCsv(state.customers, button.dataset.retentionExportYear));
       }));

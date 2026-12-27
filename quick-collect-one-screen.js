@@ -497,13 +497,13 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
 // three the search box promises. An empty query matches everything.
 export function quickCollectOneScreenComboboxFilter(choices, query = '') {
   const list = Array.isArray(choices) ? choices : [];
-  const normalized = foldKey(foldDigits(cleanText(query ?? '')));
+  const normalized = foldKey(foldDigits(cleanText(query ?? ''))).replace(/^#\s+/, '#');
   if (!normalized) return [...list];
   // Batch6 combobox: every typed token must match some field, in
   // any order ("raza ali", "ali bani", "#1 ali") — the main Quick
   // Collect list already works this way; the combobox was behind.
   const tokens = normalized.split(/\s+/).filter(Boolean);
-  return list.filter((choice) => {
+  const filtered = list.filter((choice) => {
     if (!choice || typeof choice !== 'object') return false;
     const number = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? '')).replace(/^#+/, '');
     const value = foldDigits(cleanText(safeGet(choice, 'value') ?? safeGet(choice, 'id') ?? '')).replace(/^#+/, '');
@@ -521,8 +521,10 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
     const phoneDigitsList = [localDigits(safeGet(choice, 'phone')), localDigits(safeGet(choice, 'whatsappPhone'))].filter(Boolean);
     return tokens.every((token) => {
       if (token.startsWith('#')) {
-        const bare = token.replace(/^#+/, '');
-        return (number !== '' && number === bare) || (value !== '' && value === bare);
+        // Batch10 QC: "#0102" names customer 102 exactly.
+        const bare = token.replace(/^#+/, '').replace(/^0+(?=\d)/, '');
+        const canon = (v) => v.replace(/^0+(?=\d)/, '');
+        return (number !== '' && canon(number) === bare) || (value !== '' && canon(value) === bare);
       }
       if (textFields.some((field) => field.includes(token))) return true;
       if (number !== '' && number.includes(token)) return true;
@@ -533,6 +535,15 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
       return digits.length >= 3 && phoneDigitsList.some((stored) => stored.includes(digits));
     });
   });
+  // Batch10 QC: a bare exact number ("102", "0102", "# 102") lifts
+  // that customer first — dues order decides the rest, as before.
+  const exactQuery = /^#?\s*0*(\d+)$/.exec(normalized);
+  if (!exactQuery) return filtered;
+  const isExact = (choice) => {
+    const n = foldDigits(cleanText(safeGet(choice, 'number') ?? safeGet(choice, 'customerNumber') ?? '')).replace(/^#+/, '').replace(/^0+(?=\d)/, '');
+    return n !== '' && n === exactQuery[1];
+  };
+  return [...filtered].sort((a, b) => (isExact(b) ? 1 : 0) - (isExact(a) ? 1 : 0));
 }
 
 function comboboxBadgeHtml(choice) {

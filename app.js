@@ -5,7 +5,7 @@ import {
   listTransactions, buildMonthlyReport, effectiveBillStatus, calculatePaymentAllocations, buildPayrollSummary, addIncident, updateIncident,
   deleteIncident, countCustomerIncidentsLast30Days, exportAllPayments, exportCustomerHistory, formatPKR, createJsonBackup, previewJsonBackupMerge, PAKISTAN_TIME_ZONE, autoClosePreviousMonth, buildMonthlyClosingSnapshot, isCashPaymentMethod, deriveDashboardBillRows,
   summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill,
-  calculateMethodTotalsForRows, findDuplicatePaymentReference, findIdentityConflicts, findPhoneConflicts, paymentSenderLabel,
+  calculateMethodTotalsForRows, findDuplicatePaymentReference, findIdentityConflicts, findPhoneConflicts, paymentSenderLabel, normalizePhoneKey,
   buildNewCustomerReport, filterNewCustomerMonths, newCustomerQuickRanges,
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
@@ -268,6 +268,7 @@ import { billClarityBreakdown, customerBillClarityBreakdowns } from './billing-c
 import { sanitizeSubContributors } from './shared-router-contributors.js?v=1.11.0';
 import { setupMonthEndWizard } from './month-end-wizard.js';
 import { calculateInstallationCost, buildTotalInstallationSummary, buildLifetimeInstallationSummary, buildInstallationKpiExtras, buildInstallationAreaSummary } from './installation-cost.js?v=1.11.0';
+import { quickCostRows, quickPhoneRows, parseQuickAmount } from './quick-add.js?v=1.11.0';
 import { isButtonSoundEnabled, setButtonSoundEnabled, setupButtonPressFeedback } from './button-press-sound.js?v=1.11.0';
 import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINTS_KEY, buildComplaintSummary, collectComplaintZones, complaintCustomerLabel, computeComplaintSeed, createComplaint, formatDowntimeHours, loadComplaints, pakistanDateTimeNow, pakistanMonthNow, readComplaintCounter, saveComplaints, seedComplaintCounter, setComplaintStatus, setupComplaintRegisterModal, writeComplaintCounter } from './complaint-register.js';
 import { rootCauseAdviceForCustomer, rootCauseBannerHtml } from './root-cause-advisor.js';
@@ -47587,6 +47588,8 @@ let installationsFilter = 'all';
 let installationsSort = 'default';
 let installationsAreaFilter = null;
 let installationsAreaOpen = false;
+let quickCostOpen = false;
+let quickPhoneOpen = false;
 let installEditReturnToList = false;
 let installationsSearchQuery = '';
 let installationsWired = false;
@@ -47747,6 +47750,31 @@ function renderInstallations() {
   }
   const sortSelect = $('#installationsSortSelect');
   if (sortSelect && sortSelect.value !== installationsSort) sortSelect.value = installationsSort;
+  const qaName = (c) => `#${installCustomerNumberText(c)} ${c.name || c.customerName || t('prof_not_set')}${c.mohalla ? ' · ' + c.mohalla : ''}`;
+  const costQ = quickCostRows(state.customers);
+  const costPendingEl = $('#quickCostPending');
+  if (costPendingEl) costPendingEl.textContent = t('qa_pending', null, { pending: costQ.pending, total: costQ.total });
+  const costToggle = $('#quickCostToggle');
+  if (costToggle) costToggle.setAttribute('aria-expanded', quickCostOpen ? 'true' : 'false');
+  const costList = $('#quickCostList');
+  if (costList) {
+    costList.hidden = !quickCostOpen;
+    if (quickCostOpen) costList.innerHTML = costQ.rows.map(({ customer, cost }) =>
+      `<div class="installations-area-row"><strong dir="auto">${escapeHtml(qaName(customer))}</strong><span class="qa-fields"><input inputmode="numeric" data-qa-cost="wireCost" data-qa-id="${escapeHtml(customer.id)}" placeholder="${escapeHtml(t('qa_wire'))}" value="${cost.wireCost ?? ''}"><input inputmode="numeric" data-qa-cost="routerPrice" data-qa-id="${escapeHtml(customer.id)}" placeholder="${escapeHtml(t('qa_router'))}" value="${cost.routerPrice ?? ''}"><input inputmode="numeric" data-qa-cost="linemanInstallFee" data-qa-id="${escapeHtml(customer.id)}" placeholder="${escapeHtml(t('qa_install'))}" value="${cost.linemanInstallFee ?? ''}"><button type="button" data-qa-cost-save="${escapeHtml(customer.id)}">${escapeHtml(t('qa_save'))}</button></span></div>`
+    ).join('');
+  }
+  const phoneQ = quickPhoneRows(state.customers, normalizePhoneKey);
+  const phonePendingEl = $('#quickPhonePending');
+  if (phonePendingEl) phonePendingEl.textContent = t('qa_pending', null, { pending: phoneQ.pending, total: phoneQ.total });
+  const phoneToggle = $('#quickPhoneToggle');
+  if (phoneToggle) phoneToggle.setAttribute('aria-expanded', quickPhoneOpen ? 'true' : 'false');
+  const phoneList = $('#quickPhoneList');
+  if (phoneList) {
+    phoneList.hidden = !quickPhoneOpen;
+    if (quickPhoneOpen) phoneList.innerHTML = phoneQ.rows.map(({ customer, raw }) =>
+      `<div class="installations-area-row"><strong dir="auto">${escapeHtml(qaName(customer))}</strong><span class="qa-fields"><input inputmode="tel" dir="ltr" data-qa-phone="${escapeHtml(customer.id)}" placeholder="${escapeHtml(t('qa_phone'))}" value="${escapeHtml(raw)}"><button type="button" data-qa-phone-save="${escapeHtml(customer.id)}">${escapeHtml(t('qa_save'))}</button></span></div>`
+    ).join('');
+  }
   cardsEl.innerHTML = visible.map(installationsCardHtml).join('');
   if (emptyEl) emptyEl.hidden = visible.length > 0;
   if (!installationsWired) {
@@ -47777,6 +47805,37 @@ function renderInstallations() {
     });
     $('#installationsAreaClear')?.addEventListener('click', () => {
       installationsAreaFilter = null;
+      renderInstallations();
+    });
+    $('#quickCostToggle')?.addEventListener('click', () => { quickCostOpen = !quickCostOpen; renderInstallations(); });
+    $('#quickPhoneToggle')?.addEventListener('click', () => { quickPhoneOpen = !quickPhoneOpen; renderInstallations(); });
+    $('#quickCostList')?.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-qa-cost-save]');
+      if (!btn) return;
+      const id = btn.dataset.qaCostSave;
+      const fields = {};
+      document.querySelectorAll(`[data-qa-cost][data-qa-id="${CSS.escape(id)}"]`).forEach((input) => {
+        const parsed = parseQuickAmount(input.value);
+        if (!parsed.ok) fields.__bad = true;
+        else if (parsed.value !== undefined) fields[input.dataset.qaCost] = parsed.value;
+      });
+      if (fields.__bad) { toast(t('qa_bad_amount'), { type: 'error' }); return; }
+      state = updateCustomerProfile(state, id, fields);
+      save();
+      toast(t('qa_saved'));
+      renderInstallations();
+    });
+    $('#quickPhoneList')?.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-qa-phone-save]');
+      if (!btn) return;
+      const id = btn.dataset.qaPhoneSave;
+      const input = document.querySelector(`[data-qa-phone="${CSS.escape(id)}"]`);
+      const raw = input ? input.value.trim() : '';
+      if (!normalizePhoneKey(raw)) { toast(t('qa_bad_phone'), { type: 'error' }); return; }
+      const conflicts = findPhoneConflicts(state.customers, raw, { excludeCustomerId: id });
+      state = updateCustomerProfile(state, id, { phone: raw });
+      save();
+      toast(conflicts.length ? t('qa_duplicate', null, { name: conflicts[0].customerName || '' }) : t('qa_saved'), conflicts.length ? { type: 'error' } : {});
       renderInstallations();
     });
     cardsEl.addEventListener('click', (event) => {

@@ -22572,3 +22572,6 @@ dialog {
 .home-share-menu > summary.home-share-menu-summary { min-height: 44px; }
 details.recent-payment-actions-menu > summary { min-height: 44px; }
 }
+.qa-fields{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.qa-fields input{flex:1 1 70px;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:var(--ds-radius);padding:0 8px;font-size:16px;background:var(--surface,var(--color-neutral-0));color:var(--ink)}
+.qa-fields button{min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:var(--radius-pill);background:var(--green);color:var(--color-neutral-0);font:700 12px var(--font-sans);cursor:pointer}

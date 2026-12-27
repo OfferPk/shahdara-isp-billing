@@ -4643,7 +4643,7 @@ function renderDashboard() {
   // flags missing-selling-amount / missing-provider-cost), so the
   // totals' caveats live where they can be tapped and fixed.
 
-  const kpis = calculateDashboardKpis(state, referenceDate);
+  const kpis = calculateDashboardKpis(state, referenceDate, { totals, currentCash });
   const activeSubscribersEl = $('#dashboardActiveCustomers');
   if (activeSubscribersEl) {
     activeSubscribersEl.textContent = `${kpis.activeSubscribers} / ${kpis.totalCustomers} (${kpis.activePercent}%)`;
@@ -13631,7 +13631,11 @@ function selectCustomer(id, { pushHistory = true } = {}) {
     appShell.classList.remove('roster-table-expanded');
     const expandBtn = $('#customerTableExpandBtn');
     if (expandBtn) {
-      expandBtn.textContent = '⛶ Expand';
+      const expandLabel = expandBtn.querySelector('[data-i18n="cust_expand"], [data-i18n="cust_restore"]');
+      if (expandLabel) { expandLabel.setAttribute('data-i18n', 'cust_expand'); expandLabel.textContent = t('cust_expand'); }
+      else expandBtn.textContent = t('cust_expand');
+      expandBtn.setAttribute('data-i18n-title', 'cust_expand_title');
+      expandBtn.title = t('cust_expand_title');
       expandBtn.setAttribute('aria-pressed', 'false');
     }
   }
@@ -17197,12 +17201,13 @@ $('#customerTableExpandBtn')?.addEventListener('click', () => {
   if (btn) {
     // Customers Directory Polish: the label lives in its own span now
     // (data-i18n would wipe a bare textContent write), so write there.
-    const label = btn.querySelector('[data-i18n="cust_expand"]');
-    const text = isExpanded ? '🗗 Restore' : '⛶ Expand';
-    if (label) label.textContent = text;
-    else btn.textContent = text;
+    const label = btn.querySelector('[data-i18n="cust_expand"], [data-i18n="cust_restore"]');
+    const key = isExpanded ? 'cust_restore' : 'cust_expand';
+    if (label) { label.setAttribute('data-i18n', key); label.textContent = t(key); }
+    else btn.textContent = t(key);
     btn.setAttribute('aria-pressed', isExpanded ? 'true' : 'false');
-    btn.title = isExpanded ? 'Restore 2-column sidebar view' : 'Maximize Table / Full Screen Width';
+    btn.setAttribute('data-i18n-title', isExpanded ? 'cust_restore_title' : 'cust_expand_title');
+    btn.title = t(isExpanded ? 'cust_restore_title' : 'cust_expand_title');
   }
 });
 // Batch8 Customers: filename honesty — _filtered only when the

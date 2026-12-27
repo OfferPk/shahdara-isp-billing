@@ -36,7 +36,7 @@ test('compact: mobile header is one line, eyebrow hidden', () => {
 
 test('compact: total and blocked share one summary row', () => {
   const block = compactBlock();
-  assert.match(block, /\.td-modal-intro \{[^}]*display: grid;[^}]*grid-template-columns: 1fr 1fr;/);
+  assert.match(block, /\.td-modal-intro \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(0, 1fr\);/); // Chief 2026-12-27: stacked, no overlap
   assert.match(block, /\.urdu-subtitle \{[^}]*grid-column: 1 \/ -1;/);
   assert.match(block, /\.td-balance-strip \{[^}]*flex-direction: column;/);
 });

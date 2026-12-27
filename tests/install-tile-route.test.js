@@ -61,7 +61,7 @@ test('9 search matches Urdu name', () => {
 });
 test('10 invalid filter value normalised', () => {
   const b = fnBlock('renderInstallations');
-  assert.ok(b.includes("['missing', 'recorded', 'all'].includes(installationsFilter)"));
+  assert.ok(b.includes("['nocost', 'recorded', 'all'].includes(installationsFilter)"));
 });
 test('11 Edit opens numeric-id customer (dataset is string)', () => {
   const b = fnBlock('openCustomerInstallForm');

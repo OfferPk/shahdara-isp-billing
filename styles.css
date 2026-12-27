@@ -19837,15 +19837,29 @@ strong.wada-kpi-val.wada-broken-val {
    widths the shared grid's own 2-col (<=700px) / 1-col (<=360px)
    rules apply, so the KPI values never squeeze. */
 @media (width > 700px) {
-  #installationsView .installations-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #installationsView .installations-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+#installationsView .installations-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#installationsView .phase3-metric{text-align:start;align-items:flex-start;height:100%}
+#installationsView .phase3-metric small{margin-top:2px}
+#installationsView .installations-kpi--avg strong{color:var(--qc-blue-text)}
+.installations-pill{flex:1 1 0;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis}
+.installations-sort-row{display:flex;align-items:center;gap:var(--space-2);margin:0 0 10px;font-size:12px;font-weight:700}
+.installations-sort-row select{flex:1;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface,var(--color-neutral-0));color:var(--ink);padding:0 10px;font:700 16px var(--font-sans)}
+.installations-area-wrap{margin:0 0 12px}
+.installations-area-toggle,.installations-area-row{border:1px solid var(--line);border-radius:var(--ds-radius);background:var(--surface,var(--color-neutral-0));color:var(--ink);font-size:12px;cursor:pointer}
+.installations-area-toggle{width:100%;min-height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 12px;font:700 12px var(--font-sans)}
+.installations-area-summary{display:grid;gap:6px;margin-top:6px}
+.installations-area-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;padding:8px 12px}
+.installations-area-row[aria-pressed="true"]{border-color:var(--green);background:var(--surface-muted)}
+.installations-area-clear{margin-top:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:var(--radius-pill);background:var(--surface-muted);color:var(--ink);font:700 12px var(--font-sans);cursor:pointer}
 #installationsView .phase3-metric strong { font-variant-numeric: tabular-nums; }
 #installationsView .installations-kpi--fees strong { color: var(--qc-emerald-text); }
 #installationsView .installations-kpi--cost strong { color: var(--qc-amber-text); }
 #installationsView .installations-kpi--net[data-net-kind="surplus"] strong { color: var(--qc-indigo-text); }
 #installationsView .installations-kpi--net[data-net-kind="subsidy"] strong { color: var(--qc-rose-text); }
-.installations-pills { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: 0 0 14px; }
-.installations-pill { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface, var(--color-neutral-0)); color: var(--ink); font: 700 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.installations-pills { display: flex; gap: 6px; flex-wrap: nowrap; margin: 0 0 14px; }
+.installations-pill { min-height: 44px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface, var(--color-neutral-0)); color: var(--ink); font: 700 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
 .installations-pill[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: var(--color-neutral-0); }
 .installations-pill-count { display: inline-block; min-width: 20px; padding: 1px 6px; margin-inline-start: var(--space-1); text-align: center; font-size: 11px; font-weight: 800; border-radius: var(--radius-pill); background: var(--surface-muted); border: 1px solid var(--line); }
 .installations-pill[aria-pressed="true"] .installations-pill-count { background: rgba(255, 255, 255, 0.2); border-color: transparent; color: var(--color-neutral-0); }

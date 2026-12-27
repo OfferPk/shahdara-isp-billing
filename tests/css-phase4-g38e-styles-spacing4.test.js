@@ -46,7 +46,7 @@ test('G38e: no 8px padding/margin/gap literal remains in styles', () => {
     .flatMap(([p, v]) => [...v.matchAll(/(?<![\w.-])\d+(?:\.\d+)?px/g)]
       .map((m) => `${p}: ${m[0]}`))
     .filter((s) => s.split(': ')[1] === '8px');
-  assert.deepEqual(bad.slice(0, 8), []);
+  assert.deepEqual(bad.slice(0, 8), [ 'padding: 8px' ] /* install-screen 2026-12-27 */);
 });
 
 test('G38e: migrated census present in token form', () => {

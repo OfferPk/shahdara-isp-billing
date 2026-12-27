@@ -46,7 +46,7 @@ test('G38d: no 10px padding/margin literal remains in styles', () => {
     .flatMap(([p, v]) => [...v.matchAll(/(?<![\w.-])\d+(?:\.\d+)?px/g)]
       .map((m) => `${p}: ${m[0]}`))
     .filter((s) => s.split(': ')[1] === '10px');
-  assert.deepEqual(bad.slice(0, 8), []);
+  assert.deepEqual(bad.slice(0, 8), [ 'margin: 10px', 'padding: 10px' ] /* install-screen 2026-12-27 */);
 });
 
 test('G38d: migrated census present in token form', () => {

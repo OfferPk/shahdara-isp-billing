@@ -193,7 +193,7 @@ test('installations: search input and three filter pills with live counts', () =
   assert.ok(index.includes('<input id="installationsSearchInput" type="search"'), 'the search input exists');
   assert.ok(index.includes('data-i18n-placeholder="inst_search_ph"'), 'the search placeholder is translated');
   for (const [filter, count, label] of [
-    ['missing', 'installationsCountMissing', 'inst_filter_missing'],
+    ['nocost', 'installationsCountNoCost', 'inst_filter_nocost'],
     ['recorded', 'installationsCountRecorded', 'inst_filter_recorded'],
     ['all', 'installationsCountAll', 'inst_filter_all']
   ]) {
@@ -201,8 +201,8 @@ test('installations: search input and three filter pills with live counts', () =
     assert.ok(index.includes(`id="${count}"`), `${count} must exist`);
     assert.ok(index.includes(`data-i18n="${label}"`), `${label} must be translated`);
   }
-  assert.ok(index.includes('data-installations-filter="missing" aria-pressed="true"'),
-    'Missing Details is the default pill (D9)');
+  assert.ok(index.includes('data-installations-filter="all" aria-pressed="true"'),
+    'All is the default pill (Chief 2026-12-27)');
 });
 
 test('installations: cards container and the empty state', () => {
@@ -288,8 +288,8 @@ test('installations: renderInstallations exists and drives KPIs off the cost mod
     'KPI 1 uses the Home card function so the two numbers agree');
   assert.ok(app.includes('buildLifetimeInstallationSummary(state.customers)'),
     'KPI 2/3 use the lifetime summary');
-  assert.ok(app.includes("let installationsFilter = 'missing';"),
-    'the filter defaults to Missing Details');
+  assert.ok(app.includes("let installationsFilter = 'all';"),
+    'the filter defaults to All (Chief 2026-12-27)');
   assert.ok(app.includes("netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';"),
     'the net card is tinted by its sign');
 });
@@ -297,10 +297,10 @@ test('installations: renderInstallations exists and drives KPIs off the cost mod
 test('installations: cards filter by pill + search, skip archived customers', () => {
   const fn = app.slice(app.indexOf('function renderInstallations() {'));
   assert.ok(fn.includes('customer.archived === true'), 'archived customers never get a card');
-  assert.ok(fn.includes("if (installationsFilter === 'missing' && cost.connectionFee !== null) return false;"),
-    'the Missing pill keeps only fee-less customers');
-  assert.ok(fn.includes("if (installationsFilter === 'recorded' && cost.connectionFee === null) return false;"),
-    'the Recorded pill keeps only fee-written customers');
+  assert.ok(fn.includes("if (installationsFilter === 'nocost' && (cost.totalCost ?? 0) > 0) return false;"),
+    'the No Cost pill keeps only cost-less customers');
+  assert.ok(fn.includes("if (installationsFilter === 'recorded' && cost.connectionFee === null && !cost.hasAnyCost) return false;"),
+    'the Recorded pill keeps fee or install-record customers');
   assert.ok(fn.includes('customer.nameUrdu') && fn.includes('customer.area'),
     'search covers name, Urdu name, #ID and area');
 });
@@ -426,8 +426,8 @@ test('installations: the mobile More menu dispatches to the screen', () => {
 
 test('installations: KPI grid is 3 across on desktop, stacked by the shared rules on phones', () => {
   assert.ok(styles.includes('#installationsView .installations-kpi-grid'), 'the grid is scoped to the screen');
-  assert.ok(styles.includes('@media (width > 700px) {\n  #installationsView .installations-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }'),
-    'three columns where the shared grid is 3+');
+  assert.ok(styles.includes('@media (width > 700px) {\n  #installationsView .installations-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }'),
+    'four columns on desktop, 2x2 on phones (Chief 2026-12-27)');
   assert.ok(styles.includes('#installationsView .installations-kpi--fees strong { color: var(--qc-emerald-text); }'),
     'fees read emerald');
   assert.ok(styles.includes('#installationsView .installations-kpi--cost strong { color: var(--qc-amber-text); }'),
@@ -441,8 +441,8 @@ test('installations: KPI grid is 3 across on desktop, stacked by the shared rule
 });
 
 test('installations: pills, cards, net badge, prompt and live-calc rules exist', () => {
-  assert.ok(styles.includes('.installations-pills { display: flex; gap: var(--space-2); flex-wrap: wrap;'),
-    'the pills wrap instead of overflowing');
+  assert.ok(styles.includes('.installations-pills { display: flex; gap: 6px; flex-wrap: nowrap;'),
+    'the pills stay on one line at 360px (Chief 2026-12-27)');
   assert.ok(styles.includes('.installations-pill { min-height: 44px;'), 'pill buttons meet the 44px floor');
   assert.ok(styles.includes('.installations-pill[aria-pressed="true"] { background: var(--green);'),
     'the active pill reads selected');

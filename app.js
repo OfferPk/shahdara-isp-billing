@@ -267,7 +267,7 @@ import { applyFifoPaymentEventToState, applicablePriceForMonth, arrearsAndAdvanc
 import { billClarityBreakdown, customerBillClarityBreakdowns } from './billing-clarity.js';
 import { sanitizeSubContributors } from './shared-router-contributors.js?v=1.11.0';
 import { setupMonthEndWizard } from './month-end-wizard.js';
-import { calculateInstallationCost, buildTotalInstallationSummary, buildLifetimeInstallationSummary } from './installation-cost.js?v=1.11.0';
+import { calculateInstallationCost, buildTotalInstallationSummary, buildLifetimeInstallationSummary, buildInstallationKpiExtras, buildInstallationAreaSummary } from './installation-cost.js?v=1.11.0';
 import { isButtonSoundEnabled, setButtonSoundEnabled, setupButtonPressFeedback } from './button-press-sound.js?v=1.11.0';
 import { AREA_OUTAGE_CUSTOMER_ID, COMPLAINTS_KEY, buildComplaintSummary, collectComplaintZones, complaintCustomerLabel, computeComplaintSeed, createComplaint, formatDowntimeHours, loadComplaints, pakistanDateTimeNow, pakistanMonthNow, readComplaintCounter, saveComplaints, seedComplaintCounter, setComplaintStatus, setupComplaintRegisterModal, writeComplaintCounter } from './complaint-register.js';
 import { rootCauseAdviceForCustomer, rootCauseBannerHtml } from './root-cause-advisor.js';
@@ -47581,9 +47581,12 @@ function wadaSectionBucketHtml(titleKey, list) {
 }
 
 // Dedicated Installations section (Phase 11): the screen's own state.
-// The filter defaults to Missing Details (D9) so the operator lands on
-// the back-to-back fill queue; the search narrows by name, #ID or area.
-let installationsFilter = 'missing';
+// Chief order 2026-12-27: default filter is All so the screen opens
+// on every customer; No Cost is the honest missing-cost queue.
+let installationsFilter = 'all';
+let installationsSort = 'default';
+let installationsAreaFilter = null;
+let installationsAreaOpen = false;
 let installEditReturnToList = false;
 let installationsSearchQuery = '';
 let installationsWired = false;
@@ -47633,27 +47636,41 @@ function renderInstallations() {
   // lifetime summary (D3).
   const feesSummary = buildTotalInstallationSummary(state.customers);
   const summary = buildLifetimeInstallationSummary(state.customers);
-  const setBareMoney = (id, value) => {
-    const el = $(id);
-    if (!el) return;
+  const extras = buildInstallationKpiExtras(state.customers);
+  const rsText = (value) => {
     const text = formatAmount(value);
-    el.textContent = text.startsWith('PKR ') ? text.slice(4) : text;
+    return 'Rs ' + (text.startsWith('PKR ') ? text.slice(4) : text);
   };
-  setBareMoney('#installationsKpiFees', feesSummary.connectionFees);
+  const setMoney = (id, value) => { const el = $(id); if (el) el.textContent = rsText(value); };
+  setMoney('#installationsKpiFees', feesSummary.connectionFees);
   const feesSmall = $('#installationsKpiFeesSmall');
   if (feesSmall) feesSmall.textContent = `${feesSummary.recordedCount} / ${feesSummary.totalCustomers}`;
-  setBareMoney('#installationsKpiCost', summary.totalCost);
+  setMoney('#installationsKpiCost', summary.totalCost);
   const costSmall = $('#installationsKpiCostSmall');
-  if (costSmall) costSmall.textContent = summary.hasPartial ? t('prof_install_partial') : '';
-  setBareMoney('#installationsKpiNet', summary.net);
+  if (costSmall) costSmall.textContent = t('inst_cost_coverage', null, {
+    withCost: extras.customersWithCost, total: extras.totalCustomers,
+    avg: extras.avgCostTrue === null ? '—' : rsText(extras.avgCostTrue)
+  }) + (summary.hasPartial ? ` · ${t('prof_install_partial')}` : '');
+  setMoney('#installationsKpiNet', summary.net);
   const netCard = $('#installationsKpiNetCard');
   if (netCard) netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';
   const netSmall = $('#installationsKpiNetSmall');
-  if (netSmall) netSmall.textContent = summary.net > 0 ? t('inst_net_surplus') : summary.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
-  if (!['missing', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'missing';
+  if (netSmall) {
+    const stateWord = summary.net > 0 ? t('inst_net_surplus') : summary.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
+    const margin = extras.marginPct === null ? '' : ` · ${t('inst_margin', null, { pct: extras.marginPct.toFixed(1) })}`;
+    const partialTag = extras.partialCostData ? ` · ${t('inst_partial_cost')}` : '';
+    netSmall.textContent = stateWord + margin + partialTag;
+  }
+  setMoney('#installationsKpiAvg', extras.avgFee);
+  const avgSmall = $('#installationsKpiAvgSmall');
+  if (avgSmall) avgSmall.textContent = t('inst_avg_sub', null, {
+    net: rsText(extras.avgNet),
+    cost: extras.avgCostTrue === null ? '—' : rsText(extras.avgCostTrue)
+  });
+  if (!['nocost', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'all';
   // Pills carry live counts.
-  const counts = { missing: feesSummary.notRecordedCount, recorded: feesSummary.recordedCount, all: feesSummary.totalCustomers };
-  for (const [key, id] of [['missing', '#installationsCountMissing'], ['recorded', '#installationsCountRecorded'], ['all', '#installationsCountAll']]) {
+  const counts = { nocost: extras.customersMissingCost, recorded: extras.recordedCount, all: extras.totalCustomers };
+  for (const [key, id] of [['nocost', '#installationsCountNoCost'], ['recorded', '#installationsCountRecorded'], ['all', '#installationsCountAll']]) {
     const el = $(id);
     if (el) el.textContent = String(counts[key]);
   }
@@ -47662,7 +47679,7 @@ function renderInstallations() {
   });
   // Cards: roster order, filtered by pill + search (name any part,
   // #ID, or area — the same any-part match the customer search uses).
-  if (!['missing', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'missing';
+  if (!['nocost', 'recorded', 'all'].includes(installationsFilter)) installationsFilter = 'all';
   // Search fold: Urdu (U+06F0) / Arabic-Indic (U+0660) / fullwidth
   // digits become ASCII so a #ID typed in Urdu digits matches, and
   // whitespace + bidi/invisible marks collapse on both sides.
@@ -47687,12 +47704,49 @@ function renderInstallations() {
   const visible = [...seenInstallIds.values()].filter((customer) => {
     if (customer.archived === true) return false;
     const cost = calculateInstallationCost(customer);
-    if (installationsFilter === 'missing' && cost.connectionFee !== null) return false;
-    if (installationsFilter === 'recorded' && cost.connectionFee === null) return false;
+    if (installationsFilter === 'nocost' && (cost.totalCost ?? 0) > 0) return false;
+    if (installationsFilter === 'recorded' && cost.connectionFee === null && !cost.hasAnyCost) return false;
+    if (installationsAreaFilter !== null) {
+      const area = typeof (customer.mohalla || customer.area) === 'string' ? (customer.mohalla || customer.area).trim() : '';
+      if (area !== installationsAreaFilter) return false;
+    }
     if (!query) return true;
     const haystacks = [customer.name, customer.customerName, customer.nameUrdu, customer.mohalla, customer.area, String(customer.customerNumber ?? '')];
     return haystacks.some((value) => typeof value === 'string' && installSearchFold(value).includes(query));
   });
+  const sortKey = (customer) => {
+    const cost = calculateInstallationCost(customer);
+    return { fee: cost.connectionFee ?? -1, cost: cost.totalCost ?? 0, net: cost.net ?? Number.POSITIVE_INFINITY, nocost: (cost.totalCost ?? 0) > 0 ? 1 : 0 };
+  };
+  if (installationsSort !== 'default') {
+    visible.sort((a, b) => {
+      const ka = sortKey(a); const kb = sortKey(b);
+      if (installationsSort === 'fee') return kb.fee - ka.fee;
+      if (installationsSort === 'cost') return kb.cost - ka.cost;
+      if (installationsSort === 'margin') return ka.net - kb.net;
+      if (installationsSort === 'nocost') return ka.nocost - kb.nocost;
+      return 0;
+    });
+  }
+  const areaToggle = $('#installationsAreaToggle');
+  if (areaToggle) areaToggle.setAttribute('aria-expanded', installationsAreaOpen ? 'true' : 'false');
+  const areaBox = $('#installationsAreaSummary');
+  if (areaBox) {
+    areaBox.hidden = !installationsAreaOpen;
+    if (installationsAreaOpen) {
+      areaBox.innerHTML = buildInstallationAreaSummary(state.customers).map((row) =>
+        `<button type="button" class="installations-area-row" data-installations-area="${escapeHtml(row.area)}" aria-pressed="${installationsAreaFilter === row.area ? 'true' : 'false'}"><strong dir="auto">${escapeHtml(row.area || t('inst_area_unassigned'))}</strong><span>${escapeHtml(t('inst_area_row', null, { count: row.count, fee: rsText(row.avgFee), cost: row.avgCostTrue === null ? '—' : rsText(row.avgCostTrue), net: rsText(row.net) }))}</span></button>`
+      ).join('');
+    }
+  }
+  const areaClear = $('#installationsAreaClear');
+  if (areaClear) {
+    areaClear.hidden = installationsAreaFilter === null;
+    const nameEl = $('#installationsAreaClearName');
+    if (nameEl) nameEl.textContent = installationsAreaFilter || t('inst_area_unassigned');
+  }
+  const sortSelect = $('#installationsSortSelect');
+  if (sortSelect && sortSelect.value !== installationsSort) sortSelect.value = installationsSort;
   cardsEl.innerHTML = visible.map(installationsCardHtml).join('');
   if (emptyEl) emptyEl.hidden = visible.length > 0;
   if (!installationsWired) {
@@ -47706,6 +47760,24 @@ function renderInstallations() {
         installationsFilter = button.dataset.installationsFilter;
         renderInstallations();
       });
+    });
+    $('#installationsSortSelect')?.addEventListener('change', (event) => {
+      installationsSort = event.target.value;
+      renderInstallations();
+    });
+    $('#installationsAreaToggle')?.addEventListener('click', () => {
+      installationsAreaOpen = !installationsAreaOpen;
+      renderInstallations();
+    });
+    $('#installationsAreaSummary')?.addEventListener('click', (event) => {
+      const row = event.target.closest('[data-installations-area]');
+      if (!row) return;
+      installationsAreaFilter = installationsAreaFilter === row.dataset.installationsArea ? null : row.dataset.installationsArea;
+      renderInstallations();
+    });
+    $('#installationsAreaClear')?.addEventListener('click', () => {
+      installationsAreaFilter = null;
+      renderInstallations();
     });
     cardsEl.addEventListener('click', (event) => {
       const button = event.target.closest('[data-installations-edit]');

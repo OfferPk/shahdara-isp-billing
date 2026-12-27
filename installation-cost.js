@@ -343,3 +343,73 @@ export function buildLifetimeInstallationSummary(customers) {
   result.subsidy = net < 0 ? roundMoney(-net) : 0;
   return result;
 }
+
+/**
+ * Pure: honest KPI extras for the Connection & Installation screen
+ * (Chief order 2026-12-27). Coverage counts every non-archived
+ * customer: withCost = total install cost > 0, missingCost = the
+ * rest (0 / blank / unknown fiber only). Averages never dilute:
+ * avgFee over all customers, avgCostTrue over withCost only.
+ * marginPct is null when no fees; partialCostData flags that the
+ * margin rests on incomplete cost records.
+ */
+export function buildInstallationKpiExtras(customers) {
+  const result = {
+    totalCustomers: 0, customersWithCost: 0, customersMissingCost: 0,
+    recordedCount: 0, totalFees: 0, totalCostAll: 0, net: 0,
+    avgFee: 0, avgCostTrue: null, avgNet: 0, marginPct: null,
+    partialCostData: false
+  };
+  if (!Array.isArray(customers)) return result;
+  let fees = 0; let costs = 0;
+  for (const customer of dedupeCustomers(customers)) {
+    if (!customer || isArchived(customer)) continue;
+    result.totalCustomers += 1;
+    const cost = calculateInstallationCost(customer);
+    if (cost.connectionFee !== null || cost.hasAnyCost) result.recordedCount += 1;
+    if (cost.connectionFee !== null && cost.connectionFee > 0) fees += cost.connectionFee;
+    const total = cost.totalCost ?? 0;
+    if (total > 0) { result.customersWithCost += 1; costs += total; }
+  }
+  result.customersMissingCost = result.totalCustomers - result.customersWithCost;
+  result.totalFees = roundMoney(fees);
+  result.totalCostAll = roundMoney(costs);
+  result.net = roundMoney(fees - costs);
+  result.avgFee = result.totalCustomers ? roundMoney(fees / result.totalCustomers) : 0;
+  result.avgCostTrue = result.customersWithCost ? roundMoney(costs / result.customersWithCost) : null;
+  result.avgNet = result.totalCustomers ? roundMoney((fees - costs) / result.totalCustomers) : 0;
+  result.marginPct = fees > 0 ? Math.round(((fees - costs) / fees) * 1000) / 10 : null;
+  result.partialCostData = result.customersWithCost < result.totalCustomers;
+  return result;
+}
+
+/**
+ * Pure: per-area/mohalla installation summary rows (Chief order
+ * 2026-12-27): count, avg fee (all in area), avg cost* (cost>0
+ * only, null when none), net surplus. Area = mohalla || area ||
+ * '' (unassigned). Sorted by count desc, then area name.
+ */
+export function buildInstallationAreaSummary(customers) {
+  const byArea = new Map();
+  if (!Array.isArray(customers)) return [];
+  for (const customer of dedupeCustomers(customers)) {
+    if (!customer || isArchived(customer)) continue;
+    const raw = safeField(customer, 'mohalla') || safeField(customer, 'area');
+    const area = typeof raw === 'string' ? raw.trim() : '';
+    if (!byArea.has(area)) byArea.set(area, { area, count: 0, fees: 0, costs: 0, withCost: 0 });
+    const row = byArea.get(area);
+    row.count += 1;
+    const cost = calculateInstallationCost(customer);
+    if (cost.connectionFee !== null && cost.connectionFee > 0) row.fees += cost.connectionFee;
+    const total = cost.totalCost ?? 0;
+    if (total > 0) { row.costs += total; row.withCost += 1; }
+  }
+  return [...byArea.values()].map((row) => ({
+    area: row.area,
+    count: row.count,
+    customersWithCost: row.withCost,
+    avgFee: row.count ? roundMoney(row.fees / row.count) : 0,
+    avgCostTrue: row.withCost ? roundMoney(row.costs / row.withCost) : null,
+    net: roundMoney(row.fees - row.costs)
+  })).sort((a, b) => b.count - a.count || a.area.localeCompare(b.area));
+}

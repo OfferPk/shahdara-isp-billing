@@ -358,7 +358,23 @@ export function retentionYearCsv(customers, year) {
  * as the Plan R print body and Plan T dialog body (no new i18n keys).
  * Every year row carries its own Export CSV button.
  */
-export function retentionViewHtml(view) {
+const RETENTION_DEFAULT_LABELS = {
+  title: 'Data retention',
+  titleByYear: 'Data retention — ledger age by year',
+  empty: 'No dated ledger data yet.',
+  colYear: 'Year', colCustomers: 'Customers', colBillMonths: 'Bill months',
+  colPayments: 'Payments', colArchived: 'Archived', colRange: 'Bill months range',
+  colExport: 'Export', exportYear: 'Export {year} CSV',
+};
+export function retentionViewHtml(view, labels = {}) {
+  // Batch10 Customers: labels are injected by the caller (app.js
+  // passes t('cust_retention_*')); this module stays import-free and
+  // the English defaults keep every existing caller byte-identical.
+  const L = { ...RETENTION_DEFAULT_LABELS };
+  for (const key of Object.keys(L)) {
+    if (typeof labels?.[key] === 'string' && labels[key]) L[key] = labels[key];
+  }
+  const policyLabel = typeof labels?.policy === 'string' && labels.policy ? labels.policy : null;
   const seenYears = new Set();
   const years = (Array.isArray(view?.years) ? view.years : []).filter((row) => {
     if (!row || typeof row !== 'object') return false;
@@ -373,11 +389,12 @@ export function retentionViewHtml(view) {
     return parsed === null ? 0 : Math.max(0, Math.floor(parsed));
   };
   const rawPolicy = safeGet(view, 'policy');
-  const policy = typeof rawPolicy === 'string' && rawPolicy.trim() !== ''
-    && !isPlaceholderText(rawPolicy) ? rawPolicy : RETENTION_POLICY;
+  const customPolicy = typeof rawPolicy === 'string' && rawPolicy.trim() !== ''
+    && !isPlaceholderText(rawPolicy) && rawPolicy !== RETENTION_POLICY ? rawPolicy : null;
+  const policy = customPolicy ?? policyLabel ?? RETENTION_POLICY;
   if (years.length === 0) {
-    return '<div class="retention-view"><h4>Data retention</h4>' +
-      '<p>No dated ledger data yet.</p>' +
+    return `<div class="retention-view"><h4>${escapeHtml(L.title)}</h4>` +
+      `<p>${escapeHtml(L.empty)}</p>` +
       `<p>${escapeHtml(policy)}</p></div>`;
   }
   const rows = years.map((row) => `<tr><td>${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}</td>` +
@@ -385,11 +402,11 @@ export function retentionViewHtml(view) {
     `<td>${escapeHtml(countOf(row.billMonths))}</td>` +
     `<td>${escapeHtml(countOf(row.payments))}</td>` +
     `<td>${escapeHtml(countOf(row.archivedCustomers))}</td>` +
-    `<td>${escapeHtml(canonicalMonthKey(row.oldestMonth) ?? '—')} – ${escapeHtml(canonicalMonthKey(row.newestMonth) ?? '—')}</td>` +
-    `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}">Export ${escapeHtml(foldDigits(stripInvisible(row.year)).trim())} CSV</button></td></tr>`).join('');
-  return '<div class="retention-view"><h4>Data retention — ledger age by year</h4>' +
+    `<td><bdi dir="ltr">${escapeHtml(canonicalMonthKey(row.oldestMonth) ?? '—')} – ${escapeHtml(canonicalMonthKey(row.newestMonth) ?? '—')}</bdi></td>` +
+    `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}">${escapeHtml(L.exportYear.replaceAll('{year}', foldDigits(stripInvisible(row.year)).trim()))}</button></td></tr>`).join('');
+  return `<div class="retention-view"><h4>${escapeHtml(L.titleByYear)}</h4>` +
     `<p>${escapeHtml(policy)}</p>` +
-    '<table class="retention-table"><thead><tr><th>Year</th><th>Customers</th>' +
-    '<th>Bill months</th><th>Payments</th><th>Archived</th><th>Bill months range</th><th>Export</th></tr></thead>' +
+    `<table class="retention-table"><thead><tr><th>${escapeHtml(L.colYear)}</th><th>${escapeHtml(L.colCustomers)}</th>` +
+    `<th>${escapeHtml(L.colBillMonths)}</th><th>${escapeHtml(L.colPayments)}</th><th>${escapeHtml(L.colArchived)}</th><th>${escapeHtml(L.colRange)}</th><th>${escapeHtml(L.colExport)}</th></tr></thead>` +
     `<tbody>${rows}</tbody></table></div>`;
 }

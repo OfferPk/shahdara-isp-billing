@@ -6,9 +6,8 @@
  *
  * The figure is composed from the records the app already keeps
  * — nothing here edits a bill, a payment, or a customer. Cash
- * receipts are read through the daily closing summary, asked
- * once per payment date, so the cash rule is the ledger's own
- * rule verbatim: a voided receipt is history, never collected
+ * receipts are read in one pass over the ledger, applying the
+ * daily closing summary's own cash rule verbatim: a voided receipt is history, never collected
  * cash; archived customers never appear; a payment counts on
  * its recorded date, in full, and only with a positive amount;
  * a payment with no method recorded reads as cash, exactly as
@@ -26,7 +25,7 @@
  * itself.
  */
 
-import { calculateDailyClosingSummary, getDailyCashHandovers, formatDateYmd } from './dashboard-daily-closing.js';
+import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod } from './dashboard-daily-closing.js';
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
@@ -72,6 +71,102 @@ function receiptCents(amount) {
   return Number(cents);
 }
 
+
+// Batch10 Dashboard: single-pass cash buckets. The helpers below
+// copy the daily closing register's guards exactly (strict money,
+// true-mark spelling, placeholder labels, record-id key) so the
+// figure never drifts from the register it mirrors; the oracle
+// test freezes the old per-date composition and compares whole
+// summaries on seeded pattern-fake ledgers.
+function foldDigitText(value) {
+  return String(value)
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10));
+}
+function strictMoneyValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigitText(value.trim()).replace(/[,٬]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+function isTrueMarkValue(value) {
+  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+function cleanLabelValue(value) {
+  if (typeof value !== 'string') return '';
+  const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const key = cleaned.toLowerCase();
+  if (['', 'n/a', 'na', 'not set', 'not-set', 'notset', '-', '--', 'none', 'null', 'undefined'].includes(key)) return '';
+  return cleaned;
+}
+function recordIdKey(value) {
+  if (typeof value === 'string' && cleanLabelValue(value)) return `s:${value.trim()}`;
+  if (typeof value === 'number' && Number.isFinite(value)) return `n:${value}`;
+  return '';
+}
+function isRecordValue(value) {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+// One bucket per payment date, receipts in ledger order. Customer
+// receipts first; the legacy billing list fills only a date with
+// no valid customer receipt at all (the register's fallback), and
+// duplicate payment ids dedupe per date, first valid receipt wins.
+function cashBucketsByDate(safeState) {
+  const buckets = new Map();
+  const bucketFor = (date) => {
+    let bucket = buckets.get(date);
+    if (!bucket) { bucket = { seen: new Set(), receipts: [] }; buckets.set(date, bucket); }
+    return bucket;
+  };
+  const addReceipt = (date, payKey, amount, method) => {
+    const bucket = bucketFor(date);
+    if (payKey && bucket.seen.has(payKey)) return;
+    if (payKey) bucket.seen.add(payKey);
+    bucket.receipts.push({ amount, isCash: isPhysicalCashMethod(method) });
+  };
+  for (const customer of asArray(safeState.customers)) {
+    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
+    for (const bill of asArray(customer.bills)) {
+      if (!isRecordValue(bill)) continue;
+      for (const payment of asArray(bill.payments)) {
+        if (!isRecordValue(payment) || isTrueMarkValue(payment.voided)) continue;
+        const date = payment.date;
+        if (!date) continue;
+        const amount = strictMoneyValue(payment.amount);
+        if (amount === null || amount <= 0) continue;
+        addReceipt(date, recordIdKey(payment.id), amount, cleanLabelValue(payment.method) || 'Cash');
+      }
+    }
+  }
+  const customerReceiptDates = new Set(
+    [...buckets.entries()].filter(([, bucket]) => bucket.receipts.length).map(([date]) => date),
+  );
+  for (const entry of asArray(safeState.billing)) {
+    if (!isRecordValue(entry)) continue;
+    const payments = Array.isArray(entry.payments)
+      ? entry.payments
+      : (entry.amount && entry.date ? [entry] : []);
+    for (const payment of payments) {
+      if (!isRecordValue(payment) || isTrueMarkValue(payment.voided)) continue;
+      const date = payment.date;
+      if (!date) continue;
+      // The register reads billing only on a date with no valid
+      // customer receipt; a digital receipt blocks it too.
+      if (customerReceiptDates.has(date)) continue;
+      const amount = strictMoneyValue(payment.amount);
+      if (amount === null || amount <= 0) continue;
+      const method = cleanLabelValue(payment.method) || cleanLabelValue(payment.paymentMethod)
+        || cleanLabelValue(entry.paymentMethod) || 'Cash';
+      addReceipt(date, recordIdKey(payment.id || entry.id), amount, method);
+    }
+  }
+  return buckets;
+}
+
 function safeCount(value) {
   return Number.isSafeInteger(value) && value > 0 ? value : 0;
 }
@@ -115,27 +210,6 @@ function normalizedState(state) {
   };
 }
 
-function paymentDates(state) {
-  const dates = new Set();
-  for (const customer of asArray(state?.customers)) {
-    for (const bill of asArray(customer?.bills)) {
-      for (const payment of asArray(bill?.payments)) {
-        const date = validDateYmd(payment?.date);
-        if (date) dates.add(date);
-      }
-    }
-  }
-  for (const entry of asArray(state?.billing)) {
-    const payments = Array.isArray(entry?.payments)
-      ? entry.payments
-      : (entry?.amount && entry?.date ? [entry] : []);
-    for (const payment of payments) {
-      const date = validDateYmd(payment?.date);
-      if (date) dates.add(date);
-    }
-  }
-  return [...dates].sort();
-}
 
 /**
  * Reads the cash in hand now, in integer cents: the physical
@@ -162,11 +236,11 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
     const date = validDateYmd(handover?.date);
     if (date) handedOverDates.add(date);
   }
-  for (const date of paymentDates(safeState)) {
+  const buckets = cashBucketsByDate(safeState);
+  for (const date of [...buckets.keys()].sort()) {
     if (date > today) continue;
     if (handedOverDates.has(date)) continue;
-    const daily = calculateDailyClosingSummary(safeState, referenceDate, { selectedDate: date });
-    for (const receipt of daily?.receipts ?? []) {
+    for (const receipt of buckets.get(date).receipts) {
       if (!receipt?.isCash) continue;
       const cents = receiptCents(receipt.amount);
       if (cents === null) continue;

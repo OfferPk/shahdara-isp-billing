@@ -38,8 +38,8 @@ test('waada filter keys: exact EN/UR values, emoji kept, parity split pin', () =
     assert.equal(TRANSLATIONS.ur[key], UR[key], `${key} UR`);
     assert.ok(/[؀-ۿ]/.test(UR[key]), `${key} UR carries Urdu script`);
   }
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('57' + '98'));
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('57' + '98'));
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('58' + '26'));
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('58' + '26'));
   assert.deepEqual(Object.keys(TRANSLATIONS.en).sort(), Object.keys(TRANSLATIONS.ur).sort());
 });
 
@@ -118,7 +118,7 @@ test('CSV revoke delayed; customerNumber/rank escaped; en-PK locale everywhere',
   assert.ok(dash.includes('setTimeout(() => URL.revokeObjectURL(url), 4000)'));
   for (const frag of ['#${escapeHtml(acc.rank)}', '#${escapeHtml(acc.customerNumber)}',
     '${escapeHtml(acc.rank)}.', '#${escapeHtml(item.customerNumber', '#${escapeHtml(o.customerNumber)}',
-    '${escapeHtml(escalationBadgeLabel(acc.escalationStage))}']) {
+    '${escapeHtml(t(escalationBadgeLabelKey(acc.escalationStage)))}' /* batch10: badge label i18n */]) {
     assert.ok(dash.includes(frag), frag);
   }
   assert.ok(!dash.includes('.toLocaleString()'), 'no bare locale left');

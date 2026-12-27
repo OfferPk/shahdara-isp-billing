@@ -640,6 +640,17 @@ export function escalationBadgeLabel(stage) {
   return null;
 }
 
+/** i18n key for an escalation stage badge label, or null. Batch10:
+ * the card renders t(key); escalationBadgeLabel stays the English
+ * print label so printed sheets never change language silently. */
+export function escalationBadgeLabelKey(stage) {
+  stage = normalizeEscalationStage(stage);
+  if (stage === ESCALATION_STAGES.GRACE) return 'due_esc_grace';
+  if (stage === ESCALATION_STAGES.FINAL_NOTICE) return 'due_esc_final';
+  if (stage === ESCALATION_STAGES.LOCK_DUE) return 'due_esc_lock';
+  return null;
+}
+
 /** CSS modifier class for an escalation stage badge. */
 export function escalationBadgeClass(stage) {
   stage = normalizeEscalationStage(stage);

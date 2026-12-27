@@ -686,15 +686,20 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
         && [customer.phone, customer.whatsappPhone].some((v) => phoneDigitsMatch(v, digits));
       const qcTextMatch = (text) => searchFieldsMatchQuery(qcFields, text)
         || (text.replace(/\s/g, '').length >= 4 && fuzzyCustomerNameMatches(customer, text));
-      const match = (qcDigitTokens.length && qcLetterTokens.length && qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join('').length >= 3)
+      // Batch10 QC: canonical #ID — "#0102" and "# 102" name
+      // customer 102 exactly, same as "#102" (Urdu digits already
+      // fold into normalizedQuery above).
+      const canonicalIdQuery = /^#?\s*0*(\d+)$/.exec(normalizedQuery);
+      const canonicalExactId = !!canonicalIdQuery && numStr === canonicalIdQuery[1];
+      const match = canonicalExactId || ((qcDigitTokens.length && qcLetterTokens.length && qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join('').length >= 3)
         ? qcTextMatch(qcLetterTokens.join(' ')) && qcPhoneMatch(qcDigitTokens.map((tok) => normalizePhoneDigits(tok)).join(''))
         : qcTextMatch(normalizedQuery) ||
           numStr.includes(normalizedQuery) ||
           `#${numStr}`.includes(normalizedQuery) ||
-          qcPhoneMatch(queryDigits);
+          qcPhoneMatch(queryDigits));
       if (!match) continue;
       const queryDigitsExact = queryDigits;
-      const exactId = normalizedQuery === numStr || normalizedQuery === `#${numStr}`;
+      const exactId = canonicalExactId;
       const exactPhone = queryDigitsExact.length >= 3 && [customer.phone, customer.whatsappPhone]
         .some(v => normalizePhoneDigits(v) === queryDigitsExact || phoneDigitsMatch(v, queryDigitsExact) && normalizePhoneDigits(v).length === queryDigitsExact.length);
       const namePrefix = customer.name.toLowerCase().startsWith(normalizedQuery)
@@ -2806,7 +2811,7 @@ export function renderQuickCollectNeedsSetupHtml(withoutFee, { showAll = true } 
   return `
       <div class="qc-empty-state qc-needs-setup" role="status">
         <span class="qc-empty-icon" aria-hidden="true">🧾</span>
-        <h4>No pending dues</h4>
+        <h4>${escapeHtml(t('qc_empty_no_pending'))}</h4>
         <p><strong data-qc-no-fee-count>${Number(withoutFee)}</strong> customer${withoutFee === 1 ? ' has' : 's have'} no package / monthly fee yet, so no bill is due. Set a package to generate bills.</p>
         <div class="qc-setup-actions">
           <button type="button" class="primary-button" data-qc-setup-packages>Set packages &amp; monthly fee</button>
@@ -2821,8 +2826,8 @@ export function renderQuickCollectAllCollectedHtml() {
   return `
       <div class="qc-empty-state qc-all-collected" role="status">
         <span class="qc-empty-icon" aria-hidden="true">✅</span>
-        <h4>Sab ka bill wusool ho gaya</h4>
-        <p>No pending dues right now — every customer's bill is collected.</p>
+        <h4>${escapeHtml(t('qc_empty_all_collected_title'))}</h4>
+        <p>${escapeHtml(t('qc_empty_all_collected'))}</p>
         <button type="button" class="secondary-button qc-show-all-btn" data-qc-show-all>Sab customers dikhayein · Show all</button>
       </div>
     `;
@@ -2856,7 +2861,10 @@ export function quickCollectSearchHintText(query) {
 export function quickCollectSearchHintHtml(query) {
   const text = quickCollectSearchHintText(query);
   if (!text) return '';
-  return `<p class="field-help qc-lookup-hint" role="status">${escapeHtml(text)}</p>`;
+  // Batch10 QC: the hint renders in the app language; the exported
+  // English constants stay the identity the thresholds pin.
+  const shown = text === QUICK_COLLECT_SEARCH_HINT_DIGITS ? t('qc_hint_digits') : t('qc_hint_letters');
+  return `<p class="field-help qc-lookup-hint" role="status">${escapeHtml(shown)}</p>`;
 }
 
 /**
@@ -2980,7 +2988,7 @@ export function renderQuickCollectPaidEmptyHtml(neverBilled = 0) {
   return `
       <div class="qc-empty-state qc-paid-empty" role="status">
         <span class="qc-empty-icon" aria-hidden="true">🧾</span>
-        <h4>No paid-up customers yet</h4>
+        <h4>${escapeHtml(t('qc_empty_no_paid'))}</h4>
         <p>Nobody has a bill settled in full yet — switch the filter above to Unpaid to see who owes.</p>
         ${note ? `<p>${escapeHtml(note)}</p>` : ''}
         <button type="button" class="secondary-button qc-show-all-btn" data-qc-show-unpaid>Show unpaid customers</button>
@@ -3064,8 +3072,8 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     return `
       <div class="qc-empty-state" role="status">
         <span class="qc-empty-icon" aria-hidden="true">🔍</span>
-        <h4>No matching accounts found</h4>
-        <p>Try searching by customer name, #ID, phone number, or area — or clear filters.</p>
+        <h4>${escapeHtml(t('qc_empty_no_match'))}</h4>
+        <p>${escapeHtml(t('qc_empty_no_match_hint'))}</p>
       </div>
     `;
   }

@@ -648,11 +648,11 @@ export function recoveryHealthTag(row) {
   const overdue=typeof row?.longestOverdueDays==='number'?row.longestOverdueDays:null;
   const score=row?.health?.score??null;
   const late=typeof row?.latePaymentCount==='number'?row.latePaymentCount:0;
-  if(row?.openBillCount===0)return{tag:'Manual Bakaya',tone:'info'};
-  if(openBills>=2)return{tag:`${openBills} Months Unpaid`,tone:'overdue'};
-  if(overdue!==null&&overdue>30)return{tag:'Overdue Arrears',tone:'overdue'};
-  if(score!==null&&score>=80&&late===0)return{tag:'Regular Payer',tone:'paid'};
-  return{tag:'1st Month Due',tone:'info'};
+  if(row?.openBillCount===0)return{tag:'Manual Bakaya',tone:'info',key:'due_health_manual'};
+  if(openBills>=2)return{tag:`${openBills} Months Unpaid`,tone:'overdue',key:'due_health_months_unpaid',params:{count:openBills}};
+  if(overdue!==null&&overdue>30)return{tag:'Overdue Arrears',tone:'overdue',key:'due_health_overdue_arrears'};
+  if(score!==null&&score>=80&&late===0)return{tag:'Regular Payer',tone:'paid',key:'due_health_regular'};
+  return{tag:'1st Month Due',tone:'info',key:'due_health_first_month'};
 }
 
 function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {

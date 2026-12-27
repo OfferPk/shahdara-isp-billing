@@ -44,6 +44,7 @@ import {
 import {
   getEscalationStage,
   escalationBadgeLabel,
+  escalationBadgeLabelKey,
   escalationBadgeClass,
   ESCALATION_STAGES,
   buildPrelockNoticeQueue,
@@ -1135,7 +1136,7 @@ export function setupTopDefaultersModal(state, {
           // SISP-38: calendar-day escalation badge (Grace / Final Notice /
           // Lock Due) for the modal's reference date.
           const escalationBadge = acc.escalationStage
-            ? `<span class="escalation-badge ${escalationBadgeClass(acc.escalationStage)}" dir="auto" title="${escapeHtml(escalationBadgeLabel(acc.escalationStage))}">${escapeHtml(escalationBadgeLabel(acc.escalationStage))}</span>`
+            ? `<span class="escalation-badge ${escalationBadgeClass(acc.escalationStage)}" dir="auto" title="${escapeHtml(t(escalationBadgeLabelKey(acc.escalationStage)))}">${escapeHtml(t(escalationBadgeLabelKey(acc.escalationStage)))}</span>`
             : '';
 
           // SISP-47: vacation-hold badge — a held customer owes pre-hold

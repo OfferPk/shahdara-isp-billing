@@ -350,26 +350,26 @@ export function recentQuickPickEntries(customers, transactions, duesCentsById) {
   return entries.slice(0, RECENT_QUICK_PICK_MAX);
 }
 
-export function recentQuickPickDuesText(entry) {
+export function recentQuickPickDuesText(entry, labels = {}) {
   // Recent collected 4 fixes (2026-12-06, parent decision D1(b)):
   // the subtext is the status only — the collected amount moved to
   // the right side of the row, and a split collection has two
   // methods, so no single method belongs here. The status is the
   // LIVE dues signal: a collected customer can owe again next month.
-  if (!entry || typeof entry !== 'object') return 'Dues not recorded';
+  if (!entry || typeof entry !== 'object') return labels.duesNotRecorded || 'Dues not recorded';
   const finite = finiteRecentQuickPickCents(recentQuickPickSafeRead(entry, 'duesCents'));
-  if (finite === null) return 'Dues not recorded';
-  if (finite <= 0) return '✓ Settled';
-  return 'Due';
+  if (finite === null) return labels.duesNotRecorded || 'Dues not recorded';
+  if (finite <= 0) return labels.settled || '✓ Settled';
+  return labels.due || 'Due';
 }
 
-export function recentQuickPickLineText(entry) {
+export function recentQuickPickLineText(entry, labels = {}) {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
   const name = cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'name'));
   if (!name || isRecentQuickPickPlaceholder(name)) return '';
   const mohalla = cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'mohalla'));
-  const place = mohalla && !isRecentQuickPickPlaceholder(mohalla) ? mohalla : RECENT_QUICK_PICK_UNASSIGNED_TEXT;
-  return `${name} — ${place} · ${recentQuickPickDuesText(entry)}`;
+  const place = mohalla && !isRecentQuickPickPlaceholder(mohalla) ? mohalla : (labels.unassigned || RECENT_QUICK_PICK_UNASSIGNED_TEXT);
+  return `${name} — ${place} · ${recentQuickPickDuesText(entry, labels)}`;
 }
 
 // QC Cash Modal Overhaul: "Collected 2026-11-10" becomes a compact
@@ -383,7 +383,7 @@ export function formatRecentQuickPickShortDate(value) {
   return `${Number(match[3])} ${RECENT_QUICK_PICK_MONTHS[Number(match[2]) - 1]}`;
 }
 
-export function recentQuickPickHtml(rawEntries) {
+export function recentQuickPickHtml(rawEntries, labels = {}) {
   const seenHtmlIds = new Set();
   const entries = (Array.isArray(rawEntries) ? rawEntries : [])
     .filter((entry) => {
@@ -407,7 +407,7 @@ export function recentQuickPickHtml(rawEntries) {
   const latest = entries[0];
   const latestNum = recentQuickPickCustomerNumber(recentQuickPickSafeRead(latest, 'customerNumber'));
   const latestNumber = latestNum === null ? '' : `#${escapeRecentQuickPickHtml(String(latestNum))} `;
-  const summary = `Recent: ${entries.length} collected (latest: ${latestNumber}${escapeRecentQuickPickHtml(cleanRecentQuickPickText(recentQuickPickSafeRead(latest, 'name')))})`;
+  const summary = escapeRecentQuickPickHtml((labels.summary || 'Recent: {count} collected (latest: {latest})').replace('{count}', entries.length).replace('{latest}', `${latestNumber}${cleanRecentQuickPickText(recentQuickPickSafeRead(latest, 'name'))}`));
   const rows = entries.map((entry) => {
     const entryNum = recentQuickPickCustomerNumber(recentQuickPickSafeRead(entry, 'customerNumber'));
     const number = entryNum === null ? '' : `#${escapeRecentQuickPickHtml(String(entryNum))}`;
@@ -421,7 +421,7 @@ export function recentQuickPickHtml(rawEntries) {
     // its green, while a due row's status stays the plain grey.
     // The inner spans are inline, so the outer meta span's nowrap
     // + overflow + ellipsis keeps working exactly as before.
-    const statusText = recentQuickPickDuesText(entry);
+    const statusText = recentQuickPickDuesText(entry, labels);
     const duesFinite = finiteRecentQuickPickCents(recentQuickPickSafeRead(entry, 'duesCents'));
   const isSettled = duesFinite !== null && duesFinite <= 0;
     const statusHtml = isSettled
@@ -442,12 +442,12 @@ export function recentQuickPickHtml(rawEntries) {
       <button type="button"
               class="qc-customer-card rqp-row"
               data-customer-id="${escapeRecentQuickPickHtml(recentQuickPickId(recentQuickPickSafeRead(entry, 'id')))}"
-              aria-label="Pick ${escapeRecentQuickPickHtml(cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'name')))}">
+              aria-label="${escapeRecentQuickPickHtml((labels.pickAria || 'Pick {label}').replace('{label}', cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'name'))))}">
         <div class="qc-card-left">
           ${number ? `<span class="qc-cust-num">${number}</span>` : ''}
           <div class="qc-cust-info">
             <span class="qc-cust-name">${escapeRecentQuickPickHtml(cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'name')))}</span>
-            <span class="qc-cust-meta"><span class="qc-mohalla">${escapeRecentQuickPickHtml((() => { const m = cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'mohalla')); return m && !isRecentQuickPickPlaceholder(m) ? m : RECENT_QUICK_PICK_UNASSIGNED_TEXT; })())}</span> · ${statusHtml}</span>
+            <span class="qc-cust-meta"><span class="qc-mohalla">${escapeRecentQuickPickHtml((() => { const m = cleanRecentQuickPickText(recentQuickPickSafeRead(entry, 'mohalla')); return m && !isRecentQuickPickPlaceholder(m) ? m : (labels.unassigned || RECENT_QUICK_PICK_UNASSIGNED_TEXT); })())}</span> · ${statusHtml}</span>
           </div>
         </div>
         <div class="qc-card-right">

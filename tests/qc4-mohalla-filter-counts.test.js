@@ -415,7 +415,7 @@ test('picker: the mohalla counts are a fresh object on every render', () => {
 // --- Wiring: the picker refreshes the select from the same pool ---
 
 test('wiring: renderList rebuilds the mohalla select from the picker counts', () => {
-  assert.match(wiringSrc, /mohallaFilterSelect\.innerHTML = quickCollectMohallaFilterCountOptionsHtml\(picked\.mohallaCounts, activeMohallaFilter\)/);
+  assert.match(wiringSrc, /mohallaFilterSelect\.innerHTML = quickCollectMohallaFilterCountOptionsHtml\(picked\.mohallaCounts, activeMohallaFilter, qcLookupLabels\(\)\)/);
 });
 
 test('wiring: the change handler takes a non-canonical value as-is when it resolves to nothing', () => {

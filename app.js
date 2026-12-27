@@ -4566,8 +4566,46 @@ function renderDashboard() {
   // for its own tests.
   // Plan 481: the cash-in-hand figure — the cash collected and
   // not yet handed over in PKR, with the count of payments
-  // behind it, in one glance.
-  renderDashboardCashInHand(document, calculateCashInHand(state, referenceDate, storageAvailable ? localStorage : null));
+  // behind it, in one glance. Batch11 Dashboard: cash is
+  // calculated once per render and the same summary feeds the
+  // print summary below, so card and printed page agree to the
+  // cent and the ledger is not walked twice for one figure.
+  const cashInHandSummary = calculateCashInHand(state, referenceDate, storageAvailable ? localStorage : null);
+  renderDashboardCashInHand(document, cashInHandSummary);
+  // Batch11 Dashboard: cash bridge sub-line — only when earlier
+  // days' cash is still in hand or today's cash was already
+  // handed over, so a plain today-only figure stays clean. The
+  // line wraps at 360px like the oldest-cash line above it.
+  let cashBridgeEl = document.getElementById('cihCashBridge');
+  if (!cashBridgeEl) {
+    const anchorEl = document.getElementById('cihCashOldest') || document.getElementById('cihCashLine');
+    if (anchorEl) {
+      cashBridgeEl = document.createElement('span');
+      cashBridgeEl.id = 'cihCashBridge';
+      cashBridgeEl.className = 'home-kpi-sub';
+      cashBridgeEl.style.cssText = 'white-space:normal;overflow:visible;text-overflow:clip';
+      anchorEl.after(cashBridgeEl);
+    }
+  }
+  if (cashBridgeEl) {
+    const olderCents = cashInHandSummary.olderUnhandedCents || 0;
+    const handedCents = cashInHandSummary.todayHandedCents || 0;
+    const showBridge = olderCents > 0 || handedCents > 0;
+    cashBridgeEl.hidden = !showBridge;
+    if (showBridge) {
+      const bridgeParts = [t('dash_cash_bridge', null, {
+        total: formatAmount((cashInHandSummary.amountCents || 0) / 100),
+        older: formatAmount(olderCents / 100),
+        today: formatAmount((cashInHandSummary.todayUnhandedCents || 0) / 100),
+      })];
+      if (handedCents > 0) {
+        bridgeParts.push(t('dash_cash_bridge_handed', null, { handed: formatAmount(handedCents / 100) }));
+      }
+      cashBridgeEl.textContent = bridgeParts.join(' ');
+    } else {
+      cashBridgeEl.textContent = '';
+    }
+  }
   // Plan 482: the pending-clearance total — cheque and transfer
   // payments recorded but not yet cleared in PKR, with the
   // count, in one glance.
@@ -4583,7 +4621,7 @@ function renderDashboard() {
   // collections, month collections, total dues, overdue total,
   // and cash in hand in PKR, printed from one button, in one
   // glance.
-  renderPrintSummary(document, calculatePrintSummary(state, referenceDate, storageAvailable ? localStorage : null));
+  renderPrintSummary(document, calculatePrintSummary(state, referenceDate, storageAvailable ? localStorage : null, cashInHandSummary));
   // Home Dashboard overhaul: the duplicate bottom KPI grid is
   // DELETED (Recorded expenses, Net cash profit, Previous month's
   // collection, This month's due, Unused prepaid credit, Expected
@@ -4677,6 +4715,15 @@ function renderDashboard() {
   // every other filter and stamps the FRESH PKT date at tap time,
   // never this render's closure totals.today.
   wireKpiCard('kpiCardToday', () => {
+    // Batch11 Dashboard: Today tap lands clean like Month — a
+    // stale global/customer search must not shrink today's
+    // receipts below the KPI figure (renderTransactions reads
+    // the global box), so both boxes and their rendered-query
+    // marks clear before the pill renders the list.
+    if ($('#globalCustomerSearch')) $('#globalCustomerSearch').value = '';
+    if ($('#customerListSearch')) $('#customerListSearch').value = '';
+    lastRenderedListQuery = '';
+    lastRenderedGlobalQuery = '';
     switchView('transactions');
     applyTransactionQuickPill('today');
   }, 'dash_kpi_today_aria');
@@ -6152,6 +6199,7 @@ function renderCustomers() {
         colBillMonths: t('cust_retention_col_bill_months'), colPayments: t('cust_retention_col_payments'),
         colArchived: t('cust_retention_col_archived'), colRange: t('cust_retention_col_range'),
         colExport: t('cust_retention_col_export'), exportYear: t('cust_retention_export_year'),
+        csvNote: t('cust_retention_csv_note'),
       });
       retentionContainer.querySelectorAll('[data-retention-export-year]').forEach(button => button.addEventListener('click', () => {
         downloadCsvFile(`retention-${button.dataset.retentionExportYear}.csv`, retentionYearCsv(state.customers, button.dataset.retentionExportYear));
@@ -17179,7 +17227,12 @@ function exportCustomerRosterCsv(kind, event) {
   try {
     const csv = generateCustomerRosterCsv(sorted, {
       billingMonth: selectedBillingMonth,
-      allocations
+      allocations,
+      note: t('cust_export_csv_note', null, {
+        count: sorted.length,
+        month: selectedBillingMonth || 'all',
+        scope: kind === 'archived' ? 'archived' : (rosterExportIsFiltered(kind) ? 'filtered' : 'all'),
+      }),
     });
     const filename = `shahdara-${kind === 'archived' ? 'archived-customers' : 'customer-roster'}-${selectedBillingMonth || 'all'}${rosterExportIsFiltered(kind) ? '_filtered' : ''}-${getPakistanLocalDate()}.csv`;
     const ok = downloadCsvFile(filename, csv);

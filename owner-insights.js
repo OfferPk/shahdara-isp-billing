@@ -710,16 +710,43 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     const waadaValid=/^\d{4}-\d{2}-\d{2}$/.test(promiseDate);
     const waadaDue=waadaValid&&promiseDate<=today;
     const waadaOverdue=waadaValid&&promiseDate<today;
+    // Batch11 Due i18n sidecar: reasons / signalText / formula stay
+    // English-canonical byte-identical (the scorer memo must never
+    // bake Urdu); reasonItems / highPrioritySignalItems carry the
+    // same text plus {key, params} so the renderer can localise via
+    // t(key) and fall back to text. Month/date params stay raw
+    // (YYYY-MM / YYYY-MM-DD) — the renderer turns them into Urdu
+    // month/date labels, never the scorer.
     const signalText=[];
-    if(oldestBillMonth&&oldestBillMonth<currentMonth)signalText.push(`arrears from ${oldestBillMonth}`);
-    else if(longestOverdueDays!==null&&longestOverdueDays>30)signalText.push(`${longestOverdueDays} days overdue`);
-    if(open.length>=2)signalText.push(`${open.length} unpaid bills`);
-    if(waadaOverdue)signalText.push(`Waada overdue since ${promiseDate}`);
+    const highPrioritySignalItems=[];
+    const pushSignal=(text,key,params)=>{signalText.push(text);highPrioritySignalItems.push({text,key,params});};
+    if(oldestBillMonth&&oldestBillMonth<currentMonth)pushSignal(`arrears from ${oldestBillMonth}`,'due_signal_arrears_from',{month:oldestBillMonth});
+    else if(longestOverdueDays!==null&&longestOverdueDays>30)pushSignal(`${longestOverdueDays} days overdue`,'due_signal_days_overdue',{days:longestOverdueDays});
+    if(open.length>=2)pushSignal(`${open.length} unpaid bills`,'due_signal_unpaid_bills',{count:open.length});
+    if(waadaOverdue)pushSignal(`Waada overdue since ${promiseDate}`,'due_signal_waada_overdue',{date:promiseDate});
     const highPriorityFloor=signalText.length>0;
     const priorityScore=highPriorityFloor?Math.max(rawScore,75):rawScore;
     const group=priorityScore>=75?'High Priority':priorityScore>=35?'Medium Priority':'Low Priority';
-    const reasons=[open.length?`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,longestOverdueDays===null?'Saved due date not available.':`${longestOverdueDays} days overdue (+${components.overdue} points).`,behavior.health.score===null?'Payment history is insufficient; neutral history points applied.':`Payment health ${behavior.health.score}/100 (+${components.history} history points).`,`${behavior.latePaymentCount} recorded late receipt${behavior.latePaymentCount===1?'':'s'} (+${components.latePayments} points).`,monthlyValue===null?'Monthly customer value not recorded.':`Saved monthly value ${pkr(cents(monthlyValue))} (+${components.customerValue} value points).`];
-    if(highPriorityFloor)reasons.push(`High-priority floor: ${signalText.join('; ')} — score raised to 75 (High).`);
+    const reasonItems=[
+      open.length
+        ?{text:`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding',params:{amount:pkr(billDuesCents),points:components.amount}}
+        :{text:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,key:'due_reason_manual_baqaya',params:{amount:pkr(manualBaqayaCents)}},
+      longestOverdueDays===null
+        ?{text:'Saved due date not available.',key:'due_reason_no_due_date',params:{}}
+        :{text:`${longestOverdueDays} days overdue (+${components.overdue} points).`,key:'due_reason_days_overdue',params:{days:longestOverdueDays,points:components.overdue}},
+      behavior.health.score===null
+        ?{text:'Payment history is insufficient; neutral history points applied.',key:'due_reason_history_insufficient',params:{}}
+        :{text:`Payment health ${behavior.health.score}/100 (+${components.history} history points).`,key:'due_reason_health',params:{score:behavior.health.score,points:components.history}},
+      {text:`${behavior.latePaymentCount} recorded late receipt${behavior.latePaymentCount===1?'':'s'} (+${components.latePayments} points).`,key:behavior.latePaymentCount===1?'due_reason_late_one':'due_reason_late_many',params:{count:behavior.latePaymentCount,points:components.latePayments}},
+      monthlyValue===null
+        ?{text:'Monthly customer value not recorded.',key:'due_reason_value_missing',params:{}}
+        :{text:`Saved monthly value ${pkr(cents(monthlyValue))} (+${components.customerValue} value points).`,key:'due_reason_value_saved',params:{amount:pkr(cents(monthlyValue)),points:components.customerValue}}
+    ];
+    // Floor params.signals is the English join (canonical fallback);
+    // the renderer re-joins the localised signal items itself
+    // (EN '; ' / UR '؛ ') and overrides this param at render time.
+    if(highPriorityFloor)reasonItems.push({text:`High-priority floor: ${signalText.join('; ')} — score raised to 75 (High).`,key:'due_reason_floor',params:{signals:signalText.join('; ')}});
+    const reasons=reasonItems.map(item=>item.text);
     // Arrears vs current-month split for the summary bar: open bills
     // from before this month are arrears; the manual baqaya is old by
     // nature, so it joins arrears; this month's open bills (and any
@@ -727,7 +754,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents;
     const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0);
     const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};

@@ -222,13 +222,22 @@ function normalizedState(state) {
  * @param {Object|null} [storage=null] - The record store the
  *   handovers were saved in; null means no handover record is
  *   read, so every cash receipt counts as still in hand
- * @returns {Object} { today, amountCents, count } — money in
- *   integer cents; count is the number of cash payments behind
- *   the figure
+ * @returns {Object} { today, amountCents, count, oldestDate,
+ *   oldestAgeDays, todayUnhandedCents, olderUnhandedCents,
+ *   todayHandedCents } — money in integer cents; count is the
+ *   number of cash payments behind the figure. Batch11 bridge
+ *   fields are additive only: todayUnhandedCents +
+ *   olderUnhandedCents always equals amountCents (today's still
+ *   in-hand cash plus earlier days'), and todayHandedCents is
+ *   today's cash on a date already handed over, so it never
+ *   sits inside amountCents. Expenses are never deducted here.
  */
 export function calculateCashInHand(state, referenceDate, storage = null) {
   const today = formatDateYmd(referenceDate);
-  const summary = { today, amountCents: 0, count: 0, oldestDate: null, oldestAgeDays: 0 };
+  const summary = {
+    today, amountCents: 0, count: 0, oldestDate: null, oldestAgeDays: 0,
+    todayUnhandedCents: 0, olderUnhandedCents: 0, todayHandedCents: 0,
+  };
   if (!today) return summary;
   const safeState = normalizedState(state);
   const handedOverDates = new Set();
@@ -239,14 +248,24 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
   const buckets = cashBucketsByDate(safeState);
   for (const date of [...buckets.keys()].sort()) {
     if (date > today) continue;
-    if (handedOverDates.has(date)) continue;
+    const handedOver = handedOverDates.has(date);
     for (const receipt of buckets.get(date).receipts) {
       if (!receipt?.isCash) continue;
       const cents = receiptCents(receipt.amount);
       if (cents === null) continue;
+      if (handedOver) {
+        // Only today's handed cash is bridged; earlier handed
+        // dates stay out of every figure, exactly as before.
+        if (date === today && Number.isSafeInteger(summary.todayHandedCents + cents)) {
+          summary.todayHandedCents += cents;
+        }
+        continue;
+      }
       const total = summary.amountCents + cents;
       if (!Number.isSafeInteger(total)) continue;
       summary.amountCents = total;
+      if (date === today) summary.todayUnhandedCents += cents;
+      else summary.olderUnhandedCents += cents;
       summary.count += 1;
       if (!summary.oldestDate) summary.oldestDate = date;
     }

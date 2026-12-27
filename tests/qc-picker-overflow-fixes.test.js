@@ -164,11 +164,11 @@ test('C2 mohalla options are count-only; the pending PKR rides the summary line'
     'no PKR passed: the old callers strings are unchanged',
   );
   assert.ok(
-    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr,?\s*\)/.test(wiringSrc),
+    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr, qcLookupLabels\(\),?\s*\)/.test(wiringSrc),
     'the picker caller must pass the pool PKR with no filter',
   );
   assert.ok(
-    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0,?\s*\)/.test(wiringSrc),
+    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0, qcLookupLabels\(\),?\s*\)/.test(wiringSrc),
     'the picker caller must pass the row PKR when filtered',
   );
 });
@@ -296,6 +296,6 @@ test('G self-guard — this file carries none of the parity bare digits', () => 
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,473 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (Due-list block menu 2026-12-15): parity 5,473 → 5,482 — the item adds nine i18n keys, due_block_*, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.ok(!selfSrc.includes('58' + '26'), 'this file must not carry the current parity bare digits');
+  assert.ok(!selfSrc.includes('58' + '73'), 'this file must not carry the current parity bare digits');
   assert.ok(!selfSrc.includes('54' + '64'), 'this file must not carry the previous parity bare digits');  assert.ok(!selfSrc.includes('53' + '11'), 'this file must not carry the older parity bare digits');
 });

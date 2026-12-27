@@ -645,12 +645,43 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
 }
 
 /**
+ * Batch11 Customers: spreadsheet formula-injection guard for one
+ * text cell, shared by the roster CSV and generateCsvContent.
+ * Leading invisible/BOM marks are stripped first (a BOM or zero-
+ * width mark before the sign does not make a formula safe), then a
+ * cell starting — after optional whitespace — with = + - @ | % tab
+ * or CR gets a leading apostrophe and its leading whitespace
+ * removed, so a spreadsheet reads it as text, never a formula.
+ * Invisible marks inside the text stay: Urdu names legitimately
+ * carry ZWNJ. Callers apply this to string cells only; numbers
+ * stay numbers.
+ */
+function guardCsvTextCell(value) {
+  let text = String(value);
+  // Strip invisible/BOM marks at the start, including any hiding
+  // behind leading whitespace (' \uFEFF=SUM' is still a formula).
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(
+      /^([\s]*?)[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u00AD\u061C]+/u, '$1');
+  } while (text !== previous);
+  return /^\s*[=+\-@|%\t\r]/.test(text) ? `'${text.trimStart()}` : text;
+}
+
+/**
  * Generates an RFC-4180 compliant CSV export of the customer roster with UTF-8 BOM.
  * @param {Array<Object>} customers
  * @param {Object} [options]
+ * @param {string} [options.billingMonth]
+ * @param {Object} [options.allocations]
+ * @param {string} [options.note] - Batch11 Customers: optional
+ *   trailing note row (note in the first cell, rest empty, header
+ *   stays the first row). Default empty: output is byte-identical
+ *   to the no-note export.
  * @returns {string} CSV text
  */
-export function generateCustomerRosterCsv(customers = [], { billingMonth = '', allocations = null } = {}) {
+export function generateCustomerRosterCsv(customers = [], { billingMonth = '', allocations = null, note = '' } = {}) {
   const headers = [
     'Customer #',
     'Customer Name',
@@ -686,15 +717,10 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
 
   const escapeCsv = val => {
     if (val === null || val === undefined) return '""';
-    // Batch3 Customers: formula-injection guard — a text cell
-    // starting with = + - @ tab or CR gets a leading apostrophe so
-    // a spreadsheet never runs it as a formula. Numbers stay numbers.
-    const raw = String(val);
-    const str = typeof val === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-    if (str.includes('"') || str.includes(',') || str.includes('\n') || str.includes('\r')) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return `"${str}"`;
+    // Batch3/Batch11 Customers: formula-injection guard (see
+    // guardCsvTextCell) — string cells only; numbers stay numbers.
+    const str = typeof val === 'string' ? guardCsvTextCell(val) : String(val);
+    return `"${str.replace(/"/g, '""')}"`;
   };
 
   const rows = (Array.isArray(customers) ? customers : []).map(cust => {
@@ -752,7 +778,15 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     ].join(',');
   });
 
-  return '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\r\n');
+  // Batch11 Customers: the note, when the caller passes one, is a
+  // trailing full-width row — header first, customer rows, then
+  // the note in the first cell with the rest empty (billing-
+  // register note-row shape, moved to the end so the header row
+  // stays importable). No note: byte-identical output.
+  const noteRow = typeof note === 'string' && note.trim() !== ''
+    ? [[escapeCsv(note), ...headers.slice(1).map(() => '""')].join(',')]
+    : [];
+  return '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows, ...noteRow].join('\r\n');
 }
 
 /**
@@ -1040,7 +1074,10 @@ export function generateCsvContent(headers, rows) {
 
   function formatCell(val) {
     if (val === null || val === undefined) return '';
-    const str = String(val);
+    // Batch11 Customers: same formula-injection guard as the
+    // roster CSV, string cells only — numbers stay numbers and
+    // ordinary text is byte-identical.
+    const str = typeof val === 'string' ? guardCsvTextCell(val) : String(val);
     if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
       return `"${str.replace(/"/g, '""')}"`;
     }

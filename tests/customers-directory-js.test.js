@@ -209,7 +209,7 @@ test('19 CSV formula/CR/amount guards and Urdu year', () => {
     { month: '2025-01', dueAmount: '۳٬۰۰۰', payments: [{ amount: '۱٬۵۰۰' }, { amount: true }, { amount: {} }] }] }], '۲۰۲۵');
   assert.ok(csv.includes("'=1+1"));
   assert.ok(csv.includes(`"'=HYPERLINK`));
-  assert.ok(csv.includes(',3000,3,1500'));
+  assert.ok(csv.includes('"3000","1","1500","No","","1500"')); // Batch11: invalid amounts out of count
 });
 
 test('20 retention HTML null rows, duplicate years, bad counts, policy guard', () => {

@@ -173,11 +173,11 @@ export function namePrefixLookupMatches(customers, prefix) {
 }
 
 // One plain-words line for a match: name, then mohalla.
-export function namePrefixLookupLineText(match) {
+export function namePrefixLookupLineText(match, labels = {}) {
   let name = ''; let mohalla = '';
   try { name = cleanText(match?.name); mohalla = cleanText(match?.mohalla); } catch { /* damaged match */ }
   if (!name || isPlaceholderText(name)) return '';
-  return `${name} — ${mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT}`;
+  return `${name} — ${mohalla && !isPlaceholderText(mohalla) ? mohalla : (labels.unassigned || NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT)}`;
 }
 
 // Plan 488: the dues-and-status text for one row, when the caller
@@ -237,7 +237,7 @@ function namePrefixLookupStatusLabels(match, statusLabelsById) {
 // mohalla rides the modal's blue, an overdue dues line rides
 // amber, and a paid-up name rides green. The base classes never
 // change, so the row keeps its shape and ellipsis in both themes.
-export function namePrefixLookupHtml(matches, duesTextById, statusLabelsById, limit = Infinity) {
+export function namePrefixLookupHtml(matches, duesTextById, statusLabelsById, limit = Infinity, labels = {}) {
   if (!Array.isArray(matches) || matches.length === 0) return '';
   const seenIds = new Set();
   const rows = [];
@@ -255,20 +255,20 @@ export function namePrefixLookupHtml(matches, duesTextById, statusLabelsById, li
     if (seenIds.has(idKey)) continue;
     seenIds.add(idKey);
     const mohalla = mohallaRaw;
-    rows.push({ ...raw, id, name, mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT });
+    rows.push({ ...raw, id, name, mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : (labels.unassigned || NAME_PREFIX_LOOKUP_UNASSIGNED_TEXT) });
   }
   // Batch6: render cap only — the matcher still returns every
   // match; the strip shows the first `limit` rows plus an honest
   // +N line so 150 same-name rows never flood the 360px screen.
   const shownRows = Number.isFinite(limit) ? rows.slice(0, Math.max(0, limit)) : rows;
   const moreLine = rows.length > shownRows.length
-    ? `<p class="qc-cust-meta">+${rows.length - shownRows.length} more — type more letters</p>` : '';
+    ? `<p class="qc-cust-meta">${escapeHtml((labels.moreLetters || '+{count} more — type more letters').replace('{count}', rows.length - shownRows.length))}</p>` : '';
   return shownRows.map((match) => {
     const duesText = namePrefixLookupDuesText(match, duesTextById);
     const labels = namePrefixLookupStatusLabels(match, statusLabelsById);
     const isOverdue = labels.includes('overdue');
     const isPaidUp = labels.includes('paid up');
-    const label = duesText ? `${namePrefixLookupLineText(match)} · ${duesText}` : namePrefixLookupLineText(match);
-    return `\n      <button type="button"\n              class="qc-customer-card npl-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
+    const label = duesText ? `${namePrefixLookupLineText(match, labels)} · ${duesText}` : namePrefixLookupLineText(match, labels);
+    return `\n      <button type="button"\n              class="qc-customer-card npl-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="${escapeHtml((labels.pickAria || 'Pick {label}').replace('{label}', label))}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
   }).join('') + moreLine;
 }

@@ -213,13 +213,13 @@ export function pickerDuesEnrichment(customer, context = {}) {
  * list shows the shared total, so the lookup line must say which
  * kind of figure it carries.
  */
-export function pickerDuesText(enrichment) {
+export function pickerDuesText(enrichment, labels = {}) {
   const amount = formatPickerDuesAmount(enrichment?.duesCents);
   const shown = amount === null ? 'PKR 0' : amount;
-  const shownBillDues = `${shown} bill dues`;
-  const labels = normalizePickerLabels(enrichment?.statusLabels);
-  if (labels.length === 0) return shownBillDues;
-  return `${shownBillDues} · ${labels.join(' · ')}`;
+  const shownBillDues = (labels.billDues || '{amount} bill dues').replace('{amount}', shown);
+  const statusLabels = normalizePickerLabels(enrichment?.statusLabels);
+  if (statusLabels.length === 0) return shownBillDues;
+  return `${shownBillDues} · ${statusLabels.map((l) => (labels.status && labels.status[l]) || l).join(' · ')}`;
 }
 
 /**
@@ -228,9 +228,9 @@ export function pickerDuesText(enrichment) {
  * so no new class is introduced. A row with no usable enrichment
  * renders nothing rather than a guessed figure.
  */
-export function pickerDuesLineHtml(enrichment) {
+export function pickerDuesLineHtml(enrichment, labels = {}) {
   if (!enrichment || typeof enrichment !== 'object' || Array.isArray(enrichment)) return '';
-  const text = pickerDuesText(enrichment);
+  const text = pickerDuesText(enrichment, labels);
   return `<span class="qc-cust-meta">${escapePickerDuesHtml(text)}</span>`;
 }
 
@@ -242,10 +242,10 @@ export function pickerDuesLineHtml(enrichment) {
  * no entry — its row renders as before, never with a guessed
  * figure. The input lists are never mutated.
  */
-export function pickerDuesTextForMatches(customers, matches, context = {}) {
+export function pickerDuesTextForMatches(customers, matches, context = {}, labels = {}) {
   const lines = new Map();
   for (const { displayId, customer } of pickerMatchEntries(customers, matches)) {
-    lines.set(displayId, pickerDuesText(pickerDuesEnrichment(customer, context)));
+    lines.set(displayId, pickerDuesText(pickerDuesEnrichment(customer, context), labels));
   }
   return lines;
 }

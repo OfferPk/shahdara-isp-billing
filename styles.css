@@ -13438,8 +13438,8 @@ dialog .modal-heading[hidden] { display: none; }
   border-radius: var(--radius-xs);
   cursor: pointer;
 }
-.qos-combobox-option[aria-selected="true"],
-.qos-combobox-option.is-keyboard-active {
+.qos-combobox-option.is-keyboard-active { outline: 2px solid currentColor; outline-offset: -2px; }
+.qos-combobox-option[aria-selected="true"]  {
   background: var(--color-slate-100);
 }
 @media (hover: hover) {

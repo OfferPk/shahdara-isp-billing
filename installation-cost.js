@@ -87,6 +87,7 @@ export function calculateInstallationCost(customer = {}, options = {}) {
   const mediaConverterCost = moneyOrNull(safeField(source, 'mediaConverterCost'));
   const linemanInstallFee = moneyOrNull(safeField(source, 'linemanInstallFee'));
   const otherInstallCost = moneyOrNull(safeField(source, 'otherInstallCost'));
+  const wireCost = moneyOrNull(safeField(source, 'wireCost')); // Chief 2026-12-27 quick taar kharcha, additive
   const fiberMeters = metersOrNull(safeField(source, 'fiberMeters'));
   // A junk override must not erase the stored rate: fall back to it.
   const fiberPerMeterRate = moneyOrNull(safeField(opts, 'perMeterRate'))
@@ -100,7 +101,7 @@ export function calculateInstallationCost(customer = {}, options = {}) {
     : null;
   const fiberCostUnknown = fiberMeters !== null && fiberMeters > 0
     && (fiberPerMeterRate === null || fiberCost === null);
-  const knownParts = [routerPrice, mediaConverterCost, linemanInstallFee, fiberCost, otherInstallCost]
+  const knownParts = [routerPrice, mediaConverterCost, linemanInstallFee, fiberCost, otherInstallCost, wireCost]
     .filter(part => part !== null);
   const hasAnyCost = knownParts.length > 0;
   const totalRaw = knownParts.reduce((sum, part) => sum + part, 0);
@@ -129,6 +130,7 @@ export function calculateInstallationCost(customer = {}, options = {}) {
     mediaConverterCost,
     linemanInstallFee,
     otherInstallCost,
+    wireCost,
     fiberMeters,
     fiberPerMeterRate,
     fiberCost,

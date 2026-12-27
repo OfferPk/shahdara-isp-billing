@@ -49,7 +49,17 @@ test('G09-2: every wrapped sheet opens with the shared layer and closes with its
     const open = f === 'tokens.css' ? ls[1] : ls[0];
     assert.equal(open, '@layer screens {', f);
     const tail = ls.filter((l) => l.trim() !== '');
-    assert.equal(tail[tail.length - 1].trim(), '}', f);
+    if (f === 'styles.css') {
+      /* quick-add 2026-12-27 */ // qa-fields rules sit after the layer close; exact tail pinned
+      assert.deepEqual(tail.slice(-4).map((l) => l.trim()), [
+        "}",
+        ".qa-fields{display:flex;gap:6px;flex-wrap:wrap;width:100%}",
+        ".qa-fields input{flex:1 1 70px;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:var(--ds-radius);padding:0 8px;font-size:16px;background:var(--surface,var(--color-neutral-0));color:var(--ink)}",
+        ".qa-fields button{min-height:44px;padding:0 12px;border:1px solid var(--green);border-radius:var(--radius-pill);background:var(--green);color:var(--color-neutral-0);font:700 12px var(--font-sans);cursor:pointer}",
+      ], f);
+    } else {
+      assert.equal(tail[tail.length - 1].trim(), '}', f);
+    }
     const opens = (read(f).match(/@layer screens \{/g) || []).length;
     assert.equal(opens, 1, f);
   }

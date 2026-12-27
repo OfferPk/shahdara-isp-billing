@@ -31,7 +31,7 @@ test('G33i-1: no dead family name remains anywhere in styles.css', () => {
 });
 
 test('G33i-2: second-section sites ride var(--font-sans)', () => {
-  assert.equal((raw.match(/var\(--font-sans\)/g) || []).length, 199 /* install-screen 2026-12-27 */);
+  assert.equal((raw.match(/var\(--font-sans\)/g) || []).length, 200 /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */);
   assert.ok(secondSection.includes('font: 500 16px var(--font-sans)'));
   assert.ok(secondSection.includes('font-family: var(--font-sans)'));
 });

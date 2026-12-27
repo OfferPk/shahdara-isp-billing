@@ -226,6 +226,7 @@ export function profileInvestmentBreakdown(customer = {}) {
   if (fiber === null && cost.fiberMeters === 0) fiber = 0;
   if (fiber === null) missing.push('fiber');
   const other = cost.otherInstallCost;
+  const wire = cost.wireCost ?? null;
   if (other === null) missing.push('otherInstallCost');
   // Zero meters with nothing else recorded is a known PKR 0
   // investment, not an unrecorded one.
@@ -238,6 +239,7 @@ export function profileInvestmentBreakdown(customer = {}) {
     fiberMeters: cost.fiberMeters,
     fiberPerMeterRate: cost.fiberPerMeterRate,
     other,
+    wire,
     total,
     hasAnyCost: cost.hasAnyCost,
     missing,

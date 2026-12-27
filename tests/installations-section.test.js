@@ -290,7 +290,7 @@ test('installations: renderInstallations exists and drives KPIs off the cost mod
     'KPI 2/3 use the lifetime summary');
   assert.ok(app.includes("let installationsFilter = 'all';"),
     'the filter defaults to All (Chief 2026-12-27)');
-  assert.ok(app.includes("netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';"),
+  assert.ok(app.includes("netCard.dataset.netKind = extras.net > 0 ? 'surplus' : extras.net < 0 ? 'subsidy' : 'breakeven';"),
     'the net card is tinted by its sign');
 });
 
@@ -299,7 +299,7 @@ test('installations: cards filter by pill + search, skip archived customers', ()
   assert.ok(fn.includes('customer.archived === true'), 'archived customers never get a card');
   assert.ok(fn.includes("if (installationsFilter === 'nocost' && (cost.totalCost ?? 0) > 0) return false;"),
     'the No Cost pill keeps only cost-less customers');
-  assert.ok(fn.includes("if (installationsFilter === 'recorded' && cost.connectionFee === null && !cost.hasAnyCost) return false;"),
+  assert.ok(fn.includes("if (installationsFilter === 'recorded' && cost.connectionFee === null && (cost.totalCost ?? 0) <= 0) return false;"),
     'the Recorded pill keeps fee or install-record customers');
   assert.ok(fn.includes('customer.nameUrdu') && fn.includes('customer.area'),
     'search covers name, Urdu name, #ID and area');

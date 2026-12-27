@@ -35,7 +35,7 @@ export function quickCostRows(customers) {
 /** Phone rows: pending (no valid PK mobile) upar, done bottom. */
 export function quickPhoneRows(customers, normalizePhoneKey) {
   const rows = active(customers).map((customer) => {
-    const raw = customer.phone || customer.customerPhone || customer.whatsapp || '';
+    const raw = customer.phone || customer.customerPhone || customer.whatsappPhone || customer.whatsapp || '';
     const key = typeof normalizePhoneKey === 'function' ? normalizePhoneKey(raw) : '';
     return { customer, raw: typeof raw === 'string' ? raw : '', done: Boolean(key) };
   });

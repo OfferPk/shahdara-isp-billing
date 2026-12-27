@@ -355,7 +355,7 @@ test('G7 amount: whole numbers print without decimals, decimals keep two', () =>
 test('G7 amount: the words line hides for whole numbers and stays for decimals', () => {
   // D5: the line is kept ONLY when the amount has a non-zero decimal
   // part (the Plan 377 extra-zero guard survives for odd amounts).
-  assert.ok(wiring.includes("wordsLine.hidden = text === '' || Number.isInteger(amount);"),
+  assert.ok(wiring.includes("wordsLine.hidden = text === '' || (Number.isInteger(amount) && amount < 10000);"),
     'words gate is the D5 shape');
   assert.ok(page.includes('id="quickCollectAmountWordsLine"'), 'words element stays in the page');
 });

@@ -118,7 +118,7 @@ test('CSV revoke delayed; customerNumber/rank escaped; en-PK locale everywhere',
   assert.ok(dash.includes('setTimeout(() => URL.revokeObjectURL(url), 4000)'));
   for (const frag of ['#${escapeHtml(acc.rank)}', '#${escapeHtml(acc.customerNumber)}',
     '${escapeHtml(acc.rank)}.', '#${escapeHtml(item.customerNumber', '#${escapeHtml(o.customerNumber)}',
-    '${escapeHtml(escalationBadgeLabel(acc.escalationStage))}']) {
+    '${escapeHtml(t(escalationBadgeLabelKey(acc.escalationStage)))}' /* batch10: badge label i18n */]) {
     assert.ok(dash.includes(frag), frag);
   }
   assert.ok(!dash.includes('.toLocaleString()'), 'no bare locale left');

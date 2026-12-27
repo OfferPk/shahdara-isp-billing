@@ -63,7 +63,7 @@ test('cards polish: Final button keeps its title and opens HD Last reminder', ()
     'Final button must preset HD stage 3');
   // The SISP-38 escalation badge label 'Final Notice' is a different
   // element and is untouched by the button-label shortening.
-  assert.ok(controller.includes('escalationBadgeLabel(acc.escalationStage)'),
+  assert.ok(controller.includes('escalationBadgeLabelKey(acc.escalationStage)') /* batch10 i18n */,
     'escalation badge label wiring must survive');
 });
 

@@ -304,7 +304,7 @@ test('wiring: the select is filled from the app\'s own mohalla list and a change
   // app list — the options still come from the app's own mohalla
   // list, now carrying each mohalla's pending count. Mohalla
   // Numbering: the seed passes the list in the numbered order.
-  assert.ok(wiringSrc.includes('mohallaFilterSelect.innerHTML = quickCollectMohallaFilterCountOptionsHtml(quickCollectMohallaPendingCounts([], sortMohallaNamesByNumberedOrder(DEFAULT_MOHALLAS)), \'\');'), 'options must come from the app\'s own mohalla list');
+  assert.ok(wiringSrc.includes('mohallaFilterSelect.innerHTML = quickCollectMohallaFilterCountOptionsHtml(quickCollectMohallaPendingCounts([], sortMohallaNamesByNumberedOrder(DEFAULT_MOHALLAS)), \'\', qcLookupLabels());'), 'options must come from the app\'s own mohalla list');
   const change = wiringSrc.match(/mohallaFilterSelect\?\.addEventListener\('change', \(\) => \{[\s\S]*?\n  \}\);/);
   assert.ok(change, 'missing mohalla filter change listener');
   assert.ok(change[0].includes('resolveQuickCollectMohallaFilter(mohallaFilterSelect.value, DEFAULT_MOHALLAS)'), 'change must resolve the chosen value against the app list');
@@ -324,8 +324,8 @@ test('wiring: renderList passes the active mohalla to the picker and writes the 
   // line ("8 customers · PKR 13,500"). QC list polish (2026-12-05,
   // item 6): the PKR rides bold in a <strong> and the trailing
   // period is gone.
-  assert.ok(/quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0,?\s*\)/.test(renderList[0]), 'renderList must write the filtered count line with the row PKR');
-  assert.ok(/quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr,?\s*\)/.test(renderList[0]), 'renderList must write the pool total with no filter');
+  assert.ok(/quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0, qcLookupLabels\(\),?\s*\)/.test(renderList[0]), 'renderList must write the filtered count line with the row PKR');
+  assert.ok(/quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr, qcLookupLabels\(\),?\s*\)/.test(renderList[0]), 'renderList must write the pool total with no filter');
 });
 
 test('wiring: the picker applies the filter and keeps the all-collected state for the whole round only', () => {

@@ -253,7 +253,7 @@ test('cash in hand wiring: the figure sits in the Home KPI strip (Cash in Hand c
 
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("from './dashboard-cash-in-hand.js?v=1.11.0'"), 'dashboard imports the cash-in-hand module at the pinned version');
-  assert.ok(app.includes('renderDashboardCashInHand(document, calculateCashInHand(state, referenceDate, storageAvailable ? localStorage : null))'), 'renderDashboard fills the figure from the state and the saved handover records');
+  assert.ok(app.includes('renderDashboardCashInHand(document, cashInHandSummary)') && app.includes('calculateCashInHand(state, referenceDate, storageAvailable ? localStorage : null)'), 'renderDashboard fills the figure from the state and the saved handover records');
 });
 
 test('i18n: every dash_cashinhand_ key used exists in English and Urdu, with Urdu script in the Urdu value', () => {

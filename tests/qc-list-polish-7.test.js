@@ -80,7 +80,7 @@ test('item 6: the summary PKR rides bold; the period is gone; the mohalla stays 
   const summary = ruleBlock(styles, '#quickCollectModal .mhf-summary {');
   assert.ok(summary.includes('color: var(--amber)'), 'the summary line must be amber');
   assert.ok(filterSrc.includes(' · <strong>PKR '), 'the summary builder must wrap the PKR in a <strong>');
-  assert.ok(filterSrc.includes('escapeHtml(place)'), 'the mohalla must stay escaped in the new HTML path (normalised to `place`, then escaped)');
+  assert.ok(filterSrc.includes(".replace('{place}', place))"), 'mohalla escaped: whole line escaped, batch11 labels');
   assert.ok(!filterSrc.includes("customers.'"), 'no summary return may end with a period');
   assert.ok(!filterSrc.includes("customer.'"), 'no summary return may end with a period');
   // The setters render HTML now (textContent cannot carry the <strong>).

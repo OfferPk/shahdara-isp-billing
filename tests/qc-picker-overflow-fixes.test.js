@@ -164,11 +164,11 @@ test('C2 mohalla options are count-only; the pending PKR rides the summary line'
     'no PKR passed: the old callers strings are unchanged',
   );
   assert.ok(
-    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr,?\s*\)/.test(wiringSrc),
+    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, '', counts\.totalPendingPkr, qcLookupLabels\(\),?\s*\)/.test(wiringSrc),
     'the picker caller must pass the pool PKR with no filter',
   );
   assert.ok(
-    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0,?\s*\)/.test(wiringSrc),
+    /quickCollectMohallaFilterSummaryText\(\s*picked\.customers, activeMohallaFilter, row \? row\.pendingPkr : 0, qcLookupLabels\(\),?\s*\)/.test(wiringSrc),
     'the picker caller must pass the row PKR when filtered',
   );
 });

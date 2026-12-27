@@ -225,7 +225,7 @@ test('print summary wiring: the section sits on the billing dashboard after the 
 
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(app.includes("from './dashboard-print-summary.js?v=1.11.0'"), 'dashboard imports the print summary module at the pinned version');
-  assert.ok(app.includes('renderPrintSummary(document, calculatePrintSummary(state, referenceDate, storageAvailable ? localStorage : null))'), 'renderPrintSummary fills the section from the live state');
+  assert.ok(app.includes('renderPrintSummary(document, calculatePrintSummary(state, referenceDate, storageAvailable ? localStorage : null, cashInHandSummary))'), 'renderPrintSummary fills the section from the live state');
   assert.ok(app.includes("$('#ppsPrintBtn')?.addEventListener('click'"), 'the print action is wired');
   assert.ok(app.includes("document.body.classList.add('printing-dashboard-summary')"), 'printing adds the print-only class');
   assert.ok(app.includes("document.body.classList.remove('printing-dashboard-summary')"), 'the print-only class comes off again');

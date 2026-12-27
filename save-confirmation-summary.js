@@ -295,6 +295,7 @@ export function normalizeSaveConfirmationSummary(input) {
     advance,
     advanceTargetMonth,
     legs,
+    paymentDate: /^\d{4}-\d{2}-\d{2}$/.test(String(scsPick(input, 'paymentDate', 'payment_date') ?? '')) ? String(scsPick(input, 'paymentDate', 'payment_date')) : '',
     overpaymentExtraCents,
     overpaymentChoice,
   };
@@ -346,6 +347,8 @@ export function saveConfirmationSummaryLines(summary) {
       value: `${amountDigits(rawExtra / 100)}${choice}`,
     });
   }
+  const paymentDate = String(scsPick(summary, 'paymentDate', 'payment_date') ?? '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) lines.push({ label: 'Payment date', value: paymentDate });
   lines.push({ label: 'Method', value: method });
   const rawLegsValue = scsPick(summary, 'legs', 'splitLegs', 'split_legs');
   const rawLegs = (rawLegsValue && typeof rawLegsValue === 'object' && !Array.isArray(rawLegsValue))

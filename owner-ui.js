@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, updateCustomerProfile, whatsappPhoneFor, receiptPhoneSaveField } from './core.js';
+import { calculatePaymentAllocations, updateCustomerProfile, whatsappPhoneFor, receiptPhoneSaveField, findPhoneConflicts } from './core.js';
 import { canonicalMohalla } from './phase3.js';
 import {
   answerOwnerCommand, buildBusinessHealthScore, buildCustomerRankings, buildMonthToMonthComparison,
@@ -343,7 +343,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   }
   // Batch5 Due: one latest-receipt hisaab per card, shared by the
   // last-paid line and the WhatsApp draft (was flatMap+sort twice).
-  const latestReceiptFor=customer=>{let latest=null;for(const bill of (Array.isArray(customer?.bills)?customer.bills:[])){if(!bill||typeof bill!=='object')continue;for(const payment of (Array.isArray(bill.payments)?bill.payments:[])){if(!payment||typeof payment!=='object'||payment.voided===true)continue;if(!latest||String(payment.date).localeCompare(String(latest.date))>0)latest={...payment,month:bill.month};}}return latest;};
+  const latestReceiptFor=customer=>{let latest=null;const stamp=p=>String(p.recordedAt||p.receiptSequence||'');for(const bill of (Array.isArray(customer?.bills)?customer.bills:[])){if(!bill||typeof bill!=='object')continue;for(const payment of (Array.isArray(bill.payments)?bill.payments:[])){if(!payment||typeof payment!=='object'||payment.voided===true||!(Number(payment.amount)>0))continue;const cmp=latest?String(payment.date).localeCompare(String(latest.date)):1;if(!latest||cmp>0||(cmp===0&&stamp(payment)>=stamp(latest)))latest={...payment,month:bill.month};}}return latest;};
   function followupFor(customerRow,template,allocations,referenceDate,knownCustomer,knownLatest) {
     const customer=knownCustomer??(Array.isArray(getState()?.customers)?getState().customers:[]).find(item=>item&&item.id===customerRow.customerId);if(!customer)return null;
     const currentMonth=monthsForHistory(referenceDate)[0],current=(Array.isArray(customer.bills)?customer.bills:[]).find(row=>row&&row.month===currentMonth);
@@ -677,11 +677,12 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const customer=getState().customers.find(item=>item.id===customerId)??null;
         const displayed=customer?whatsappPhoneFor(customer):'';
         const field=receiptPhoneSaveField(customer,displayed);
+        const conflicts=findPhoneConflicts(getState().customers,value,{excludeCustomerId:customerId});
         const next=updateCustomerProfile(getState(),customerId,{[field]:value});
         if(typeof onSaveState==='function')onSaveState(next);
         recoveryPhoneEditing=null;
         renderRecovery();
-        if(typeof onToast==='function')onToast(t('due_phone_saved'),{type:'success'});
+        if(typeof onToast==='function')onToast(conflicts.length?t('qa_duplicate',null,{name:conflicts[0].customerName||''}):t('due_phone_saved'),{type:conflicts.length?'error':'success'});
       }
     });
   }

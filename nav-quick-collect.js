@@ -4085,7 +4085,7 @@ export function setupQuickCollectModal({
     // whole-number amount (1500) needs no words line. The Plan 377
     // guard (empty or invalid amount) still hides it.
     const amount = amountInput ? Number(amountInput.value) : NaN;
-    wordsLine.hidden = text === '' || Number.isInteger(amount);
+    wordsLine.hidden = text === '' || (Number.isInteger(amount) && amount < 10000);
   }
   // Plan 432: the change calculator shows only while a cash-family
   // method is selected — change only exists for cash — and only
@@ -4587,6 +4587,7 @@ export function setupQuickCollectModal({
       advance: !!advanceCheckbox?.checked,
       advanceTargetMonth: advanceTargetSelect?.value || '',
       legs,
+      paymentDate: dateInput?.value || '',
       overpaymentExtraCents: extraCents,
       overpaymentChoice,
     });
@@ -4917,6 +4918,8 @@ export function setupQuickCollectModal({
     const amountVal = Number(amountInput?.value);
     const dues = Number(activeDefaults?.payableTotal ?? 0);
     if (!Number.isFinite(amountVal) || amountVal <= 0 || amountVal > dues) return false;
+    if (buildSameNameIndex(getState()?.customers).has(activeCustomerId)) return false;
+    if (dateInput?.value && dateInput.value !== getPakistanLocalDate()) return false;
     if (advanceCheckbox?.checked) return false;
     if (splitToggle?.checked) return false;
     const txnIdVal = (transactionIdInput?.value || '').trim();
@@ -10005,6 +10008,12 @@ export function setupQuickCollectModal({
           && typeof onToast === 'function') {
           onToast(amountMsg, { type: 'error' });
         }
+        return;
+      }
+      if (amountVal > 999999) {
+        const capMsg = t('qc_amount_too_large');
+        if (!showQuickCollectFieldError(amountInput, 'quickCollectAmountError', capMsg)
+          && typeof onToast === 'function') onToast(capMsg, { type: 'error' });
         return;
       }
       clearQuickCollectFieldError(amountInput, 'quickCollectAmountError');

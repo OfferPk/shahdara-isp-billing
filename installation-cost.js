@@ -360,7 +360,7 @@ export function buildInstallationKpiExtras(customers) {
     totalCustomers: 0, customersWithCost: 0, customersMissingCost: 0,
     recordedCount: 0, totalFees: 0, totalCostAll: 0, net: 0,
     avgFee: 0, avgCostTrue: null, avgNet: 0, marginPct: null,
-    partialCostData: false
+    partialCostData: false, hasPartial: false
   };
   if (!Array.isArray(customers)) return result;
   let fees = 0; let costs = 0;
@@ -368,7 +368,8 @@ export function buildInstallationKpiExtras(customers) {
     if (!customer || isArchived(customer)) continue;
     result.totalCustomers += 1;
     const cost = calculateInstallationCost(customer);
-    if (cost.connectionFee !== null || cost.hasAnyCost) result.recordedCount += 1;
+    if (cost.connectionFee !== null || (cost.totalCost ?? 0) > 0) result.recordedCount += 1;
+    if (cost.netIsPartial) result.hasPartial = true;
     if (cost.connectionFee !== null && cost.connectionFee > 0) fees += cost.connectionFee;
     const total = cost.totalCost ?? 0;
     if (total > 0) { result.customersWithCost += 1; costs += total; }

@@ -3693,7 +3693,7 @@ function renderDashboard() {
     }
     recentPaymentsListEl.innerHTML = recentRows.length === 0
       ? `<li class="recent-payments-empty">${escapeHtml(t('dash_recent_empty'))}</li>`
-      : recentRows.map((row) => `<li class="recent-payment-item"><div class="recent-payment-row"><button type="button" class="recent-payment-open" data-recent-customer-id="${escapeHtml(row.customerId)}"><span class="recent-payment-main"><strong class="recent-payment-name" dir="auto">${escapeHtml(row.customerName)}</strong><span class="recent-payment-sub" dir="auto">${row.method ? `${escapeHtml(row.method)} · ` : ''}${humanDate(row.date)}${row.month ? ` · ${escapeHtml(displayMonthName(row.month))}` : ''}</span></span></button><div class="recent-payment-right"><strong class="recent-payment-amount"><bdi>${escapeHtml(formatAmount(row.amount))}</bdi></strong><details class="recent-payment-actions-menu"><summary class="recent-payment-actions-toggle">${escapeHtml(t('dash_recent_actions'))} ▾</summary>${recentPaymentActionsMarkup(row)}</details></div></div></li>`).join('');
+      : recentRows.map((row) => `<li class="recent-payment-item"><div class="recent-payment-row"><button type="button" class="recent-payment-open" data-recent-customer-id="${escapeHtml(row.customerId)}"><span class="recent-payment-main"><strong class="recent-payment-name" dir="auto">${row.customerNumber ? `#${escapeHtml(row.customerNumber)} ` : ''}${escapeHtml(row.customerName)}</strong><span class="recent-payment-sub" dir="auto">${row.method ? `${escapeHtml(row.method)} · ` : ''}${humanDate(row.date)}${row.month ? ` · ${escapeHtml(displayMonthName(row.month))}` : ''}</span></span></button><div class="recent-payment-right"><strong class="recent-payment-amount"><bdi>${escapeHtml(formatAmount(row.amount))}</bdi></strong><details class="recent-payment-actions-menu"><summary class="recent-payment-actions-toggle">${escapeHtml(t('dash_recent_actions'))} ▾</summary>${recentPaymentActionsMarkup(row)}</details></div></div></li>`).join('');
     recentPaymentsListEl.querySelectorAll('[data-recent-customer-id]').forEach(button => button.addEventListener('click', () => selectCustomer(button.dataset.recentCustomerId)));
     recentPaymentsListEl.querySelectorAll('[data-print-receipt]').forEach(button => button.addEventListener('click', () => printPaymentReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
     recentPaymentsListEl.querySelectorAll('[data-png-receipt]').forEach(button => button.addEventListener('click', () => downloadPngReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
@@ -6288,7 +6288,7 @@ function renderCustomers() {
   // sheet (the same trap the Clear-dues comment above documents).
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-delete-customer]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); requestDeleteCustomerFromCard(button.dataset.cardDeleteCustomer); }));
   $('#archivedCustomerList').querySelectorAll('[data-unarchive-customer]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); restoreCustomer(button.dataset.unarchiveCustomer); }));
-  renderNewCustomersPanel();
+  if ($('#newCustomersPanel')?.closest('details')?.open) renderNewCustomersPanel();
   updateNavigationBadges(state);
 }
 function setManualServiceStatus(customerId, serviceStatus) {
@@ -16685,6 +16685,7 @@ $('#customerListSearch').addEventListener('input', () => {
     customerRosterShown = 100;
     archivedRosterShown = 100;
     customerCurrentPage = 1;
+    archivedCurrentPage = 1;
     renderCustomers();
   }, 150);
 });
@@ -16703,7 +16704,7 @@ $('#customerSearchField')?.addEventListener('change', (event) => {
   // at every direct render) is used everywhere else, and invalidation
   // is the equivalent here, where the field itself moved.
   lastRenderedListQuery = null;
-  customerCurrentPage = 1;
+  customerCurrentPage = 1; archivedCurrentPage = 1;
   // Sharafat 84: the field changed, so the filtered list can change — both shown counts restart at 100 (D4).
   customerRosterShown = 100;
   archivedRosterShown = 100;
@@ -16718,7 +16719,7 @@ $('#clearCustomerListSearch').addEventListener('click', () => {
   // report, clearing only the list box must leave that filter alone.
   const globalIsActiveFilter = $('#customerListSearch').value.trim() === '' && searchQuery().trim() !== '';
   $('#customerListSearch').value = '';
-  customerCurrentPage = 1;
+  customerCurrentPage = 1; archivedCurrentPage = 1;
   // Sharafat 84: clearing the box widens the roster again — both shown counts restart at 100 (D4).
   customerRosterShown = 100;
   archivedRosterShown = 100;
@@ -47647,19 +47648,19 @@ function renderInstallations() {
   const setMoney = (id, value) => { const el = $(id); if (el) el.textContent = rsText(value); };
   setMoney('#installationsKpiFees', feesSummary.connectionFees);
   const feesSmall = $('#installationsKpiFeesSmall');
-  if (feesSmall) feesSmall.textContent = `${feesSummary.recordedCount} / ${feesSummary.totalCustomers}`;
-  setMoney('#installationsKpiCost', summary.totalCost);
+  if (feesSmall) feesSmall.textContent = `${extras.recordedCount} / ${extras.totalCustomers}`;
+  setMoney('#installationsKpiCost', extras.totalCostAll);
   const costSmall = $('#installationsKpiCostSmall');
   if (costSmall) costSmall.textContent = t('inst_cost_coverage', null, {
     withCost: extras.customersWithCost, total: extras.totalCustomers,
     avg: extras.avgCostTrue === null ? '—' : rsText(extras.avgCostTrue)
-  }) + (summary.hasPartial ? ` · ${t('prof_install_partial')}` : '');
-  setMoney('#installationsKpiNet', summary.net);
+  }) + (extras.hasPartial ? ` · ${t('prof_install_partial')}` : '');
+  setMoney('#installationsKpiNet', extras.net);
   const netCard = $('#installationsKpiNetCard');
-  if (netCard) netCard.dataset.netKind = summary.net > 0 ? 'surplus' : summary.net < 0 ? 'subsidy' : 'breakeven';
+  if (netCard) netCard.dataset.netKind = extras.net > 0 ? 'surplus' : extras.net < 0 ? 'subsidy' : 'breakeven';
   const netSmall = $('#installationsKpiNetSmall');
   if (netSmall) {
-    const stateWord = summary.net > 0 ? t('inst_net_surplus') : summary.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
+    const stateWord = extras.net > 0 ? t('inst_net_surplus') : extras.net < 0 ? t('inst_net_subsidy') : t('inst_net_breakeven');
     const margin = extras.marginPct === null ? '' : ` · ${t('inst_margin', null, { pct: extras.marginPct.toFixed(1) })}`;
     const partialTag = extras.partialCostData ? ` · ${t('inst_partial_cost')}` : '';
     netSmall.textContent = stateWord + margin + partialTag;
@@ -47708,7 +47709,7 @@ function renderInstallations() {
     if (customer.archived === true) return false;
     const cost = calculateInstallationCost(customer);
     if (installationsFilter === 'nocost' && (cost.totalCost ?? 0) > 0) return false;
-    if (installationsFilter === 'recorded' && cost.connectionFee === null && !cost.hasAnyCost) return false;
+    if (installationsFilter === 'recorded' && cost.connectionFee === null && (cost.totalCost ?? 0) <= 0) return false;
     if (installationsAreaFilter !== null) {
       const area = typeof (customer.mohalla || customer.area) === 'string' ? (customer.mohalla || customer.area).trim() : '';
       if (area !== installationsAreaFilter) return false;
@@ -47750,6 +47751,7 @@ function renderInstallations() {
   }
   const sortSelect = $('#installationsSortSelect');
   if (sortSelect && sortSelect.value !== installationsSort) sortSelect.value = installationsSort;
+  const qaUnsaved = new Map(); document.querySelectorAll('[data-qa-cost],[data-qa-phone]').forEach((input) => { const key = input.dataset.qaPhone ? `phone:${input.dataset.qaPhone}` : `cost:${input.dataset.qaId}:${input.dataset.qaCost}`; qaUnsaved.set(key, input.value); });
   const qaName = (c) => `#${installCustomerNumberText(c)} ${c.name || c.customerName || t('prof_not_set')}${c.mohalla ? ' · ' + c.mohalla : ''}`;
   const costQ = quickCostRows(state.customers);
   const costPendingEl = $('#quickCostPending');
@@ -47775,6 +47777,7 @@ function renderInstallations() {
       `<div class="installations-area-row"><strong dir="auto">${escapeHtml(qaName(customer))}</strong><span class="qa-fields"><input inputmode="tel" dir="ltr" data-qa-phone="${escapeHtml(customer.id)}" placeholder="${escapeHtml(t('qa_phone'))}" value="${escapeHtml(raw)}"><button type="button" data-qa-phone-save="${escapeHtml(customer.id)}">${escapeHtml(t('qa_save'))}</button></span></div>`
     ).join('');
   }
+  document.querySelectorAll('[data-qa-cost],[data-qa-phone]').forEach((input) => { const key = input.dataset.qaPhone ? `phone:${input.dataset.qaPhone}` : `cost:${input.dataset.qaId}:${input.dataset.qaCost}`; if (qaUnsaved.has(key) && document.activeElement !== input) input.value = qaUnsaved.get(key); });
   cardsEl.innerHTML = visible.map(installationsCardHtml).join('');
   if (emptyEl) emptyEl.hidden = visible.length > 0;
   if (!installationsWired) {
@@ -47820,9 +47823,13 @@ function renderInstallations() {
         else if (parsed.value !== undefined) fields[input.dataset.qaCost] = parsed.value;
       });
       if (fields.__bad) { toast(t('qa_bad_amount'), { type: 'error' }); return; }
-      state = updateCustomerProfile(state, id, fields);
-      save();
-      toast(t('qa_saved'));
+      try {
+        const target = (state.customers ?? []).find((c) => c && String(c.id) === String(id));
+        if (!target) throw new Error('customer not found');
+        state = updateCustomerProfile(state, target.id, fields);
+        save();
+        toast(t('qa_saved'));
+      } catch { toast(t('qa_bad_amount'), { type: 'error' }); return; }
       renderInstallations();
     });
     $('#quickPhoneList')?.addEventListener('click', (event) => {
@@ -47833,8 +47840,12 @@ function renderInstallations() {
       const raw = input ? input.value.trim() : '';
       if (!normalizePhoneKey(raw)) { toast(t('qa_bad_phone'), { type: 'error' }); return; }
       const conflicts = findPhoneConflicts(state.customers, raw, { excludeCustomerId: id });
-      state = updateCustomerProfile(state, id, { phone: raw });
-      save();
+      try {
+        const target = (state.customers ?? []).find((c) => c && String(c.id) === String(id));
+        if (!target) throw new Error('customer not found');
+        state = updateCustomerProfile(state, target.id, { phone: raw, whatsappPhone: raw });
+        save();
+      } catch { toast(t('qa_bad_phone'), { type: 'error' }); return; }
       toast(conflicts.length ? t('qa_duplicate', null, { name: conflicts[0].customerName || '' }) : t('qa_saved'), conflicts.length ? { type: 'error' } : {});
       renderInstallations();
     });

@@ -194,6 +194,19 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
   };
   const lines = linesByTemplate[template];
   if (!lines) return null;
+  // Batch13 Due: ticket/boost breakdown rides every template when
+  // pending, right after the outstanding line — draft total then
+  // matches the Due card and Quick Collect payable.
+  const ticketCharges = Number(details?.ticketCharges);
+  const boostCharges = Number(details?.boostCharges);
+  const chargeLines = [
+    ...(Number.isFinite(ticketCharges) && ticketCharges > 0 ? [`Ticket charges pending: ${formatPKR(ticketCharges)}`] : []),
+    ...(Number.isFinite(boostCharges) && boostCharges > 0 ? [`Boost charges pending: ${formatPKR(boostCharges)}`] : [])
+  ];
+  if (chargeLines.length) {
+    const at = lines.findIndex(line => line.startsWith('Outstanding') || line.includes('outstanding balance') || line.startsWith('Remaining balance'));
+    lines.splice(at >= 0 ? at + 1 : 2, 0, ...chargeLines);
+  }
   const message = lines.join('\n');
   return { url:`${target}?text=${encodeURIComponent(message)}`, message };
 }

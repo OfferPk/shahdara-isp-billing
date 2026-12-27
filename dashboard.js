@@ -119,10 +119,13 @@ export function calculateDuesBridge(state, referenceDate = new Date()) {
     countDifference: listCount - kpiCount };
 }
 
-export function calculateDashboardKpis(state, referenceDate = new Date()) {
-  const totals = calculateDashboard(state, referenceDate);
+export function calculateDashboardKpis(state, referenceDate = new Date(), snapshot = null) {
+  // Batch13 Dashboard: render already holds totals + closing
+  // snapshot — reuse them instead of walking the ledger again.
+  // Figures are identical (same builders, same reference date).
+  const totals = snapshot?.totals ?? calculateDashboard(state, referenceDate);
   const currentMonth = totals.currentMonth;
-  const currentCash = buildMonthlyClosingSnapshot(state, currentMonth, referenceDate);
+  const currentCash = snapshot?.currentCash ?? buildMonthlyClosingSnapshot(state, currentMonth, referenceDate);
   const allocations = calculatePaymentAllocations(state);
 
   let paidBillsCount = 0;

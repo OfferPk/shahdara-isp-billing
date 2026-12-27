@@ -12,6 +12,8 @@ import { formatHisaabDate, formatSavedAt } from './dashboard-pnl.js';
 import { PUCHO_QUESTIONS, matchPuchoQuestions, answerPucho, puchoHtml, puchoCatalogueHtml } from './pucho-box.js';
 import { createWhatsAppFollowupDraft } from './profile-ui.js';
 import { loadComplaints } from './complaint-register.js';
+import { billedTicketChargesPending, loadTickets } from './complaint-tickets.js';
+import { addonChargesPending } from './speed-addon.js';
 import { groupAreasWithCounts, validatePakistanPhone } from './form-validation.js';
 import { t, getAppLanguage } from './nav-language.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
@@ -66,6 +68,17 @@ export function dueDateLabel(date, lang = null) {
   const [year, num, day] = String(date).split('-');
   return `${day} ${t(DUE_MONTH_KEYS[Number(num) - 1], 'ur')} ${year}`;
 }
+
+// Batch13 Due: pending ticket/boost charges for one recovery row —
+// the same figures Quick Collect adds to the payable, so card,
+// draft and collect total agree. Damaged records read as zero.
+export function recoveryChargesFor(customer, tickets) {
+  let ticket = 0, boost = 0;
+  try { ticket = Math.max(0, Number(billedTicketChargesPending(tickets, customer?.id)) || 0); } catch {}
+  try { boost = Math.max(0, Number(addonChargesPending(customer)) || 0); } catch {}
+  return { ticket, boost, total: ticket + boost };
+}
+
 export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
   let lastQuery = '';
   const months = () => monthsForHistory();
@@ -358,7 +371,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // the same whatsappPhoneFor the receipt share uses), and the
     // draft builder normalises a saved 03xx number to +92, so a
     // locally-saved number finally produces a working wa.me link.
-    return createWhatsAppFollowupDraft(whatsappPhoneFor(customer),customer,{outstanding:customerRow.outstanding,previousBalance:previousCents/100,dueDate:customerRow.oldestDueDate,packageName:customerRow.package,paymentAmount:latest?.amount,paymentDate:latest?.date},template);
+    // Batch13 Due: draft outstanding is the full payable (bills +
+    // manual baqaya + ticket/boost charges), breakdown spelled out.
+    const charges=recoveryChargesFor(customer,loadTickets());
+    return createWhatsAppFollowupDraft(whatsappPhoneFor(customer),customer,{outstanding:customerRow.outstanding+charges.total,previousBalance:Math.max(0,customerRow.outstandingCents+Math.round(charges.total*100)-currentCents)/100,dueDate:customerRow.oldestDueDate,packageName:customerRow.package,paymentAmount:latest?.amount,paymentDate:latest?.date,ticketCharges:charges.ticket,boostCharges:charges.boost},template);
   }
   // Dues Recovery Overhaul — the list's filter state lives here, not
   // in the DOM: the search input, mohalla select and priority pills
@@ -509,6 +525,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
       return {group,filtered,cents};
     });
+    const recoveryTickets=loadTickets();
     const groupsHtml=groupData.map(({group,filtered:visibleAll,cents:groupCents})=>{
       const visible=recoveryRenderBudget>0?sortRecoveryRows(visibleAll).slice(0,recoveryRenderBudget):[];
       recoveryRenderBudget-=visible.length;recoveryRenderedCount+=visible.length;
@@ -525,6 +542,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}</span>`:'';
+        const charges=recoveryChargesFor(customer,recoveryTickets);
+        const chargesLine=charges.total>0?`<span class="recovery-charges-line">${escapeHtml([charges.ticket>0?`${t('prof_current_ticket_charges')}: ${formatAmount(charges.ticket)}`:'',charges.boost>0?`${t('boost_current_charges')}: ${formatAmount(charges.boost)}`:'',t('due_total_payable',null,{total:formatAmount(row.outstanding+charges.total)})].filter(Boolean).join(' · '))}</span>`:'';
         const chosenTemplate=recoveryTemplateByCustomer.get(row.customerId)??'friendly';
         const templateOptions=sharedTemplateOptions.replace(`value="${chosenTemplate}"`,`value="${chosenTemplate}" selected`);
         // Batch8 Due: draft text is built only when the WhatsApp
@@ -546,7 +565,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
           :`<button class="secondary-button recovery-add-phone" type="button" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount

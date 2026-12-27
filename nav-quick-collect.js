@@ -167,7 +167,7 @@ import {
 } from './waada-queue.js';
 import { setLiveWaada } from './waada-write.js';
 import { sanitizeReceiptLang, receiptLangPreference } from './receipt-preferences.js';
-import { ensureUrduFont, t } from './nav-language.js';
+import { ensureUrduFont, t, formatHumanDateTime } from './nav-language.js';
 import { buildReceiptPaymentHistory, generateReceiptNumber, historyRowLabel } from './receipt.js';
 import {
   getDigitalPaymentsSettings,
@@ -271,6 +271,27 @@ export function parseQuickCollectDraft(raw, now = Date.now()) {
     if (!Number.isFinite(draft.savedAt) || now - draft.savedAt > QUICK_COLLECT_DRAFT_TTL_MS || draft.savedAt > now) return null;
     return draft;
   } catch { return null; }
+}
+
+// Batch13 QC: draft banner detail — amount (split total included)
+// and last-edited time from the saved draft itself. Pure: empty /
+// zero / invalid amount hides the amount part (never "Not set"),
+// invalid savedAt hides the time part.
+export function quickCollectDraftDetail(draft) {
+  const fields = draft?.fields ?? {};
+  const amount = Number(fields.amount);
+  const splitAmount = fields.split ? Number(fields.splitAmount) : 0;
+  const validAmount = Number.isFinite(amount) && amount > 0;
+  const validSplit = Number.isFinite(splitAmount) && splitAmount > 0;
+  const time = Number.isFinite(draft?.savedAt) ? formatHumanDateTime(draft.savedAt) : '';
+  if (validAmount) {
+    const total = amount + (validSplit ? splitAmount : 0);
+    const amountText = validSplit
+      ? `${formatPKR(total)} (${formatPKR(amount)} + ${formatPKR(splitAmount)})`
+      : formatPKR(total);
+    return time ? t('qc_draft_detail', null, { amount: amountText, time }) : amountText;
+  }
+  return time ? t('qc_draft_detail_time', null, { time }) : '';
 }
 
 // Plan 632: read the remembered operator — '' when nothing was ever
@@ -6848,16 +6869,24 @@ export function setupQuickCollectModal({
     splitSenderDigits: splitSenderDigitsInput?.value ?? '',
     splitOverrideReason: splitOverrideReasonInput?.value ?? ''
   });
+  const qcDraftDetailEl = qcDraftBanner?.querySelector('.qc-draft-detail') ?? null;
   const clearQuickCollectDraft = () => {
     try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
+    if (qcDraftDetailEl) qcDraftDetailEl.textContent = '';
     if (qcDraftBanner) qcDraftBanner.hidden = true;
   };
   const saveQuickCollectDraft = () => {
     if (!activeCustomerId) return;
     try {
-      localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify({
+      const draftRecord = {
         customerId: activeCustomerId, savedAt: Date.now(), fields: qcDraftFields()
-      }));
+      };
+      localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify(draftRecord));
+      // Batch13 QC: banner detail never goes stale — an edit after
+      // restore refreshes amount/time in place.
+      if (qcDraftBanner && !qcDraftBanner.hidden && qcDraftDetailEl) {
+        qcDraftDetailEl.textContent = quickCollectDraftDetail(draftRecord);
+      }
     } catch {}
   };
   const restoreQuickCollectDraft = (customerId, options = {}) => {
@@ -6919,6 +6948,7 @@ export function setupQuickCollectModal({
     renderSplitTotal();
     renderCashChange();
     renderBillMonthLine();
+    if (qcDraftDetailEl) qcDraftDetailEl.textContent = quickCollectDraftDetail(draft);
     if (qcDraftBanner) qcDraftBanner.hidden = false;
   };
   paymentForm?.addEventListener('input', saveQuickCollectDraft);

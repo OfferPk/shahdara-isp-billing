@@ -267,7 +267,7 @@ test('year CSV has a header and one row per bill month in that year', () => {
     ],
   })], '2025');
   const lines = csv.split('\n');
-  assert.equal(lines[0], 'Customer number,Customer name,Month,Bill amount,Payments,Payments total');
+  assert.equal(lines[0], '\uFEFF"Customer number","Customer name","Month","Bill amount","Payments","Payments total","Archived","Archived Date","Balance Due"\r');
   assert.equal(lines.length, 2);
   assert.match(lines[1], /2025-01/);
   assert.doesNotMatch(lines[1], /2024-12/);
@@ -277,7 +277,7 @@ test('year CSV totals payments per bill', () => {
   const csv = retentionYearCsv([customer({
     bills: [{ month: '2025-03', dueAmount: 500, payments: [{ amount: 200 }, { amount: 300 }] }],
   })], '2025');
-  assert.match(csv, /,2,500$/);
+  assert.match(csv, /,"2","500","No","","0"$/);
 });
 
 test('year CSV with no rows for the year is header only', () => {

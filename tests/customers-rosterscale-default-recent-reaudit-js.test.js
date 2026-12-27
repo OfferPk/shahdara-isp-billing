@@ -31,7 +31,7 @@ test('retention csv: leading-space formula cells are neutralised', () => {
 });
 test('retention csv: placeholder name and number export blank', () => {
   const csv = retentionYearCsv([{ id: 1, customerNumber: 'unknown', name: 'N/A', bills: [{ month: '2026-01', dueAmount: 100, payments: [] }] }], '2026');
-  assert.ok(csv.split('\n')[1].startsWith(',,2026-01'), csv);
+  assert.ok(csv.split('\n')[1].startsWith('"","","2026-01"'), csv);
 });
 test('retention html: invalid month range shows dash, not junk', () => {
   const html = retentionViewHtml({ years: [{ year: '2026', customers: 1, billMonths: 1, payments: 0, archivedCustomers: 0, oldestMonth: '2026-13', newestMonth: 'junk' }] });

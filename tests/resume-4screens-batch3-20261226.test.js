@@ -166,7 +166,7 @@ test('Customers Enter: composing guard, debounce flush, active list only', () =>
 // 11. Dashboard Today KPI tap.
 test('Dashboard Today KPI reuses applyTransactionQuickPill today, fresh date', () => {
   const block = app.slice(app.indexOf("wireKpiCard('kpiCardToday'"));
-  const body = block.slice(0, 400);
+  const body = block.slice(0, 900); // Batch11: clean-landing clears before the pill
   assert.match(body, /applyTransactionQuickPill\('today'\)/);
   assert.ok(!body.includes('totals.today'), 'no stale closure date');
 });

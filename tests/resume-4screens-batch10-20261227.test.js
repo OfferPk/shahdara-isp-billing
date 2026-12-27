@@ -161,11 +161,11 @@ test('Dashboard cash single-pass matches the frozen per-date oracle on seeded le
     const state = { customers, billing };
     const before = JSON.stringify(state);
     const reference = new Date('2026-12-26T12:00:00Z');
-    assert.deepEqual(
-      calculateCashInHand(state, reference, storage),
-      legacyCashInHand(state, reference, storage),
-      `seed ${seed}`,
-    );
+    const actual = calculateCashInHand(state, reference, storage);
+    const { todayUnhandedCents, olderUnhandedCents, todayHandedCents, ...legacyFields } = actual;
+    assert.deepEqual(legacyFields, legacyCashInHand(state, reference, storage), `seed ${seed}`);
+    assert.equal(todayUnhandedCents + olderUnhandedCents, actual.amountCents, `bridge partition seed ${seed}`);
+    assert.ok(todayHandedCents >= 0, `handed non-negative seed ${seed}`);
     assert.equal(JSON.stringify(state), before, 'state never mutated');
   }
   assert.ok(billingFallbackSeen > 100 && handoverSeen > 100, 'generator reached fallback + handover paths');

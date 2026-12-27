@@ -13,7 +13,7 @@ import { PUCHO_QUESTIONS, matchPuchoQuestions, answerPucho, puchoHtml, puchoCata
 import { createWhatsAppFollowupDraft } from './profile-ui.js';
 import { loadComplaints } from './complaint-register.js';
 import { groupAreasWithCounts, validatePakistanPhone } from './form-validation.js';
-import { t } from './nav-language.js';
+import { t, getAppLanguage } from './nav-language.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
 import { searchFieldsMatchQuery, phoneDigitsMatch } from './customer-search-filter.js';
 
@@ -46,6 +46,26 @@ export const shortMonthLabel = month => { const [year, num] = String(month ?? ''
 // Reports Tab: even shorter 'Oct '26' labels for the comparison bar chart,
 // whose label column is 75px at <=620px ('November 2026' is 88.7px and clips).
 export function shortBarMonthLabel(month) { const [mon, year] = shortMonthLabel(month).split(' '); return `${mon} '${String(year).slice(2)}`; }
+// Batch11 Due i18n: language-aware month/date labels for the Due
+// List only — shortMonthLabel / formatHisaabDate defaults are
+// untouched for every other screen. EN delegates byte-identical
+// (shortMonthLabel / formatHisaabDate); UR renders the cust_month_*
+// name + year ('دسمبر 2026') and '05 دسمبر 2026'. Invalid input
+// keeps the EN helpers' exact fallback ('' for a bad date).
+const DUE_MONTH_KEYS = ['cust_month_jan', 'cust_month_feb', 'cust_month_mar', 'cust_month_apr', 'cust_month_may', 'cust_month_jun', 'cust_month_jul', 'cust_month_aug', 'cust_month_sep', 'cust_month_oct', 'cust_month_nov', 'cust_month_dec'];
+const dueLang = lang => (lang === 'ur' || lang === 'en' ? lang : getAppLanguage());
+export function dueMonthLabel(month, lang = null) {
+  if (dueLang(lang) !== 'ur') return shortMonthLabel(month);
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month ?? ''));
+  const key = match ? DUE_MONTH_KEYS[Number(match[2]) - 1] : null;
+  return key ? `${t(key, 'ur')} ${match[1]}` : shortMonthLabel(month);
+}
+export function dueDateLabel(date, lang = null) {
+  if (dueLang(lang) !== 'ur') return formatHisaabDate(date);
+  if (!formatHisaabDate(date)) return '';
+  const [year, num, day] = String(date).split('-');
+  return `${day} ${t(DUE_MONTH_KEYS[Number(num) - 1], 'ur')} ${year}`;
+}
 export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
   let lastQuery = '';
   const months = () => monthsForHistory();
@@ -365,12 +385,34 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   let lastRecoveryResult=null;
   let lastRecoveryShared=null;
   const recoveryDueBadge=row=>{
-    const names=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     const currentMonth=monthsForHistory(new Date())[0];
-    if(row.oldestBillMonth&&row.oldestBillMonth<currentMonth)return t('due_badge_arrears',null,{month:shortMonthLabel(row.oldestBillMonth)});
+    if(row.oldestBillMonth&&row.oldestBillMonth<currentMonth)return t('due_badge_arrears',null,{month:dueMonthLabel(row.oldestBillMonth)});
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestDueDate??'');
-    if(match)return t('due_badge_due',null,{month:names[Number(match[2])-1],day:Number(match[3])});
+    if(match)return t('due_badge_due',null,{month:dueMonthLabel(match[0].slice(0,7)),day:Number(match[3])});
     return t('prof_not_recorded');
+  };
+  // Batch11 Due i18n renderer: a sidecar item renders t(key) with
+  // its params, falling back to the English-canonical text when the
+  // key is absent (t returns the key itself then). Raw month/date
+  // params become Urdu-aware labels here — the scorer memo never
+  // bakes Urdu. The floor reason's signals are re-joined from the
+  // localised signal items (EN '; ' / UR '؛ '), overriding the
+  // model's English params.signals fallback.
+  const dueItemText=(item,extraParams=null)=>{
+    if(!item||typeof item!=='object')return String(item??'');
+    if(!item.key)return item.text??'';
+    const params={...(item.params??{})};
+    if(/^\d{4}-\d{2}$/.test(params.month??''))params.month=dueMonthLabel(params.month);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(params.date??''))params.date=dueDateLabel(params.date);
+    const translated=t(item.key,null,{...params,...(extraParams??{})});
+    return translated===item.key?(item.text??''):translated;
+  };
+  const recoveryReasonText=(row,item)=>{
+    if(item?.key==='due_reason_floor'&&Array.isArray(row.highPrioritySignalItems)&&row.highPrioritySignalItems.length){
+      const separator=getAppLanguage()==='ur'?'؛ ':'; ';
+      return dueItemText(item,{signals:row.highPrioritySignalItems.map(signal=>dueItemText(signal)).join(separator)});
+    }
+    return dueItemText(item);
   };
   const recoveryRowMatches=(row,customerById,ignorePriority=false)=>{
     if(!ignorePriority&&recoveryFilter.priority==='waada'&&!row.waadaDue)return false;
@@ -479,10 +521,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const customer=customerById.get(row.customerId)??null;
         const savedPhone=customer?whatsappPhoneFor(customer):'';
         const lastPaid=latestReceiptFor(customer);
-        const lastPaidLine=lastPaid?t('due_last_payment',null,{date:formatHisaabDate(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
+        const lastPaidLine=lastPaid?t('due_last_payment',null,{date:dueDateLabel(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
-        const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:formatHisaabDate(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:formatHisaabDate(row.promiseDate)}))}</span>`:'';
+        const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}</span>`:'';
         const chosenTemplate=recoveryTemplateByCustomer.get(row.customerId)??'friendly';
         const templateOptions=sharedTemplateOptions.replace(`value="${chosenTemplate}"`,`value="${chosenTemplate}" selected`);
         // Batch8 Due: draft text is built only when the WhatsApp
@@ -504,7 +546,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
           :`<button class="secondary-button recovery-add-phone" type="button" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${row.reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} ${escapeHtml(row.name)}${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
@@ -519,7 +561,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch3 Due: the showing line splits the FILTERED total into
     // arrears vs current month; the summary grand total above is
     // untouched.
-    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100)})}`;
+    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
@@ -692,9 +734,13 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const state=getState(),result=buildSmartDuesRecovery(state,new Date());
     lastRecoveryResult=result;
     lastRecoveryShared=null;
-    setText('#recoveryFormula',`${result.formula} ${t('due_formula_total',null,{amount:formatAmount(result.totalRecoverable),count:result.totalCustomers})}`);
+    // Batch11 Due: formula renders via t('due_formula'); the model
+    // formula stays English-canonical and is the fallback until the
+    // key lands (t returns the key itself when absent).
+    const dueFormula=t('due_formula');
+    setText('#recoveryFormula',`${dueFormula==='due_formula'?result.formula:dueFormula} ${t('due_formula_total',null,{amount:formatAmount(result.totalRecoverable),count:result.totalCustomers})}`);
     const summary=$('#recoverySummaryBar');
-    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all'))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
+    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all',null,{month:dueMonthLabel(result.asOf.slice(0,7))}))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
     wireRecoveryFilterOnce();
     wireRecoverySortClearOnce();
     renderRecoveryMohallaOptions(result);

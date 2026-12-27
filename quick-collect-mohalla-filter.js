@@ -301,14 +301,13 @@ export function filterQuickCollectByMohalla(entries, mohalla) {
  *  The pending PKR, when present, rides bold in a <strong> (QC list
  *  polish, 2026-12-05, item 6). Set with innerHTML, never textContent.
  *  No trailing period (same polish). */
-export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPkr) {
+export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPkr, labels = {}) {
   const count = Array.isArray(matches) ? matches.length : 0;
   const rawPlace = mohallaNameOf(mohalla).normalize('NFKC')
     .replace(/\u0640/g, '')
     .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060\uFEFF]/g, ' ')
     .replace(/\s+/gu, ' ').trim();
-  const place = quickCollectMohallaFilterKey(rawPlace) === 'unassigned' ? 'Unassigned' : rawPlace;
-  const where = place ? ` in ${escapeHtml(place)}` : '';
+  const place = quickCollectMohallaFilterKey(rawPlace) === 'unassigned' ? (labels.unassigned || 'Unassigned') : rawPlace;
   // QC picker overflow item 2 (2026-11-19): the pending PKR rides here
   // now that the option labels are count-only ("All (8)" fits the
   // 154px select; "All (8 · PKR 13,500)" clipped at every readable
@@ -317,9 +316,13 @@ export function quickCollectMohallaFilterSummaryText(matches, mohalla, pendingPk
   // old callers' strings are unchanged.
   const pkr = mohallaDuesFigure(pendingPkr);
   const money = pkr > 0 ? ` · <strong>PKR ${Math.round(pkr).toLocaleString('en-PK')}</strong>` : '';
-  if (count === 0) return `No customers${where}${money}`;
-  if (count === 1) return `1 customer${where}${money}`;
-  return `${count} customers${where}${money}`;
+  const tpl = count === 0 ? (place ? labels.summaryNonePlace : labels.summaryNone)
+    : count === 1 ? (place ? labels.summaryOnePlace : labels.summaryOne)
+    : (place ? labels.summaryManyPlace : labels.summaryMany);
+  const fallback = count === 0 ? (place ? 'No customers in {place}' : 'No customers')
+    : count === 1 ? (place ? '1 customer in {place}' : '1 customer')
+    : (place ? '{count} customers in {place}' : '{count} customers');
+  return `${escapeHtml((tpl || fallback).replace('{count}', count).replace('{place}', place))}${money}`;
 }
 
 /** Escapes HTML characters for safe template string interpolation. */
@@ -479,7 +482,7 @@ function quickCollectMohallaCountLabel(count, pendingPkr) {
  * it reaches the page. A missing counts object renders only the All
  * option, never a crash.
  */
-export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
+export function quickCollectMohallaFilterCountOptionsHtml(counts, selected, labels = {}) {
   const safe = counts && typeof counts === 'object' ? counts : {};
   const rawRows = mohallaSafeRead(safe, 'rows');
   const rows = Array.isArray(rawRows) ? rawRows : [];
@@ -487,7 +490,7 @@ export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
   const totalPendingPkr = mohallaStrictFigure(mohallaReadAny(safe, ['totalPendingPkr', 'total_pending_pkr'])) ?? 0;
   const selectedKey = quickCollectMohallaFilterKey(selected);
   const safeTotal = Number.isFinite(totalCount) && totalCount > 0 ? Math.floor(totalCount) : 0;
-  const options = [`<option value="">All (${safeTotal})</option>`];
+  const options = [`<option value="">${escapeHtml((labels.allCount || 'All ({count})').replace('{count}', safeTotal))}</option>`];
   const seenOptionKeys = new Set();
   for (const row of rows) {
     if (!row || typeof row !== 'object') continue;
@@ -500,7 +503,7 @@ export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
     const rowCount = mohallaStrictFigure(mohallaSafeRead(row, 'count')) ?? 0;
     const safeCount = Number.isFinite(rowCount) && rowCount > 0 ? Math.floor(rowCount) : 0;
     const isSelected = selectedKey !== '' && rowKey === selectedKey;
-    options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)} (${safeCount})</option>`);
+    options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(rowKey === 'unassigned' ? (labels.unassigned || value) : value)} (${safeCount})</option>`);
   }
   return options.join('');
 }
@@ -512,10 +515,10 @@ export function quickCollectMohallaFilterCountOptionsHtml(counts, selected) {
  * key, so a variant spelling still selects its canonical entry.
  * Every value and label is escaped before it reaches the page.
  */
-export function quickCollectMohallaFilterOptionsHtml(mohallaList, selected) {
+export function quickCollectMohallaFilterOptionsHtml(mohallaList, selected, labels = {}) {
   const list = Array.isArray(mohallaList) ? mohallaList : [];
   const selectedKey = quickCollectMohallaFilterKey(selected);
-  const options = ['<option value="">All mohallas</option>'];
+  const options = [`<option value="">${escapeHtml(labels.allMohallas || 'All mohallas')}</option>`];
   const seenKeys = new Set();
   for (const entry of list) {
     const value = mohallaNameOf(entry);
@@ -525,7 +528,7 @@ export function quickCollectMohallaFilterOptionsHtml(mohallaList, selected) {
     if (seenKeys.has(entryKey)) continue;
     seenKeys.add(entryKey);
     const isSelected = selectedKey !== '' && entryKey === selectedKey;
-    options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(value)}</option>`);
+    options.push(`<option value="${escapeHtml(value)}"${isSelected ? ' selected' : ''}>${escapeHtml(entryKey === 'unassigned' ? (labels.unassigned || value) : value)}</option>`);
   }
   return options.join('');
 }

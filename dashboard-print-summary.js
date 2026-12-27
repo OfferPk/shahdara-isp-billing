@@ -149,11 +149,17 @@ function cleanState(state) {
  * @param {Object|null} [storage=null] - The record store the
  *   handovers were saved in; null means no handover record is
  *   read, so every cash receipt counts as still in hand
+ * @param {Object|null} [cashSummary=null] - Batch11: an already
+ *   calculated calculateCashInHand summary for the same day, so
+ *   one render calculates cash once and the printed figure is
+ *   the card figure to the cent. Omit it and the summary
+ *   calculates cash itself, exactly as before; a summary dated
+ *   another day is never reused.
  * @returns {Object} { today, month, todayCollectedCents,
  *   monthCollectedCents, totalDuesCents, overdueTotalCents,
  *   cashInHandCents } — money in integer cents
  */
-export function calculatePrintSummary(state, referenceDate, storage = null) {
+export function calculatePrintSummary(state, referenceDate, storage = null, cashSummary = null) {
   const validDate = referenceDate instanceof Date && Number.isFinite(referenceDate.getTime());
   const today = validDate ? formatDateYmd(referenceDate) : '';
   const month = validDate ? pktMonth(referenceDate) : '';
@@ -174,7 +180,13 @@ export function calculatePrintSummary(state, referenceDate, storage = null) {
   summary.monthCollectedCents = guardCents(calculateMonthComparison(clean, referenceDate).currentCents);
   summary.totalDuesCents = toCents(calculateDashboard(clean, referenceDate).totalDue);
   summary.overdueTotalCents = guardCents(calculateOverdueList(clean, referenceDate).totalCents);
-  summary.cashInHandCents = guardCents(calculateCashInHand(clean, referenceDate, storage).amountCents);
+  const sharedCash = cashSummary && typeof cashSummary === 'object'
+    && (!cashSummary.today || cashSummary.today === today)
+    ? cashSummary
+    : null;
+  summary.cashInHandCents = guardCents(
+    (sharedCash ?? calculateCashInHand(clean, referenceDate, storage)).amountCents,
+  );
   return summary;
 }
 

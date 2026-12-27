@@ -184,22 +184,22 @@ export function findCustomersByLastFourDigits(customers, query) {
 }
 
 // One plain-words line for a match: name, then mohalla.
-export function lastFourDigitsLineText(match) {
+export function lastFourDigitsLineText(match, labels = {}) {
   const mohalla = textValue(safeField(match, 'mohalla')).trim();
-  const shown = mohalla && !isPlaceholderText(mohalla) ? mohalla : LAST_FOUR_DIGITS_UNASSIGNED_TEXT;
+  const shown = mohalla && !isPlaceholderText(mohalla) ? mohalla : (labels.unassigned || LAST_FOUR_DIGITS_UNASSIGNED_TEXT);
   return `${textValue(safeField(match, 'name')).trim()} \u2014 ${shown}`;
 }
 
 // Plain-words summary of a last-four search, for the caller to
 // show when a search finds nobody — or when the query is not four
 // digits at all.
-export function lastFourDigitsSummaryText(matches, query) {
+export function lastFourDigitsSummaryText(matches, query, labels = {}) {
   const digits = lastFourDigitsQuery(query);
-  if (!digits) return 'Type the last 4 digits of the phone number.';
+  if (!digits) return labels.type || 'Type the last 4 digits of the phone number.';
   const count = Array.isArray(matches) ? matches.length : 0;
-  if (count === 0) return `No customer phone ends with ${digits}.`;
-  if (count === 1) return `1 customer phone ends with ${digits}.`;
-  return `${count} customer phones end with ${digits}.`;
+  if (count === 0) return (labels.none || 'No customer phone ends with {digits}.').replace('{digits}', digits);
+  if (count === 1) return (labels.one || '1 customer phone ends with {digits}.').replace('{digits}', digits);
+  return (labels.many || '{count} customer phones end with {digits}.').replace('{count}', count).replace('{digits}', digits);
 }
 
 // Plan 488: the dues-and-status text for one row, when the caller
@@ -297,7 +297,7 @@ function lastFourDigitsStatusLabels(match, statusLabelsById) {
 // line rides amber, and a paid-up name rides green. The base
 // classes never change, so the row keeps its shape and ellipsis in
 // both themes.
-export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsById, limit = Infinity) {
+export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsById, limit = Infinity, labels = {}) {
   const digits = lastFourDigitsQuery(query);
   if (!digits) return '';
   // Junk rows (no usable id or name) never render as pickable
@@ -318,23 +318,23 @@ export function lastFourDigitsHtml(matches, query, duesTextById, statusLabelsByI
       return {
         id: textValue(safeField(match, 'id')).trim(),
         name: textValue(safeField(match, 'name')).trim(),
-        mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : LAST_FOUR_DIGITS_UNASSIGNED_TEXT,
+        mohalla: mohalla && !isPlaceholderText(mohalla) ? mohalla : (labels.unassigned || LAST_FOUR_DIGITS_UNASSIGNED_TEXT),
       };
     });
   if (usable.length === 0) {
-    return `\n      <p class="lfd-empty">${escapeHtml(lastFourDigitsSummaryText(usable, query))}</p>\n    `;
+    return `\n      <p class="lfd-empty">${escapeHtml(lastFourDigitsSummaryText(usable, query, labels))}</p>\n    `;
   }
   // Batch6: render cap only, same as the name-prefix strip.
   const shownUsable = Number.isFinite(limit) ? usable.slice(0, Math.max(0, limit)) : usable;
   const moreLine = usable.length > shownUsable.length
-    ? `<p class="lfd-empty">+${usable.length - shownUsable.length} more — use the mohalla filter or the list below</p>` : '';
+    ? `<p class="lfd-empty">${escapeHtml((labels.moreMohalla || '+{count} more — use the mohalla filter or the list below').replace('{count}', usable.length - shownUsable.length))}</p>` : '';
   return shownUsable.map((match) => {
     const duesText = lastFourDigitsDuesText(match, duesTextById);
     const labels = lastFourDigitsStatusLabels(match, statusLabelsById);
     const joinedLabels = labels.map((label) => label.replace(/\s+/g, ''));
     const isOverdue = joinedLabels.includes('overdue');
     const isPaidUp = joinedLabels.includes('paidup');
-    const label = duesText ? `${lastFourDigitsLineText(match)} · ${duesText}` : lastFourDigitsLineText(match);
-    return `\n      <button type="button"\n              class="qc-customer-card lfd-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="Pick ${escapeHtml(label)}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
+    const label = duesText ? `${lastFourDigitsLineText(match, labels)} · ${duesText}` : lastFourDigitsLineText(match, labels);
+    return `\n      <button type="button"\n              class="qc-customer-card lfd-row"\n              data-customer-id="${escapeHtml(match.id)}"\n              aria-label="${escapeHtml((labels.pickAria || 'Pick {label}').replace('{label}', label))}">\n        <div class="qc-card-left">\n          <div class="qc-cust-info">\n            <span class="qc-cust-name${isPaidUp ? ' qc-name-paid-up' : ''}">${escapeHtml(match.name)}</span>\n            <span class="qc-cust-meta qc-mohalla">${escapeHtml(match.mohalla)}</span>${duesText ? `\n            <span class="qc-cust-meta${isOverdue ? ' qc-dues-overdue' : ''}">${escapeHtml(duesText)}</span>` : ''}\n          </div>\n        </div>\n      </button>\n    `;
   }).join('') + moreLine;
 }

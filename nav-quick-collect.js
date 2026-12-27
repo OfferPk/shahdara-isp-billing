@@ -3006,7 +3006,43 @@ export function renderQuickCollectPaidEmptyHtml(neverBilled = 0) {
  */
 function qcCardAreaDisplay(area) {
   const value = String(area ?? '').trim();
-  return value && value !== 'Unassigned' ? value : 'Not recorded';
+  return value && value !== 'Unassigned' ? value : t('qc_area_not_recorded');
+}
+
+// Batch11 QC: labels for the pure lookup/recent/mohalla modules,
+// built from t() at render time so a language switch re-renders in
+// the new language; the modules stay import-free with EN defaults.
+function qcLookupLabels() {
+  return {
+    unassigned: t('qc_lookup_unassigned'),
+    moreLetters: t('qc_lookup_more_letters'),
+    moreMohalla: t('qc_lookup_more_mohalla'),
+    pickAria: t('qc_lookup_pick_aria'),
+    type: t('qc_lfd_type'),
+    none: t('qc_lfd_none'),
+    one: t('qc_lfd_one'),
+    many: t('qc_lfd_many'),
+    summary: t('qc_recent_summary'),
+    duesNotRecorded: t('qc_recent_dues_not_recorded'),
+    settled: t('qc_recent_settled'),
+    due: t('qc_status_due'),
+    summaryNone: t('qc_mohalla_summary_none'),
+    summaryNonePlace: t('qc_mohalla_summary_none_place'),
+    summaryOne: t('qc_mohalla_summary_one'),
+    summaryOnePlace: t('qc_mohalla_summary_one_place'),
+    summaryMany: t('qc_mohalla_summary_many'),
+    summaryManyPlace: t('qc_mohalla_summary_many_place'),
+    allCount: t('qc_mohalla_all_count'),
+    allMohallas: t('qc_mohalla_all'),
+    billDues: t('qc_bill_dues_line'),
+    status: {
+      Overdue: t('qc_status_overdue'),
+      Due: t('qc_status_due'),
+      'Paid up': t('qc_status_paid_up'),
+      Suspended: t('prof_status_suspended'),
+      New: t('qc_status_new'),
+    },
+  };
 }
 
 // QC DUE-badge emoji (user, 2026-11-21): the DUE pill picks its emoji
@@ -3057,9 +3093,9 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
       return `
       <div class="qc-empty-state" role="status">
         <span class="qc-empty-icon" aria-hidden="true">🔍</span>
-        <h4>No customers in ${escapeHtml(place)}</h4>
-        <p>The mohalla filter is hiding everyone else — clear it to see the full list.</p>
-        <button type="button" class="secondary-button qc-clear-mohalla-btn" data-qc-clear-mohalla>Clear mohalla filter</button>
+        <h4>${escapeHtml(t('qc_mohalla_summary_none_place', null, { place: quickCollectMohallaFilterKey(place) === 'unassigned' ? t('qc_lookup_unassigned') : place }))}</h4>
+        <p>${escapeHtml(t('qc_mohalla_empty_hint'))}</p>
+        <button type="button" class="secondary-button qc-clear-mohalla-btn" data-qc-clear-mohalla>${escapeHtml(t('qc_mohalla_clear'))}</button>
       </div>
     `;
     }
@@ -5770,7 +5806,7 @@ export function setupQuickCollectModal({
     // and the list it promises always agree, through search, chips,
     // bill-status and sort alike.
     if (mohallaFilterSelect) {
-      mohallaFilterSelect.innerHTML = quickCollectMohallaFilterCountOptionsHtml(picked.mohallaCounts, activeMohallaFilter);
+      mohallaFilterSelect.innerHTML = quickCollectMohallaFilterCountOptionsHtml(picked.mohallaCounts, activeMohallaFilter, qcLookupLabels());
     }
     if (mohallaFilterSummary) {
       // QC picker overflow item 2 (2026-11-19): the pool pending PKR
@@ -5788,11 +5824,11 @@ export function setupQuickCollectModal({
         // textContent — the summary is HTML now (the PKR rides bold
         // in a <strong>; the mohalla is escaped inside the builder).
         mohallaFilterSummary.innerHTML = quickCollectMohallaFilterSummaryText(
-          picked.customers, activeMohallaFilter, row ? row.pendingPkr : 0,
+          picked.customers, activeMohallaFilter, row ? row.pendingPkr : 0, qcLookupLabels(),
         );
       } else {
         mohallaFilterSummary.innerHTML = quickCollectMohallaFilterSummaryText(
-          picked.customers, '', counts.totalPendingPkr,
+          picked.customers, '', counts.totalPendingPkr, qcLookupLabels(),
         );
       }
     }
@@ -5849,7 +5885,7 @@ export function setupQuickCollectModal({
     // Batch5 QC speed: one shared dues context per render (was four
     // full allocation runs), and none at all when nothing matches.
     const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
-    namePrefixList.innerHTML = namePrefixLookupHtml(matches, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20);
+    namePrefixList.innerHTML = namePrefixLookupHtml(matches, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context, qcLookupLabels()) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20, qcLookupLabels());
   }
 
   // Plan 441: the last-four-digits lookup — four typed digits list
@@ -5864,7 +5900,7 @@ export function setupQuickCollectModal({
     const query = searchInput?.value ?? '';
     const matches = filterQuickCollectByMohalla(findCustomersByLastFourDigits(state?.customers ?? [], query), activeMohallaFilter).filter((c) => !poolIds || poolIds.has(c.id));
     const context = matches.length ? (sharedContext ?? pickerLookupDuesContext(state)) : null;
-    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20);
+    lastFourList.innerHTML = lastFourDigitsHtml(matches, query, context ? pickerDuesTextForMatches(state?.customers ?? [], matches.slice(0, 20), context, qcLookupLabels()) : undefined, context ? pickerRowStatusForMatches(state?.customers ?? [], matches.slice(0, 20), context) : undefined, 20, qcLookupLabels());
   }
 
   // Plan 428: the recent-customers quick-pick — the last ten
@@ -5887,9 +5923,26 @@ export function setupQuickCollectModal({
       duesCentsById[entry.id] = Math.round(entry.totalDues * 100);
     }
     recentQuickPickList.innerHTML = recentQuickPickHtml(
-      recentQuickPickEntries(state.customers, listTransactions(state), duesCentsById)
+      recentQuickPickEntries(state.customers, listTransactions(state), duesCentsById), qcLookupLabels()
     );
   }
+
+  // Batch11 QC: language switch while the modal is open on the pick
+  // step re-renders picker/lookup/recent/mohalla in the new language;
+  // query/filter state vars and the search input are untouched. The
+  // Recent accordion expanded state is restored after the render.
+  document.addEventListener('shahdara:language-change', () => {
+    if (!(modal.hasAttribute('open') || modal.open)) return;
+    if (stepPick && stepPick.hidden) return;
+    const recentWasOpen = recentQuickPickList?.querySelector('.rqp-toggle')?.getAttribute('aria-expanded') === 'true';
+    updateCounts();
+    renderList();
+    if (recentWasOpen) {
+      const toggle = recentQuickPickList?.querySelector('.rqp-toggle');
+      const rows = recentQuickPickList?.querySelector('.rqp-rows');
+      if (toggle && rows) { toggle.setAttribute('aria-expanded', 'true'); rows.hidden = false; }
+    }
+  });
 
   function setFilter(filter) {
     qcShownLimit = 100;
@@ -8230,7 +8283,7 @@ export function setupQuickCollectModal({
   // options carry the live per-mohalla counts, seeded empty here
   // and refreshed with the pool on every render.
   if (mohallaFilterSelect) {
-    mohallaFilterSelect.innerHTML = quickCollectMohallaFilterCountOptionsHtml(quickCollectMohallaPendingCounts([], sortMohallaNamesByNumberedOrder(DEFAULT_MOHALLAS)), '');
+    mohallaFilterSelect.innerHTML = quickCollectMohallaFilterCountOptionsHtml(quickCollectMohallaPendingCounts([], sortMohallaNamesByNumberedOrder(DEFAULT_MOHALLAS)), '', qcLookupLabels());
   }
 
   mohallaFilterSelect?.addEventListener('change', () => {

@@ -19,7 +19,7 @@ test('retention: slash/dot and single-digit bill months count canonically', () =
   assert.equal(view.oldestMonth, '2026-01');
 });
 test('retention: slash archive/payment dates land in their year', () => {
-  const view = buildRetentionView([{ id: 1, archivedAt: '2025/03/04', bills: [bill('2026-01', [{ date: '2024/12/31' }])] }]);
+  const view = buildRetentionView([{ id: 1, archivedAt: '2025/03/04', bills: [bill('2026-01', [{ date: '2024/12/31', amount: 100 }])] }]);
   assert.equal(view.years.find((y) => y.year === '2025').archivedCustomers, 1);
   assert.equal(view.years.find((y) => y.year === '2024').payments, 1);
 });
@@ -34,11 +34,11 @@ test('retention: plus, trailing-dot, space-grouped and alphanumeric ids are one 
 });
 test('retention csv: compound placeholder name and number export blank', () => {
   const csv = retentionYearCsv([{ id: 1, customerNumber: 'Mr. Unknown', name: 'Unknown Father', bills: [bill('2026-01')] }], '2026');
-  assert.ok(csv.split('\n')[1].startsWith(',,2026-01'), csv);
+  assert.ok(csv.split('\n')[1].startsWith('"","","2026-01"'), csv);
 });
 test('retention csv: currency-labelled and space-grouped amounts total', () => {
   const csv = retentionYearCsv([{ id: 1, name: 'Pattern', bills: [{ month: '2026-01', dueAmount: 'Rs 1 500', payments: [{ amount: 'Rs. 500/-' }, { amount: '1 000' }] }] }], '2026');
-  assert.ok(csv.includes(',1500,2,1500'), csv);
+  assert.ok(csv.includes('"1500","2","1500","No","","0"'), csv);
 });
 test('retention: array-forged rows and throwing getters never break the view', () => {
   const forged = []; forged.id = 9; forged.bills = [bill('2026-01')];

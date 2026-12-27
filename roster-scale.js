@@ -131,9 +131,9 @@ function customerIdKey(value) {
   return alnum ? alnum[1] + alnum[2].replace(/^0+(?=\d)/u, '') : text;
 }
 
-/** Year of a REAL calendar date (Urdu digits fold; 2026-02-30 and
- *  2025-13-01 have no year). */
-function yearOfDate(value) {
+/** Canonical 'YYYY-MM-DD' of a REAL calendar date (Urdu digits fold;
+ *  2026-02-30 and 2025-13-01 have no date). */
+function canonicalDateKey(value) {
   if (typeof value !== 'string') return null;
   const text = foldDigits(stripInvisible(value)).trim();
   const match = text.match(/^(\d{4})[-\\/.](\d{1,2})[-\\/.](\d{1,2})(?:[T ].*)?$/);
@@ -144,7 +144,43 @@ function yearOfDate(value) {
   if (year < 1900 || year > 2199 || month < 1 || month > 12 || day < 1) return null;
   const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
   const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? match[1] : null;
+  return day <= daysInMonth
+    ? `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null;
+}
+
+function yearOfDate(value) {
+  return canonicalDateKey(value)?.slice(0, 4) ?? null;
+}
+
+/** Voided mark, mirroring payment-void-audit.js isVoidedPayment
+ *  (this module stays import-free): true/1 and the string spellings
+ *  a backup or import can carry; 'false'/'0' stay unvoided. */
+function isVoidedPayment(payment) {
+  const mark = safeGet(payment, 'voided');
+  return mark === true || mark === 1
+    || (typeof mark === 'string'
+      && ['true', 'yes', 'y', '1', 'void', 'voided']
+        .includes(stripInvisible(mark).trim().toLowerCase()));
+}
+
+/** Batch11 Customers: a payment counts only when it is real money —
+ *  not voided, and its amount parses as plain money (bool/object/
+ *  hex/exponent/absurd/missing amounts are damaged data, never a
+ *  receipt). Returns the parsed amount, or null when excluded. */
+function countedPaymentAmount(payment) {
+  if (!payment || typeof payment !== 'object' || Array.isArray(payment)) return null;
+  if (isVoidedPayment(payment)) return null;
+  return parseAmount(safeGet(payment, 'amount'));
+}
+
+/** Archived flag spellings (canonical stored form is boolean true;
+ *  unarchiving clears archivedAt, so a stale date alone is not an
+ *  archive). */
+function isArchivedFlag(value) {
+  return value === true || value === 1
+    || (typeof value === 'string'
+      && ['true', 'yes', 'y', '1', 'on', 'archived']
+        .includes(stripInvisible(value).trim().toLowerCase().replace(/\.+$/u, '')));
 }
 
 /** One row per customer identity: duplicated rows (same id, numeric
@@ -270,7 +306,10 @@ export function buildRetentionView(customers) {
       if (row.newestMonth === null || billMonth > row.newestMonth) row.newestMonth = billMonth;
       const billPayments = safeGet(bill, 'payments');
       for (const payment of Array.isArray(billPayments) ? billPayments : []) {
-        if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
+        // Batch11 Customers: voided and invalid-amount payments are
+        // history/damage, not receipts — they count nowhere and do
+        // not touch a year (same exclusion as retentionYearCsv).
+        if (countedPaymentAmount(payment) === null) continue;
         const paymentYear = yearOfDate(safeGet(payment, 'date')) || billYear;
         const paymentRow = ensureYear(paymentYear);
         paymentRow.customers.add(customerKey);
@@ -306,10 +345,12 @@ export function buildRetentionView(customers) {
 function csvCell(value) {
   let text = value === null || value === undefined ? '' : stripInvisible(value);
   // Spreadsheet formula injection: a name/number starting with
-  // = + - @ (or tab/CR) must never execute when the CSV is opened —
-  // leading spaces or a BOM before the sign do not make it safe.
-  if (/^\s*[=+\-@\t\r]/.test(text)) text = `'${text.trimStart()}`;
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  // = + - @ | % (or tab/CR) must never execute when the CSV is
+  // opened — leading spaces or a BOM before the sign do not make
+  // it safe. Batch11: every cell is quoted (roster-CSV parity);
+  // numeric cells stay numbers, never apostrophed.
+  if (typeof value === 'string' && /^\s*[=+\-@|%\t\r]/.test(text)) text = `'${text.trimStart()}`;
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 /**
@@ -317,13 +358,28 @@ function csvCell(value) {
  * Rows are bill months in that year (payments counted per bill, totalled
  * from the bill's own payments). Nothing is written or deleted here;
  * the caller downloads the returned string.
+ *
+ * Batch11 Customers: BOM + CRLF + every cell quoted (roster-CSV
+ * parity); Archived / Archived Date / Balance Due appended after
+ * the original six columns, whose order never moves. Voided and
+ * invalid-amount payments are out of both the count and the total
+ * (same exclusion as buildRetentionView). Balance Due is the bill
+ * amount minus counted payments, never below zero, and stays empty
+ * when the bill amount itself is not plain money — no figure is
+ * invented. No note row is written into this CSV (the csvNote is
+ * HTML-only, see retentionViewHtml); passwords and the free-text
+ * disconnect note never export.
  */
 export function retentionYearCsv(customers, year) {
   const list = dedupeCustomers(Array.isArray(customers) ? customers : []);
   const wanted = foldDigits(stripInvisible(year)).trim();
-  const header = 'Customer number,Customer name,Month,Bill amount,Payments,Payments total';
+  const header = ['Customer number', 'Customer name', 'Month', 'Bill amount',
+    'Payments', 'Payments total', 'Archived', 'Archived Date', 'Balance Due']
+    .map(csvCell).join(',');
   const rows = [];
   for (const customer of list) {
+    const archived = isArchivedFlag(safeGet(customer, 'archived'));
+    const archivedDate = archived ? (canonicalDateKey(safeGet(customer, 'archivedAt')) ?? '') : '';
     const seenMonths = new Set();
     const customerBills = safeGet(customer, 'bills');
     for (const bill of Array.isArray(customerBills) ? customerBills : []) {
@@ -333,11 +389,13 @@ export function retentionYearCsv(customers, year) {
       seenMonths.add(billMonth);
       if (billMonth.slice(0, 4) !== wanted) continue;
       const rawPayments = safeGet(bill, 'payments');
-      const payments = Array.isArray(rawPayments)
-        ? rawPayments.filter((p) => p && typeof p === 'object' && !Array.isArray(p)) : [];
-      const paymentsTotal = Math.round(payments.reduce(
-        (sum, p) => sum + (parseAmount(safeGet(p, 'amount')) ?? 0), 0) * 100) / 100;
+      const countedAmounts = (Array.isArray(rawPayments) ? rawPayments : [])
+        .map(countedPaymentAmount).filter((amount) => amount !== null);
+      const paymentsTotal = Math.round(countedAmounts.reduce(
+        (sum, amount) => sum + amount, 0) * 100) / 100;
       const dueAmount = parseAmount(safeGet(bill, 'dueAmount'));
+      const balanceDue = dueAmount === null ? ''
+        : Math.max(0, Math.round((dueAmount - paymentsTotal) * 100) / 100);
       const customerNumber = safeGet(customer, 'customerNumber');
       const customerName = safeGet(customer, 'name');
       rows.push([
@@ -345,12 +403,15 @@ export function retentionYearCsv(customers, year) {
         isPlaceholderText(customerName) ? '' : (customerName ?? ''),
         billMonth,
         dueAmount === null ? '' : dueAmount,
-        payments.length,
+        countedAmounts.length,
         paymentsTotal,
+        archived ? 'Yes' : 'No',
+        archivedDate,
+        balanceDue,
       ].map(csvCell).join(','));
     }
   }
-  return [header, ...rows].join('\n');
+  return '\uFEFF' + [header, ...rows].join('\r\n');
 }
 
 /**
@@ -375,6 +436,15 @@ export function retentionViewHtml(view, labels = {}) {
     if (typeof labels?.[key] === 'string' && labels[key]) L[key] = labels[key];
   }
   const policyLabel = typeof labels?.policy === 'string' && labels.policy ? labels.policy : null;
+  // Batch11 Customers: csvNote is gated injection only — there is
+  // deliberately no English default, so a caller that passes no
+  // csvNote (or a blank/non-string one) gets byte-identical HTML.
+  // The note explains the CSV export in the page; it is never
+  // written into the CSV itself.
+  const csvNote = typeof labels?.csvNote === 'string' && labels.csvNote.trim() !== ''
+    ? labels.csvNote : null;
+  const csvNoteHtml = csvNote === null ? ''
+    : `<p class="retention-csv-note">${escapeHtml(csvNote)}</p>`;
   const seenYears = new Set();
   const years = (Array.isArray(view?.years) ? view.years : []).filter((row) => {
     if (!row || typeof row !== 'object') return false;
@@ -395,7 +465,7 @@ export function retentionViewHtml(view, labels = {}) {
   if (years.length === 0) {
     return `<div class="retention-view"><h4>${escapeHtml(L.title)}</h4>` +
       `<p>${escapeHtml(L.empty)}</p>` +
-      `<p>${escapeHtml(policy)}</p></div>`;
+      `<p>${escapeHtml(policy)}</p>${csvNoteHtml}</div>`;
   }
   const rows = years.map((row) => `<tr><td>${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}</td>` +
     `<td>${escapeHtml(countOf(row.customers))}</td>` +
@@ -405,7 +475,7 @@ export function retentionViewHtml(view, labels = {}) {
     `<td><bdi dir="ltr">${escapeHtml(canonicalMonthKey(row.oldestMonth) ?? '—')} – ${escapeHtml(canonicalMonthKey(row.newestMonth) ?? '—')}</bdi></td>` +
     `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}">${escapeHtml(L.exportYear.replaceAll('{year}', foldDigits(stripInvisible(row.year)).trim()))}</button></td></tr>`).join('');
   return `<div class="retention-view"><h4>${escapeHtml(L.titleByYear)}</h4>` +
-    `<p>${escapeHtml(policy)}</p>` +
+    `<p>${escapeHtml(policy)}</p>${csvNoteHtml}` +
     `<table class="retention-table"><thead><tr><th>${escapeHtml(L.colYear)}</th><th>${escapeHtml(L.colCustomers)}</th>` +
     `<th>${escapeHtml(L.colBillMonths)}</th><th>${escapeHtml(L.colPayments)}</th><th>${escapeHtml(L.colArchived)}</th><th>${escapeHtml(L.colRange)}</th><th>${escapeHtml(L.colExport)}</th></tr></thead>` +
     `<tbody>${rows}</tbody></table></div>`;

@@ -330,17 +330,17 @@
            both unconfigured); hidden otherwise. Carries no customer data. -->
       <section id="firstRunBanner" class="first-run-banner-host" hidden aria-label="First-run business setup"></section>
       <div class="home-kpi-strip" id="homeKpiStrip" role="region" aria-label="Key performance indicators" data-i18n-aria-label="dash_kpi_region_aria">
-        <div class="home-kpi-card kpi-card-today ds-stat ds-stat--paid" id="kpiCardToday" style="border-top:3px solid #059669">
+        <div class="home-kpi-card kpi-card-today ds-stat ds-stat--paid" id="kpiCardToday" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#065f46,#059669);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(5 150 105/.35)">
           <div class="home-kpi-head">
-            <span class="ds-icon-tile" data-ds-icon="HandCoins" aria-hidden="true"></span>
-            <span class="home-kpi-label" data-i18n="dash_kpi_today">Today Collected</span>
+            <span class="ds-icon-tile" data-ds-icon="HandCoins" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
+            <span class="home-kpi-label" data-i18n="dash_kpi_today" style="color:#d1fae5">Today Collected</span>
           </div>
-          <strong id="kpiTodayCollection" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
-          <span class="home-kpi-sub" id="kpiTodaySub">Today's cash</span>
+          <strong id="kpiTodayCollection" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
+          <span class="home-kpi-sub" id="kpiTodaySub" style="color:#d1fae5;white-space:normal;overflow:visible;text-overflow:clip">Today's cash</span>
         </div>
-        <div class="home-kpi-card kpi-card-month ds-stat ds-stat--info" id="kpiCardMonth" style="grid-column:1/-1;order:-1;padding:14px;background:linear-gradient(135deg,#064e3b,#047857);border-color:transparent;color:#fff">
+        <div class="home-kpi-card kpi-card-month ds-stat ds-stat--info" id="kpiCardMonth" style="grid-column:1/-1;order:-1;padding:14px;background:radial-gradient(90% 160% at 100% 0%,rgb(251 191 36/.45),transparent 55%),linear-gradient(135deg,#064e3b,#047857);border-color:transparent;color:#fff;box-shadow:0 8px 22px rgb(4 120 87/.45)">
           <div class="home-kpi-head">
-            <span class="ds-icon-tile" data-ds-icon="BarChart3" aria-hidden="true"></span>
+            <span class="ds-icon-tile" data-ds-icon="BarChart3" aria-hidden="true" style="background:rgb(251 191 36/.35);color:#fff"></span>
             <span class="home-kpi-label" data-i18n="dash_kpi_month" style="color:#d1fae5">Month Collected / Billed</span>
           </div>
           <strong id="kpiMonthCollectionBilled" class="home-kpi-val" style="color:#fff;font-size:1.45rem;white-space:normal;overflow:visible">PKR 0</strong>
@@ -351,14 +351,14 @@
                is shown once, here, with the bar instead of repeating
                the 62% in three places). The fill is found by class
                inside this card, so no new element id is needed. -->
-          <span class="home-kpi-progress" role="progressbar" aria-label="Month collected rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" style="display:block;height:100%;background:#fbbf24"></span></span>
+          <span class="home-kpi-progress" role="progressbar" aria-label="Month collected rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" style="display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b);background-size:200% 100%"></span></span>
         </div>
-        <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues" style="border-top:3px solid #dc2626">
+        <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#881337,#e11d48);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(225 29 72/.35)">
           <div class="home-kpi-head">
-            <span class="ds-icon-tile" data-ds-icon="AlertTriangle" aria-hidden="true"></span>
-            <span class="home-kpi-label" data-i18n="dash_kpi_dues">Total Dues</span>
+            <span class="ds-icon-tile" data-ds-icon="AlertTriangle" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
+            <span class="home-kpi-label" data-i18n="dash_kpi_dues" style="color:#ffe4e6">Total Dues</span>
           </div>
-          <strong id="kpiTotalDue" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
+          <strong id="kpiTotalDue" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
           <!-- Home Dashboard overhaul: the sub-line is the
                engine-based accounts-with-dues count (the figure the
                old "Customers with Dues" card showed from a raw
@@ -366,37 +366,38 @@
                dash_kpi_dues_accounts key — no static i18n text here,
                so a language switch never wipes the count. The id is
                REUSED from the deleted card, not a new one. -->
-          <span class="home-kpi-sub" id="kpiCustomersWithDues">Outstanding balance</span>
-          <span class="home-kpi-sub" id="kpiDuesBridgeSub" style="white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
+          <span class="home-kpi-sub" id="kpiCustomersWithDues" style="color:#ffe4e6;white-space:normal;overflow:visible;text-overflow:clip">Outstanding balance</span>
+          <span class="home-kpi-sub" id="kpiDuesBridgeSub" style="color:#ffe4e6;white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
         </div>
         <!-- Home Dashboard overhaul: the "Customers with Dues" card is
              gone — its count lives on the Total Dues card above. This
              slot is Cash in Hand (Plan 481 figure, ids moved here
              from the deleted #cashInHandSection; renderDashboardCashInHand
              writes them by id, guarded, so the move is safe). -->
-        <div class="home-kpi-card kpi-card-cashinhand ds-stat ds-stat--paid" id="kpiCardCash" style="border-top:3px solid #d97706">
+        <div class="home-kpi-card kpi-card-cashinhand ds-stat ds-stat--paid" id="kpiCardCash" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.30),transparent 55%),linear-gradient(135deg,#92400e,#d97706);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(217 119 6/.40)">
           <div class="home-kpi-head">
-            <span class="ds-icon-tile" data-ds-icon="Landmark" aria-hidden="true"></span>
-            <span class="home-kpi-label" data-i18n="dash_cashinhand_title">Cash in hand now</span>
+            <span class="ds-icon-tile" data-ds-icon="Landmark" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
+            <span class="home-kpi-label" data-i18n="dash_cashinhand_title" style="color:#fef3c7">Cash in hand now</span>
           </div>
-          <strong id="cihCashTotal" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
-          <span class="home-kpi-sub" id="cihCashLine"></span>
-          <span class="home-kpi-sub" id="cihCashOldest" style="white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
+          <strong id="cihCashTotal" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
+          <span class="home-kpi-sub" id="cihCashLine" style="color:#fef3c7;white-space:normal;overflow:visible;text-overflow:clip"></span>
+          <span class="home-kpi-sub" id="cihCashOldest" style="color:#fef3c7;white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
         </div>
         <!-- Home Dashboard overhaul: the "Advance Held" card moved to
              the Collect tab (its holders dialog still opens from
              there). This slot is Active Subscribers — ids moved here
              from the deleted summary-grid card; the guarded KPI writes
              in renderDashboard land here now. -->
-        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="border-top:3px solid #2563eb;grid-column:auto;flex-direction:column;align-items:stretch;justify-content:flex-start">
+        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#1e3a8a,#2563eb);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(37 99 235/.35);grid-column:auto;flex-direction:column;align-items:stretch;justify-content:flex-start">
           <div class="home-kpi-strip-left">
-            <span class="ds-icon-tile" data-ds-icon="CheckCircle" aria-hidden="true"></span>
-            <span class="home-kpi-label" data-i18n="dash_card_active">Active subscribers</span>
+            <span class="ds-icon-tile" data-ds-icon="CheckCircle" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
+            <span class="home-kpi-label" data-i18n="dash_card_active" style="color:#dbeafe">Active subscribers</span>
           </div>
           <div class="home-kpi-strip-right">
-            <strong id="dashboardActiveCustomers" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">0</strong>
-            <span class="home-kpi-sub" id="dashboardActiveCustomersPeriod">Manual active status · active subscriptions</span>
+            <strong id="dashboardActiveCustomers" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">0</strong>
+            <span class="home-kpi-sub" id="dashboardActiveCustomersPeriod" style="color:#dbeafe;white-space:normal;overflow:visible;text-overflow:clip">Manual active status · active subscriptions</span>
           </div>
+          <span class="home-kpi-progress" aria-hidden="true" style="height:8px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" id="kpiActiveBarFill" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#bae6fd,#38bdf8);background-size:200% 100%"></span></span>
         </div>
       </div>
       <!-- Standalone Wada section: one compact Home card (headline % +
@@ -404,10 +405,11 @@
            whole card is tappable; renderWadaHomeCard() writes the % and
            the sub-line from the Collection Promises store (pure read —
            the dashboard never auto-fulfills). -->
-      <button id="wadaHomeCard" class="home-kpi-card wada-home-card" type="button" aria-label="Wada kept — open the Wada section">
-        <span class="home-kpi-head"><span class="ds-icon-tile" data-ds-icon="Handshake" aria-hidden="true"></span><span class="home-kpi-label" data-i18n="wada_home_kept">Wada kept</span><span class="wada-home-chevron" aria-hidden="true">›</span></span>
-        <strong id="wadaHomePercent" class="home-kpi-val">—</strong>
-        <span class="home-kpi-sub" id="wadaHomeSub">No promises recorded yet</span>
+      <button id="wadaHomeCard" class="home-kpi-card wada-home-card" type="button" aria-label="Wada kept — open the Wada section" style="background:radial-gradient(90% 160% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#4c1d95,#7c3aed);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(124 58 237/.35)">
+        <span class="home-kpi-head"><span class="ds-icon-tile" data-ds-icon="Handshake" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span><span class="home-kpi-label" data-i18n="wada_home_kept" style="color:#ede9fe">Wada kept</span><span class="wada-home-chevron" aria-hidden="true" style="color:#ede9fe">›</span></span>
+        <strong id="wadaHomePercent" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">—</strong>
+        <span class="home-kpi-sub" id="wadaHomeSub" style="color:#ede9fe;white-space:normal;overflow:visible;text-overflow:clip">No promises recorded yet</span>
+        <span class="home-kpi-progress" id="wadaHomeBar" aria-hidden="true" style="height:8px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden" hidden><span class="home-kpi-progress-fill" id="wadaHomeBarFill" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#c4b5fd,#f5f3ff,#c4b5fd);background-size:200% 100%"></span></span>
       </button>
       <!-- Home Dashboard overhaul: ONE unified Share / Digest menu.
            It replaces three standalone buttons: Copy Morning Briefing

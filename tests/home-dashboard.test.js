@@ -276,7 +276,7 @@ test('home dashboard polish: Active Subscribers spans the full row (Sharafat 20,
   assert.ok(!block800.includes('.kpi-card-advance'), 'no Advance span rule survives in the 800px home block');
   assert.ok(!dashboardCss.includes('Advance Held) spans'), 'the stale Advance Held comment is gone');
   // The strip: icon + label left, value + sub right; ids kept.
-  const strip = page.slice(page.indexOf('id="kpiCardActive"'), page.indexOf('id="kpiCardActive"') + 800);
+  const strip = page.slice(page.indexOf('id="kpiCardActive"'), page.indexOf('id="kpiCardActive"') + 1600); // Chief 2026-12-28 colourful gradient inline style lamba hua
   assert.ok(strip.includes('home-kpi-strip-left'), 'strip has a left side');
   assert.ok(strip.includes('home-kpi-strip-right'), 'strip has a right side');
   assert.ok(strip.includes('data-ds-icon="CheckCircle"'), 'strip icon is the CheckCircle SVG');
@@ -306,7 +306,7 @@ test('home dashboard polish (A1): KPI cards are columnar — 28px tile header ro
 });
 
 test('home dashboard polish: Month KPI value carries collected only; the sub-line carries billed + rate', () => {
-  assert.ok(app.includes('kpiMonthEl.textContent = collStr;'), 'month value is the collected figure only');
+  assert.ok(app.includes('kpiCountUp(kpiMonthEl, kpis.currentMonthCollection || 0'), 'month value is the collected figure only (count-up lands on it)');
   assert.ok(app.includes("t('dash_kpi_month_sub'"), 'month sub uses the new billed+rate key');
   assert.ok(app.includes("t('dash_kpi_month_sub_zero'"), 'month sub has a zero-rate form');
   assert.ok(!app.includes('`${collStr} / ${billStr}`'), 'the combined collected/billed value is gone');

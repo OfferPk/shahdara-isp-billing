@@ -51,7 +51,8 @@ test('Batch13 wiring pins + i18n parity',()=>{
   assert.ok(css.includes('.qc-draft-banner[hidden]{display:none}'));
   assert.ok(qc.includes('qcDraftDetailEl.textContent = quickCollectDraftDetail(draft)'));
   assert.ok(due.includes('recovery-charges-line'));
-  assert.ok(due.includes('const recoveryTickets=loadTickets()'));
+  // Batch14: charges ride the row model snapshot, no second load.
+  assert.ok(due.includes('recoveryChargesByCustomer(state,loadTickets(),referenceDate)'));
   assert.ok(app.includes("calculateDashboardKpis(state, referenceDate, { totals, currentCash })"));
   assert.ok(app.includes("label.setAttribute('data-i18n', key)"));
   assert.ok(app.includes("'cust_restore_title'"));

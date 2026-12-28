@@ -3576,7 +3576,20 @@ function scheduleFieldDaySheetSetup(getState, options) {
   armMorningDefer();
 }
 
+// Batch14 Dashboard: phone naap marks — boot/KPI timings recorded
+// for measurement only; no figure or flow changes, and no
+// cold-load fixed claim without Chief's phone naap.
+function ispPerfMark(name) {
+  try {
+    if (typeof performance !== 'undefined' && performance.mark) performance.mark(name);
+    if (typeof window !== 'undefined') {
+      window.__ispPerfMarks = window.__ispPerfMarks || {};
+      window.__ispPerfMarks[name] = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    }
+  } catch {}
+}
 function renderDashboard() {
+  ispPerfMark('isp-dashboard-start');
   const referenceDate = new Date();
   lastDashboardPktDate = pktDateKey();
   // SISP-27: upstream bandwidth bill due banner.
@@ -3615,7 +3628,8 @@ function renderDashboard() {
   // SISP-1: shop settlement summary card (unsettled cash per shop).
   const shopSummaryEl = $('#shopSettlementSummary');
   if (shopSummaryEl) {
-    const shopSummaries = buildShopSummaries(state, loadShopSettlements(), referenceDate);
+    const shopSettlementsOnce = loadShopSettlements();
+    const shopSummaries = buildShopSummaries(state, shopSettlementsOnce, referenceDate);
     const totalUnsettled = shopSummaries.reduce((sum, s) => sum + s.unsettled, 0);
     const pendingCount = shopSummaries.reduce((sum, s) => sum + s.unsettledReceiptCount, 0);
     const valueEl = $('#dashboardShopSettlementValue');
@@ -3624,7 +3638,7 @@ function renderDashboard() {
     if (periodEl) periodEl.textContent = shopSummaries.length === 0 ? t('dash_shop_empty_period') : `${t(shopSummaries.length === 1 ? 'dash_shop_sing' : 'dash_shop_plur', null, { count: shopSummaries.length })} · ${t(pendingCount === 1 ? 'dash_shop_receipt_sing' : 'dash_shop_receipt_plur', null, { count: pendingCount })}`;
     // SISP-124: unsettled-cash aging badges on the same rows (derived from
     // the same summaries — below both thresholds the row is unchanged).
-    const shopAgingByShop = new Map(buildShopAging(state, loadShopSettlements(), referenceDate).map((a) => [a.shop, a]));
+    const shopAgingByShop = new Map(buildShopAging(state, shopSettlementsOnce, referenceDate).map((a) => [a.shop, a]));
     shopSummaryEl.innerHTML = shopSummaries.length === 0
       ? ''
       : shopSummaries.map((s) => {
@@ -4080,7 +4094,8 @@ function renderDashboard() {
   // Reports Status polish: the period/summary lines left the card
   // surface, so the row subtitle updates directly instead of riding
   // inside the (now deleted) summary-element guard.
-  const complaintSummary = buildComplaintSummary(loadComplaints(), referenceDate);
+  const dashboardComplaintsOnce = loadComplaints();
+  const complaintSummary = buildComplaintSummary(dashboardComplaintsOnce, referenceDate);
   const complaintValueEl = $('#dashboardComplaintValue');
   if (complaintValueEl) complaintValueEl.textContent = complaintSummary.total === 0 ? t('dash_complaint_empty') : t('dash_complaint_open', null, { open: complaintSummary.open, inProgress: complaintSummary.inProgress });
   if (complaintValueEl) complaintValueEl.classList.toggle('ds-card-metric--empty', complaintSummary.total === 0);
@@ -4093,7 +4108,7 @@ function renderDashboard() {
   // SISP-16: downtime analytics card (this-month customer + network downtime).
   const downtimeSummaryEl = $('#downtimeAnalyticsSummary');
   if (downtimeSummaryEl) {
-    const analytics = buildMonthlyDowntimeAnalytics(loadComplaints(), pakistanMonthNow(referenceDate));
+    const analytics = buildMonthlyDowntimeAnalytics(dashboardComplaintsOnce, pakistanMonthNow(referenceDate));
     const valueEl = $('#dashboardDowntimeValue');
     const periodEl = $('#dashboardDowntimePeriod');
     if (valueEl) valueEl.textContent = analytics.totalComplaints === 0 ? t('dash_downtime_empty') : t('dash_downtime_value', null, { hours: analytics.totalDowntime });
@@ -4133,7 +4148,7 @@ function renderDashboard() {
   // bandwidth bill — read-only, derived fresh from the register).
   const upslaSummaryEl = $('#upstreamSlaSummary');
   if (upslaSummaryEl) {
-    const claim = buildUpstreamSlaLog(loadComplaints(), loadOverheads(), state, pakistanMonthNow(referenceDate));
+    const claim = buildUpstreamSlaLog(dashboardComplaintsOnce, loadOverheads(), state, pakistanMonthNow(referenceDate));
     const valueEl = $('#dashboardUpslaValue');
     const periodEl = $('#dashboardUpslaPeriod');
     if (valueEl) valueEl.textContent = claim.incidentCount === 0 ? t('dash_upsla_empty') : t('dash_upsla_value', null, { hours: claim.totalDowntimeHours });
@@ -4214,7 +4229,7 @@ function renderDashboard() {
   // SISP-17: monthly complaint report card (this-month 4-part report totals).
   // Reports Status polish: the period/summary lines left the card
   // surface — direct subtitle update (see the SISP-15 note above).
-  const monthlyReport = buildMonthlyComplaintReport(loadComplaints(), pakistanMonthNow(referenceDate));
+  const monthlyReport = buildMonthlyComplaintReport(dashboardComplaintsOnce, pakistanMonthNow(referenceDate));
   const monthlyReportValueEl = $('#dashboardMonthlyReportValue');
   if (monthlyReportValueEl) monthlyReportValueEl.textContent = monthlyReport.summary.totalComplaints === 0 ? t('dash_complaint_empty') : t('dash_report_value', null, { count: monthlyReport.summary.totalComplaints, hours: monthlyReport.summary.totalDowntime });
   if (monthlyReportValueEl) monthlyReportValueEl.classList.toggle('ds-card-metric--empty', monthlyReport.summary.totalComplaints === 0);
@@ -4644,6 +4659,7 @@ function renderDashboard() {
   // totals' caveats live where they can be tapped and fixed.
 
   const kpis = calculateDashboardKpis(state, referenceDate, { totals, currentCash });
+  ispPerfMark('isp-dashboard-kpi');
   const activeSubscribersEl = $('#dashboardActiveCustomers');
   if (activeSubscribersEl) {
     activeSubscribersEl.textContent = `${kpis.activeSubscribers} / ${kpis.totalCustomers} (${kpis.activePercent}%)`;
@@ -5931,6 +5947,21 @@ function customerFiltersActiveSummaryParts() {
   if (customerSortBy !== 'mohalla-asc') parts.push(`${t('cust_sort_label')}: ${t('cust_sort_' + customerSortBy.replace(/-/g, '_'))}`);
   return parts;
 }
+// Batch14 Customers: one sync for the table Expand button —
+// toggle, profile-open reset and Cards branch all write label,
+// data-i18n, title and aria-pressed through here, so the button
+// can never say Restore on a normal-width table.
+function syncCustomerTableExpandBtn(isExpanded) {
+  const btn = $('#customerTableExpandBtn');
+  if (!btn) return;
+  const label = btn.querySelector('[data-i18n="cust_expand"], [data-i18n="cust_restore"]');
+  const key = isExpanded ? 'cust_restore' : 'cust_expand';
+  if (label) { label.setAttribute('data-i18n', key); label.textContent = t(key); }
+  else btn.textContent = t(key);
+  btn.setAttribute('aria-pressed', isExpanded ? 'true' : 'false');
+  btn.setAttribute('data-i18n-title', isExpanded ? 'cust_restore_title' : 'cust_expand_title');
+  btn.title = t(isExpanded ? 'cust_restore_title' : 'cust_expand_title');
+}
 function renderCustomers() {
   const customerQuery = customerListQuery();
   const healthAllocations = calculatePaymentAllocations(state);
@@ -6121,6 +6152,7 @@ function renderCustomers() {
     if (tableWrap) tableWrap.hidden = true;
     if (expandBtn) expandBtn.hidden = true;
     appShell.classList.remove('roster-table-expanded');
+    syncCustomerTableExpandBtn(false);
     if (cardsBtn) { cardsBtn.classList.add('is-active'); cardsBtn.setAttribute('aria-pressed', 'true'); cardsBtn.setAttribute('aria-selected', 'true'); }
     if (tableBtn) { tableBtn.classList.remove('is-active'); tableBtn.setAttribute('aria-pressed', 'false'); tableBtn.setAttribute('aria-selected', 'false'); }
   }
@@ -13629,15 +13661,7 @@ function selectCustomer(id, { pushHistory = true } = {}) {
   activateProfileTab('info');
   if (appShell.classList.contains('roster-table-expanded')) {
     appShell.classList.remove('roster-table-expanded');
-    const expandBtn = $('#customerTableExpandBtn');
-    if (expandBtn) {
-      const expandLabel = expandBtn.querySelector('[data-i18n="cust_expand"], [data-i18n="cust_restore"]');
-      if (expandLabel) { expandLabel.setAttribute('data-i18n', 'cust_expand'); expandLabel.textContent = t('cust_expand'); }
-      else expandBtn.textContent = t('cust_expand');
-      expandBtn.setAttribute('data-i18n-title', 'cust_expand_title');
-      expandBtn.title = t('cust_expand_title');
-      expandBtn.setAttribute('aria-pressed', 'false');
-    }
+    syncCustomerTableExpandBtn(false);
   }
   appShell.classList.add('show-detail');
   if (pushHistory && typeof window !== 'undefined' && window.location) {
@@ -17197,18 +17221,7 @@ $('#customerViewTableBtn')?.addEventListener('click', () => {
 });
 $('#customerTableExpandBtn')?.addEventListener('click', () => {
   const isExpanded = appShell.classList.toggle('roster-table-expanded');
-  const btn = $('#customerTableExpandBtn');
-  if (btn) {
-    // Customers Directory Polish: the label lives in its own span now
-    // (data-i18n would wipe a bare textContent write), so write there.
-    const label = btn.querySelector('[data-i18n="cust_expand"], [data-i18n="cust_restore"]');
-    const key = isExpanded ? 'cust_restore' : 'cust_expand';
-    if (label) { label.setAttribute('data-i18n', key); label.textContent = t(key); }
-    else btn.textContent = t(key);
-    btn.setAttribute('aria-pressed', isExpanded ? 'true' : 'false');
-    btn.setAttribute('data-i18n-title', isExpanded ? 'cust_restore_title' : 'cust_expand_title');
-    btn.title = t(isExpanded ? 'cust_restore_title' : 'cust_expand_title');
-  }
+  syncCustomerTableExpandBtn(isExpanded);
 });
 // Batch8 Customers: filename honesty — _filtered only when the
 // set actually narrowed (query/service/billing/area, plus the pill
@@ -19197,7 +19210,12 @@ renderStorageWarning();
 // keys are absent; later boots are no-ops). The counter guarantees a
 // ticket/complaint id is never re-issued after its record drops out of
 // the sanitized lists or an older backup is restored.
-if (storageAvailable) {
+// Batch14 Dashboard: the id-counter seed reads three side-stores
+// the KPI strip never needs — it now runs in the idle secondary
+// pass below (flushed on first pointer/key, before any ticket or
+// complaint can be created), so first paint is not behind it.
+const runBootIdCounterSeed = () => {
+  if (!storageAvailable) return;
   try {
     const bootPayments = (state.customers ?? []).flatMap((customer) => (customer?.bills ?? []).flatMap((bill) => Array.isArray(bill?.payments) ? bill.payments : []));
     const bootTickets = loadTickets();
@@ -19205,7 +19223,7 @@ if (storageAvailable) {
     seedTicketCounter(localStorage, bootTickets, bootComplaints, bootPayments);
     seedComplaintCounter(localStorage, bootComplaints, bootTickets, loadComplaintFollowups(), loadComplaintReopens(), loadComplaintEscalationOwnerNotes());
   } catch { /* id counters only: a failed seed leaves max-over-list behaviour */ }
-}
+};
 renderDashboard();
 // SK1: first render done — drop the boot skeleton overlay, clear its
 // watchdog and release the busy state on <main>.
@@ -19230,6 +19248,7 @@ let bootSecondaryDone = false;
 const runBootSecondaryRenders = () => {
   if (bootSecondaryDone) return;
   bootSecondaryDone = true;
+  runBootIdCounterSeed();
   setupTotalInstallAnimation();
   renderPhase3();
   initHelpGuides();

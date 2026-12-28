@@ -12,8 +12,8 @@ import { formatHisaabDate, formatSavedAt } from './dashboard-pnl.js';
 import { PUCHO_QUESTIONS, matchPuchoQuestions, answerPucho, puchoHtml, puchoCatalogueHtml } from './pucho-box.js';
 import { createWhatsAppFollowupDraft } from './profile-ui.js';
 import { loadComplaints } from './complaint-register.js';
-import { billedTicketChargesPending, loadTickets } from './complaint-tickets.js';
-import { addonChargesPending } from './speed-addon.js';
+import { billedTicketChargesPending, loadTickets, pendingTicketChargeTotalsByCustomer } from './complaint-tickets.js';
+import { addonChargesPending, pendingAddonChargeTotals } from './speed-addon.js';
 import { groupAreasWithCounts, validatePakistanPhone } from './form-validation.js';
 import { t, getAppLanguage } from './nav-language.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
@@ -77,6 +77,35 @@ export function recoveryChargesFor(customer, tickets) {
   try { ticket = Math.max(0, Number(billedTicketChargesPending(tickets, customer?.id)) || 0); } catch {}
   try { boost = Math.max(0, Number(addonChargesPending(customer)) || 0); } catch {}
   return { ticket, boost, total: ticket + boost };
+}
+
+// Batch14 Due: charges map for the row model — tickets aggregated
+// in one pass (canonical id match), boosts from each customer
+// record, keyed by exact customer id. One snapshot feeds row,
+// card, draft and summary, so they can never disagree.
+export function recoveryChargesByCustomer(state, tickets, referenceDate = new Date()) {
+  const currentMonth = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
+    ? referenceDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }).slice(0, 7)
+    : String(referenceDate ?? '').slice(0, 7);
+  let ticketTotals = new Map();
+  try { ticketTotals = pendingTicketChargeTotalsByCustomer(tickets, currentMonth); } catch {}
+  const canon = value => String(value ?? '').replace(/\u0640/g, '').trim().toLowerCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-').replace(/(^|-)0+(?=\d)/g, '$1');
+  const map = new Map();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || customer.id === undefined || customer.id === null) continue;
+    const ticket = ticketTotals.get(canon(customer.id)) ?? { ticketCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
+    let boost = { boostCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
+    try { boost = pendingAddonChargeTotals(customer, currentMonth); } catch {}
+    if (ticket.ticketCents + boost.boostCents <= 0) continue;
+    const dates = [ticket.oldestChargeDate, boost.oldestChargeDate].filter(Boolean).sort();
+    map.set(customer.id, {
+      ticketCents: ticket.ticketCents, boostCents: boost.boostCents,
+      arrearsCents: ticket.arrearsCents + boost.arrearsCents,
+      currentCents: ticket.currentCents + boost.currentCents,
+      oldestChargeDate: dates[0] ?? null,
+    });
+  }
+  return map;
 }
 
 export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
@@ -373,8 +402,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // locally-saved number finally produces a working wa.me link.
     // Batch13 Due: draft outstanding is the full payable (bills +
     // manual baqaya + ticket/boost charges), breakdown spelled out.
-    const charges=recoveryChargesFor(customer,loadTickets());
-    return createWhatsAppFollowupDraft(whatsappPhoneFor(customer),customer,{outstanding:customerRow.outstanding+charges.total,previousBalance:Math.max(0,customerRow.outstandingCents+Math.round(charges.total*100)-currentCents)/100,dueDate:customerRow.oldestDueDate,packageName:customerRow.package,paymentAmount:latest?.amount,paymentDate:latest?.date,ticketCharges:charges.ticket,boostCharges:charges.boost},template);
+    const charges={ticket:customerRow.ticketCharges??0,boost:customerRow.boostCharges??0,total:customerRow.charges??0};
+    return createWhatsAppFollowupDraft(whatsappPhoneFor(customer),customer,{outstanding:customerRow.outstanding,previousBalance:Math.max(0,customerRow.outstandingCents-currentCents)/100,dueDate:customerRow.oldestDueDate,packageName:customerRow.package,paymentAmount:latest?.amount,paymentDate:latest?.date,ticketCharges:charges.ticket,boostCharges:charges.boost},template);
   }
   // Dues Recovery Overhaul — the list's filter state lives here, not
   // in the DOM: the search input, mohalla select and priority pills
@@ -405,6 +434,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     if(row.oldestBillMonth&&row.oldestBillMonth<currentMonth)return t('due_badge_arrears',null,{month:dueMonthLabel(row.oldestBillMonth)});
     const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestDueDate??'');
     if(match)return t('due_badge_due',null,{month:dueMonthLabel(match[0].slice(0,7)),day:Number(match[3])});
+    // Batch14 Due: charges-only row badge names the charge month,
+    // never "Not recorded".
+    const chargeMatch=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestChargeDate??'');
+    if(chargeMatch)return t('due_badge_due',null,{month:dueMonthLabel(chargeMatch[0].slice(0,7)),day:Number(chargeMatch[3])});
     return t('prof_not_recorded');
   };
   // Batch11 Due i18n renderer: a sidecar item renders t(key) with
@@ -498,7 +531,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(recoveryFilter.sort==='due-desc')sorted.sort((a,b)=>b.outstandingCents-a.outstandingCents);
       else if(recoveryFilter.sort==='due-asc')sorted.sort((a,b)=>a.outstandingCents-b.outstandingCents);
       else if(recoveryFilter.sort==='name')sorted.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-      else if(recoveryFilter.sort==='days')sorted.sort((a,b)=>(b.longestOverdueDays??-1)-(a.longestOverdueDays??-1));
+      else if(recoveryFilter.sort==='days')sorted.sort((a,b)=>((b.longestOverdueDays??b.chargeAgeDays??-1)-(a.longestOverdueDays??a.chargeAgeDays??-1)));
       return exactFirst(sorted);
     };
     let recoveryShownCount=0,recoveryShownCents=0,recoveryShownArrearsCents=0,recoveryShownCurrentCents=0;
@@ -525,7 +558,6 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
       return {group,filtered,cents};
     });
-    const recoveryTickets=loadTickets();
     const groupsHtml=groupData.map(({group,filtered:visibleAll,cents:groupCents})=>{
       const visible=recoveryRenderBudget>0?sortRecoveryRows(visibleAll).slice(0,recoveryRenderBudget):[];
       recoveryRenderBudget-=visible.length;recoveryRenderedCount+=visible.length;
@@ -542,8 +574,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}</span>`:'';
-        const charges=recoveryChargesFor(customer,recoveryTickets);
-        const chargesLine=charges.total>0?`<span class="recovery-charges-line">${escapeHtml([charges.ticket>0?`${t('prof_current_ticket_charges')}: ${formatAmount(charges.ticket)}`:'',charges.boost>0?`${t('boost_current_charges')}: ${formatAmount(charges.boost)}`:'',t('due_total_payable',null,{total:formatAmount(row.outstanding+charges.total)})].filter(Boolean).join(' · '))}</span>`:'';
+        const charges={ticket:row.ticketCharges??0,boost:row.boostCharges??0,total:row.charges??0};
+        const chargesLine=charges.total>0?`<span class="recovery-charges-line">${escapeHtml([charges.ticket>0?`${t('prof_current_ticket_charges')}: ${formatAmount(charges.ticket)}`:'',charges.boost>0?`${t('boost_current_charges')}: ${formatAmount(charges.boost)}`:'',t('due_total_payable',null,{total:formatAmount(row.outstanding)})].filter(Boolean).join(' · '))}</span>`:'';
         const chosenTemplate=recoveryTemplateByCustomer.get(row.customerId)??'friendly';
         const templateOptions=sharedTemplateOptions.replace(`value="${chosenTemplate}"`,`value="${chosenTemplate}" selected`);
         // Batch8 Due: draft text is built only when the WhatsApp
@@ -751,7 +783,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   }
   function renderRecovery() {
     const host=$('#duesRecoveryGroups');if(!host)return;
-    const state=getState(),result=buildSmartDuesRecovery(state,new Date());
+    const state=getState(),referenceDate=new Date();
+    const result=buildSmartDuesRecovery(state,referenceDate,null,recoveryChargesByCustomer(state,loadTickets(),referenceDate));
     lastRecoveryResult=result;
     lastRecoveryShared=null;
     // Batch11 Due: formula renders via t('due_formula'); the model

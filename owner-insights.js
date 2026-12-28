@@ -648,6 +648,7 @@ export function recoveryHealthTag(row) {
   const overdue=typeof row?.longestOverdueDays==='number'?row.longestOverdueDays:null;
   const score=row?.health?.score??null;
   const late=typeof row?.latePaymentCount==='number'?row.latePaymentCount:0;
+  if(row?.openBillCount===0&&(row?.chargesCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Charges Pending',tone:'info',key:'due_health_charges'};
   if(row?.openBillCount===0)return{tag:'Manual Bakaya',tone:'info',key:'due_health_manual'};
   if(openBills>=2)return{tag:`${openBills} Months Unpaid`,tone:'overdue',key:'due_health_months_unpaid',params:{count:openBills}};
   if(overdue!==null&&overdue>30)return{tag:'Overdue Arrears',tone:'overdue',key:'due_health_overdue_arrears'};
@@ -655,7 +656,28 @@ export function recoveryHealthTag(row) {
   return{tag:'1st Month Due',tone:'info',key:'due_health_first_month'};
 }
 
-function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
+// Batch14 Due: charges map values are normalized defensively —
+// damaged entries (NaN/string/negative) read as zero, never throw.
+function normalizeChargesEntry(entry) {
+  const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
+  if (!entry || typeof entry !== 'object') return { ticketCents:0, boostCents:0, chargesCents:0, arrearsCents:0, currentCents:0, oldestChargeDate:null };
+  const ticketCents=num(entry.ticketCents), boostCents=num(entry.boostCents);
+  const chargesCents=ticketCents+boostCents;
+  let arrearsCents=num(entry.arrearsCents), currentCents=num(entry.currentCents);
+  if (arrearsCents+currentCents!==chargesCents) { arrearsCents=chargesCents-currentCents; if (arrearsCents<0) { arrearsCents=chargesCents; currentCents=0; } }
+  const oldestChargeDate=/^\d{4}-\d{2}-\d{2}$/.test(entry.oldestChargeDate??'')?entry.oldestChargeDate:null;
+  return { ticketCents, boostCents, chargesCents, arrearsCents, currentCents, oldestChargeDate };
+}
+function chargesFingerprint(chargesByCustomerId) {
+  if (!chargesByCustomerId || typeof chargesByCustomerId.get !== 'function' || typeof chargesByCustomerId.entries !== 'function') return '';
+  const parts=[];
+  for (const [id,entry] of chargesByCustomerId.entries()) {
+    const n=normalizeChargesEntry(entry);
+    if (n.chargesCents>0) parts.push(`${id}:${n.ticketCents}:${n.boostCents}:${n.arrearsCents}:${n.currentCents}:${n.oldestChargeDate??''}`);
+  }
+  return parts.sort().join('|');
+}
+function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesByCustomerId=null) {
   const rows=[];
   const currentMonth=monthFor(referenceDate);
   const today=dateFor(referenceDate);
@@ -668,7 +690,11 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     // due list. Archived/FREE never owe, mirroring the due list.
     const manualBaqayaOnlyCents=manualBaqayaOutstandingCents(customer);
     if(customer.archived||customer.isFreeConnection===true)continue;
-    if(!open.length&&manualBaqayaOnlyCents<=0)continue;
+    // Batch14 Due: a charges-only customer (pending ticket/boost
+    // charges, no open bill, no manual baqaya) lists too — the
+    // collectable total the card already showed must not hide the row.
+    const charges=normalizeChargesEntry(chargesByCustomerId?.get?.(customer.id));
+    if(!open.length&&manualBaqayaOnlyCents<=0&&charges.chargesCents<=0)continue;
     const behavior=buildCustomerPaymentBehavior(state,customer,referenceDate,allocations);
     // Dues Add-amount (Option C): the list's Outstanding is the total
     // the owner can collect — bill dues PLUS the customer's unpaid
@@ -679,7 +705,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     // is added.
     const billDuesCents=open.reduce((sum,row)=>sum+row.balance,0);
     const manualBaqayaCents=manualBaqayaOutstandingCents(customer);
-    const totalOutstandingCents=billDuesCents+manualBaqayaCents;
+    const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents;
     const overdueRows=open.map(row=>({date:row.bill.dueDate,days:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),row.bill.dueDate)??0):null}));
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
     const longestOverdueDays=knownOverdue.length?Math.max(...knownOverdue):null;
@@ -730,7 +756,9 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     const reasonItems=[
       open.length
         ?{text:`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding',params:{amount:pkr(billDuesCents),points:components.amount}}
-        :{text:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,key:'due_reason_manual_baqaya',params:{amount:pkr(manualBaqayaCents)}},
+        :manualBaqayaCents>0
+          ?{text:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,key:'due_reason_manual_baqaya',params:{amount:pkr(manualBaqayaCents)}}
+          :{text:`Ticket/boost charges ${pkr(charges.chargesCents)} pending — no open bill.`,key:'due_reason_charges',params:{amount:pkr(charges.chargesCents)}},
       longestOverdueDays===null
         ?{text:'Saved due date not available.',key:'due_reason_no_due_date',params:{}}
         :{text:`${longestOverdueDays} days overdue (+${components.overdue} points).`,key:'due_reason_days_overdue',params:{days:longestOverdueDays,points:components.overdue}},
@@ -751,10 +779,10 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations) {
     // from before this month are arrears; the manual baqaya is old by
     // nature, so it joins arrears; this month's open bills (and any
     // future-dated ones) are the current-month figure.
-    const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents;
-    const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0);
-    const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
+    const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents+charges.arrearsCents;
+    const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0)+charges.currentCents;
+    const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays:charges.oldestChargeDate?Math.max(0,daysBetween(dateFor(referenceDate),charges.oldestChargeDate)??0):null,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};
@@ -787,16 +815,21 @@ function safeAllocationsState(state) {
       .filter(bill => bill && typeof bill === 'object' && typeof bill.month === 'string')
       .map(bill => ({ ...bill, payments: Array.isArray(bill.payments) ? bill.payments.filter(payment => payment && typeof payment === 'object') : [] })) })) };
 }
-export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocations=null) {
+export function buildSmartDuesRecovery(state,referenceDate=new Date(),allocations=null,chargesByCustomerId=null) {
   const safeAllocations = () => allocations ?? calculatePaymentAllocations(safeAllocationsState(state));
-  if (!state || typeof state !== 'object') return buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations());
+  if (!state || typeof state !== 'object') return buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations(),chargesByCustomerId);
   let day = '';
-  try { day = dateFor(referenceDate); } catch { return buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations()); }
+  try { day = dateFor(referenceDate); } catch { return buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations(),chargesByCustomerId); }
   const version = getLedgerVersion();
+  // Batch14 Due: ticket charges live outside the ledger, so the
+  // memo key carries a normalized charges fingerprint — a charge
+  // paid/resolved recomputes even when state/version/day are same,
+  // while the same figures in a fresh Map still hit.
+  const fingerprint = chargesFingerprint(chargesByCustomerId);
   const hit = smartDuesRecoveryMemo.get(state);
-  if (hit && hit.version === version && hit.day === day && hit.allocations === allocations) return hit.value;
-  const value = buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations());
-  smartDuesRecoveryMemo.set(state,{version,day,allocations,value});
+  if (hit && hit.version === version && hit.day === day && hit.allocations === allocations && hit.fingerprint === fingerprint) return hit.value;
+  const value = buildSmartDuesRecoveryCompute(state,referenceDate,safeAllocations(),chargesByCustomerId);
+  smartDuesRecoveryMemo.set(state,{version,day,allocations,fingerprint,value});
   return value;
 }
 

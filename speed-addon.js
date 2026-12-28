@@ -192,6 +192,22 @@ export function pendingAddonChargeLines(customer) {
     .map((boost) => ({ boostId: boost.boostId, amount: round2(boost.addonFeePKR) }));
 }
 
+// Batch14 Due: pending boost totals bucketed arrears/current by
+// start month (undated reads as arrears), for the Due row model.
+export function pendingAddonChargeTotals(customer, currentMonth) {
+  let boostCents = 0, arrearsCents = 0, currentCents = 0, oldestChargeDate = '';
+  for (const boost of speedBoostsOf(customer)) {
+    if (boost.chargePaid || !(boost.addonFeePKR > 0)) continue;
+    const cents = Math.round(boost.addonFeePKR * 100);
+    boostCents += cents;
+    const date = isValidBoostDate(boost.startDate) ? boost.startDate : '';
+    if (date && date.slice(0, 7) >= String(currentMonth ?? '')) currentCents += cents;
+    else arrearsCents += cents;
+    if (date && (!oldestChargeDate || date < oldestChargeDate)) oldestChargeDate = date;
+  }
+  return { boostCents, arrearsCents, currentCents, oldestChargeDate };
+}
+
 /** Total unpaid add-on fees for one customer (PKR rupees). */
 export function addonChargesPending(customer) {
   return round2(pendingAddonChargeLines(customer).reduce((sum, line) => sum + line.amount, 0));

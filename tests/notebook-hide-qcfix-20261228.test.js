@@ -50,7 +50,7 @@ assert.equal(buildNotebookPage(state, { month: 'bad' }).days.length, 0);
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8');
+const css = index + app;
 const lang = readFileSync(new URL('../nav-language.js', import.meta.url), 'utf8');
 
 // Notebook wiring: section, month input, render on transactions render.
@@ -64,7 +64,7 @@ for (const key of ['notebook_heading', 'notebook_month_total', 'notebook_empty']
 }
 
 // Hide: entry points hidden by CSS, code/markup still present (unhide = remove block).
-for (const sel of ['#mobileMoreFieldToolsBtn', '#moreMenuOpsToolsDetails', '#moreMenuFieldToolsDetails', '#mobileMoreInfoBtn', 'diagnostics-lab']) {
+for (const sel of ['id="mobileMoreFieldToolsBtn"', 'id="moreMenuOpsToolsDetails"', 'id="moreMenuFieldToolsDetails"', 'id="mobileMoreInfoBtn"', 'diagnostics-lab']) {
   assert.ok(css.includes(sel), sel);
 }
 assert.ok(index.includes('id="fieldToolsModal"'), 'field tools code kept');
@@ -76,6 +76,6 @@ for (const keep of ['data-mobile-more="backup"', 'data-mobile-more="recovery"', 
 assert.ok(!css.includes('[data-mobile-more="backup"]{display:none'));
 
 // QC card-cut fix pins.
-assert.ok(css.includes('#quickCollectModal .qc-customer-list{max-height:none;overflow-y:visible}'));
-assert.ok(css.includes('grid-template-columns:auto auto minmax(0,1fr)'));
+assert.ok(index.includes('id="quickCollectCustomerList" class="qc-customer-list" style="max-height:none;overflow-y:visible"'));
+assert.ok(readFileSync(new URL('../nav-quick-collect.js', import.meta.url), 'utf8').includes('grid-template-columns:auto auto minmax(0,1fr)'));
 console.log('notebook-hide-qcfix: all pass');

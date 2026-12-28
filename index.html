@@ -119,7 +119,7 @@
           <li class="nav-drawer-item"><button type="button" data-nav-target="alerts"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span>Smart Alerts</span></button></li>
           <li class="nav-drawer-item"><button type="button" data-nav-target="recovery"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 12l-4-4-4 4"/><path d="M12 16V8"/></svg></span><span>Dues Recovery</span></button></li>
           <li class="nav-drawer-item"><button type="button" data-nav-target="backup" id="drawerNavBackupBtn"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span><span>Backup &amp; Restore</span></button></li>
-          <li class="nav-drawer-item"><button type="button" data-nav-target="field-tools" id="drawerFieldToolsBtn"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span>Field Tools…</span></button></li>
+          <li class="nav-drawer-item" hidden><button type="button" data-nav-target="field-tools" id="drawerFieldToolsBtn"><span class="nav-drawer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg></span><span>Field Tools…</span></button></li>
           <li class="nav-drawer-item">
             <details class="drawer-technical-tools" id="drawerTechnicalToolsDetails">
               <summary class="drawer-technical-summary">
@@ -6065,7 +6065,7 @@
       <button type="button" data-mobile-more="reports">Reports</button>
       <button type="button" data-mobile-more="backup" data-i18n="more_backup">Backup &amp; Restore</button>
       <button type="button" data-mobile-more="analytics">Business Analytics</button>
-      <button type="button" data-mobile-more="diagnostics-lab" data-i18n="analytics_tab_lab">Network Diagnostics Lab</button>
+      <button type="button" data-mobile-more="diagnostics-lab" data-i18n="analytics_tab_lab" hidden>Network Diagnostics Lab</button>
       <button type="button" data-mobile-more="recovery">Dues Recovery<span class="more-menu-badge badge-alert" data-nav-badge="recovery" data-nav-badge-alias="dues" hidden>0</span></button>
       <button type="button" data-mobile-more="target" id="mobileMoreCollectionTargetBtn" data-open-collection-target>Monthly Target</button>
       <button type="button" data-mobile-more="easypaisa" id="mobileMoreEasypaisaBtn">Payments Inbox<span class="more-menu-badge" data-nav-badge="easypaisa" hidden>0</span></button>
@@ -6082,7 +6082,7 @@
       <button type="button" data-mobile-more="wada-list" id="mobileMoreWadaListBtn">🤝 Wada Follow-up List</button>
       <button type="button" data-mobile-more="wada" id="mobileMoreWadaBtn">🤝 Wada</button>
       <button type="button" data-mobile-more="alerts">Smart Alerts</button>
-      <button type="button" data-mobile-more="assistant">Owner Assistant</button>
+      <button type="button" data-mobile-more="assistant" hidden>Owner Assistant</button>
       <button type="button" data-mobile-more="inventory">Inventory<span class="more-menu-badge" data-nav-badge="inventory" hidden>0</span></button>
       <button type="button" data-mobile-more="installations">🔌 Installations</button>
       <button type="button" data-mobile-more="integrity" id="mobileMoreDataIntegrityBtn">Data Integrity</button>
@@ -6107,7 +6107,7 @@
         <span class="more-menu-toggle-switch" aria-hidden="true"></span>
       </button>
       <button type="button" data-mobile-more="digital-settings" id="mobileMoreDigitalSettingsBtn">💳 Digital Payments &amp; QR Settings</button>
-      <button type="button" data-mobile-more="gemini-keys" id="mobileMoreGeminiKeysBtn">🤖 Gemini API Keys</button>
+      <button type="button" data-mobile-more="gemini-keys" id="mobileMoreGeminiKeysBtn" hidden>🤖 Gemini API Keys</button>
       <button type="button" data-mobile-more="receipt-footer" id="mobileMoreReceiptFooterBtn" data-i18n="rcptfoot_menu">🧾 Receipt Footer Studio</button>
       <button type="button" data-mobile-more="business-identity" id="mobileMoreBusinessIdentityBtn" data-i18n="bizid_menu">🏢 Official Name &amp; Number</button>
       <button type="button" data-mobile-more="owner-pin" id="mobileMoreOwnerPinBtn" data-i18n="pin_menu_btn">🔐 Owner PIN &amp; Restricted Mode</button>
@@ -6117,17 +6117,17 @@
       <button type="button" data-mobile-more="shortcuts" id="mobileMoreShortcutsBtn">⌨️ Keyboard Shortcuts</button>
       <button type="button" data-mobile-more="pwa-status" id="mobileMorePwaStatusBtn">📲 PWA &amp; App Shortcuts</button>
       <button type="button" data-mobile-more="install-pwa" id="mobileMoreInstallPwaBtn" hidden>⬇️ Install App</button>
-      <button type="button" data-mobile-more="field-tools" id="mobileMoreFieldToolsBtn" class="more-menu-highlight-btn">🧰 Field &amp; Network Tools…</button><button type="button" data-mobile-more="info" id="mobileMoreInfoBtn" data-i18n="info_more">ℹ️ Info — OLT SFP &amp; Router Signal</button>
+      <button type="button" data-mobile-more="field-tools" id="mobileMoreFieldToolsBtn" class="more-menu-highlight-btn" hidden>🧰 Field &amp; Network Tools…</button><button type="button" data-mobile-more="info" id="mobileMoreInfoBtn" data-i18n="info_more" hidden>ℹ️ Info — OLT SFP &amp; Router Signal</button>
       <!-- Subscriber Count & Tab Isolation: the Receipt Verification card
            moved here (its card is deleted) — same id, so the app.js
            binding that opens the modal keeps working unchanged. -->
-      <button type="button" data-mobile-more="receipt-verify" id="openReceiptVerifyModalBtn" data-i18n="rverify_card">🔎 Receipt Verification</button>
+      <button type="button" data-mobile-more="receipt-verify" id="openReceiptVerifyModalBtn" data-i18n="rverify_card" hidden>🔎 Receipt Verification</button>
       <!-- Subscriber Count & Tab Isolation: the Tool Register button
            moved here (its Field Tools card is deleted) — same id, so the
            tool-custody module's binding that opens the modal keeps
            working unchanged. The router returns null for the unknown
            data-mobile-more action, exactly like receipt-verify above. -->
-      <button type="button" data-mobile-more="tool-custody" id="openToolCustodyModalBtn" data-i18n="dash_btn_tools">🔧 Tool Register</button>
+      <button type="button" data-mobile-more="tool-custody" id="openToolCustodyModalBtn" data-i18n="dash_btn_tools" hidden>🔧 Tool Register</button>
 
       <!-- Home Tab M3 polish (user decision 2026-11-22): System Health +
            the backup card moved here from Home as native More rows (one
@@ -6159,7 +6159,7 @@
       </aside>
 
       <!-- Collapsible Section: Operations & Intelligence Tools (moved from Home, #278) -->
-      <details class="more-menu-field-details more-menu-ops-details" id="moreMenuOpsToolsDetails">
+      <details class="more-menu-field-details more-menu-ops-details" id="moreMenuOpsToolsDetails" hidden>
         <summary class="more-menu-field-summary"><span>Operations &amp; Intelligence Tools (15 tools)</span><span class="field-summary-arrow" aria-hidden="true">▾</span></summary>
         <div class="dashboard-secondary-region" id="dashboardSecondaryRegion">
           <div class="dashboard-quick-actions" role="region" aria-label="Operations and intelligence tools">
@@ -6303,7 +6303,7 @@
       </details>
 
       <!-- Collapsible Section: All 40 Field & Engineering Tools (retained for 100% test & functional backwards compatibility) -->
-      <details class="more-menu-field-details" id="moreMenuFieldToolsDetails">
+      <details class="more-menu-field-details" id="moreMenuFieldToolsDetails" hidden>
         <summary class="more-menu-field-summary"><span>All Field Tools (40 tools)</span><span class="field-summary-arrow" aria-hidden="true">▾</span></summary>
         <div class="more-menu-field-grid">
           <button type="button" data-mobile-more="diagnostics" data-open-field-diagnostics aria-label="Field Diagnostics">Field Diagnostics</button>
@@ -6848,16 +6848,16 @@
              read-only payment notebook. Derived from the ledger, so
              old and new payments appear by themselves; an advance
              sits on the month it is for. -->
-        <section class="notebook-library" aria-labelledby="notebookHeading">
-          <div class="notebook-head">
+        <section class="notebook-library" style="margin:0 0 16px;padding:12px;border:1px solid var(--line);border-radius:12px" aria-labelledby="notebookHeading">
+          <div class="notebook-head" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
             <div><h3 id="notebookHeading" data-i18n="notebook_heading">Notebook</h3><p class="notebook-note" data-i18n="notebook_note">Month-wise payment notebook — read only, updates itself. Advance payments sit on the month they are for.</p></div>
-            <div class="notebook-total-box"><span id="notebookTotalLabel" data-i18n="notebook_month_total">Month total</span><strong id="notebookMonthTotal">PKR 0</strong><span id="notebookEntryCount"></span></div>
+            <div class="notebook-total-box" style="display:flex;flex-direction:column;align-items:flex-end"><span id="notebookTotalLabel" data-i18n="notebook_month_total">Month total</span><strong id="notebookMonthTotal">PKR 0</strong><span id="notebookEntryCount"></span></div>
           </div>
-          <div class="notebook-tools">
+          <div class="notebook-tools" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0">
             <label class="notebook-month-label"><span data-i18n="notebook_month_label">Notebook month</span><input id="notebookMonthInput" type="month"></label>
             <input id="notebookSearchInput" type="search" autocomplete="off" placeholder="Search name, #ID, package or method" data-i18n-placeholder="notebook_search_ph" aria-label="Search notebook">
           </div>
-          <div class="notebook-page" id="notebookPage" role="region" aria-label="Notebook page"></div>
+          <div class="notebook-page" id="notebookPage" style="border:1px solid var(--line);border-radius:8px;padding:8px 12px" role="region" aria-label="Notebook page"></div>
         </section>
         <!-- Transactions Screen Overhaul: one unified search bar at the
              top (live search + refine + reference + receipt number in a
@@ -27663,7 +27663,7 @@
         <div id="edsEndOfDaySummary" class="eds-summary" role="region" aria-label="End-of-day summary" aria-live="polite" hidden></div>
         <form id="ncaQuickAddForm" class="qc-form" novalidate hidden></form>
 
-        <div id="quickCollectCustomerList" class="qc-customer-list" role="region" aria-label="Subscribers list" tabindex="0">
+        <div id="quickCollectCustomerList" class="qc-customer-list" style="max-height:none;overflow-y:visible" role="region" aria-label="Subscribers list" tabindex="0">
           <!-- Populated dynamically -->
         </div>
 

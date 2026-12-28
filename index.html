@@ -27830,6 +27830,22 @@
             </div>
           </div>
 
+          <!-- Chief 2026-12-28: visible billing-month auto-detect
+               section. The system detects which month this payment
+               counts in (28 December, December clear -> January
+               advance; an open December/older due still settles
+               first) and the operator can override manually here.
+               This select drives the existing settlement month +
+               advance target fields below; it stores nothing itself. -->
+          <div class="qc-field-group" id="quickCollectAutoMonthField" style="margin-top:8px;">
+            <label for="quickCollectAutoMonthSelect" class="qc-label" data-i18n="qc_auto_month_label">Billing Month (auto-detected)</label>
+            <select id="quickCollectAutoMonthSelect" class="qc-input"></select>
+            <p id="quickCollectAutoMonthLine" class="qc-bill-month-line" aria-live="polite" hidden></p>
+            <label for="quickCollectAutoDueDate" class="qc-label" data-i18n="qc_auto_due_label">Next Due Date (auto)</label>
+            <input type="date" id="quickCollectAutoDueDate" class="qc-input">
+            <p id="quickCollectAutoDueLine" class="qc-bill-month-line" aria-live="polite" hidden></p>
+          </div>
+
           <details id="quickCollectMoreOptions" class="qc-more-options">
             <summary class="qc-more-options-summary">⚙️ Month &amp; Note Details (Optional)</summary>
             <div class="qc-form-row" style="margin-top:8px;">

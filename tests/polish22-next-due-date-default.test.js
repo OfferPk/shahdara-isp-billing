@@ -183,7 +183,7 @@ test('profile strip: a fallback-fed strip shows "Next due Dec 5" instead of "Not
 
 test('wiring: app.js computes the fallback from the customer cycle and the balance reply uses it', () => {
   assert.ok(appSrc.includes('function fallbackNextDueDateForCustomer(customerId)'), 'app.js defines the fallback helper');
-  assert.ok(appSrc.includes('dueDateForBillMonth(findBillingCycleChoice(loadBillingCycleChoices(), customerId), nextMonth)'), 'fallback is dueDateForBillMonth(cycleChoice, nextMonth), never a hardcoded 5th');
+  assert.ok(appSrc.includes('dueDateForBillMonth(findBillingCycleChoice(loadBillingCycleChoices(), customerId), nextDueMonthAfterAdvance(customer, nextMonth))'), 'fallback is dueDateForBillMonth(cycleChoice, advance-aware month), never a hardcoded 5th (Chief 2026-12-28)');
   assert.ok(appSrc.includes('if (!nextDueDate && !anyOpenBalance) nextDueDate = fallbackNextDueDateForCustomer(customer.id);'), 'balanceReplyForCustomer applies the fallback only when nothing is owed');
   assert.ok(appSrc.includes('nextDueDateFallback: (customerId) => fallbackNextDueDateForCustomer(customerId),'), 'app.js passes the fallback loader into the Quick Collect modal');
 });
@@ -193,6 +193,6 @@ test('wiring: the Quick Collect modal passes the fallback into the success helpe
   assert.ok(navSrc.includes('successNextStepsNextDueDate(postSaveCustomer, calculatePaymentAllocations(postSaveState), fallbackDueDate)'), 'renderSuccessNextSteps passes the fallback through');
 });
 
-test('info card untouched: it still reads dueDateForBillMonth(cycleChoice, nextMonth) directly', () => {
-  assert.ok(appSrc.includes('nextDueDate: dueDateForBillMonth(cycleChoice, nextMonth),'), 'infoCardForCustomer keeps its own compliant computation');
+test('info card: advance-aware next due month (Chief 2026-12-28)', () => {
+  assert.ok(appSrc.includes('nextDueDate: dueDateForBillMonth(cycleChoice, nextDueMonthAfterAdvance(customer, nextMonth)),'), 'infoCardForCustomer shares the advance-aware computation');
 });

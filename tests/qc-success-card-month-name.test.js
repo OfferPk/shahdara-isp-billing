@@ -141,7 +141,7 @@ test('wiring: monthName is a MONTH_NAMES sibling export; the card imports and gu
   const cardStart = quickCollectSrc.indexOf('export function renderQuickCollectReceiptCardHtml');
   const cardEnd = quickCollectSrc.indexOf('export function quickCollectShopChoices');
   const cardSrc = quickCollectSrc.slice(cardStart, cardEnd);
-  assert.ok(cardSrc.includes('monthName(receipt.month)'), 'the card builder must read the bill month through monthName');
+  assert.ok(cardSrc.includes('monthName(receipt.billingMonth || receipt.month)'), 'the card builder must read the billing month through monthName (Chief 2026-12-28 advance month)');
   assert.ok(!cardSrc.includes("toLocaleString('en', { month"), 'the card builder must not format the month with toLocaleString');
 });
 

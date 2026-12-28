@@ -77,6 +77,74 @@ export function defaultAdvanceTargetMonth(referenceDate = new Date()) {
   return shiftMonthKey(monthsForHistory(referenceDate)[0], 1);
 }
 
+// Chief order 2026-12-28: Quick Collect billing-month auto-detect.
+// The cutoff day from which a settled customer's payment is plainly
+// next month's money (28 December payment counts in January). The
+// rule, in order — money safety first, the calendar second:
+//   1. An open bill for the payment month or earlier wins: the
+//      oldest due is settled first, even on/after the cutoff (a
+//      28 December payment against an unpaid December bill is
+//      December's money, never silently January's).
+//   2. An open future bill (already generated) is the month.
+//   3. Non-bill dues only (manual baqaya / ticket / boost charges):
+//      the payment month itself — charges are not next month's bill.
+//   4. Nothing due: the money can only be advance for the next
+//      month, on/after the cutoff by the owner's rule and before it
+//      as an early advance (the long-standing advance default).
+// The operator can always override the detected month manually; this
+// helper only chooses the starting point and names its reason.
+export const BILLING_MONTH_CUTOFF_DAY = 28;
+
+export function detectBillingMonth({ paymentDate = '', earliestUnpaidMonth = null, hasNonBillDues = false } = {}, referenceDate = new Date()) {
+  const dateText = /^\d{4}-\d{2}-\d{2}$/.test(String(paymentDate ?? ''))
+    ? String(paymentDate)
+    : monthsForHistory(referenceDate)[0] + '-01';
+  const payMonth = dateText.slice(0, 7);
+  const day = Number(dateText.slice(8, 10)) || 1;
+  const unpaid = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(earliestUnpaidMonth ?? ''))
+    ? String(earliestUnpaidMonth) : null;
+  if (unpaid && unpaid <= payMonth) {
+    return { month: unpaid, kind: 'due', reason: unpaid === payMonth ? 'current-due' : 'oldest-due', cutoffDay: BILLING_MONTH_CUTOFF_DAY };
+  }
+  if (unpaid && unpaid > payMonth) {
+    return { month: unpaid, kind: 'advance', reason: 'future-bill', cutoffDay: BILLING_MONTH_CUTOFF_DAY };
+  }
+  if (hasNonBillDues === true) {
+    return { month: payMonth, kind: 'due', reason: 'charges-only', cutoffDay: BILLING_MONTH_CUTOFF_DAY };
+  }
+  return {
+    month: shiftMonthKey(payMonth, 1),
+    kind: 'advance',
+    reason: day >= BILLING_MONTH_CUTOFF_DAY ? 'month-end' : 'settled-advance',
+    cutoffDay: BILLING_MONTH_CUTOFF_DAY
+  };
+}
+
+// Chief 2026-12-28 (receipt wazahat): jab bakaya zero ho aur payment
+// advance ho to woh agle mahine ka bill hai — receipt billing month,
+// dues aur next due date teeno isi ek logic se. The latest month a
+// customer's non-voided advance payments are FOR; the next due month
+// is the month after it (January advance paid 28 Dec -> next due in
+// February, never 5 January). Null when no targeted advance exists.
+export function latestAdvanceTargetMonth(customer) {
+  let latest = null;
+  for (const bill of Array.isArray(customer?.bills) ? customer.bills : []) {
+    for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
+      if (payment?.voided === true) continue;
+      const target = advancePaymentTargetMonth(payment);
+      if (target && (!latest || target > latest)) latest = target;
+    }
+  }
+  return latest;
+}
+
+export function nextDueMonthAfterAdvance(customer, fallbackMonth) {
+  const latest = latestAdvanceTargetMonth(customer);
+  if (!latest) return fallbackMonth;
+  const after = shiftMonthKey(latest, 1);
+  return after > fallbackMonth ? after : fallbackMonth;
+}
+
 /**
  * The target months the advance entry points offer: the current month
  * first, then the following months (spanMonths entries in total). The

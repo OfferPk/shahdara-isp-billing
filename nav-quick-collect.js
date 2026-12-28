@@ -148,7 +148,7 @@ import {
 } from './speed-addon.js';
 import { buildConcessionSuggestion, buildUptimeConcessionSuggestion, concessionBadgeText, roundedConcessionSuggestion } from './concession-helper.js?v=1.11.0';
 import { planLateFeeWaiver, lateFeeWaiverRefusal, waivedLateFeeStampFor, lateFeeWaiverOf, restoreWaivedLateFee } from './late-fee-waiver.js';
-import { normalPaymentBlockReason, advanceTargetMonthOptions, defaultAdvanceTargetMonth } from './advance-payment.js';
+import { normalPaymentBlockReason, advanceTargetMonthOptions, defaultAdvanceTargetMonth, detectBillingMonth } from './advance-payment.js';
 import { findRecentDuplicate, duplicatePaymentBypassKey, duplicateTidBypassKey, askDuplicatePayment } from './duplicate-payment-guard.js';
 import { buildMonthlyUptime, splitMinutes } from './uptime-tracking.js';
 import { computePaymentDateChip, isFuturePaymentDate, paymentDateChipForDate } from './backdated-payment-helper.js';
@@ -1014,6 +1014,17 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     manualBaqayaPending,
 
     payableTotal,
+    // Chief 2026-12-28: billing-month auto-detect starting point for
+    // the visible Quick Collect section. targetMonth above stays the
+    // settlement month exactly as before; this only names the month
+    // the money is FOR (advance target when settled, oldest due
+    // otherwise) and why, so the form can show and pre-select it.
+    earliestUnpaidMonth,
+    detectedBillingMonth: detectBillingMonth({
+      paymentDate: getPakistanLocalDate(referenceDate),
+      earliestUnpaidMonth,
+      hasNonBillDues: ticketChargesPending > 0 || addonChargesPendingTotal > 0 || manualBaqayaPending > 0
+    }, referenceDate),
     todayDate: getPakistanLocalDate(referenceDate),
     defaultMethod: lastMethod,
     lastPaidBy,
@@ -1299,6 +1310,7 @@ export function executeQuickCollection(state, {
   // stamps, and a void therefore restores it exactly. Advance-tagged
   // collections never settle baqaya (advance money is pre-payment
   // credit by definition).
+  let preDuesCentsTotal = 0;
   let settledTicketLines = [];
   let settledBaqayaLines = [];
   let settledAddonLines = [];
@@ -1310,6 +1322,7 @@ export function executeQuickCollection(state, {
       const s = preAllocations.forMonth(customerId, b.month);
       if (s?.balanceDueCents && s.balanceDueCents > 0) preDuesCents += s.balanceDueCents;
     }
+    preDuesCentsTotal = preDuesCents;
     let remainderCents = Math.max(0, Math.round(numAmount * 100) - preDuesCents);
     if (kind !== 'advance') {
       const baqayaPlan = planManualBaqayaSettlement(customer, remainderCents);
@@ -1641,6 +1654,11 @@ export function executeQuickCollection(state, {
     // receipt instead of printing 'Unassigned'.
     area: customer.mohalla || customer.area || 'Not recorded',
     month: targetMonth,
+    // Chief 2026-12-28: display billing month — advance with zero
+    // baqaya is the target month's bill; month above stays the
+    // origin bill month for correction/lookup.
+    billingMonth: (kind === 'advance' && advanceTargetMonth && preDuesCentsTotal === 0) ? advanceTargetMonth : targetMonth,
+    advanceTargetMonth: kind === 'advance' ? (advanceTargetMonth || '') : '',
     date: pDate,
     amount: numAmount,
     method: pMethod,
@@ -1903,7 +1921,7 @@ export function formatQuickCollectWhatsAppReceipt(receipt, options = {}) {
     `👤 *${L.customer}:* ${receipt.customerName} (#${receipt.customerNumber})`,
     receipt.phone ? `📱 *${L.phone}:* ${receipt.phone}` : null,
     `📍 *${L.area}:* ${receipt.area}`,
-    `🗓️ *${L.billingMonth}:* ${receipt.month}`,
+    `🗓️ *${L.billingMonth}:* ${receipt.billingMonth || receipt.month}`,
     ``,
     `💵 *${L.amountReceived}:* PKR ${amountStr}`,
     ...(Number(receipt.advanceCreditGenerated) > 0 ? [`🪙 *Change Kept as Advance Credit / بقایا ایڈوانس کریڈٹ:* PKR ${formatReceiptMoneyFigure(receipt.advanceCreditGenerated)}`] : []),
@@ -2496,7 +2514,7 @@ export async function generateReceiptImageBlob(receipt) {
   // before (Remaining Balance bold red #dc2626). Same rule as the
   // success card below and the WhatsApp draft — no 'PKR 0' anywhere on
   // a settled receipt.
-  const monthText = shortMonthLabel(receipt.month) || '-';
+  const monthText = shortMonthLabel(receipt.billingMonth || receipt.month) || '-';
   ctx.fillStyle = '#5b5270';
   ctx.font = '13px system-ui, -apple-system, sans-serif';
   ctx.fillText('Payment Method', 30, 354);
@@ -3546,7 +3564,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
   // never the device clock — an October payment recorded in November
   // reads October. monthName returns '' for a missing/invalid month,
   // so the row renders only for a valid bill month.
-  const billMonthName = monthName(receipt.month);
+  const billMonthName = monthName(receipt.billingMonth || receipt.month);
   // SISP-43: ticket charges settled by this receipt, one row per ticket.
   // QC success modal redesign (2026-12-03): the grid leftovers render
   // as container rows now (the .qc-receipt-grid div is gone) — same
@@ -3983,6 +4001,12 @@ export function setupQuickCollectModal({
   const contributorSelect = document.getElementById('quickCollectContributorSelect');
   const advanceCheckbox = document.getElementById('quickCollectAdvanceCheckbox');
   const advanceTargetSelect = document.getElementById('quickCollectAdvanceTargetMonth');
+  // Chief 2026-12-28: visible billing-month auto-detect section
+  // (null when the host page predates it).
+  const autoMonthSelect = typeof document !== 'undefined' ? document.getElementById('quickCollectAutoMonthSelect') : null;
+  const autoMonthLine = typeof document !== 'undefined' ? document.getElementById('quickCollectAutoMonthLine') : null;
+  const autoDueDateInput = typeof document !== 'undefined' ? document.getElementById('quickCollectAutoDueDate') : null;
+  const autoDueLine = typeof document !== 'undefined' ? document.getElementById('quickCollectAutoDueLine') : null;
   const dueAmountVal = document.getElementById('quickCollectDueAmountVal');
   // Plan 376: the offered pre-fill line under the amount field (null
   // when the host page predates it).
@@ -4191,6 +4215,94 @@ export function setupQuickCollectModal({
       billMonthLine.textContent = `${t('qc_bill_month_label')}: ${monthLabel(month)}`;
     }
     billMonthLine.hidden = false;
+  }
+  // Chief 2026-12-28: visible billing-month auto-detect section.
+  // The unified select names the month the money counts in; it
+  // drives the existing settlement month + advance target fields,
+  // so the save path, allocation engine and receipt stay exactly
+  // as they were. A future month means advance for that month
+  // (attach current bill, kind advance, targetMonth future); a
+  // current/past month means ordinary settlement of that month.
+  function autoMonthOptionMonths() {
+    const future = advanceTargetMonthOptions().slice(1).reverse();
+    return [...future, ...monthsForHistory()];
+  }
+  function ensureSelectOption(select, month) {
+    if (!select || !month) return;
+    if (![...select.options].some((o) => o.value === month)) {
+      const opt = document.createElement('option');
+      opt.value = month;
+      opt.textContent = monthLabel(month);
+      select.appendChild(opt);
+    }
+  }
+  function renderAutoMonthLine() {
+    if (!autoMonthLine) return;
+    const month = autoMonthSelect?.value || autoMonthDetected?.month || '';
+    if (!month || !activeDefaults) {
+      autoMonthLine.textContent = '';
+      autoMonthLine.hidden = true;
+      return;
+    }
+    const key = autoMonthManual ? 'qc_auto_month_manual'
+      : autoMonthDetected?.reason === 'oldest-due' ? 'qc_auto_month_due'
+      : autoMonthDetected?.reason === 'current-due' || autoMonthDetected?.reason === 'charges-only' ? 'qc_auto_month_current'
+      : autoMonthDetected?.reason === 'month-end' ? 'qc_auto_month_month_end'
+      : 'qc_auto_month_advance';
+    autoMonthLine.textContent = t(key, null, { month: monthLabel(month) });
+    autoMonthLine.hidden = false;
+  }
+  function defaultDueDateForBillingMonth(month) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month ?? ''))) return '';
+    const [y, m] = month.split('-').map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    return `${next}-05`;
+  }
+  function applyAutoMonth(month) {
+    if (!month) return;
+    const currentMonth = monthsForHistory()[0];
+    if (autoMonthSelect) {
+      ensureSelectOption(autoMonthSelect, month);
+      autoMonthSelect.value = month;
+    }
+    if (month > currentMonth) {
+      if (advanceCheckbox) advanceCheckbox.checked = true;
+      if (advanceTargetSelect) {
+        ensureSelectOption(advanceTargetSelect, month);
+        advanceTargetSelect.value = month;
+      }
+      if (monthSelect && activeDefaults?.targetMonth) {
+        ensureSelectOption(monthSelect, activeDefaults.targetMonth);
+        monthSelect.value = activeDefaults.targetMonth;
+      }
+    } else {
+      if (advanceCheckbox) advanceCheckbox.checked = false;
+      if (monthSelect) {
+        ensureSelectOption(monthSelect, month);
+        monthSelect.value = month;
+      }
+    }
+    if (autoDueDateInput && !autoDueManual) autoDueDateInput.value = defaultDueDateForBillingMonth(month);
+    if (autoDueLine) { autoDueLine.hidden = !autoDueManual; autoDueLine.textContent = autoDueManual ? t('qc_auto_due_manual') : ''; }
+    renderMonthNoteConditionals();
+    refreshMonthDependentBoxes();
+    renderAutoMonthLine();
+  }
+  function renderAutoBillingMonth() {
+    if (!autoMonthSelect || !activeDefaults) { renderAutoMonthLine(); return; }
+    const months = autoMonthOptionMonths();
+    const keep = autoMonthManual ? autoMonthSelect.value : '';
+    autoMonthSelect.innerHTML = months.map(m =>
+      `<option value="${m}">${monthLabel(m)}</option>`
+    ).join('');
+    autoMonthDetected = detectBillingMonth({
+      paymentDate: dateInput?.value || activeDefaults.todayDate || '',
+      earliestUnpaidMonth: activeDefaults.earliestUnpaidMonth ?? null,
+      hasNonBillDues: (activeDefaults.ticketChargesPending ?? 0) > 0
+        || (activeDefaults.addonChargesPending ?? 0) > 0
+        || (activeDefaults.manualBaqayaPending ?? 0) > 0
+    });
+    applyAutoMonth(keep || autoMonthDetected.month);
   }
   // Plan 629: the amount field always shows the bill it pays against
   // and the remaining due after the typed amount — "Bill {month}
@@ -5024,6 +5136,12 @@ export function setupQuickCollectModal({
   let packageChangeBusy = false;
   let activeCustomerId = null;
   let activeDefaults = null;
+  // Chief 2026-12-28: auto-detected billing month state. Manual
+  // once the operator picks a month themselves (visible select or
+  // the More Options fields); date changes then stop re-detecting.
+  let autoMonthManual = false;
+  let autoMonthDetected = null;
+  let autoDueManual = false;
   let activeReceipt = null;
   // Plan 539: the Back-to-picker draft — what the operator had typed
   // (amount, method, date, TID, month) when leaving the form via Back,
@@ -5447,6 +5565,48 @@ export function setupQuickCollectModal({
 
   // SISP-30: refresh the concession badge when the operator picks another month.
   monthSelect?.addEventListener('change', refreshMonthDependentBoxes);
+  // Chief 2026-12-28: manual billing-month override in the visible
+  // section; the More Options fields stay in sync both ways, and a
+  // payment-date change re-detects only until the operator chooses.
+  autoMonthSelect?.addEventListener('change', () => {
+    autoMonthManual = true;
+    applyAutoMonth(autoMonthSelect.value);
+    saveQuickCollectDraft();
+  });
+  monthSelect?.addEventListener('change', () => {
+    if (!advanceCheckbox?.checked && monthSelect.value) {
+      autoMonthManual = true;
+      if (autoMonthSelect) { ensureSelectOption(autoMonthSelect, monthSelect.value); autoMonthSelect.value = monthSelect.value; }
+      renderAutoMonthLine();
+    }
+  });
+  advanceCheckbox?.addEventListener('change', () => {
+    const month = advanceCheckbox.checked
+      ? (advanceTargetSelect?.value || defaultAdvanceTargetMonth())
+      : (monthSelect?.value || activeDefaults?.targetMonth || '');
+    if (month && autoMonthSelect) {
+      autoMonthManual = true;
+      ensureSelectOption(autoMonthSelect, month);
+      autoMonthSelect.value = month;
+      renderAutoMonthLine();
+    }
+  });
+  advanceTargetSelect?.addEventListener('change', () => {
+    if (advanceCheckbox?.checked && advanceTargetSelect.value && autoMonthSelect) {
+      autoMonthManual = true;
+      ensureSelectOption(autoMonthSelect, advanceTargetSelect.value);
+      autoMonthSelect.value = advanceTargetSelect.value;
+      renderAutoMonthLine();
+    }
+  });
+  dateInput?.addEventListener('change', () => {
+    if (!autoMonthManual && activeDefaults) renderAutoBillingMonth();
+  });
+  autoDueDateInput?.addEventListener('change', () => {
+    autoDueManual = true;
+    if (autoDueLine) { autoDueLine.hidden = false; autoDueLine.textContent = t('qc_auto_due_manual'); }
+    saveQuickCollectDraft();
+  });
 
   // SISP-101: the waiver gate depends on the amount being collected, so
   // the box re-plans on every amount edit (chips re-render explicitly —
@@ -6849,6 +7009,8 @@ export function setupQuickCollectModal({
     transactionId: transactionIdInput?.value ?? '',
     senderName: senderNameInput?.value ?? '', senderDigits: senderDigitsInput?.value ?? '',
     advance: !!advanceCheckbox?.checked, advanceTarget: advanceTargetSelect?.value ?? '',
+    autoMonth: autoMonthSelect?.value ?? '', autoMonthManual: !!autoMonthManual,
+    autoDueDate: autoDueDateInput?.value ?? '', autoDueManual: !!autoDueManual,
     split: !!splitToggle?.checked, splitAmount: splitAmountInput?.value ?? '',
     splitMethod: splitMethodSelect?.value ?? '',
     splitTransactionId: splitTransactionIdInput?.value ?? '',
@@ -6927,6 +7089,15 @@ export function setupQuickCollectModal({
     setVal(splitSenderNameInput, f.splitSenderName);
     setVal(splitSenderDigitsInput, f.splitSenderDigits);
     setVal(splitOverrideReasonInput, f.splitOverrideReason);
+    // Chief 2026-12-28: restored manual billing-month choice wins
+    // over fresh detection; an old draft without it re-detects.
+    if (f.autoDueDate) { autoDueManual = !!f.autoDueManual; if (autoDueDateInput) autoDueDateInput.value = f.autoDueDate; }
+    if (f.autoMonth) {
+      autoMonthManual = !!f.autoMonthManual;
+      applyAutoMonth(f.autoMonth);
+    } else {
+      renderAutoBillingMonth();
+    }
     renderMonthNoteConditionals();
     if (typeof updateDigitalVisibility === 'function') updateDigitalVisibility(methodSelect?.value ?? '');
     if (typeof updateSplitVisibility === 'function') updateSplitVisibility();
@@ -7252,6 +7423,13 @@ export function setupQuickCollectModal({
           `<option value="${m}" ${m === targetDefault ? 'selected' : ''}>${monthLabel(m)}</option>`
         ).join('');
       }
+
+      // Chief 2026-12-28: fresh open re-detects the billing month
+      // (manual choice from a previous customer never carries over;
+      // a restored draft below re-applies its own manual choice).
+      autoMonthManual = false;
+      autoDueManual = false;
+      renderAutoBillingMonth();
 
       // SISP-30: concession badge for the target month (refreshes on month change).
       renderConcessionBox(customerId, activeDefaults.targetMonth);
@@ -10490,7 +10668,14 @@ export function setupQuickCollectModal({
           // After the save succeeds only: a failed split restores the
           // recorder's device side effects, and a collector that never
           // saved must not be remembered.
-          rememberLastCollector(collectedByVal);
+          // Chief 2026-12-28: manual next-due-date override from the
+      // auto section, stored on the customer record (one cycle,
+      // same override the success-card editor writes). Applied
+      // AFTER addPayment, which clears any older override.
+      if (autoDueManual && autoDueDateInput?.value && isStrictDate(autoDueDateInput.value) && autoDueDateInput.value > getPakistanLocalDate()) {
+        try { nextState = updateCustomerProfile(nextState, activeCustomerId, { nextDueDateOverride: autoDueDateInput.value }); } catch {}
+      }
+      rememberLastCollector(collectedByVal);
 
           if (splitResult.nextTickets) {
             saveTickets(splitResult.nextTickets);
@@ -10592,7 +10777,7 @@ export function setupQuickCollectModal({
       // Sharafat 1: the overpayment choice and the excess-cash note
       // are read BEFORE the split branch above (both paths share
       // them) — the single submit below reads the same variables.
-      const { nextState, receipt, nextTickets, wadaRecords, wadaMirrorStatus } = executeQuickCollection(state, {
+      let { nextState, receipt, nextTickets, wadaRecords, wadaMirrorStatus } = executeQuickCollection(state, {
         customerId: activeCustomerId,
         month: monthVal,
         amount: amountVal,
@@ -11006,7 +11191,7 @@ export function setupQuickCollectModal({
           receiptNumber: formatReceiptDisplayNumber(activeReceipt) || '',
           customerName: activeReceipt.customerName || '',
           customerNumber: activeReceipt.customerNumber ? String(activeReceipt.customerNumber) : '',
-          monthLabel: activeReceipt.month || '',
+          monthLabel: activeReceipt.billingMonth || activeReceipt.month || '',
           dateTimeLabel: formatQcReceiptDate(activeReceipt.date),
           amount: money(split ? split.totalReceived : activeReceipt.amount),
           // Plan 575 (D9(a)): the method row is the legs' methods

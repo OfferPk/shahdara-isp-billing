@@ -329,7 +329,7 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
     // present, else re-derived from the receipt's own fields.
     verificationCode: text(receipt.verificationCode) || receiptCodeForReceipt(receipt),
     paymentDate: text(receipt.paymentDate),
-    month: text(receipt.servicePeriodStart)?.slice(0, 7) || '',
+    month: text(receipt.billingMonth) || text(receipt.servicePeriodStart)?.slice(0, 7) || '',
     customerName: romanName,
     urduName: urduName && urduName !== romanName ? urduName : '',
     connectionId: text(receipt.customerId),

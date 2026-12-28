@@ -762,7 +762,7 @@ import { buildRevenueLeakAudit, buildRevenueLeakSummary } from './revenue-leak-d
 import { setupBulkTariffDialog } from './bulk-tariff-updater.js';
 import { buildBottleneckSuspects, buildBottleneckSummary, bottleneckForCustomer } from './hardware-speed-audit.js';
 import { buildFieldDispatchBoard, DISPATCH_ITEM_TYPES, UNASSIGNED_ZONE_KEY } from './field-dispatch-board.js';
-import { advanceBalanceCents, normalPaymentBlockReason, recordAdvancePayment, advanceTargetMonthOptions, defaultAdvanceTargetMonth, advancePaymentTargetMonth } from './advance-payment.js';
+import { advanceBalanceCents, normalPaymentBlockReason, recordAdvancePayment, advanceTargetMonthOptions, defaultAdvanceTargetMonth, advancePaymentTargetMonth, nextDueMonthAfterAdvance } from './advance-payment.js';
 import { recordPrepay, prepayQuote, PREPAY_MONTH_OPTIONS } from './advance-prepay.js';
 import { projectNextMonthInvoice } from './next-bill-projector.js';
 import { customerVisitWindow, VISIT_WINDOW_LABEL_KEYS } from './visit-time-window.js';
@@ -26408,7 +26408,7 @@ function infoCardForCustomer(customer, variant) {
     monthlyPrice: price,
     cycleDueDay: cycleChoice ? cycleChoice.dueDay : DEFAULT_BILL_DUE_DAY,
     cycleIsDefault: !cycleChoice,
-    nextDueDate: dueDateForBillMonth(cycleChoice, nextMonth),
+    nextDueDate: dueDateForBillMonth(cycleChoice, nextDueMonthAfterAdvance(customer, nextMonth)),
     connectionStatus: manualServiceStatusBareLabel(customer.serviceStatus),
     expiryDate: customer.expiryDate,
     supportContact,
@@ -26468,7 +26468,9 @@ function fallbackNextDueDateForCustomer(customerId) {
   const today = localDate();
   const [year, month] = today.slice(0, 7).split('-').map(Number);
   const nextMonth = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
-  return dueDateForBillMonth(findBillingCycleChoice(loadBillingCycleChoices(), customerId), nextMonth);
+  // Chief 2026-12-28: January advance paid in December -> next due
+  // is February's cycle date, never 5 January.
+  return dueDateForBillMonth(findBillingCycleChoice(loadBillingCycleChoices(), customerId), nextDueMonthAfterAdvance(customer, nextMonth));
 }
 // Build one customer's balance reply from this profile's own
 // figures: total outstanding from the shared figures helper, the

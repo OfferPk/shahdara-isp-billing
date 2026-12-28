@@ -7746,27 +7746,33 @@ export function setupQuickCollectModal({
   // Voice payment (Option 1) — the QC context for startVoicePayment
   // (voice-payment.js). The roster is the 'all' pool (archived excluded
   // by getPendingCollectionCustomers); dues are the shared total
-  // (open-bill balances + unpaid manual baqaya, in cents, like the
-  // entry's totalDues in rupees). prefill opens the existing form with
-  // the parsed values and submit() fires the existing submit handler —
-  // every gate (waiver, overpayment, large-cash, digital TID) applies
-  // unchanged, and the success step / share / 10 s Undo run verbatim.
+  // (open-bill balances + unpaid manual baqaya + pending ticket/boost
+  // charges, in cents, like the entry's totalDues in rupees — Batch16:
+  // the voice gate reads the same payable the collect form charges, so
+  // a charges-only customer never reads PKR 0 / no-dues). Each call
+  // builds a FRESH charges snapshot (roster at mic tap, dues after the
+  // transcript) so charges settled while recording are honoured.
+  // prefill opens the existing form with the parsed values and submit()
+  // fires the existing submit handler — every gate (waiver,
+  // overpayment, large-cash, digital TID) applies unchanged, and the
+  // success step / share / 10 s Undo run verbatim.
   function qcVoiceRoster() {
     const state = getState();
     if (!state) return [];
-    return getPendingCollectionCustomers(state, '', 'all').map((entry) => ({
+    return getPendingCollectionCustomers(state, '', 'all', new Date(), quickCollectChargesByCustomer(state, loadTickets(), new Date())).map((entry) => ({
       id: entry.id,
       name: entry.name,
       mohalla: entry.mohalla || '',
       archived: false,
       totalDuesCents: Math.round((entry.totalDues || 0) * 100),
+      chargesCents: Math.round((entry.chargesDue || 0) * 100),
     }));
   }
 
   function qcVoiceDues(customerId) {
     const state = getState();
     if (!state) return null;
-    const entry = getPendingCollectionCustomers(state, '', 'all')
+    const entry = getPendingCollectionCustomers(state, '', 'all', new Date(), quickCollectChargesByCustomer(state, loadTickets(), new Date()))
       .find((e) => e.id === customerId);
     if (!entry) return null;
     const customer = state.customers.find((c) => c.id === customerId);
@@ -7777,6 +7783,7 @@ export function setupQuickCollectModal({
       .sort();
     return {
       totalDuesCents: Math.round((entry.totalDues || 0) * 100),
+      chargesCents: Math.round((entry.chargesDue || 0) * 100),
       openMonths,
       currentMonth: monthsForHistory()[0],
       targetMonth: entry.targetMonth,

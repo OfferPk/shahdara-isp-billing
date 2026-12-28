@@ -1407,6 +1407,7 @@ export const TRANSLATIONS = {
     due_waada_today: 'Waada today',
     due_waada_future: 'Waada · {date}',
     due_showing_split: 'Arrears {arrears} · {month} onward {current}',
+    due_showing_charges: 'of which ticket/boost charges {charges}',
     due_empty_all_clear: 'All clear — nobody owes anything right now.',
     due_empty_no_match: 'No customers match this filter.',
     due_empty_search: 'No dues match “{query}”.',
@@ -1415,6 +1416,7 @@ export const TRANSLATIONS = {
     recovery_pill_medium: 'Medium',
     recovery_pill_low: 'Low',
     recovery_pill_waada: 'Waada Due',
+    recovery_pill_charges: 'Charges',
     dash_cash_oldest: 'Oldest: {date} · {days} day(s) not handed over',
     dash_dues_bridge_head: 'Due List {list}',
     dash_dues_bridge_missing: 'this month bill pending {amount}',
@@ -6207,7 +6209,8 @@ export const TRANSLATIONS = {
     cust_retention_export_year_count: 'Export {year} CSV · {count} bill months',
     cust_retention_export_empty_reason: 'No bill months in {year} — nothing to export.',
     cust_retention_export_done: 'Exported {count} bill-month rows for {year}.',
-    dash_perf_render: 'last render {ms} ms',
+    dash_perf_render: 'prev dashboard render KPI {kpi} ms · full {full} ms',
+    dash_perf_first: 'first KPI {kpi} ms · full {full} ms',
   },
 
   ur: {
@@ -7581,6 +7584,7 @@ export const TRANSLATIONS = {
     due_waada_today: 'وعدہ آج ہے',
     due_waada_future: 'وعدہ · {date}',
     due_showing_split: 'پرانا بقایا {arrears} · {month} سے آگے {current}',
+    due_showing_charges: 'جس میں ٹکٹ/بوسٹ چارجز {charges}',
     due_empty_all_clear: 'سب صاف ہے — اس وقت کسی کا بقایا نہیں۔',
     due_empty_no_match: 'اس فلٹر سے کوئی گاہک نہیں ملا۔',
     due_empty_search: '”{query}“ سے کوئی بقایا نہیں ملا۔',
@@ -7589,6 +7593,7 @@ export const TRANSLATIONS = {
     recovery_pill_medium: 'درمیانہ',
     recovery_pill_low: 'کم',
     recovery_pill_waada: 'وعدہ واجب',
+    recovery_pill_charges: 'چارجز',
     dash_cash_oldest: 'سب سے پرانی: {date} · {days} دن سے حوالگی باقی',
     dash_dues_bridge_head: 'بقایا فہرست {list}',
     dash_dues_bridge_missing: 'اس مہینے کا بل باقی {amount}',
@@ -12309,7 +12314,8 @@ export const TRANSLATIONS = {
     cust_retention_export_year_count: '{year} کی CSV برآمد کریں · {count} بل کے مہینے',
     cust_retention_export_empty_reason: '{year} میں بل کا کوئی مہینہ نہیں — برآمد کے لیے کچھ نہیں۔',
     cust_retention_export_done: '{year} کے {count} بل مہینوں کا ریکارڈ CSV میں برآمد ہو گیا۔',
-    dash_perf_render: 'آخری رینڈر {ms} ملی سیکنڈ',
+    dash_perf_render: 'پچھلا ڈیش بورڈ رینڈر KPI {kpi} ملی سیکنڈ · مکمل {full} ملی سیکنڈ',
+    dash_perf_first: 'پہلا KPI {kpi} ملی سیکنڈ · مکمل {full} ملی سیکنڈ',
   }
 };
 

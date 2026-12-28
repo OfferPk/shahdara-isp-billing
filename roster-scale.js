@@ -426,6 +426,14 @@ const RETENTION_DEFAULT_LABELS = {
   colYear: 'Year', colCustomers: 'Customers', colBillMonths: 'Bill months',
   colPayments: 'Payments', colArchived: 'Archived', colRange: 'Bill months range',
   colExport: 'Export', exportYear: 'Export {year} CSV',
+  // Batch15: the year button states how many bill-month rows its
+  // CSV will hold, and a billMonths=0 year (archived-only) is
+  // disabled with the reason beside it instead of downloading a
+  // header-only file. Callers may inject localized templates via
+  // labels.exportYearCount / labels.exportEmptyReason; the English
+  // defaults keep every existing caller honest without new wiring.
+  exportYearCount: 'Export {year} CSV · {count} bill months',
+  exportEmptyReason: 'No bill months in {year} — nothing to export.',
 };
 export function retentionViewHtml(view, labels = {}) {
   // Batch10 Customers: labels are injected by the caller (app.js
@@ -467,13 +475,35 @@ export function retentionViewHtml(view, labels = {}) {
       `<p>${escapeHtml(L.empty)}</p>` +
       `<p>${escapeHtml(policy)}</p>${csvNoteHtml}</div>`;
   }
-  const rows = years.map((row) => `<tr><td>${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}</td>` +
-    `<td>${escapeHtml(countOf(row.customers))}</td>` +
-    `<td>${escapeHtml(countOf(row.billMonths))}</td>` +
-    `<td>${escapeHtml(countOf(row.payments))}</td>` +
-    `<td>${escapeHtml(countOf(row.archivedCustomers))}</td>` +
-    `<td><bdi dir="ltr">${escapeHtml(canonicalMonthKey(row.oldestMonth) ?? '—')} – ${escapeHtml(canonicalMonthKey(row.newestMonth) ?? '—')}</bdi></td>` +
-    `<td><button type="button" class="secondary-button" data-retention-export-year="${escapeHtml(foldDigits(stripInvisible(row.year)).trim())}">${escapeHtml(L.exportYear.replaceAll('{year}', foldDigits(stripInvisible(row.year)).trim()))}</button></td></tr>`).join('');
+  const rows = years.map((row) => {
+    const year = foldDigits(stripInvisible(row.year)).trim();
+    // Batch15: billMonths IS the retentionYearCsv row count for the
+    // year (same dedupe / seen-month / canonical-month rules), so
+    // the button preview can never promise rows the CSV lacks.
+    const billMonths = countOf(row.billMonths);
+    // A legacy caller injecting only exportYear keeps its own
+    // language and gains the count; exportYearCount wins when both
+    // are injected, and the English default carries the full text.
+    const exportTemplate = typeof labels?.exportYearCount === 'string' && labels.exportYearCount
+      ? labels.exportYearCount
+      : typeof labels?.exportYear === 'string' && labels.exportYear
+        ? `${labels.exportYear} · {count}`
+        : L.exportYearCount;
+    const exportLabel = exportTemplate
+      .replaceAll('{year}', year).replaceAll('{count}', String(billMonths));
+    const emptyReason = billMonths === 0
+      ? `<div id="retentionExportEmpty${escapeHtml(year)}" class="retention-export-empty-reason" style="margin-top:4px;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45;font-size:.85em;opacity:.82">${escapeHtml(L.exportEmptyReason.replaceAll('{year}', year))}</div>`
+      : '';
+    const describedBy = billMonths === 0
+      ? ` aria-describedby="retentionExportEmpty${escapeHtml(year)}"` : '';
+    return `<tr><td>${escapeHtml(year)}</td>` +
+      `<td>${escapeHtml(countOf(row.customers))}</td>` +
+      `<td>${escapeHtml(billMonths)}</td>` +
+      `<td>${escapeHtml(countOf(row.payments))}</td>` +
+      `<td>${escapeHtml(countOf(row.archivedCustomers))}</td>` +
+      `<td><bdi dir="ltr">${escapeHtml(canonicalMonthKey(row.oldestMonth) ?? '—')} – ${escapeHtml(canonicalMonthKey(row.newestMonth) ?? '—')}</bdi></td>` +
+      `<td><button type="button" class="secondary-button" style="max-width:100%;white-space:normal;overflow-wrap:anywhere" data-retention-export-year="${escapeHtml(year)}" data-retention-bill-months="${billMonths}"${billMonths === 0 ? ' disabled' : ''}${describedBy}>${escapeHtml(exportLabel)}</button>${emptyReason}</td></tr>`;
+  }).join('');
   return `<div class="retention-view"><h4>${escapeHtml(L.titleByYear)}</h4>` +
     `<p>${escapeHtml(policy)}</p>${csvNoteHtml}` +
     `<table class="retention-table"><thead><tr><th>${escapeHtml(L.colYear)}</th><th>${escapeHtml(L.colCustomers)}</th>` +

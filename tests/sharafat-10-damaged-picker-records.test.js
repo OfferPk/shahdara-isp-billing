@@ -192,7 +192,7 @@ test('damaged records are skipped before the engine runs, and the render scores 
   assert.ok(wiringSrc.includes('export function countSkippedDamagedCustomers(state)'), 'the skipped count must be exported');
   assert.ok(wiringSrc.includes('calculatePaymentAllocations(healthyState)'), // Batch7 stable healthy identity
     'the pool must run allocations on the healthy roster only — the engine sorts by month/date with no guard');
-  assert.ok(wiringSrc.includes('buildSmartDuesRecovery(healthyState, new Date())'),
+  assert.ok(wiringSrc.includes('buildSmartDuesRecovery(healthyState, new Date(), null, chargesMap)'),
     'the picker render must score the healthy roster — the scorer runs the same engine over its state');
   assert.ok(wiringSrc.includes('skippedDamagedNoteText(skippedDamaged)'), 'the render must surface the skipped count');
 });

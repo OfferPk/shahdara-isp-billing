@@ -424,7 +424,7 @@ test('wiring: the pick step renders the quick-pick row on every list render', ()
   // (2026-11-19, item 2) lengthened it again — the summary line now
   // carries the pool/row PKR in a 3-arg call — so the window is
   // 2200; the call itself sits ~1880 chars in.
-  const block = wiring.slice(start, start + 3000); // batch5 shared-context + batch8 poolIds/recent-skip lines
+  const block = wiring.slice(start, start + 3400); // batch5 shared-context + batch8 poolIds/recent-skip + batch15 charges snapshot lines
   assert.match(block, /renderRecentQuickPick\(\)/);
 });
 
@@ -435,7 +435,7 @@ test('wiring: the row is built from the payment records and the picker dues', ()
   const block = wiring.slice(start, start + 1200);
   assert.match(block, /recentQuickPickEntries\(/);
   assert.match(block, /listTransactions\(state\)/);
-  assert.match(block, /getPendingCollectionCustomers\(state, '', 'all'\)/);
+  assert.match(block, /getPendingCollectionCustomers\(state, '', 'all', new Date\(\), quickCollectChargesByCustomer/); // Batch15 charges-aware
 });
 
 test('wiring: tapping a quick-pick row opens the customer payment form', () => {

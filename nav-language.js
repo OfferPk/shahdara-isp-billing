@@ -4835,6 +4835,8 @@ export const TRANSLATIONS = {
     qc_lfd_one: "1 customer phone ends with {digits}.",
     qc_lfd_many: "{count} customer phones end with {digits}.",
     qc_bill_dues_line: "{amount} bill dues",
+    qc_charges_dues_line: "{amount} ticket/boost charges",
+    qc_card_charges_line: "Ticket/boost charges {amount}",
     qc_status_overdue: "Overdue",
     qc_status_due: "Due",
     qc_status_paid_up: "Paid up",
@@ -4870,6 +4872,10 @@ export const TRANSLATIONS = {
     due_signal_unpaid_bills: "{count} unpaid bills",
     due_signal_waada_overdue: "Waada overdue since {date}",
     due_formula: "Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.",
+    due_reason_outstanding_charges: "Outstanding {amount} + ticket/boost charges {charges} (+{points} amount points).",
+    due_reason_charge_age: "Ticket/boost charges pending for {days} days (+{points} points).",
+    due_signal_charges_arrears_from: "ticket/boost charges arrears from {month}",
+    due_formula_charges: "Outstanding amount incl. ticket/boost charges (6–30 points) + overdue days incl. charge age (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, dated ticket/boost charge arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.",
     cust_retention_csv_note: "This CSV lists bill months only — bill amount, payment count and payments total. It has no phone, CNIC, password or payment dates and is not a full backup. Take a backup before deleting anything.",
     cust_export_csv_note: "Note: {count} customers exported for {month} ({scope}). This file contains phone and CNIC details — keep it private. Passwords and disconnect notes are never exported.",
     dash_cash_bridge: "Cash in hand {total}: {older} from earlier days + {today} today. Expenses are not deducted here.",
@@ -6192,6 +6198,16 @@ export const TRANSLATIONS = {
     tx_export_csv_title: 'Export transactions to CSV',
     tx_export_all_txt: 'Download all (.txt)',
     tx_export_all_txt_title: 'Download all payment details as text',
+    // Batch15 Customers export preview (2026-12-28) — separate block
+    // at the end of the dictionary for merge checking.
+    cust_export_preview_customers: 'customers · all matching (not just this page)',
+    cust_export_preview_archived: 'archived · quick pill does not apply · all matching (not just this page)',
+    cust_export_preview_search_on: 'Search: on',
+    cust_export_preview_scope_pill: 'Quick pill: {pill}',
+    cust_retention_export_year_count: 'Export {year} CSV · {count} bill months',
+    cust_retention_export_empty_reason: 'No bill months in {year} — nothing to export.',
+    cust_retention_export_done: 'Exported {count} bill-month rows for {year}.',
+    dash_perf_render: 'last render {ms} ms',
   },
 
   ur: {
@@ -10961,6 +10977,8 @@ export const TRANSLATIONS = {
     qc_lfd_one: "1 گاہک کا فون {digits} پر ختم ہوتا ہے۔",
     qc_lfd_many: "{count} گاہکوں کا فون {digits} پر ختم ہوتا ہے۔",
     qc_bill_dues_line: "{amount} بل بقایا",
+    qc_charges_dues_line: "{amount} ٹکٹ/بوسٹ چارجز",
+    qc_card_charges_line: "ٹکٹ/بوسٹ چارجز {amount}",
     qc_status_overdue: "زائد المیعاد",
     qc_status_due: "بقایا",
     qc_status_paid_up: "مکمل ادا شدہ",
@@ -10996,6 +11014,10 @@ export const TRANSLATIONS = {
     due_signal_unpaid_bills: "{count} غیر ادا شدہ بل",
     due_signal_waada_overdue: "وعدہ {date} سے گزرا ہوا ہے",
     due_formula: "بقایا رقم (6–30 نمبر) + تاخیر کے دن (0–25) + ادائیگی کا ریکارڈ (0–20؛ ناکافی ہو تو درمیانہ) + دیر سے رسیدیں (0–15) + محفوظ ماہانہ قدر (0–10)۔ زیادہ ≥75؛ درمیانہ 35–74؛ کم <35۔ پچھلے مہینے کا بقایا، 2 یا زیادہ غیر ادا شدہ بل، یا گزرا ہوا وعدہ نمبر 75 کی زیادہ حد تک لے جاتا ہے۔ واجب تاریخ اور پروفائل قدر کبھی اندازے سے نہیں لی جاتیں۔",
+    due_reason_outstanding_charges: "بقایا {amount} + ٹکٹ/بوسٹ چارجز {charges} (+{points} رقم کے نمبر)۔",
+    due_reason_charge_age: "ٹکٹ/بوسٹ چارجز {days} دن سے زیر التوا ہیں (+{points} نمبر)۔",
+    due_signal_charges_arrears_from: "{month} سے ٹکٹ/بوسٹ چارجز کا بقایا",
+    due_formula_charges: "بقایا رقم بشمول ٹکٹ/بوسٹ چارجز (6–30 نمبر) + تاخیر کے دن بشمول چارجز کی عمر (0–25) + ادائیگی کا ریکارڈ (0–20؛ ناکافی ہو تو درمیانہ) + دیر سے رسیدیں (0–15) + محفوظ ماہانہ قدر (0–10)۔ زیادہ ≥75؛ درمیانہ 35–74؛ کم <35۔ پچھلے مہینے کا بقایا، تاریخ والے ٹکٹ/بوسٹ چارجز کا بقایا، 2 یا زیادہ غیر ادا شدہ بل، یا گزرا ہوا وعدہ نمبر 75 کی زیادہ حد تک لے جاتا ہے۔ واجب تاریخ اور پروفائل قدر کبھی اندازے سے نہیں لی جاتیں۔",
     cust_retention_csv_note: "یہ CSV صرف بل کے مہینے دکھاتی ہے — بل کی رقم، ادائیگیوں کی تعداد اور کل ادائیگی۔ اس میں فون، شناختی کارڈ، پاس ورڈ یا ادائیگی کی تاریخیں نہیں ہیں اور یہ مکمل بیک اپ نہیں ہے۔ کچھ حذف کرنے سے پہلے بیک اپ ضرور لیں۔",
     cust_export_csv_note: "نوٹ: {month} کے لیے {count} گاہک برآمد ہوئے ({scope})۔ اس فائل میں فون اور شناختی کارڈ کی تفصیل ہے — اسے نجی رکھیں۔ پاس ورڈ اور منقطع کرنے کا نوٹ کبھی برآمد نہیں ہوتے۔",
     dash_cash_bridge: "ہاتھ میں نقد {total}: {older} پچھلے دنوں کی + {today} آج کی۔ اخراجات یہاں سے نہیں کٹتے۔",
@@ -12278,6 +12300,16 @@ export const TRANSLATIONS = {
     tx_export_csv_title: 'لین دین CSV میں ایکسپورٹ کریں',
     tx_export_all_txt: 'تمام ڈاؤن لوڈ کریں (.txt)',
     tx_export_all_txt_title: 'تمام ادائیگیوں کی تفصیل متن میں ڈاؤن لوڈ کریں',
+    // Batch15 Customers export preview (2026-12-28) — separate block
+    // at the end of the dictionary for merge checking.
+    cust_export_preview_customers: 'گاہک · تمام فلٹر شدہ (صرف یہ صفحہ نہیں)',
+    cust_export_preview_archived: 'آرکائیو شدہ · فوری فلٹر لاگو نہیں · تمام فلٹر شدہ (صرف یہ صفحہ نہیں)',
+    cust_export_preview_search_on: 'تلاش: جاری',
+    cust_export_preview_scope_pill: 'فوری فلٹر: {pill}',
+    cust_retention_export_year_count: '{year} کی CSV برآمد کریں · {count} بل کے مہینے',
+    cust_retention_export_empty_reason: '{year} میں بل کا کوئی مہینہ نہیں — برآمد کے لیے کچھ نہیں۔',
+    cust_retention_export_done: '{year} کے {count} بل مہینوں کا ریکارڈ CSV میں برآمد ہو گیا۔',
+    dash_perf_render: 'آخری رینڈر {ms} ملی سیکنڈ',
   }
 };
 

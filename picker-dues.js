@@ -197,10 +197,32 @@ export function pickerDuesEnrichment(customer, context = {}) {
   const safeContext = (context && typeof context === 'object' && !Array.isArray(context))
     ? context : {};
   const enrichment = searchResultEnrichment(customer, safeContext);
-  return {
-    duesCents: finitePickerDuesCents(enrichment?.duesCents) ?? 0,
-    statusLabels: normalizePickerLabels(enrichment?.statusLabels),
-  };
+  const duesCents = finitePickerDuesCents(enrichment?.duesCents) ?? 0;
+  let statusLabels = normalizePickerLabels(enrichment?.statusLabels);
+  // Batch15 QC: when the caller hands a charges map, pending
+  // ticket/boost charges ride beside the bill dues — a
+  // charges-only customer reads the charges figure and Due,
+  // never PKR 0 / Paid up. No map keeps the old line untouched.
+  // Damaged map entries read as zero; a FREE connection never owes.
+  const chargesMap = safeContext.chargesByCustomerId;
+  if (!chargesMap || typeof chargesMap.get !== 'function') {
+    return { duesCents, statusLabels };
+  }
+  let chargesCents = 0;
+  if (customer.isFreeConnection !== true) {
+    const entry = chargesMap.get(customer.id);
+    if (entry && typeof entry === 'object') {
+      const num = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
+      chargesCents = num(entry.ticketCents) + num(entry.boostCents);
+    }
+  }
+  if (chargesCents > 0) {
+    statusLabels = statusLabels.filter((label) => label !== 'Paid up');
+    if (!statusLabels.includes('Due') && !statusLabels.includes('Overdue')) {
+      statusLabels = ['Due', ...statusLabels];
+    }
+  }
+  return { duesCents, statusLabels, chargesCents };
 }
 
 /**
@@ -217,9 +239,19 @@ export function pickerDuesText(enrichment, labels = {}) {
   const amount = formatPickerDuesAmount(enrichment?.duesCents);
   const shown = amount === null ? 'PKR 0' : amount;
   const shownBillDues = (labels.billDues || '{amount} bill dues').replace('{amount}', shown);
+  // Batch15 QC: the charges part is named separately, like the
+  // bill-dues label — charges-only shows the charges figure alone
+  // (never "PKR 0 bill dues"), bill+charges shows both parts.
+  const chargesCents = finitePickerDuesCents(enrichment?.chargesCents) ?? 0;
+  const chargesText = chargesCents > 0
+    ? (labels.chargesDues || '{amount} ticket/boost charges').replace('{amount}', formatPickerDuesAmount(chargesCents))
+    : '';
+  const figures = chargesText
+    ? ((enrichment?.duesCents > 0) ? `${shownBillDues} · ${chargesText}` : chargesText)
+    : shownBillDues;
   const statusLabels = normalizePickerLabels(enrichment?.statusLabels);
-  if (statusLabels.length === 0) return shownBillDues;
-  return `${shownBillDues} · ${statusLabels.map((l) => (labels.status && labels.status[l]) || l).join(' · ')}`;
+  if (statusLabels.length === 0) return figures;
+  return `${figures} · ${statusLabels.map((l) => (labels.status && labels.status[l]) || l).join(' · ')}`;
 }
 
 /**

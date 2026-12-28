@@ -108,6 +108,13 @@ export function recoveryChargesByCustomer(state, tickets, referenceDate = new Da
   return map;
 }
 
+// Batch15 Due: the days sort reads the older of bill overdue and
+// charge age, so a bill+charges row never hides its older charge
+// behind a fresher bill. Both missing sorts last (-1).
+export function recoveryRowDays(row) {
+  return Math.max(row?.longestOverdueDays ?? -1, row?.chargeAgeDays ?? -1);
+}
+
 export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
   let lastQuery = '';
   const months = () => monthsForHistory();
@@ -531,7 +538,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(recoveryFilter.sort==='due-desc')sorted.sort((a,b)=>b.outstandingCents-a.outstandingCents);
       else if(recoveryFilter.sort==='due-asc')sorted.sort((a,b)=>a.outstandingCents-b.outstandingCents);
       else if(recoveryFilter.sort==='name')sorted.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
-      else if(recoveryFilter.sort==='days')sorted.sort((a,b)=>((b.longestOverdueDays??b.chargeAgeDays??-1)-(a.longestOverdueDays??a.chargeAgeDays??-1)));
+      else if(recoveryFilter.sort==='days')sorted.sort((a,b)=>recoveryRowDays(b)-recoveryRowDays(a));
       return exactFirst(sorted);
     };
     let recoveryShownCount=0,recoveryShownCents=0,recoveryShownArrearsCents=0,recoveryShownCurrentCents=0;
@@ -790,8 +797,11 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch11 Due: formula renders via t('due_formula'); the model
     // formula stays English-canonical and is the fallback until the
     // key lands (t returns the key itself when absent).
-    const dueFormula=t('due_formula');
-    setText('#recoveryFormula',`${dueFormula==='due_formula'?result.formula:dueFormula} ${t('due_formula_total',null,{amount:formatAmount(result.totalRecoverable),count:result.totalCustomers})}`);
+    // Batch15 Due: the Due screen always passes a charges map, so
+    // the formula names charges (due_formula_charges); the model
+    // formula is the fallback until the key lands.
+    const dueFormula=t('due_formula_charges');
+    setText('#recoveryFormula',`${dueFormula==='due_formula_charges'?result.formula:dueFormula} ${t('due_formula_total',null,{amount:formatAmount(result.totalRecoverable),count:result.totalCustomers})}`);
     const summary=$('#recoverySummaryBar');
     if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all',null,{month:dueMonthLabel(result.asOf.slice(0,7))}))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
     wireRecoveryFilterOnce();

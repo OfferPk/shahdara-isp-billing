@@ -670,12 +670,16 @@ function normalizeChargesEntry(entry) {
 }
 function chargesFingerprint(chargesByCustomerId) {
   if (!chargesByCustomerId || typeof chargesByCustomerId.get !== 'function' || typeof chargesByCustomerId.entries !== 'function') return '';
+  // Batch15 Due: a supplied-but-empty map scores/formulas with
+  // charges named, so its memo entry must never collide with the
+  // no-map (Field/Bulk) entry.
+  const prefix='map:';
   const parts=[];
   for (const [id,entry] of chargesByCustomerId.entries()) {
     const n=normalizeChargesEntry(entry);
     if (n.chargesCents>0) parts.push(`${id}:${n.ticketCents}:${n.boostCents}:${n.arrearsCents}:${n.currentCents}:${n.oldestChargeDate??''}`);
   }
-  return parts.sort().join('|');
+  return prefix+parts.sort().join('|');
 }
 function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesByCustomerId=null) {
   const rows=[];
@@ -710,9 +714,21 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
     const longestOverdueDays=knownOverdue.length?Math.max(...knownOverdue):null;
     const monthlyValue=validPrice(customer.monthlySellingAmount)?Number(customer.monthlySellingAmount):null;
+    // Batch15 Due: ONLY when a charges map was supplied, pending
+    // ticket/boost charges join the score — amount points read
+    // bill+charges on the same tiers, overdue points read the
+    // older of bill overdue and charge age. Manual baqaya stays
+    // out of the score (QC-2 tiers must not move for a baqaya),
+    // and no map keeps score/group byte-identical.
+    const chargesScored=Boolean(chargesByCustomerId&&typeof chargesByCustomerId.get==='function');
+    const chargeAgeDays=charges.oldestChargeDate?Math.max(0,daysBetween(dateFor(referenceDate),charges.oldestChargeDate)??0):null;
+    const amountBasisCents=billDuesCents+(chargesScored?charges.chargesCents:0);
+    const overdueBasisDays=chargesScored
+      ?(longestOverdueDays===null&&chargeAgeDays===null?null:Math.max(longestOverdueDays??-1,chargeAgeDays??-1))
+      :longestOverdueDays;
     const components={
-      amount:billDuesCents>=5000000?30:billDuesCents>=2500000?27:billDuesCents>=1000000?24:billDuesCents>=500000?20:billDuesCents>=250000?16:billDuesCents>=100000?12:6,
-      overdue:longestOverdueDays===null?0:longestOverdueDays>60?25:longestOverdueDays>30?18:longestOverdueDays>7?12:longestOverdueDays>0?5:0,
+      amount:amountBasisCents>=5000000?30:amountBasisCents>=2500000?27:amountBasisCents>=1000000?24:amountBasisCents>=500000?20:amountBasisCents>=250000?16:amountBasisCents>=100000?12:6,
+      overdue:overdueBasisDays===null?0:overdueBasisDays>60?25:overdueBasisDays>30?18:overdueBasisDays>7?12:overdueBasisDays>0?5:0,
       history:behavior.health.score===null?10:Math.round((100-behavior.health.score)/5),
       latePayments:Math.min(15,behavior.latePaymentCount*3),
       customerValue:monthlyValue===null?0:monthlyValue>=5000?10:monthlyValue>=2500?7:monthlyValue>=1000?4:1
@@ -749,19 +765,31 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     if(oldestBillMonth&&oldestBillMonth<currentMonth)pushSignal(`arrears from ${oldestBillMonth}`,'due_signal_arrears_from',{month:oldestBillMonth});
     else if(longestOverdueDays!==null&&longestOverdueDays>30)pushSignal(`${longestOverdueDays} days overdue`,'due_signal_days_overdue',{days:longestOverdueDays});
     if(open.length>=2)pushSignal(`${open.length} unpaid bills`,'due_signal_unpaid_bills',{count:open.length});
+    // Batch15 Due: dated charge arrears (oldest charge before this
+    // month) floor to High like bill arrears; an undated charge
+    // never floors — its age is not inferred.
+    if(chargesScored&&charges.chargesCents>0&&charges.oldestChargeDate&&charges.oldestChargeDate.slice(0,7)<currentMonth)pushSignal(`ticket/boost charges arrears from ${charges.oldestChargeDate.slice(0,7)}`,'due_signal_charges_arrears_from',{month:charges.oldestChargeDate.slice(0,7)});
     if(waadaOverdue)pushSignal(`Waada overdue since ${promiseDate}`,'due_signal_waada_overdue',{date:promiseDate});
     const highPriorityFloor=signalText.length>0;
     const priorityScore=highPriorityFloor?Math.max(rawScore,75):rawScore;
     const group=priorityScore>=75?'High Priority':priorityScore>=35?'Medium Priority':'Low Priority';
     const reasonItems=[
       open.length
-        ?{text:`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding',params:{amount:pkr(billDuesCents),points:components.amount}}
+        ?(chargesScored&&charges.chargesCents>0
+          ?{text:`Outstanding ${pkr(billDuesCents)} + ticket/boost charges ${pkr(charges.chargesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding_charges',params:{amount:pkr(billDuesCents),charges:pkr(charges.chargesCents),points:components.amount}}
+          :{text:`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding',params:{amount:pkr(billDuesCents),points:components.amount}})
         :manualBaqayaCents>0
           ?{text:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,key:'due_reason_manual_baqaya',params:{amount:pkr(manualBaqayaCents)}}
           :{text:`Ticket/boost charges ${pkr(charges.chargesCents)} pending — no open bill.`,key:'due_reason_charges',params:{amount:pkr(charges.chargesCents)}},
-      longestOverdueDays===null
-        ?{text:'Saved due date not available.',key:'due_reason_no_due_date',params:{}}
-        :{text:`${longestOverdueDays} days overdue (+${components.overdue} points).`,key:'due_reason_days_overdue',params:{days:longestOverdueDays,points:components.overdue}},
+      // Batch15 Due: when the charge age is what the overdue
+      // points read (charges-only, or charges older than the
+      // bill), the reason names the charge age instead of a
+      // missing/irrelevant bill due date.
+      (chargesScored&&chargeAgeDays!==null&&charges.chargesCents>0&&(open.length===0||chargeAgeDays>(longestOverdueDays??-1)))
+        ?{text:`Ticket/boost charges pending for ${chargeAgeDays} days (+${components.overdue} points).`,key:'due_reason_charge_age',params:{days:chargeAgeDays,points:components.overdue}}
+        :longestOverdueDays===null
+          ?{text:'Saved due date not available.',key:'due_reason_no_due_date',params:{}}
+          :{text:`${longestOverdueDays} days overdue (+${components.overdue} points).`,key:'due_reason_days_overdue',params:{days:longestOverdueDays,points:components.overdue}},
       behavior.health.score===null
         ?{text:'Payment history is insufficient; neutral history points applied.',key:'due_reason_history_insufficient',params:{}}
         :{text:`Payment health ${behavior.health.score}/100 (+${components.history} history points).`,key:'due_reason_health',params:{score:behavior.health.score,points:components.history}},
@@ -782,10 +810,12 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents+charges.arrearsCents;
     const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0)+charges.currentCents;
     const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays:charges.oldestChargeDate?Math.max(0,daysBetween(dateFor(referenceDate),charges.oldestChargeDate)??0):null,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
-  return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};
+  return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')
+    ?'Outstanding amount incl. ticket/boost charges (6–30 points) + overdue days incl. charge age (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, dated ticket/boost charge arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'
+    :'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};
 }
 
 

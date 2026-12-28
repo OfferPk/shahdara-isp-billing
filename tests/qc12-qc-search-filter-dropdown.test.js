@@ -200,7 +200,7 @@ test('the Paid pill reaches the paid pool, with a live count like its siblings',
   assert.ok(html.includes('data-filter="paid"'), 'missing Paid pill');
   assert.ok(html.includes('id="quickCollectPaidCount"'), 'the Paid pill must carry its count badge id');
   assert.ok(wiringSrc.includes("getElementById('quickCollectPaidCount')"), 'the controller must look up the Paid count badge');
-  assert.ok(wiringSrc.includes("getPendingCollectionCustomers(state, '', 'paid')"), 'the Paid count must come from the paid pool');
+  assert.ok(wiringSrc.includes("getPendingCollectionCustomers(state, '', 'paid', new Date(), chargesMap)"), 'the Paid count must come from the paid pool');
   assert.ok(wiringSrc.includes('paidCountEl.textContent = paid.length'), 'the Paid count must be written like the other three');
 });
 

@@ -277,7 +277,7 @@ test('wiring: dashboard panel, app render, card + profile badge, CSS tokens, dis
   assert.match(indexSrc, /id="loyaltyAtRiskList"/);
   assert.match(indexSrc, /id="loyaltyAtRiskCount"/);
   assert.match(appSrc, /from '\.\/loyalty-retention\.js'/);
-  assert.match(appSrc, /buildAtRiskLoyalCustomers\(state, \{ complaints: loadComplaints\(\), tickets: loadTickets\(\) \}, referenceDate\)/);
+  assert.match(appSrc, /buildAtRiskLoyalCustomers\(state, \{ complaints: dashComplaints\(\), tickets: dashTickets\(\) \}, referenceDate\)/);
   assert.ok((appSrc.match(/loyaltyBadgeHtml\(customer\)/g) || []).length >= 2, 'badge on card + profile heading');
   assert.match(profileSrc, /export function loyaltyBadgeHtml/);
   const badgeRule = /\.loyalty-badge \{[^}]*\}/.exec(cssSrc);

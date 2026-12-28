@@ -126,9 +126,10 @@ test('QC month-note D8: the render runs from every control its conditions read â
   assert.equal(navSrc.includes("advanceCheckbox?.addEventListener('change', () => renderMonthNoteConditionals());"), true);
   assert.equal(navSrc.includes("amountInput?.addEventListener('input', () => renderMonthNoteConditionals());"), true);
   assert.equal(navSrc.includes("splitAmountInput?.addEventListener('input', () => renderMonthNoteConditionals());"), true);
-  // One definition + eight call sites (method change, the four
-  // listeners above, updateSplitVisibility, form open, batch8 draft restore).
-  assert.equal(navSrc.split('renderMonthNoteConditionals()').length - 1, 9);
+  // One definition + nine call sites (method change, the four
+  // listeners above, updateSplitVisibility, form open, batch8 draft
+  // restore, Chief 2026-12-28 auto-month apply).
+  assert.equal(navSrc.split('renderMonthNoteConditionals()').length - 1, 10);
 });
 
 test('QC month-note D8: exactly five splitToggle change listeners (Plan 527 pin holds)', () => {

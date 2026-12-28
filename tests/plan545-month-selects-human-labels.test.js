@@ -310,9 +310,9 @@ test('plan 545: the form label and the confirm-summary label agree for every mon
   assert.equal(monthLabel('2027-01'), 'January 2027', 'year-rollover label');
 });
 
-test('plan 545 wiring: both month selects render monthLabel, nothing else renders a raw month option', () => {
+test('plan 545 wiring: month selects render monthLabel, nothing else renders a raw month option', () => {
   const labelled = wiringSrc.match(/\$\{monthLabel\(m\)\}<\/option>/g) || [];
-  assert.equal(labelled.length, 2, 'exactly two option builders use monthLabel — billing month and advance target');
+  assert.equal(labelled.length, 3, 'exactly three option builders use monthLabel — billing month, advance target, auto-detect (Chief 2026-12-28)');
   assert.ok(!wiringSrc.includes('>${m}</option>'), 'no month option still shows the raw YYYY-MM key as its label');
   assert.ok(!wiringSrc.includes('shows raw YYYY-MM'), 'the stale raw-label comment is gone');
   // Month-name fix: the import now carries monthName alongside

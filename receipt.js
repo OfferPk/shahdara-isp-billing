@@ -1,5 +1,5 @@
 import { addonChargeLinesOf, calculatePaymentAllocations, isAdvancePayment, manualBaqayaSettlementLinesOf, paymentAddonChargeCents, paymentManualBaqayaCents, paymentSenderLabel, paymentTicketChargeCents, prepayTermsOf, ticketChargeLinesOf } from './core.js';
-import { advanceCreditForReceipt } from './advance-payment.js';
+import { advanceCreditForReceipt, advancePaymentTargetMonth } from './advance-payment.js';
 import { lateFeeWaiverOf } from './late-fee-waiver.js';
 import { looseChangeCreditCents } from './loose-change-credit.js';
 
@@ -287,6 +287,10 @@ export function buildPaymentReceipt(customer, bill, payment) {
     || (row?.id && payment.id && row.id === payment.id));
 
   let status = 'RECEIVED';
+  // Chief 2026-12-28: was this bill already settled before this
+  // payment? Then an advance payment is wholly the target month's
+  // bill and the receipt billing month is that target month.
+  let billCoveredBeforePayment = false;
   let balanceDueCents = null;
   // SISP-116: the derived advance credit THIS payment generated — the
   // "khula paisa" left over after every generated bill was settled,
@@ -330,6 +334,7 @@ export function buildPaymentReceipt(customer, bill, payment) {
     // waived in full (tag, or a concession equalling the gross). A
     // zero-due receipt reads PAID, exactly like its PKR 0 balance label.
     const coveredBeforeReceipt = dueCents > 0 && carryInCents + paidBeforeCents >= dueCents;
+    billCoveredBeforePayment = coveredBeforeReceipt || dueCents === 0;
     balanceDueCents = Math.max(0, dueCents - carryInCents - receivedThroughCents);
     if (coveredBeforeReceipt) status = 'CREDIT RECEIVED';
     else if (balanceDueCents === 0) status = 'PAID';
@@ -473,6 +478,19 @@ export function buildPaymentReceipt(customer, bill, payment) {
     // whenever no advance money is involved (and on prepay + voided
     // receipts), so those receipts render exactly as before.
     advanceCredit: advanceCreditForReceipt(customer, matchingBill, payment),
+    // Chief 2026-12-28: the month an advance payment counts in,
+    // printed on the receipt so a 28 December payment counting in
+    // January says so. Null on ordinary payments (byte-identical).
+    advanceTargetMonth: advancePaymentTargetMonth(payment),
+    // Chief 2026-12-28: receipt billing month — an advance paid when
+    // nothing was due IS the target month's bill (28 Dec, December
+    // clear, advance for January -> Billing Month January). When the
+    // origin bill still had a balance, the money settled that bill
+    // first, so the billing month stays the origin month and only
+    // the Advance For Month line names the target.
+    billingMonth: (advancePaymentTargetMonth(payment) && billCoveredBeforePayment)
+      ? advancePaymentTargetMonth(payment)
+      : (/^\d{4}-(0[1-9]|1[0-2])$/.test(String(bill.month ?? '')) ? String(bill.month) : ''),
     // SISP-126: the remainder waada set with this partial payment (from
     // the payment's stamp, read through the validating reader). Null on
     // every other receipt, so receipts without one render byte-identical.
@@ -575,8 +593,11 @@ const salesTaxReceiptRows = (receipt, formatAmount) => {
 // money, so ordinary receipts render exactly as before.
 const advanceCreditReceiptRows = (receipt, formatAmount) => {
   const credit = receipt?.advanceCredit;
-  if (!credit) return '';
-  return `<div class="receipt-field"><dt>Advance Credit Applied / لاگو شدہ پیشگی کریڈٹ:</dt><dd>${formatAmount(credit.applied)}</dd></div>`
+  const targetRow = receipt?.advanceTargetMonth
+    ? `<div class="receipt-field"><dt>Advance For Month / پیشگی کس مہینے کے لیے:</dt><dd>${escapeHtml(receipt.advanceTargetMonth)}</dd></div>` : '';
+  if (!credit) return targetRow;
+  return targetRow
+    + `<div class="receipt-field"><dt>Advance Credit Applied / لاگو شدہ پیشگی کریڈٹ:</dt><dd>${formatAmount(credit.applied)}</dd></div>`
     + `<div class="receipt-field"><dt>Remaining Advance Balance / باقی پیشگی بیلنس:</dt><dd>${formatAmount(credit.remaining)}</dd></div>`;
 };
 
@@ -828,7 +849,7 @@ export function generatePaymentReceiptHtml(receipt, {
     ${receipt.customerPhone ? `<div class="receipt-field"><dt>Number / نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.customerPhone)}</bdi></dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج:</dt><dd>${escapeHtml(receipt.package)}</dd></div>
-    <div class="receipt-field"><dt>Month / بل ماہ:</dt><dd>${escapeHtml(receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : '')}</dd></div>
+    <div class="receipt-field"><dt>Month / بل ماہ:</dt><dd>${escapeHtml(receipt.billingMonth || (receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : ''))}</dd></div>
     <div class="receipt-field"><dt>Method / طریقہ:</dt><dd>${escapeHtml(receipt.paymentMethod)}</dd></div>
     ${receipt.transactionId ? `<div class="receipt-field"><dt>Txn ID:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.transactionId)}</bdi></dd></div>` : ''}
     ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
@@ -890,7 +911,7 @@ export function generatePaymentReceiptHtml(receipt, {
     ${receipt.customerPhone ? `<div class="receipt-field"><dt>Customer Number / کسٹمر نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.customerPhone)}</bdi></dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج پلان:</dt><dd>${escapeHtml(receipt.package)}${speedSuffix}</dd></div>
-    <div class="receipt-field"><dt>Billing Month / بل کا مہینہ:</dt><dd>${escapeHtml(receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : '')}</dd></div>
+    <div class="receipt-field"><dt>Billing Month / بل کا مہینہ:</dt><dd>${escapeHtml(receipt.billingMonth || (receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : ''))}</dd></div>
     <div class="receipt-field"><dt>Payment Method / طریقہ کار:</dt><dd>${escapeHtml(receipt.paymentMethod)}</dd></div>
     ${receipt.transactionId ? `<div class="receipt-field"><dt>Transaction ID / ٹرانزیکشن نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.transactionId)}</bdi></dd></div>` : ''}
     ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender / بھیجنے والا:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
@@ -1007,6 +1028,9 @@ export function generatePaymentReceiptHtml(receipt, {
       ['Baqi Mahana Bill', formatAmount(receipt.fifoRemaining.package)],
       ['Baqi Kist', formatAmount(receipt.fifoRemaining.kist)]
     ] : []),
+    ...(receipt.advanceTargetMonth ? [
+      ['Advance For Month / پیشگی کس مہینے کے لیے', receipt.advanceTargetMonth]
+    ] : []),
     ...(receipt.advanceCredit ? [
       ['Advance Credit Applied / لاگو شدہ پیشگی کریڈٹ', formatAmount(receipt.advanceCredit.applied)],
       ['Remaining Advance Balance / باقی پیشگی بیلنس', formatAmount(receipt.advanceCredit.remaining)]
@@ -1022,7 +1046,7 @@ export function generatePaymentReceiptHtml(receipt, {
     // Plan 554: packageDate IS the billing-month start
     // (`${bill.month}-01`), not a date anything happened on — label it
     // what it is, with the YYYY-MM value thermal-80 already prints.
-    ['Billing Month / بل کا مہینہ', receipt.packageDate ? receipt.packageDate.slice(0, 7) : ''],
+    ['Billing Month / بل کا مہینہ', receipt.billingMonth || (receipt.packageDate ? receipt.packageDate.slice(0, 7) : '')],
     ...(receipt.remainderWaada ? [['Baqi / باقی رقم', `Rs. ${formatReceiptMoneyFigure(receipt.remainderWaada.promiseAmount)} • Waada: ${receipt.remainderWaada.promiseDate}`]] : []),
     ['Amount Received / رقم موصول', receipt.paidAmount === null ? '' : formatAmount(receipt.paidAmount), 'receipt-amount'],
     ...(receipt.looseChangeCredit > 0 ? [['Change Kept as Advance Credit / بقایا ایڈوانس کریڈٹ', `+${formatAmount(receipt.looseChangeCredit)}`]] : []),

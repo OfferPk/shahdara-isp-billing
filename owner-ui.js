@@ -472,7 +472,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   };
   const recoveryRowMatches=(row,customerById,ignorePriority=false)=>{
     if(!ignorePriority&&recoveryFilter.priority==='waada'&&!row.waadaDue)return false;
-    if(!ignorePriority&&recoveryFilter.priority!=='all'&&recoveryFilter.priority!=='waada'&&row.group!==recoveryFilter.priority)return false;
+    // Batch16 Due: Charges pill — every row with pending ticket/boost
+    // charges (charges-only AND bill+charges), Waada-style cross-cut.
+    if(!ignorePriority&&recoveryFilter.priority==='charges'&&!(row.chargesCents>0))return false;
+    if(!ignorePriority&&recoveryFilter.priority!=='all'&&recoveryFilter.priority!=='waada'&&recoveryFilter.priority!=='charges'&&row.group!==recoveryFilter.priority)return false;
     if(recoveryFilter.mohalla!=='all'){
       const rank=recoveryMohallaRank(row.area);
       if(recoveryFilter.mohalla.startsWith('n')){
@@ -550,16 +553,17 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch8 Due single-pass: each row is match-checked once;
     // pill counts, group sets and all totals come from that pass.
     // Sort runs only for groups the render budget reaches.
-    const pillCounts={all:0,waada:0};
+    const pillCounts={all:0,waada:0,charges:0};
+    let recoveryShownChargesCents=0;
     const groupData=result.groups.map(group=>{
       const filtered=[];let cents=0,arrears=0,current=0;
       for(const row of group.customers){
         if(!recoveryRowMatches(row,customerById,true))continue;
-        pillCounts.all++;if(row.waadaDue)pillCounts.waada++;
+        pillCounts.all++;if(row.waadaDue)pillCounts.waada++;if(row.chargesCents>0)pillCounts.charges++;
         pillCounts[row.group]=(pillCounts[row.group]??0)+1;
-        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:row.group===recoveryFilter.priority);
+        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:row.group===recoveryFilter.priority);
         if(!priorityOk)continue;
-        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);
+        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);
       }
       recoveryShownCount+=filtered.length;recoveryShownCents+=cents;
       recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
@@ -619,11 +623,15 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch3 Due: the showing line splits the FILTERED total into
     // arrears vs current month; the summary grand total above is
     // untouched.
-    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}`;
+    // Batch16 Due: on the Charges pill the showing total is the full
+    // payable, so the charges subtotal is named separately — the
+    // payable is never mistaken for charges alone. Other states keep
+    // the line byte-identical.
+    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}${recoveryFilter.priority==='charges'?` · ${t('due_showing_charges',null,{charges:formatAmount(recoveryShownChargesCents/100)})}`:''}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
-    const pillLabelKeys={all:'recovery_pill_all','High Priority':'recovery_pill_high','Medium Priority':'recovery_pill_medium','Low Priority':'recovery_pill_low',waada:'recovery_pill_waada'};
+    const pillLabelKeys={all:'recovery_pill_all','High Priority':'recovery_pill_high','Medium Priority':'recovery_pill_medium','Low Priority':'recovery_pill_low',waada:'recovery_pill_waada',charges:'recovery_pill_charges'};
     document.querySelectorAll('[data-recovery-priority]').forEach(button=>{
       const key=button.dataset.recoveryPriority;
       button.textContent=`${t(pillLabelKeys[key]??'recovery_pill_all')} (${pillCounts[key]??0})`;

@@ -33,7 +33,7 @@ test('Due: one shared allocation hisaab, area/package search, tel link', () => {
 
 test('Customers: list search resets to page 1', () => {
   const block = app.slice(app.indexOf("$('#customerListSearch').addEventListener"));
-  assert.match(block.slice(0, 700), /customerCurrentPage = 1;/);
+  assert.match(block.slice(0, 1400), /customerCurrentPage = 1;/); // batch14 stale-mark line sits before the reset
 });
 
 test('Customers table: canonical area, not-set balance is dash not PKR 0', () => {

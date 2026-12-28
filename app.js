@@ -106,6 +106,7 @@ import { indexCustomers, resolveTransactionCustomer } from './list-rendering.js'
 import { buildCustomerHealthScore, buildCustomerPaymentBehavior, buildCustomerLifetimeValue, buildMohallaAnalytics, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './owner-insights.js?v=1.11.0';
 import { setupOpsAccordions } from './ops-accordions.js?v=1.11.0';
 import { customerNameOptions, collectorNameOptions, recordIdOptions, paymentIdOptions, billIdOptions, allPaymentsWithCustomer, fillSelectOptions } from './ops-id-selects.js?v=1.11.0';
+import { buildNotebookPage, isValidNotebookMonth } from './notebook-library.js?v=1.0.0';
 import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';
 import {
   createLocalBackupStore, isAutomaticBackupDue, DEFAULT_BACKUP_FREQUENCY,
@@ -3582,28 +3583,56 @@ function scheduleFieldDaySheetSetup(getState, options) {
 function ispPerfMark(name) {
   try {
     if (typeof performance !== 'undefined' && performance.mark) performance.mark(name);
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (typeof window !== 'undefined') {
       window.__ispPerfMarks = window.__ispPerfMarks || {};
-      window.__ispPerfMarks[name] = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      window.__ispPerfMarks[name] = now;
     }
-  } catch {}
+    return now;
+  } catch { return null; }
 }
-// Batch15 Dashboard: last-render timing summary (ms only, no
-// customer data) for the phone naap — start->kpi-written,
-// start->secondary-end, start->paint.
+// Batch16 Dashboard: the phone naap reads a COMPLETED render's
+// snapshot, never live marks. Batch15 read secondary-end minus the
+// CURRENT render's start mid-render, so from the second render on
+// the health line showed a negative ms that grew with the gap
+// between renders — a false naap. Now each render closes its own
+// {kpiMs, fullMs} at secondary-end (same generation, >= 0 guard),
+// the FIRST render's snapshot is kept apart (memo-cold vs warm),
+// and paint joins its own snapshot via the captured start. Ms
+// numbers only, no customer data. This measures renderDashboard
+// only — not script load/boot — so no cold-load claim rides on it;
+// the KPI-first split decision waits for Chief's phone numbers.
+function ispPerfCloseRender(startMs) {
+  try {
+    if (typeof window === 'undefined' || typeof startMs !== 'number') return null;
+    const m = window.__ispPerfMarks || {};
+    const d = (b) => (typeof m[b] === 'number' && m[b] >= startMs) ? Math.round(m[b] - startMs) : null;
+    const snap = {
+      kpiMs: d('isp-dashboard-kpi-written'),
+      fullMs: d('isp-dashboard-secondary-end'),
+      paintMs: null,
+      completedAt: m['isp-dashboard-secondary-end'] ?? null,
+    };
+    if (snap.fullMs === null) return null;
+    window.__ispPerfLast = snap;
+    if (!window.__ispPerfFirst) window.__ispPerfFirst = snap;
+    return snap;
+  } catch { return null; }
+}
 function ispPerfSummary() {
   try {
-    const m = (typeof window !== 'undefined' && window.__ispPerfMarks) || {};
-    const d = (a, b) => (typeof m[a] === 'number' && typeof m[b] === 'number') ? Math.round(m[b] - m[a]) : null;
-    return {
-      kpiWrittenMs: d('isp-dashboard-start', 'isp-dashboard-kpi-written'),
-      secondaryEndMs: d('isp-dashboard-start', 'isp-dashboard-secondary-end'),
-      paintMs: d('isp-dashboard-start', 'isp-dashboard-paint'),
+    const clean = (snap) => {
+      if (!snap || typeof snap !== 'object') return null;
+      const ok = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? Math.round(v) : null;
+      const out = { kpiMs: ok(snap.kpiMs), fullMs: ok(snap.fullMs), paintMs: ok(snap.paintMs), completedAt: snap.completedAt ?? null };
+      return out.fullMs === null ? null : out;
     };
-  } catch { return { kpiWrittenMs: null, secondaryEndMs: null, paintMs: null }; }
+    const w = typeof window !== 'undefined' ? window : {};
+    return { first: clean(w.__ispPerfFirst), last: clean(w.__ispPerfLast) };
+  } catch { return { first: null, last: null }; }
 }
 function renderDashboard() {
-  ispPerfMark('isp-dashboard-start');
+  const ispPerfStartMs = ispPerfMark('isp-dashboard-start');
   // Batch15 Dashboard: side-store loads deduped per render — each
   // store is read+parsed once and the same snapshot feeds every
   // card, so figures agree and repeat JSON.parse work is gone.
@@ -4505,11 +4534,15 @@ function renderDashboard() {
     // The ' · ' separator lives in CSS (::before on the period), so it
     // vanishes with the element.
     if (healthPeriodEl) healthPeriodEl.hidden = health.totalRecords === 0;
-    // Batch15 Dashboard: last render naap on the health line
-    // (previous render's marks; ms only, no customer data).
-    const perfMs = ispPerfSummary().secondaryEndMs;
-    if (healthPeriodEl && health.totalRecords > 0 && perfMs !== null) {
-      healthPeriodEl.textContent += ` · ${t('dash_perf_render', null, { ms: perfMs })}`;
+    // Batch16 Dashboard: previous COMPLETED render's naap on the
+    // health line — KPI vs full split visible, first render named
+    // apart once a later render exists (ms only, no customer data).
+    const perf = ispPerfSummary();
+    if (healthPeriodEl && health.totalRecords > 0 && perf.last) {
+      healthPeriodEl.textContent += ` · ${t('dash_perf_render', null, { kpi: perf.last.kpiMs ?? '—', full: perf.last.fullMs })}`;
+      if (perf.first && perf.first.completedAt !== perf.last.completedAt) {
+        healthPeriodEl.textContent += ` · ${t('dash_perf_first', null, { kpi: perf.first.kpiMs ?? '—', full: perf.first.fullMs })}`;
+      }
     }
   }
   // SISP-39: lineman monthly scorecard card (resolved complaints across
@@ -5279,14 +5312,21 @@ function renderDashboard() {
   // renderer, so labels the renderers wrote switch too, while
   // every figure stays exactly as rendered.
   applyStoredDashboardLabels(document, storageAvailable ? localStorage : null);
-  // Batch15 Dashboard: render naap — secondary-end + double-rAF
-  // paint mark, summary readable on the phone (System Health line
-  // shows last render ms). Measurement only; cold-load fixed
-  // claim NAHI, split ka faisla is naap ke baad hoga.
+  // Batch16 Dashboard: close this render's naap snapshot at
+  // secondary-end; paint (double-rAF) joins the SAME snapshot via
+  // the captured start, so a hidden tab's late paint can never
+  // mix into a later render. Measurement only; cold-load fixed
+  // claim NAHI, split ka faisla phone naap ke baad hoga.
   ispPerfMark('isp-dashboard-secondary-end');
+  const ispPerfSnap = ispPerfCloseRender(ispPerfStartMs);
   try {
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => requestAnimationFrame(() => ispPerfMark('isp-dashboard-paint')));
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const paintAt = ispPerfMark('isp-dashboard-paint');
+        if (ispPerfSnap && typeof paintAt === 'number' && typeof ispPerfStartMs === 'number' && paintAt >= ispPerfStartMs) {
+          ispPerfSnap.paintMs = Math.round(paintAt - ispPerfStartMs);
+        }
+      }));
     }
   } catch {}
 }
@@ -6016,7 +6056,26 @@ function customerExportScopeParts(kind, searchOn) {
   if (kind === 'active' && customerRosterPill !== 'all') parts.push(t('cust_export_preview_scope_pill', null, { pill: customerRosterPillLabel() }));
   if (selectedServiceFilter !== 'all') parts.push(`${t('cust_service_label')}: ${t(selectedServiceFilter === 'active' ? 'cust_service_active' : selectedServiceFilter === 'offline' ? 'cust_service_offline' : 'cust_not_set')}`);
   if (selectedBillingFilter !== 'all') parts.push(`${t('cust_bill_status_label')}: ${t(selectedBillingFilter === 'paid' ? 'cust_bill_paid' : selectedBillingFilter === 'pending' ? 'cust_bill_pending' : selectedBillingFilter === 'partial' ? 'cust_bill_partial' : 'cust_not_set')}`);
+  // Batch16 Customers: scope names the billing month and the
+  // search-field too (collapsed summary already did; the CSV note
+  // and filename carry the month) — field NAME only, never the
+  // typed query text.
+  if (selectedBillingMonth && selectedBillingMonth !== monthsForHistory()[0]) parts.push(`${t('cust_billing_month')}: ${displayMonthName(selectedBillingMonth)}`);
+  if (searchOn && customerSearchField !== UNIFIED_IDENTIFIER_FIELD_ID) parts.push(`${t('cust_search_field_label')}: ${t('cust_search_field_' + customerSearchField)}`);
   return parts;
+}
+// Batch16 Customers: while a search debounce is pending the preview
+// count is the OLD set — mark it stale (aria-busy) and hold the
+// export buttons, so the old count is never read as current and a
+// stale tap cannot export mid-typing. The debounced render's sync
+// clears the mark. No query text crosses here.
+function markCustomerExportPreviewsStale() {
+  for (const [previewId, buttonId] of [['customerExportPreview', 'exportCustomerRosterCsvBtn'], ['archivedCustomerExportPreview', 'exportArchivedCustomerRosterCsvBtn']]) {
+    const preview = document.getElementById(previewId);
+    if (preview && !preview.hidden) preview.setAttribute('aria-busy', 'true');
+    const button = document.getElementById(buttonId);
+    if (button && button.getAttribute('aria-busy') !== 'true') button.disabled = true;
+  }
 }
 function syncCustomerExportPreviews(activeCount, archivedCount, searchOn) {
   const syncOne = (kind, count, previewId, buttonId) => {
@@ -6024,6 +6083,10 @@ function syncCustomerExportPreviews(activeCount, archivedCount, searchOn) {
     const button = document.getElementById(buttonId);
     const safeCount = Math.max(0, Math.floor(Number(count) || 0));
     if (preview) {
+      // Batch16 Customers: static markup starts hidden/disabled so a
+      // false "0 customers" never paints; first sync reveals truth.
+      preview.hidden = false;
+      preview.removeAttribute('aria-busy');
       preview.dataset.exportCount = String(safeCount);
       const countEl = preview.querySelector('[data-export-preview-count]');
       if (countEl) countEl.textContent = String(safeCount);
@@ -6353,6 +6416,11 @@ function renderCustomers() {
     if (archivedPanel && !archivedPanel.dataset.retentionToggleWired) {
       archivedPanel.dataset.retentionToggleWired = '1';
       archivedPanel.addEventListener('toggle', () => { if (archivedPanel.open) renderCustomers(); });
+      // Batch16 Customers: pre-render retention on the summary click
+      // (before the toggle event fires) so the first open never
+      // flashes an empty or stale retention block. Boot still does
+      // no whole-ledger scan — this runs only on the operator's tap.
+      archivedPanel.querySelector('summary')?.addEventListener('click', () => { if (!archivedPanel.open) renderRetention(); });
     }
     if (!archivedPanel || archivedPanel.open) renderRetention();
   }
@@ -8796,7 +8864,48 @@ let reportSortBy = 'number-asc';
 // only — no persistence.
 let mohallaSortBy = 'pending';
 
+
+// Notebook Library (Chief order 2026-12-28): read-only month page
+// derived from the ledger on every render, so a fresh collection
+// writes itself into the notebook with no extra storage. The month
+// input defaults to the current month; an advance payment sits on
+// the month it is for (January advance = January page).
+let notebookMonthChoice = '';
+let notebookQuery = '';
+function renderNotebook() {
+  const pageEl = $('#notebookPage');
+  if (!pageEl) return;
+  const monthInput = $('#notebookMonthInput');
+  const currentMonth = new Intl.DateTimeFormat('en-CA', { timeZone: PAKISTAN_TIME_ZONE, year: 'numeric', month: '2-digit' }).format(new Date());
+  if (!isValidNotebookMonth(notebookMonthChoice)) notebookMonthChoice = currentMonth;
+  if (monthInput && monthInput.value !== notebookMonthChoice) monthInput.value = notebookMonthChoice;
+  const page = buildNotebookPage(state, { month: notebookMonthChoice, query: notebookQuery });
+  const totalEl = $('#notebookMonthTotal');
+  if (totalEl) totalEl.textContent = formatPKR(page.totalCents / 100);
+  const labelEl = $('#notebookTotalLabel');
+  if (labelEl) labelEl.textContent = t(page.filtered ? 'notebook_filtered_total' : 'notebook_month_total');
+  const countEl = $('#notebookEntryCount');
+  if (countEl) countEl.textContent = t('notebook_entries', null, { count: page.entryCount });
+  if (!page.days.length) {
+    pageEl.innerHTML = `<p class="notebook-empty">${escapeHtml(t('notebook_empty'))}</p>`;
+    return;
+  }
+  const monthName = (month) => new Intl.DateTimeFormat(currentAppLanguage() === 'ur' ? 'ur-PK' : 'en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`));
+  const dayName = (date) => new Intl.DateTimeFormat(currentAppLanguage() === 'ur' ? 'ur-PK' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+  pageEl.innerHTML = `<p class="notebook-page-month">${escapeHtml(monthName(page.month))}</p>` + page.days.map((day) => `
+    <div class="notebook-day">
+      <p class="notebook-day-head"><span>${escapeHtml(dayName(day.date))}</span><span>${escapeHtml(t('notebook_day_total'))} <strong>${escapeHtml(formatPKR(day.totalCents / 100))}</strong></span></p>
+      <table class="notebook-table"><thead><tr><th scope="col">${escapeHtml(t('notebook_col_no'))}</th><th scope="col">${escapeHtml(t('notebook_col_customer'))}</th><th scope="col" class="notebook-amount-col">${escapeHtml(t('notebook_col_amount'))}</th></tr></thead>
+      <tbody>${day.entries.map((entry) => {
+        const pkg = [entry.packageSpeed, entry.packagePriceCents !== null && entry.packagePriceCents > 0 ? formatPKR(entry.packagePriceCents / 100) : ''].filter(Boolean).join(' · ');
+        const tags = [entry.isAdvance ? t('notebook_advance') : '', entry.voided ? t('notebook_voided') : '', entry.archived ? t('notebook_archived') : ''].filter(Boolean);
+        return `<tr class="${entry.voided ? 'notebook-voided-row' : ''}"><td class="notebook-no">${entry.number}</td><td><span class="notebook-name" dir="auto">${escapeHtml(entry.customerName)}</span>${entry.customerNumber !== null ? ` <span class="notebook-id">#${entry.customerNumber}</span>` : ''}${pkg ? `<span class="notebook-pkg">${escapeHtml(pkg)}</span>` : ''}${entry.method ? `<span class="notebook-method">${escapeHtml(entry.method)}</span>` : ''}${tags.map((tag) => `<span class="notebook-tag">${escapeHtml(tag)}</span>`).join('')}</td><td class="notebook-amount-col"><strong>${escapeHtml(formatPKR(entry.amountCents / 100))}</strong></td></tr>`;
+      }).join('')}</tbody></table>
+    </div>`).join('');
+}
+
 function renderTransactions() {
+  renderNotebook();
   const date = $('#transactionDateFilter').value;
   // Plan 461: the bill-month search — one month (YYYY-MM) on the
   // Transactions screen; the entry's bill month must equal it
@@ -16818,6 +16927,8 @@ let globalSearchShown = 12;
 $('#customerListSearch').addEventListener('input', () => {
   const effectiveListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
   if (effectiveListQuery === lastRenderedListQuery) return;
+  // Batch16 Customers: preview is stale until the debounced render.
+  if (typeof markCustomerExportPreviewsStale === 'function') markCustomerExportPreviewsStale();
   clearTimeout(listSearchDebounceTimer);
   listSearchDebounceTimer = setTimeout(() => {
     lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
@@ -16941,6 +17052,8 @@ $('#globalCustomerSearch').addEventListener('input', () => {
   if (clearBtn) clearBtn.hidden = String($('#globalCustomerSearch')?.value ?? '').trim() === '';
   const effectiveGlobalQuery = String(searchQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
   if (effectiveGlobalQuery === lastRenderedGlobalQuery) return;
+  // Batch16 Customers: preview is stale until the debounced render.
+  if (typeof markCustomerExportPreviewsStale === 'function') markCustomerExportPreviewsStale();
   clearTimeout(globalSearchDebounceTimer);
   globalSearchDebounceTimer = setTimeout(() => {
     lastRenderedGlobalQuery = String(searchQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
@@ -17124,6 +17237,8 @@ $('#backdatedPaymentButton')?.addEventListener('click', () => openPaymentEntry()
 $('#showTransactionsButton').addEventListener('click', () => { switchView('transactions'); renderTransactions(); });
 $('#showReportsButton').addEventListener('click', () => { switchView('reports'); renderMonthlyReport(); });
 $('#transactionDateFilter').addEventListener('input', () => { transactionCurrentPage = 1; renderTransactions(); });
+$('#notebookMonthInput')?.addEventListener('input', (event) => { notebookMonthChoice = event.currentTarget.value; renderNotebook(); });
+$('#notebookSearchInput')?.addEventListener('input', (event) => { notebookQuery = event.currentTarget.value; renderNotebook(); });
 // Plan 461: the bill-month picker — picking a month re-renders
 // the ledger on that month's bills; clearing it returns the full
 // ledger.

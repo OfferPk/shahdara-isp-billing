@@ -902,6 +902,29 @@ export function billedTicketChargesPending(list, customerId) {
     .reduce((sum, t) => sum + t.billedAmount, 0));
 }
 
+// Batch14 Due: one-pass pending ticket totals keyed by canonical
+// customer id, bucketed arrears/current by resolved month (undated
+// charges count as arrears, the safe side). The Due row model reads
+// this map so a charges-only customer lists without a per-customer
+// sanitize walk.
+export function pendingTicketChargeTotalsByCustomer(list, currentMonth) {
+  const map = new Map();
+  for (const t of sanitizeTickets(list)) {
+    if (t.status !== 'Resolved' || t.billingType !== 'billed' || t.chargePaid || !(t.billedAmount > 0)) continue;
+    const key = canonIdKey(t.customerId);
+    if (!key) continue;
+    const cents = Math.round(t.billedAmount * 100);
+    const date = /^\d{4}-\d{2}-\d{2}/.test(String(t.resolvedAt || '')) ? String(t.resolvedAt).slice(0, 10) : '';
+    const row = map.get(key) ?? { ticketCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
+    row.ticketCents += cents;
+    if (date && date.slice(0, 7) >= String(currentMonth ?? '')) row.currentCents += cents;
+    else row.arrearsCents += cents;
+    if (date && (!row.oldestChargeDate || date < row.oldestChargeDate)) row.oldestChargeDate = date;
+    map.set(key, row);
+  }
+  return map;
+}
+
 /** Pending billed charge lines for one customer, oldest ticket first. */
 export function pendingTicketChargeLines(list, customerId) {
   return sanitizeTickets(list)

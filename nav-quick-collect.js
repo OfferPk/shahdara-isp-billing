@@ -4210,7 +4210,7 @@ export function setupQuickCollectModal({
     }
     if (advanceCheckbox?.checked) {
       const target = advanceTargetSelect?.value || defaultAdvanceTargetMonth();
-      billMonthLine.textContent = `Advance credit for ${monthLabel(target)}`;
+      billMonthLine.textContent = t('qc_advance_credit_for', null, { month: monthLabel(target) });
     } else {
       billMonthLine.textContent = `${t('qc_bill_month_label')}: ${monthLabel(month)}`;
     }
@@ -5400,6 +5400,7 @@ export function setupQuickCollectModal({
       // an untouched prefix is replaced by the new method's, an
       // empty field is filled, a typed value is left alone.
       refreshTidPrefixForLeg(1);
+      saveQuickCollectDraft();
     });
   });
 
@@ -7051,6 +7052,23 @@ export function setupQuickCollectModal({
       }
     } catch {}
   };
+  // Batch14 QC: language toggle re-renders every dynamic form-step
+  // line — draft banner detail (rakam/waqt), auto-month reason,
+  // bill-month line and manual due line. Static data-i18n parts
+  // already flip via updateDocumentTranslations; these did not.
+  const refreshQcLanguageLines = () => {
+    if (qcDraftBanner && !qcDraftBanner.hidden && qcDraftDetailEl) {
+      let draft = null;
+      try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
+      if (!draft) clearQuickCollectDraft();
+      else if (draft.customerId !== activeCustomerId) qcDraftBanner.hidden = true;
+      else qcDraftDetailEl.textContent = quickCollectDraftDetail(draft);
+    }
+    renderAutoMonthLine();
+    renderBillMonthLine();
+    if (autoDueLine) { autoDueLine.hidden = !autoDueManual; autoDueLine.textContent = autoDueManual ? t('qc_auto_due_manual') : ''; }
+  };
+  document.addEventListener('shahdara:language-change', refreshQcLanguageLines);
   const restoreQuickCollectDraft = (customerId, options = {}) => {
     // Batch3 QC: a package-change reopen (amountOverride) and a
     // repeat payment (emptyAmount) own the amount — the saved draft
@@ -7092,10 +7110,14 @@ export function setupQuickCollectModal({
     // Chief 2026-12-28: restored manual billing-month choice wins
     // over fresh detection; an old draft without it re-detects.
     if (f.autoDueDate) { autoDueManual = !!f.autoDueManual; if (autoDueDateInput) autoDueDateInput.value = f.autoDueDate; }
-    if (f.autoMonth) {
-      autoMonthManual = !!f.autoMonthManual;
+    if (f.autoMonth && f.autoMonthManual) {
+      autoMonthManual = true;
       applyAutoMonth(f.autoMonth);
     } else {
+      // Batch14 QC: a non-manual restored draft re-detects against
+      // the restored date/dues — the reason line can no longer
+      // describe a different month than the one selected.
+      autoMonthManual = false;
       renderAutoBillingMonth();
     }
     renderMonthNoteConditionals();
@@ -8751,6 +8773,7 @@ export function setupQuickCollectModal({
       // Quick Collect polish (2026-11-17, D2): a chip-set amount
       // re-checks the direct-save CTA the same way.
       syncDirectSaveButton();
+      saveQuickCollectDraft();
     });
   });
 
@@ -8794,6 +8817,7 @@ export function setupQuickCollectModal({
     // clear the box without re-rendering it (its guard returns
     // before the plan when the customer or month is missing).
     if (activeCustomerId) renderWaiverBox(activeCustomerId, monthSelect?.value || activeDefaults?.targetMonth);
+    saveQuickCollectDraft();
     amountInput.focus();
   });
 
@@ -8844,6 +8868,7 @@ export function setupQuickCollectModal({
     // Plan 533: a loose-change tap fills the amount, so the split
     // total refreshes explicitly too.
     renderSplitTotal();
+    saveQuickCollectDraft();
     amountInput.focus();
   });
   // The chips belong to the dues flow only; the Advance tag hides them.

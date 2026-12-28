@@ -1059,6 +1059,22 @@ export function wireFormDraftAutosave(formElement, formIdOrOptions, maybeOptions
  * @param {Array<Record<string, any>|Array<any>>} rows
  * @returns {string}
  */
+// Batch14 Customers: secret columns never leave in a generic CSV —
+// key OR label naming a password/passphrase/pwd (or Urdu پاس ورڈ)
+// drops the whole column. Bare "pass" is NOT blocked ("Conditional
+// Pass" verdict columns are real exports).
+export function isSecretCsvHeader(value) {
+  const raw = String(value ?? '');
+  if (raw.includes('پاس ورڈ')) return true;
+  const norm = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (norm.includes('password') || norm.includes('passwd') || norm.includes('passphrase')) return true;
+  const tokens = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (tokens.includes('pwd')) return true;
+  const camel = raw.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (camel.includes('pwd')) return true;
+  return camel.some(tok => ['pppoe', 'wifi', 'router', 'admin'].includes(tok))
+    && camel.some(tok => tok === 'pass' || tok === 'pwd');
+}
 export function generateCsvContent(headers, rows) {
   if (!Array.isArray(headers) || headers.length === 0) return '';
   const headerSpecs = headers.map((h, index) => {
@@ -1072,6 +1088,9 @@ export function generateCsvContent(headers, rows) {
     };
   });
 
+  const safeSpecs = headerSpecs.filter(h => !isSecretCsvHeader(h.key) && !isSecretCsvHeader(h.label));
+  if (!safeSpecs.length) return '';
+
   function formatCell(val) {
     if (val === null || val === undefined) return '';
     // Batch11 Customers: same formula-injection guard as the
@@ -1084,9 +1103,9 @@ export function generateCsvContent(headers, rows) {
     return str;
   }
 
-  const headerLine = headerSpecs.map(h => formatCell(h.label)).join(',');
+  const headerLine = safeSpecs.map(h => formatCell(h.label)).join(',');
   const rowLines = (Array.isArray(rows) ? rows : []).map(row => {
-    return headerSpecs.map(h => {
+    return safeSpecs.map(h => {
       const cellVal = Array.isArray(row) ? row[h.index] : (row ? row[h.key] : '');
       return formatCell(cellVal);
     }).join(',');

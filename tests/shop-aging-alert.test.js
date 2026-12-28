@@ -267,7 +267,7 @@ test('CSS pin: the SISP-124 components.css block uses theme tokens only (no hex)
 
 test('wiring pins: dashboard rows + modal cards consume the aging derivation', () => {
   const appSrc = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-  assert.ok(appSrc.includes('buildShopAging(state, loadShopSettlements(), referenceDate)'), 'app.js dashboard aging');
+  assert.ok(appSrc.includes('buildShopAging(state, shopSettlementsOnce, referenceDate)'), 'app.js dashboard aging');
   assert.ok(appSrc.includes('shop-aging-badge'), 'app.js badge markup');
   const settleSrc = readFileSync(new URL('../shop-settlement.js', import.meta.url), 'utf8');
   assert.ok(settleSrc.includes('shop-settlement-card--aging-'), 'modal card aging class');

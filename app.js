@@ -3588,8 +3588,32 @@ function ispPerfMark(name) {
     }
   } catch {}
 }
+// Batch15 Dashboard: last-render timing summary (ms only, no
+// customer data) for the phone naap — start->kpi-written,
+// start->secondary-end, start->paint.
+function ispPerfSummary() {
+  try {
+    const m = (typeof window !== 'undefined' && window.__ispPerfMarks) || {};
+    const d = (a, b) => (typeof m[a] === 'number' && typeof m[b] === 'number') ? Math.round(m[b] - m[a]) : null;
+    return {
+      kpiWrittenMs: d('isp-dashboard-start', 'isp-dashboard-kpi-written'),
+      secondaryEndMs: d('isp-dashboard-start', 'isp-dashboard-secondary-end'),
+      paintMs: d('isp-dashboard-start', 'isp-dashboard-paint'),
+    };
+  } catch { return { kpiWrittenMs: null, secondaryEndMs: null, paintMs: null }; }
+}
 function renderDashboard() {
   ispPerfMark('isp-dashboard-start');
+  // Batch15 Dashboard: side-store loads deduped per render — each
+  // store is read+parsed once and the same snapshot feeds every
+  // card, so figures agree and repeat JSON.parse work is gone.
+  // Lazy: a store whose section is absent is never loaded.
+  const dashOnce = (fn) => { let done = false, value; return () => { if (!done) { done = true; value = fn(); } return value; }; };
+  const dashComplaints = dashOnce(loadComplaints);
+  const dashTickets = dashOnce(loadTickets);
+  const dashShopSettlements = dashOnce(loadShopSettlements);
+  const dashRoznamchaDays = dashOnce(loadRoznamchaDays);
+  const dashInstallRequests = dashOnce(loadInstallRequests);
   const referenceDate = new Date();
   lastDashboardPktDate = pktDateKey();
   // SISP-27: upstream bandwidth bill due banner.
@@ -3628,7 +3652,7 @@ function renderDashboard() {
   // SISP-1: shop settlement summary card (unsettled cash per shop).
   const shopSummaryEl = $('#shopSettlementSummary');
   if (shopSummaryEl) {
-    const shopSettlementsOnce = loadShopSettlements();
+    const shopSettlementsOnce = dashShopSettlements();
     const shopSummaries = buildShopSummaries(state, shopSettlementsOnce, referenceDate);
     const totalUnsettled = shopSummaries.reduce((sum, s) => sum + s.unsettled, 0);
     const pendingCount = shopSummaries.reduce((sum, s) => sum + s.unsettledReceiptCount, 0);
@@ -3805,7 +3829,7 @@ function renderDashboard() {
   // package; rows open the profile, the offer button opens wa.me.
   const upsellListEl = $('#upsellList');
   if (upsellListEl) {
-    const upsellCandidates = buildUpsellCandidates(state, { complaints: loadComplaints(), tickets: loadTickets() }, referenceDate);
+    const upsellCandidates = buildUpsellCandidates(state, { complaints: dashComplaints(), tickets: dashTickets() }, referenceDate);
     const upsellSummary = buildUpsellSummary(upsellCandidates);
     auditsUpsellCount = upsellSummary.count;
     const upsellTotalEl = $('#upsellTotalGain');
@@ -3884,7 +3908,7 @@ function renderDashboard() {
   // incidents). Rows open the profile; nothing here writes a record.
   const loyaltyListEl = $('#loyaltyAtRiskList');
   if (loyaltyListEl) {
-    const atRiskRows = buildAtRiskLoyalCustomers(state, { complaints: loadComplaints(), tickets: loadTickets() }, referenceDate);
+    const atRiskRows = buildAtRiskLoyalCustomers(state, { complaints: dashComplaints(), tickets: dashTickets() }, referenceDate);
     const loyaltySummary = buildLoyaltySummary(atRiskRows);
     auditsLoyaltyCount = loyaltySummary.count;
     const loyaltyCountEl = $('#loyaltyAtRiskCount');
@@ -3964,9 +3988,9 @@ function renderDashboard() {
         return;
       }
       const text = buildDailyPartnerDigest(state, pakistanToday(), {
-        settlements: loadShopSettlements(),
-        roznamchaDays: loadRoznamchaDays(),
-        complaints: loadComplaints()
+        settlements: dashShopSettlements(),
+        roznamchaDays: dashRoznamchaDays(),
+        complaints: dashComplaints()
       });
       try {
         if (navigator.clipboard?.writeText) {
@@ -3989,7 +4013,7 @@ function renderDashboard() {
   // changes a record.
   const hwauditListEl = $('#hwauditList');
   if (hwauditListEl) {
-    const suspects = buildBottleneckSuspects(state, { complaints: loadComplaints(), tickets: loadTickets() });
+    const suspects = buildBottleneckSuspects(state, { complaints: dashComplaints(), tickets: dashTickets() });
     const hwSummary = buildBottleneckSummary(suspects);
     auditsHwauditCount = hwSummary.count;
     const hwauditCountEl = $('#hwauditCount');
@@ -4029,9 +4053,9 @@ function renderDashboard() {
   const fdispListEl = $('#fieldDispatchList');
   if (fdispListEl) {
     const board = buildFieldDispatchBoard(state, {
-      complaints: loadComplaints(),
-      tickets: loadTickets(),
-      installRequests: loadInstallRequests(),
+      complaints: dashComplaints(),
+      tickets: dashTickets(),
+      installRequests: dashInstallRequests(),
       pendingWorks: loadPendingWorks()
     });
     const fdispTotalEl = $('#fieldDispatchTotal');
@@ -4094,14 +4118,14 @@ function renderDashboard() {
   // Reports Status polish: the period/summary lines left the card
   // surface, so the row subtitle updates directly instead of riding
   // inside the (now deleted) summary-element guard.
-  const dashboardComplaintsOnce = loadComplaints();
+  const dashboardComplaintsOnce = dashComplaints();
   const complaintSummary = buildComplaintSummary(dashboardComplaintsOnce, referenceDate);
   const complaintValueEl = $('#dashboardComplaintValue');
   if (complaintValueEl) complaintValueEl.textContent = complaintSummary.total === 0 ? t('dash_complaint_empty') : t('dash_complaint_open', null, { open: complaintSummary.open, inProgress: complaintSummary.inProgress });
   if (complaintValueEl) complaintValueEl.classList.toggle('ds-card-metric--empty', complaintSummary.total === 0);
   // SISP-12: field tickets card (open worklist + pending ticket charges).
   // Reports Status polish: same direct subtitle update as above.
-  const ticketSummary = buildTicketSummary(loadTickets());
+  const ticketSummary = buildTicketSummary(dashTickets());
   const ticketValueEl = $('#dashboardFieldTicketsValue');
   if (ticketValueEl) ticketValueEl.textContent = ticketSummary.total === 0 ? t('dash_ticket_empty') : t('dash_complaint_open', null, { open: ticketSummary.open, inProgress: ticketSummary.inProgress });
   if (ticketValueEl) ticketValueEl.classList.toggle('ds-card-metric--empty', ticketSummary.total === 0);
@@ -4237,7 +4261,7 @@ function renderDashboard() {
   const roznamchaSummaryEl = $('#roznamchaSummary');
   if (roznamchaSummaryEl) {
     const today = pakistanToday();
-    const day = buildRoznamchaDay(state, loadRoznamchaDays(), today, loadShopSettlements());
+    const day = buildRoznamchaDay(state, dashRoznamchaDays(), today, dashShopSettlements());
     const valueEl = $('#dashboardRoznamchaValue');
     const periodEl = $('#dashboardRoznamchaPeriod');
     if (valueEl) valueEl.textContent = day.closed ? t('dash_roz_closed', null, { amount: formatAmount(day.closingBalance) }) : t('dash_roz_expected', null, { amount: formatAmount(day.expectedClosing) });
@@ -4322,8 +4346,8 @@ function renderDashboard() {
   // underneath stays this month's requests / installed / delay.
   const installSummaryEl = $('#installTrackerSummary');
   if (installSummaryEl) {
-    const installSummary = buildMonthlyInstallSummary(loadInstallRequests(), pakistanMonthNow(referenceDate), installTrackerToday(referenceDate));
-    const openQueue = openInstallRequests(loadInstallRequests(), installTrackerToday(referenceDate));
+    const installSummary = buildMonthlyInstallSummary(dashInstallRequests(), pakistanMonthNow(referenceDate), installTrackerToday(referenceDate));
+    const openQueue = openInstallRequests(dashInstallRequests(), installTrackerToday(referenceDate));
     const openDelayDays = openQueue.reduce((sum, row) => sum + (row.daysSoFar || 0), 0);
     const installValueEl = $('#dashboardInstallTrackerValue');
     const installPeriodEl = $('#dashboardInstallTrackerPeriod');
@@ -4393,8 +4417,8 @@ function renderDashboard() {
     const khataMonth = pakistanMonthNow(referenceDate);
     const khataSaved = (state.monthlyClosings ?? []).find((row) => row.month === khataMonth) ?? null;
     const khata = buildOwnerKhataReport(state, khataMonth, {
-      complaints: loadComplaints(),
-      settlements: loadShopSettlements(),
+      complaints: dashComplaints(),
+      settlements: dashShopSettlements(),
       notes: loadMonthlyClosingNotes(),
       charityReservePct: loadCharityReserveSettings().charityReservePct,
       savedSnapshot: khataSaved,
@@ -4420,7 +4444,7 @@ function renderDashboard() {
   // SISP-21: digital wallet ledger card (this-month wallet totals + flags).
   const walletSummaryEl = $('#walletLedgerSummary');
   if (walletSummaryEl) {
-    const wallet = buildWalletReconciliation(state.customers, totals.currentMonth, loadShopSettlements());
+    const wallet = buildWalletReconciliation(state.customers, totals.currentMonth, dashShopSettlements());
     const valueEl = $('#dashboardWalletValue');
     const periodEl = $('#dashboardWalletPeriod');
     if (valueEl) valueEl.textContent = wallet.digitalCount === 0 ? t('dash_wallet_empty') : formatAmount(wallet.digitalTotal);
@@ -4481,12 +4505,18 @@ function renderDashboard() {
     // The ' · ' separator lives in CSS (::before on the period), so it
     // vanishes with the element.
     if (healthPeriodEl) healthPeriodEl.hidden = health.totalRecords === 0;
+    // Batch15 Dashboard: last render naap on the health line
+    // (previous render's marks; ms only, no customer data).
+    const perfMs = ispPerfSummary().secondaryEndMs;
+    if (healthPeriodEl && health.totalRecords > 0 && perfMs !== null) {
+      healthPeriodEl.textContent += ` · ${t('dash_perf_render', null, { ms: perfMs })}`;
+    }
   }
   // SISP-39: lineman monthly scorecard card (resolved complaints across
   // field staff this month; detail lives in the scorecard modal).
   const linemanValueEl = $('#dashboardLinemanScorecardValue');
   if (linemanValueEl) {
-    const scorecard = buildMonthlyScorecard({ state, tickets: loadTickets(), complaints: loadComplaints(), roznamchaDays: loadRoznamchaDays() });
+    const scorecard = buildMonthlyScorecard({ state, tickets: dashTickets(), complaints: dashComplaints(), roznamchaDays: dashRoznamchaDays() });
     const totalResolved = scorecard.linemen.reduce((sum, person) => sum + person.complaintsResolved, 0);
     const linemanPeriodEl = $('#dashboardLinemanScorecardPeriod');
     if (totalResolved === 0 && scorecard.collectors.length === 0) {
@@ -4507,7 +4537,7 @@ function renderDashboard() {
     const fuelMonthInput = $('#fuelMonthInput');
     const fuelMonth = normalizeFuelMonth(fuelMonthInput?.value, referenceDate);
     if (fuelMonthInput && fuelMonthInput.value !== fuelMonth) fuelMonthInput.value = fuelMonth;
-    const fuel = buildFuelEfficiency({ state, roznamchaDays: loadRoznamchaDays(), saadVisits: loadSaadVisits(), tickets: loadTickets(), complaints: loadComplaints() }, fuelMonth, referenceDate);
+    const fuel = buildFuelEfficiency({ state, roznamchaDays: dashRoznamchaDays(), saadVisits: loadSaadVisits(), tickets: dashTickets(), complaints: dashComplaints() }, fuelMonth, referenceDate);
     fuelBodyEl.innerHTML = fuelEfficiencyCardHtml(fuel);
     const fuelCostEl = $('#fuelEfficiencyCost');
     if (fuelCostEl) fuelCostEl.textContent = fuel.fuelCostPerJob === null ? t('fuel_no_jobs') : t('fuel_cost_badge', null, { amount: formatAmount(fuel.fuelCostPerJob) });
@@ -4660,6 +4690,7 @@ function renderDashboard() {
 
   const kpis = calculateDashboardKpis(state, referenceDate, { totals, currentCash });
   ispPerfMark('isp-dashboard-kpi');
+  ispPerfMark('isp-dashboard-kpi-calc');
   const activeSubscribersEl = $('#dashboardActiveCustomers');
   if (activeSubscribersEl) {
     activeSubscribersEl.textContent = `${kpis.activeSubscribers} / ${kpis.totalCustomers} (${kpis.activePercent}%)`;
@@ -4901,6 +4932,7 @@ function renderDashboard() {
     }
   }
 
+  ispPerfMark('isp-dashboard-kpi-written');
   // SISP-54: Monthly Collection Thermometer — collected so far vs
   // this month's billed + arrears carried in (target derived from the
   // ledger itself via collection-forecaster.js, never a typed-in
@@ -5104,9 +5136,9 @@ function renderDashboard() {
     // SISP-145: the briefing's side stores + SISP-10 health record, loaded
     // fresh on every refresh exactly like the dashboard's other extras.
     getBriefingExtras: () => ({
-      complaints: loadComplaints(),
-      settlements: loadShopSettlements(),
-      installRequests: loadInstallRequests(),
+      complaints: dashComplaints(),
+      settlements: dashShopSettlements(),
+      installRequests: dashInstallRequests(),
       backupRecord: readBackupHealthRecord()
     }),
     onBriefingNavigate: (target) => {
@@ -5247,6 +5279,16 @@ function renderDashboard() {
   // renderer, so labels the renderers wrote switch too, while
   // every figure stays exactly as rendered.
   applyStoredDashboardLabels(document, storageAvailable ? localStorage : null);
+  // Batch15 Dashboard: render naap — secondary-end + double-rAF
+  // paint mark, summary readable on the phone (System Health line
+  // shows last render ms). Measurement only; cold-load fixed
+  // claim NAHI, split ka faisla is naap ke baad hoga.
+  ispPerfMark('isp-dashboard-secondary-end');
+  try {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(() => ispPerfMark('isp-dashboard-paint')));
+    }
+  } catch {}
 }
 function initials(name) { return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase(); }
 function tenurePresentation(customer) {
@@ -5937,8 +5979,17 @@ function filteredCustomerRoster(healthAllocations) {
 }
 // Batch2 Customers: collapsed-filters summary parts — only non-default
 // choices inside the disclosure, so a narrowed roster is never hidden.
+function customerRosterPillLabel() {
+  const def = ROSTER_PILL_DEFS.find((pill) => pill.id === customerRosterPill);
+  return def ? t(def.labelKey) : customerRosterPill;
+}
 function customerFiltersActiveSummaryParts() {
   const parts = [];
+  // Batch15 Customers: the collapsed summary now also names the two
+  // narrowers it used to hide — search (on/off only, the typed text
+  // is never echoed here) and the quick pill.
+  if (customerListQuery().trim() !== '') parts.push(t('cust_export_preview_search_on'));
+  if (customerRosterPill !== 'all') parts.push(t('cust_export_preview_scope_pill', null, { pill: customerRosterPillLabel() }));
   if (selectedBillingMonth && selectedBillingMonth !== monthsForHistory()[0]) parts.push(`${t('cust_billing_month')}: ${displayMonthName(selectedBillingMonth)}`);
   if (selectedServiceFilter !== 'all') parts.push(`${t('cust_service_label')}: ${t(selectedServiceFilter === 'active' ? 'cust_service_active' : selectedServiceFilter === 'offline' ? 'cust_service_offline' : 'cust_not_set')}`);
   if (selectedBillingFilter !== 'all') parts.push(`${t('cust_bill_status_label')}: ${t(selectedBillingFilter === 'paid' ? 'cust_bill_paid' : selectedBillingFilter === 'pending' ? 'cust_bill_pending' : selectedBillingFilter === 'partial' ? 'cust_bill_partial' : 'cust_not_set')}`);
@@ -5946,6 +5997,51 @@ function customerFiltersActiveSummaryParts() {
   if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : customerAreaFilter}`);
   if (customerSortBy !== 'mohalla-asc') parts.push(`${t('cust_sort_label')}: ${t('cust_sort_' + customerSortBy.replace(/-/g, '_'))}`);
   return parts;
+}
+// Batch15 Customers: export preview lines beside both roster export
+// buttons. The counts are the SAME active/archived lengths
+// renderCustomers already computed from filteredCustomerRoster —
+// the exact sets exportCustomerRosterCsv downloads (full filtered
+// set, never the page slice) — so preview and CSV rows cannot
+// drift. Only a search-on boolean crosses into here: the typed
+// query text can never reach the preview, the filename or a toast.
+// The pill narrows ACTIVE only; the archived line says so and never
+// lists the pill as a scope part. An empty set disables its button
+// and the line states the reason; the click guard toast in
+// exportCustomerRosterCsv stays as the second line of defence.
+function customerExportScopeParts(kind, searchOn) {
+  const parts = [];
+  if (searchOn) parts.push(t('cust_export_preview_search_on'));
+  if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : customerAreaFilter}`);
+  if (kind === 'active' && customerRosterPill !== 'all') parts.push(t('cust_export_preview_scope_pill', null, { pill: customerRosterPillLabel() }));
+  if (selectedServiceFilter !== 'all') parts.push(`${t('cust_service_label')}: ${t(selectedServiceFilter === 'active' ? 'cust_service_active' : selectedServiceFilter === 'offline' ? 'cust_service_offline' : 'cust_not_set')}`);
+  if (selectedBillingFilter !== 'all') parts.push(`${t('cust_bill_status_label')}: ${t(selectedBillingFilter === 'paid' ? 'cust_bill_paid' : selectedBillingFilter === 'pending' ? 'cust_bill_pending' : selectedBillingFilter === 'partial' ? 'cust_bill_partial' : 'cust_not_set')}`);
+  return parts;
+}
+function syncCustomerExportPreviews(activeCount, archivedCount, searchOn) {
+  const syncOne = (kind, count, previewId, buttonId) => {
+    const preview = document.getElementById(previewId);
+    const button = document.getElementById(buttonId);
+    const safeCount = Math.max(0, Math.floor(Number(count) || 0));
+    if (preview) {
+      preview.dataset.exportCount = String(safeCount);
+      const countEl = preview.querySelector('[data-export-preview-count]');
+      if (countEl) countEl.textContent = String(safeCount);
+      const textEl = preview.querySelector('[data-export-preview-text]');
+      if (textEl) {
+        const head = safeCount === 0
+          ? t('cust_export_empty')
+          : t(kind === 'archived' ? 'cust_export_preview_archived' : 'cust_export_preview_customers');
+        textEl.textContent = [head, ...customerExportScopeParts(kind, searchOn)].join(' · ');
+      }
+    }
+    // A render landing mid-export must not re-enable the busy
+    // button; exportCustomerRosterCsv's finally restores it from
+    // the preview count when the download settles.
+    if (button && button.getAttribute('aria-busy') !== 'true') button.disabled = safeCount === 0;
+  };
+  syncOne('active', activeCount, 'customerExportPreview', 'exportCustomerRosterCsvBtn');
+  syncOne('archived', archivedCount, 'archivedCustomerExportPreview', 'exportArchivedCustomerRosterCsvBtn');
 }
 // Batch14 Customers: one sync for the table Expand button —
 // toggle, profile-open reset and Cards branch all write label,
@@ -6025,6 +6121,9 @@ function renderCustomers() {
 
   const { fieldScopedSearch, active, archived, rosterPillSummary } = filteredCustomerRoster(healthAllocations);
   renderRosterPillBar(rosterPillSummary);
+  // Batch15 Customers: preview counts reuse these exact lengths;
+  // only the search-on boolean is passed, never the query text.
+  syncCustomerExportPreviews(active.length, archived.length, customerQuery.trim() !== '');
   const filtersSummaryEl = $('#customerFiltersActiveSummary');
   if (filtersSummaryEl) {
     const summaryParts = customerFiltersActiveSummaryParts();
@@ -6232,10 +6331,23 @@ function renderCustomers() {
         colBillMonths: t('cust_retention_col_bill_months'), colPayments: t('cust_retention_col_payments'),
         colArchived: t('cust_retention_col_archived'), colRange: t('cust_retention_col_range'),
         colExport: t('cust_retention_col_export'), exportYear: t('cust_retention_export_year'),
+        exportYearCount: t('cust_retention_export_year_count'),
+        exportEmptyReason: t('cust_retention_export_empty_reason'),
         csvNote: t('cust_retention_csv_note'),
       });
       retentionContainer.querySelectorAll('[data-retention-export-year]').forEach(button => button.addEventListener('click', () => {
-        downloadCsvFile(`retention-${button.dataset.retentionExportYear}.csv`, retentionYearCsv(state.customers, button.dataset.retentionExportYear));
+        // Batch15 Customers: guard on the fresh whole-ledger count,
+        // not the rendered dataset — a billMonths=0 (archived-only)
+        // year never downloads a header-only CSV, even if the
+        // disabled button is re-enabled in the DOM. billMonths is
+        // the retentionYearCsv row count (same dedupe/month rules),
+        // so the success toast states the rows actually exported.
+        const year = button.dataset.retentionExportYear;
+        const row = buildRetentionView(state.customers).years.find((entry) => entry.year === year);
+        const count = row?.billMonths ?? 0;
+        if (!count) { toast(t('cust_retention_export_empty_reason', null, { year })); return; }
+        const ok = downloadCsvFile(`retention-${year}.csv`, retentionYearCsv(state.customers, year));
+        toast(ok ? t('cust_retention_export_done', null, { count, year }) : t('cust_export_failed'));
       }));
     };
     if (archivedPanel && !archivedPanel.dataset.retentionToggleWired) {
@@ -17238,7 +17350,7 @@ function exportCustomerRosterCsv(kind, event) {
   // its own button/export from the same pipeline (pill does not
   // narrow archived, and the filename never claims it did).
   const button = event?.currentTarget;
-  if (button?.disabled) return;
+  if (button?.disabled && button.getAttribute('aria-busy') === 'true') return; // Batch15 busy-only
   const allocations = calculatePaymentAllocations(state);
   const roster = filteredCustomerRoster(allocations);
   const sorted = kind === 'archived' ? roster.archived : roster.active;
@@ -17251,14 +17363,27 @@ function exportCustomerRosterCsv(kind, event) {
       note: t('cust_export_csv_note', null, {
         count: sorted.length,
         month: selectedBillingMonth || 'all',
-        scope: kind === 'archived' ? 'archived' : (rosterExportIsFiltered(kind) ? 'filtered' : 'all'),
+        // Batch15 Customers: a filtered archived export says so in
+        // the note (archived+filtered), matching its _filtered
+        // filename; the pill never counts as archived filtering.
+        scope: kind === 'archived'
+          ? (rosterExportIsFiltered(kind) ? 'archived+filtered' : 'archived')
+          : (rosterExportIsFiltered(kind) ? 'filtered' : 'all'),
       }),
     });
     const filename = `shahdara-${kind === 'archived' ? 'archived-customers' : 'customer-roster'}-${selectedBillingMonth || 'all'}${rosterExportIsFiltered(kind) ? '_filtered' : ''}-${getPakistanLocalDate()}.csv`;
     const ok = downloadCsvFile(filename, csv);
     toast(ok ? t('cust_export_done', null, { count: sorted.length }) : t('cust_export_failed'));
   } finally {
-    if (button) { button.disabled = false; button.removeAttribute('aria-busy'); }
+    if (button) {
+      button.removeAttribute('aria-busy');
+      // Batch15 Customers: restore from the preview count, never a
+      // blind enable — if the set emptied while the download ran,
+      // the button stays disabled with its reason line showing.
+      const preview = document.getElementById(kind === 'archived' ? 'archivedCustomerExportPreview' : 'customerExportPreview');
+      const previewCount = Number(preview?.dataset.exportCount);
+      button.disabled = Number.isFinite(previewCount) ? previewCount === 0 : sorted.length === 0;
+    }
   }
 }
 $('#exportCustomerRosterCsvBtn')?.addEventListener('click', (event) => exportCustomerRosterCsv('active', event));

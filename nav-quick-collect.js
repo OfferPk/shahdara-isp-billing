@@ -134,6 +134,7 @@ import {
   billedTicketChargesPending,
   loadTickets,
   pendingTicketChargeLines,
+  pendingTicketChargeTotalsByCustomer,
   planTicketChargeSettlement,
   saveTickets,
   settleTicketCharges,
@@ -142,6 +143,7 @@ import {
 import {
   addonChargesPending,
   pendingAddonChargeLines,
+  pendingAddonChargeTotals,
   planAddonChargeSettlement,
   settleAddonCharges,
   unsettleAddonChargesForPayment
@@ -560,6 +562,53 @@ export function healthyPickerState(state) {
   return entry;
 }
 
+
+// Batch15 QC: one charges snapshot for the picker pool — pending
+// ticket charges aggregated in one pass (canonical id match) plus
+// each customer's pending boost charges, keyed by exact customer
+// id: Map id -> {ticketCents, boostCents, arrearsCents,
+// currentCents, oldestChargeDate}. Parity note: this mirrors
+// owner-ui.js recoveryChargesByCustomer (Batch14 Due) exactly —
+// same canon-id folding, same current-month split — because
+// importing owner-ui here would risk a module cycle (owner-ui
+// reaches profile-ui / pucho-box); the leaf totals helpers
+// (complaint-tickets / speed-addon) are already imported above.
+// Damaged records read as zero, never throw.
+export function quickCollectChargesByCustomer(state, tickets = null, referenceDate = new Date()) {
+  const currentMonth = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
+    ? referenceDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }).slice(0, 7)
+    : String(referenceDate ?? '').slice(0, 7);
+  let ticketTotals = new Map();
+  try { ticketTotals = pendingTicketChargeTotalsByCustomer(tickets ?? loadTickets(), currentMonth); } catch {}
+  const canon = value => String(value ?? '').replace(/\u0640/g, '').trim().toLowerCase().replace(/\s*-\s*/g, '-').replace(/\s+/g, '-').replace(/(^|-)0+(?=\d)/g, '$1');
+  const map = new Map();
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || customer.id === undefined || customer.id === null) continue;
+    const ticket = ticketTotals.get(canon(customer.id)) ?? { ticketCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
+    let boost = { boostCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
+    try { boost = pendingAddonChargeTotals(customer, currentMonth); } catch {}
+    if (ticket.ticketCents + boost.boostCents <= 0) continue;
+    const dates = [ticket.oldestChargeDate, boost.oldestChargeDate].filter(Boolean).sort();
+    map.set(customer.id, {
+      ticketCents: ticket.ticketCents, boostCents: boost.boostCents,
+      arrearsCents: ticket.arrearsCents + boost.arrearsCents,
+      currentCents: ticket.currentCents + boost.currentCents,
+      oldestChargeDate: dates[0] ?? null,
+    });
+  }
+  return map;
+}
+
+// Batch15 QC: a charges-map entry normalized defensively — damaged
+// values (NaN/string/negative) read as zero, never throw. Mirrors
+// owner-insights normalizeChargesEntry.
+function normalizePoolChargesEntry(entry) {
+  const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
+  if (!entry || typeof entry !== 'object') return { ticketCents: 0, boostCents: 0, chargesCents: 0 };
+  const ticketCents = num(entry.ticketCents), boostCents = num(entry.boostCents);
+  return { ticketCents, boostCents, chargesCents: ticketCents + boostCents };
+}
+
 /**
  * Retrieves unarchived customers formatted for quick field collection.
  * Sorted with largest dues first for fast field recovery.
@@ -570,7 +619,7 @@ export function healthyPickerState(state) {
  * @param {Date} [referenceDate=new Date()]
  * @returns {Array<Object>}
  */
-export function getPendingCollectionCustomers(state, query = '', filterType = 'all-dues', referenceDate = new Date()) {
+export function getPendingCollectionCustomers(state, query = '', filterType = 'all-dues', referenceDate = new Date(), chargesByCustomerId = null) {
   if (!state || !Array.isArray(state.customers)) return [];
   // Sharafat 10: damaged records are skipped BEFORE the allocation
   // engine runs — the engine sorts payments by date/id with no guard,
@@ -659,7 +708,18 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     // baqaya with the bills. The bill-only figure stays on the entry
     // for surfaces that split the two.
     const manualBaqayaDueCents = manualBaqayaOutstandingCents(customer);
-    const totalDues = Math.max(0, (totalDuesCents + manualBaqayaDueCents) / 100);
+    // Batch15 QC: when the caller hands a charges map, pending
+    // ticket/boost charges join the shared total — the same figure
+    // the collect form's payable already adds — so a charges-only
+    // customer lists in all-dues/high, leaves Paid, and counts in
+    // mohalla/allCollected. No map (Field/Bulk/badge callers) keeps
+    // the old bill+baqaya total byte-identical. A FREE connection
+    // never owes, so charges never bring it back into the pool;
+    // archived customers already left above.
+    const poolCharges = chargesByCustomerId && typeof chargesByCustomerId.get === 'function' && customer.isFreeConnection !== true
+      ? normalizePoolChargesEntry(chargesByCustomerId.get(customer.id))
+      : { ticketCents: 0, boostCents: 0, chargesCents: 0 };
+    const totalDues = Math.max(0, (totalDuesCents + manualBaqayaDueCents + poolCharges.chargesCents) / 100);
     const targetDue = Math.max(0, targetDueCents / 100);
 
     // Apply filter criteria
@@ -753,6 +813,11 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       totalBilled: totalBilledCents / 100,
       billDues: Math.max(0, totalDuesCents / 100),
       manualBaqayaDue: manualBaqayaDueCents / 100,
+      // Batch15 QC: charges split in rupees, present only when the
+      // caller supplied a charges map (no-map entries unchanged).
+      ...(chargesByCustomerId && typeof chargesByCustomerId.get === 'function'
+        ? { ticketChargesDue: poolCharges.ticketCents / 100, boostChargesDue: poolCharges.boostCents / 100, chargesDue: poolCharges.chargesCents / 100 }
+        : {}),
       targetMonth,
       targetDue,
       currentMonthBalance: Math.max(0, currentMonthBalanceCents / 100),
@@ -2927,7 +2992,15 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
   // QC-4: the pool before the mohalla narrows it — the per-mohalla
   // counts come from this same pool, so a count and the list it
   // promises can never drift apart.
-  const pool = getPendingCollectionCustomers(state, query, filterType);
+  // Batch15 QC: one charges snapshot feeds pool, priority scorer
+  // and the all-collected check, so a charges-only customer can
+  // never hide from one and show in another. A caller may pass
+  // options.chargesByCustomerId (setup shares its snapshot; an
+  // explicit null keeps the old bill+baqaya pool).
+  const chargesMap = options && 'chargesByCustomerId' in options
+    ? options.chargesByCustomerId
+    : quickCollectChargesByCustomer(state, loadTickets(), new Date());
+  const pool = getPendingCollectionCustomers(state, query, filterType, new Date(), chargesMap);
   // Mohalla Numbering: the filter counts read in the numbered order
   // (1 CHARYAA … 12 HAWELI OR END POINT), then the mohallas outside
   // the list in their existing relative order — the spellings are
@@ -2950,12 +3023,12 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
   // scores the damaged-free roster. Damaged customers are out of the
   // pool anyway, so no card ever misses a badge.
   const { healthyState } = healthyPickerState(state);
-  const priorityById = customers.length && state ? qc2PriorityByCustomerId(buildSmartDuesRecovery(healthyState, new Date())) : new Map();
+  const priorityById = customers.length && state ? qc2PriorityByCustomerId(buildSmartDuesRecovery(healthyState, new Date(), null, chargesMap)) : new Map();
   const allCollected = customers.length === 0
     && (filterType === 'all-dues' || filterType === 'high-dues')
     && !String(query ?? '').trim()
     && !quickCollectMohallaFilterKey(mohallaFilter)
-    && getPendingCollectionCustomers(state, '', 'all-dues').length === 0;
+    && getPendingCollectionCustomers(state, '', 'all-dues', new Date(), chargesMap).length === 0;
   const withoutFee = allCollected ? countCustomersWithoutFee(state) : 0;
   const needsSetup = allCollected && withoutFee > 0;
   // QC-12: the Paid view has its own empty state — nobody paid up
@@ -3074,6 +3147,7 @@ function qcLookupLabels() {
     allCount: t('qc_mohalla_all_count'),
     allMohallas: t('qc_mohalla_all'),
     billDues: t('qc_bill_dues_line'),
+    chargesDues: t('qc_charges_dues_line'),
     status: {
       Overdue: t('qc_status_overdue'),
       Due: t('qc_status_due'),
@@ -3304,8 +3378,16 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     // (qc2-priority--high/medium/low) for the tier accent + tier
     // amount colour, and the subtitle is "Mohalla • Package Name".
     const reminderPill = hasDues ? billReminderStatusPillHtml(c) : '';
-    const chipsHtml = (priorityBadge || highBalanceTag || tierLabels || reminderPill)
-      ? `<div class="qc-card-chips">${priorityBadge}${highBalanceTag}${tierLabels}${reminderPill}</div>`
+    // Batch15 QC: the charges part of the total, named on the card
+    // (existing tier-label chip styling, no new class) so a
+    // charges-only DUE figure never reads as a bill. Absent/zero
+    // charges render exactly as before. The DUE badge emoji ratio
+    // already falls back to ⏰ when totalBilled is 0 (charges-only).
+    const chargesChip = Number(c.chargesDue) > 0
+      ? `<span class="qc2-tier-label">${escapeHtml(t('qc_card_charges_line', null, { amount: `PKR ${Number(c.chargesDue).toLocaleString('en-PK')}` }))}</span>`
+      : '';
+    const chipsHtml = (priorityBadge || highBalanceTag || tierLabels || reminderPill || chargesChip)
+      ? `<div class="qc-card-chips">${priorityBadge}${highBalanceTag}${tierLabels}${chargesChip}${reminderPill}</div>`
       : '';
     return `
       <div class="qc-customer-card qc3-card ${dueClass} ${isSelected ? 'is-selected' : ''}${cardPriority && cardPriority.tierKeys.length > 0 ? ' qc2-tier-high' : ''}${priorityTierClass ? ` ${priorityTierClass}` : ''}"
@@ -5836,10 +5918,13 @@ export function setupQuickCollectModal({
   function updateCounts() {
     const state = getState();
     if (!state) return;
-    const allDues = getPendingCollectionCustomers(state, '', 'all-dues');
-    const highDues = getPendingCollectionCustomers(state, '', 'high-dues');
-    const all = getPendingCollectionCustomers(state, '', 'all');
-    const paid = getPendingCollectionCustomers(state, '', 'paid');
+    // Batch15 QC: chip counts read the charges-aware pool — one
+    // snapshot for all four counts.
+    const chargesMap = quickCollectChargesByCustomer(state, loadTickets(), new Date());
+    const allDues = getPendingCollectionCustomers(state, '', 'all-dues', new Date(), chargesMap);
+    const highDues = getPendingCollectionCustomers(state, '', 'high-dues', new Date(), chargesMap);
+    const all = getPendingCollectionCustomers(state, '', 'all', new Date(), chargesMap);
+    const paid = getPendingCollectionCustomers(state, '', 'paid', new Date(), chargesMap);
 
     if (duesCountEl) duesCountEl.textContent = allDues.length;
     if (highDuesCountEl) highDuesCountEl.textContent = highDues.length;
@@ -5984,7 +6069,10 @@ export function setupQuickCollectModal({
     const state = getState();
     if (!state || !customerListContainer) return;
     const query = searchInput?.value ?? '';
-    const picked = renderQuickCollectPickerHtml(state, query, activeFilter, activeCustomerId, activeMohallaFilter, { sortOrder: activeSortOrder, shownLimit: qcShownLimit });
+    // Batch15 QC: one charges snapshot shared by the picker pool
+    // and the lookup rows below.
+    const chargesMap = quickCollectChargesByCustomer(state, loadTickets(), new Date());
+    const picked = renderQuickCollectPickerHtml(state, query, activeFilter, activeCustomerId, activeMohallaFilter, { sortOrder: activeSortOrder, shownLimit: qcShownLimit, chargesByCustomerId: chargesMap });
     customerListContainer.innerHTML = picked.html;
     // QC-4: the mohalla select carries the live per-mohalla counts
     // from the same pool the list above was built from — a count
@@ -6017,7 +6105,7 @@ export function setupQuickCollectModal({
         );
       }
     }
-    const sharedPickerContext = pickerLookupDuesContext(getState());
+    const sharedPickerContext = pickerLookupDuesContext(getState(), chargesMap);
     // Batch8 QC: lookup rows follow the active chip too — on the
     // Paid chip the dues lookup rows above the paid list were a
     // contradiction. The pool ids are the filter's own set.
@@ -6035,9 +6123,13 @@ export function setupQuickCollectModal({
   // customers with an open suspension, the current month, and today.
   // The pure picker-dues module takes this context and returns one
   // line per listed customer; nothing here changes any record.
-  function pickerLookupDuesContext(state) {
+  function pickerLookupDuesContext(state, chargesMap = null) {
     const referenceDate = new Date();
     return {
+      // Batch15 QC: lookup rows read the same charges snapshot as
+      // the pool, so a charges-only customer shows the charges
+      // figure and Due status, never PKR 0 / Paid up.
+      chargesByCustomerId: chargesMap ?? quickCollectChargesByCustomer(state, loadTickets(), referenceDate),
       allocations: calculatePaymentAllocations(healthyPickerState(state).healthyState),
       suspendedCustomerIds: typeof loadSuspensions === 'function'
         ? loadSuspensions().filter((record) => record?.status === 'open').map((record) => record.customerId)
@@ -6104,7 +6196,8 @@ export function setupQuickCollectModal({
       return;
     }
     const duesCentsById = {};
-    for (const entry of getPendingCollectionCustomers(state, '', 'all')) {
+    // Batch15 QC: Recent dues are the charges-aware shared total.
+    for (const entry of getPendingCollectionCustomers(state, '', 'all', new Date(), quickCollectChargesByCustomer(state, loadTickets(), new Date()))) {
       duesCentsById[entry.id] = Math.round(entry.totalDues * 100);
     }
     recentQuickPickList.innerHTML = recentQuickPickHtml(
@@ -7730,7 +7823,7 @@ export function setupQuickCollectModal({
     // included, exactly the set the old select offered.
     // Batch 9: the pool walk runs once per opening, shared by the
     // HTML render and the combobox choices.
-    const oneScreenEntries = getPendingCollectionCustomers(state ?? null, '', 'all');
+    const oneScreenEntries = getPendingCollectionCustomers(state ?? null, '', 'all', new Date(), quickCollectChargesByCustomer(state, loadTickets(), new Date()));
     stepOneScreen.innerHTML = quickCollectOneScreenHtml({
       entries: oneScreenEntries,
       methods: PAYMENT_METHODS
@@ -7784,7 +7877,7 @@ export function setupQuickCollectModal({
     // + Outstanding badge. Rebuilt from the same pool the HTML was
     // rendered from, so the list and the options can never disagree.
     const comboboxChoices = quickCollectOneScreenComboboxChoices(
-      oneScreenEntries ?? getPendingCollectionCustomers(getState(), '', 'all'),
+      oneScreenEntries ?? getPendingCollectionCustomers(getState(), '', 'all', new Date(), quickCollectChargesByCustomer(getState(), loadTickets(), new Date())),
       QC2_HIGH_DUES_MIN_RUPEES,
     );
     const shopMethods = quickCollectOneScreenMethodPills(PAYMENT_METHODS).shopMethods;

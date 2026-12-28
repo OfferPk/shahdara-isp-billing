@@ -50,10 +50,10 @@ test('QC: phonetic Wasim finds Waseem', () => {
 
 // 5. Picker dues context built once per render, shared by both lists.
 test('QC: shared picker context wiring', () => {
-  assert.match(qc, /const sharedPickerContext = pickerLookupDuesContext\(getState\(\)\);/);
+  assert.match(qc, /const sharedPickerContext = pickerLookupDuesContext\(getState\(\), chargesMap\);/); // Batch15 charges-aware
   assert.match(qc, /renderNamePrefixList\(sharedPickerContext, poolIds\);/); // Batch8 chip parity
   assert.match(qc, /renderLastFourList\(sharedPickerContext, poolIds\);/); // Batch8 chip parity
-  assert.equal((qc.match(/pickerLookupDuesContext\(state\)/g) || []).length, 3);
+  assert.equal((qc.match(/pickerLookupDuesContext\(state\)/g) || []).length, 2); // Batch15: definition now (state, chargesMap)
 });
 
 // 6. Due: 150ms debounce, clear cancels, other handlers flush.

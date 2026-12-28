@@ -239,10 +239,11 @@ test('wiring: the calculator still posts nothing — only the Sharafat 7 submit 
   const guardBlock = handler.slice(guardIdx, guardIdx + 1000);
   assert.ok(!guardBlock.includes('executeQuickCollection'), 'the guard records nothing');
   assert.ok(!guardBlock.includes('executeSplitTenderCollection'), 'the guard records no split either');
-  // The count moves from 7 to 10 for the three new guard lines
-  // only; the intent — the calculator posts nothing, and the cash
-  // field is read nowhere else — is unchanged.
-  assert.equal((wiringSrc.match(/cashReceivedInput/g) || []).length, 10);
+  // The count moves from 7 to 10 for the three new guard lines,
+  // then 10 to 12 for Batch17 draft save/restore of the typed
+  // cash figure; the intent — the calculator posts nothing — is
+  // unchanged.
+  assert.equal((wiringSrc.match(/cashReceivedInput/g) || []).length, 12);
 });
 
 test('page: the calculator box, cash input, and change line live in the amount field group', () => {

@@ -513,7 +513,7 @@ function isDamagedPickerCustomer(customer) {
     // Batch17 QC: a bill with a missing/malformed month crashed
     // the allocation sort despite the damaged guard — it is
     // damaged too, skipped with the counted note like the rest.
-    if (!bill || typeof bill !== 'object' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month ?? '')) return true;
+    if (bill && typeof bill === 'object' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month ?? '')) return true;
     for (const payment of bill?.payments ?? []) {
       if (!payment || typeof payment !== 'object') return true;
       if (typeof payment.date !== 'string' || !payment.date.trim()) return true;
@@ -658,7 +658,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     let totalBilledCents = 0;
     let earliestUnpaidMonth = null;
     let currentMonthBalanceCents = 0;
-    const bills = [...(customer.bills ?? [])].sort((a, b) => a.month.localeCompare(b.month));
+    const bills = [...(customer.bills ?? [])].filter(b => b && typeof b === 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(b.month ?? '')).sort((a, b) => a.month.localeCompare(b.month));
 
     for (const bill of bills) {
       const summary = allocations.forMonth(customer.id, bill.month);

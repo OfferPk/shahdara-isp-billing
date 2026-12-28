@@ -85,9 +85,7 @@ test('Batch17 Customers: sort tie-break, archived reset/empty, new panel toggle'
 });
 
 test('Batch17 Dashboard: hero contrast, active columnar, dedupe, aria i18n', () => {
-  const css = read('dashboard.css');
-  assert.ok(css.includes('.home-kpi-card.kpi-card-month .home-kpi-label'));
-  assert.ok(css.includes('color: #d1fae5'));
+  assert.ok(read('index.html').includes('style="color:#d1fae5"'));
   const app = read('app.js');
   for (const fn of ['dashOverheads()', 'dashSaadVisits()', 'dashPendingWorks()']) assert.ok(app.includes(fn), fn);
   const html = read('index.html');

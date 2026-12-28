@@ -89,8 +89,8 @@ test('17: trigger replay map covers boot-15 shell triggers, no-op once ready', a
 test('18: census + backup keys unchanged (zero deletion)', async () => {
   const index = await read('index.html');
   const ids = [...index.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
-  assert.equal(ids.length, 11846 /* batch15 +2 export preview ids */ /* qc-automonth +5 ids 2026-12-28 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id total');
-  assert.equal(new Set(ids).size, 11727 /* batch15 +2 */ /* qc-automonth +5 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id unique');
+  assert.equal(ids.length, 11847 /* batch17 +1 archived empty id */ /* batch15 +2 export preview ids */ /* qc-automonth +5 ids 2026-12-28 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id total');
+  assert.equal(new Set(ids).size, 11728 /* batch17 +1 */ /* batch15 +2 */ /* qc-automonth +5 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id unique');
   assert.equal((index.match(/<dialog\b/g) || []).length, 256, 'dialog census');
   assert.equal((index.match(/<section\b/g) || []).length, 542, 'section census');
   assert.equal((index.match(/<button\b/g) || []).length, 3327 /* batch16 Charges pill */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'button census');

@@ -3995,14 +3995,6 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
   background: var(--color-whatsapp);
   color: var(--white);
 }
-/* Batch17 Dashboard: hero Month card label/sub sit on the deep
-   emerald gradient — the muted token measured ~1.0-1.77:1 there,
-   so the label and billed/bridge lines were unreadable. Scoped
-   light mint keeps them legible; figures/logic untouched. */
-.home-kpi-card.kpi-card-month .home-kpi-label,
-.home-kpi-card.kpi-card-month .home-kpi-sub {
-  color: #d1fae5;
-}
 /* A1: the Active Subscribers card is a horizontal strip (icon +
    label left, value + sub right) once it spans the full row. The
    .ds-stat qualifier beats the columnar .home-kpi-card.ds-stat rule
@@ -4339,15 +4331,6 @@ table td.dash-empty-cell-pad-xl { padding: var(--space-8) var(--space-4); overfl
      item subsumes Sharafat 20 (its fit test lands here). */
   .home-kpi-card.kpi-card-active {
     grid-column: 1 / -1;
-  }
-  /* Batch17 Dashboard: hero order makes Active a half-width card
-     again (inline grid-column:auto), so the full-row strip layout
-     squeezed its long sub-line at 360px. Columnar like its
-     neighbours on phone widths; desktop strip unchanged. */
-  .home-kpi-card.kpi-card-active.ds-stat {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
   }
 }
 

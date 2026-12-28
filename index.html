@@ -341,11 +341,11 @@
         <div class="home-kpi-card kpi-card-month ds-stat ds-stat--info" id="kpiCardMonth" style="grid-column:1/-1;order:-1;padding:14px;background:linear-gradient(135deg,#064e3b,#047857);border-color:transparent;color:#fff">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="BarChart3" aria-hidden="true"></span>
-            <span class="home-kpi-label" data-i18n="dash_kpi_month">Month Collected / Billed</span>
+            <span class="home-kpi-label" data-i18n="dash_kpi_month" style="color:#d1fae5">Month Collected / Billed</span>
           </div>
           <strong id="kpiMonthCollectionBilled" class="home-kpi-val" style="color:#fff;font-size:1.45rem;white-space:normal;overflow:visible">PKR 0</strong>
-          <span class="home-kpi-sub" id="kpiMonthRateSub">Current month</span>
-          <span class="home-kpi-sub" id="kpiMonthBridgeSub" style="white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
+          <span class="home-kpi-sub" id="kpiMonthRateSub" style="color:#d1fae5">Current month</span>
+          <span class="home-kpi-sub" id="kpiMonthBridgeSub" style="color:#d1fae5;white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
           <!-- Home Dashboard overhaul: the month KPI carries its own
                progress bar now (the "PKR 119,700 / PKR 194,300" figure
                is shown once, here, with the bar instead of repeating
@@ -388,7 +388,7 @@
              there). This slot is Active Subscribers — ids moved here
              from the deleted summary-grid card; the guarded KPI writes
              in renderDashboard land here now. -->
-        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="border-top:3px solid #2563eb;grid-column:auto">
+        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="border-top:3px solid #2563eb;grid-column:auto;flex-direction:column;align-items:stretch;justify-content:flex-start">
           <div class="home-kpi-strip-left">
             <span class="ds-icon-tile" data-ds-icon="CheckCircle" aria-hidden="true"></span>
             <span class="home-kpi-label" data-i18n="dash_card_active">Active subscribers</span>

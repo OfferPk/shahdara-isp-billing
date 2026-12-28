@@ -50,7 +50,7 @@ assert.equal(buildNotebookPage(state, { month: 'bad' }).days.length, 0);
 
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../dashboard.css', import.meta.url), 'utf8');
 const lang = readFileSync(new URL('../nav-language.js', import.meta.url), 'utf8');
 
 // Notebook wiring: section, month input, render on transactions render.

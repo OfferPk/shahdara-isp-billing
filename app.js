@@ -38,7 +38,7 @@ import { calculateCollectorCard, renderCollectorCard } from './dashboard-collect
 import { calculateNewCustomers, renderNewCustomers } from './dashboard-new-customers.js?v=1.11.0';
 import { calculateNoPaymentCustomers, renderNoPayment } from './dashboard-no-payment.js?v=1.11.0';
 import { calculateMonthComparison, renderMonthComparison } from './dashboard-month-comparison.js?v=1.11.0';
-import { calculateCashInHand, renderDashboardCashInHand } from './dashboard-cash-in-hand.js?v=1.11.0';
+import { calculateCashInHand, renderDashboardCashInHand, setCashInHandValueAnimator } from './dashboard-cash-in-hand.js?v=1.11.0';
 import { calculatePendingClearance, renderDashboardPendingClearance } from './dashboard-pending-clearance.js?v=1.11.0';
 import { calculateCreditBalances, renderDashboardCreditBalances } from './dashboard-credit-balances.js?v=1.11.0';
 import { calculateRefundsThisMonth, renderDashboardRefunds } from './dashboard-refunds.js?v=1.11.0';
@@ -3591,6 +3591,67 @@ function ispPerfMark(name) {
     return now;
   } catch { return null; }
 }
+// Chief 2026-12-28 "Kpi ko mazeed clourfull animated bnaow":
+// presentation only — figures, ids and accounting logic untouched.
+// Count-up runs from the previously shown value to the new one and
+// always lands on the exact formatted figure; reduced-motion, a
+// hidden tab, no rAF, or an unchanged value writes the final text
+// immediately. Entry stagger + tap feedback use WAAPI (no new CSS
+// file, no layout shift: transform/opacity only).
+const kpiReducedMotion = () => {
+  try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  catch { return false; }
+};
+function kpiCountUp(el, target, format) {
+  if (!el || typeof format !== 'function') return;
+  const goal = Number(target);
+  if (!Number.isFinite(goal)) { el.textContent = format(target); return; }
+  const from = Number.isFinite(el._kpiShown) ? el._kpiShown : 0;
+  el._kpiShown = goal;
+  const token = (el._kpiAnimToken = (el._kpiAnimToken || 0) + 1);
+  if (kpiReducedMotion() || from === goal || typeof requestAnimationFrame !== 'function'
+      || (typeof document !== 'undefined' && document.hidden)) {
+    el.textContent = format(goal);
+    return;
+  }
+  const start = performance.now();
+  const duration = 700;
+  const tick = (now) => {
+    if (el._kpiAnimToken !== token) return; // superseded render wins
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = format(from + (goal - from) * eased);
+    if (t < 1) requestAnimationFrame(tick);
+    else el.textContent = format(goal);
+  };
+  requestAnimationFrame(tick);
+}
+let kpiEntryIndex = 0;
+function kpiCardMotion(card) {
+  if (!card || card.dataset.kpiMotion) return;
+  card.dataset.kpiMotion = 'true';
+  if (kpiReducedMotion() || typeof card.animate !== 'function') return;
+  const delay = Math.min(kpiEntryIndex++, 6) * 70;
+  card.animate(
+    [{ opacity: 0, transform: 'translateY(12px) scale(.98)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+    { duration: 450, delay, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'backwards' });
+  const press = () => card.animate([{ transform: 'scale(1)' }, { transform: 'scale(.965)' }],
+    { duration: 120, easing: 'ease-out', fill: 'forwards' });
+  const release = () => card.animate([{ transform: 'scale(.965)' }, { transform: 'scale(1)' }],
+    { duration: 180, easing: 'cubic-bezier(.22,.9,.3,1)', fill: 'forwards' });
+  card.addEventListener('pointerdown', press);
+  card.addEventListener('pointerup', release);
+  card.addEventListener('pointercancel', release);
+  card.addEventListener('pointerleave', release);
+}
+function kpiBarShimmer(fill, pct) {
+  if (!fill || kpiReducedMotion() || typeof fill.animate !== 'function' || !(pct > 0)) return;
+  if (fill._kpiShimmerPct === pct) return;
+  fill._kpiShimmerPct = pct;
+  fill.animate(
+    [{ backgroundPosition: '200% 0' }, { backgroundPosition: '0% 0' }],
+    { duration: 1400, iterations: 3, easing: 'ease-in-out' });
+}
 // Batch16 Dashboard: the phone naap reads a COMPLETED render's
 // snapshot, never live marks. Batch15 read secondary-end minus the
 // CURRENT render's start mid-render, so from the second render on
@@ -4655,6 +4716,7 @@ function renderDashboard() {
   // print summary below, so card and printed page agree to the
   // cent and the ledger is not walked twice for one figure.
   const cashInHandSummary = calculateCashInHand(state, referenceDate, storageAvailable ? localStorage : null);
+  setCashInHandValueAnimator((el, amount) => kpiCountUp(el, amount, (v) => formatAmount(v)));
   renderDashboardCashInHand(document, cashInHandSummary);
   // Batch11 Dashboard: cash bridge sub-line — only when earlier
   // days' cash is still in hand or today's cash was already
@@ -4731,7 +4793,14 @@ function renderDashboard() {
   ispPerfMark('isp-dashboard-kpi-calc');
   const activeSubscribersEl = $('#dashboardActiveCustomers');
   if (activeSubscribersEl) {
-    activeSubscribersEl.textContent = `${kpis.activeSubscribers} / ${kpis.totalCustomers} (${kpis.activePercent}%)`;
+    kpiCountUp(activeSubscribersEl, kpis.activeSubscribers,
+      (v) => `${Math.round(v)} / ${kpis.totalCustomers} (${kpis.activePercent}%)`);
+    const kpiActiveFill = document.getElementById('kpiActiveBarFill');
+    if (kpiActiveFill) {
+      const pct = Math.min(100, Math.max(0, kpis.activePercent || 0));
+      kpiActiveFill.style.width = `${pct}%`;
+      kpiBarShimmer(kpiActiveFill, pct);
+    }
     const idCounts = customerCountSummary(state);
     $('#dashboardActiveCustomersPeriod').textContent = t('dash_kpi_active_period', null, { offline: kpis.offlineSubscribers, notset: kpis.unsetSubscribers, total: idCounts.totalRecords, archived: idCounts.archivedCustomers });
   }
@@ -4756,7 +4825,7 @@ function renderDashboard() {
   // Home Screen Overload Redesign (#213): Populate compact KPI strip
   const kpiTodayEl = $('#kpiTodayCollection');
   if (kpiTodayEl) {
-    kpiTodayEl.textContent = todayPayments ? formatAmount(totals.todayCollection) : 'PKR 0';
+    kpiCountUp(kpiTodayEl, todayPayments ? totals.todayCollection : 0, (v) => formatAmount(v));
   }
   // Batch2 Dashboard: Today sub-line — count + cash/digital split from
   // the same non-voided today payments the headline sums, so
@@ -4786,7 +4855,14 @@ function renderDashboard() {
     // Batch 9 Dashboard: the aria-label refreshes on every render so
     // a language switch never leaves the screen reader in the old
     // language; listeners still wire only once.
-    if (ariaKey) card.setAttribute('aria-label', t(ariaKey));
+    if (ariaKey) {
+      const valEl = card.querySelector('.home-kpi-val');
+      // Count-up ke darmiyan aria hamesha asal target figure bole.
+      const valText = (valEl && Number.isFinite(valEl._kpiShown) && valEl.textContent.includes('PKR'))
+        ? formatAmount(valEl._kpiShown) : valEl?.textContent?.trim();
+      card.setAttribute('aria-label', valText ? `${t(ariaKey)}: ${valText}` : t(ariaKey));
+    }
+    kpiCardMotion(card);
     if (card.dataset.kpiWired) return;
     card.dataset.kpiWired = 'true';
     card.setAttribute('role', 'button');
@@ -4865,7 +4941,7 @@ function renderDashboard() {
     // Home Dashboard polish: the value carries the collected figure
     // only (one line at full card width); the billed figure + rate
     // move to the sub-line above the progress bar.
-    kpiMonthEl.textContent = collStr;
+    kpiCountUp(kpiMonthEl, kpis.currentMonthCollection || 0, (v) => formatAmount(v));
     const kpiRateSub = $('#kpiMonthRateSub');
     if (kpiRateSub) {
       kpiRateSub.textContent = kpis.collectionRate !== null ? t('dash_kpi_month_sub', null, { billed: billStr, rate: kpis.collectionRate }) : t('dash_kpi_month_sub_zero', null, { billed: billStr });
@@ -4880,6 +4956,7 @@ function renderDashboard() {
       kpiMonthFill.style.width = `${pct}%`;
       kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
       kpiMonthFill.parentElement?.setAttribute('aria-label', t('dash_month_progress_aria'));
+      kpiBarShimmer(kpiMonthFill, pct);
     }
     // Batch6 Dashboard: remaining line no longer hides inside the
     // progress-fill guard; bridge line explains KPI vs Reports.
@@ -4909,8 +4986,13 @@ function renderDashboard() {
   if (kpiDuesEl) {
     // Batch7 Dashboard: a real total due is never hidden behind the
     // retained-window guard (old-bill-only dues read PKR 0 before).
-    kpiDuesEl.textContent = totals.totalDue > 0 ? formatAmount(totals.totalDue)
-      : retainedBills.length === 0 ? 'PKR 0' : pricedRetainedBills.length ? formatAmount(totals.totalDue) : t('dash_not_set');
+    if (totals.totalDue > 0 || retainedBills.length === 0 || pricedRetainedBills.length) {
+      kpiCountUp(kpiDuesEl, totals.totalDue, (v) => formatAmount(v));
+    } else {
+      kpiDuesEl._kpiShown = 0;
+      kpiDuesEl._kpiAnimToken = (kpiDuesEl._kpiAnimToken || 0) + 1;
+      kpiDuesEl.textContent = t('dash_not_set');
+    }
     const duesBridgeEl = $('#kpiDuesBridgeSub');
     if (duesBridgeEl) {
       const bridge = calculateDuesBridge(state, referenceDate);
@@ -47810,7 +47892,22 @@ function renderWadaHomeCard() {
   const subEl = $('#wadaHomeSub');
   if (!percentEl || !subEl) return;
   const summary = summarizeWadaPromises(getCollectionPromises(), getTodayDateString());
-  percentEl.textContent = summary.percentKept == null ? '—' : `${summary.percentKept}%`;
+  kpiCardMotion($('#wadaHomeCard'));
+  if (summary.percentKept == null) {
+    percentEl._kpiShown = 0;
+    percentEl._kpiAnimToken = (percentEl._kpiAnimToken || 0) + 1;
+    percentEl.textContent = '—';
+  } else {
+    kpiCountUp(percentEl, summary.percentKept, (v) => `${Math.round(v)}%`);
+  }
+  const wadaBar = $('#wadaHomeBar');
+  const wadaFill = $('#wadaHomeBarFill');
+  if (wadaBar && wadaFill) {
+    const pct = summary.percentKept == null ? 0 : Math.min(100, Math.max(0, summary.percentKept));
+    wadaBar.hidden = summary.percentKept == null;
+    wadaFill.style.width = `${pct}%`;
+    kpiBarShimmer(wadaFill, pct);
+  }
   // summarizeWadaPromises returns bucket LISTS, not counts.
   const kept = summary.fulfilled.length;
   const broken = summary.broken.length;

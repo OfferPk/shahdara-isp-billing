@@ -104,7 +104,7 @@ test('render wiring: the dues count uses the shared figure and the amount render
   const countBlock = app.slice(countStart, app.indexOf('kpiDefaultersEl.textContent', countStart));
   assert.ok(countBlock.includes('if (totalOutstandingFigures(c, alloc).totalCents > 0) defaultersCount++;'), 'count uses the shared figure, so baqaya-only accounts count');
   assert.ok(!countBlock.includes('derivedBillStatus'), 'bill-only check is gone from the count');
-  const amountAt = app.indexOf('kpiDuesEl.textContent = totals.totalDue > 0'); // Batch7 guard
+  const amountAt = app.indexOf('kpiCountUp(kpiDuesEl, totals.totalDue'); // Batch7 guard, count-up lands on it (Chief 2026-12-28)
   assert.ok(amountAt >= 0, 'dues amount line exists');
-  assert.ok(app.slice(amountAt, amountAt + 200).includes('formatAmount(totals.totalDue)'), 'amount renders the shared totalDue');
+  assert.ok(app.slice(amountAt, amountAt + 200).includes('(v) => formatAmount(v)'), 'amount renders the shared totalDue (count-up final)');
 });

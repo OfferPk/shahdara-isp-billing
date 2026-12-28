@@ -98,7 +98,7 @@ test('Customers table: icon actions with labels and aria', () => {
 
 // 11. Dashboard: Active denominator visible; taps clear stale searches.
 test('Dashboard: Active slash denominator + stale search parity', () => {
-  assert.ok(app.includes('activeSubscribersEl.textContent = `${kpis.activeSubscribers} / ${kpis.totalCustomers} (${kpis.activePercent}%)`;'));
+  assert.ok(app.includes('kpiCountUp(activeSubscribersEl, kpis.activeSubscribers')); // count-up lands on `${active} / ${total} (${pct}%)`
   assert.match(app, /if \(\$\('#customerListSearch'\)\) \$\('#customerListSearch'\)\.value = '';/);
   const activeTap = app.slice(app.indexOf("wireKpiCard('kpiCardActive'"));
   assert.match(activeTap.slice(0, 600), /reportSearchQuery = '';/);

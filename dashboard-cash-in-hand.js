@@ -294,10 +294,17 @@ export function cashInHandCountText(summary) {
  * @param {Document} doc - The host page for the view
  * @param {Object} summary - Output of calculateCashInHand
  */
+let cashValueAnimator = null;
+export function setCashInHandValueAnimator(fn) {
+  cashValueAnimator = typeof fn === 'function' ? fn : null;
+}
 export function renderDashboardCashInHand(doc, summary) {
   if (!doc || !summary) return;
   const totalEl = doc.getElementById('cihCashTotal');
-  if (totalEl) totalEl.textContent = formatPKR(safeAmountCents(summary.amountCents) / 100);
+  // Chief 2026-12-28 KPI animation: app.js count-up adapter deta hai;
+  // baghair adapter ke purana foran-write behaviour byte-identical hai.
+  if (totalEl && cashValueAnimator) cashValueAnimator(totalEl, safeAmountCents(summary.amountCents) / 100);
+  else if (totalEl) totalEl.textContent = formatPKR(safeAmountCents(summary.amountCents) / 100);
   const lineEl = doc.getElementById('cihCashLine');
   if (lineEl) lineEl.textContent = cashInHandCountText(summary);
   const emptyEl = doc.getElementById('cihCashEmpty');

@@ -119,6 +119,6 @@ test('Dashboard cash oldest date and age', () => {
 });
 
 test('Dashboard dues KPI guard never hides a real total', () => {
-  assert.match(app, /totals\.totalDue > 0 \? formatAmount\(totals\.totalDue\)/);
+  assert.match(app, /kpiCountUp\(kpiDuesEl, totals\.totalDue/); // count-up asal total par land karta hai
   assert.match(app, /calculateDuesBridge\(state, referenceDate\)/);
 });

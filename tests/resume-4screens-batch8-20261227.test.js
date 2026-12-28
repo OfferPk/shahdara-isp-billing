@@ -106,6 +106,6 @@ test('Dashboard KPI aria labels, i18n keys EN+UR parity', () => {
     'cust_export_archived', 'cust_no_matching_archived_only', 'qc_pick_aria']) {
     assert.equal((lang.match(new RegExp(`${key}:`, 'g')) || []).length, 2, key);
   }
-  assert.match(app, /ariaKey\) card\.setAttribute\('aria-label', t\(ariaKey\)\)/);
+  assert.match(app, /card\.setAttribute\('aria-label', valText \?/); // aria ab asal figure samait (Chief 2026-12-28)
   assert.match(app, /03055669955|dash_kpi_active_aria/);
 });

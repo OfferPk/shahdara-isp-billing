@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, getLedgerVersion, manualBaqayaOutstandingCents, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
+import { calculatePaymentAllocations, getLedgerVersion, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
 import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './phase3.js';
 // The numbered mohalla order lives in phase3.js (see its note there —
 // the import-cycle ratchet); it is re-exported here so the recovery
@@ -692,7 +692,14 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // ho"): a baqaya-only customer (manually added bakaya, no open
     // bill) lists here too — the same totalOutstanding>0 rule as the
     // due list. Archived/FREE never owe, mirroring the due list.
-    const manualBaqayaOnlyCents=manualBaqayaOutstandingCents(customer);
+    // Batch17 Due: baqaya entries read once — cents, oldest
+    // remaining entry date and its age ride the row so the card
+    // badge / days sort / reason stop hiding baqaya age. Score
+    // stays bill-only (QC-2 tiers untouched).
+    const baqayaEntries=manualBaqayaEntriesWithRemaining(customer).filter(entry=>entry.remainingCents>0);
+    const manualBaqayaOnlyCents=baqayaEntries.reduce((sum,entry)=>sum+entry.remainingCents,0);
+    const oldestManualBaqayaDate=baqayaEntries.length&&/^\d{4}-\d{2}-\d{2}$/.test(baqayaEntries[0].date??'')?baqayaEntries[0].date:null;
+    const manualBaqayaAgeDays=oldestManualBaqayaDate?Math.max(0,daysBetween(today,oldestManualBaqayaDate)??0):null;
     if(customer.archived||customer.isFreeConnection===true)continue;
     // Batch14 Due: a charges-only customer (pending ticket/boost
     // charges, no open bill, no manual baqaya) lists too — the
@@ -708,7 +715,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // with the QC-2 priority tiers, which must not move when a baqaya
     // is added.
     const billDuesCents=open.reduce((sum,row)=>sum+row.balance,0);
-    const manualBaqayaCents=manualBaqayaOutstandingCents(customer);
+    const manualBaqayaCents=manualBaqayaOnlyCents;
     const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents;
     const overdueRows=open.map(row=>({date:row.bill.dueDate,days:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),row.bill.dueDate)??0):null}));
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
@@ -787,7 +794,9 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
       // missing/irrelevant bill due date.
       (chargesScored&&chargeAgeDays!==null&&charges.chargesCents>0&&(open.length===0||chargeAgeDays>(longestOverdueDays??-1)))
         ?{text:`Ticket/boost charges pending for ${chargeAgeDays} days (+${components.overdue} points).`,key:'due_reason_charge_age',params:{days:chargeAgeDays,points:components.overdue}}
-        :longestOverdueDays===null
+        :longestOverdueDays===null&&manualBaqayaAgeDays!==null
+          ?{text:`Manual bakaya recorded ${manualBaqayaAgeDays} days ago — no score points for baqaya age.`,key:'due_reason_baqaya_age',params:{days:manualBaqayaAgeDays}}
+          :longestOverdueDays===null
           ?{text:'Saved due date not available.',key:'due_reason_no_due_date',params:{}}
           :{text:`${longestOverdueDays} days overdue (+${components.overdue} points).`,key:'due_reason_days_overdue',params:{days:longestOverdueDays,points:components.overdue}},
       behavior.health.score===null
@@ -810,7 +819,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents+charges.arrearsCents;
     const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0)+charges.currentCents;
     const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')

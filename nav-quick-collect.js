@@ -510,6 +510,10 @@ function isDamagedPickerCustomer(customer) {
   // sort (:421) is out of scope for this PR (see the PR body).
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   for (const bill of bills) {
+    // Batch17 QC: a bill with a missing/malformed month crashed
+    // the allocation sort despite the damaged guard — it is
+    // damaged too, skipped with the counted note like the rest.
+    if (!bill || typeof bill !== 'object' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month ?? '')) return true;
     for (const payment of bill?.payments ?? []) {
       if (!payment || typeof payment !== 'object') return true;
       if (typeof payment.date !== 'string' || !payment.date.trim()) return true;
@@ -691,7 +695,11 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
 
     let lastMethod = 'Cash';
     let lastPaidBy = '';
-    const allPayments = bills.flatMap(b => b.payments ?? []).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    // Batch17 QC: voided / bad-date / zero-amount rows never
+    // choose the remembered method or payer (method-memory rule).
+    const allPayments = bills.flatMap(b => b.payments ?? [])
+      .filter(p => p && p.voided !== true && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
+      .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
     if (allPayments.length > 0) {
       const lastP = allPayments[allPayments.length - 1];
       if (lastP.method && PAYMENT_METHODS.includes(lastP.method)) {
@@ -938,9 +946,13 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     throw new Error('Archived customers cannot receive payments. Unarchive the customer first.');
   }
 
-  const allocations = calculatePaymentAllocations(state);
+  // Batch17 QC: defaults read the healthy subset — another
+  // customer's damaged record can no longer crash this form.
+  const allocations = calculatePaymentAllocations(healthyPickerState(state).healthyState);
   const currentMonth = monthsForHistory(referenceDate)[0];
-  const bills = [...(customer.bills ?? [])].sort((a, b) => a.month.localeCompare(b.month));
+  const bills = [...(customer.bills ?? [])]
+    .filter(b => b && typeof b === 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(b.month ?? ''))
+    .sort((a, b) => a.month.localeCompare(b.month));
 
   // Plan 376: the transaction entry pre-fill — the customer's oldest
   // open bill, its amount and its month — names the oldest bill under
@@ -1014,7 +1026,13 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // cash), so the fields start blank and the operator re-types once.
   let lastSenderTitle = '';
   let lastSenderDigits = '';
-  const allPayments = bills.flatMap(b => b.payments ?? []).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  // Batch17 QC: sender/paid-by prefill reads the last USABLE
+  // payment only — a voided wrong-sender row no longer refills
+  // itself; a cash/cleared last usable row still blanks (no
+  // scan-back past it).
+  const allPayments = bills.flatMap(b => b.payments ?? [])
+    .filter(p => p && p.voided !== true && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   if (allPayments.length > 0) {
     const lastP = allPayments[allPayments.length - 1];
     if (lastP.paidBy) {
@@ -5435,6 +5453,8 @@ export function setupQuickCollectModal({
         // and hides the full list — a shop method is cash-family,
         // so Cash stays lit and the list has nothing to offer.
         syncMethodChips(choice.method);
+        // Batch17 QC: a shop-only change saves the draft too.
+        saveQuickCollectDraft();
       });
       shopChipsEl.appendChild(btn);
       return btn;
@@ -6434,6 +6454,7 @@ export function setupQuickCollectModal({
       selectedRemainderWaadaDate = null;
       remainderWaadaSkipped = true;
       renderRemainderWaadaRow();
+      saveQuickCollectDraft();
       focusRemainderWaadaChip(key);
       return;
     }
@@ -6444,6 +6465,7 @@ export function setupQuickCollectModal({
     selectedRemainderWaadaDate = picked;
     remainderWaadaSkipped = false;
     renderRemainderWaadaRow();
+    saveQuickCollectDraft();
     focusRemainderWaadaChip(key);
   });
 
@@ -6830,6 +6852,9 @@ export function setupQuickCollectModal({
           // amount. (Candidate 5 owns the overpayment choice /
           // underpayment warning / waada refreshes on the same tick.)
           renderSettlementPreview();
+          // Batch17 QC: waiver box sits outside the form, so its
+          // tick saves the draft explicitly.
+          saveQuickCollectDraft();
         });
       } else {
         waiverBox.innerHTML = `
@@ -7123,7 +7148,15 @@ export function setupQuickCollectModal({
     overrideReason: overrideReasonInput?.value ?? '',
     splitSenderName: splitSenderNameInput?.value ?? '',
     splitSenderDigits: splitSenderDigitsInput?.value ?? '',
-    splitOverrideReason: splitOverrideReasonInput?.value ?? ''
+    splitOverrideReason: splitOverrideReasonInput?.value ?? '',
+    // Batch17 QC: payment-affecting decisions ride the draft too
+    // — overpayment choice, remainder waada, waiver tick and
+    // cash-received used to reset silently on restore.
+    overpaymentChoice: overpaymentChoiceBox?.querySelector?.('input[name="quickCollectOverpaymentChoice"]:checked')?.value ?? '',
+    remainderWaadaDate: selectedRemainderWaadaDate ?? '',
+    remainderWaadaSkipped: !!remainderWaadaSkipped,
+    waiverTicked: !!waiverTicked,
+    cashReceived: cashReceivedInput?.value ?? ''
   });
   const qcDraftDetailEl = qcDraftBanner?.querySelector('.qc-draft-detail') ?? null;
   const clearQuickCollectDraft = () => {
@@ -7226,6 +7259,19 @@ export function setupQuickCollectModal({
     syncDirectSaveButton();
     renderSettlementPreview();
     renderOverpaymentChoice();
+    // Batch17 QC: restored decisions land after their renders —
+    // overpayment radio only while extra still shows, waada only
+    // while still a valid chip (renderRemainderWaadaRow guards),
+    // waiver tick re-planned by its box, cash-received verbatim.
+    if (f.overpaymentChoice && overpaymentChoiceBox && !overpaymentChoiceBox.hidden) {
+      const radio = overpaymentChoiceBox.querySelector?.(`input[name="quickCollectOverpaymentChoice"][value="${f.overpaymentChoice}"]`);
+      if (radio) radio.checked = true;
+    }
+    if (f.remainderWaadaDate) selectedRemainderWaadaDate = f.remainderWaadaDate;
+    remainderWaadaSkipped = !!f.remainderWaadaSkipped;
+    waiverTicked = !!f.waiverTicked;
+    if (activeCustomerId && monthSelect?.value) renderWaiverBox(activeCustomerId, monthSelect.value);
+    setVal(cashReceivedInput, f.cashReceived);
     renderUnderpaymentWarning();
     renderRemainingLine();
     renderOverpaymentWarningLine();

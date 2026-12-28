@@ -3643,12 +3643,17 @@ function renderDashboard() {
   const dashShopSettlements = dashOnce(loadShopSettlements);
   const dashRoznamchaDays = dashOnce(loadRoznamchaDays);
   const dashInstallRequests = dashOnce(loadInstallRequests);
+  // Batch17 Dashboard: the last three repeat-parsed side stores join
+  // the same per-render snapshot — figures identical, one parse each.
+  const dashOverheads = dashOnce(loadOverheads);
+  const dashSaadVisits = dashOnce(loadSaadVisits);
+  const dashPendingWorks = dashOnce(loadPendingWorks);
   const referenceDate = new Date();
   lastDashboardPktDate = pktDateKey();
   // SISP-27: upstream bandwidth bill due banner.
   const overheadBannerEl = $('#overheadsDueBanner');
   if (overheadBannerEl) {
-    const dueStatus = bandwidthDueStatus(state, loadOverheads(), referenceDate);
+    const dueStatus = bandwidthDueStatus(state, dashOverheads(), referenceDate);
     if (dueStatus.due) {
       overheadBannerEl.hidden = false;
       overheadBannerEl.innerHTML = `<span class="overheads-due-top"><span class="overheads-due-icon" aria-hidden="true">${dsIcon('Zap', 16)}</span><span class="overheads-due-title">${escapeHtml(t('dash_overhead_title'))}</span><span class="overheads-due-month">${escapeHtml(shortOverheadMonth(dueStatus.month))}</span><button id="overheadsDueBannerBtn" class="overheads-due-post" type="button">${t('dash_overhead_btn')}</button></span><span class="overheads-due-sub">${escapeHtml(t('dash_overhead_subtitle'))}</span>`;
@@ -4085,7 +4090,7 @@ function renderDashboard() {
       complaints: dashComplaints(),
       tickets: dashTickets(),
       installRequests: dashInstallRequests(),
-      pendingWorks: loadPendingWorks()
+      pendingWorks: dashPendingWorks()
     });
     const fdispTotalEl = $('#fieldDispatchTotal');
     if (fdispTotalEl) fdispTotalEl.textContent = board.totalOpen > 0 ? t('fdisp_total', null, { count: board.totalOpen }) : '';
@@ -4201,7 +4206,7 @@ function renderDashboard() {
   // bandwidth bill — read-only, derived fresh from the register).
   const upslaSummaryEl = $('#upstreamSlaSummary');
   if (upslaSummaryEl) {
-    const claim = buildUpstreamSlaLog(dashboardComplaintsOnce, loadOverheads(), state, pakistanMonthNow(referenceDate));
+    const claim = buildUpstreamSlaLog(dashboardComplaintsOnce, dashOverheads(), state, pakistanMonthNow(referenceDate));
     const valueEl = $('#dashboardUpslaValue');
     const periodEl = $('#dashboardUpslaPeriod');
     if (valueEl) valueEl.textContent = claim.incidentCount === 0 ? t('dash_upsla_empty') : t('dash_upsla_value', null, { hours: claim.totalDowntimeHours });
@@ -4364,7 +4369,7 @@ function renderDashboard() {
   // Saad visit log: this-month visits, days present and hours worked.
   // Reports Status polish: the period/summary lines left the card
   // surface — direct subtitle update (see the SISP-15 note above).
-  const saadSummary = buildMonthlySaadSummary(loadSaadVisits(), loadSaadPayments(), pakistanMonthNow(referenceDate));
+  const saadSummary = buildMonthlySaadSummary(dashSaadVisits(), loadSaadPayments(), pakistanMonthNow(referenceDate));
   const saadValueEl = $('#dashboardSaadVisitsValue');
   if (saadValueEl) saadValueEl.textContent = saadSummary.visits.length === 0 ? t('dash_saad_empty') : `${t(saadSummary.visits.length === 1 ? 'dash_saad_visit_sing' : 'dash_saad_visit_plur', null, { count: saadSummary.visits.length })} · ${t(saadSummary.dayCount === 1 ? 'dash_saad_day_sing' : 'dash_saad_day_plur', null, { count: saadSummary.dayCount })}`;
   if (saadValueEl) saadValueEl.classList.toggle('ds-card-metric--empty', saadSummary.visits.length === 0);
@@ -4389,7 +4394,7 @@ function renderDashboard() {
   // Pending works: due reminders + nearest threshold progress.
   const pendingWorksSummaryEl = $('#pendingWorksSummary');
   if (pendingWorksSummaryEl) {
-    const pendingSummary = pendingWorksSummary(loadPendingWorks(), countActiveCustomers(state.customers));
+    const pendingSummary = pendingWorksSummary(dashPendingWorks(), countActiveCustomers(state.customers));
     const pendingValueEl = $('#dashboardPendingWorksValue');
     const pendingPeriodEl = $('#dashboardPendingWorksPeriod');
     if (pendingValueEl) pendingValueEl.textContent = pendingSummary.pendingCount === 0 ? t('dash_pending_manual_empty') : pendingSummary.dueCount > 0 ? t('dash_pending_due', null, { count: pendingSummary.dueCount }) : t('dash_pending_count', null, { count: pendingSummary.pendingCount });
@@ -4570,7 +4575,7 @@ function renderDashboard() {
     const fuelMonthInput = $('#fuelMonthInput');
     const fuelMonth = normalizeFuelMonth(fuelMonthInput?.value, referenceDate);
     if (fuelMonthInput && fuelMonthInput.value !== fuelMonth) fuelMonthInput.value = fuelMonth;
-    const fuel = buildFuelEfficiency({ state, roznamchaDays: dashRoznamchaDays(), saadVisits: loadSaadVisits(), tickets: dashTickets(), complaints: dashComplaints() }, fuelMonth, referenceDate);
+    const fuel = buildFuelEfficiency({ state, roznamchaDays: dashRoznamchaDays(), saadVisits: dashSaadVisits(), tickets: dashTickets(), complaints: dashComplaints() }, fuelMonth, referenceDate);
     fuelBodyEl.innerHTML = fuelEfficiencyCardHtml(fuel);
     const fuelCostEl = $('#fuelEfficiencyCost');
     if (fuelCostEl) fuelCostEl.textContent = fuel.fuelCostPerJob === null ? t('fuel_no_jobs') : t('fuel_cost_badge', null, { amount: formatAmount(fuel.fuelCostPerJob) });
@@ -6500,7 +6505,24 @@ function renderCustomers() {
   // sheet (the same trap the Clear-dues comment above documents).
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-card-delete-customer]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); requestDeleteCustomerFromCard(button.dataset.cardDeleteCustomer); }));
   $('#archivedCustomerList').querySelectorAll('[data-unarchive-customer]').forEach(button => button.addEventListener('click', event => { event.stopPropagation(); restoreCustomer(button.dataset.unarchiveCustomer); }));
-  if ($('#newCustomersPanel')?.closest('details')?.open) renderNewCustomersPanel();
+  // Batch17 Customers: first open of New Customers rendered an
+  // empty panel (render only ran when already open, no toggle
+  // listener). Archived-panel pattern: pre-render on summary tap,
+  // fresh render on toggle open; boot stays lazy.
+  const newCustomersDetails = $('#newCustomersPanel')?.closest('details');
+  if (newCustomersDetails && !newCustomersDetails.dataset.newCustToggleWired) {
+    newCustomersDetails.dataset.newCustToggleWired = '1';
+    newCustomersDetails.addEventListener('toggle', () => { if (newCustomersDetails.open) renderNewCustomersPanel(); });
+    newCustomersDetails.querySelector('summary')?.addEventListener('click', () => { if (!newCustomersDetails.open) renderNewCustomersPanel(); });
+  }
+  if (newCustomersDetails?.open) renderNewCustomersPanel();
+  // Batch17 Customers: archived empty state — a filtered-to-zero
+  // (or genuinely empty) archive showed a blank gap with no reason.
+  const archivedEmptyEl = $('#archivedCustomerEmpty');
+  if (archivedEmptyEl) {
+    archivedEmptyEl.hidden = archived.length > 0;
+    if (archived.length === 0) archivedEmptyEl.textContent = t(archivedTotal > 0 ? 'cust_archived_empty_filtered' : 'cust_archived_empty_none');
+  }
   updateNavigationBadges(state);
 }
 function setManualServiceStatus(customerId, serviceStatus) {
@@ -17578,6 +17600,9 @@ function setBillingMonth(month) {
   if (!monthsForHistory().includes(month)) return;
   selectedBillingMonth = month;
   customerCurrentPage = 1;
+  // Batch17 Customers: month change resets the archived page too,
+  // like every other filter — it used to open mid-list.
+  archivedCurrentPage = 1;
   reportAreaFilter = null;
   $('#reportMonth').value = month;
   $('#customerFilterMonth').value = month;

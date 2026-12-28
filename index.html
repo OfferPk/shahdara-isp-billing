@@ -330,20 +330,20 @@
            both unconfigured); hidden otherwise. Carries no customer data. -->
       <section id="firstRunBanner" class="first-run-banner-host" hidden aria-label="First-run business setup"></section>
       <div class="home-kpi-strip" id="homeKpiStrip" role="region" aria-label="Key performance indicators" data-i18n-aria-label="dash_kpi_region_aria">
-        <div class="home-kpi-card kpi-card-today ds-stat ds-stat--paid" id="kpiCardToday">
+        <div class="home-kpi-card kpi-card-today ds-stat ds-stat--paid" id="kpiCardToday" style="border-top:3px solid #059669">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="HandCoins" aria-hidden="true"></span>
             <span class="home-kpi-label" data-i18n="dash_kpi_today">Today Collected</span>
           </div>
-          <strong id="kpiTodayCollection" class="home-kpi-val">PKR 0</strong>
+          <strong id="kpiTodayCollection" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
           <span class="home-kpi-sub" id="kpiTodaySub">Today's cash</span>
         </div>
-        <div class="home-kpi-card kpi-card-month ds-stat ds-stat--info" id="kpiCardMonth">
+        <div class="home-kpi-card kpi-card-month ds-stat ds-stat--info" id="kpiCardMonth" style="grid-column:1/-1;order:-1;padding:14px;background:linear-gradient(135deg,#064e3b,#047857);border-color:transparent;color:#fff">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="BarChart3" aria-hidden="true"></span>
             <span class="home-kpi-label" data-i18n="dash_kpi_month">Month Collected / Billed</span>
           </div>
-          <strong id="kpiMonthCollectionBilled" class="home-kpi-val">PKR 0</strong>
+          <strong id="kpiMonthCollectionBilled" class="home-kpi-val" style="color:#fff;font-size:1.45rem;white-space:normal;overflow:visible">PKR 0</strong>
           <span class="home-kpi-sub" id="kpiMonthRateSub">Current month</span>
           <span class="home-kpi-sub" id="kpiMonthBridgeSub" style="white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
           <!-- Home Dashboard overhaul: the month KPI carries its own
@@ -351,14 +351,14 @@
                is shown once, here, with the bar instead of repeating
                the 62% in three places). The fill is found by class
                inside this card, so no new element id is needed. -->
-          <span class="home-kpi-progress" role="progressbar" aria-label="Month collected rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="home-kpi-progress-fill"></span></span>
+          <span class="home-kpi-progress" style="height:10px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden" role="progressbar" aria-label="Month collected rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="home-kpi-progress-fill" style="display:block;height:100%;background:#fbbf24"></span></span>
         </div>
-        <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues">
+        <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues" style="border-top:3px solid #dc2626">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="AlertTriangle" aria-hidden="true"></span>
             <span class="home-kpi-label" data-i18n="dash_kpi_dues">Total Dues</span>
           </div>
-          <strong id="kpiTotalDue" class="home-kpi-val">PKR 0</strong>
+          <strong id="kpiTotalDue" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
           <!-- Home Dashboard overhaul: the sub-line is the
                engine-based accounts-with-dues count (the figure the
                old "Customers with Dues" card showed from a raw
@@ -374,12 +374,12 @@
              slot is Cash in Hand (Plan 481 figure, ids moved here
              from the deleted #cashInHandSection; renderDashboardCashInHand
              writes them by id, guarded, so the move is safe). -->
-        <div class="home-kpi-card kpi-card-cashinhand ds-stat ds-stat--paid" id="kpiCardCash">
+        <div class="home-kpi-card kpi-card-cashinhand ds-stat ds-stat--paid" id="kpiCardCash" style="border-top:3px solid #d97706">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="Landmark" aria-hidden="true"></span>
             <span class="home-kpi-label" data-i18n="dash_cashinhand_title">Cash in hand now</span>
           </div>
-          <strong id="cihCashTotal" class="home-kpi-val">PKR 0</strong>
+          <strong id="cihCashTotal" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
           <span class="home-kpi-sub" id="cihCashLine"></span>
           <span class="home-kpi-sub" id="cihCashOldest" style="white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
         </div>
@@ -388,13 +388,13 @@
              there). This slot is Active Subscribers — ids moved here
              from the deleted summary-grid card; the guarded KPI writes
              in renderDashboard land here now. -->
-        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive">
+        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="border-top:3px solid #2563eb;grid-column:auto">
           <div class="home-kpi-strip-left">
             <span class="ds-icon-tile" data-ds-icon="CheckCircle" aria-hidden="true"></span>
             <span class="home-kpi-label" data-i18n="dash_card_active">Active subscribers</span>
           </div>
           <div class="home-kpi-strip-right">
-            <strong id="dashboardActiveCustomers" class="home-kpi-val">0</strong>
+            <strong id="dashboardActiveCustomers" class="home-kpi-val" style="font-size:1.05rem;white-space:normal;overflow:visible">0</strong>
             <span class="home-kpi-sub" id="dashboardActiveCustomersPeriod">Manual active status · active subscriptions</span>
           </div>
         </div>

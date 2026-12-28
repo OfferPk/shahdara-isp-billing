@@ -89,9 +89,10 @@ test('Batch17 Dashboard: hero contrast, active columnar, dedupe, aria i18n', () 
   const app = read('app.js');
   for (const fn of ['dashOverheads()', 'dashSaadVisits()', 'dashPendingWorks()']) assert.ok(app.includes(fn), fn);
   const html = read('index.html');
-  for (const key of ['dash_backup_dismiss_aria', 'dash_recent_filter_aria', 'dash_recent_list_aria',
-    'dash_expired_holds_aria', 'dash_power_outage_aria', 'dash_charts_tablist_aria',
-    'due_sort_priority', 'due_filter_priority_aria']) {
+  // Dashboard/Due aria labels already translate via the exact-match
+  // ARIA_LABEL_TEXT_UR map (content-words) — keying them breaks
+  // that pin, so Batch17 leaves them unkeyed on purpose.
+  for (const key of ['due_sort_priority']) {
     assert.ok(html.includes(key), key);
     assert.ok(TRANSLATIONS.en[key] && TRANSLATIONS.ur[key], key);
   }

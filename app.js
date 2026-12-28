@@ -106,7 +106,7 @@ import { indexCustomers, resolveTransactionCustomer } from './list-rendering.js'
 import { buildCustomerHealthScore, buildCustomerPaymentBehavior, buildCustomerLifetimeValue, buildMohallaAnalytics, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './owner-insights.js?v=1.11.0';
 import { setupOpsAccordions } from './ops-accordions.js?v=1.11.0';
 import { customerNameOptions, collectorNameOptions, recordIdOptions, paymentIdOptions, billIdOptions, allPaymentsWithCustomer, fillSelectOptions } from './ops-id-selects.js?v=1.11.0';
-import { buildNotebookPage, isValidNotebookMonth } from './notebook-library.js?v=1.0.0';
+import { buildNotebookPage, isValidNotebookMonth } from './notebook-library.js?v=1.11.0';
 import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';
 import {
   createLocalBackupStore, isAutomaticBackupDue, DEFAULT_BACKUP_FREQUENCY,
@@ -8899,7 +8899,7 @@ function renderNotebook() {
       <tbody>${day.entries.map((entry) => {
         const pkg = [entry.packageSpeed, entry.packagePriceCents !== null && entry.packagePriceCents > 0 ? formatPKR(entry.packagePriceCents / 100) : ''].filter(Boolean).join(' · ');
         const tags = [entry.isAdvance ? t('notebook_advance') : '', entry.voided ? t('notebook_voided') : '', entry.archived ? t('notebook_archived') : ''].filter(Boolean);
-        return `<tr style="${entry.voided ? 'opacity:.55;text-decoration:line-through' : ''}"><td class="notebook-no" style="width:34px;padding:5px 4px;font-weight:600">${entry.number}</td><td><span class="notebook-name" dir="auto">${escapeHtml(entry.customerName)}</span>${entry.customerNumber !== null ? ` <span class="notebook-id">#${entry.customerNumber}</span>` : ''}${pkg ? `<span class="notebook-pkg" style="display:block;opacity:.75;font-size:.85em">${escapeHtml(pkg)}</span>` : ''}${entry.method ? `<span class="notebook-method" style="display:block;opacity:.75;font-size:.85em">${escapeHtml(entry.method)}</span>` : ''}${tags.map((tag) => `<span class="notebook-tag" style="display:inline-block;margin-inline-start:6px;padding:0 7px;border-radius:999px;background:var(--ds-success-bg);color:var(--ds-success);font-size:.75em;font-weight:600">${escapeHtml(tag)}</span>`).join('')}</td><td class="notebook-amount-col" style="text-align:end;white-space:nowrap;padding:5px 4px"><strong>${escapeHtml(formatPKR(entry.amountCents / 100))}</strong></td></tr>`;
+        return `<tr style="${entry.voided ? 'opacity:.55;text-decoration:line-through' : ''}"><td class="notebook-no" style="width:34px;padding:5px 4px;font-weight:600">${entry.number}</td><td><span class="notebook-name" dir="auto">${escapeHtml(entry.customerName)}</span>${entry.customerNumber !== null ? ` <span class="notebook-id">#${entry.customerNumber}</span>` : ''}${pkg ? `<span class="notebook-pkg" style="display:block;opacity:.75;font-size:.85em">${escapeHtml(pkg)}</span>` : ''}${entry.method ? `<span class="notebook-method" style="display:block;opacity:.75;font-size:.85em">${escapeHtml(entry.method)}</span>` : ''}${tags.map((tag) => `<span class="notebook-tag" style="display:inline-block;margin-inline-start:6px;padding:0 7px;background:var(--ds-success-bg);color:var(--ds-success);font-size:.75em;font-weight:600">${escapeHtml(tag)}</span>`).join('')}</td><td class="notebook-amount-col" style="text-align:end;white-space:nowrap;padding:5px 4px"><strong>${escapeHtml(formatPKR(entry.amountCents / 100))}</strong></td></tr>`;
       }).join('')}</tbody></table>
     </div>`).join('');
 }

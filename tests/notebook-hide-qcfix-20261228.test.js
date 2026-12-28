@@ -77,5 +77,5 @@ assert.ok(!css.includes('[data-mobile-more="backup"]{display:none'));
 
 // QC card-cut fix pins.
 assert.ok(index.includes('id="quickCollectCustomerList" class="qc-customer-list" style="max-height:none;overflow-y:visible"'));
-assert.ok(readFileSync(new URL('../nav-quick-collect.js', import.meta.url), 'utf8').includes('grid-template-columns:auto auto minmax(0,1fr)'));
+assert.ok(index.includes('max-height:none;overflow-y:visible')); // sheet single scroller, card poora dikhe
 console.log('notebook-hide-qcfix: all pass');

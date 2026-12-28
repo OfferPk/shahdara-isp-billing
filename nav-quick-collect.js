@@ -3336,7 +3336,7 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     const collectLabel = hasDues ? t('qc3_collect') : t('qc3_collect_advance');
     const collectClass = hasDues ? 'qc3-collect' : 'qc3-advance';
     const actionsRow = `
-      <div class="qc3-card-actions" style="grid-template-columns:auto auto minmax(0,1fr)" role="group" aria-label="${escapeHtml(t('qc3_card_actions'))}">
+      <div class="qc3-card-actions" role="group" aria-label="${escapeHtml(t('qc3_card_actions'))}">
         ${callHref
           ? `<a class="qc3-action-btn qc3-action-btn--icon qc3-action-btn--call" href="${escapeHtml(callHref)}" data-qc3-action="call" data-customer-id="${escapeHtml(c.id)}">${dsIcon('Phone', 18)} ${escapeHtml(t('qc3_call'))}</a>`
           : `<button type="button" class="qc3-action-btn qc3-action-btn--icon qc3-action-btn--call" data-qc3-action="call" data-customer-id="${escapeHtml(c.id)}" disabled aria-disabled="true" title="${escapeHtml(t('qc3_no_phone'))}">${dsIcon('Phone', 18)} ${escapeHtml(t('qc3_call'))}</button>`}

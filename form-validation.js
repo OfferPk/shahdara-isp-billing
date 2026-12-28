@@ -378,6 +378,9 @@ export function getCustomerTotalCollections(customer) {
  * @returns {Array<Object>} sorted copy
  */
 export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMonth = '', allocations = null } = {}) {
+  // Batch17 Customers: equal values tie-break on customer number
+  // ascending in every sort (mohalla already did), so hum-naam /
+  // equal-balance rows and the CSV export read in number order.
   const list = Array.isArray(customers) ? [...customers] : [];
   return list.sort((a, b) => {
     switch (sortBy) {
@@ -386,9 +389,9 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
       case 'number-desc':
         return (Number(b.customerNumber) || 0) - (Number(a.customerNumber) || 0);
       case 'name-asc':
-        return String(a.name || '').localeCompare(String(b.name || ''));
+        return String(a.name || '').localeCompare(String(b.name || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       case 'name-desc':
-        return String(b.name || '').localeCompare(String(a.name || ''));
+        return String(b.name || '').localeCompare(String(a.name || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       // Mohalla Numbering: the mohalla sort is the user's fixed numbered
       // order (1 CHARYAA … 12 HAWELI OR END POINT), not A–Z — a mohalla
       // not in the list sorts after #12; ties inside one mohalla keep
@@ -400,25 +403,25 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
       case 'balance-desc': {
         const balA = getCustomerMonthBalance(a, billingMonth, allocations);
         const balB = getCustomerMonthBalance(b, billingMonth, allocations);
-        return balB - balA;
+        return balB - balA || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       case 'balance-asc': {
         const balA = getCustomerMonthBalance(a, billingMonth, allocations);
         const balB = getCustomerMonthBalance(b, billingMonth, allocations);
-        return balA - balB;
+        return balA - balB || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       case 'received-desc': {
         const recA = getCustomerTotalCollections(a);
         const recB = getCustomerTotalCollections(b);
-        return recB - recA;
+        return recB - recA || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       case 'package-asc':
-        return String(a.packageSpeed || '').localeCompare(String(b.packageSpeed || ''));
+        return String(a.packageSpeed || '').localeCompare(String(b.packageSpeed || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       // Sharafat 29: the header toggle produces package-desc on a second
       // Plan click, but until now no case handled it — it fell through to
       // the default number-asc sort while the header showed ▼.
       case 'package-desc':
-        return String(b.packageSpeed || '').localeCompare(String(a.packageSpeed || ''));
+        return String(b.packageSpeed || '').localeCompare(String(a.packageSpeed || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       // Sharafat 29: received-asc is select-only (no Received column, so
       // no header produces it). It calls the same getCustomerTotalCollections
       // the received-desc case uses, so it inherits Sharafat 27's
@@ -426,7 +429,7 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
       case 'received-asc': {
         const recA = getCustomerTotalCollections(a);
         const recB = getCustomerTotalCollections(b);
-        return recA - recB;
+        return recA - recB || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       default:
         return (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);

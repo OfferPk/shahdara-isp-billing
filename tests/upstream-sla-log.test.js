@@ -252,7 +252,7 @@ test('wiring: app.js imports the module, index.html carries the card + dialog wi
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(appSource, /from '\.\/upstream-sla-log\.js'/);
   assert.match(appSource, /setupUpstreamSlaModal\(/);
-  assert.match(appSource, /buildUpstreamSlaLog\(dashboardComplaintsOnce, loadOverheads\(\)/);
+  assert.match(appSource, /buildUpstreamSlaLog\(dashboardComplaintsOnce, dashOverheads\(\)/);
   for (const id of [
     'dashboardUpslaValue', 'dashboardUpslaPeriod', 'upstreamSlaSummary', 'openUpstreamSlaModalBtn',
     'upstreamSlaModal', 'upstreamSlaModalTitle', 'upstreamSlaCloseBtn', 'upstreamSlaMonth',

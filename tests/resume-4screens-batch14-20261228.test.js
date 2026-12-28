@@ -147,5 +147,5 @@ test('Batch14 wiring pins + i18n parity', () => {
     assert.ok(TRANSLATIONS.en[k] && TRANSLATIONS.ur[k], k);
   }
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 5950);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 5955);
 });

@@ -1,5 +1,9 @@
 // Pure monthly bill-reminder tracker (no DOM, no core imports —
 // core.js sanitizes through this module without an import cycle).
+// Batch23 Due: the button's default label reads t() so Urdu mode
+// shows بل یاد دہانی, not English "Bill Reminder" — nav-language
+// imports nothing, so this stays cycle-free.
+import { t } from './nav-language.js';
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_KEY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const text = (v) => {
@@ -120,12 +124,12 @@ export function billReminderStatusPillHtml(customer, month = billReminderMonthKe
 }
 
 /** 1-tap entry button markup (wired by setupBillReminderModal delegation). */
-export function billReminderButtonMarkup(customer, className = 'secondary-button bill-reminder-btn', stage = null, label = '📩 Bill Reminder', titleText = '') {
+export function billReminderButtonMarkup(customer, className = 'secondary-button bill-reminder-btn', stage = null, label = null, titleText = '') {
   if (!customer || typeof customer !== 'object' || PLACEHOLDERS.has(text(safeRead(customer, 'id')).toLowerCase()) || truthyFlag(safeRead(customer, 'archived')) || truthyFlag(safeRead(customer, 'isFreeConnection'))) return '';
   const stageAttr = [1, 2, 3].includes(stage) ? ` data-bill-reminder-stage="${stage}"` : '';
   const month = billReminderMonthKey();
   const count = billReminderCount(customer, month);
-  const cleanLabel = text(label) || 'Bill Reminder';
+  const cleanLabel = text(label) || `📩 ${t('due_bill_reminder')}`;
   const aria = `${cleanLabel} — is mahine ${count} baar bheja gaya / sent ${count} time${count === 1 ? '' : 's'} this month (${month})`;
   return `<button type="button" class="${escapeReminderHtml(text(className) || 'secondary-button bill-reminder-btn')}" data-bill-reminder="${escapeReminderHtml(text(safeRead(customer, 'id')))}"${stageAttr} aria-label="${escapeReminderHtml(aria)}" title="${escapeReminderHtml(text(titleText) ? `${text(titleText)} — ${aria}` : aria)}"><span class="reminder-btn-label">${escapeReminderHtml(cleanLabel)}</span>${reminderCountBadgeHtml(count, 'bill', month)}</button>`;
 }

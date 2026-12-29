@@ -39,7 +39,7 @@ test('G33h-2: dead census for the remaining section is pinned', () => {
 });
 
 test('G33h-3: converted sites ride var(--font-sans)', () => {
-  assert.equal((firstSection.match(/var\(--font-sans\)/g) || []).length, 101);
+  assert.equal((firstSection.match(/var\(--font-sans\)/g) || []).length, 102 /* batch23 install-editor font-sans +1 */);
   const defs = [...tokens.matchAll(/--font-sans\s*:\s*([^;]+);/g)]
     .map((m) => m[1].trim());
   assert.equal(defs.length, 1);

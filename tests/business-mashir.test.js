@@ -111,7 +111,12 @@ test('business khooji: aggregate numbers are exact (voided + archived excluded)'
 test('business khooji: dashboard totals override total baqaya + expected profit exactly', () => {
   const payload = buildBusinessMashirAggregate(fixtureState(), {
     referenceDate: REF,
-    dashboard: { totalDue: 8123.5, expectedMonthlyPackageProfit: 4100 }
+    // Batch23: expected profit sirf complete profiles gintee ke saath
+    // jata hai (3 active − 1 incomplete = 2 complete).
+    dashboard: {
+      totalDue: 8123.5, expectedMonthlyPackageProfit: 4100,
+      totalCustomers: 3, incompleteProfitProfiles: 1
+    }
   });
   // Batch22: previous baqi ek customer ka hai, is liye dashboard
   // total bhi roka gaya (subtraction se woh raqam khul jati thi).

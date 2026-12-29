@@ -318,7 +318,7 @@ test('wiring: the split-undo branch captures each leg’s stamp before deleting 
   // The split restore lands before the branch persists the state.
   assert.ok(
     slice.indexOf('restoreClearedWaada(custAfterSplit, splitClearedWaada)')
-      < slice.indexOf('onSaveState(workingState)'),
+      < slice.indexOf('commitSaveState(workingState)'),
     'the promise is back before the split undo is saved'
   );
 });

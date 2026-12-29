@@ -43,7 +43,7 @@ test('G42h: white/neutral hex literals are gone from the body', () => {
 
 test('G42h: the family rides its non-flipping neutral tokens', () => {
   // G42i: short white slice added its sites to neutral-0.
-  const want = { '--color-neutral-0': 319 /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */ /* install-screen 2026-12-27 */ /* slot2-css-1055 saad tooltip +1 */ /* slot2-css-0646 profile-delete/business-health leave neutral-0 */ /* G14c8 hex1: seven white sites ride */ /* receipt-history row + name button ride neutral-0 */, '--color-neutral-200': 30 /* G42aa: head borders ride the neutral token */,
+  const want = { '--color-neutral-0': 320 /* batch23 install-editor bg +1 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */ /* install-screen 2026-12-27 */ /* slot2-css-1055 saad tooltip +1 */ /* slot2-css-0646 profile-delete/business-health leave neutral-0 */ /* G14c8 hex1: seven white sites ride */ /* receipt-history row + name button ride neutral-0 */, '--color-neutral-200': 31 /* batch23 install-editor border +1 */ /* G42aa: head borders ride the neutral token */,
     '--color-neutral-500': 5 };
   for (const [t, n] of Object.entries(want)) {
     assert.equal(raw.split(`var(${t})`).length - 1, n, t);

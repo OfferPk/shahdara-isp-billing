@@ -470,7 +470,7 @@ test('S2 (source): the 629 line, the 533 total and the 630 warning are untouched
   // split change listeners, and the 600-char visibility slice still
   // carries the total render.
   assert.equal((qc.match(/renderSplitTotal\(\);/g) || []).length, 6, 'six renderSplitTotal statement calls (batch3 draft restore)');
-  assert.equal((qc.match(/splitToggle\?\.addEventListener\('change'/g) || []).length, 5, 'five split change listeners, unchanged');
+  assert.equal((qc.match(/splitToggle\?\.addEventListener\('change'/g) || []).length, 5, 'five split change listeners (Batch23 QC4 waada + preview renders ride updateSplitVisibility)');
   const visAt = qc.indexOf('function updateSplitVisibility()');
   assert.ok(visAt > 0, 'updateSplitVisibility exists');
   assert.ok(qc.slice(visAt, visAt + 600).includes('renderSplitTotal();'), 'the visibility slice still re-renders the total');

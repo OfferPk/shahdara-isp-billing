@@ -103,6 +103,9 @@ export function initBusinessMashirCard(options = {}) {
   // Naam/pata/raqam shak wala sawal: warning ke baad pehla confirm
   // sirf tasdeeq hai, doosra confirm bhejta hai (dobara preview).
   let questionSuspectAck = false;
+  // Storage fail par aaya hua mashwara screen par rehta hai warning
+  // ke saath — save honay ka jhoota daawa kabhi nahi.
+  let unsavedAdvice = null;
 
   const currentKey = () => {
     const usable = getNextUsableKey(storage);
@@ -143,6 +146,7 @@ export function initBusinessMashirCard(options = {}) {
       // owner honay par purana preview confirm na ho sakay.
       pendingPayload = null;
       questionSuspectAck = false;
+      unsavedAdvice = null;
       message = '';
       card.innerHTML = `<h3 class="bm-title">${escapeHtml(t('bm_title'))}</h3>`
         + `<p class="bm-note">${escapeHtml(t('bm_owner_only'))}</p>`;
@@ -184,15 +188,19 @@ export function initBusinessMashirCard(options = {}) {
         + `<button type="button" class="primary-button btn-sm" data-bm-action="save-key">${escapeHtml(t('bm_key_save'))}</button>`
         + `</div>`;
 
-    const adviceBlock = advice
+    const shownAdvice = unsavedAdvice || advice;
+    const adviceBlock = shownAdvice
       ? `<div class="bm-advice">`
-        + `<p class="bm-advice-date">${escapeHtml(t('bm_advice_date', null, { date: advice.date }))}</p>`
-        + `<p class="bm-advice-text" dir="auto">${escapeHtml(advice.mashwara)}</p>`
-        + (advice.qadam
-          ? `<p class="bm-advice-qadam"><strong>${escapeHtml(t('bm_qadam'))}:</strong> <span dir="auto">${escapeHtml(advice.qadam)}</span></p>`
+        + (unsavedAdvice
+          ? `<p class="bm-warn" role="alert">${escapeHtml(t('bm_storage_advice_not_saved'))}</p>`
           : '')
-        + (advice.number
-          ? `<p class="bm-note"><strong>${escapeHtml(t('bm_number_basis'))}:</strong> <span dir="auto">${escapeHtml(advice.number)}</span></p>`
+        + `<p class="bm-advice-date">${escapeHtml(t('bm_advice_date', null, { date: shownAdvice.date }))}</p>`
+        + `<p class="bm-advice-text" dir="auto">${escapeHtml(shownAdvice.mashwara)}</p>`
+        + (shownAdvice.qadam
+          ? `<p class="bm-advice-qadam"><strong>${escapeHtml(t('bm_qadam'))}:</strong> <span dir="auto">${escapeHtml(shownAdvice.qadam)}</span></p>`
+          : '')
+        + (shownAdvice.number
+          ? `<p class="bm-note"><strong>${escapeHtml(t('bm_number_basis'))}:</strong> <span dir="auto">${escapeHtml(shownAdvice.number)}</span></p>`
           : '')
         + `</div>`
       : `<p class="bm-note">${escapeHtml(t('bm_no_advice'))}</p>`;
@@ -342,13 +350,26 @@ export function initBusinessMashirCard(options = {}) {
         message = t('bm_advice_rejected');
         return;
       }
-      saveMashirAdvice(advice, storage);
+      const savedAdvice = saveMashirAdvice(advice, storage);
+      const warnings = [];
+      if (advice.dropped && advice.dropped.length) warnings.push(t('bm_advice_cleaned'));
+      if (!savedAdvice || savedAdvice.saved !== true) {
+        // Mashwara screen par warning ke saath, save ka daawa nahi.
+        unsavedAdvice = savedAdvice
+          ? { date: savedAdvice.date, mashwara: savedAdvice.mashwara, qadam: savedAdvice.qadam, number: savedAdvice.number }
+          : null;
+        warnings.push(t('bm_storage_advice_not_saved'));
+      } else {
+        unsavedAdvice = null;
+      }
       if (advice.steps.length) {
-        saveMashirRoadmap(mergeMashirRoadmapSteps(loadMashirRoadmap(storage), advice.steps), storage);
+        const roadmapResult = saveMashirRoadmap(
+          mergeMashirRoadmapSteps(loadMashirRoadmap(storage), advice.steps), storage);
+        if (!roadmapResult.saved) warnings.push(t('bm_storage_roadmap_not_saved'));
       }
       pendingPayload = null;
       questionSuspectAck = false;
-      message = advice.dropped && advice.dropped.length ? t('bm_advice_cleaned') : '';
+      message = warnings.join(' ');
     } finally {
       busy = false;
       render(preserveInputs());
@@ -367,7 +388,12 @@ export function initBusinessMashirCard(options = {}) {
       if (value.length < 10) { message = t('bm_key_short'); render(preserveInputs()); return; }
       const result = addGeminiKey('Business Khooji', value, storage);
       if (!result.ok) {
-        message = result.error === 'duplicate' ? t('bm_key_saved', null, { masked: maskGeminiKey(value) }) : t('bm_key_short');
+        // Storage fail par key save nahi hui aur test bhi nahi chalta;
+        // paighaam mein key ki value kabhi nahi aati.
+        message = result.error === 'storage' ? t('bm_storage_key_save_failed')
+          : result.error === 'duplicate' ? t('bm_key_saved', null, { masked: maskGeminiKey(value) })
+            : result.error === 'limit' ? t('bm_key_limit')
+              : t('bm_key_short');
         render(preserveInputs());
         return;
       }
@@ -383,7 +409,7 @@ export function initBusinessMashirCard(options = {}) {
       render(preserveInputs());
       try {
         const result = await testGeminiKey(key.key, fetchFn);
-        recordKeyTest(key.id, result, storage);
+        const recorded = recordKeyTest(key.id, result, storage);
         if (isBlocked()) { message = ''; return; }
         message = result.status === 'ok' ? t('bm_key_works')
           : result.status === 'quota'
@@ -394,18 +420,28 @@ export function initBusinessMashirCard(options = {}) {
               : result.status === 'timeout' ? t('bm_error_timeout')
                 : result.status === 'invalid' ? t('bm_key_invalid')
                   : t('bm_error_generic');
+        if (!recorded) message = `${message} ${t('bm_storage_not_saved')}`;
       } finally {
         busy = false;
         render(preserveInputs());
       }
     } else if (action === 'delete-key') {
       const key = currentKey();
-      if (key) removeGeminiKey(key.id, storage);
+      if (key && !removeGeminiKey(key.id, storage)) {
+        // Delete nahi hui to wahi sach dikhayein, preview bhi rehta hai.
+        message = t('bm_storage_key_delete_failed');
+        render(preserveInputs());
+        return;
+      }
       pendingPayload = null;
       message = t('bm_key_deleted');
       render();
     } else if (action === 'delete-all-keys') {
-      removeAllGeminiKeys(storage);
+      if (removeAllGeminiKeys(storage) < 0) {
+        message = t('bm_storage_key_delete_failed');
+        render(preserveInputs());
+        return;
+      }
       pendingPayload = null;
       message = t('bm_keys_deleted_all');
       render();
@@ -455,7 +491,9 @@ export function initBusinessMashirCard(options = {}) {
     const index = target.getAttribute('data-bm-step');
     if (index === null || index === undefined) return;
     // Tick Chief khud karta hai; agli dafa payload mein done/pending jata hai.
-    saveMashirRoadmap(toggleMashirRoadmapStep(loadMashirRoadmap(storage), Number(index)), storage);
+    const roadmapResult = saveMashirRoadmap(
+      toggleMashirRoadmapStep(loadMashirRoadmap(storage), Number(index)), storage);
+    message = roadmapResult.saved ? '' : t('bm_storage_roadmap_not_saved');
     render(preserveInputs());
   });
 

@@ -115,9 +115,9 @@ test('wiring: the note hides when the five-second window lapses', () => {
   // stops being true when that window lapses, so each callback hides
   // it beside the button. Disarm hides it a third time.
   const hides = wiringSrc.match(/if \(reversalUndoNote\) reversalUndoNote\.hidden = true;/g) || [];
-  assert.equal(hides.length, 3, 'disarm + both five-second timeout callbacks hide the note');
+  assert.equal(hides.length, 4, 'disarm + both five-second timeout callbacks + batch23 restoreUndoOffer re-arm hide the note');
   const timeouts = wiringSrc.match(/undoTimeoutId = setTimeout\(\(\) => \{/g) || [];
-  assert.equal(timeouts.length, 2, 'split and single save paths both arm the five-second timeout');
+  assert.equal(timeouts.length, 3, 'split, single and batch23 restoreUndoOffer re-arm all arm the five-second timeout');
   for (const match of wiringSrc.matchAll(/undoTimeoutId = setTimeout\(\(\) => \{([\s\S]{0,400}?)\}, UNDO_WINDOW_MS\);/g)) {
     assert.match(match[1], /if \(undoBtn\) undoBtn\.hidden = true;/);
     assert.match(match[1], /if \(reversalUndoNote\) reversalUndoNote\.hidden = true;/);

@@ -441,7 +441,7 @@ test('LIVE FIX 3: wiring source — the card container delegates the phone row t
   assert.ok(setupSrc.includes("closest?.('[data-qc-phone-input]')"), 'the typed value is tracked by a delegated input listener');
   assert.ok(setupSrc.includes('validatePakistanPhone(value)'), 'Save validates before writing');
   assert.ok(setupSrc.includes('updateCustomerProfile(getState(), activeReceipt.customerId'), 'Save writes through the canonical profile path');
-  assert.ok(setupSrc.includes('onSaveState(next)'), 'Save persists the updated state');
+  assert.ok(setupSrc.includes('commitSaveState(next)'), 'Save persists the updated state');
   // The phone-row delegation must not jump to the profile editor any
   // more (the warnNoPhone toast action still may — it is a different
   // path). Slice the LIVE FIX 3 delegation block and check it alone.

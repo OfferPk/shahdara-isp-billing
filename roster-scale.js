@@ -378,7 +378,9 @@ function csvCell(value) {
  * unpriced bill (balanceDueCents null), or a lookup that fails —
  * the cell stays EMPTY: a wrong figure is never printed in its
  * place. This module stays import-free; the caller passes the
- * engine result in.
+ * engine result in. Batch23: the summary lookup tries the bill's
+ * raw month shape before the canonical month (the engine keys by
+ * raw shape), first-duplicate-wins as everywhere else.
  */
 export function retentionYearCsv(customers, year, allocations = null) {
   const list = dedupeCustomers(Array.isArray(customers) ? customers : []);
@@ -407,10 +409,24 @@ export function retentionYearCsv(customers, year, allocations = null) {
       // Batch22: engine balance only (see the header note). A
       // throwing lookup on damaged data reads as "not found" —
       // empty cell, never a crash and never an invented figure.
+      // Batch23: the engine keys its summary by the RAW stored
+      // bill.month ('2026-1'), so the canonical-only lookup missed
+      // raw-shape bills and left Balance Due empty. Try the bill's
+      // raw month first (the engine's key; first-duplicate-wins —
+      // a later duplicate shape's summary never replaces it), then
+      // the canonical month. Only a missing summary falls through.
       let balanceDueCents = null;
-      try {
-        balanceDueCents = allocations?.forMonth?.(safeGet(customer, 'id'), billMonth)?.balanceDueCents ?? null;
-      } catch { balanceDueCents = null; }
+      const rawMonth = safeGet(bill, 'month');
+      const lookupMonths = [rawMonth, billMonth]
+        .filter((candidate, index, all) => typeof candidate === 'string'
+          && candidate && all.indexOf(candidate) === index);
+      for (const lookupMonth of lookupMonths) {
+        let summary = null;
+        try {
+          summary = allocations?.forMonth?.(safeGet(customer, 'id'), lookupMonth) ?? null;
+        } catch { summary = null; }
+        if (summary) { balanceDueCents = summary.balanceDueCents ?? null; break; }
+      }
       const balanceDue = typeof balanceDueCents === 'number' && Number.isFinite(balanceDueCents)
         ? Math.max(0, balanceDueCents) / 100 : '';
       const customerNumber = safeGet(customer, 'customerNumber');

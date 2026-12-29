@@ -93,7 +93,7 @@ test('18: census + backup keys unchanged (zero deletion)', async () => {
   assert.equal(new Set(ids).size, 11733 /* Batch21 +1 */ /* Business Khooji +1 card section id 2026-12-29 */ /* kpi-colourful +3 */ /* batch17 +1 */ /* batch15 +2 */ /* qc-automonth +5 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id unique');
   assert.equal((index.match(/<dialog\b/g) || []).length, 256, 'dialog census');
   assert.equal((index.match(/<section\b/g) || []).length, 543 /* Business Khooji +1 card section 2026-12-29 */, 'section census');
-  assert.equal((index.match(/<button\b/g) || []).length, 3327 /* batch16 Charges pill */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'button census');
+  assert.equal((index.match(/<button\b/g) || []).length, 3328 /* batch23 installation pill button +1 */ /* batch16 Charges pill */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'button census');
   const core = await read('core.js');
   const backup = await read('backup-store.js');
   assert.ok(core.includes('shahdara-isp-billing-v1'), 'ledger key intact');

@@ -145,6 +145,7 @@ import {
   sortMonthlyReportRows,
   sortTransactionsList,
   renderCustomerTableRowMarkup,
+  customerBillForMonth,
   generateCustomerRosterCsv,
   renderCustomerTableEmptyMarkup,
   saveFormDraft,
@@ -701,7 +702,7 @@ import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
 import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
 import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError, installationFeeQueueOpenCollect, installationFeeQueueCloseCollect, installationFeeQueueRecordCollected, installationFeeCollectedError, installationFeeInlineSave, installationFeeInlineText } from './installation-dashboard.js';
 import { buildMonthlyCashReconciliation, monthlyCashReconciliationHtml, monthlyCashSummaryText, monthlyCashCopyText, validReconMonth } from './monthly-cash-reconciliation.js';
-import { installPendingDashboardHtml, applyInstallationPendingEdit, applyInstallationClear, installPendingErrorText, duesBreakdown } from './dashboard-install-pending.js';
+import { installPendingDashboardHtml, applyInstallationPendingEdit, applyInstallationClear, installPendingErrorText, installPendingRowSubject, duesBreakdown } from './dashboard-install-pending.js';
 import { normalizePaymentFailureList, recordPaymentFailure, removePaymentFailure, paymentFailuresSorted, paymentFailuresForCustomer, paymentFailureCountsForCustomer, paymentFailureAllHtml, paymentFailureSummaryText, paymentFailureCsv, paymentFailureFilename } from './payment-failure.js';
 import { normalizeCorrectionApprovalList, recordCorrectionApproval, removeCorrectionApproval, approvalsSorted, approvalsForPeriod, approvalsMissingSecondApprover, correctionApprovalAllHtml, correctionApprovalSummaryText, correctionApprovalCsv, correctionApprovalFilename } from './correction-approval.js';
 import { normalizePartPaymentReceiptNoteList, recordPartPaymentReceiptNote, removePartPaymentReceiptNote, findPartPaymentReceiptNote, receiptNotesForCustomer, receiptNotesSorted, receiptNoteAllHtml, receiptNoteSummaryText, receiptNoteCsv, receiptNoteFilename, receiptsMissingReceiptNotes, reconcileReceiptNote } from './part-payment-receipt-note.js';
@@ -3395,6 +3396,10 @@ function renderInstallFeeQueue(sectionEl) {
 // Clear hamesha naam + purana→naya confirm, kul fee badlay to
 // preview confirm, save ke baad undo purani fee/collected par.
 let installPendingSaving = false;
+// Batch23: save/undo ke baad usi satar par focus wapas — render
+// save() ke microtask mein hota hai, is liye id yahan rakhi jati hai
+// aur render usay ek dafa istemal karke saaf kar deta hai.
+let installPendingFocusId = '';
 function renderInstallPendingBox(sectionEl) {
   const cardEl = sectionEl.querySelector('.home-today-card') || sectionEl;
   let boxEl = cardEl.querySelector('#installPendingBox');
@@ -3412,11 +3417,43 @@ function renderInstallPendingBox(sectionEl) {
   });
   const filterEl = boxEl.querySelector('[data-b21-filter]');
   const filterValue = filterEl ? filterEl.value : '';
+  // Batch23: typed unsaved rakam, focus aur scroll re-render par
+  // kho nahi jatay. Sirf prefill se badli rakam yaad rehti hai;
+  // save shuda satar ki typed rakam wapas nahi aati (state ki nayi
+  // rakam dikhti hai) aur focus usi satar par jata hai.
+  const typedValues = new Map();
+  boxEl.querySelectorAll('[data-b21-pending], [data-b21-paid]').forEach((el) => {
+    if (el.value === el.defaultValue) return;
+    const field = el.dataset.b21Pending ? 'pending' : 'paid';
+    const rowId = el.dataset.b21Pending || el.dataset.b21Paid;
+    typedValues.set(`${field}:${rowId}`, el.value);
+  });
+  const activeEl = document.activeElement;
+  const focusInside = activeEl && boxEl.contains(activeEl) ? activeEl : null;
+  const focusKey = !focusInside ? null
+    : focusInside.matches('[data-b21-filter]') ? 'filter'
+    : focusInside.dataset.b21Pending ? `pending:${focusInside.dataset.b21Pending}`
+    : focusInside.dataset.b21Paid ? `paid:${focusInside.dataset.b21Paid}`
+    : focusInside.dataset.b21Action ? `action:${focusInside.dataset.b21Action}:${focusInside.dataset.b21Id}`
+    : null;
+  const selectionStart = focusInside && typeof focusInside.selectionStart === 'number'
+    ? focusInside.selectionStart : null;
+  const selectionEnd = focusInside && typeof focusInside.selectionEnd === 'number'
+    ? focusInside.selectionEnd : null;
+  const scrollX = focusInside ? window.scrollX : null;
+  const scrollY = focusInside ? window.scrollY : null;
+  const savedFocusId = installPendingFocusId;
+  installPendingFocusId = '';
+  if (savedFocusId) {
+    for (const key of [...typedValues.keys()]) {
+      if (key.endsWith(`:${savedFocusId}`)) typedValues.delete(key);
+    }
+  }
   boxEl.innerHTML = installPendingDashboardHtml({ state, lang, referenceDate: new Date() });
   boxEl.querySelectorAll('details').forEach((el) => {
     const saveBtn = el.querySelector('[data-b21-id]');
     const key = saveBtn ? `edit:${saveBtn.dataset.b21Id}` : el.className;
-    if (openKeys.includes(key)) el.open = true;
+    if (openKeys.includes(key) || (savedFocusId && key === `edit:${savedFocusId}`)) el.open = true;
     el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;overflow-wrap:anywhere;';
   });
   boxEl.querySelectorAll('.b21-box, .b21-breakdown, .b21-users, .b21-user').forEach((el) => {
@@ -3441,6 +3478,39 @@ function renderInstallPendingBox(sectionEl) {
   if (nextFilterEl && filterValue) {
     nextFilterEl.value = filterValue;
     applyInstallPendingFilter(boxEl, filterValue);
+  }
+  // Batch23 restore: typed rakam pehle, phir focus/selection/scroll.
+  typedValues.forEach((value, key) => {
+    const splitAt = key.indexOf(':');
+    const field = key.slice(0, splitAt);
+    const rowId = key.slice(splitAt + 1);
+    const el = boxEl.querySelector(`[data-b21-${field}="${CSS.escape(rowId)}"]`);
+    if (el) el.value = value;
+  });
+  let focusTarget = null;
+  if (savedFocusId) {
+    focusTarget = boxEl.querySelector(`[data-b21-pending="${CSS.escape(savedFocusId)}"]`);
+  } else if (focusKey === 'filter') {
+    focusTarget = nextFilterEl;
+  } else if (focusKey) {
+    const parts = focusKey.split(':');
+    if (parts[0] === 'action') {
+      focusTarget = boxEl.querySelector(
+        `[data-b21-action="${CSS.escape(parts[1])}"][data-b21-id="${CSS.escape(parts.slice(2).join(':'))}"]`);
+    } else {
+      focusTarget = boxEl.querySelector(
+        `[data-b21-${parts[0]}="${CSS.escape(parts.slice(1).join(':'))}"]`);
+    }
+  }
+  if (focusTarget) {
+    focusTarget.focus({ preventScroll: true });
+    if (!savedFocusId && selectionStart !== null && typeof focusTarget.setSelectionRange === 'function') {
+      try { focusTarget.setSelectionRange(selectionStart, selectionEnd ?? selectionStart); } catch {}
+    }
+    if (savedFocusId) focusTarget.scrollIntoView({ block: 'nearest' });
+    else if (scrollY !== null) window.scrollTo(scrollX, scrollY);
+  } else if (focusInside && scrollY !== null) {
+    window.scrollTo(scrollX, scrollY);
   }
   if (!boxEl.dataset.b21Bound) {
     boxEl.dataset.b21Bound = '1';
@@ -3484,7 +3554,8 @@ function renderInstallPendingBox(sectionEl) {
             const confirmed = await appConfirm({
               tone: 'warning',
               title: t(isClear ? 'b22_confirm_clear_title' : 'b22_confirm_title', langNow),
-              subject: result.row && result.row.name ? result.row.name : '',
+              // Batch23: confirm pehchan #number + naam + Urdu naam.
+              subject: installPendingRowSubject(result.row),
               message: t('b22_confirm_line', langNow, {
                 oldFee: moneyOrNone(prev.fee), newFee: formatAmount(result.fee),
                 oldPaid: moneyOrNone(prev.collected), newPaid: formatAmount(result.collected),
@@ -3499,6 +3570,7 @@ function renderInstallPendingBox(sectionEl) {
             connectionFee: result.fee,
             connectionFeeCollected: result.collected
           });
+          installPendingFocusId = result.savedId;
           save();
           if (selectedCustomerId === result.savedId) renderDetail();
           // Batch22 undo: purani fee/collected (record-nahi null
@@ -3513,6 +3585,7 @@ function renderInstallPendingBox(sectionEl) {
                   connectionFee: prev.fee ?? null,
                   connectionFeeCollected: prev.collected ?? null
                 });
+                installPendingFocusId = result.savedId;
                 save();
                 if (selectedCustomerId === result.savedId) renderDetail();
                 toast(t('b22_undone', langNow), { type: 'info' });
@@ -3532,7 +3605,13 @@ function renderInstallPendingBox(sectionEl) {
   }
 }
 function applyInstallPendingFilter(boxEl, raw) {
-  const needle = String(raw || '').trim().toLowerCase();
+  // Batch23: Urdu/fullwidth digits fold hotay hain aur '# 102'
+  // bhi '#102' se milta hai; Urdu naam waisay ka waisa match hota hai.
+  const needle = String(raw || '').trim().toLowerCase()
+    .replace(/[۰-۹]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[０-９]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/^#\s+/, '#');
   boxEl.querySelectorAll('[data-b21-search]').forEach((el) => {
     el.hidden = needle !== '' && !el.dataset.b21Search.includes(needle);
   });
@@ -5286,6 +5365,7 @@ function renderDashboard() {
         `${t('b21_next_month')} ${formatAmount(bd.nextMonthCents / 100)}`
       ];
       if (bd.olderManualCents > 0) parts.push(`${t('b21_older_manual')} ${formatAmount(bd.olderManualCents / 100)}`);
+      if (bd.futureCents > 0) parts.push(`${t('b23_future_months')} ${formatAmount(bd.futureCents / 100)}`);
       parts.push(`${t('b21_install_pending')} ${formatAmount(bd.installationPendingCents / 100)}`);
       duesBreakEl.textContent = `${parts.join(' + ')} ${t('b21_grand_total')} ${formatAmount(bd.grandTotalCents / 100)}`;
       duesBreakEl.hidden = bd.grandTotalCents <= 0;
@@ -5899,7 +5979,9 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   const receipts = summarizeCustomerReceipts(customer);
   const cardIsUr = currentAppLanguage() === 'ur';
   const tenure = cardIsUr ? buildUrduTenure(customer) : tenurePresentation(customer);
-  const monthBill = (customer.bills ?? []).find(bill => bill.month === selectedBillingMonth);
+  // Batch23 Customers: canonical bill finder — a raw-shape bill
+  // month ('2026-1') is the selected month, not "Not set".
+  const monthBill = customerBillForMonth(customer, selectedBillingMonth);
   const billing = statusPresentation(customer, monthBill, allocations);
   // Cards redesign (variant B): the payment pill says "Due" for the
   // pending state on the card ONLY — cust_bill_pending is untouched, so
@@ -6505,7 +6587,12 @@ function syncCustomerExportPreviews(activeCount, archivedCount, searchOn) {
         const head = safeCount === 0
           ? t('cust_export_empty')
           : t(kind === 'archived' ? 'cust_export_preview_archived' : 'cust_export_preview_customers');
-        textEl.textContent = [head, ...customerExportScopeParts(kind, searchOn)].join(' · ');
+        // Batch23 Customers: the CSV carries phone + CNIC — the
+        // preview warns BEFORE the download (the in-file note said
+        // it only after). Empty set exports nothing, no warning.
+        const parts = [head, ...customerExportScopeParts(kind, searchOn)];
+        if (safeCount > 0) parts.push(t('cust_export_preview_private'));
+        textEl.textContent = parts.join(' · ');
       }
     }
     // A render landing mid-export must not re-enable the busy
@@ -52504,7 +52591,8 @@ if (typeof document !== 'undefined') {
     onToast: (msg, opts) => toast(msg, opts)
   }));
   dailyClosingModalController = createLazyModalController(() => setupDailyClosingModal(() => state, {
-    onToast: (msg, opts) => toast(msg, opts)
+    onToast: (msg, opts) => toast(msg, opts),
+    onHandoverSaved: () => renderDashboard()
   }));
   shopSettlementModalController = setupShopSettlementModal(() => state, {
     onUpdateState: (newState) => {
@@ -54331,7 +54419,8 @@ if (typeof document !== 'undefined') {
   const dailyClosingModal = $('#dailyClosingModal');
   if (dailyClosingModal && !dailyClosingModalController) {
     dailyClosingModalController = createLazyModalController(() => setupDailyClosingModal(() => state, {
-      onToast: (msg, opts) => toast(msg, opts)
+      onToast: (msg, opts) => toast(msg, opts),
+      onHandoverSaved: () => renderDashboard()
     }));
   }
 

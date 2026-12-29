@@ -1560,7 +1560,11 @@ export function generateHandoverPrintHtml(handover, { title = 'Cash Handover Aud
  */
 export function setupDailyClosingModal(getState, {
   referenceDate = new Date(),
-  onToast
+  onToast,
+  // Batch23 Dashboard (Chief, 2026-12-29): handover save honay par
+  // Dashboard cash card foran refresh ho — pehle sirf modal render
+  // hota tha aur card purani rakam dikhata rehta tha.
+  onHandoverSaved
 } = {}) {
   const modal = document.getElementById('dailyClosingModal');
   if (!modal) return null;
@@ -2116,6 +2120,9 @@ export function setupDailyClosingModal(getState, {
         if (handoverCorrectionReasonInput) handoverCorrectionReasonInput.value = '';
         if (onToast) onToast(res.isCorrection ? 'Handover correction recorded and audited.' : 'Handover signed off successfully!');
         render();
+        // Batch23: Dashboard cash card bhi usi waqt refresh —
+        // callback ki ghalti handover save ko nahi rok sakti.
+        try { if (typeof onHandoverSaved === 'function') onHandoverSaved(res); } catch {}
       }
     });
   }

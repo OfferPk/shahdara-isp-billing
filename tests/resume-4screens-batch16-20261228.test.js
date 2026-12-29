@@ -98,7 +98,7 @@ test('Batch16 Due Charges pill: predicate set, counts overlap honestly, subtotal
   const due = read('owner-ui.js'), index = read('index.html');
   assert.ok(due.includes("recoveryFilter.priority==='charges'&&!(row.chargesCents>0)"));
   assert.ok(due.includes("recoveryFilter.priority==='charges'?row.chargesCents>0"));
-  assert.ok(due.includes('pillCounts={all:0,waada:0,charges:0}'));
+  assert.ok(due.includes('pillCounts={all:0,waada:0,charges:0,installation:0}'));
   assert.ok(due.includes('if(row.chargesCents>0)pillCounts.charges++'));
   assert.ok(due.includes("charges:'recovery_pill_charges'"));
   assert.ok(due.includes("t('due_showing_charges'"));

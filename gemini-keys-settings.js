@@ -130,9 +130,11 @@ export function initGeminiKeysSettingsModal(options = {}) {
     }
     try {
       const result = await testGeminiKey(entry.key, fetchFn);
-      recordKeyTest(id, result, storage);
+      const recorded = recordKeyTest(id, result, storage);
       renderList();
-      setMessage(testMessageFor(result.status));
+      setMessage(recorded
+        ? testMessageFor(result.status)
+        : `${testMessageFor(result.status)} ${t('gemini_keys_storage_failed')}`);
     } finally {
       if (button) button.disabled = false;
     }
@@ -150,6 +152,10 @@ export function initGeminiKeysSettingsModal(options = {}) {
       if (removeGeminiKey(id, storage)) {
         renderList();
         setMessage(t('gemini_keys_deleted'));
+      } else {
+        // Delete nahi hui to wahi sach, list asal haalat dikhati hai.
+        renderList();
+        setMessage(t('gemini_keys_storage_failed'));
       }
     } else if (action === 'test') {
       void onTestClicked(target, id);
@@ -162,7 +168,10 @@ export function initGeminiKeysSettingsModal(options = {}) {
     if (!target || typeof target.getAttribute !== 'function') return;
     const id = target.getAttribute('data-gemini-label-for');
     if (!id) return;
-    renameGeminiKey(id, target.value, storage);
+    if (!renameGeminiKey(id, target.value, storage)) {
+      renderList();
+      setMessage(t('gemini_keys_storage_failed'));
+    }
   });
 
   addForm?.addEventListener('submit', (e) => {
@@ -173,7 +182,8 @@ export function initGeminiKeysSettingsModal(options = {}) {
         empty: 'gemini_keys_add_empty',
         'too-short': 'gemini_keys_add_short',
         duplicate: 'gemini_keys_duplicate',
-        limit: 'gemini_keys_limit'
+        limit: 'gemini_keys_limit',
+        storage: 'gemini_keys_storage_failed'
       }[result.error] || 'gemini_keys_add_empty';
       setMessage(t(errorKey));
       return;
@@ -193,6 +203,14 @@ export function initGeminiKeysSettingsModal(options = {}) {
 
   bulkAddBtn?.addEventListener('click', () => {
     const result = addGeminiKeysBulk(bulkInput?.value || '', storage);
+    if (result.storageError) {
+      // Kuch save nahi hua: paste waisa hi rehta hai taake dobara
+      // koshish ho sakay, aur paighaam storage ki sachai hai.
+      renderList();
+      setBulkSummary('');
+      setMessage(t('gemini_keys_storage_failed'));
+      return;
+    }
     if (bulkInput) bulkInput.value = '';
     renderList();
     let summary = t('gemini_keys_bulk_summary', null, {

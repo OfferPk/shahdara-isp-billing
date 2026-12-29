@@ -138,7 +138,7 @@ test('15: feature census equal — id/dialog/section/button, shell+fragment id m
   assert.equal(new Set(ids).size, 11733 /* Batch21 +1 */ /* Business Khooji +1 card section id 2026-12-29 */ /* kpi-colourful +3 */ /* batch17 +1 */ /* batch15 +2 */ /* qc-automonth +5 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id unique');
   assert.equal((index.match(/<dialog\b/g) || []).length, 256, 'dialog census');
   assert.equal((index.match(/<section\b/g) || []).length, 543 /* Business Khooji +1 card section 2026-12-29 */, 'section census');
-  assert.equal((index.match(/<button\b/g) || []).length, 3327 /* batch16 Charges pill */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'button census'); // +2 batch2 clear-filters + draft-discard
+  assert.equal((index.match(/<button\b/g) || []).length, 3328 /* batch23 installation pill button +1 */ /* batch16 Charges pill */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'button census'); // +2 batch2 clear-filters + draft-discard
   const { html: shell, fragment } = extractLazyDialogs(index);
   const lazy = new Set(LAZY_DIALOG_IDS);
   const strip = list => list.filter(id => !lazy.has(id));

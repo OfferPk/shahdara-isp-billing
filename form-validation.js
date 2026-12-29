@@ -352,16 +352,55 @@ function sumReceivedExcludingVoided(payments) {
 // the reverse. One shared reader now: forMonth first, then the
 // byCustomerMonth map (JSON key, as core.js builds it), then the
 // legacy byMonth shape some test fakes still pass.
-function customerMonthAllocation(customer, month, allocations) {
-  if (!customer || !month || !allocations) return null;
-  if (typeof allocations.forMonth === 'function') {
-    return allocations.forMonth(customer.id, month) ?? null;
+//
+// Batch23 Customers: the engine keys its summary by the RAW stored
+// bill.month ('2026-1', Urdu/fullwidth digits), while the roster
+// asks by the canonical month ('2026-01') — a canonical-only lookup
+// missed the summary entirely, so a part-paid raw-shape bill read
+// Not set with Outstanding 0. The shared reader now tries, in
+// order: the found bill's raw month (the engine's own key, and the
+// first-duplicate-wins rule — a later duplicate shape's summary
+// must never replace the first bill's), then the canonical month
+// (summaries keyed canonically), then the requested shape itself.
+// Only a missing summary (null/undefined) falls through; a found
+// summary — even unpriced, balanceDueCents null — is the answer.
+export function customerBillForMonth(customer, month) {
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const canonical = canonicalBillMonthKey(month);
+  if (canonical) {
+    // First bill whose month canonicalises to the asked month —
+    // the same first-duplicate-wins rule Collections/Receipts/
+    // Outstanding already read (Batch22).
+    const match = bills.find(b => canonicalBillMonthKey(b?.month) === canonical);
+    if (match) return match;
   }
-  if (typeof allocations.byCustomerMonth?.get === 'function') {
-    return allocations.byCustomerMonth.get(JSON.stringify([customer.id, month])) ?? null;
+  // No canonical form (or no canonical match): the exact stored
+  // shape still finds its bill, exactly as the old raw find did.
+  return bills.find(b => b?.month === month) ?? null;
+}
+
+function customerMonthAllocation(customer, month, allocations, bill = null) {
+  if (!customer || !allocations) return null;
+  const candidates = [];
+  for (const candidate of [bill?.month,
+    canonicalBillMonthKey(month) ?? canonicalBillMonthKey(bill?.month),
+    month]) {
+    if (typeof candidate === 'string' && candidate && !candidates.includes(candidate)) {
+      candidates.push(candidate);
+    }
   }
-  if (typeof allocations.byMonth?.get === 'function') {
-    return allocations.byMonth.get(`${customer.id}_${month}`) ?? null;
+  for (const candidate of candidates) {
+    let summary = null;
+    if (typeof allocations.forMonth === 'function') {
+      summary = allocations.forMonth(customer.id, candidate) ?? null;
+    }
+    if (!summary && typeof allocations.byCustomerMonth?.get === 'function') {
+      summary = allocations.byCustomerMonth.get(JSON.stringify([customer.id, candidate])) ?? null;
+    }
+    if (!summary && typeof allocations.byMonth?.get === 'function') {
+      summary = allocations.byMonth.get(`${customer.id}_${candidate}`) ?? null;
+    }
+    if (summary) return summary;
   }
   return null;
 }
@@ -382,9 +421,11 @@ function customerMonthAllocation(customer, month, allocations) {
  */
 export function customerMonthBilling(customer, month, allocations = null) {
   if (!customer || !month) return { status: 'not-set', balance: 0 };
-  const bill = (customer.bills || []).find(b => b.month === month);
+  // Batch23: canonical bill finder + raw/canonical summary reader —
+  // a '2026-1' bill asked as '2026-01' is the same month.
+  const bill = customerBillForMonth(customer, month);
   if (!bill) return { status: 'not-set', balance: 0 };
-  const summary = customerMonthAllocation(customer, month, allocations);
+  const summary = customerMonthAllocation(customer, month, allocations, bill);
   if (summary) {
     if (summary.balanceDueCents === null || summary.balanceDueCents === undefined) {
       return { status: 'not-set', balance: 0 };
@@ -424,11 +465,12 @@ export function getCustomerMonthBalance(customer, month, allocations = null) {
 function canonicalBillMonthKey(rawMonth) {
   const folded = typeof rawMonth === 'string'
     ? rawMonth.trim()
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
       .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
       .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
         (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
     : '';
-  const monthMatch = /^(\d{4})-(\d{1,2})$/.exec(folded);
+  const monthMatch = /^(\d{4})[-\/.](\d{1,2})$/.exec(folded); // slash/dot = wahi mahina (core canonicalBillMonth jaisa)
   if (!monthMatch || Number(monthMatch[1]) < 1 || Number(monthMatch[2]) < 1 || Number(monthMatch[2]) > 12) return null;
   return `${monthMatch[1]}-${String(Number(monthMatch[2])).padStart(2, '0')}`;
 }
@@ -693,7 +735,7 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   const CUST_TABLE_SERVICE_WORDS = { active: 'cust_service_active', offline: 'cust_service_offline', 'not-set': 'cust_not_set' };
   const serviceLabel = t(CUST_TABLE_SERVICE_WORDS[service] || 'cust_not_set');
 
-  const monthBill = (customer.bills || []).find(b => b.month === selectedBillingMonth);
+  const monthBill = customerBillForMonth(customer, selectedBillingMonth);
   let billingStatus = 'not-set';
   let billingLabel = t('cust_not_set');
   let billingClass = 'status-empty';
@@ -834,7 +876,7 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     const custNum = cust.customerNumber || cust.id;
     const balance = getCustomerMonthBalance(cust, billingMonth, allocations);
     const collections = getCustomerTotalCollections(cust);
-    const monthBill = (cust.bills || []).find(b => b.month === billingMonth);
+    const monthBill = customerBillForMonth(cust, billingMonth);
     let billStatus = 'Not set';
     if (monthBill) {
       // Batch19 CUST1: same shared helper as the table/sort — an
@@ -872,7 +914,10 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       }
       if (seenOutstandingMonths.has(canonicalMonth)) continue;
       seenOutstandingMonths.add(canonicalMonth);
-      const balance = allocations?.forMonth?.(cust.id, canonicalMonth)?.balanceDueCents;
+      // Batch23: shared raw/canonical reader — the engine summary
+      // is keyed by the bill's raw month shape, so a canonical-only
+      // lookup dropped a raw-shape bill's balance from Outstanding.
+      const balance = customerMonthAllocation(cust, canonicalMonth, allocations, bill)?.balanceDueCents;
       if (typeof balance === 'number' && balance > 0) outstandingBillCents += balance;
     }
 
@@ -1199,14 +1244,65 @@ export function isSecretCsvHeader(value) {
   const norm = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
   // Batch21: passcode/loginPass/userPass/secret/psk/credential too —
   // bare "pass" verdict columns stay exportable (checked below).
-  if (['password','passwd','passphrase','passcode','loginpass','userpass','secret','credential'].some(w=>norm.includes(w))) return true;
+  // Batch23: the key family too — apiKey/authKey (and the other
+  // credential-key names) and passkey/pincode never export.
+  if (['password','passwd','passphrase','passcode','passkey','loginpass','userpass','secret','credential',
+    'apikey','authkey','privatekey','accesskey','sessionkey','encryptionkey','signingkey','masterkey','pincode']
+    .some(w=>norm.includes(w))) return true;
   if (norm==='psk' || norm.endsWith('psk')) return true;
+  if (norm==='pin' || norm==='token' || norm==='pwd') return true;
   const tokens = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   if (tokens.includes('pwd')) return true;
-  const camel = raw.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const camelParts = (word) => word
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase().split(' ').filter(Boolean);
+  const camel = raw.split(/[^A-Za-z0-9]+/).filter(Boolean).flatMap(camelParts);
   if (camel.includes('pwd')) return true;
-  return camel.some(tok => ['pppoe', 'wifi', 'router', 'admin'].includes(tok))
-    && camel.some(tok => tok === 'pass' || tok === 'pwd');
+  // Batch23: a camel-joined secret suffix — accountPass /
+  // customerPass / devicePass / portalPass, wifiPin, authToken —
+  // is a credential column. The secret word must carry a prefix
+  // and end the name (or be followed by value/code/key), so
+  // verdict metrics stay exportable: bare "Conditional Pass",
+  // passStatus, passRatePercent and conditionalPassCount all pass.
+  const secretTail = (parts, index) => index === parts.length - 1
+    || ['value', 'code', 'key', 'text'].includes(parts[index + 1]);
+  for (const word of raw.split(/[^A-Za-z0-9]+/).filter(Boolean)) {
+    const parts = camelParts(word);
+    if (parts.length < 2) continue;
+    for (let i = 0; i < parts.length; i++) {
+      if (i > 0 && ['pass', 'pin', 'token'].includes(parts[i]) && secretTail(parts, i)
+        && !(parts[i] === 'pass'
+          && ['conditional', 'overall', 'final', 'test', 'result'].includes(parts[0]))) return true;
+      if (i === 0 && parts[i] === 'token' && ['value', 'code', 'key'].includes(parts[1])) return true;
+    }
+  }
+  // Batch23: the same names snake/kebab-joined (account_pass,
+  // wifi_pin, auth_token) — a verdict prefix (conditional_pass)
+  // stays exportable, exactly like the spaced verdict label.
+  if (/[_-]/.test(raw) && tokens.length > 1) {
+    for (let i = 1; i < tokens.length; i++) {
+      if (!['pass', 'pin', 'token'].includes(tokens[i]) || !secretTail(tokens, i)) continue;
+      if (tokens[i] === 'pass'
+        && ['conditional', 'overall', 'final', 'test', 'result'].includes(tokens[0])) continue;
+      return true;
+    }
+  }
+  // Batch23: spaced labels — "Account Pass" / "Customer Pin" /
+  // "WiFi Pin" beside the old pppoe/wifi/router/admin rule, and a
+  // trailing token word ("Auth Token", bare "Token" above) while
+  // "Token Count" stays a count. "Conditional Pass" and "GPS Pin"
+  // carry no credential prefix and stay exportable.
+  if (camel.some(tok => ['pppoe', 'wifi', 'router', 'admin', 'account', 'customer', 'device', 'portal', 'login', 'user'].includes(tok))
+    && camel.some(tok => tok === 'pass' || tok === 'pin' || tok === 'pwd')) return true;
+  // "WiFi Pin" camel-splits to wi/fi/pin, so the prefix check also
+  // reads the joined norm; the secret word must still end the
+  // label (or carry value/code/key), never a count.
+  if (['pppoe', 'wifi', 'router', 'admin', 'account', 'customer', 'device', 'portal', 'login', 'user']
+      .some(prefix => norm.startsWith(prefix))
+    && camel.some((tok, i) => ['pass', 'pin', 'pwd'].includes(tok) && secretTail(camel, i))) return true;
+  const tokenAt = camel.indexOf('token');
+  return tokenAt >= 0 && secretTail(camel, tokenAt);
 }
 export function generateCsvContent(headers, rows) {
   if (!Array.isArray(headers) || headers.length === 0) return '';

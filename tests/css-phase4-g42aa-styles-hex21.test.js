@@ -35,7 +35,7 @@ test('G42aa: every migrated site rides the bare tokens', () => {
   assert.equal(raw.split('var(--color-paid-bg)').length - 1, 11);
   assert.equal(raw.split('var(--color-overdue)').length - 1, 10);
   assert.equal(raw.split('var(--color-neutral-100)').length - 1, 3); // QC CSS batch 2026-12-19: Day Summary disc rides slate-100 (flips in dark)
-  assert.equal(raw.split('var(--color-neutral-200)').length - 1, 30);
+  assert.equal(raw.split('var(--color-neutral-200)').length - 1, 31 /* batch23 install-editor border +1 */);
   assert.equal(raw.split('var(--color-paid)').length - 1, 13);
 });
 

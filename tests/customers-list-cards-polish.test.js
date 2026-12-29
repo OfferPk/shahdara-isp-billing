@@ -83,6 +83,7 @@ import * as cardStyle from '../customer-card-style.js';
 import * as knownAs from '../known-as-name.js';
 import * as phase3 from '../phase3.js';
 import * as dsIcons from '../ds-icons.js';
+import { customerBillForMonth } from '../form-validation.js'; // batch23 card canonical bill finder
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (file) => readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -130,7 +131,7 @@ const factory = new Function('R', `
     summarizeCustomerReceipts, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
     manualBaqayaCardBadgeMarkup, buildCustomerHealthScore, calculatePaymentAllocations, formatAmount, formatPKR, plural,
     customerIdPillClass, healthScoreBandClass, knownAsNameFor, canonicalMohalla, dsIcon, contactActionTargets,
-    PAKISTAN_TIME_ZONE } = R;
+    PAKISTAN_TIME_ZONE, customerBillForMonth } = R;
   let state = R.state;
   let selectedBillingMonth = R.selectedBillingMonth;
   let selectedCustomerId = R.selectedCustomerId;
@@ -156,7 +157,7 @@ function renderCard(customer, state, langCode = 'en', archived = false) {
     customerIdPillClass: cardStyle.customerIdPillClass,
     healthScoreBandClass: cardStyle.healthScoreBandClass,
     knownAsNameFor: knownAs.knownAsNameFor,
-    canonicalMohalla: phase3.canonicalMohalla,
+    canonicalMohalla: phase3.canonicalMohalla, customerBillForMonth,
     dsIcon: dsIcons.dsIcon,
     contactActionTargets,
     plural, PAKISTAN_TIME_ZONE: core.PAKISTAN_TIME_ZONE,
@@ -449,5 +450,5 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Re-pin (Due-list block menu 2026-12-15): parity 5,473 → 5,482 — the item adds nine i18n keys, due_block_*, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
   // Re-pin (Due manual-add 2026-12-16): fourteen due_manual_* keys added EN + UR, parity moves by fourteen.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('61' + '00'), 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('61' + '00'), 'UR parity');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('61' + '13') /* batch23 +13 keys */, 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('61' + '13') /* batch23 +13 keys */, 'UR parity');});

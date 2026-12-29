@@ -144,6 +144,46 @@ function zonedParts(date, options) {
 const monthKey = date => { const p = zonedParts(date, { year:'numeric', month:'2-digit' }); return `${p.year}-${p.month}`; };
 function shiftMonth(month, delta) { const [year, number] = month.split('-').map(Number); const index = year * 12 + number - 1 + delta; return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`; }
 const nextMonthKey = month => shiftMonth(month, 1);
+// Batch23 Dashboard (Chief, 2026-12-29): mahinay ki EK canonical
+// shakal har Dashboard hisaab ke liye. Haath se badli backup mein
+// '2026-1' ya Urdu/fullwidth digits wala mahina wahi mahina hai jo
+// profile (totalOutstandingFigures) gintaa hai — '2026-01'.
+// Namumkin mahina (2026-13, 2026-00, saal 0000, kachra) null hai:
+// woh kabhi gina nahi jata, andazay se kisi mahinay mein nahi dalta.
+export function canonicalBillMonth(value) {
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+  // Slash/dot shaklein bhi wahi mahina hain jo baqi readers maantay
+  // hain ('2026/11', '2026.9'); ulta '10-2026' phir bhi reject hai.
+  const match = /^(\d{4})[-\/.](\d{1,2})$/.exec(folded);
+  if (!match || Number(match[1]) < 1 || Number(match[2]) < 1 || Number(match[2]) > 12) return null;
+  return `${match[1]}-${String(Number(match[2])).padStart(2, '0')}`;
+}
+// Batch23: ek customer ke bill, har canonical mahina SIRF EK dafa.
+// Duplicate satar (ek hi mahina do dafa, ya '2026-12' + '2026-12'
+// ki do shaklein) allocation engine ki aakhri summary deti hai, is
+// liye yahan bhi aakhri satar jeet-ti hai — Dashboard ka jama
+// profile ke jama ke barabar rehta hai, dugna kabhi nahi. Namumkin
+// mahina bahar. Asal record kabhi badla nahi jata; ye sirf parhna hai.
+export function dedupedCustomerMonthBills(customer) {
+  const byMonth = new Map();
+  for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
+    if (!bill || typeof bill !== 'object') continue;
+    const month = canonicalBillMonth(bill.month);
+    if (!month) continue;
+    const existing = byMonth.get(month);
+    // Priced satar ke baad unpriced duplicate aaye to priced satar
+    // rehti hai (allocation summary bhi priced wali hai); warna
+    // aakhri satar jeet-ti hai.
+    if (existing && isPricedBill(existing.bill) && !isPricedBill(bill)) continue;
+    byMonth.set(month, { month, bill });
+  }
+  return [...byMonth.values()];
+}
 const dateKey = date => { const p = zonedParts(date, { year:'numeric', month:'2-digit', day:'2-digit' }); return `${p.year}-${p.month}-${p.day}`; };
 const offsetDateKey = (date, days) => { const shifted = new Date(`${date}T00:00:00.000Z`); shifted.setUTCDate(shifted.getUTCDate() + days); return shifted.toISOString().slice(0, 10); };
 export const localDateTimeValue = date => { const p = zonedParts(date, { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23' }); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
@@ -670,13 +710,21 @@ function usableWhatsAppDigits(value) {
  * surface's existing formatter reports it invalid exactly as before.
  * Voice calls never use this — they dial the primary (and alternate)
  * numbers via contactActionTargets.
+ * Batch23 Due: the legacy `customerPhone` alias reads AFTER the
+ * primary — a record whose only number lives in the alias showed
+ * the number on the Due card yet got Add Phone and no WhatsApp
+ * draft, because this seam never read the alias. A usable alias
+ * now resolves exactly like a usable primary; an unusable alias
+ * never shadows a usable primary or WhatsApp number.
  */
 export function whatsappPhoneFor(customer) {
   const whatsapp = String(customer?.whatsappPhone ?? '').trim();
   const primary = String(customer?.phone ?? '').trim();
+  const alias = String(customer?.customerPhone ?? '').trim();
   if (whatsapp && usableWhatsAppDigits(whatsapp)) return whatsapp;
   if (primary && usableWhatsAppDigits(primary)) return primary;
-  return whatsapp || primary;
+  if (alias && usableWhatsAppDigits(alias)) return alias;
+  return whatsapp || primary || alias;
 }
 
 /** Which profile field an inline phone save writes back to (Live Fix 1,
@@ -684,7 +732,12 @@ export function whatsappPhoneFor(customer) {
  *  that produced the displayed number — a displayed whatsappPhone
  *  saves back to whatsappPhone, a displayed primary phone saves back
  *  to phone; no number at all writes the primary `phone` (the profile
- *  edit's Phone field). Never guesses a number: it only names the field.
+ *  edit's Phone field). Batch23 Due: a displayed legacy
+ *  `customerPhone` alias also saves to the primary `phone` —
+ *  updateCustomerProfile then syncs the alias to the same value, so
+ *  the edited number is the one number everywhere and no stale
+ *  alias survives the edit. Never guesses a number: it only names
+ *  the field.
  *
  * @param {Object|null} customer
  * @param {string} displayedPhone — the number the row currently shows
@@ -1721,6 +1774,25 @@ export function updateCustomerProfile(state, customerId, values = {}, referenceD
     // on a half-typed neighbour row and billing never reads this field.
     subContributors: sanitizeSubContributors(valueOrCurrent('subContributors'))
   };
+  // Batch23 Due: legacy `customerPhone` alias — present only on
+  // older/hand-edited records, so it joins `fields` only when the
+  // record or the save actually carries it (new records keep their
+  // exact shape). When the number itself is edited (primary or
+  // alias explicitly saved to a new non-empty value) both fields
+  // land on that same value: the edit updates the one number and
+  // no stale alias keeps dialling the old one. An unrelated save
+  // that merely re-sends the unchanged primary leaves a differing
+  // alias untouched, and clearing the primary never silently
+  // deletes the alias number.
+  if (Object.hasOwn(current, 'customerPhone') || Object.hasOwn(values, 'customerPhone')) {
+    fields.customerPhone = cleanText(valueOrCurrent('customerPhone') ?? '', 40, 'Phone number');
+    const phoneEdited = Object.hasOwn(values, 'phone') && fields.phone
+      && fields.phone !== String(current.phone ?? '').trim();
+    const aliasEdited = Object.hasOwn(values, 'customerPhone') && fields.customerPhone
+      && fields.customerPhone !== String(current.customerPhone ?? '').trim();
+    if (phoneEdited) fields.customerPhone = fields.phone;
+    else if (aliasEdited && !Object.hasOwn(values, 'phone')) fields.phone = fields.customerPhone;
+  }
   // SISP-91: a save that SETS an explicit receipt channel rewrites the
   // SISP-76 prefersSms flag from it ('sms' -> true, any other channel
   // -> false), so the stored boolean and the stored channel can never
@@ -2138,6 +2210,25 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     // masquerades as a package change. Intentional downgrades go
     // through the explicit package-change control instead.
     if (wasPriced && takenCents < moneyCents(beforeBill.dueAmount)) return noChange;
+    // Batch23 QC1: a KNOWN-price missing current month is priced in
+    // substance — the schedule/selling price is the charge the
+    // operator saw in the payable — so a partial against it is a
+    // partial, never a fee decision. Before this the guard read
+    // priced bills only: Nov paid, Dec missing at a 1,000 selling
+    // amount, a 500 partial repriced December to 500, moved the
+    // package to 500 and erased the 500 remainder (and its waada).
+    // The bill is priced at the known price so the remainder stands
+    // as a real due; the package does not move. Unknown price
+    // (helper null) keeps the old fee-decision behaviour exactly.
+    if (!wasPriced) {
+      const missing = missingCurrentMonthBillDue(beforeCustomer, month, calculatePaymentAllocations(beforeState));
+      if (missing?.amountCents > 0 && takenCents < moneyCents(missing.price)) {
+        return {
+          nextState: saveBillMonth(afterState, customerId, { month, dueAmount: missing.price, status: 'pending' }, referenceDate),
+          autoPackage: null
+        };
+      }
+    }
     const selling = Number(customer.monthlySellingAmount);
     const currentFee = Number.isFinite(selling) && selling > 0 ? selling : applicableScheduleAmount(customer, month);
     if (currentFee !== null && moneyCents(currentFee) === takenCents) return noChange;
@@ -2801,8 +2892,10 @@ export function customerCollectableOutstandingCents(state, customerId, reference
   if (!customer) return 0;
   const allocations = calculatePaymentAllocations(state);
   let cents = manualBaqayaOutstandingCents(customer);
-  for (const bill of customer.bills ?? []) {
-    const balanceCents = allocations.forMonth?.(customerId, bill.month)?.balanceDueCents;
+  // Batch23: duplicate mahina satar par summary ek dafa — warna
+  // collectable dugna ho kar auto-unblock rok deta tha.
+  for (const { month } of dedupedCustomerMonthBills(customer)) {
+    const balanceCents = allocations.forMonth?.(customerId, month)?.balanceDueCents;
     if (Number.isFinite(balanceCents) && balanceCents > 0) cents += balanceCents;
   }
   const missingCurrent = missingCurrentMonthBillDue(customer, dateKey(referenceDate).slice(0, 7), allocations);
@@ -4378,7 +4471,59 @@ function calculatePaymentAllocationsCompute(state) {
         entry.paymentLedger.creditTransferredOutCents = (entry.paymentLedger.creditTransferredOutCents ?? 0) + appliedCents;
       }
     };
-    const bills = [...(customer.bills ?? [])].sort((a,b) => a.month.localeCompare(b.month));
+    // Batch23: engine bhi canonical mahina gintaa hai — '2026-1'
+    // wahi summary hai jo profile '2026-01' par parhta hai, aur
+    // namumkin mahina (2026-13) allocation mein ghusta hi nahi, taake
+    // us ka baqaya/credit kisi asal mahinay ko na badlay. Duplicate
+    // satar tartib se chalti hai aur aakhri summary map mein rehti
+    // hai; Dashboard jama dedupedCustomerMonthBills se ek dafa gintaa hai.
+    const bills = (Array.isArray(customer.bills) ? customer.bills : [])
+      .map((bill) => ({ bill, month: canonicalBillMonth(bill?.month) }))
+      .filter((entry) => entry.month)
+      .sort((a, b) => a.month.localeCompare(b.month));
+    // Batch23 Due: priced tarjeeh duplicate mahinay mein. Ek hi
+    // canonical mahinay ki priced satar ke saath unpriced/zero
+    // duplicate ho to unpriced satar summary nahi banati — warna
+    // priced ke BAAD zero aane par aakhri summary null ho kar
+    // profile ka baqaya ghayb kar deti thi, jabke Due List priced
+    // satar gintii hai. Unpriced satar ki payments (aur credit-
+    // transfer stamps) aakhri priced satar mein mil jati hain, taake
+    // paisa kahin ghayb na ho; sirf-unpriced ya sirf-priced
+    // duplicate bilkul pehle jaisay chaltay hain.
+    {
+      const pricedEntry = (entry) => isZeroPricedBill(entry.bill)
+        || (entry.bill?.dueAmount !== null && entry.bill?.dueAmount !== undefined
+          && entry.bill?.dueAmount !== '' && Number.isFinite(Number(entry.bill.dueAmount))
+          && Number(entry.bill.dueAmount) > 0);
+      const byMonth = new Map();
+      for (const entry of bills) {
+        if (!byMonth.has(entry.month)) byMonth.set(entry.month, []);
+        byMonth.get(entry.month).push(entry);
+      }
+      const dropped = new Set();
+      for (const group of byMonth.values()) {
+        if (group.length < 2) continue;
+        const candidates = group.filter(pricedEntry);
+        const unpriced = group.filter((entry) => !pricedEntry(entry));
+        if (!candidates.length || !unpriced.length) continue;
+        const target = candidates[candidates.length - 1];
+        const mergedPayments = [...(Array.isArray(target.bill.payments) ? target.bill.payments : [])];
+        const mergedStamps = [...(Array.isArray(target.bill.creditTransferOut) ? target.bill.creditTransferOut : [])];
+        for (const entry of unpriced) {
+          dropped.add(entry);
+          if (Array.isArray(entry.bill.payments)) mergedPayments.push(...entry.bill.payments);
+          if (Array.isArray(entry.bill.creditTransferOut)) mergedStamps.push(...entry.bill.creditTransferOut);
+        }
+        target.bill = {
+          ...target.bill,
+          payments: mergedPayments,
+          ...(mergedStamps.length ? { creditTransferOut: mergedStamps } : {})
+        };
+      }
+      if (dropped.size) {
+        for (let i = bills.length - 1; i >= 0; i--) if (dropped.has(bills[i])) bills.splice(i, 1);
+      }
+    }
     // Batch 20: reversal pair-netting pre-pass (see
     // reversalNettingForCustomer). A reversal never allocates; a
     // fully reversed original allocates nothing either (voided
@@ -4431,9 +4576,9 @@ function calculatePaymentAllocationsCompute(state) {
       }
       if (entry.remainingCents > 0) pendingCredits.push(entry);
     };
-    for (const bill of bills) {
-      const key = monthAllocationKey(customer.id, bill.month);
-      const summary = { customerId:customer.id, month:bill.month, billAmountCents:null, baseAmountCents:null, lateFeeCents:0, shiftingFeeCents:0, actualReceiptsCents:0, discountAppliedCents:0, sameMonthAppliedCents:0, creditAppliedCents:0, creditSources:[], balanceDueCents:null, excessGeneratedCents:0, creditForwardedCents:0, pendingCreditCents:0 };
+    for (const { bill, month: billMonth } of bills) {
+      const key = monthAllocationKey(customer.id, billMonth);
+      const summary = { customerId:customer.id, month:billMonth, billAmountCents:null, baseAmountCents:null, lateFeeCents:0, shiftingFeeCents:0, actualReceiptsCents:0, discountAppliedCents:0, sameMonthAppliedCents:0, creditAppliedCents:0, creditSources:[], balanceDueCents:null, excessGeneratedCents:0, creditForwardedCents:0, pendingCreditCents:0 };
       byCustomerMonth.set(key, summary);
       // December-paid bug fix (same phantom-credit family): one payment
       // copied onto two bills (same id, amount and date) was counted
@@ -4463,7 +4608,7 @@ function calculatePaymentAllocationsCompute(state) {
         // report and the dashboard pending-credit total.
         for (const payment of payments) {
           if (allocationExcluded(payment)) {
-            byPaymentId.set(payment.id, zeroedLedger(payment, bill.month, true));
+            byPaymentId.set(payment.id, zeroedLedger(payment, billMonth, true));
             continue;
           }
           const amountCents = effectiveCentsOf(payment);
@@ -4484,7 +4629,7 @@ function calculatePaymentAllocationsCompute(state) {
           // customer is credited cash + discount = the full gross.
           const prepayDiscountCents = prepayTermsOf(payment) ? safeCents(payment.discount || 0) : 0;
           const creditCents = Math.max(0, amountCents - ticketChargeCents - addonChargeCents - manualBaqayaCents) + prepayDiscountCents;
-          const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:bill.month, date:payment.date, method:payment.method, amount:amountCents / 100, discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:creditCents, unappliedCreditCents:0, billUnpriced:true, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(prepayDiscountCents > 0 ? { prepayDiscountCreditCents:prepayDiscountCents } : {}), ...(reversalNetting.get(payment)?.reversedCents > 0 ? { reversedCents:reversalNetting.get(payment).reversedCents } : {}) };
+          const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:billMonth, date:payment.date, method:payment.method, amount:amountCents / 100, discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:creditCents, unappliedCreditCents:0, billUnpriced:true, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(prepayDiscountCents > 0 ? { prepayDiscountCreditCents:prepayDiscountCents } : {}), ...(reversalNetting.get(payment)?.reversedCents > 0 ? { reversedCents:reversalNetting.get(payment).reversedCents } : {}) };
 
           byPaymentId.set(payment.id, paymentLedger);
           if (creditCents > 0) {
@@ -4577,7 +4722,7 @@ function calculatePaymentAllocationsCompute(state) {
       // remains afterwards flows onward as ordinary credit — the
       // money was FOR this month, not locked to it forever.
       for (const credit of pendingCredits) {
-        if (credit.targetMonth && credit.targetMonth <= bill.month) credit.targetMonth = null;
+        if (credit.targetMonth && credit.targetMonth <= billMonth) credit.targetMonth = null;
       }
       for (const credit of pendingCredits) {
         if (dueRemainingCents <= 0) break;
@@ -4588,7 +4733,7 @@ function calculatePaymentAllocationsCompute(state) {
         dueRemainingCents -= appliedCents;
         summary.creditAppliedCents += appliedCents;
         credit.sourceSummary.creditForwardedCents += appliedCents;
-        credit.paymentLedger.allocations.push({ month:bill.month, amountCents:appliedCents, kind:'carry-forward' });
+        credit.paymentLedger.allocations.push({ month:billMonth, amountCents:appliedCents, kind:'carry-forward' });
         summary.creditSources.push({ paymentId:credit.paymentLedger.paymentId, originMonth:credit.paymentLedger.originMonth, paymentDate:credit.paymentLedger.date, method:credit.paymentLedger.method, receiptAmount:credit.paymentLedger.amount, amountCents:appliedCents });
       }
       for (let index = pendingCredits.length - 1; index >= 0; index--) if (pendingCredits[index].remainingCents <= 0) pendingCredits.splice(index, 1);
@@ -4596,7 +4741,7 @@ function calculatePaymentAllocationsCompute(state) {
       let sameMonthReceiptCapacityCents = dueRemainingCents;
       for (const payment of payments) {
         if (allocationExcluded(payment)) {
-          byPaymentId.set(payment.id, zeroedLedger(payment, bill.month, false));
+          byPaymentId.set(payment.id, zeroedLedger(payment, billMonth, false));
           continue;
         }
         const amountCents = effectiveCentsOf(payment);
@@ -4613,7 +4758,7 @@ function calculatePaymentAllocationsCompute(state) {
         const addonChargeCents = paymentAddonChargeCents(payment);
         const billPortionCents = Math.max(0, amountCents - ticketChargeCents - addonChargeCents - manualBaqayaCents);
         const discountCents = safeCents(payment.discount || 0);
-        const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:bill.month, date:payment.date, method:payment.method, amount:amountCents / 100, discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:0, unappliedCreditCents:0, billUnpriced:false, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(reversalNetting.get(payment)?.reversedCents > 0 ? { reversedCents:reversalNetting.get(payment).reversedCents } : {}) };
+        const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:billMonth, date:payment.date, method:payment.method, amount:amountCents / 100, discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:0, unappliedCreditCents:0, billUnpriced:false, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(reversalNetting.get(payment)?.reversedCents > 0 ? { reversedCents:reversalNetting.get(payment).reversedCents } : {}) };
 
         byPaymentId.set(payment.id, paymentLedger);
 
@@ -4631,7 +4776,7 @@ function calculatePaymentAllocationsCompute(state) {
         if (prepayDiscountCents > 0) paymentLedger.prepayDiscountCreditCents = prepayDiscountCents;
         const appliedDiscountCents = prepayDiscountCents > 0 ? 0 : Math.min(discountCents, sameMonthReceiptCapacityCents);
         if (appliedDiscountCents > 0) {
-          paymentLedger.allocations.push({ month:bill.month, amountCents:appliedDiscountCents, kind:'discount' });
+          paymentLedger.allocations.push({ month:billMonth, amountCents:appliedDiscountCents, kind:'discount' });
           summary.discountAppliedCents += appliedDiscountCents;
           sameMonthReceiptCapacityCents -= appliedDiscountCents;
           dueRemainingCents -= appliedDiscountCents;
@@ -4639,7 +4784,7 @@ function calculatePaymentAllocationsCompute(state) {
 
         const appliedCents = Math.min(billPortionCents, sameMonthReceiptCapacityCents);
         if (appliedCents > 0) {
-          paymentLedger.allocations.push({ month:bill.month, amountCents:appliedCents, kind:'same-month' });
+          paymentLedger.allocations.push({ month:billMonth, amountCents:appliedCents, kind:'same-month' });
           summary.sameMonthAppliedCents += appliedCents;
           sameMonthReceiptCapacityCents -= appliedCents;
           dueRemainingCents -= appliedCents;
@@ -4665,7 +4810,12 @@ function calculatePaymentAllocationsCompute(state) {
       credit.paymentLedger.unappliedCreditCents += credit.remainingCents;
     }
   }
-  return { byPaymentId, byCustomerMonth, forMonth:(customerId, month) => byCustomerMonth.get(monthAllocationKey(customerId, month)) };
+  // Batch23: lookup bhi canonical — '2026-1' poochho ya '2026-01',
+  // ek hi summary milti hai; namumkin mahina hamesha khaali.
+  return { byPaymentId, byCustomerMonth, forMonth:(customerId, month) => {
+    const canonical = canonicalBillMonth(month);
+    return canonical ? byCustomerMonth.get(monthAllocationKey(customerId, canonical)) : undefined;
+  } };
 }
 
 const calculatePaymentAllocationsCache = memoSlot();
@@ -4909,12 +5059,17 @@ export function buildMonthlyReport(state, { month = monthsForHistory()[0], statu
 export function monthPendingCents(state, month, allocations = calculatePaymentAllocations(state)) {
   let pendingCents = 0;
   let pendingBillCount = 0;
+  // Batch23: canonical mahina + customer-mahina dedupe — duplicate
+  // satar par wahi summary do dafa nahi judti, '2026-1' wahi mahina
+  // hai, namumkin mahina kabhi pending nahi banta.
+  const canonical = canonicalBillMonth(month);
+  if (!canonical) return { pendingCents, pendingBillCount };
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object' || customer.archived) continue;
-    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
-      if (!bill || typeof bill !== 'object' || bill.month !== month) continue;
+    for (const { month: billMonth, bill } of dedupedCustomerMonthBills(customer)) {
+      if (billMonth !== canonical) continue;
       if (!isPricedBill(bill)) continue;
-      const balance = allocations?.byCustomerMonth?.get(monthAllocationKey(customer.id, month))?.balanceDueCents;
+      const balance = allocations?.byCustomerMonth?.get(monthAllocationKey(customer.id, canonical))?.balanceDueCents;
       if (typeof balance === 'number' && balance > 0) {
         pendingCents += balance;
         pendingBillCount += 1;
@@ -4925,7 +5080,12 @@ export function monthPendingCents(state, month, allocations = calculatePaymentAl
 }
 
 function monthlyClosingMetrics(state, month, allocations = calculatePaymentAllocations(state)) {
-  const bills = state.customers.flatMap(customer => (customer.bills ?? []).filter(bill => bill.month === month).map(bill => ({ customer, bill })));
+  // Batch23: billed/billCount bhi deduped canonical mahinay par —
+  // duplicate satar billed dugna nahi karti, '2026-1' usi mahinay
+  // mein gintaa hai, namumkin mahina bahar hai.
+  const bills = state.customers.flatMap(customer => dedupedCustomerMonthBills(customer)
+    .filter(({ month: billMonth }) => billMonth === month)
+    .map(({ bill }) => ({ customer, bill })));
   // Sharafat 18: flagged zero bills count as priced (billedAmount is
   // unaffected — they add Rs 0 — and their balanceDueCents is 0, so
   // they never count as pending).
@@ -4933,7 +5093,21 @@ function monthlyClosingMetrics(state, month, allocations = calculatePaymentAlloc
   // Batch22: pending wahi ek definition jo live Dashboard gintaa hai
   // (monthPendingCents) — archived bahar, allocation na mile to 0.
   const { pendingCents, pendingBillCount } = monthPendingCents(state, month, allocations);
-  const payments = state.customers.flatMap(customer => (customer.bills ?? []).flatMap(bill => (bill.payments ?? []).filter(payment => !isVoidedPayment(payment) && typeof payment.date === 'string' && payment.date.slice(0, 7) === month)));
+  // Batch23: duplicate bill satar par copy shuda receipt (wahi id,
+  // rakam, tareekh) collection dugna nahi karti — engine ka wahi
+  // exact-copy qaida. Alag id wali asal adaigiyan sab gintii hain.
+  const payments = state.customers.flatMap(customer => {
+    const seenCopies = new Set();
+    return (customer.bills ?? []).flatMap(bill => (bill.payments ?? []).filter(payment => {
+      if (isVoidedPayment(payment) || typeof payment.date !== 'string' || payment.date.slice(0, 7) !== month) return false;
+      if (typeof payment.id === 'string' && payment.id) {
+        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        if (seenCopies.has(copyKey)) return false;
+        seenCopies.add(copyKey);
+      }
+      return true;
+    }));
+  });
   const expenses = (state.expenses ?? []).filter(expense => typeof expense.date === 'string' && expense.date.slice(0, 7) === month);
   const collectionCents = payments.reduce((sum, payment) => sum + moneyCents(payment.amount), 0);
   const expenseCents = expenses.reduce((sum, expense) => sum + moneyCents(expense.amount), 0);
@@ -5000,10 +5174,39 @@ export function saveMonthlyClosing(state, month, closedAt = new Date()) {
 
 // Offline PWAs cannot run while closed: save the prior calendar month the first time
 // the owner opens the app in a new month. Existing closes are immutable.
+// Batch23 Dashboard (Chief, 2026-12-29): app kai mahinay band rahi
+// ho to sirf pichhla mahina band karne se darmiyan ke mahinay
+// hamesha ghayab reh jatay thay (report Sep se seedha Dec par
+// koodti thi, cumulative adhoora). Ab mehfooz closingon ke baad ke
+// tamam ghayab pichhlay mahinay tartib se (purana pehle) band
+// hotay hain — Jan 2027 mein khulay to Oct, Nov, Dec 2026 teeno —
+// har ek wahi Batch22 definition (monthPendingCents) par, aur
+// previousMonthComparison pichhli mehfooz closing se judta hai.
+// Pehli dafa (koi mehfooz closing nahi) purana qaida barqarar hai:
+// sirf pichhla mahina, taake qadeem mahinon ka snapshot aaj ke
+// ledger se andazay se na gharray — woh report mein record-nahi
+// satar ban kar dikhtay hain. Had: ek dafa mein zyada se zyada
+// MONTH_LIMIT mahinay; us se puranay khaali mahinay record-nahi
+// rehtay hain, khamoshi se nahi bhartay.
 export function autoClosePreviousMonth(state, referenceDate = new Date()) {
   const previousMonth = shiftMonth(monthKey(referenceDate), -1);
-  if ((state.monthlyClosings ?? []).some(snapshot => snapshot.month === previousMonth)) return state;
-  return saveMonthlyClosing(state, previousMonth, referenceDate);
+  const savedMonths = new Set((Array.isArray(state.monthlyClosings) ? state.monthlyClosings : [])
+    .map(snapshot => canonicalBillMonth(snapshot?.month))
+    .filter(Boolean));
+  let startMonth = previousMonth;
+  if (savedMonths.size) {
+    const earliestSaved = [...savedMonths].sort()[0];
+    const capStart = shiftMonth(previousMonth, -(MONTH_LIMIT - 1));
+    startMonth = earliestSaved < capStart ? capStart : earliestSaved;
+    if (startMonth > previousMonth) startMonth = previousMonth;
+  }
+  let next = state;
+  for (let month = startMonth; month <= previousMonth; month = shiftMonth(month, 1)) {
+    if (savedMonths.has(month)) continue;
+    next = saveMonthlyClosing(next, month, referenceDate);
+    savedMonths.add(month);
+  }
+  return next;
 }
 
 export function customerPackageProfit(customer) {
@@ -5071,12 +5274,17 @@ function calculateDashboardCompute(state, referenceDate) {
     }
 
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    const retainedBills = bills.filter(bill => retainedMonths.has(bill.month));
+    // Batch23: retained/current hisaab deduped canonical mahinon par
+    // hai; collection asal receipts par rehta hai (har satar ki
+    // adaigi tareekh se gintii hai), sirf mahina canonical parha jata
+    // hai taake '2026-1' ki receipt retained window se bahar na ho.
+    const retainedBills = dedupedCustomerMonthBills(customer)
+      .filter(({ month }) => retainedMonths.has(month));
     for (const bill of bills) for (const payment of bill.payments ?? []) {
       // FU4: SISP-34 voided receipts are history, not collected cash.
       if (isVoidedPayment(payment)) continue;
       const paymentCents = moneyCents(payment.amount);
-      if (retainedMonths.has(bill.month)) totalCollectionCents += paymentCents;
+      if (retainedMonths.has(canonicalBillMonth(bill.month))) totalCollectionCents += paymentCents;
       if (payment.date === today) todayCollectionCents += paymentCents;
       if (typeof payment.date === 'string' && payment.date.slice(0, 7) === previousMonth) previousMonthCollectionCents += paymentCents;
     }
@@ -5094,23 +5302,26 @@ function calculateDashboardCompute(state, referenceDate) {
     // 24-month window, + manualBaqayaOutstandingCents).
     if (!customer.archived) {
       let customerDueCents = 0;
-      for (const bill of bills) {
-        const summary = allocations.forMonth(customer.id, bill.month);
+      // Batch23: har canonical mahina ek dafa — duplicate Dec satar
+      // KPI ko profile se dugna nahi karti (Dec 2000 do satar:
+      // KPI 2000, profile 2000).
+      for (const { month } of dedupedCustomerMonthBills(customer)) {
+        const summary = allocations.forMonth(customer.id, month);
         if (summary?.balanceDueCents > 0) customerDueCents += summary.balanceDueCents;
       }
       totalDueCents += customerDueCents + manualBaqayaOutstandingCents(customer);
     }
-    for (const bill of retainedBills) {
+    for (const { month, bill } of retainedBills) {
       const amount = bill.dueAmount;
       if (amount === null || amount === undefined || amount === '') {
         unpricedBillCount++;
         continue;
       }
-      const allocation = allocations.byCustomerMonth.get(monthAllocationKey(customer.id, bill.month));
+      const allocation = allocations.byCustomerMonth.get(monthAllocationKey(customer.id, month));
       const outstandingCents = allocation?.balanceDueCents ?? moneyCents(amount);
       // currentMonthDue stays bill-only current-month ("this month's
       // due") — it is a different figure from total dues and is unchanged.
-      if (bill.month === currentMonth) currentMonthDueCents += outstandingCents;
+      if (month === currentMonth) currentMonthDueCents += outstandingCents;
     }
 
   }

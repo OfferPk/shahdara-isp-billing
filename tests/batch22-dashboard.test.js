@@ -231,7 +231,8 @@ test('B22 wiring pins: confirm/undo app.js mein, dashboard.css achhooti, i18n pa
   const css = read('dashboard.css');
   // Clear hamesha confirm, naam subject, purana→naya line.
   assert.match(app, /const needsConfirm = isClear \|\| result\.feeChanged/);
-  assert.match(app, /subject: result\.row && result\.row\.name \? result\.row\.name : ''/);
+  // Batch23: confirm pehchan #number + naam + Urdu naam hai.
+  assert.match(app, /subject: installPendingRowSubject\(result\.row\)/);
   assert.match(app, /t\('b22_confirm_line', langNow/);
   // Undo purani fee/collected wapas likhta hai.
   assert.match(app, /actionLabel: t\('b22_undo', langNow\)/);

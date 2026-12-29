@@ -429,7 +429,8 @@ test('wiring: the draft hides once the receipt is already shared — no dismisse
   assert.ok(start !== -1, 'missing render function');
   const nextFn = wiringSrc.indexOf('\n  function ', start + 10);
   const fn = nextFn === -1 ? wiringSrc.slice(start) : wiringSrc.slice(start, nextFn);
-  assert.ok(fn.includes('isReceiptShared(activeReceipt.id)'), 'shared receipts must hide the draft');
+  // Batch22 QC3: keyed on paymentId — activeReceipt.id was always undefined.
+  assert.ok(fn.includes('isReceiptShared(quickCollectReceiptKey(activeReceipt))'), 'shared receipts must hide the draft');
   // There is no dismissed state any more: the collapsed accordion IS
   // the dismiss, reversible by tapping the header again.
   assert.ok(!fn.includes('shareDraftDismissedFor'), 'no dismissed-receipt memory may remain');

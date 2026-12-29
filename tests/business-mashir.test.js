@@ -84,16 +84,24 @@ test('business khooji: aggregate numbers are exact (voided + archived excluded)'
   assert.equal(payload.currentMonth, '2026-12');
   assert.equal(payload.previousMonth, '2026-11');
   assert.deepEqual(payload.customers, { total: 4, active: 3, archived: 1, newThisMonth: 1, leftThisMonth: 1 });
-  assert.deepEqual(payload.billed, { current: 6500, previous: 5000 });
-  assert.deepEqual(payload.collection, { current: 6000, previous: 1500 });
-  assert.deepEqual(payload.baqi, { current: 3500, previous: 500, total: 7500 });
+  assert.deepEqual(payload.billed, { current: 6500, previous: null });
+  assert.deepEqual(payload.collection, { current: 6000, previous: null });
+  assert.deepEqual(payload.baqi, { current: 3500, previous: null, total: null });
   assert.equal(payload.collectionRatePercent, 92.3);
   assert.equal(payload.expenses.current, 3300);
-  assert.equal(payload.expenses.previous, 1000);
+  assert.equal(payload.expenses.previous, null);
   // Batch21: <3-entry categories fold into Other (small-cell privacy).
   assert.deepEqual(payload.expenses.byCategoryCurrent, { 'Other expenses': 3300 });
   assert.equal(payload.munafa.current, 2700);
-  assert.equal(payload.munafa.previous, 500);
+  // Batch22 headline suppression: previous month mein ek payment
+  // (1500), ek owing customer (500) aur ek kharcha (1000) tha — ye
+  // exact number pehle pin thay, ab null jatay hain aur total bhi
+  // subtraction ki wajah se roka gaya hai.
+  assert.equal(payload.munafa.previous, null);
+  for (const field of ['baqi.previous', 'baqi.total', 'collection.previous',
+    'billed.previous', 'expenses.previous', 'munafa.previous']) {
+    assert.ok(payload.headlineSuppressed.includes(field), `suppressed missing: ${field}`);
+  }
   assert.deepEqual(payload.currentMonthBills, { paid: 1, partial: 1, unpaid: 1 });
   // Batch21: small age buckets suppressed/folded, total preserved.
   assert.equal(payload.baqayaAge.otherAge.amount, 7500);
@@ -105,8 +113,17 @@ test('business khooji: dashboard totals override total baqaya + expected profit 
     referenceDate: REF,
     dashboard: { totalDue: 8123.5, expectedMonthlyPackageProfit: 4100 }
   });
-  assert.equal(payload.baqi.total, 8123.5);
+  // Batch22: previous baqi ek customer ka hai, is liye dashboard
+  // total bhi roka gaya (subtraction se woh raqam khul jati thi).
+  assert.equal(payload.baqi.total, null);
   assert.equal(payload.munafa.expectedPackageProfit, 4100);
+  // Chart ke local number par dashboard total waisa hi dikhta hai.
+  const chartPayload = buildBusinessMashirAggregate(fixtureState(), {
+    referenceDate: REF, forLocalChart: true,
+    dashboard: { totalDue: 8123.5, expectedMonthlyPackageProfit: 4100 }
+  });
+  assert.equal(chartPayload.baqi.total, 8123.5);
+  assert.equal(chartPayload.localOnlyChart, true);
 });
 
 test('business khooji: naam/phone/CNIC/pata/ek ki pehchan payload mein ghayab hai', () => {
@@ -188,7 +205,9 @@ test('business khooji: roadmap merge dedupe, tick sirf haath se, save/load', () 
 /* ---------------- chart: app khud, asal number ---------------- */
 
 test('business khooji: chart bars asal aggregate se, percent exact', () => {
-  const payload = buildBusinessMashirAggregate(fixtureState(), { referenceDate: REF });
+  // Chart phone par local number se banta hai (forLocalChart);
+  // bheja janay wala payload headline suppression ke saath alag hai.
+  const payload = buildBusinessMashirAggregate(fixtureState(), { referenceDate: REF, forLocalChart: true });
   const bars = mashirChartBars(payload);
   assert.deepEqual(bars.map((b) => b.id), ['collection', 'baqaya', 'customers', 'munafa']);
   assert.equal(bars[0].value, 6000);
@@ -258,11 +277,15 @@ const BM_KEYS = [
   'bm_roadmap_title', 'bm_roadmap_empty', 'bm_roadmap_count', 'bm_question_title',
   'bm_question_warn', 'bm_question_placeholder', 'bm_question_ask', 'bm_guard_phone',
   'bm_guard_cnic', 'bm_chip_collection', 'bm_chip_baqaya', 'bm_chip_kharcha',
-  'bm_chip_customer', 'bm_owner_only'
+  'bm_chip_customer', 'bm_owner_only', 'bm_key_count', 'bm_key_delete_all',
+  'bm_keys_deleted_all', 'bm_key_cooldown', 'bm_key_exhausted_since',
+  'bm_error_timeout', 'bm_guard_suspect', 'bm_guard_suspect_confirm',
+  'bm_preview_privacy_note', 'bm_advice_cleaned', 'bm_advice_rejected',
+  'bm_suppressed_small'
 ];
 
 test('business khooji: har bm_* label EN + UR dono mein (parity)', () => {
-  assert.equal(BM_KEYS.length, 52);
+  assert.equal(BM_KEYS.length, 64);
   for (const key of BM_KEYS) {
     assert.ok(TRANSLATIONS.en[key], `missing en ${key}`);
     assert.ok(TRANSLATIONS.ur[key], `missing ur ${key}`);

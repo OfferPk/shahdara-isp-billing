@@ -371,7 +371,7 @@ test('wiring: the single-payment save arms the reversal undo from the saved paym
 test('wiring: a split collection never arms the reversal undo — it disarms it', () => {
   const splitAt = wiringSrc.indexOf('const [legReceipt1, legReceipt2] = splitResult.receipts;');
   assert.ok(splitAt > 0, 'split save found');
-  const slice = wiringSrc.slice(splitAt, splitAt + 3000);
+  const slice = wiringSrc.slice(splitAt, splitAt + 4200); // Batch22: commit block sits between receipts and disarm
   assert.match(slice, /disarmReversalUndo\(\);/);
   assert.doesNotMatch(slice, /armReversalUndo\(\{/);
 });

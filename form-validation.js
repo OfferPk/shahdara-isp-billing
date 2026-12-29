@@ -411,6 +411,29 @@ export function getCustomerMonthBalance(customer, month, allocations = null) {
 }
 
 /**
+ * Batch22 Customers: the ONE canonical bill-month rule for the
+ * roster CSV figures — Outstanding Total, Total Collections and
+ * Receipts Count all read it, so the three columns can never
+ * disagree about which bills exist. A month canonicalises to
+ * YYYY-MM: Urdu/Arabic-Indic and fullwidth digits fold to ASCII
+ * and a one-digit month pads ('2026-1', '۲۰۲۶-۰۱' and '２０２６-０１'
+ * are all '2026-01'). An impossible month (2026-13, 2026-00,
+ * year 0000) or a non-month value has no canonical form and
+ * returns null — callers skip that bill entirely.
+ */
+function canonicalBillMonthKey(rawMonth) {
+  const folded = typeof rawMonth === 'string'
+    ? rawMonth.trim()
+      .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+      .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+        (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    : '';
+  const monthMatch = /^(\d{4})-(\d{1,2})$/.exec(folded);
+  if (!monthMatch || Number(monthMatch[1]) < 1 || Number(monthMatch[2]) < 1 || Number(monthMatch[2]) > 12) return null;
+  return `${monthMatch[1]}-${String(Number(monthMatch[2])).padStart(2, '0')}`;
+}
+
+/**
  * Computes a customer's total lifetime payments received.
  * @param {Object} customer
  * @returns {number} Total received in PKR
@@ -418,10 +441,16 @@ export function getCustomerMonthBalance(customer, month, allocations = null) {
 export function getCustomerTotalCollections(customer) {
   if (!customer || !Array.isArray(customer.bills)) return 0;
   // Batch21: a duplicated bill month counts once, like Outstanding.
+  // Batch22: the dedupe key is the canonical month (see
+  // canonicalBillMonthKey) — duplicate month SHAPES of one month
+  // ('2026-01' / '2026-1' / Urdu / fullwidth) count once, and an
+  // impossible month (2026-13) is skipped, exactly as Outstanding
+  // already read it. The raw-string key counted every shape.
   const seen = new Set();
   return customer.bills.reduce((total, b) => {
-    const m = typeof b?.month === 'string' ? b.month.trim() : '';
-    if (m) { if (seen.has(m)) return total; seen.add(m); }
+    const canonicalMonth = canonicalBillMonthKey(b?.month);
+    if (!canonicalMonth || seen.has(canonicalMonth)) return total;
+    seen.add(canonicalMonth);
     return total + sumReceivedExcludingVoided(b.payments);
   }, 0);
 }
@@ -822,19 +851,25 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     // and a duplicated month row counts once, never twice. A normal
     // unique-YYYY-MM roster sums in the same order as before, so its
     // CSV stays byte-identical. Passwords still never export.
+    // Batch22: that canonical rule now lives in canonicalBillMonthKey
+    // and Total Collections / Receipts Count read the same helper,
+    // so all three columns dedupe and skip identically.
     const seenOutstandingMonths = new Set();
     let outstandingBillCents = 0;
+    // Batch22: Receipts Count on the same canonical rule — the old
+    // raw-string dedupe counted every duplicate month shape's
+    // receipts again and counted impossible months Outstanding
+    // skipped. Voided payments stay history, never receipts.
+    const seenReceiptMonths = new Set();
+    let receiptsCount = 0;
     for (const bill of Array.isArray(cust.bills) ? cust.bills : []) {
-      const rawMonth = bill?.month;
-      const folded = typeof rawMonth === 'string'
-        ? rawMonth.trim()
-          .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
-          .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
-            (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
-        : '';
-      const monthMatch = /^(\d{4})-(\d{1,2})$/.exec(folded);
-      if (!monthMatch || Number(monthMatch[1]) < 1 || Number(monthMatch[2]) < 1 || Number(monthMatch[2]) > 12) continue;
-      const canonicalMonth = `${monthMatch[1]}-${String(Number(monthMatch[2])).padStart(2, '0')}`;
+      const canonicalMonth = canonicalBillMonthKey(bill?.month);
+      if (!canonicalMonth) continue;
+      if (!seenReceiptMonths.has(canonicalMonth)) {
+        seenReceiptMonths.add(canonicalMonth);
+        receiptsCount += Array.isArray(bill?.payments)
+          ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0;
+      }
       if (seenOutstandingMonths.has(canonicalMonth)) continue;
       seenOutstandingMonths.add(canonicalMonth);
       const balance = allocations?.forMonth?.(cust.id, canonicalMonth)?.balanceDueCents;
@@ -866,7 +901,7 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       // importing manual-baqaya here would close an import cycle.
       escapeCsv((outstandingBillCents + manualBaqayaOutstandingCents(cust)) / 100),
       escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
-      escapeCsv((() => { const seen = new Set(); return (Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => { const m = typeof bill?.month === 'string' ? bill.month.trim() : ''; if (m) { if (seen.has(m)) return sum; seen.add(m); } return sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0); }, 0); })()),
+      escapeCsv(receiptsCount),
       escapeCsv(cust.archived ? 'Yes' : 'No'),
       escapeCsv(cust.archived && typeof cust.archivedAt === 'string' ? cust.archivedAt.slice(0, 10) : ''),
       escapeCsv(cust.archived ? (cust.disconnectReason || '') : '')

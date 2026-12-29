@@ -20742,6 +20742,7 @@ strong.wada-kpi-val.wada-broken-val {
 .new-customer-chip{background:var(--ds-footer-good);color:var(--qc-mint-strong-text);border-radius:6px;padding:3px var(--space-2);font-size:11px;font-weight:600}
 .new-customer-chip--amber{background:var(--qc-amber-soft-bg);color:var(--ds-warning)}
 .new-customer-onb-badge{align-self:flex-start;margin-top:2px;background:var(--qc-amber-soft-bg);border:1px solid var(--ds-warning-border);border-radius:6px;padding:3px var(--space-2);font-size:11px;font-weight:600;color:var(--color-slate-500)}
+.new-customer-archived-badge{align-self:flex-start;margin-top:2px;background:var(--qc-amber-soft-bg);border:1px solid var(--ds-warning-border);border-radius:6px;padding:3px var(--space-2);font-size:11px;font-weight:700;color:var(--ds-warning)}
 .new-customers-empty{margin:var(--space-3) 0 0;font-size:12px;color:var(--color-muted-ink)}
 .new-customers-note-box{display:flex;gap:var(--space-2);align-items:flex-start;margin:var(--space-2-5) 0 var(--space-5);background:var(--ds-nested);border:1px solid var(--ds-line);border-radius:var(--radius-sm);padding:var(--space-2-5) var(--space-3)}
 .new-customers-note-icon{flex-shrink:0;margin-top:1px;color:var(--ds-label)}

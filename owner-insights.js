@@ -6,6 +6,11 @@ import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMoh
 export { RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder };
 import { isVoidedPayment } from './payment-void-audit.js';
 import { countActiveCustomers } from './pending-works.js';
+// Batch22 Due: installation pending reads the SAME recorded-fee
+// rows the Dashboard kul is built from (installation-dashboard is
+// import-free, so no cycle) — fee minus collected, and a fee with
+// no collected record stays unknown, never guessed into the total.
+import { installationFeeQueueRows } from './installation-dashboard.js';
 
 const cents = value => Math.round(Number(value || 0) * 100);
 const amount = value => Number((value / 100).toFixed(2));
@@ -649,6 +654,11 @@ export function recoveryHealthTag(row) {
   const score=row?.health?.score??null;
   const late=typeof row?.latePaymentCount==='number'?row.latePaymentCount:0;
   if(row?.openBillCount===0&&(row?.chargesCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Charges Pending',tone:'info',key:'due_health_charges'};
+  // Batch22 Due: openBillCount counts DUE bills only now, so an
+  // installation-only / next-month-only row names itself instead
+  // of reading as manual baqaya or "1st Month Due".
+  if(row?.openBillCount===0&&(row?.installationPendingCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Installation Baqaya',tone:'info',key:'due_health_installation'};
+  if(row?.openBillCount===0&&(row?.futureBillCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Next Month Bill',tone:'info',key:'due_health_next_month'};
   if(row?.openBillCount===0)return{tag:'Manual Bakaya',tone:'info',key:'due_health_manual'};
   if(openBills>=2)return{tag:`${openBills} Months Unpaid`,tone:'overdue',key:'due_health_months_unpaid',params:{count:openBills}};
   if(overdue!==null&&overdue>30)return{tag:'Overdue Arrears',tone:'overdue',key:'due_health_overdue_arrears'};
@@ -681,13 +691,58 @@ function chargesFingerprint(chargesByCustomerId) {
   }
   return prefix+parts.sort().join('|');
 }
+// Batch22 Due: canonical bill month — '2026-1' (and Urdu/fullwidth
+// digit spellings) is the same month as '2026-01', the exact rule
+// the shared profile total (totalOutstandingFigures) already uses.
+// An impossible month (2026-13, year 0000) is not a bill month.
+function canonicalBillMonth(raw) {
+  if (typeof raw !== 'string') return null;
+  const folded = raw
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+      (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+    .trim();
+  const match = /^(\d{4})-(\d{1,2})$/.exec(folded);
+  if (!match || Number(match[1]) < 1 || Number(match[2]) < 1 || Number(match[2]) > 12) return null;
+  return `${match[1]}-${String(Number(match[2])).padStart(2, '0')}`;
+}
 function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesByCustomerId=null) {
   const rows=[];
   const currentMonth=monthFor(referenceDate);
   const today=dateFor(referenceDate);
+  // Batch22 Due: installation pending per customer from the same
+  // recorded-fee rows as the Dashboard kul. Pending is a number
+  // only when fee AND collected are both recorded; a written fee
+  // with no collected record is 'unknown' and adds nothing.
+  const installById=new Map();
+  try {
+    for (const row of installationFeeQueueRows(Array.isArray(state?.customers)?state.customers:[])) {
+      installById.set(String(row.id).trim().toLowerCase(), row);
+    }
+  } catch {}
   for(const customer of (Array.isArray(state?.customers)?state.customers:[])){
     if(!customer||typeof customer!=='object')continue;
-    const open=(Array.isArray(customer.bills)?customer.bills:[]).filter(bill=>bill&&typeof bill==='object'&&typeof bill.month==='string'&&validPrice(bill.dueAmount)).map(bill=>({bill,balance:Math.max(0,allocations.forMonth(customer.id,bill.month)?.balanceDueCents??cents(bill.dueAmount))})).filter(row=>row.balance>0);
+    // Batch22 Due: one open row per canonical month. A duplicated
+    // month row (hand-edited backup) used to count its balance
+    // twice here while the profile total counted it once. The
+    // balance prefers the engine's canonical-month figure (the
+    // profile's own read), then the raw spelling's, then the
+    // priced amount — so Due, profile and the QC tiers agree.
+    const seenMonths=new Set();
+    const openAll=[];
+    for (const bill of (Array.isArray(customer.bills)?customer.bills:[])) {
+      if (!bill||typeof bill!=='object') continue;
+      const month=canonicalBillMonth(bill.month);
+      if (!month||seenMonths.has(month)) continue;
+      seenMonths.add(month);
+      if (!validPrice(bill.dueAmount)) continue;
+      const balance=Math.max(0,
+        allocations.forMonth(customer.id,month)?.balanceDueCents
+        ??allocations.forMonth(customer.id,bill.month)?.balanceDueCents
+        ??cents(bill.dueAmount));
+      if (balance>0) openAll.push({bill:{...bill,month},balance});
+    }
+    const open=openAll;
     // Batch19 DUE1: missing current-month bill joins the scorer as
     // a synthetic current-month open row — the same December-paid
     // seam Dashboard/Top Defaulters/QC picker already read
@@ -720,7 +775,29 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // charges, no open bill, no manual baqaya) lists too — the
     // collectable total the card already showed must not hide the row.
     const charges=normalizeChargesEntry(chargesByCustomerId?.get?.(customer.id));
-    if(!open.length&&manualBaqayaOnlyCents<=0&&charges.chargesCents<=0)continue;
+    // Batch22 Due: installation baqaya lists too, charges-style —
+    // the Dashboard kul already counts it, so the Due List must
+    // not hide an installation-only customer. Unknown collected
+    // (fee written, no collected record) adds nothing and alone
+    // does not list the row: no guessed pending, Dashboard rule.
+    const installRow=installById.get(String(customer.id??'').trim().toLowerCase())??null;
+    const installationFee=installRow?.fee??null;
+    const installationCollected=installRow?.collected??null;
+    const installationPendingCents=installationFee!==null&&installationCollected!==null
+      ?Math.round(Math.max(0,installationFee-installationCollected)*100):0;
+    const installationStatus=installationFee===null?'not-written'
+      :installationCollected===null?'unknown'
+      :installationPendingCents===0?(installationCollected>installationFee?'over':'clear')
+      :installationCollected>0?'partial':'pending';
+    if(!open.length&&manualBaqayaOnlyCents<=0&&charges.chargesCents<=0&&installationPendingCents<=0)continue;
+    // Batch22 Due: future bills (next month onward) are their own
+    // labelled hissa. They stay in the kul (card = draft =
+    // summary = Dashboard kul) but score, tag and the High floor
+    // read DUE bills only — a January bill in December is not
+    // "2 Months Unpaid" and never floors anyone to High.
+    const dueOpen=open.filter(row=>row.bill.month<=currentMonth);
+    const futureOpen=open.filter(row=>row.bill.month>currentMonth)
+      .sort((a,b)=>a.bill.month.localeCompare(b.bill.month));
     const behavior=buildCustomerPaymentBehavior(state,customer,referenceDate,allocations);
     // Dues Add-amount (Option C): the list's Outstanding is the total
     // the owner can collect — bill dues PLUS the customer's unpaid
@@ -730,9 +807,11 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // with the QC-2 priority tiers, which must not move when a baqaya
     // is added.
     const billDuesCents=open.reduce((sum,row)=>sum+row.balance,0);
+    const dueBillDuesCents=dueOpen.reduce((sum,row)=>sum+row.balance,0);
+    const futureBillCents=futureOpen.reduce((sum,row)=>sum+row.balance,0);
     const manualBaqayaCents=manualBaqayaOnlyCents;
-    const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents;
-    const overdueRows=open.map(row=>({date:row.bill.dueDate,days:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),row.bill.dueDate)??0):null}));
+    const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents+installationPendingCents;
+    const overdueRows=dueOpen.map(row=>({date:row.bill.dueDate,days:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),row.bill.dueDate)??0):null}));
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
     const longestOverdueDays=knownOverdue.length?Math.max(...knownOverdue):null;
     const monthlyValue=validPrice(customer.monthlySellingAmount)?Number(customer.monthlySellingAmount):null;
@@ -744,7 +823,10 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // and no map keeps score/group byte-identical.
     const chargesScored=Boolean(chargesByCustomerId&&typeof chargesByCustomerId.get==='function');
     const chargeAgeDays=charges.oldestChargeDate?Math.max(0,daysBetween(dateFor(referenceDate),charges.oldestChargeDate)??0):null;
-    const amountBasisCents=billDuesCents+(chargesScored?charges.chargesCents:0);
+    // Batch22 Due: amount points read due bills (+ scored charges)
+    // only — future bills, installation baqaya and manual baqaya
+    // add no score points, so QC-2 tiers move only on real dues.
+    const amountBasisCents=dueBillDuesCents+(chargesScored?charges.chargesCents:0);
     const overdueBasisDays=chargesScored
       ?(longestOverdueDays===null&&chargeAgeDays===null?null:Math.max(longestOverdueDays??-1,chargeAgeDays??-1))
       :longestOverdueDays;
@@ -756,7 +838,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
       customerValue:monthlyValue===null?0:monthlyValue>=5000?10:monthlyValue>=2500?7:monthlyValue>=1000?4:1
     };
     const rawScore=Object.values(components).reduce((sum,value)=>sum+value,0);
-    const oldestBill=open.length?open.sort((a,b)=>(a.bill.dueDate??a.bill.month).localeCompare(b.bill.dueDate??b.bill.month))[0].bill:null;
+    const oldestBill=dueOpen.length?[...dueOpen].sort((a,b)=>(a.bill.dueDate??a.bill.month).localeCompare(b.bill.dueDate??b.bill.month))[0].bill:null;
     const oldestBillMonth=oldestBill?oldestBill.month:null;
     // Dues Recovery Overhaul — High-priority floor: previous-month
     // arrears (the oldest open bill is from before this month, or the
@@ -786,7 +868,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const pushSignal=(text,key,params)=>{signalText.push(text);highPrioritySignalItems.push({text,key,params});};
     if(oldestBillMonth&&oldestBillMonth<currentMonth)pushSignal(`arrears from ${oldestBillMonth}`,'due_signal_arrears_from',{month:oldestBillMonth});
     else if(longestOverdueDays!==null&&longestOverdueDays>30)pushSignal(`${longestOverdueDays} days overdue`,'due_signal_days_overdue',{days:longestOverdueDays});
-    if(open.length>=2)pushSignal(`${open.length} unpaid bills`,'due_signal_unpaid_bills',{count:open.length});
+    if(dueOpen.length>=2)pushSignal(`${dueOpen.length} unpaid bills`,'due_signal_unpaid_bills',{count:dueOpen.length});
     // Batch15 Due: dated charge arrears (oldest charge before this
     // month) floor to High like bill arrears; an undated charge
     // never floors — its age is not inferred.
@@ -796,18 +878,22 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const priorityScore=highPriorityFloor?Math.max(rawScore,75):rawScore;
     const group=priorityScore>=75?'High Priority':priorityScore>=35?'Medium Priority':'Low Priority';
     const reasonItems=[
-      open.length
+      dueOpen.length
         ?(chargesScored&&charges.chargesCents>0
-          ?{text:`Outstanding ${pkr(billDuesCents)} + ticket/boost charges ${pkr(charges.chargesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding_charges',params:{amount:pkr(billDuesCents),charges:pkr(charges.chargesCents),points:components.amount}}
-          :{text:`Outstanding ${pkr(billDuesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding',params:{amount:pkr(billDuesCents),points:components.amount}})
+          ?{text:`Outstanding ${pkr(dueBillDuesCents)} + ticket/boost charges ${pkr(charges.chargesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding_charges',params:{amount:pkr(dueBillDuesCents),charges:pkr(charges.chargesCents),points:components.amount}}
+          :{text:`Outstanding ${pkr(dueBillDuesCents)} (+${components.amount} amount points).`,key:'due_reason_outstanding',params:{amount:pkr(dueBillDuesCents),points:components.amount}})
         :manualBaqayaCents>0
           ?{text:`Manual bakaya ${pkr(manualBaqayaCents)} outstanding — no open bill (due manual-add).`,key:'due_reason_manual_baqaya',params:{amount:pkr(manualBaqayaCents)}}
-          :{text:`Ticket/boost charges ${pkr(charges.chargesCents)} pending — no open bill.`,key:'due_reason_charges',params:{amount:pkr(charges.chargesCents)}},
+          :charges.chargesCents>0
+          ?{text:`Ticket/boost charges ${pkr(charges.chargesCents)} pending — no open bill.`,key:'due_reason_charges',params:{amount:pkr(charges.chargesCents)}}
+          :installationPendingCents>0
+          ?{text:`Installation baqaya ${pkr(installationPendingCents)} pending — collected separately, never as a bill payment.`,key:'due_reason_installation',params:{amount:pkr(installationPendingCents)}}
+          :{text:`Next month bill ${pkr(futureBillCents)} (${futureOpen[0]?.bill.month??''}) — not due yet, no score points.`,key:'due_reason_next_month',params:{amount:pkr(futureBillCents),month:futureOpen[0]?.bill.month??''}},
       // Batch15 Due: when the charge age is what the overdue
       // points read (charges-only, or charges older than the
       // bill), the reason names the charge age instead of a
       // missing/irrelevant bill due date.
-      (chargesScored&&chargeAgeDays!==null&&charges.chargesCents>0&&(open.length===0||chargeAgeDays>(longestOverdueDays??-1)))
+      (chargesScored&&chargeAgeDays!==null&&charges.chargesCents>0&&(dueOpen.length===0||chargeAgeDays>(longestOverdueDays??-1)))
         ?{text:`Ticket/boost charges pending for ${chargeAgeDays} days (+${components.overdue} points).`,key:'due_reason_charge_age',params:{days:chargeAgeDays,points:components.overdue}}
         :longestOverdueDays===null&&manualBaqayaAgeDays!==null
           ?{text:`Manual bakaya recorded ${manualBaqayaAgeDays} days ago — no score points for baqaya age.`,key:'due_reason_baqaya_age',params:{days:manualBaqayaAgeDays}}
@@ -826,27 +912,34 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // the renderer re-joins the localised signal items itself
     // (EN '; ' / UR '؛ ') and overrides this param at render time.
     if(highPriorityFloor)reasonItems.push({text:`High-priority floor: ${signalText.join('; ')} — score raised to 75 (High).`,key:'due_reason_floor',params:{signals:signalText.join('; ')}});
+    // Batch22 Due: the labelled hisay behind the kul, named in the
+    // reasons too — future/installation never hide inside the
+    // outstanding figure, and unknown collected is named, not added.
+    if(installationPendingCents>0&&(dueOpen.length||manualBaqayaCents>0||charges.chargesCents>0))reasonItems.push({text:`Installation baqaya ${pkr(installationPendingCents)} pending — collected separately, never as a bill payment.`,key:'due_reason_installation',params:{amount:pkr(installationPendingCents)}});
+    if(installationStatus==='unknown')reasonItems.push({text:`Installation fee ${pkr(cents(installationFee??0))} written — collected record not saved, so it is not in the total.`,key:'due_reason_install_unknown',params:{amount:pkr(cents(installationFee??0))}});
+    if(futureBillCents>0&&dueOpen.length)reasonItems.push({text:`Next month bill ${pkr(futureBillCents)} (${futureOpen[0].bill.month}) — not due yet, no score points.`,key:'due_reason_next_month',params:{amount:pkr(futureBillCents),month:futureOpen[0].bill.month}});
     const reasons=reasonItems.map(item=>item.text);
-    // Arrears vs current-month split for the summary bar: open bills
+    // Arrears vs current-month split for the summary bar: due bills
     // from before this month are arrears; the manual baqaya is old by
-    // nature, so it joins arrears; this month's open bills (and any
-    // future-dated ones) are the current-month figure.
-    const arrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents+charges.arrearsCents;
-    const currentMonthCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0)+charges.currentCents;
+    // nature, so it joins arrears; THIS month's bill alone is the
+    // current-month figure. Batch22: future bills and installation
+    // baqaya are their own hisay, so arrears + current + next month
+    // + installation === the kul, exactly.
+    const arrearsCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents+charges.arrearsCents;
+    const currentMonthCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month===currentMonth?row.balance:0),0)+charges.currentCents;
     // Batch19 DUE2: the honest split behind arrears/current — old
-    // bill arrears alone (the draft's Previous balance), current/
-    // future bill dues alone, and the charges arrears/current
-    // halves. Additive row fields; arrearsCents/currentMonthCents
-    // above keep their exact meaning.
-    const billArrearsCents=open.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0);
-    const currentBillCents=open.reduce((sum,row)=>sum+(row.bill.month>=currentMonth?row.balance:0),0);
-    const healthTag=recoveryHealthTag({openBillCount:open.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.area==='string'?customer.area.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:open.length,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),missingCurrentMonthCents,billArrearsCents,currentBillCents,chargesArrearsCents:charges.arrearsCents,chargesCurrentCents:charges.currentCents,waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
+    // bill arrears alone (the draft's Previous balance), current
+    // bill dues alone, and the charges arrears/current halves.
+    const billArrearsCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0);
+    const currentBillCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month===currentMonth?row.balance:0),0);
+    const futureBills=futureOpen.map(row=>({month:row.bill.month,balanceCents:row.balance,balance:amount(row.balance),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?row.bill.dueDate:`${row.bill.month}-05`}));
+    const healthTag=recoveryHealthTag({openBillCount:dueOpen.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents,installationPendingCents,futureBillCents});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.area==='string'?customer.area.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:dueOpen.length,totalOpenBillCount:open.length,dueBillDuesCents,dueBillDues:amount(dueBillDuesCents),futureBillCents,futureBill:amount(futureBillCents),futureBillCount:futureOpen.length,futureBills,futureMonth:futureBills[0]?.month??null,futureDueDate:futureBills[0]?.dueDate??null,installationPendingCents,installationPending:amount(installationPendingCents),installationFee,installationCollected,installationStatus,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),missingCurrentMonthCents,billArrearsCents,currentBillCents,chargesArrearsCents:charges.arrearsCents,chargesCurrentCents:charges.currentCents,waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
-  return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')
-    ?'Outstanding amount incl. ticket/boost charges (6–30 points) + overdue days incl. charge age (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, dated ticket/boost charge arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'
-    :'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Due dates and profile value are never inferred.'};
+  return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),totalNextMonth:amount(rows.reduce((sum,row)=>sum+row.futureBillCents,0)),totalNextMonthCents:rows.reduce((sum,row)=>sum+row.futureBillCents,0),totalInstallation:amount(rows.reduce((sum,row)=>sum+row.installationPendingCents,0)),totalInstallationCents:rows.reduce((sum,row)=>sum+row.installationPendingCents,0),totalInstallationUnknownCount:rows.filter(row=>row.installationStatus==='unknown').length,totalDueNowCents:rows.reduce((sum,row)=>sum+row.outstandingCents-row.futureBillCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')
+    ?'Outstanding amount incl. ticket/boost charges (6–30 points) + overdue days incl. charge age (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, dated ticket/boost charge arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Next-month bills and installation baqaya are shown separately and add no score points. Due dates and profile value are never inferred.'
+    :'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Next-month bills and installation baqaya are shown separately and add no score points. Due dates and profile value are never inferred.'};
 }
 
 

@@ -162,11 +162,13 @@ test('QC2: split waiver undo sequence restores the fee and deletes both legs', (
 });
 
 // (1)(2)(3) source pins — DOM closure paths
-test('QC1 pin: second connection saves nextTickets before state + host hooks', () => {
+test('QC1 pin: second connection saves nextTickets after ledger commit + host hooks', () => {
   const fn = nav.slice(nav.indexOf('function recordSecondConnectionPayment'));
   const body = fn.slice(0, fn.indexOf('\n  // Plan 434'));
   assert.match(body, /const \{ nextState, receipt, nextTickets \} = executeQuickCollection/);
-  assert.ok(body.indexOf('saveTickets(nextTickets)') < body.indexOf('onSaveState(nextState)'));
+  // Batch22 QC1: side stores persist only after the ledger write
+  // succeeds (commitSaveState), never before it.
+  assert.ok(body.indexOf('commitSaveState(nextState)') < body.indexOf('saveTickets(nextTickets)'));
   assert.match(body, /onPaymentRecorded\(\{ customerId: activeCustomerId, month: firstReceipt\.month, paymentId: receipt\.paymentId/);
   assert.match(body, /announcePaymentSuccess\(receipt\)/);
 });

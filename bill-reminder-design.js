@@ -307,6 +307,16 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
       push({ type: 'text', text: format(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: s.amountColor, align: 'center', maxWidth: W - pad * 2 - 48 });
     }
     y += 252;
+    // Batch22 Due: breakdown tasaveer par naam se, har style mein.
+    const breakdownLines = Array.isArray(model.breakdownLines) ? model.breakdownLines : [];
+    if (breakdownLines.length) {
+      const boxH = 36 + breakdownLines.length * 52;
+      box(pad, y, W - pad * 2, boxH, dark ? '#334155' : '#fffbeb', '#f59e0b');
+      breakdownLines.forEach((line, i) => {
+        push({ type: 'text', text: line, x: W / 2, y: y + 58 + i * 52, font: `${urduWeight} 34px ${FONT_URDU}`, fill: ink, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+      });
+      y += boxH + 28;
+    }
   }
   if (model.waada) {
     box(pad, y, W - pad * 2, 84, dark ? '#334155' : '#fffbeb', '#f59e0b');

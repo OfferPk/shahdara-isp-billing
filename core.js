@@ -4896,14 +4896,43 @@ export function buildMonthlyReport(state, { month = monthsForHistory()[0], statu
   });
 }
 
+// Batch22 Dashboard (Chief, 2026-12-29): ek mahinay ka pending,
+// EK hi definition har jagah — Dashboard live satar, dues breakdown
+// aur mehfooz monthly closing snapshot teeno yahi gintay hain, taake
+// live figure closing par badal na jaye. Definition: ghair-archived
+// customer ke us mahinay ke priced bill ka allocation balanceDueCents
+// (sirf > 0). Archived bill bahar hai (Total Dues ki purani definition
+// ki tarah); allocation na mile ya balance null ho to 0 — poori due
+// andazay se kabhi nahi gharri jati. Manual baqaya is mein nahi hai
+// (woh purana/manual satar mein alag gina jata hai). Baqi closing
+// metrics (billed/collection/billCount) achhootay hain.
+export function monthPendingCents(state, month, allocations = calculatePaymentAllocations(state)) {
+  let pendingCents = 0;
+  let pendingBillCount = 0;
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      if (!bill || typeof bill !== 'object' || bill.month !== month) continue;
+      if (!isPricedBill(bill)) continue;
+      const balance = allocations?.byCustomerMonth?.get(monthAllocationKey(customer.id, month))?.balanceDueCents;
+      if (typeof balance === 'number' && balance > 0) {
+        pendingCents += balance;
+        pendingBillCount += 1;
+      }
+    }
+  }
+  return { pendingCents, pendingBillCount };
+}
+
 function monthlyClosingMetrics(state, month, allocations = calculatePaymentAllocations(state)) {
   const bills = state.customers.flatMap(customer => (customer.bills ?? []).filter(bill => bill.month === month).map(bill => ({ customer, bill })));
   // Sharafat 18: flagged zero bills count as priced (billedAmount is
   // unaffected — they add Rs 0 — and their balanceDueCents is 0, so
   // they never count as pending).
   const pricedBills = bills.filter(({ bill }) => isPricedBill(bill));
-  const pendingCents = pricedBills.reduce((sum, { customer, bill }) => sum + (allocations.byCustomerMonth.get(monthAllocationKey(customer.id, month))?.balanceDueCents ?? moneyCents(bill.dueAmount)), 0);
-  const pendingBillCount = pricedBills.filter(({ customer }) => (allocations.byCustomerMonth.get(monthAllocationKey(customer.id, month))?.balanceDueCents ?? 0) > 0).length;
+  // Batch22: pending wahi ek definition jo live Dashboard gintaa hai
+  // (monthPendingCents) — archived bahar, allocation na mile to 0.
+  const { pendingCents, pendingBillCount } = monthPendingCents(state, month, allocations);
   const payments = state.customers.flatMap(customer => (customer.bills ?? []).flatMap(bill => (bill.payments ?? []).filter(payment => !isVoidedPayment(payment) && typeof payment.date === 'string' && payment.date.slice(0, 7) === month)));
   const expenses = (state.expenses ?? []).filter(expense => typeof expense.date === 'string' && expense.date.slice(0, 7) === month);
   const collectionCents = payments.reduce((sum, payment) => sum + moneyCents(payment.amount), 0);

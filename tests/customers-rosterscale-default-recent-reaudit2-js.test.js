@@ -37,7 +37,7 @@ test('retention csv: compound placeholder name and number export blank', () => {
   assert.ok(csv.split('\n')[1].startsWith('"","","2026-01"'), csv);
 });
 test('retention csv: currency-labelled and space-grouped amounts total', () => {
-  const csv = retentionYearCsv([{ id: 1, name: 'Pattern', bills: [{ month: '2026-01', dueAmount: 'Rs 1 500', payments: [{ amount: 'Rs. 500/-' }, { amount: '1 000' }] }] }], '2026');
+  const csv = retentionYearCsv([{ id: 1, name: 'Pattern', bills: [{ month: '2026-01', dueAmount: 'Rs 1 500', payments: [{ amount: 'Rs. 500/-' }, { amount: '1 000' }] }] }], '2026', { forMonth: () => ({ balanceDueCents: 0 }) });
   assert.ok(csv.includes('"1500","2","1500","No","","0"'), csv);
 });
 test('retention: array-forged rows and throwing getters never break the view', () => {

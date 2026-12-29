@@ -274,9 +274,10 @@ test('year CSV has a header and one row per bill month in that year', () => {
 });
 
 test('year CSV totals payments per bill', () => {
+  // Batch22: Balance Due is the engine figure — allocations supplied.
   const csv = retentionYearCsv([customer({
     bills: [{ month: '2025-03', dueAmount: 500, payments: [{ amount: 200 }, { amount: 300 }] }],
-  })], '2025');
+  })], '2025', { forMonth: () => ({ balanceDueCents: 0 }) });
   assert.match(csv, /,"2","500","No","","0"$/);
 });
 

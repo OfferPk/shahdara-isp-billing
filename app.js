@@ -108,7 +108,7 @@ import { buildCustomerHealthScore, buildCustomerPaymentBehavior, buildCustomerLi
 import { setupOpsAccordions } from './ops-accordions.js?v=1.11.0';
 import { customerNameOptions, collectorNameOptions, recordIdOptions, paymentIdOptions, billIdOptions, allPaymentsWithCustomer, fillSelectOptions } from './ops-id-selects.js?v=1.11.0';
 import { buildNotebookPage, isValidNotebookMonth } from './notebook-library.js?v=1.11.0';
-import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';
+import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel, recoveryReminderBreakdown } from './owner-ui.js?v=1.11.0';
 import {
   createLocalBackupStore, isAutomaticBackupDue, DEFAULT_BACKUP_FREQUENCY,
   checkStoragePersistence, requestStoragePersistence,
@@ -3390,8 +3390,10 @@ function renderInstallFeeQueue(sectionEl) {
 // yahan sirf wiring hai. Save maujooda fields par jata hai
 // (connectionFee + connectionFeeCollected) updateCustomerProfile
 // se, is liye profile/localStorage/backup sab saath update hotay
-// hain. Double-tap lock, bari rakam par confirm, refuse par typed
-// rakam screen par rehti hai.
+// hain. Double-tap lock, refuse par typed rakam screen par rehti
+// hai. Batch22: sirf badla khaana gina jata hai (dirty-field),
+// Clear hamesha naam + purana→naya confirm, kul fee badlay to
+// preview confirm, save ke baad undo purani fee/collected par.
 let installPendingSaving = false;
 function renderInstallPendingBox(sectionEl) {
   const cardEl = sectionEl.querySelector('.home-today-card') || sectionEl;
@@ -3464,17 +3466,31 @@ function renderInstallPendingBox(sectionEl) {
       }
       installPendingSaving = true;
       btn.disabled = true;
+      const isClear = btn.dataset.b21Action === 'clear';
       void (async () => {
         try {
-          if (Math.max(result.fee, result.collected, result.pending) >= 50000) {
+          // Batch22: Clear hamesha confirm (naam + purana→naya);
+          // edit mein kul fee badlay, pehla record banay ya bari
+          // rakam ho to save se pehle purana→naya preview confirm.
+          // Saaf qist (fee barqarar) bina extra tap save hoti hai.
+          const prev = result.previous || {};
+          const needsConfirm = isClear || result.feeChanged
+            || prev.fee === null || prev.fee === undefined
+            || prev.collected === null || prev.collected === undefined
+            || Math.max(result.fee, result.collected, result.pending) >= 50000;
+          if (needsConfirm) {
+            const moneyOrNone = (value) => (value === null || value === undefined
+              ? t('b22_not_recorded', langNow) : formatAmount(value));
             const confirmed = await appConfirm({
               tone: 'warning',
-              title: langNow === 'ur' ? 'بڑی رقم — تصدیق کریں' : 'Large amount — please confirm',
+              title: t(isClear ? 'b22_confirm_clear_title' : 'b22_confirm_title', langNow),
               subject: result.row && result.row.name ? result.row.name : '',
-              message: langNow === 'ur'
-                ? `انسٹالیشن بقایا ${formatAmount(result.pending)} محفوظ کریں؟`
-                : `Save installation pending ${formatAmount(result.pending)}?`,
-              confirmLabel: langNow === 'ur' ? 'محفوظ کریں' : 'Save',
+              message: t('b22_confirm_line', langNow, {
+                oldFee: moneyOrNone(prev.fee), newFee: formatAmount(result.fee),
+                oldPaid: moneyOrNone(prev.collected), newPaid: formatAmount(result.collected),
+                oldPending: moneyOrNone(prev.pending), newPending: formatAmount(result.pending)
+              }),
+              confirmLabel: t('b21_save', langNow),
               cancelLabel: langNow === 'ur' ? 'منسوخ' : 'Cancel'
             });
             if (!confirmed) { btn.disabled = false; return; }
@@ -3485,7 +3501,26 @@ function renderInstallPendingBox(sectionEl) {
           });
           save();
           if (selectedCustomerId === result.savedId) renderDetail();
-          toast(t('b21_saved'));
+          // Batch22 undo: purani fee/collected (record-nahi null
+          // samait) ek tap par wapas, wahi profile+save raasta.
+          toast(t('b21_saved', langNow), {
+            type: 'success',
+            duration: 8000,
+            actionLabel: t('b22_undo', langNow),
+            onAction: () => {
+              try {
+                state = updateCustomerProfile(state, result.savedId, {
+                  connectionFee: prev.fee ?? null,
+                  connectionFeeCollected: prev.collected ?? null
+                });
+                save();
+                if (selectedCustomerId === result.savedId) renderDetail();
+                toast(t('b22_undone', langNow), { type: 'info' });
+              } catch (err) {
+                toast(err && err.message ? err.message : installPendingErrorText('invalid', langNow), { type: 'error' });
+              }
+            }
+          });
         } catch (err) {
           toast(err && err.message ? err.message : installPendingErrorText('invalid', langNow), { type: 'error' });
           btn.disabled = false;
@@ -6056,6 +6091,11 @@ let customerViewMode = (typeof localStorage !== 'undefined' && localStorage.getI
 // New-customers panel (customer ledger): view-only monthly join counts and
 // onboarding totals over saved customers. Join months come from
 // buildNewCustomerReport; this function never rewrites any saved value.
+// Batch22 Customers: the panel reads the WHOLE ledger — the note under
+// it has always said join counts include customers archived later, so
+// an archived join still counts in its join month and its row carries
+// the Archived badge. (The installation dashboard keeps its own
+// active-only join report; that filter is deliberate and untouched.)
 
 // Urdu auto-translation phases 1-3: month names on the Customers +
 // Dashboard + Profile screens. Other screens keep monthName() until their
@@ -6120,7 +6160,7 @@ function buildUrduTenure(customer) {
 function renderNewCustomersPanel() {
   const mount = $('#newCustomersPanel');
   if (!mount) return;
-  const report = buildNewCustomerReport(state.customers.filter(customer => !customer.archived), new Date());
+  const report = buildNewCustomerReport(state.customers, new Date());
   const ranges = newCustomerQuickRanges(new Date());
   const NEWCUST_RANGE_KEYS = { thisMonth: 'cust_newcust_this_month', lastMonth: 'cust_newcust_last_month', last3Months: 'cust_newcust_last_3_months', last6Months: 'cust_newcust_last_6_months' };
   // Customers Directory Polish: short labels for the 1-row segmented
@@ -6176,7 +6216,12 @@ function renderNewCustomersPanel() {
     // or area-only customer no longer reads 'area not set').
     const newCustAreaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
     const newCustArea = newCustAreaRaw ? (canonicalMohalla(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
-    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
+    // Batch22 Customers: an archived join is labelled on its row
+    // (existing cust_card_archived EN/UR, no new key) so the count
+    // the note promises never reads as a live customer.
+    const archivedBadge = customer.archived
+      ? `<span class="new-customer-archived-badge">${escapeHtml(t('cust_card_archived'))}</span>` : '';
+    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}${customer.archived ? ' new-customer-row--archived' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${archivedBadge}${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
   })).join('');
   const panelIsUr = currentAppLanguage() === 'ur';
   mount.innerHTML = `<div class="new-customers-head"><div><p class="eyebrow">${t('cust_new_customers_eyebrow')}</p><h3>${t('cust_new_customers_by_month')}</h3></div><p class="new-customers-heading">${escapeHtml(heading)}</p></div>`
@@ -6799,7 +6844,10 @@ function renderCustomers() {
         const row = buildRetentionView(state.customers).years.find((entry) => entry.year === year);
         const count = row?.billMonths ?? 0;
         if (!count) { toast(t('cust_retention_export_empty_reason', null, { year })); return; }
-        const ok = downloadCsvFile(`retention-${year}.csv`, retentionYearCsv(state.customers, year));
+        // Batch22 Customers: Balance Due comes from the allocation
+        // engine (discount / advance credit / charges included),
+        // never bill-minus-own-payments arithmetic in the CSV.
+        const ok = downloadCsvFile(`retention-${year}.csv`, retentionYearCsv(state.customers, year, calculatePaymentAllocations(state)));
         toast(ok ? t('cust_retention_export_done', null, { count, year }) : t('cust_export_failed'));
       }));
     };
@@ -20955,9 +21003,14 @@ const offerCollectedUndo = ({ customerId, paymentId, amount, customerName } = {}
 // Setup 2-Tap Quick Collect Mobile Field Flow (agent2 - shahdara-mobile-nav)
 window.quickCollectModalController = setupQuickCollectModal({
   getState: () => state,
+  // Batch22 QC1: report the ledger write result to Quick Collect —
+  // false means NOT saved, and the in-memory state rolls back to
+  // the pre-save ledger so a retry can never double-record.
   onSaveState: (nextState) => {
+    const previousState = state;
     state = nextState;
-    save();
+    const saved = save();
+    if (saved === false) state = previousState;
     renderDetail();
     renderTransactions();
     renderMonthlyReport();
@@ -20965,6 +21018,7 @@ window.quickCollectModalController = setupQuickCollectModal({
     if (typeof fieldRouteSheetController?.recalculate === 'function') {
       fieldRouteSheetController.recalculate();
     }
+    return saved;
   },
   onToast: (msg, opts) => toast(msg, opts),
   // Plan 361: the payment entry screen reads the customer's handling
@@ -52330,12 +52384,10 @@ if (typeof document !== 'undefined') {
   }));
   billReminderController = setupBillReminderModal({
     getState: () => state,
-    dueAmount: (ledger, customer, month) => {
-      const allocations = calculatePaymentAllocations(ledger);
-      const figures = totalOutstandingFigures(customer, allocations);
-      const missing = missingCurrentMonthBillDue(customer, month, allocations);
-      return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
-    },
+    // Batch22 Due: reminder default = Due card total (charges map
+    // + installation baqaya samait), exact cents, breakdown named.
+    dueBreakdown: (ledger, customer) =>
+      recoveryReminderBreakdown(ledger, customer.id, loadTickets(), new Date()),
     onPersist: (updated) => {
       const idx = state.customers.findIndex((c) => c.id === updated.id);
       if (idx >= 0) state.customers[idx] = updated;

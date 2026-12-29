@@ -95,7 +95,7 @@ test('S2: the Plan 618 outer catch is untouched (guard + title intact)', () => {
 test('S3: the split record and receipt behaviour are unchanged', () => {
   assert.ok(qc.includes('executeSplitTenderCollection(state, {'),
     'the split build call must stay');
-  assert.ok(qc.includes('onSaveState(splitNextState)'),
+  assert.ok(qc.includes('commitSaveState(splitNextState)'),
     'the split persistence point must stay');
   assert.equal((qc.match(/showStep\('success'\)/g) || []).length, 4,
     'success paths (split + single + Batch21 committed guards) must still show the success step');

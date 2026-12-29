@@ -384,7 +384,7 @@ test('plan 540 wiring: the focus restore lives in the two interaction handlers o
   const waiverBlock = qc.slice(waiverIdx, waiverEnd);
   const changeIdx = waiverBlock.indexOf("checkbox?.addEventListener('change'");
   assert.ok(changeIdx > 0, 'waiver checkbox change handler exists');
-  const changeBlock = waiverBlock.slice(changeIdx, changeIdx + 1500);
+  const changeBlock = waiverBlock.slice(changeIdx, changeIdx + 2000); // Batch22 QC4 syncDirectSaveButton line before focus restore
   assert.ok(changeBlock.includes('renderWaiverBox(customerId, month);'), 'change handler re-renders the box');
   assert.ok(changeBlock.indexOf('renderWaiverBox(customerId, month);') < changeBlock.indexOf('.focus()'), 'focus restore runs after the re-render');
   assert.ok(changeBlock.includes("querySelector('[data-qc-waive-late-fee]')"), 'focus goes to the replacement checkbox');

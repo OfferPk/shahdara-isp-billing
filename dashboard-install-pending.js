@@ -17,10 +17,14 @@
 // Monthly closing report maujooda state.monthlyClosings snapshots
 // par hai (autoClosePreviousMonth mahina badaltay hi pichhla mahina
 // mehfooz kar deta hai; snapshot baad ki adaigi se nahi badalta).
-// Report har mahinay ka pending aur barhta hua kul (cumulative)
-// dikhati hai; chal raha mahina "live" labelled alag satar hai.
+// Report har mahinay ka pending aur sab mahinon ke pending ka
+// jama (cumulative — adaigi se kam nahi hota, label saaf hai)
+// dikhati hai; chal raha mahina "live" labelled alag satar hai aur
+// ab-bhi-baqaya alag satar mein hai. Batch22: live aur mehfooz
+// snapshot ek hi definition gintay hain (core monthPendingCents:
+// ghair-archived priced bill ka allocation baqaya).
 
-import { calculatePaymentAllocations, manualBaqayaOutstandingCents, monthsForHistory, formatPKR } from './core.js';
+import { calculatePaymentAllocations, manualBaqayaOutstandingCents, monthPendingCents, monthsForHistory, formatPKR } from './core.js';
 import { installationFeeQueueRows, parseInstallationFeeInput } from './installation-dashboard.js';
 import { t } from './nav-language.js';
 
@@ -112,36 +116,86 @@ function withFeeCollected(customers, id, fee, collected) {
 const blank = (raw) => raw === null || raw === undefined
   || (typeof raw === 'string' && !raw.trim());
 
+// Batch22 (Chief, 2026-12-29): purani haalat har result ke saath —
+// confirm mein naam + purana→naya aur undo mein purani fee/collected
+// wapas likhne ke liye. row bhi hamesha milta hai (pehle ok result
+// mein row nahi tha, is liye confirm mein naam khaali aata tha).
+function previousOf(row) {
+  return { fee: row.fee, collected: row.collected, pending: row.pending, status: row.status };
+}
+
+function editResult(customers, row, fee, paid, pending) {
+  const nextCustomers = withFeeCollected(customers, row.id, fee, paid);
+  return {
+    ok: true,
+    savedId: row.id,
+    row,
+    previous: previousOf(row),
+    fee,
+    collected: paid,
+    pending,
+    feeChanged: row.fee === null || roundMoney(fee) !== roundMoney(row.fee),
+    status: pending === 0 ? 'clear' : paid > 0 ? 'partial' : 'pending',
+    customers: nextCustomers,
+    summary: installationPendingSummary(nextCustomers)
+  };
+}
+
 /**
  * Ek user ka pending / diye hue likhna. Teen raastay, ek hi hisaab
  * (kul fee = diye hue + baqaya):
- *  - pending + diye hue dono: fee dono ka jama.
- *  - sirf pending: diye hue maujooda record se (collected likha ho
- *    to wahi; fee likhi collected na ho to fee − pending, pending
- *    fee se zyada ho to refuse; fee hi na likhi ho to diye hue 0).
- *  - sirf diye hue (payment partial/clear): fee maujooda likhi fee,
- *    diye hue us se zyada hon to refuse.
+ *  - pending + diye hue dono badlay: fee dono ka jama.
+ *  - sirf pending badla: diye hue maujooda record se (collected
+ *    likha ho to wahi; fee likhi collected na ho to fee − pending,
+ *    pending fee se zyada ho to refuse; fee hi na likhi ho to 0).
+ *  - sirf diye hue badlay (qist partial/clear): fee maujooda likhi
+ *    fee barqarar, baqaya khud kam; diye fee se zyada hon to refuse.
+ *
+ * Batch22 dirty-field: Dashboard edit dono khaanay prefilled deta
+ * hai, is liye sirf BADLA hua khaana gina jata hai — prefilled
+ * pending ke saath diye hue barhana ab kul fee nahi barhata, qist
+ * baqaya kam karti hai. Khaali khaana saaf matlab 0 hai, lekin sirf
+ * tab jab woh pehle bhara tha (blank karna ek tabdeeli hai); pehle
+ * se khaali khaana (record nahi) khaali chorna tabdeeli nahi.
+ * undefined/null = khaana diya hi nahi (programmatic single-field
+ * call, jaisay Due installation wasooli) — woh bhi tabdeeli nahi.
+ * Koi khaana na badla ho to 'no-change' refuse, kuch save nahi.
  * Refuse par kuch nahi badalta. Pure: naya roster wapas milta hai,
  * caller updateCustomerProfile + save se persist karta hai.
  */
 export function applyInstallationPendingEdit(customers, id, { pending: rawPending, paid: rawPaid } = {}) {
   const row = findRow(customers, id);
   if (!row) return { ok: false, code: 'not-found', customers };
-  const hasPending = !blank(rawPending);
-  const hasPaid = !blank(rawPaid);
-  if (!hasPending && !hasPaid) return { ok: false, code: 'empty', customers, row };
-  let pending = null;
-  let paid = null;
-  if (hasPending) {
-    const parsed = parseInstallationFeeInput(rawPending);
-    if (!parsed.ok) return { ok: false, code: parsed.code, customers, row };
-    pending = parsed.fee;
+  // Har khaana: diya gaya? rakam kya (khaali = 0)? prefill se badla?
+  const field = (raw, prefilled) => {
+    if (raw === null || raw === undefined) return { given: false, value: null, dirty: false };
+    if (blank(raw)) {
+      // Khaali khaana = 0, magar sirf bhara khaana khaali karna dirty hai.
+      return { given: true, value: 0, dirty: prefilled !== null && prefilled !== 0 };
+    }
+    const parsed = parseInstallationFeeInput(raw);
+    if (!parsed.ok) return { given: true, value: null, dirty: false, code: parsed.code };
+    return {
+      given: true,
+      value: parsed.fee,
+      dirty: prefilled === null || roundMoney(parsed.fee) !== roundMoney(prefilled)
+    };
+  };
+  const pendingField = field(rawPending, row.pending);
+  if (pendingField.code) return { ok: false, code: pendingField.code, customers, row };
+  const paidField = field(rawPaid, row.collected);
+  if (paidField.code) return { ok: false, code: paidField.code, customers, row };
+  if (!pendingField.given && !paidField.given) {
+    return { ok: false, code: 'empty', customers, row };
   }
-  if (hasPaid) {
-    const parsed = parseInstallationFeeInput(rawPaid);
-    if (!parsed.ok) return { ok: false, code: parsed.code, customers, row };
-    paid = parsed.fee;
+  if (!pendingField.dirty && !paidField.dirty) {
+    // Dono khaanay khaali aur record bhi khaali: pehle wali 'empty'
+    // wajah; bhara record waisa ka waisa: 'no-change'.
+    const code = row.fee === null && row.collected === null ? 'empty' : 'no-change';
+    return { ok: false, code, customers, row };
   }
+  let pending = pendingField.dirty ? pendingField.value : null;
+  let paid = paidField.dirty ? paidField.value : null;
   let fee;
   if (pending !== null && paid !== null) {
     fee = roundMoney(pending + paid);
@@ -164,33 +218,32 @@ export function applyInstallationPendingEdit(customers, id, { pending: rawPendin
     pending = roundMoney(fee - paid);
   }
   if (fee > 1000000) return { ok: false, code: 'too-large', customers, row };
-  const nextCustomers = withFeeCollected(customers, row.id, fee, paid);
-  return {
-    ok: true,
-    savedId: row.id,
-    fee,
-    collected: paid,
-    pending,
-    status: pending === 0 ? 'clear' : paid > 0 ? 'partial' : 'pending',
-    customers: nextCustomers,
-    summary: installationPendingSummary(nextCustomers)
-  };
+  return editResult(customers, row, fee, paid, pending);
 }
 
-/** Clear karna: baqaya 0, diye hue kul fee ke barabar. */
+/**
+ * Clear karna: baqaya 0, diye hue kul fee ke barabar — lekin sirf
+ * jab record saaf ho. Batch22: unknown (fee likhi, diye record
+ * nahi) par Clear diye hue gharhta tha aur over (diye fee se
+ * zyada) par zyada record mitata tha; dono ab refuse hain, wazeh
+ * wajah ke saath — pehle edit karke asal rakam likhein. Fee hi na
+ * likhi ho (collected ho ya na ho) to bhi refuse: fee andazay se
+ * nahi banti. Pehle se clear ho to 'already-clear'. Ok result mein
+ * row + previous hamesha hai taake caller naam + purana→naya
+ * confirm aur undo de sakay.
+ */
 export function applyInstallationClear(customers, id) {
   const row = findRow(customers, id);
   if (!row) return { ok: false, code: 'not-found', customers };
-  if (row.fee === null && row.collected === null) {
-    return { ok: false, code: 'no-fee', customers, row };
+  if (row.fee === null) return { ok: false, code: 'no-fee', customers, row };
+  if (row.collected === null) {
+    return { ok: false, code: 'unknown-collected', customers, row };
   }
-  const fee = row.fee ?? row.collected;
-  const nextCustomers = withFeeCollected(customers, row.id, fee, fee);
-  return {
-    ok: true, savedId: row.id, fee, collected: fee, pending: 0,
-    status: 'clear', customers: nextCustomers,
-    summary: installationPendingSummary(nextCustomers)
-  };
+  if (row.collected > row.fee) {
+    return { ok: false, code: 'over-collected', customers, row };
+  }
+  if (row.pending === 0) return { ok: false, code: 'already-clear', customers, row };
+  return editResult(customers, row, row.fee, row.fee, 0);
 }
 
 /**
@@ -205,18 +258,21 @@ export function duesBreakdown(state, referenceDate = new Date()) {
   const currentMonth = monthsForHistory(referenceDate)[0];
   const nextMonth = shiftMonthKey(currentMonth, 1);
   const allocations = calculatePaymentAllocations(state || { customers: [] });
-  let thisMonthCents = 0;
-  let nextMonthCents = 0;
+  // Batch22: is/agla mahina wahi ek definition jo mehfooz closing
+  // snapshot gintaa hai (core monthPendingCents: ghair-archived
+  // priced bill ka allocation baqaya, allocation na mile to 0) —
+  // live satar closing par badalti nahi.
+  const thisMonthCents = monthPendingCents(state, currentMonth, allocations).pendingCents;
+  const nextMonthCents = monthPendingCents(state, nextMonth, allocations).pendingCents;
   let olderManualCents = 0;
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object' || customer.archived) continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       if (!bill || typeof bill !== 'object') continue;
+      if (bill.month === currentMonth || bill.month === nextMonth) continue;
       const balance = allocations.forMonth?.(customer.id, bill.month)?.balanceDueCents;
       if (!(typeof balance === 'number' && balance > 0)) continue;
-      if (bill.month === currentMonth) thisMonthCents += balance;
-      else if (bill.month === nextMonth) nextMonthCents += balance;
-      else olderManualCents += balance;
+      olderManualCents += balance;
     }
     olderManualCents += manualBaqayaOutstandingCents(customer);
   }
@@ -350,6 +406,7 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
     + `<summary><strong>${escapeHtml(t('b21_install_title', lang))}</strong> · `
     + `${escapeHtml(formatPKR(install.pendingTotal))} · `
     + `${escapeHtml(t('b21_pending_users', lang, { count: install.pendingCount }))}</summary>`
+    + `<p class="b21-note">${escapeHtml(t('b22_edit_hint', lang))}</p>`
     + `<label class="b21-label">${escapeHtml(t('b21_search_label', lang))}`
     + `<input class="b21-input" data-b21-filter type="search" autocomplete="off" placeholder="${escapeHtml(t('b21_search_ph', lang))}"></label>`
     + `<div class="b21-users">${userRows}</div></details>`;
@@ -359,8 +416,11 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
     + ` · ${escapeHtml(t('b21_closing_cumulative', lang))} <strong>${escapeHtml(formatPKR(row.cumulative))}</strong></span></div>`).join('');
   const closingHtml = `<details class="b21-closing"${dir}>`
     + `<summary><strong>${escapeHtml(t('b21_closing_title', lang))}</strong> · `
-    + `${escapeHtml(formatPKR(closing.cumulativeTotal))}</summary>`
+    + `${escapeHtml(t('b22_closing_still_due', lang))} `
+    + `<strong>${escapeHtml(formatPKR(breakdown.oldTotalCents / 100))}</strong></summary>`
     + (closing.rows.length ? closingRows : `<p class="b21-note">${escapeHtml(t('b21_closing_none', lang))}</p>`)
+    + `<div class="b21-row"><span>${escapeHtml(t('b22_closing_still_due', lang))}</span>`
+    + `<span><strong>${money(breakdown.oldTotalCents)}</strong></span></div>`
     + `<p class="b21-note">${escapeHtml(t('b21_closing_note', lang))}</p></details>`;
   return `<div class="b21-box">${breakdownHtml}${installHtml}${closingHtml}</div>`;
 }
@@ -370,5 +430,9 @@ export function installPendingErrorText(code, lang) {
   if (code === 'over-fee') return t('b21_err_over', lang);
   if (code === 'no-fee') return t('b21_err_no_fee', lang);
   if (code === 'empty') return t('b21_err_empty', lang);
+  if (code === 'no-change') return t('b22_err_no_change', lang);
+  if (code === 'unknown-collected') return t('b22_err_unknown_clear', lang);
+  if (code === 'over-collected') return t('b22_err_over_clear', lang);
+  if (code === 'already-clear') return t('b22_err_already_clear', lang);
   return t('b21_err_invalid', lang);
 }

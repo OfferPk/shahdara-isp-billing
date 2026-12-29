@@ -395,8 +395,8 @@ test('wiring: the clear lives in the two render functions and the call-site coun
   // the concession Apply path. The clears themselves still live
   // only in the two render functions above, so the count moves by
   // exactly two and nothing else changes.
-  assert.equal((src.match(/renderCashChange\(\)/g) || []).length, 15,
-    'renderCashChange call sites (14 sites + definition, batch3 draft restore)');
+  assert.equal((src.match(/renderCashChange\(\)/g) || []).length, 16,
+    'renderCashChange call sites (15 sites + definition, batch3 draft restore, batch18 stale reset)');
   // QC Modal Overhaul 2: same −1 as above — the deleted dues-buttons
   // handler also refreshed the overpayment choice on a fill, and the
   // chip handler covers it now.

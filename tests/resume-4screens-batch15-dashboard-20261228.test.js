@@ -24,7 +24,8 @@ test('Batch15 Dashboard: perf marks at calc/written/secondary/paint + summary', 
     assert.ok(app.includes(`'${mark}'`), mark);
   }
   assert.ok(app.includes('function ispPerfSummary()'));
-  assert.ok(seg.includes("t('dash_perf_render'"), 'phone readout on health line');
+  assert.ok(seg.includes('ispPerfHealthSuffix(ispPerfSummary())'), 'phone readout on health line'); // Batch18: suffix helper
+  assert.ok(app.includes("t('dash_perf_render'"), 'perf render string wired');
   // KPI-written mark sits after KPI calc, before thermometer section.
   assert.ok(seg.indexOf('isp-dashboard-kpi-written') > seg.indexOf('calculateDashboardKpis'));
   assert.ok(seg.indexOf('isp-dashboard-kpi-written') < seg.indexOf('Monthly Collection Thermometer'));

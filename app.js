@@ -3685,12 +3685,38 @@ function ispPerfSummary() {
     const clean = (snap) => {
       if (!snap || typeof snap !== 'object') return null;
       const ok = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? Math.round(v) : null;
-      const out = { kpiMs: ok(snap.kpiMs), fullMs: ok(snap.fullMs), paintMs: ok(snap.paintMs), completedAt: snap.completedAt ?? null };
+      const out = { kpiMs: ok(snap.kpiMs), fullMs: ok(snap.fullMs), paintMs: ok(snap.paintMs), bootMs: ok(snap.bootMs), completedAt: snap.completedAt ?? null };
       return out.fullMs === null ? null : out;
     };
     const w = typeof window !== 'undefined' ? window : {};
     return { first: clean(w.__ispPerfFirst), last: clean(w.__ispPerfLast) };
   } catch { return { first: null, last: null }; }
+}
+// Batch18 Dashboard: the health line renders mid-render, before
+// this render's snapshot closes, so the FIRST cold render showed
+// no naap at all and paint/boot numbers were never displayed.
+// The base text + generation are stashed on the element; after
+// close (and again after paint) the line is rewritten in place —
+// idempotent, generation-guarded, no full re-render. Boot is
+// navigation-start to first paint, labelled as such; this is a
+// measurement only, never a cold-load fixed claim.
+function ispPerfHealthSuffix(perf) {
+  if (!perf?.last) return '';
+  const same = perf.first && perf.first.completedAt === perf.last.completedAt;
+  let suffix = same
+    ? ` · ${t('dash_perf_first', null, { boot: perf.first.bootMs ?? '—', kpi: perf.first.kpiMs ?? '—', full: perf.first.fullMs, paint: perf.first.paintMs ?? '—' })}`
+    : ` · ${t('dash_perf_render', null, { kpi: perf.last.kpiMs ?? '—', full: perf.last.fullMs, paint: perf.last.paintMs ?? '—' })}`;
+  if (perf.first && !same) {
+    suffix += ` · ${t('dash_perf_first', null, { boot: perf.first.bootMs ?? '—', kpi: perf.first.kpiMs ?? '—', full: perf.first.fullMs, paint: perf.first.paintMs ?? '—' })}`;
+  }
+  return suffix;
+}
+function ispPerfRewriteHealthLine(startMs) {
+  try {
+    const el = $('#dashboardSystemHealthPeriod');
+    if (!el || el.hidden || el._ispPerfGen !== startMs || typeof el._ispPerfBase !== 'string') return;
+    el.textContent = el._ispPerfBase + ispPerfHealthSuffix(ispPerfSummary());
+  } catch {}
 }
 function renderDashboard() {
   const ispPerfStartMs = ispPerfMark('isp-dashboard-start');
@@ -3797,6 +3823,12 @@ function renderDashboard() {
     const recentFiltersEl = $('#recentPaymentsFilters');
     if (recentFiltersEl) {
       recentFiltersEl.setAttribute('aria-label', t('dash_recent_filter_label'));
+      // Batch18 Dashboard: rebuilding pills destroys the focused
+      // one (its own click re-renders) — restore by key, only
+      // when focus was inside the row.
+      const activePillKey = recentFiltersEl.contains(document.activeElement)
+        ? document.activeElement.dataset?.recentFilter : null;
+      const recentPillScrollLeft = recentFiltersEl.scrollLeft;
       recentFiltersEl.innerHTML = recentPool.length === 0 ? '' : [
         `<button type="button" class="recent-payment-pill${recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER ? ' is-active' : ''}" data-recent-filter="${RECENT_PAYMENTS_ALL_FILTER}" aria-pressed="${recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER}">${escapeHtml(t('dash_recent_filter_all'))} <span class="recent-payment-pill-count">${recentPool.length}</span></button>`,
         ...recentPills.map(pill => `<button type="button" class="recent-payment-pill${recentPaymentsFilter === pill.key ? ' is-active' : ''}" data-recent-filter="${escapeHtml(pill.key)}" aria-pressed="${recentPaymentsFilter === pill.key}">${escapeHtml(pill.label)} <span class="recent-payment-pill-count">${pill.count}</span></button>`)
@@ -3805,6 +3837,12 @@ function renderDashboard() {
         recentPaymentsFilter = button.dataset.recentFilter;
         renderDashboard();
       }));
+      if (activePillKey) {
+        const pills = [...recentFiltersEl.querySelectorAll('[data-recent-filter]')];
+        const target = pills.find((b) => b.dataset.recentFilter === activePillKey)
+          ?? pills.find((b) => b.dataset.recentFilter === RECENT_PAYMENTS_ALL_FILTER);
+        if (target) { recentFiltersEl.scrollLeft = recentPillScrollLeft; target.focus({ preventScroll: true }); }
+      }
     }
     // Sharafat 21 (option c): the pills count the 25-row pool while the card
     // shows only 3 rows — state the visible count against the ACTIVE filter's
@@ -3848,21 +3886,31 @@ function renderDashboard() {
   // pauseSkippedMonths in core) and copies ONE combined MikroTik enable
   // script built by the generator for exactly those customers.
   // Sharafat 25: the boxes default UNCHECKED — a tap must never
-  // bulk-resume holds the operator never reviewed. Selections are NOT
-  // preserved across re-renders (the list is rebuilt by innerHTML on
-  // every renderDashboard call); that loss is accepted and documented
-  // in the PR body, not papered over with a module-level Set.
+  // bulk-resume holds the operator never reviewed. Batch18: a
+  // selection the operator DID make survives re-renders, read
+  // from the live DOM only (no module-level Set); first render
+  // still starts unchecked.
   const expiredHoldsSection = $('#expiredHoldsSection');
   if (expiredHoldsSection) {
     const expiredQueue = buildExpiredVacationHoldQueue(state.customers, localDate());
     expiredHoldsSection.hidden = expiredQueue.length === 0;
+    if (expiredQueue.length === 0) {
+      const staleList = $('#expiredHoldsList');
+      if (staleList) staleList.innerHTML = '';
+    }
     if (expiredQueue.length > 0) {
       const countEl = $('#expiredHoldsCount');
       if (countEl) countEl.textContent = t('exphold_count', null, { count: expiredQueue.length });
       const listEl = $('#expiredHoldsList');
       if (listEl) {
         listEl.setAttribute('aria-label', t('exphold_list_aria'));
+        const prevChecked = new Set([...listEl.querySelectorAll('.expired-hold-check:checked')].map((box) => box.dataset.expiredHoldId));
         listEl.innerHTML = expiredQueue.map((row) => `<li class="expired-hold-item"><label class="expired-hold-row"><input type="checkbox" class="expired-hold-check" data-expired-hold-id="${escapeHtml(String(row.id))}" aria-label="${escapeHtml(t('exphold_row_aria', null, { name: row.name }))}"><span class="expired-hold-main"><strong class="expired-hold-name" dir="auto">#${escapeHtml(String(row.customerNumber ?? ''))} ${escapeHtml(row.name)}</strong><span class="expired-hold-meta">${escapeHtml(t('exphold_row_meta', null, { start: row.pauseStartDate || '', resume: row.autoResumeDate || '' }))}</span></span></label></li>`).join('');
+        if (prevChecked.size) {
+          listEl.querySelectorAll('.expired-hold-check').forEach((box) => {
+            if (prevChecked.has(box.dataset.expiredHoldId)) box.checked = true;
+          });
+        }
       }
       const resumeBtn = $('#expiredHoldsResumeBtn');
       if (resumeBtn && !resumeBtn.dataset.wired) {
@@ -4600,15 +4648,14 @@ function renderDashboard() {
     // The ' · ' separator lives in CSS (::before on the period), so it
     // vanishes with the element.
     if (healthPeriodEl) healthPeriodEl.hidden = health.totalRecords === 0;
-    // Batch16 Dashboard: previous COMPLETED render's naap on the
-    // health line — KPI vs full split visible, first render named
-    // apart once a later render exists (ms only, no customer data).
-    const perf = ispPerfSummary();
-    if (healthPeriodEl && health.totalRecords > 0 && perf.last) {
-      healthPeriodEl.textContent += ` · ${t('dash_perf_render', null, { kpi: perf.last.kpiMs ?? '—', full: perf.last.fullMs })}`;
-      if (perf.first && perf.first.completedAt !== perf.last.completedAt) {
-        healthPeriodEl.textContent += ` · ${t('dash_perf_first', null, { kpi: perf.first.kpiMs ?? '—', full: perf.first.fullMs })}`;
-      }
+    // Batch18 Dashboard: stash base + generation, show the last
+    // completed naap now, and let close/paint rewrite this same
+    // line with the current render's numbers (first cold render
+    // included). Ms only, no customer data.
+    if (healthPeriodEl && health.totalRecords > 0) {
+      healthPeriodEl._ispPerfBase = healthPeriodEl.textContent;
+      healthPeriodEl._ispPerfGen = ispPerfStartMs;
+      healthPeriodEl.textContent += ispPerfHealthSuffix(ispPerfSummary());
     }
   }
   // SISP-39: lineman monthly scorecard card (resolved complaints across
@@ -5406,12 +5453,17 @@ function renderDashboard() {
   // claim NAHI, split ka faisla phone naap ke baad hoga.
   ispPerfMark('isp-dashboard-secondary-end');
   const ispPerfSnap = ispPerfCloseRender(ispPerfStartMs);
+  ispPerfRewriteHealthLine(ispPerfStartMs);
   try {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => requestAnimationFrame(() => {
         const paintAt = ispPerfMark('isp-dashboard-paint');
         if (ispPerfSnap && typeof paintAt === 'number' && typeof ispPerfStartMs === 'number' && paintAt >= ispPerfStartMs) {
           ispPerfSnap.paintMs = Math.round(paintAt - ispPerfStartMs);
+          if (typeof window !== 'undefined' && window.__ispPerfFirst === ispPerfSnap && !document.hidden) {
+            ispPerfSnap.bootMs = Math.round(paintAt);
+          }
+          ispPerfRewriteHealthLine(ispPerfStartMs);
         }
       }));
     }
@@ -6026,6 +6078,10 @@ function renderRosterPillBar(summary) {
     return `<button class="roster-pill${zeroClass}" type="button" data-roster-pill="${def.id}" aria-pressed="${pressed}" aria-label="${escapeHtml(ariaLabel)}">${dot}${icon}<span class="roster-pill-label">${escapeHtml(label)}</span><span class="roster-pill-count">${pill.count}</span>${totalText ? `<span class="roster-pill-total">${escapeHtml(totalText)}</span>` : ''}</button>`;
   };
   const byId = (id) => ROSTER_PILL_DEFS.find((def) => def.id === id);
+  // Batch18 Customers: rebuilding the bar destroys the focused
+  // pill — remember it and restore focus to its replacement.
+  // Focus outside the bar is never touched.
+  const focusedPillId = bar.contains(document.activeElement) ? document.activeElement.dataset?.rosterPill : null;
   bar.innerHTML = `<div class="roster-pill-grid">${ROSTER_REVENUE_PILL_IDS.map((id) => pillHtml(byId(id))).join('')}</div><div class="roster-pill-row">${ROSTER_COUNT_PILL_IDS.map((id) => pillHtml(byId(id))).join('')}</div>`;
   bar.querySelectorAll('[data-roster-pill]').forEach((button) => button.addEventListener('click', () => {
     customerRosterPill = normalizeRosterPill(button.dataset.rosterPill);
@@ -6035,6 +6091,11 @@ function renderRosterPillBar(summary) {
     customerRosterShown = 100;
     renderCustomers();
   }));
+  if (focusedPillId) {
+    bar.querySelectorAll('[data-roster-pill]').forEach((button) => {
+      if (button.dataset.rosterPill === focusedPillId) button.focus({ preventScroll: true });
+    });
+  }
 }
 
 // Sharafat 35: the roster reset, extracted VERBATIM from the table empty
@@ -6208,6 +6269,17 @@ function syncCustomerTableExpandBtn(isExpanded) {
   btn.setAttribute('data-i18n-title', isExpanded ? 'cust_restore_title' : 'cust_expand_title');
   btn.title = t(isExpanded ? 'cust_restore_title' : 'cust_expand_title');
 }
+// Batch18 Customers: disabling/hiding the focused pagination
+// button drops focus to <body> — move it to the enabled sibling
+// (or page-size) first. No focus there, no change.
+function preservePaginationFocus(prevBtn, nextBtn, navHidden) {
+  const active = document.activeElement;
+  if (active !== prevBtn && active !== nextBtn) return;
+  if (navHidden || active.disabled) {
+    const target = [prevBtn, nextBtn].find((btn) => btn && btn !== active && !btn.disabled) || $('#customerPageSize');
+    target?.focus({ preventScroll: true });
+  }
+}
 function renderCustomers() {
   const customerQuery = customerListQuery();
   const healthAllocations = calculatePaymentAllocations(state);
@@ -6321,6 +6393,7 @@ function renderCustomers() {
     if (prevBtn) prevBtn.disabled = paged.page <= 1;
     const nextBtn = $('#customerNextPage');
     if (nextBtn) nextBtn.disabled = paged.page >= paged.totalPages;
+    preservePaginationFocus(prevBtn, nextBtn, pagNav.hidden);
     // Sharafat 84: the page info reads the full filtered total ("1 / 1
     // (250)") even when only 100 rows render — the shown line names the
     // capped count, and the Show More button is the only way forward
@@ -6343,7 +6416,7 @@ function renderCustomers() {
   const expandBtn = $('#customerTableExpandBtn');
 
   if (customerViewMode === 'table') {
-    if (customerList) customerList.hidden = true;
+    if (customerList) { customerList.hidden = true; customerList.innerHTML = ''; } // Batch18: no stale cards in hidden DOM
     if (tableWrap) tableWrap.hidden = false;
     if (expandBtn) expandBtn.hidden = false;
     if (cardsBtn) { cardsBtn.classList.remove('is-active'); cardsBtn.setAttribute('aria-pressed', 'false'); cardsBtn.setAttribute('aria-selected', 'false'); }
@@ -6399,6 +6472,7 @@ function renderCustomers() {
       customerList.innerHTML = shownActive.map(customer => customerCardMarkup(customer, false, healthAllocations, cardSameNameIndex)).join('');
     }
     if (tableWrap) tableWrap.hidden = true;
+    if (tableBody) tableBody.innerHTML = ''; // Batch18: no stale rows in hidden DOM
     if (expandBtn) expandBtn.hidden = true;
     appShell.classList.remove('roster-table-expanded');
     syncCustomerTableExpandBtn(false);
@@ -6443,6 +6517,7 @@ function renderCustomers() {
       archivedList.innerHTML = shownArchived.map(customer => customerCardMarkup(customer, true, healthAllocations, cardSameNameIndex)).join('');
     }
     if (archivedTableWrap) archivedTableWrap.hidden = true;
+    if (archivedTableBody) archivedTableBody.innerHTML = ''; // Batch18: no stale archived rows
   }
   const archivedPagNav = $('#archivedPagination');
   if (archivedPagNav) {
@@ -6453,6 +6528,7 @@ function renderCustomers() {
     if (archivedPrevBtn) archivedPrevBtn.disabled = archivedPaged.page <= 1;
     const archivedNextBtn = $('#archivedNextPage');
     if (archivedNextBtn) archivedNextBtn.disabled = archivedPaged.page >= archivedPaged.totalPages;
+    preservePaginationFocus(archivedPrevBtn, archivedNextBtn, archivedPagNav.hidden);
     // Sharafat 84: same shown line + Show More as the active roster,
     // driven by the archived panel's own shown count (R9).
     const archivedShowingEl = $('#archivedRosterShowing');
@@ -17172,6 +17248,13 @@ $('#globalCustomerSearch').addEventListener('input', () => {
     // Sharafat 84: the query changed, so the filtered list can change — both shown counts restart at 100 (D4).
     customerRosterShown = 100;
     archivedRosterShown = 100;
+    // Batch18 Customers: when the list box is empty the global
+    // query IS the roster filter — restart at page 1 or the first
+    // matches are skipped behind the old page number.
+    if (String($('#customerListSearch')?.value ?? '').trim() === '') {
+      customerCurrentPage = 1;
+      archivedCurrentPage = 1;
+    }
     renderGlobalSearch(); renderCustomers(); renderTransactions(); renderMonthlyReport();
   }, 150);
 });
@@ -17613,19 +17696,26 @@ $('#customerRosterTableBody')?.addEventListener('click', event => {
     selectCustomer(btn.dataset.customerId);
   }
 });
+// Batch18 Customers: scroll the VISIBLE container (the old
+// `list || wrap` always picked the hidden list in table mode)
+// and reset the table's side-scroll for the new page.
+function scrollCustomerPageTop() {
+  const wrap = customerViewMode === 'table' ? $('#customerTableWrap') : $('#customerList');
+  const scroller = wrap?.querySelector?.('.customer-table-scroll');
+  if (scroller) scroller.scrollLeft = 0;
+  if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 $('#customerPrevPage')?.addEventListener('click', () => {
   if (customerCurrentPage > 1) {
     customerCurrentPage--;
     renderCustomers();
-    const list = $('#customerList') || $('#customerTableWrap');
-    if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollCustomerPageTop();
   }
 });
 $('#customerNextPage')?.addEventListener('click', () => {
   customerCurrentPage++;
   renderCustomers();
-  const list = $('#customerList') || $('#customerTableWrap');
-  if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollCustomerPageTop();
 });
 $('#customerPageSize')?.addEventListener('change', event => {
   customerPageSize = event.currentTarget.value === 'all' ? 'all' : Number(event.currentTarget.value);
@@ -17643,6 +17733,8 @@ $('#archivedPrevPage')?.addEventListener('click', () => {
   if (archivedCurrentPage > 1) {
     archivedCurrentPage--;
     renderCustomers();
+    const archivedScroller = $('#archivedCustomerTableWrap')?.querySelector?.('.customer-table-scroll');
+    if (archivedScroller) archivedScroller.scrollLeft = 0;
     const panel = $('#archivedCustomersPanel');
     if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -17650,6 +17742,8 @@ $('#archivedPrevPage')?.addEventListener('click', () => {
 $('#archivedNextPage')?.addEventListener('click', () => {
   archivedCurrentPage++;
   renderCustomers();
+  const archivedScroller = $('#archivedCustomerTableWrap')?.querySelector?.('.customer-table-scroll');
+  if (archivedScroller) archivedScroller.scrollLeft = 0;
   const panel = $('#archivedCustomersPanel');
   if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });

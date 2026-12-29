@@ -118,6 +118,33 @@ export function recoveryRowDays(row) {
   return Math.max(row?.longestOverdueDays ?? -1, row?.chargeAgeDays ?? -1, row?.manualBaqayaAgeDays ?? -1);
 }
 
+// Batch18 Due: labelled phone lines for the card face. Voice calls
+// dial the primary (and alternate) numbers; WhatsApp uses its own
+// number when different — one resolved number used to hide the
+// primary and send Call to the WhatsApp number. Same digits in
+// 03xx / +92xx form are one line. Landlord number never shows.
+export function recoveryPhoneLines(customer) {
+  if (!customer) return [];
+  const clean = (v) => String(v ?? '').trim();
+  const digits = (v) => clean(v).replace(/\D/g, '').replace(/^92(?=3\d{9}$)/, '0');
+  const phone = clean(customer.phone);
+  const whatsapp = clean(customer.whatsappPhone);
+  const alternate = clean(customer.alternatePhone);
+  const lines = [];
+  if (phone && whatsapp && digits(phone) !== digits(whatsapp)) {
+    lines.push({ kind: 'call', field: 'phone', value: phone });
+    lines.push({ kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
+  } else if (phone || whatsapp) {
+    lines.push(phone
+      ? { kind: 'call-whatsapp', field: 'phone', value: phone }
+      : { kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
+  }
+  if (alternate && digits(alternate) !== digits(phone) && digits(alternate) !== digits(whatsapp)) {
+    lines.push({ kind: 'alternate', field: 'alternatePhone', value: alternate });
+  }
+  return lines;
+}
+
 export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
   let lastQuery = '';
   const months = () => monthsForHistory();
@@ -602,20 +629,31 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const draft=recoveryWhatsappOpen.has(row.customerId)?followupFor(row,chosenTemplate,sharedAllocations,new Date(),customer,lastPaid):null;
         const tagTone=row.healthTag?.tone==='paid'?'ds-chip--paid':row.healthTag?.tone==='overdue'?'ds-chip--overdue':'ds-chip--info';
         const editing=recoveryPhoneEditing?.customerId===row.customerId;
+        // Batch18 Due: labelled Call/WhatsApp/Alternate lines on
+        // the face, Add/Edit phone on the face too — nothing
+        // phone-related hides inside the WhatsApp toggle any more.
+        const cardName=customer?displayCustomerName(customer,currentAppLanguage()):row.name;
+        const phoneLineLabels={call:'due_phone_call',whatsapp:'due_phone_whatsapp',alternate:'due_phone_alternate','call-whatsapp':'due_phone_call_whatsapp'};
+        const phoneEditorHtml=`<div class="recovery-phone-editor" style="width:100%"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing?.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${editing&&recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`;
+        const addPhoneBtnHtml=`<button class="secondary-button recovery-add-phone" type="button" style="min-height:44px" aria-label="${escapeHtml(t('due_add_phone_aria',null,{name:cardName}))}" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
+        const phoneLines=recoveryPhoneLines(customer);
+        const facePhoneHtml=editing?phoneEditorHtml:(phoneLines.map(line=>`<p class="recovery-phone-line" style="display:flex;align-items:center;gap:6px;min-height:44px;margin:0"><span aria-hidden="true">📱</span><span>${escapeHtml(t(phoneLineLabels[line.kind]))}</span><a href="tel:${escapeHtml(line.value.replace(/[^+\d]/g,''))}" aria-label="${escapeHtml(t('due_call_aria',null,{name:cardName,number:line.value}))}"><bdi>${escapeHtml(line.value)}</bdi></a><button class="secondary-button" type="button" style="min-width:44px;min-height:44px" aria-label="${escapeHtml(t('due_edit_phone_aria',null,{name:cardName,label:t(phoneLineLabels[line.kind])}))}" data-recovery-edit-phone="${escapeHtml(row.customerId)}" data-recovery-edit-field="${escapeHtml(line.field)}">✏️</button></p>`).join('')+(!savedPhone.trim()?addPhoneBtnHtml:''));
         // The WhatsApp row: a working draft gets the green Send button
         // (50%) beside the template selector (50%); no saved number
         // gets the inline Add Phone editor instead of a dead link; a
         // saved but unusable number keeps the old honest message.
         // (At ≤620px the row stacks full-width so the template label
         // never clips — the 50/50 split is the desktop shape only.)
+        // Batch18 Due: the Send anchor is never destroyed — a
+        // null draft (e.g. payment-confirmation with no saved
+        // payment) disables it with the honest reason, and
+        // switching template back revives it in place.
         let contact;
-        if(draft)contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" href="${escapeHtml(draft.url)}" target="_blank" rel="noopener noreferrer" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
-        else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
-        else if(!savedPhone.trim())contact=editing
-          ?`<div class="recovery-phone-editor"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}" data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${recoveryPhoneEditing.error?`<p class="form-error">${escapeHtml(recoveryPhoneEditing.error)}</p>`:''}</div>`
-          :`<button class="secondary-button recovery-add-phone" type="button" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
+        if(draft)contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" href="${escapeHtml(draft.url)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
+        else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
+        else if(savedPhone.trim())contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-disabled="true" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t(chosenTemplate==='payment-confirmation'&&!lastPaid?'due_no_saved_payment':'due_no_whatsapp_number'))}</a>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(customer?displayCustomerName(customer,currentAppLanguage()):row.name)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${savedPhone.trim()?`<p class="recovery-phone-line">📱 <a href="tel:${escapeHtml(savedPhone.replace(/[^+\d]/g,''))}"><bdi>${escapeHtml(savedPhone)}</bdi></a></p>`:''}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
@@ -661,8 +699,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           const row=lastRecoveryResult.groups.flatMap(group=>group.customers).find(item=>item.customerId===card.dataset.recoveryCustomer);
           const customer=customerById.get(card.dataset.recoveryCustomer)??null;
           const draft=row?followupFor(row,recoveryTemplateByCustomer.get(row.customerId)??'friendly',sharedAllocations,new Date(),customer,latestReceiptFor(customer)):null;
-          if(draft)anchor.href=draft.url;
-          else anchor.outerHTML=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
+          if(draft){anchor.href=draft.url;anchor.textContent=t('recovery_send_whatsapp');anchor.removeAttribute('aria-disabled');}
+          else{anchor.removeAttribute('href');anchor.setAttribute('aria-disabled','true');anchor.textContent=t((recoveryTemplateByCustomer.get(row.customerId)??'friendly')==='payment-confirmation'&&!latestReceiptFor(customer)?'due_no_saved_payment':'due_no_whatsapp_number');}
         }
       }
       else recoveryWhatsappOpen.delete(card.dataset.recoveryCustomer);
@@ -729,7 +767,17 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(historyBtn){openCustomer(historyBtn.dataset.openRecoveryCustomer);return;}
       const addPhoneBtn=target?.closest?.('[data-recovery-add-phone]');
       if(addPhoneBtn){
-        recoveryPhoneEditing={customerId:addPhoneBtn.dataset.recoveryAddPhone,value:'',error:''};
+        recoveryPhoneEditing={customerId:addPhoneBtn.dataset.recoveryAddPhone,field:null,value:'',error:''};
+        if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);
+        return;
+      }
+      // Batch18 Due: edit a wrong number in place, prefilled —
+      // replace only, never clear (empty save stays an error).
+      const editPhoneBtn=target?.closest?.('[data-recovery-edit-phone]');
+      if(editPhoneBtn){
+        const editCustomer=getState().customers.find(item=>item.id===editPhoneBtn.dataset.recoveryEditPhone)??null;
+        const editField=editPhoneBtn.dataset.recoveryEditField;
+        recoveryPhoneEditing={customerId:editPhoneBtn.dataset.recoveryEditPhone,field:editField,value:String(editCustomer?.[editField]??''),error:''};
         if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);
         return;
       }
@@ -739,9 +787,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(saveBtn){
         const customerId=saveBtn.dataset.recoveryPhoneSave;
         const value=String(recoveryPhoneEditing?.value??'').trim();
-        if(!value){recoveryPhoneEditing={customerId,value:'',error:t('due_phone_enter')};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
+        if(!value){recoveryPhoneEditing={customerId,field:recoveryPhoneEditing?.field??null,value:'',error:t('due_phone_enter')};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
         const check=validatePakistanPhone(value);
-        if(!check.valid){recoveryPhoneEditing={customerId,value,error:check.message||t('due_phone_check')};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
+        if(!check.valid){recoveryPhoneEditing={customerId,field:recoveryPhoneEditing?.field??null,value,error:check.message||t('due_phone_check')};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
         // Live Fix 1 phone rule, reused: save back into the field
         // that produced the displayed number (whatsappPhone when it
         // is shown, else the primary phone), through the canonical
@@ -749,7 +797,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // so the number shows green with a working WhatsApp button.
         const customer=getState().customers.find(item=>item.id===customerId)??null;
         const displayed=customer?whatsappPhoneFor(customer):'';
-        const field=receiptPhoneSaveField(customer,displayed);
+        const field=recoveryPhoneEditing?.field??receiptPhoneSaveField(customer,displayed);
         const conflicts=findPhoneConflicts(getState().customers,value,{excludeCustomerId:customerId});
         const next=updateCustomerProfile(getState(),customerId,{[field]:value});
         if(typeof onSaveState==='function')onSaveState(next);

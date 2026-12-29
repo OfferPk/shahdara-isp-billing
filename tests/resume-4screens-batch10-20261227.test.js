@@ -230,7 +230,9 @@ test('Due escalation badge i18n key, print label stays English', () => {
 
 test('Due #ID exact lift + Urdu-digit canonical wiring', () => {
   assert.match(ownerUi, /exactIdQuery/);
-  assert.match(ownerUi, /return exactFirst\(sorted\)/);
+  // Batch20 Due: the lift lives in the pure compareRecoveryRows
+  // comparator (exact-ID first on every sort), not exactFirst.
+  assert.match(ownerUi, /export function compareRecoveryRows/);
   assert.match(ownerUi, /foldedIdQuery/);
 });
 

@@ -244,6 +244,29 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
       if (validCalendarDate(details?.dueDate)) lines.splice(dueAt + 1, 0, ...namedDateLines);
       else lines.splice(dueAt, 1, ...namedDateLines);
     }
+    // Batch20 Due: the waada promise stated truthfully in the
+    // reminder templates — overdue, due today, or still ahead —
+    // from the scorer row's own date/amount (details.promise*).
+    // Payment-confirmation is untouched, and callers without a
+    // breakdown never reach here, so their text stays
+    // byte-identical. An invalid promise date or a settled
+    // balance prints no promise line at all.
+    if (template !== 'payment-confirmation' && outstanding > 0 && validCalendarDate(details?.promiseDate)) {
+      const promiseDate = details.promiseDate;
+      const asOf = validCalendarDate(details?.promiseAsOf)
+        ? details.promiseAsOf
+        : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+      const promiseAmount = Number(details?.promiseAmount);
+      const amountPart = Number.isFinite(promiseAmount) && promiseAmount > 0
+        ? `${formatPKR(promiseAmount)} ` : '';
+      const waadaLine = promiseDate < asOf
+        ? `Waada promise: ${amountPart}was due on ${formatReceiptDate(promiseDate)} and is still outstanding.`
+        : promiseDate === asOf
+          ? `Waada promise: ${amountPart}due today (${formatReceiptDate(promiseDate)}).`
+          : `Waada promise: ${amountPart}due on ${formatReceiptDate(promiseDate)}.`;
+      const packageAt = lines.findIndex(line => line.startsWith('Package:'));
+      lines.splice(packageAt >= 0 ? packageAt + 1 : lines.length, 0, waadaLine);
+    }
   } else {
     const chargeLines = [
       ...(Number.isFinite(ticketCharges) && ticketCharges > 0 ? [`Ticket charges pending: ${formatPKR(ticketCharges)}`] : []),

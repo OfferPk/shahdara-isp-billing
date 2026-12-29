@@ -231,6 +231,20 @@ export function collectFieldPayments(state) {
     if (!customer || typeof customer !== 'object') continue;
     let bills = [];
     try { bills = Array.isArray(customer.bills) ? customer.bills : []; } catch { continue; }
+    // Batch 20: a reversal entry carries no collector of its own
+    // (the undo fields are date/amount/method/link only) — it claws
+    // back from the ORIGINAL payment's collector, found by the link
+    // on the same customer.
+    const originalsById = new Map();
+    for (const bill of bills) {
+      for (const payment of (bill && Array.isArray(bill.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object') continue;
+        const id = readField(payment, ['id', 'payment_id', 'paymentId']);
+        if (id !== null && id !== undefined && String(id).trim() !== '' && !originalsById.has(String(id).trim())) {
+          originalsById.set(String(id).trim(), payment);
+        }
+      }
+    }
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object') continue;
       let payments = [];
@@ -241,9 +255,17 @@ export function collectFieldPayments(state) {
         // Voided variants and gone statuses are history, not cash:
         // they never earn commission.
         if (isGoneRecord(payment)) continue;
-        const paidBy = readField(payment, ['paidBy', 'paid_by', 'collector', 'collector_name']);
+        let paidBy = readField(payment, ['paidBy', 'paid_by', 'collector', 'collector_name']);
         const method = readField(payment, ['method', 'payment_method']);
         if (resolveShopCollector(method, paidBy) !== null) continue;
+        const reversalLink = payment.reversalLink && typeof payment.reversalLink === 'object' ? payment.reversalLink : null;
+        const reversesId = reversalLink ? String(reversalLink.reversesPaymentId ?? '').trim() : '';
+        const rawAmountForReversal = parsePlainNumber(readField(payment, ['amount', 'amount_amount', 'collected_amount']));
+        const isReversal = rawAmountForReversal !== null && rawAmountForReversal < 0 && reversesId !== '';
+        if (isReversal && (paidBy === null || paidBy === undefined || isPlaceholderLabel(paidBy))) {
+          const original = originalsById.get(reversesId);
+          if (original) paidBy = readField(original, ['paidBy', 'paid_by', 'collector', 'collector_name']);
+        }
         // One recorded payment counts once: a duplicated entry with
         // the same payment id never earns commission twice.
         const paymentId = readField(payment, ['id', 'payment_id', 'paymentId']) ?? null;
@@ -263,7 +285,11 @@ export function collectFieldPayments(state) {
           billMonth: readField(bill, ['month']) ?? '',
           paymentId,
           date: validDate(rawDate) || (typeof rawDate === 'string' ? rawDate : ''),
-          amount: parsedAmount === null || parsedAmount > MAX_PAYMENT_RUPEES ? 0 : Math.max(0, parsedAmount),
+          // Batch 20: a genuine reversal keeps its negative amount
+          // so the month it was recorded in nets; a plain negative
+          // row is damaged data and still reads 0.
+          amount: parsedAmount === null || Math.abs(parsedAmount) > MAX_PAYMENT_RUPEES ? 0
+            : (isReversal ? parsedAmount : Math.max(0, parsedAmount)),
           method: method ?? ''
         });
         } catch { continue; } // a throwing getter is damaged, never a crash
@@ -437,9 +463,15 @@ export function buildMonthlyCommission(state, rules, month) {
   const activity = new Map();
   const bump = (key, amount) => {
     const row = activity.get(foldKey(key)) || { receipts: 0, collectedCents: 0 };
-    row.receipts += 1;
     const parsed = parsePlainNumber(amount);
-    row.collectedCents += parsed === null || parsed > MAX_PAYMENT_RUPEES ? 0 : Math.max(0, moneyCents(amount));
+    // Batch 20: reversal rows arrive negative (shop tray / field
+    // collector) and net the collected total — and therefore a
+    // percentage commission — in the month recorded; receipts count
+    // positive entries only, so a per-receipt rule is not paid
+    // twice for money that came back. Collected may go negative in
+    // a clawback month; the commission figure follows it honestly.
+    if (parsed !== null && parsed > 0) row.receipts += 1;
+    row.collectedCents += parsed === null || Math.abs(parsed) > MAX_PAYMENT_RUPEES ? 0 : moneyCents(amount);
     activity.set(foldKey(key), row);
   };
   const seenShopPaymentIds = new Set();

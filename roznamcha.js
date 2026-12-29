@@ -180,7 +180,7 @@ export function sanitizeRoznamchaDay(day) {
       customerName: cleanText(p?.customerName, 100),
       customerNumber: cleanText(p?.customerNumber, 100),
       amount: round2(moneyValue(p?.amount))
-    })).filter((p) => p.amount > 0) : [];
+    })).filter((p) => p.amount !== 0) : [];
     record.handovers = Array.isArray(day.handovers) ? day.handovers.map((h) => {
       // SISP-149: a frozen snapshot keeps a split handover's gross /
       // deduction memo next to its net amount, so a closed day keeps
@@ -273,7 +273,14 @@ export function collectDirectCashPayments(state, date) {
         if (payment?.date === date && typeof payment?.method === 'string' && payment.method.trim().toLowerCase() === 'cash') {
           if (payId) seenPay.add(payId);
           const amount = moneyValue(payment.amount);
-          if (amount > 0) {
+          // Batch 20: a genuine Cash reversal leaves the drawer on
+          // its own date — it nets that day's cash-in (and the
+          // month-end roll-forward, which reuses this collector).
+          // A plain negative row is damaged data, never drawer cash.
+          const isReversal = amount < 0
+            && payment?.reversalLink && typeof payment.reversalLink === 'object'
+            && String(payment.reversalLink.reversesPaymentId ?? '').trim() !== '';
+          if (amount > 0 || isReversal) {
             payments.push({
               customerName: cleanText(customer.name, 100),
               customerNumber: cleanText(customer.customerNumber, 100),

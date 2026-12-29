@@ -342,8 +342,11 @@ test('SISP-174: dashboard wires the pills and the 1-tap Receipt / WhatsApp / PNG
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   // Filter pills container + derived-pool rendering in the dashboard block.
   assert.ok(html.includes('id="recentPaymentsFilters"'));
-  assert.ok(app.includes('buildRecentPayments(state, RECENT_PAYMENTS_FILTER_POOL)'));
-  assert.ok(app.includes('buildRecentPaymentPills(recentPool)'));
+  // Batch20 Dashboard re-pin: the card builder returns the 25-row
+  // pool plus whole-ledger total/pills (counts no longer pool-bound).
+  assert.ok(app.includes('buildRecentPaymentsCard(state)'));
+  assert.ok(app.includes('const recentPool = recentCard.pool;'));
+  assert.ok(app.includes('const recentPills = recentCard.pills;'));
   // Home Dashboard overhaul: Home shows only the LAST 3
   // transactions — the filter call carries the explicit limit 3
   // (the pool stays 25; the default limit 5 is no longer used).
@@ -481,10 +484,13 @@ test('Sharafat 21: the "Showing 3 of N" note is a separate element under the pil
   assert.ok(filtersAt !== -1 && showingAt !== -1 && listAt !== -1, 'note element exists');
   assert.ok(filtersAt < showingAt && showingAt < listAt, 'note sits between the pills and the list');
   assert.ok(html.includes('<p id="recentPaymentsShowing" class="recent-payments-showing" hidden></p>'), 'note is a hidden paragraph');
-  // Wiring: denominator is the active filter's matches in the pool, the
+  // Wiring: denominator is the active filter's matches in the ledger, the
   // note shows only when the total exceeds the visible rows.
   assert.ok(app.includes("$('#recentPaymentsShowing')"), 'renderer looks up the note element');
-  assert.ok(app.includes('filterRecentPayments(recentPool, recentPaymentsFilter, RECENT_PAYMENTS_FILTER_POOL).length'), 'denominator counts the active filter across the pool');
+  // Batch20 Dashboard re-pin: denominator is the active filter's
+  // whole-ledger count (All → ledger total, else the pill count).
+  assert.ok(app.includes('? recentCard.total'), 'All denominator is the ledger total');
+  assert.ok(app.includes("recentPills.find(pill => pill.key === recentPaymentsFilter)?.count ?? 0"), 'filter denominator is the ledger pill count');
   assert.ok(app.includes('if (recentFilteredTotal > recentRows.length)'), 'note shows only when total exceeds shown');
   assert.ok(app.includes("t('dash_recent_showing', null, { shown: recentRows.length, total: recentFilteredTotal })"), 'note text comes from the i18n key with shown/total');
   assert.ok(app.includes('recentShowingEl.hidden = false'), 'note unhides when it applies');

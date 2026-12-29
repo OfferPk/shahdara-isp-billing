@@ -359,10 +359,16 @@ export function calculatePaymentMethodBreakdown(state, referenceDate = new Date(
     if (t?.voided === true) continue;
     const rawMethod = t.method && String(t.method).trim() ? String(t.method).trim() : 'Unspecified';
     const amount = Number(t.amount) || 0;
-    if (amount <= 0) continue;
+    // Batch 20: a genuine reversal nets its method/cash/digital
+    // total on its own date (the period filter above already keys
+    // on the entry date), but is not a new transaction. A plain
+    // negative row is damaged data and still counts for nothing.
+    const isReversal = amount < 0 && t.reversalLink && typeof t.reversalLink === 'object'
+      && String(t.reversalLink.reversesPaymentId ?? '').trim() !== '';
+    if (amount <= 0 && !isReversal) continue;
 
     totalAmount += amount;
-    totalCount++;
+    if (amount > 0) totalCount++;
 
     const isDigital = ['JazzCash', 'Easypaisa', 'Bank Transfer'].some(m => rawMethod.toLowerCase().includes(m.toLowerCase()));
     if (isDigital) {
@@ -382,7 +388,7 @@ export function calculatePaymentMethodBreakdown(state, referenceDate = new Date(
 
     const entry = methodMap.get(rawMethod);
     entry.amount += amount;
-    entry.count++;
+    if (amount > 0) entry.count++;
   }
 
   const methods = [...methodMap.values()]
@@ -1140,10 +1146,21 @@ export function generateDashboardBriefingHtml(state, referenceDate = new Date())
   `;
 }
 
+// Batch20 Dashboard: latest-args refs for the once-wired dashboard
+// setups below. Wiring stays one-time (dataset guards), but every
+// renderDashboard() call refreshes the ref, so a handler wired on an
+// early render never opens/copies/filters from that render's stale
+// state, reference date, or callbacks.
+let dashboardBriefingLatest = null;
+let customerHealthLatest = null;
+let areaDrilldownLatest = null;
+let churnRiskLatest = null;
+
 /**
  * Wires the Executive Briefing Modal dialog with slip preview, print, copy, and WhatsApp sharing.
  */
 export function setupDashboardBriefingModal(state, referenceDate = new Date(), { onToast, clipboard } = {}) {
+  dashboardBriefingLatest = { state, referenceDate, onToast, clipboard };
   const modal = document.getElementById('dashboardBriefingModal');
   const slipContainer = document.getElementById('dashboardBriefingSlipContent');
   const closeBtn = document.getElementById('dashboardBriefingModalCloseBtn');
@@ -1154,7 +1171,7 @@ export function setupDashboardBriefingModal(state, referenceDate = new Date(), {
 
   function openBriefing() {
     if (slipContainer) {
-      slipContainer.innerHTML = generateDashboardBriefingHtml(state, referenceDate);
+      slipContainer.innerHTML = generateDashboardBriefingHtml(dashboardBriefingLatest.state, dashboardBriefingLatest.referenceDate);
     }
     if (modal) {
       if (modal.showModal) modal.showModal();
@@ -1204,9 +1221,10 @@ export function setupDashboardBriefingModal(state, referenceDate = new Date(), {
       if (copyBtn.dataset) copyBtn.dataset.wired = 'true';
       else if (copyBtn.setAttribute) copyBtn.setAttribute('data-wired', 'true');
       copyBtn.addEventListener('click', async () => {
-        const text = generateDashboardBriefingText(state, referenceDate);
+        const latest = dashboardBriefingLatest;
+        const text = generateDashboardBriefingText(latest.state, latest.referenceDate);
         let copied = false;
-        const clip = clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
+        const clip = latest.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
         if (clip && typeof clip.writeText === 'function') {
           try {
             await clip.writeText(text);
@@ -1215,8 +1233,8 @@ export function setupDashboardBriefingModal(state, referenceDate = new Date(), {
             copied = false;
           }
         }
-        if (typeof onToast === 'function') {
-          onToast(copied ? 'Briefing text copied to clipboard!' : 'Briefing text generated.');
+        if (typeof latest.onToast === 'function') {
+          latest.onToast(copied ? 'Briefing text copied to clipboard!' : 'Briefing text generated.');
         }
       });
     }
@@ -1228,7 +1246,7 @@ export function setupDashboardBriefingModal(state, referenceDate = new Date(), {
       if (whatsappBtn.dataset) whatsappBtn.dataset.wired = 'true';
       else if (whatsappBtn.setAttribute) whatsappBtn.setAttribute('data-wired', 'true');
       whatsappBtn.addEventListener('click', () => {
-        const text = generateDashboardBriefingText(state, referenceDate);
+        const text = generateDashboardBriefingText(dashboardBriefingLatest.state, dashboardBriefingLatest.referenceDate);
         const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
         if (typeof window !== 'undefined' && typeof window.open === 'function') {
           window.open(url, '_blank');
@@ -1256,6 +1274,7 @@ export function setupDashboardBriefingModal(state, referenceDate = new Date(), {
  * Wires executive briefing button to generate text, copy to clipboard, or open briefing modal.
  */
 export function setupDashboardBriefingButton(state, referenceDate = new Date(), { onToast, clipboard } = {}) {
+  dashboardBriefingLatest = { state, referenceDate, onToast, clipboard };
   const modal = document.getElementById('dashboardBriefingModal');
   if (modal) {
     setupDashboardBriefingModal(state, referenceDate, { onToast, clipboard });
@@ -1269,9 +1288,10 @@ export function setupDashboardBriefingButton(state, referenceDate = new Date(), 
   else if (btn.setAttribute) btn.setAttribute('data-wired-briefing', 'true');
 
   btn.addEventListener('click', async () => {
-    const text = generateDashboardBriefingText(state, referenceDate);
+    const latest = dashboardBriefingLatest;
+    const text = generateDashboardBriefingText(latest.state, latest.referenceDate);
     let copied = false;
-    const clip = clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
+    const clip = latest.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null);
     if (clip && typeof clip.writeText === 'function') {
       try {
         await clip.writeText(text);
@@ -1280,8 +1300,8 @@ export function setupDashboardBriefingButton(state, referenceDate = new Date(), 
         copied = false;
       }
     }
-    if (typeof onToast === 'function') {
-      onToast(copied ? 'Executive Briefing copied to clipboard!' : 'Executive Briefing generated.');
+    if (typeof latest.onToast === 'function') {
+      latest.onToast(copied ? 'Executive Briefing copied to clipboard!' : 'Executive Briefing generated.');
     }
   });
 }
@@ -1290,9 +1310,9 @@ export function setupDashboardBriefingButton(state, referenceDate = new Date(), 
  * Wires customer health action filter buttons to filter customer roster.
  */
 export function setupCustomerHealthActions(state, referenceDate = new Date(), { onFilterHealth } = {}) {
+  customerHealthLatest = { state, referenceDate, onFilterHealth };
   if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
   const buttons = document.querySelectorAll('[data-filter-health]');
-  const healthData = calculateCustomerHealthBreakdown(state, referenceDate);
 
   buttons.forEach(btn => {
     const isWired = btn.dataset ? btn.dataset.wiredHealth : btn.getAttribute?.('data-wired-health');
@@ -1301,8 +1321,11 @@ export function setupCustomerHealthActions(state, referenceDate = new Date(), { 
     else if (btn.setAttribute) btn.setAttribute('data-wired-health', 'true');
     btn.addEventListener('click', () => {
       const category = btn.getAttribute('data-filter-health') || btn.dataset?.filterHealth;
-      if (typeof onFilterHealth === 'function') {
-        onFilterHealth(category, healthData);
+      const latest = customerHealthLatest;
+      if (typeof latest.onFilterHealth === 'function') {
+        // Breakdown computed at tap time from the latest render's
+        // state/date — never the wiring render's snapshot.
+        latest.onFilterHealth(category, calculateCustomerHealthBreakdown(latest.state, latest.referenceDate));
       }
     });
   });
@@ -1312,6 +1335,7 @@ export function setupCustomerHealthActions(state, referenceDate = new Date(), { 
  * Wires the Area Drilldown Modal dialog to display a full area table breakdown and filter customer roster.
  */
 export function setupAreaDrilldownModal(state, referenceDate = new Date(), { onFilterRoster } = {}) {
+  areaDrilldownLatest = { state, referenceDate, onFilterRoster };
   const openBtn = document.getElementById('dashboardOpenAreaModalBtn');
   const modal = document.getElementById('dashboardAreaModal');
   const closeBtn = document.getElementById('dashboardAreaModalCloseBtn');
@@ -1320,7 +1344,7 @@ export function setupAreaDrilldownModal(state, referenceDate = new Date(), { onF
   if (!modal) return;
 
   function populateAndOpen() {
-    const breakdown = calculateAreaDetailedBreakdown(state, referenceDate);
+    const breakdown = calculateAreaDetailedBreakdown(areaDrilldownLatest.state, areaDrilldownLatest.referenceDate);
     if (tableBody) {
       if (breakdown.length === 0) {
         tableBody.innerHTML = '<tr><td colspan="5" class="empty-cell">No customer areas found in ledger.</td></tr>';
@@ -1344,8 +1368,8 @@ export function setupAreaDrilldownModal(state, referenceDate = new Date(), { onF
             const area = btn.getAttribute('data-filter-area');
             if (modal.close) modal.close();
             else modal.removeAttribute('open');
-            if (typeof onFilterRoster === 'function') {
-              onFilterRoster(area);
+            if (typeof areaDrilldownLatest.onFilterRoster === 'function') {
+              areaDrilldownLatest.onFilterRoster(area);
             }
           });
         });
@@ -1377,18 +1401,24 @@ export function setupAreaDrilldownModal(state, referenceDate = new Date(), { onF
     }
   }
 
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) {
-      if (modal.close) modal.close();
-      else modal.removeAttribute('open');
-    }
-  });
+  const clickOutsideWired = modal.dataset ? modal.dataset.wiredClickOutside : modal.getAttribute?.('data-wired-click-outside');
+  if (!clickOutsideWired) {
+    if (modal.dataset) modal.dataset.wiredClickOutside = 'true';
+    else if (modal.setAttribute) modal.setAttribute('data-wired-click-outside', 'true');
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        if (modal.close) modal.close();
+        else modal.removeAttribute('open');
+      }
+    });
+  }
 }
 
 /**
  * Wires the Churn Risk Modal dialog to display at-risk subscriber breakdown and filter customer roster.
  */
 export function setupChurnRiskModal(state, referenceDate = new Date(), { onFilterCustomer } = {}) {
+  churnRiskLatest = { state, referenceDate, onFilterCustomer };
   const openBtn = document.getElementById('dashboardOpenChurnModalBtn');
   const modal = document.getElementById('dashboardChurnRiskModal');
   const closeBtn = document.getElementById('dashboardChurnModalCloseBtn');
@@ -1397,7 +1427,7 @@ export function setupChurnRiskModal(state, referenceDate = new Date(), { onFilte
   if (!modal) return;
 
   function populateAndOpen() {
-    const analysis = calculateChurnRiskAnalysis(state, referenceDate);
+    const analysis = calculateChurnRiskAnalysis(churnRiskLatest.state, churnRiskLatest.referenceDate);
     if (tableBody) {
       if (analysis.topAtRiskCustomers.length === 0) {
         tableBody.innerHTML = '<tr><td colspan="5" class="empty-cell">All subscriber accounts are healthy with zero overdue balances.</td></tr>';
@@ -1430,8 +1460,8 @@ export function setupChurnRiskModal(state, referenceDate = new Date(), { onFilte
             const name = btn.getAttribute('data-filter-customer');
             if (modal.close) modal.close();
             else modal.removeAttribute('open');
-            if (typeof onFilterCustomer === 'function') {
-              onFilterCustomer(name);
+            if (typeof churnRiskLatest.onFilterCustomer === 'function') {
+              churnRiskLatest.onFilterCustomer(name);
             }
           });
         });
@@ -1463,12 +1493,17 @@ export function setupChurnRiskModal(state, referenceDate = new Date(), { onFilte
     }
   }
 
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) {
-      if (modal.close) modal.close();
-      else modal.removeAttribute('open');
-    }
-  });
+  const clickOutsideWired = modal.dataset ? modal.dataset.wiredClickOutside : modal.getAttribute?.('data-wired-click-outside');
+  if (!clickOutsideWired) {
+    if (modal.dataset) modal.dataset.wiredClickOutside = 'true';
+    else if (modal.setAttribute) modal.setAttribute('data-wired-click-outside', 'true');
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) {
+        if (modal.close) modal.close();
+        else modal.removeAttribute('open');
+      }
+    });
+  }
 }
 
 /**

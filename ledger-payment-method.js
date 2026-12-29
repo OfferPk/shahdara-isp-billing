@@ -250,12 +250,19 @@ export function ledgerMethodSummary(entries) {
   let total = 0;
   for (const entry of list) {
     if (entry?.voided === true || entry?.voided === 'true') continue;
-    count += 1;
     // Urdu/grouped amounts read; boolean/hex amounts contribute
-    // nothing, and a negative reversal never subtracts collected
-    // cash from the method total.
+    // nothing to the total. Batch 20: a genuine reversal (negative
+    // with its link) subtracts from the method total on its own
+    // date and is not a new entry; a plain negative row is damaged
+    // data and subtracts nothing. Counts are positive entries only
+    // (an unreadable amount still counts as a listed entry, as
+    // before — it is neither a receipt nor a reversal).
     const amount = ledgerMethodNumber(entry?.amount);
-    if (amount !== null && amount > 0) total += amount;
+    const isReversal = amount !== null && amount < 0
+      && entry?.reversalLink && typeof entry.reversalLink === 'object'
+      && String(entry.reversalLink.reversesPaymentId ?? '').trim() !== '';
+    if (amount === null || amount > 0) count += 1;
+    if (amount !== null && (amount > 0 || isReversal)) total += amount;
   }
   return { count, total };
 }

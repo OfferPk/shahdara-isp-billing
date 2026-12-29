@@ -1294,6 +1294,157 @@ function checkReversalPaymentAmount(value) {
   }
   return normalizedAmount;
 }
+
+// Batch 20 (QC reversal core): reversal pair-netting. A reversing
+// entry is a negative payment linked to its original; the money it
+// returns must net against that original everywhere the original's
+// money was counted, or the bill stays Paid, the customer vanishes
+// from Due, and the excess mints phantom advance. This pre-pass is
+// the one place that decides what a reversal actually reverses:
+//   - the original must be on the SAME customer, non-voided and
+//     positive, and named unambiguously (one live record with that
+//     id — a reused id naming two different receipts is fenced, the
+//     reversal nets nothing rather than guessing which receipt);
+//   - reversals apply in date/id order and their total is CAPPED at
+//     the original amount, so a double/over reversal (legacy data)
+//     can never drive the original below zero or mint credit;
+//   - a fully reversed original leaves allocation entirely, exactly
+//     like a voided receipt, and the reversal itself never allocates
+//     (its bill portion was always 0; its discount/charges must not
+//     apply either);
+//   - a partial reversal reduces the original's effective amount
+//     (capped netting — chosen over an exact-full-only fence because
+//     a genuine part-refund is real money back and the bill must
+//     reopen by exactly that much; the discount and settled-charge
+//     stamps stay with the remaining effective amount, and only a
+//     FULL reversal removes them with the pair).
+// Ghost, cross-customer, voided-original and excess reversals net
+// nothing in allocation; the cash surfaces still show the negative
+// entry on its own date, where the cash actually moved.
+function canonicalPaymentIdKey(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  return /^\d+$/.test(text) ? String(Number(text)) : text;
+}
+function customerPaymentEntries(customer) {
+  const entries = [];
+  for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
+    for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+      if (payment && typeof payment === 'object') entries.push({ bill, payment });
+    }
+  }
+  return entries;
+}
+function reversalNettingForCustomer(customer) {
+  const netting = new Map();
+  const reversalInfo = new Map();
+  const originalsById = new Map();
+  const reversals = [];
+  const seenCopyKeys = new Set();
+  const bills = [...(Array.isArray(customer?.bills) ? customer.bills : [])]
+    .sort((a, b) => String(a?.month ?? '').localeCompare(String(b?.month ?? '')));
+  for (const bill of bills) {
+    for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+      if (!payment || typeof payment !== 'object' || payment.voided === true) continue;
+      // The engine's exact-copy dedupe, mirrored: one receipt copied
+      // onto two bills is one receipt, and its copy is not a second
+      // original a reversal could net against.
+      if (typeof payment.id === 'string' && payment.id) {
+        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        if (seenCopyKeys.has(copyKey)) continue;
+        seenCopyKeys.add(copyKey);
+      }
+      const rawCents = moneyCents(payment.amount);
+      const cents = Number.isFinite(rawCents) ? rawCents : 0;
+      const link = reversalLinkOf(payment);
+      if (link) {
+        reversals.push({ payment, link, cents });
+        reversalInfo.set(payment, { appliedCents: 0, reversesPaymentId: link.reversesPaymentId });
+      } else if (cents > 0) {
+        const key = canonicalPaymentIdKey(payment.id);
+        if (!key) continue;
+        if (!originalsById.has(key)) originalsById.set(key, []);
+        originalsById.get(key).push(payment);
+        netting.set(payment, { originalCents: cents, reversedCents: 0, effectiveCents: cents, fullyReversed: false });
+      }
+    }
+  }
+  reversals.sort((a, b) => String(a.payment.date ?? '').localeCompare(String(b.payment.date ?? ''))
+    || String(a.payment.id ?? '').localeCompare(String(b.payment.id ?? '')));
+  for (const reversal of reversals) {
+    const candidates = originalsById.get(reversal.link.reversesPaymentId) ?? [];
+    if (candidates.length !== 1) continue;
+    const info = netting.get(candidates[0]);
+    if (!info || info.effectiveCents <= 0) continue;
+    const appliedCents = Math.min(-reversal.cents, info.effectiveCents);
+    if (appliedCents <= 0) continue;
+    info.reversedCents += appliedCents;
+    info.effectiveCents -= appliedCents;
+    info.fullyReversed = info.effectiveCents === 0;
+    reversalInfo.get(reversal.payment).appliedCents = appliedCents;
+  }
+  return { netting, reversalInfo };
+}
+// Batch 20: a NEW reversal (addPayment / correctPayment) must name a
+// real, live, same-customer original and may never reverse more
+// than that original still has unreversed. This check deliberately
+// does NOT live in validatePayment: backup restore validates each
+// stored payment on its own, without customer context, and a legacy
+// backup carrying a ghost/over reversal must still restore (the
+// engine fences it above) instead of failing the whole restore.
+function assertReversalRecordable(state, customer, payment, excludePaymentId = null) {
+  if (!payment?.reversalLink) return;
+  const link = normalizeReversalLink(payment.reversalLink, payment.date);
+  if (!link || !(Number(payment.amount) < 0)) throw new Error('A reversal entry must be a negative amount linked to the original payment.');
+  if (moneyCents(payment.discount || 0) > 0
+    || ticketChargeLinesOf(payment).length > 0
+    || addonChargeLinesOf(payment).length > 0
+    || manualBaqayaSettlementLinesOf(payment).length > 0
+    || payment.kind === ADVANCE_PAYMENT_KIND
+    || lateFeeWaiverOf(payment)) {
+    throw new Error('A reversal must be a plain negative entry: it cannot carry a discount, settled charges, baqaya, advance tag, or late-fee waiver.');
+  }
+  const entries = customerPaymentEntries(customer);
+  const originals = entries.filter(({ payment: entry }) => canonicalPaymentIdKey(entry.id) === link.reversesPaymentId
+    && canonicalPaymentIdKey(entry.id) !== canonicalPaymentIdKey(excludePaymentId));
+  if (originals.length === 0) {
+    const elsewhere = (Array.isArray(state?.customers) ? state.customers : [])
+      .filter((other) => other && other.id !== customer.id)
+      .some((other) => customerPaymentEntries(other).some(({ payment: entry }) => canonicalPaymentIdKey(entry.id) === link.reversesPaymentId));
+    throw new Error(elsewhere
+      ? 'That original payment belongs to another customer, so this reversal cannot be recorded here.'
+      : 'The original payment for this reversal was not found for this customer.');
+  }
+  if (originals.length > 1) throw new Error('More than one payment carries that original payment id, so the reversal cannot be matched safely.');
+  const original = originals[0].payment;
+  if (original.voided === true) throw new Error('That original payment is voided, so it cannot be reversed.');
+  if (!(Number(original.amount) > 0) || reversalLinkOf(original)) throw new Error('That original payment is not a live receipt, so it cannot be reversed.');
+  if (typeof original.date === 'string' && typeof payment.date === 'string' && payment.date < original.date) {
+    throw new Error('A reversal cannot be dated before the original payment.');
+  }
+  const alreadyReversedCents = entries.reduce((sum, { payment: entry }) => {
+    if (canonicalPaymentIdKey(entry.id) === canonicalPaymentIdKey(excludePaymentId)) return sum;
+    if (entry.voided === true) return sum;
+    return reversalLinkOf(entry)?.reversesPaymentId === link.reversesPaymentId
+      ? sum + Math.abs(moneyCents(entry.amount)) : sum;
+  }, 0);
+  if (alreadyReversedCents + Math.abs(moneyCents(payment.amount)) > moneyCents(original.amount)) {
+    throw new Error('This reversal is more than the original payment still has unreversed. It may already be reversed.');
+  }
+}
+// Batch 20: once a reversal stands against an original, the
+// original is frozen history for delete/correct/void — changing it
+// would silently un-net the pair. (Deleting/voiding the REVERSAL
+// itself stays allowed: that is how a mistaken reversal is undone,
+// and the engine then lets the original stand again.)
+function assertPaymentNotReversed(customer, paymentId, verb) {
+  const target = canonicalPaymentIdKey(paymentId);
+  if (!target) return;
+  const reversed = customerPaymentEntries(customer).some(({ payment: entry }) => entry.voided !== true
+    && canonicalPaymentIdKey(entry.id) !== target
+    && reversalLinkOf(entry)?.reversesPaymentId === target);
+  if (reversed) throw new Error(`This payment has a reversal recorded, so it cannot be ${verb}. Undo the reversal first.`);
+}
 function checkCost(value, fieldId = null) {
   if (value === '' || value === null || value === undefined) return null;
   const number = Number(value);
@@ -2350,12 +2501,32 @@ export function paymentManualBaqayaCents(payment) {
 /** Settled cents per entry id, derived from the customer's non-voided payments. */
 export function manualBaqayaSettledCentsByEntry(customer) {
   const settled = new Map();
+  // Batch 20: a reversed payment's baqaya stamp settles only what
+  // its remaining effective amount still covers. The reversal eats
+  // the bill portion first (the engine's effective-amount rule), so
+  // the stamp shrinks only once the reversal passes the non-baqaya
+  // part; a full reversal reopens the baqaya in full.
+  const { netting } = reversalNettingForCustomer(customer);
   for (const bill of customer?.bills ?? []) {
     for (const payment of bill?.payments ?? []) {
       if (!payment || payment.voided === true) continue;
-      for (const line of manualBaqayaSettlementLinesOf(payment)) {
-        settled.set(line.entryId, (settled.get(line.entryId) ?? 0) + moneyCents(line.amount));
+      const lines = manualBaqayaSettlementLinesOf(payment);
+      if (lines.length === 0) continue;
+      const baqayaCents = lines.reduce((sum, line) => sum + moneyCents(line.amount), 0);
+      const info = netting.get(payment);
+      let reductionCents = 0;
+      if (info && info.reversedCents > 0) {
+        reductionCents = Math.min(baqayaCents, Math.max(0, info.reversedCents - Math.max(0, info.originalCents - baqayaCents)));
       }
+      const lineCents = lines.map((line) => moneyCents(line.amount));
+      for (let index = lineCents.length - 1; index >= 0 && reductionCents > 0; index--) {
+        const cut = Math.min(lineCents[index], reductionCents);
+        lineCents[index] -= cut;
+        reductionCents -= cut;
+      }
+      lines.forEach((line, index) => {
+        if (lineCents[index] > 0) settled.set(line.entryId, (settled.get(line.entryId) ?? 0) + lineCents[index]);
+      });
     }
   }
   return settled;
@@ -3079,7 +3250,9 @@ function totalsFromPayments(payments) {
       byMethod[method] = { amount: 0, count: 0, isDigital: isDigitalPaymentMethod(method) };
     }
     byMethod[method].amount += amt;
-    byMethod[method].count += 1;
+    // Batch 20: a reversal nets the method total on its own date
+    // but is not a new receipt — counts are positive entries only.
+    if (amt > 0) byMethod[method].count += 1;
   }
 
   return {
@@ -3197,6 +3370,9 @@ export function addPayment(state, customerId, month, fields, referenceDate = new
   const payment = { id: makeId(), ...validatePayment(fields, referenceDate, options), recordedAt: paymentRecordedAtStamp(referenceDate), receiptSequence };
   state = { ...state, receiptSequenceNext: receiptSequence + 1 };
   const customer = customerOrThrow(state, customerId);
+  // Batch 20: a reversal must name a live same-customer original
+  // and stay within what that original still has unreversed.
+  assertReversalRecordable(state, customer, payment);
   const existing = customer.bills.find(b => b.month === month);
   if (customer.archived && !existing) throw new Error('Archived customers cannot receive a new monthly bill. Unarchive the customer first.');
   assertDiscountWithinRemainingPayable(state, customerId, month, payment.discount, null, { prepayCoverage: prepayTermsOf(payment) !== null });
@@ -3217,6 +3393,13 @@ export function addPayment(state, customerId, month, fields, referenceDate = new
   // automatically clears the Waada promise. Outstanding is the allocation
   // balance across all priced bills (unpriced bills carry no due yet, so a
   // customer with no priced bill at all keeps the promise).
+  // Batch 20 side-effect fence: recording a REVERSAL is money going
+  // back, not a collection — it must never auto-clear/stamp a waada,
+  // drop the next-due-date override, or auto-unblock the customer,
+  // even when the (now reopened) balance arithmetic would otherwise
+  // look settled through other credit. The pair-netting engine
+  // reopens the dues; the promise/override/block state is untouched.
+  if (payment.reversalLink) return nextState;
   const updated = nextState.customers.find(c => c.id === customerId);
   if (updated && typeof updated.promiseDate === 'string' && updated.promiseDate.trim() !== '') {
     const allocations = calculatePaymentAllocations(nextState);
@@ -3273,6 +3456,8 @@ export function correctPayment(state, customerId, month, paymentId, fields, refe
   // SISP-34: a voided receipt is frozen history — correcting it would
   // silently drop the voided flag and un-void it.
   if (existingPayment.voided === true) throw new Error('Cannot correct a voided payment. Voided receipts are kept as history.');
+  // Batch 20: an original with a standing reversal is frozen.
+  assertPaymentNotReversed(customer, paymentId, 'corrected');
   // SISP-156: a receipt whose cash was already handed over from a shop
   // (any settled amount, even partial) cannot change channel — the
   // settlement record's allocations name the old channel's receipts, so
@@ -3557,8 +3742,13 @@ export function correctPayment(state, customerId, month, paymentId, fields, refe
       ]
     };
   }
+  // Batch 20: correcting a reversal re-checks it against its
+  // original (excluding itself from the already-reversed total).
+  assertReversalRecordable(state, customer, payment, paymentId);
   assertDiscountWithinRemainingPayable(state, customerId, month, payment.discount, paymentId, { prepayCoverage: prepayTermsOf(payment) !== null });
-  return autoUnblockCustomerIfSettled({ ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: c.bills.map(b => b.month !== month ? b : { ...b, payments: b.payments.map(p => p.id === paymentId ? payment : p) }) }) }, customerId, referenceDate);
+  const correctedState = { ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: c.bills.map(b => b.month !== month ? b : { ...b, payments: b.payments.map(p => p.id === paymentId ? payment : p) }) }) };
+  // Batch 20: a reversal correction never auto-unblocks either.
+  return payment.reversalLink ? correctedState : autoUnblockCustomerIfSettled(correctedState, customerId, referenceDate);
 }
 
 export function deletePayment(state, customerId, month, paymentId, referenceDate = new Date(), options = {}) {
@@ -3567,6 +3757,8 @@ export function deletePayment(state, customerId, month, paymentId, referenceDate
   if (!bill?.payments.some(payment => payment.id === paymentId)) throw new Error('Payment not found.');
   // SISP-34: deleting a voided row would erase the void audit trail.
   if (bill.payments.find(payment => payment.id === paymentId)?.voided === true) throw new Error('Cannot delete a voided payment. Voided receipts are kept as history.');
+  // Batch 20: an original with a standing reversal is frozen.
+  assertPaymentNotReversed(customer, paymentId, 'deleted');
   // Sharafat 61: deleting a payment whose cash was already handed over from
   // a shop would leave the shop settlement's allocations pointing at a
   // payment that no longer exists — the same refusal voidPayment enforces
@@ -4003,17 +4195,21 @@ export function summarizeCustomerReceipts(customer) {
       let date;
       try { date = checkOptionalDate(payment.date, 'Payment date'); } catch { continue; }
       const amount = Number(payment.amount);
-      if (!date || !Number.isFinite(amount) || amount <= 0) continue;
+      // Batch 20: a genuine reversal nets the receipt total in the
+      // month its cash went back, but is not a new receipt. A plain
+      // negative (damaged) row still counts for nothing.
+      const isReversal = amount < 0 && reversalLinkOf(payment) !== null;
+      if (!date || !Number.isFinite(amount) || (amount <= 0 && !isReversal)) continue;
       const amountCents = moneyCents(amount);
-      if (!Number.isSafeInteger(amountCents) || amountCents <= 0) continue;
+      if (!Number.isSafeInteger(amountCents) || amountCents === 0 || (amountCents < 0 && !isReversal)) continue;
       if (paymentId) seenPaymentIds.add(paymentId);
       totalCents += amountCents;
       const month = date.slice(0, 7);
       const bucket = monthlyCents.get(month) ?? { amountCents:0, receiptCount:0 };
       bucket.amountCents += amountCents;
-      bucket.receiptCount++;
+      if (amountCents > 0) bucket.receiptCount++;
       monthlyCents.set(month, bucket);
-      receiptCount++;
+      if (amountCents > 0) receiptCount++;
     }
   }
   return {
@@ -4183,6 +4379,30 @@ function calculatePaymentAllocationsCompute(state) {
       }
     };
     const bills = [...(customer.bills ?? [])].sort((a,b) => a.month.localeCompare(b.month));
+    // Batch 20: reversal pair-netting pre-pass (see
+    // reversalNettingForCustomer). A reversal never allocates; a
+    // fully reversed original allocates nothing either (voided
+    // treatment); a partial reversal allocates only the original's
+    // remaining effective amount. actualReceiptsCents is therefore
+    // the NET receipt figure for the bill — a fully reversed pair
+    // reads exactly like the payment never happened, on whichever
+    // bill months the two entries sit. (Cash-by-date surfaces net
+    // the negative entry on its own date separately.)
+    const { netting: reversalNetting, reversalInfo } = reversalNettingForCustomer(customer);
+    const effectiveCentsOf = (payment) => {
+      if (reversalInfo.has(payment) || safeCents(payment.amount) < 0) return 0;
+      return reversalNetting.get(payment)?.effectiveCents ?? safeCents(payment.amount);
+    };
+    const allocationExcluded = (payment) => reversalInfo.has(payment)
+      || safeCents(payment.amount) < 0
+      || reversalNetting.get(payment)?.fullyReversed === true;
+    const zeroedLedger = (payment, billMonth, billUnpriced) => {
+      const info = reversalNetting.get(payment);
+      const rev = reversalInfo.get(payment);
+      return { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:billMonth, date:payment.date, method:payment.method, amount:0, discount:0, discountReason:'', allocations:[], excessCents:0, unappliedCreditCents:0, billUnpriced, ticketChargeCents:0, addonChargeCents:0, manualBaqayaCents:0, targetMonth:null,
+        ...(info ? { reversedCents:info.reversedCents, fullyReversed:true } : {}),
+        ...(rev ? { isReversal:true, reversalAppliedCents:rev.appliedCents, reversesPaymentId:rev.reversesPaymentId } : {}) };
+    };
     // December-paid bug fix: untargeted excess credit settles EARLIER
     // unpaid bills (oldest first) before it may flow forward as advance.
     // A late collection recorded against a later month was minting
@@ -4229,7 +4449,7 @@ function calculatePaymentAllocationsCompute(state) {
         }
         return true;
       }).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-      summary.actualReceiptsCents = payments.reduce((sum,payment) => sum + safeCents(payment.amount), 0);
+      summary.actualReceiptsCents = payments.reduce((sum,payment) => sum + effectiveCentsOf(payment), 0);
       const amount = bill.dueAmount;
       // Sharafat 18: a flagged zero bill takes the priced path below
       // (billAmountCents 0, balanceDueCents 0) — its payments still
@@ -4242,7 +4462,11 @@ function calculatePaymentAllocationsCompute(state) {
         // the bill was priced vanished from every later bill, the monthly
         // report and the dashboard pending-credit total.
         for (const payment of payments) {
-          const amountCents = safeCents(payment.amount);
+          if (allocationExcluded(payment)) {
+            byPaymentId.set(payment.id, zeroedLedger(payment, bill.month, true));
+            continue;
+          }
+          const amountCents = effectiveCentsOf(payment);
           // SISP-43: the ticket-charge portion of the receipt is consumed
           // by the tickets — only the rest is unused credit here.
           const ticketChargeCents = paymentTicketChargeCents(payment);
@@ -4260,7 +4484,7 @@ function calculatePaymentAllocationsCompute(state) {
           // customer is credited cash + discount = the full gross.
           const prepayDiscountCents = prepayTermsOf(payment) ? safeCents(payment.discount || 0) : 0;
           const creditCents = Math.max(0, amountCents - ticketChargeCents - addonChargeCents - manualBaqayaCents) + prepayDiscountCents;
-          const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:bill.month, date:payment.date, method:payment.method, amount:Number(payment.amount), discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:creditCents, unappliedCreditCents:0, billUnpriced:true, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(prepayDiscountCents > 0 ? { prepayDiscountCreditCents:prepayDiscountCents } : {}) };
+          const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:bill.month, date:payment.date, method:payment.method, amount:amountCents / 100, discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:creditCents, unappliedCreditCents:0, billUnpriced:true, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(prepayDiscountCents > 0 ? { prepayDiscountCreditCents:prepayDiscountCents } : {}), ...(reversalNetting.get(payment)?.reversedCents > 0 ? { reversedCents:reversalNetting.get(payment).reversedCents } : {}) };
 
           byPaymentId.set(payment.id, paymentLedger);
           if (creditCents > 0) {
@@ -4371,7 +4595,11 @@ function calculatePaymentAllocationsCompute(state) {
 
       let sameMonthReceiptCapacityCents = dueRemainingCents;
       for (const payment of payments) {
-        const amountCents = safeCents(payment.amount);
+        if (allocationExcluded(payment)) {
+          byPaymentId.set(payment.id, zeroedLedger(payment, bill.month, false));
+          continue;
+        }
+        const amountCents = effectiveCentsOf(payment);
         // SISP-43: only the bill portion of the receipt can settle this
         // bill or become credit — the ticket-charge portion is already
         // spent on the tickets named in the payment's stamp.
@@ -4385,7 +4613,7 @@ function calculatePaymentAllocationsCompute(state) {
         const addonChargeCents = paymentAddonChargeCents(payment);
         const billPortionCents = Math.max(0, amountCents - ticketChargeCents - addonChargeCents - manualBaqayaCents);
         const discountCents = safeCents(payment.discount || 0);
-        const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:bill.month, date:payment.date, method:payment.method, amount:Number(payment.amount), discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:0, unappliedCreditCents:0, billUnpriced:false, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment) };
+        const paymentLedger = { paymentId:payment.id, customerId:customer.id, customerNumber:customer.customerNumber, customerName:customer.name, originMonth:bill.month, date:payment.date, method:payment.method, amount:amountCents / 100, discount:payment.discount ? Number(payment.discount) : 0, discountReason:payment.discountReason || '', allocations:[], excessCents:0, unappliedCreditCents:0, billUnpriced:false, ticketChargeCents, addonChargeCents, manualBaqayaCents, targetMonth:advancePaymentTargetMonth(payment), ...(reversalNetting.get(payment)?.reversedCents > 0 ? { reversedCents:reversalNetting.get(payment).reversedCents } : {}) };
 
         byPaymentId.set(payment.id, paymentLedger);
 

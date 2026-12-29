@@ -38,19 +38,26 @@
  *      treated as the more recent one. When NO payment carries a stamp
  *      (the whole pre-SISP-146 ledger) the ordering is exactly the old
  *      date + traversal rule — the default list is unchanged.
- *   7. SISP-174 — filter pills DERIVE from the payment pool itself,
+ *   7. SISP-174 — filter pills DERIVE from the payments themselves,
  *      never from a hardcoded shop or method list: a payment collected
  *      at a shop (resolveShopCollector over method/paidBy — the same
  *      derivation shop-settlement uses) belongs to that shop's pill;
  *      any other payment belongs to its recorded method's pill. A pill
- *      exists only when at least one pool payment matches it, and its
- *      count is the number of matches in the same pool.
+ *      exists only when at least one ledger payment matches it.
  *   8. SISP-174 — pool: the card builds a wider pool
  *      (RECENT_PAYMENTS_FILTER_POOL) so a selected filter can reach
  *      matching payments beyond the global top 5, then shows the
  *      newest RECENT_PAYMENTS_LIMIT matches. With no filter selected,
  *      the visible rows are the pool's first RECENT_PAYMENTS_LIMIT —
  *      identical to buildRecentPayments(state) with the default limit.
+ *   9. Batch20 Dashboard — pill counts, the All count, and the
+ *      "Showing 3 of N" denominator count the WHOLE ledger (every
+ *      eligible payment, same voided/date/amount/dedup rules), not
+ *      the 25-row pool: "All 25" beside a ledger of hundreds read as
+ *      the ledger size. Only the ROWS stay capped at the 25 pool —
+ *      a pill whose newest match sits outside the pool shows its
+ *      true ledger count with zero recent rows, and the showing
+ *      note states that plainly (0 of N).
  *
  * Tests use synthetic data only.
  */
@@ -349,6 +356,24 @@ export function buildRecentPaymentPills(rows) {
  * @param {string} filterKey - RECENT_PAYMENTS_ALL_FILTER or a pill key.
  * @param {number} [limit] - max rows to return (default 5).
  */
+/**
+ * Batch20 Dashboard: everything the card renders, in one ledger pass.
+ * `pool` is the newest RECENT_PAYMENTS_FILTER_POOL rows (the row cap,
+ * unchanged); `total` and `pills` count the whole ledger (rule 9).
+ * buildRecentPayments already ranks every eligible payment before
+ * slicing, so the full count costs no extra traversal.
+ *
+ * @returns {{pool: Array, total: number, pills: Array<{key,label,count}>}}
+ */
+export function buildRecentPaymentsCard(state) {
+  const ledgerRows = buildRecentPayments(state, Number.MAX_SAFE_INTEGER);
+  return {
+    pool: ledgerRows.slice(0, RECENT_PAYMENTS_FILTER_POOL),
+    total: ledgerRows.length,
+    pills: buildRecentPaymentPills(ledgerRows)
+  };
+}
+
 export function filterRecentPayments(rows, filterKey, limit = RECENT_PAYMENTS_LIMIT) {
   const list = Array.isArray(rows) ? rows : [];
   const cap = Number.isSafeInteger(limit) && limit > 0 ? limit : RECENT_PAYMENTS_LIMIT;

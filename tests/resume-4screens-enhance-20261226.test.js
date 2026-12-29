@@ -27,7 +27,8 @@ test('QC: search matches father/alias and digit-only phone', () => {
 test('Due: one shared allocation hisaab, area/package search, tel link', () => {
   assert.equal((owner.match(/calculatePaymentAllocations\(state\)/g) || []).length, 1);
   // Batch4: area/package search rides the shared matcher now.
-  assert.match(owner, /searchFieldsMatchQuery\(\[row\.name,customer\?\.nameUrdu,row\.area,row\.package,/);
+  assert.match(owner, /const textFields = \[row\?\.name, customer\?\.name, customer\?\.nameUrdu, row\?\.area, row\?\.package,/); // batch20 search parity fields
+  assert.match(owner, /customer\?\.area, customer\?\.mohalla, customer\?\.zone, customer\?\.address, \.\.\.aliasFields\]/);
   assert.match(owner, /href="tel:/);
 });
 

@@ -157,7 +157,16 @@ export function quickCollectReversalUndoIsPlainPayment(facts = {}) {
     ?? reversalSafeGet(facts, 'ticket_charges').value;
   const addonCharges = reversalSafeGet(facts, 'addonCharges').value
     ?? reversalSafeGet(facts, 'addon_charges').value;
-  for (const key of ['hasWaiver', 'has_waiver', 'hasWaadaStamp', 'has_waada_stamp']) {
+  // Batch 20: a manual-baqaya settlement is a side effect too — the
+  // reversal moves money only and would leave the baqaya entries
+  // settled by cash that came back. Same for a package follow: the
+  // auto-package rollback stamp means the payment repriced the
+  // customer, and a money-only reversal would leave the new package
+  // standing. Both keep the five-second undo, which restores them.
+  const manualBaqayaSettlements = reversalSafeGet(facts, 'manualBaqayaSettlements').value
+    ?? reversalSafeGet(facts, 'manual_baqaya_settlements').value;
+  for (const key of ['hasWaiver', 'has_waiver', 'hasWaadaStamp', 'has_waada_stamp',
+    'hasManualBaqaya', 'has_manual_baqaya', 'hasPackageRollback', 'has_package_rollback']) {
     const got = reversalSafeGet(facts, key);
     if (!got.ok) return false;
     const flag = got.value;
@@ -165,7 +174,7 @@ export function quickCollectReversalUndoIsPlainPayment(facts = {}) {
       && ['false', 'no', 'n', '0', '', 'نہیں', 'نہ'].includes(reversalFoldKey(flag))) continue;
     if (flag) return false;
   }
-  for (const list of [ticketCharges, addonCharges]) {
+  for (const list of [ticketCharges, addonCharges, manualBaqayaSettlements]) {
     if (list === undefined || list === null) continue;
     if (!Array.isArray(list)) return false;
     const real = list.filter((entry) => entry !== null && entry !== undefined && entry !== false

@@ -57,7 +57,10 @@ test('QC list cap 100 + showing footer + show-more button', () => {
 
 // 4. Due search parity + cap wiring (source pins, owner-ui is DOM-bound).
 test('Due: shared matcher with nameUrdu, cap across groups, resets', () => {
-  assert.match(owner, /searchFieldsMatchQuery\(\[row\.name,customer\?\.nameUrdu,row\.area,row\.package,\.\.\.aliasFields\],query\)/);
+  // Batch20 Due: fields expanded (customer area/mohalla/zone/address)
+  // into textFields; the shared matcher still runs over them.
+  assert.match(owner, /searchFieldsMatchQuery\(textFields, text\)/);
+  assert.match(owner, /customer\?\.area, customer\?\.mohalla, customer\?\.zone, customer\?\.address/);
   assert.match(owner, /let recoveryShownLimit=100;/);
   assert.match(owner, /recoveryRenderBudget=recoveryShownLimit/);
   assert.match(owner, /data-recovery-show-more/);

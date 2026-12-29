@@ -417,6 +417,20 @@ export function createQuickUndoController(deps = {}) {
   return {
     offer,
     undo,
+    /**
+     * Batch 20: retire the pending offer when it names this payment
+     * — e.g. the payment was just reversed through the sixty-second
+     * reversal undo, so the host toast must never offer to delete a
+     * payment that already has a reversal standing against it.
+     * Returns true when an offer was retired.
+     */
+    cancelFor: (paymentId) => {
+      if (!pendingEntry) return false;
+      const wanted = undoCanonId(paymentId);
+      if (!wanted || undoCanonId(undoSafeRead(pendingEntry, 'paymentId')) !== wanted) return false;
+      clearOffer();
+      return true;
+    },
     /** The currently offered entry (a copy), or null. */
     pending: () => (pendingEntry ? { ...pendingEntry } : null),
     /** Retire any pending offer without reversing (page teardown). */

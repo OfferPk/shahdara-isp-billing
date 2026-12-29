@@ -90,9 +90,10 @@ test('acceptance: the bad row stays in byPaymentId — it is not dropped, only i
   const ledger = allocations.byPaymentId.get('pay-bad');
   assert.ok(ledger, 'the bad payment still has a ledger entry');
   assert.equal(ledger.allocations.length, 0, 'nothing was applied from the bad payment');
-  // Deliberate: the ledger amount is left as Number("abc") = NaN for
-  // the Plan 566 display guards — only the engine sums are guarded.
-  assert.ok(Number.isNaN(ledger.amount), 'ledger amount is left untouched (display guards own it)');
+  // Batch20: pair-netting pre-pass reads the amount through the same
+  // finite guard, so the ledger amount is a finite 0 — still not
+  // dropped, and display guards see a safe figure either way.
+  assert.equal(ledger.amount, 0, 'ledger amount is finite 0, row not dropped');
 });
 
 test('acceptance: the other customer in the same state is unaffected', () => {

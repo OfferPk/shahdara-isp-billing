@@ -92,7 +92,12 @@ test('batch21 khooji: breakdown bohat chhota ho to raqam rok di jati hai (suppre
   }, { referenceDate: REF });
   assert.deepEqual(payload.expenses.byCategoryCurrent, {});
   assert.equal(payload.expenses.byCategorySuppressed, true);
-  assert.equal(payload.expenses.current, 2500); // headline total preview mein dikhta hai
+  // Batch 22: headline bhi roka gaya — pehle ye pin kamzori ko pakka
+  // karta tha (ek entry ki raqam expenses.current se khul jati thi).
+  assert.equal(payload.expenses.current, null);
+  assert.equal(payload.munafa.current, null);
+  assert.ok(payload.headlineSuppressed.includes('expenses.current'));
+  assert.ok(!JSON.stringify(payload).includes('2500'));
 });
 
 function owingCustomers(specs) {
@@ -128,6 +133,11 @@ test('batch21 khooji: kul baqaya bills<3 hon to age raqam rok di jati hai', () =
   }, { referenceDate: REF });
   assert.deepEqual(payload.baqayaAge.otherAge, { bills: 1, amount: null });
   assert.ok(!JSON.stringify(payload.baqayaAge).includes('7777'));
+  // Batch 22: poora serialized payload — headline se bhi nahi khulta.
+  assert.equal(payload.baqi.current, null);
+  assert.equal(payload.baqi.total, null);
+  assert.equal(payload.billed.current, null);
+  assert.ok(!JSON.stringify(payload).includes('7777'));
 });
 
 /* ---------- (2)+(3) ek hi guard: sawal / roadmap / purana mashwara ---------- */

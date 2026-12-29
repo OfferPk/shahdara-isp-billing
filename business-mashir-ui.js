@@ -29,7 +29,8 @@ import {
 } from './gemini-keys.js';
 import {
   buildBusinessMashirAggregate, buildMashirPrompt, parseMashirAdvice,
-  guardMashirQuestion, guardMashirPayload, createGeminiMashirProvider,
+  guardMashirQuestion, guardMashirPayload, mashirQuestionWarnings,
+  createGeminiMashirProvider,
   loadMashirAdvice, saveMashirAdvice, mashirDailyAdviceDue,
   loadMashirRoadmap, saveMashirRoadmap, mergeMashirRoadmapSteps,
   toggleMashirRoadmapStep, mashirChartBars
@@ -67,9 +68,11 @@ export function renderMashirChartHtml(payload, translate = t) {
   const bars = mashirChartBars(payload);
   const rows = bars.map((bar) => {
     const label = translate(CHART_LABEL_KEYS[bar.id] ?? bar.id);
-    const value = bar.id === 'customers'
-      ? String(bar.value)
-      : `PKR ${bar.value.toLocaleString('en-PK')}`;
+    const value = bar.value === null
+      ? translate('bm_suppressed_small')
+      : bar.id === 'customers'
+        ? String(bar.value)
+        : `PKR ${bar.value.toLocaleString('en-PK')}`;
     return `<div class="bm-bar-row">`
       + `<span class="bm-bar-label">${escapeHtml(label)}</span>`
       + `<span class="bm-bar-track" aria-hidden="true"><span class="bm-bar-fill bm-bar-fill--${bar.id}" style="width:${bar.percent}%"></span></span>`
@@ -97,6 +100,9 @@ export function initBusinessMashirCard(options = {}) {
   let message = '';
   let busy = false;
   let lastBlocked = null;
+  // Naam/pata/raqam shak wala sawal: warning ke baad pehla confirm
+  // sirf tasdeeq hai, doosra confirm bhejta hai (dobara preview).
+  let questionSuspectAck = false;
 
   const currentKey = () => {
     const usable = getNextUsableKey(storage);
@@ -119,6 +125,15 @@ export function initBusinessMashirCard(options = {}) {
     });
   }
 
+  // Chart sirf phone par dikhta hai: asal number wahan, bheja janay
+  // wala payload headline suppression ke saath alag banta hai.
+  function aggregateChart() {
+    return buildBusinessMashirAggregate(getState() ?? {}, {
+      dashboard: dashboardTotals,
+      forLocalChart: true
+    });
+  }
+
   function render(preserve = {}) {
     const blocked = isBlocked();
     lastBlocked = blocked;
@@ -127,6 +142,7 @@ export function initBusinessMashirCard(options = {}) {
       // DOM se saaf. Pending payload bhi khatam, taake mode wapas
       // owner honay par purana preview confirm na ho sakay.
       pendingPayload = null;
+      questionSuspectAck = false;
       message = '';
       card.innerHTML = `<h3 class="bm-title">${escapeHtml(t('bm_title'))}</h3>`
         + `<p class="bm-note">${escapeHtml(t('bm_owner_only'))}</p>`;
@@ -191,6 +207,11 @@ export function initBusinessMashirCard(options = {}) {
     const previewBlock = pendingPayload
       ? `<div class="bm-preview">`
         + `<p class="bm-preview-title">${escapeHtml(t('bm_preview_title'))}</p>`
+        + (Array.isArray(pendingPayload.questionWarnings) && pendingPayload.questionWarnings.length
+          ? `<p class="bm-warn" role="alert">${escapeHtml(t('bm_guard_suspect'))}</p>` : '')
+        + ((Array.isArray(pendingPayload.privacyDropped) && pendingPayload.privacyDropped.length)
+            || (Array.isArray(pendingPayload.headlineSuppressed) && pendingPayload.headlineSuppressed.length)
+          ? `<p class="bm-note">${escapeHtml(t('bm_preview_privacy_note'))}</p>` : '')
         + `<pre class="bm-preview-json">${escapeHtml(JSON.stringify(pendingPayload, null, 2))}</pre>`
         + `<p class="bm-note">${escapeHtml(t('bm_preview_note'))}</p>`
         + `<div class="bm-row">`
@@ -210,7 +231,7 @@ export function initBusinessMashirCard(options = {}) {
       + adviceBlock
       + `<p class="bm-note">${escapeHtml(t('bm_offline_note'))}</p>`
       + `<h4 class="bm-subtitle">${escapeHtml(t('bm_chart_title'))}</h4>`
-      + `<div id="bmChart">${renderMashirChartHtml(aggregate())}</div>`
+      + `<div id="bmChart">${renderMashirChartHtml(aggregateChart())}</div>`
       + `<h4 class="bm-subtitle">${escapeHtml(t('bm_roadmap_title'))}</h4>`
       + roadmapBlock
       + `<h4 class="bm-subtitle">${escapeHtml(t('bm_question_title'))}</h4>`
@@ -238,8 +259,9 @@ export function initBusinessMashirCard(options = {}) {
       const guard = guardMashirQuestion(question);
       if (!guard.ok) {
         pendingPayload = null;
+        questionSuspectAck = false;
         message = guard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
-        render(preserveInputs());
+        render({ questionInput: '' });
         return;
       }
     }
@@ -249,7 +271,11 @@ export function initBusinessMashirCard(options = {}) {
       return;
     }
     pendingPayload = aggregate(question);
-    message = '';
+    questionSuspectAck = false;
+    // Naam/pata/raqam shak: preview warning ke saath dobara dikhta
+    // hai, pehla confirm sirf tasdeeq hoga (confirmSend mein).
+    message = Array.isArray(pendingPayload.questionWarnings)
+      && pendingPayload.questionWarnings.length ? t('bm_guard_suspect') : '';
     render(preserveInputs());
   }
 
@@ -274,7 +300,20 @@ export function initBusinessMashirCard(options = {}) {
     const payloadGuard = guardMashirPayload(pendingPayload);
     if (!payloadGuard.ok) {
       pendingPayload = null;
+      questionSuspectAck = false;
       message = payloadGuard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
+      render(preserveInputs());
+      return;
+    }
+    // Shak wala sawal dobara preview par hai: pehla confirm warning
+    // ki tasdeeq hai, bhejna doosray confirm par hoga.
+    const suspect = (Array.isArray(pendingPayload.questionWarnings)
+      && pendingPayload.questionWarnings.length > 0)
+      || (typeof pendingPayload.question === 'string'
+        && mashirQuestionWarnings(pendingPayload.question).length > 0);
+    if (suspect && !questionSuspectAck) {
+      questionSuspectAck = true;
+      message = t('bm_guard_suspect_confirm');
       render(preserveInputs());
       return;
     }
@@ -286,6 +325,7 @@ export function initBusinessMashirCard(options = {}) {
         // Jawab aanay tak mode collector ho gaya: mashwara save nahi,
         // card owner-only render hoga (finally mein).
         pendingPayload = null;
+        questionSuspectAck = false;
         message = '';
         return;
       }
@@ -293,9 +333,13 @@ export function initBusinessMashirCard(options = {}) {
         message = sendErrorMessage(result);
         return;
       }
-      const advice = parseMashirAdvice(result.text);
+      // Jawab validation save se pehle, isi payload ke numberon par:
+      // ghara number/phone/naam/hukm wali satar save nahi hoti.
+      const advice = parseMashirAdvice(result.text, pendingPayload);
       if (!advice.mashwara) {
-        message = t('bm_error_generic');
+        pendingPayload = null;
+        questionSuspectAck = false;
+        message = t('bm_advice_rejected');
         return;
       }
       saveMashirAdvice(advice, storage);
@@ -303,7 +347,8 @@ export function initBusinessMashirCard(options = {}) {
         saveMashirRoadmap(mergeMashirRoadmapSteps(loadMashirRoadmap(storage), advice.steps), storage);
       }
       pendingPayload = null;
-      message = '';
+      questionSuspectAck = false;
+      message = advice.dropped && advice.dropped.length ? t('bm_advice_cleaned') : '';
     } finally {
       busy = false;
       render(preserveInputs());
@@ -372,7 +417,7 @@ export function initBusinessMashirCard(options = {}) {
       const guard = guardMashirQuestion(question);
       if (!guard.ok) {
         message = guard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
-        render(preserveInputs());
+        render({ questionInput: '' });
         return;
       }
       startPreview(question);
@@ -380,6 +425,7 @@ export function initBusinessMashirCard(options = {}) {
       await confirmSend();
     } else if (action === 'cancel-send') {
       pendingPayload = null;
+      questionSuspectAck = false;
       message = '';
       render(preserveInputs());
     }
@@ -466,7 +512,7 @@ export function initBusinessMashirCard(options = {}) {
         return;
       }
       const chartEl = doc.getElementById('bmChart');
-      if (chartEl) chartEl.innerHTML = renderMashirChartHtml(aggregate());
+      if (chartEl) chartEl.innerHTML = renderMashirChartHtml(aggregateChart());
     },
     _pendingPayload: () => pendingPayload
   };

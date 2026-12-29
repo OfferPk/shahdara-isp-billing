@@ -19,6 +19,9 @@ import { addonChargesPending, pendingAddonChargeTotals } from './speed-addon.js'
 import { groupAreasWithCounts, validatePakistanPhone } from './form-validation.js';
 import { t, getAppLanguage } from './nav-language.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
+// Batch22 Due: installation wasooli reuses the Dashboard edit —
+// connectionFeeCollected moves, a bill payment is never created.
+import { applyInstallationPendingEdit } from './dashboard-install-pending.js';
 import { searchFieldsMatchQuery, phoneDigitsMatch } from './customer-search-filter.js';
 import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
 import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
@@ -181,11 +184,21 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
     paymentDate: latest?.date,
     ticketCharges: row?.ticketCharges ?? 0,
     boostCharges: row?.boostCharges ?? 0,
+    // Batch22 Due: installation baqaya + next-month bill ride the
+    // draft as their own named lines — the kul still matches the
+    // card, but January is never demanded in December.
+    installationPending: row?.installationPending ?? centsPart(row?.installationPendingCents) / 100,
     breakdown: {
       billDues: row?.billDues ?? centsPart(row?.billDuesCents) / 100,
+      dueBillDues: row?.dueBillDues ?? centsPart(row?.dueBillDuesCents) / 100,
+      futureBill: row?.futureBill ?? centsPart(row?.futureBillCents) / 100,
+      futureMonth: row?.futureMonth ?? null,
+      futureDueDate: row?.futureDueDate ?? null,
+      futureBills: Array.isArray(row?.futureBills) ? row.futureBills : [],
       manualBaqaya: row?.manualBaqaya ?? centsPart(row?.manualBaqayaCents) / 100,
       ticketCharges: row?.ticketCharges ?? 0,
       boostCharges: row?.boostCharges ?? 0,
+      installationPending: row?.installationPending ?? centsPart(row?.installationPendingCents) / 100,
       billArrears: centsPart(row?.billArrearsCents) / 100,
       arrearsCents: centsPart(row?.arrearsCents),
       currentMonthCents: centsPart(row?.currentMonthCents),
@@ -193,6 +206,40 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
       oldestManualBaqayaDate: row?.oldestManualBaqayaDate ?? null
     }
   };
+}
+
+// Batch22 Due: the Bill Reminder default from the SAME scorer row
+// the Due card shows — bill dues (due + next month named apart),
+// manual baqaya, ticket/boost charges from the charges map and
+// installation baqaya. Card total = draft total = reminder
+// default, to the cent, no rounding. A customer the scorer does
+// not list (settled / free / archived) owes nothing here.
+export function recoveryReminderBreakdown(state, customerId, tickets, referenceDate = new Date()) {
+  const zero = {
+    total: 0, billDues: 0, dueBillDues: 0, futureBill: 0,
+    futureMonth: null, futureDueDate: null, manualBaqaya: 0,
+    ticketCharges: 0, boostCharges: 0, installationPending: 0
+  };
+  try {
+    const result = buildSmartDuesRecovery(state, referenceDate, null,
+      recoveryChargesByCustomer(state, tickets, referenceDate));
+    const row = result.groups.flatMap((group) => group.customers)
+      .find((item) => String(item.customerId) === String(customerId));
+    if (!row) return zero;
+    return {
+      total: row.outstanding,
+      billDues: row.billDues,
+      dueBillDues: row.dueBillDues,
+      futureBill: row.futureBill,
+      futureMonth: row.futureMonth,
+      futureDueDate: row.futureDueDate,
+      futureBills: row.futureBills,
+      manualBaqaya: row.manualBaqaya,
+      ticketCharges: row.ticketCharges,
+      boostCharges: row.boostCharges,
+      installationPending: row.installationPending
+    };
+  } catch { return zero; }
 }
 
 // Batch19 DUE4: status badges for the Due card, display-only from
@@ -732,6 +779,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   // survives re-renders in this closure set, same pattern as
   // recoveryPhoneEditing above.
   let recoveryWhatsappOpen=new Set();
+  let recoveryInstallSaving=false;
   // Batch8 Due: chosen draft template per customer survives
   // re-renders, like the open state — it used to reset silently.
   let recoveryTemplateByCustomer=new Map();
@@ -800,6 +848,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Sort runs only for groups the render budget reaches.
     const pillCounts={all:0,waada:0,charges:0};
     let recoveryShownChargesCents=0;
+    let recoveryShownFutureCents=0,recoveryShownInstallCents=0;
     const groupData=result.groups.map(group=>{
       const filtered=[];let cents=0,arrears=0,current=0;
       for(const row of group.customers){
@@ -808,7 +857,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         pillCounts[row.group]=(pillCounts[row.group]??0)+1;
         const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:row.group===recoveryFilter.priority);
         if(!priorityOk)continue;
-        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);
+        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);recoveryShownFutureCents+=(row.futureBillCents||0);recoveryShownInstallCents+=(row.installationPendingCents||0);
       }
       recoveryShownCount+=filtered.length;recoveryShownCents+=cents;
       recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
@@ -832,6 +881,16 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}${row.promiseAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
         const charges={ticket:row.ticketCharges??0,boost:row.boostCharges??0,total:row.charges??0};
         const chargesLine=charges.total>0?`<span class="recovery-charges-line">${escapeHtml([charges.ticket>0?`${t('prof_current_ticket_charges')}: ${formatAmount(charges.ticket)}`:'',charges.boost>0?`${t('boost_current_charges')}: ${formatAmount(charges.boost)}`:'',t('due_total_payable',null,{total:formatAmount(row.outstanding)})].filter(Boolean).join(' · '))}</span>`:'';
+        // Batch22 Due: installation baqaya + next-month bill as
+        // their own labelled lines under the kul, charges-style.
+        // Unknown collected is named and NOT in the kul.
+        const installLine=row.installationPendingCents>0?`<span class="recovery-charges-line recovery-install-line">${escapeHtml(t('due_install_line',null,{amount:formatAmount(row.installationPending)}))}</span>`
+          :row.installationStatus==='unknown'?`<span class="recovery-charges-line recovery-install-line">${escapeHtml(t('due_install_unknown',null,{amount:formatAmount(row.installationFee??0)}))}</span>`:'';
+        const futureLine=row.futureBillCents>0?`<span class="recovery-charges-line recovery-next-month-line">${escapeHtml(t('due_next_month_line',null,{month:dueMonthLabel(row.futureMonth),amount:formatAmount(row.futureBill),date:dueDateLabel(row.futureDueDate)}))}</span>`:'';
+        // Batch22 Due: installation wasooli on the card — rakam
+        // connectionFeeCollected mein jati hai, bill payment
+        // kabhi nahi banta. Editor sirf pending par dikhta hai.
+        const installEditor=row.installationPendingCents>0?`<span class="recovery-install-editor" style="display:flex;gap:6px;align-items:center;width:100%"><input type="number" inputmode="decimal" min="0" step="0.01" placeholder="${escapeHtml(String(row.installationPending))}" aria-label="${escapeHtml(t('due_install_amount_aria',null,{name:row.name}))}" data-recovery-install-input="${escapeHtml(row.customerId)}" style="min-height:44px;flex:1;min-width:0"><button class="secondary-button" type="button" style="min-height:44px" aria-label="${escapeHtml(t('due_install_collect_aria',null,{name:row.name}))}" data-recovery-install-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('due_install_collect'))}</button></span>`:'';
         // Batch19 DUE4: blocked / vacation-hold / shield badges on
         // the card (display-only, from the customer record — the
         // scorer row and due figure are untouched), same words
@@ -841,6 +900,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           const label=t(badge.key,null,params);
           return `<span class="ds-chip ds-chip--info recovery-status-badge" data-recovery-status-badge="${escapeHtml(badge.kind)}" title="${escapeHtml(label)}">${escapeHtml(label)}</span>`;
         }).join('');
+        // Batch22 Due: installation-only card par Collect (bill
+        // payment) nahi — wasooli editor hi sahi raasta hai.
+        const installOnly=row.installationPendingCents>0&&row.openBillCount===0
+          &&!(row.manualBaqayaCents>0)&&!(row.chargesCents>0)&&!(row.futureBillCents>0);
         const chosenTemplate=recoveryTemplateByCustomer.get(row.customerId)??'friendly';
         const templateOptions=sharedTemplateOptions.replace(`value="${chosenTemplate}"`,`value="${chosenTemplate}" selected`);
         // Batch8 Due: draft text is built only when the WhatsApp
@@ -880,7 +943,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(savedPhone.trim())contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-disabled="true" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t(chosenTemplate==='payment-confirmation'&&!lastPaid?'due_no_saved_payment':'due_no_whatsapp_number'))}</a>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions"><button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${installLine}${futureLine}${installEditor}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${installOnly?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
@@ -899,7 +962,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // payable, so the charges subtotal is named separately — the
     // payable is never mistaken for charges alone. Other states keep
     // the line byte-identical.
-    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}${recoveryFilter.priority==='charges'?` · ${t('due_showing_charges',null,{charges:formatAmount(recoveryShownChargesCents/100)})}`:''}`;
+    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}${recoveryFilter.priority==='charges'?` · ${t('due_showing_charges',null,{charges:formatAmount(recoveryShownChargesCents/100)})}`:''}${recoveryShownFutureCents>0?` · ${t('due_showing_next',null,{amount:formatAmount(recoveryShownFutureCents/100)})}`:''}${recoveryShownInstallCents>0?` · ${t('due_showing_install',null,{amount:formatAmount(recoveryShownInstallCents/100)})}`:''}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
@@ -965,6 +1028,13 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // two-tap included — Enter does not clear the arm, typing
     // does), Escape anywhere in the editor cancels.
     host.addEventListener('keydown',event=>{
+      const installInput=event.target?.closest?.('[data-recovery-install-input]');
+      if(event.key==='Enter'&&installInput&&!event.isComposing){
+        event.preventDefault();
+        installInput.closest('.recovery-customer-card')
+          ?.querySelector('[data-recovery-install-collect]')?.click();
+        return;
+      }
       if(!recoveryPhoneEditing)return;
       const input=event.target?.closest?.('[data-recovery-phone-input]');
       if(event.key==='Enter'&&input&&!event.isComposing){
@@ -1005,6 +1075,47 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
           const fresh=cards[beforeCards]||cards[cards.length-1];
           if(fresh)fresh.focus();
         }
+        return;
+      }
+      // Batch22 Due: installation wasooli — rakam seedha
+      // connectionFeeCollected mein, bill payment kabhi nahi.
+      // Double-tap lock; ghalat/zyada rakam par kuch save nahi,
+      // typed rakam screen par rehti hai.
+      const installBtn=target?.closest?.('[data-recovery-install-collect]');
+      if(installBtn){
+        if(recoveryInstallSaving)return;
+        const customerId=installBtn.dataset.recoveryInstallCollect;
+        const card=installBtn.closest('.recovery-customer-card');
+        const input=card?.querySelector('[data-recovery-install-input]');
+        const row=lastRecoveryResult?.groups.flatMap(group=>group.customers)
+          .find(item=>String(item.customerId)===String(customerId));
+        const amount=Number(String(input?.value??'').trim());
+        if(!row||!Number.isFinite(amount)||amount<=0){
+          if(typeof onToast==='function')onToast(t('due_install_collect_error'));
+          input?.focus();
+          return;
+        }
+        if(Math.round(amount*100)>row.installationPendingCents){
+          if(typeof onToast==='function')onToast(t('due_install_collect_over',null,{amount:formatAmount(row.installationPending)}));
+          input?.focus();
+          return;
+        }
+        recoveryInstallSaving=true;
+        installBtn.disabled=true;
+        try{
+          const collected=Math.round(((row.installationCollected??0)+amount)*100)/100;
+          const result=applyInstallationPendingEdit(getState().customers,customerId,{paid:String(collected)});
+          if(!result.ok)throw new Error(result.code);
+          const next=updateCustomerProfile(getState(),result.savedId,{
+            connectionFee:result.fee,connectionFeeCollected:result.collected
+          });
+          if(typeof onSaveState==='function')onSaveState(next);
+          if(typeof onToast==='function')onToast(t('due_install_collected_toast',null,{amount:formatAmount(amount),pending:formatAmount(result.pending)}),{type:'success'});
+          renderRecovery();
+        }catch{
+          if(typeof onToast==='function')onToast(t('due_install_collect_error'));
+          installBtn.disabled=false;
+        }finally{recoveryInstallSaving=false;}
         return;
       }
       const collectBtn=target?.closest?.('[data-recovery-collect]');
@@ -1107,7 +1218,11 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     const dueFormula=t('due_formula_charges');
     setText('#recoveryFormula',`${dueFormula==='due_formula_charges'?result.formula:dueFormula} ${t('due_formula_total',null,{amount:formatAmount(result.totalRecoverable),count:result.totalCustomers})}`);
     const summary=$('#recoverySummaryBar');
-    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all',null,{month:dueMonthLabel(result.asOf.slice(0,7))}))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>`;
+    // Batch22 Due: summary hisay — arrears + current + next month
+    // + installation === pending kul. Next/install stats sirf
+    // jab rakam ho (empty hidden); unknown collected ginna jata
+    // hai, kul mein kabhi nahi.
+    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all',null,{month:dueMonthLabel(result.asOf.slice(0,7))}))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>${result.totalNextMonthCents>0?`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_next_all'))}</span><strong>${escapeHtml(formatAmount(result.totalNextMonth))}</strong></div>`:''}${result.totalInstallationCents>0||result.totalInstallationUnknownCount>0?`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_install_all'))}</span><strong>${escapeHtml(formatAmount(result.totalInstallation))}</strong>${result.totalInstallationUnknownCount>0?`<span class="recovery-summary-customers">${escapeHtml(t('due_summary_install_unknown',null,{count:result.totalInstallationUnknownCount}))}</span>`:''}</div>`:''}`;
     wireRecoveryFilterOnce();
     wireRecoverySortClearOnce();
     renderRecoveryMohallaOptions(result);

@@ -217,14 +217,43 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
     const manualBaqaya = part(breakdown.manualBaqaya);
     const ticket = part(breakdown.ticketCharges ?? ticketCharges);
     const boost = part(breakdown.boostCharges ?? boostCharges);
+    // Batch22 Due: next-month bill + installation baqaya named
+    // apart. The kul (Total payable) still matches the Due card,
+    // but the amount demanded NOW excludes January's bill.
+    const futureBill = part(breakdown.futureBill);
+    const installationPending = part(breakdown.installationPending ?? details?.installationPending);
+    const dueBillDues = breakdown.dueBillDues !== undefined
+      ? part(breakdown.dueBillDues) : Math.max(0, billDues - futureBill);
+    const futureMonthLabel = /^\d{4}-(0[1-9]|1[0-2])$/.test(breakdown.futureMonth ?? '')
+      ? new Intl.DateTimeFormat('en-PK', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+        .format(new Date(`${breakdown.futureMonth}-01T00:00:00Z`))
+      : 'next month';
     const breakdownLines = [
-      ...(billDues > 0 ? [`Bill dues: ${formatPKR(billDues)}`] : []),
+      ...(futureBill > 0
+        ? (dueBillDues > 0 ? [`Bill dues due now: ${formatPKR(dueBillDues)}`] : [])
+        : (billDues > 0 ? [`Bill dues: ${formatPKR(billDues)}`] : [])),
+      ...(futureBill > 0
+        ? (Array.isArray(breakdown.futureBills) && breakdown.futureBills.length > 1
+          ? breakdown.futureBills.filter((entry) => part(entry?.balance) > 0).map((entry) => {
+            const label = /^\d{4}-(0[1-9]|1[0-2])$/.test(entry.month ?? '')
+              ? new Intl.DateTimeFormat('en-PK', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+                .format(new Date(`${entry.month}-01T00:00:00Z`)) : 'next month';
+            return `Next month bill (${label}): ${formatPKR(part(entry.balance))} — due ${validCalendarDate(entry.dueDate) ? formatReceiptDate(entry.dueDate) : label}, not due yet`;
+          })
+          : [`Next month bill (${futureMonthLabel}): ${formatPKR(futureBill)} — due ${validCalendarDate(breakdown.futureDueDate) ? formatReceiptDate(breakdown.futureDueDate) : futureMonthLabel}, not due yet`])
+        : []),
       ...(manualBaqaya > 0 ? [`Manual baqaya: ${formatPKR(manualBaqaya)}`] : []),
       ...(ticket > 0 ? [`Ticket charges pending: ${formatPKR(ticket)}`] : []),
       ...(boost > 0 ? [`Boost charges pending: ${formatPKR(boost)}`] : []),
+      ...(installationPending > 0 ? [`Installation baqaya: ${formatPKR(installationPending)}`] : []),
       `Total payable: ${formatPKR(outstanding)}`
     ];
-    const at = lines.findIndex(line => line.startsWith('Outstanding') || line.includes('outstanding balance') || line.startsWith('Remaining balance'));
+    const at = lines.findIndex(line => line.startsWith('Outstanding') || line.includes('outstanding balance') || line.startsWith('Remaining balance') || line.includes('balance of PKR'));
+    // Reminder templates demand the due-now figure when a future
+    // bill rides the kul; payment-confirmation keeps remaining kul.
+    if (futureBill > 0 && template !== 'payment-confirmation' && at >= 0) {
+      lines[at] = `Balance due now: ${formatPKR(Math.max(0, outstanding - futureBill))} (next month's bill is listed separately below).`;
+    }
     lines.splice(at >= 0 ? at + 1 : 2, 0, ...breakdownLines);
     // Previous balance = old bill arrears only; no arrears, no line.
     const prevAt = lines.findIndex(line => line.startsWith('Previous balance:'));

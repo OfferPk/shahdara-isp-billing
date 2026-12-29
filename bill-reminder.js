@@ -85,13 +85,82 @@ export function billReminderPhoneState(customer) {
   return { hasPhone: false, field: 'phone', valid: false, intlDigits: '', formattedPhone: '', error: '' };
 }
 
+// Batch22 Due: the reminder breakdown — every hisa behind the
+// default amount, named. Parts are sanitized to exact cents;
+// damaged/negative parts read as zero, never throw. The lines
+// print only when the parts still add up to the amount on the
+// card, so a pencil-edited amount never wears a stale breakdown.
+const reminderPartCents = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+};
+export function sanitizeBillReminderBreakdown(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const futureBillCents = reminderPartCents(raw.futureBill);
+  const billDuesCents = reminderPartCents(raw.billDues);
+  const dueBillDuesCents = raw.dueBillDues !== undefined
+    ? reminderPartCents(raw.dueBillDues)
+    : Math.max(0, billDuesCents - futureBillCents);
+  const parts = {
+    dueBillDuesCents,
+    futureBillCents,
+    manualBaqayaCents: reminderPartCents(raw.manualBaqaya),
+    ticketChargesCents: reminderPartCents(raw.ticketCharges),
+    boostChargesCents: reminderPartCents(raw.boostCharges),
+    installationPendingCents: reminderPartCents(raw.installationPending)
+  };
+  const partsCents = Object.values(parts).reduce((sum, v) => sum + v, 0);
+  const totalCents = raw.total !== undefined && Number.isFinite(Number(raw.total))
+    ? Math.max(0, Math.round(Number(raw.total) * 100)) : partsCents;
+  return {
+    ...parts,
+    partsCents,
+    totalCents,
+    total: totalCents / 100,
+    futureMonth: /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.futureMonth ?? '') ? raw.futureMonth : null,
+    futureDueDate: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(raw.futureDueDate ?? '') ? raw.futureDueDate : null,
+    futureBills: (Array.isArray(raw.futureBills) ? raw.futureBills : [])
+      .map((entry) => ({
+        month: /^\d{4}-(0[1-9]|1[0-2])$/.test(entry?.month ?? '') ? entry.month : null,
+        balanceCents: reminderPartCents(entry?.balance),
+        dueDate: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(entry?.dueDate ?? '') ? entry.dueDate : null
+      }))
+      .filter((entry) => entry.month && entry.balanceCents > 0)
+  };
+}
+export function billReminderBreakdownLines(breakdown, amount) {
+  const clean = sanitizeBillReminderBreakdown(breakdown);
+  if (!clean) return [];
+  const amountCents = Math.round(Math.max(0, Number(amount) || 0) * 100);
+  if (clean.partsCents !== amountCents || amountCents <= 0) return [];
+  const futureNamed = clean.futureBills.length > 1
+    && clean.futureBills.reduce((sum, entry) => sum + entry.balanceCents, 0) === clean.futureBillCents
+    ? clean.futureBills.map((entry) => [entry.balanceCents,
+      `Next month bill (${billReminderMonthLabel(entry.month)}) / اگلے مہینے کا بل${entry.dueDate ? ` — due ${billReminderFormatDateKey(entry.dueDate)}` : ''}`])
+    : [[clean.futureBillCents, `Next month bill${clean.futureMonth ? ` (${billReminderMonthLabel(clean.futureMonth)})` : ''} / اگلے مہینے کا بل${clean.futureDueDate ? ` — due ${billReminderFormatDateKey(clean.futureDueDate)}` : ''}`]];
+  const named = [
+    [clean.dueBillDuesCents, 'Bill dues / بل بقایا'],
+    ...futureNamed,
+    [clean.manualBaqayaCents, 'Manual baqaya / دستی بقایا'],
+    [clean.ticketChargesCents, 'Ticket charges / ٹکٹ چارجز'],
+    [clean.boostChargesCents, 'Boost charges / بوسٹ چارجز'],
+    [clean.installationPendingCents, 'Installation baqaya / انسٹالیشن بقایا']
+  ].filter(([cents]) => cents > 0);
+  // A lone bill line adds nothing the hero amount does not say.
+  if (named.length === 1 && clean.dueBillDuesCents === amountCents) return [];
+  return named.map(([cents, label]) => `${label}: ${formatPKR(cents / 100)}`);
+}
+
 /** wa.me draft URL (never auto-sent) or '' when no usable number. */
-export function billReminderWhatsAppUrl(customer, amount = 0) {
+export function billReminderWhatsAppUrl(customer, amount = 0, breakdown = null) {
   if (!customer || customer.archived) return '';
   const state = billReminderPhoneState(customer);
   if (!state.hasPhone) return '';
   const due = Number(amount);
-  const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(Number.isFinite(due) ? Math.max(0, due) : 0)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
+  const safeDue = Number.isFinite(due) ? Math.max(0, due) : 0;
+  const lines = billReminderBreakdownLines(breakdown, safeDue);
+  const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(safeDue)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`
+    + (lines.length ? `\n${lines.join('\n')}` : '');
   return `https://wa.me/${state.intlDigits}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -125,15 +194,28 @@ export const BILL_REMINDER_STAGES = Object.freeze({
   })
 });
 
-/** Current due balance. The ledger maths (allocations + manual
- * baqaya + missing current month) is injected by app.js so this
- * module stays out of the core import cycle (SISP-190 ratchet). */
+/** Current due balance. The ledger maths is injected by app.js so
+ * this module stays out of the core import cycle (SISP-190
+ * ratchet). Batch22 Due: the injected breakdown is the Due card's
+ * own scorer row (bill + manual + ticket/boost charges map +
+ * installation baqaya), so the reminder default equals the card
+ * total to the cent — the old whole-rupee rounding is gone. */
+export function billReminderDueBreakdown(state, customer, month = billReminderMonthKey(), deps = {}) {
+  if (!customer || customer.archived) return null;
+  if (typeof deps.dueBreakdown === 'function') {
+    try { return sanitizeBillReminderBreakdown(deps.dueBreakdown(state, customer, month)); }
+    catch { return null; }
+  }
+  return null;
+}
 export function billReminderDueAmount(state, customer, month = billReminderMonthKey(), deps = {}) {
   if (!customer || customer.archived) return 0;
+  const breakdown = billReminderDueBreakdown(state, customer, month, deps);
+  if (breakdown) return breakdown.total;
   if (typeof deps.dueAmount === 'function') {
     try {
       const due = Number(deps.dueAmount(state, customer, month));
-      return Number.isFinite(due) ? Math.max(0, Math.round(due)) : 0;
+      return Number.isFinite(due) ? Math.max(0, Math.round(due * 100) / 100) : 0;
     } catch { return 0; }
   }
   return 0;
@@ -201,7 +283,7 @@ const validDateKey = (value) => {
 const safeFilenamePart = (value, fallback) => String(value ?? '')
   .replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/g, '') || fallback;
 
-export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', daysOverdueOverride = null, packageLabelOverride = '', billingMonthOverride = '', today = null, billingNumber = '' } = {}) {
+export function buildBillReminderModel(customer, { month = billReminderMonthKey(), stage = 1, amount = 0, waada = '', note = '', displayName = '', reminderLabel = '', daysOverdueOverride = null, packageLabelOverride = '', billingMonthOverride = '', today = null, billingNumber = '', breakdown = null } = {}) {
   const theme = BILL_REMINDER_STAGES[[1, 2, 3].includes(Number(stage)) ? Number(stage) : 1];
   const safeMonth = MONTH_KEY.test(String(month ?? '')) ? String(month) : billReminderMonthKey();
   const accountNo = (typeof customer?.customerNumber === 'string' || typeof customer?.customerNumber === 'number')
@@ -254,6 +336,10 @@ export function buildBillReminderModel(customer, { month = billReminderMonthKey(
     // Duplicate speed strip ek hi dafa: '20 Mbps 20 Mbps' -> '20 Mbps'.
     packageLabel: [...text(packageLabelOverride)].slice(0, 40).join('') || (text(customer?.packageSpeed) || text(customer?.package)).replace(/(\b\d+(?:\.\d+)? ?Mbps\b)(?:\s+\1)+/gi, '$1'),
     amount: Number.isFinite(due) ? Math.max(0, due) : 0,
+    // Batch22 Due: named breakdown lines for the picture — empty
+    // unless the parts still add up to this exact amount.
+    breakdown: sanitizeBillReminderBreakdown(breakdown),
+    breakdownLines: billReminderBreakdownLines(breakdown, Number.isFinite(due) ? Math.max(0, due) : 0),
     waada: validDateKey(text(waada)) ? text(waada) : '',
     note: [...text(note)].slice(0, 200).join(''),
     billingNumber: String(billingNumber ?? '').trim().slice(0, 30) || billReminderBillingNumber(),
@@ -340,6 +426,17 @@ export function computeBillReminderLayout(model, opts = {}) {
     push({ type: 'text', text: 'DUE AMOUNT / واجب الادا رقم', x: W / 2, y: y + 72, font: `700 38px ${FONT_URDU}`, fill: MUTED, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
     push({ type: 'text', text: formatPKR(model.amount), x: W / 2, y: y + 172, font: `800 92px ${FONT_LATIN}`, fill: '#dc2626', align: 'center', maxWidth: W - pad * 2 - 48 });
     y += 252;
+    // Batch22 Due: breakdown tasaveer par naam se — har hisa apni
+    // satar, kul hero amount ke barabar.
+    const breakdownLines = Array.isArray(model.breakdownLines) ? model.breakdownLines : [];
+    if (breakdownLines.length) {
+      const boxH = 36 + breakdownLines.length * 52;
+      push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: boxH, r: 24, fill: '#fffbeb', stroke: '#f59e0b' });
+      breakdownLines.forEach((line, i) => {
+        push({ type: 'text', text: line, x: W / 2, y: y + 58 + i * 52, font: `700 34px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+      });
+      y += boxH + 28;
+    }
   }
   // Conditional strips — only when populated.
   if (model.waada) {
@@ -646,7 +743,7 @@ export function syncBillReminderBadges(customer, month = billReminderMonthKey())
   });
 }
 let billReminderSetupResult = null;
-export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, onAfterChange, dueAmount } = {}) {
+export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, onAfterChange, dueAmount, dueBreakdown } = {}) {
   if (typeof document === 'undefined') return null;
   // Wire delegation once: a second setup must not stack a second
   // document listener and open two modals on a single tap.
@@ -674,7 +771,8 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     amount: current.amount, waada: current.waada, note: current.note,
     displayName: current.displayName, reminderLabel: current.reminderLabel,
     daysOverdueOverride: current.daysOverride, packageLabelOverride: current.packageOverride,
-    billingMonthOverride: current.billingMonthOverride
+    billingMonthOverride: current.billingMonthOverride,
+    breakdown: current.breakdown
   });
 
   let previewSeq = 0;
@@ -849,9 +947,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     close();
     const month = billReminderMonthKey();
     const record = billReminderRecord(customer, month);
-    const due = billReminderDueAmount(state, customer, month, { dueAmount });
+    const breakdown = billReminderDueBreakdown(state, customer, month, { dueBreakdown });
+    const due = breakdown ? breakdown.total
+      : billReminderDueAmount(state, customer, month, { dueAmount });
     current = {
-      customer, month, dueAmount: due,
+      customer, month, dueAmount: due, breakdown,
       stage: [1, 2, 3].includes(stagePreset) ? stagePreset : nextBillReminderStage(record?.count ?? 0),
       amount: due,
       waada: text(customer.promiseDate) || record?.lastWaada || '',
@@ -955,7 +1055,7 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
           <div class="bill-reminder-field">Raqam / رقم (Amount PKR)
             <div class="bill-reminder-edit-row">
               <span class="bill-reminder-edit-value" data-br-amount-value>${escapeReminderHtml(formatPKR(current.amount))}</span>
-              <input type="number" inputmode="numeric" min="0" step="1" data-br-amount value="${escapeReminderHtml(String(current.amount))}" aria-label="Amount for this reminder" hidden>
+              <input type="number" inputmode="decimal" min="0" step="0.01" data-br-amount value="${escapeReminderHtml(String(current.amount))}" aria-label="Amount for this reminder" hidden>
               <button type="button" class="bill-reminder-pencil" data-br-amount-pencil aria-label="Edit amount for this reminder">✏️</button>
             </div>
             <span class="bill-reminder-edit-hint">Sirf is reminder ke liye — asal record nahi badlega. / صرف اس یاد دہانی کے لیے</span>
@@ -1138,13 +1238,15 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
         // Text stays only as a fallback/copy option — the HD picture
         // above is the primary share (owner voice note 2026-12-17:
         // long text reminders get ignored, picture format instead).
-        const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(current.amount)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`;
+        const copyLines = billReminderBreakdownLines(current.breakdown, current.amount);
+        const msg = `اسلام علیکم جناب، برائے مہربانی اپنا بقایا بل ${formatPKR(current.amount)} ادا کر دیں تاکہ انٹرنیٹ سروس بحال رہے۔ شکریہ`
+          + (copyLines.length ? `\n${copyLines.join('\n')}` : '');
         try { await navigator.clipboard.writeText(msg); onToast?.('Short reminder text copied.'); }
         catch { onToast?.('Copy not available on this device.'); }
         return;
       }
       if (event.target.closest('[data-br-whatsapp-text]')) {
-        const url = billReminderWhatsAppUrl(current.customer, current.amount);
+        const url = billReminderWhatsAppUrl(current.customer, current.amount, current.breakdown);
         if (url) window.open(url, '_blank', 'noopener,noreferrer');
         else onToast?.('Customer ka WhatsApp number save karein pehle.');
         return;

@@ -108,7 +108,7 @@ import { buildCustomerHealthScore, buildCustomerPaymentBehavior, buildCustomerLi
 import { setupOpsAccordions } from './ops-accordions.js?v=1.11.0';
 import { customerNameOptions, collectorNameOptions, recordIdOptions, paymentIdOptions, billIdOptions, allPaymentsWithCustomer, fillSelectOptions } from './ops-id-selects.js?v=1.11.0';
 import { buildNotebookPage, isValidNotebookMonth } from './notebook-library.js?v=1.11.0';
-import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';
+import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel, recoveryReminderBreakdown } from './owner-ui.js?v=1.11.0';
 import {
   createLocalBackupStore, isAutomaticBackupDue, DEFAULT_BACKUP_FREQUENCY,
   checkStoragePersistence, requestStoragePersistence,
@@ -52336,12 +52336,10 @@ if (typeof document !== 'undefined') {
   }));
   billReminderController = setupBillReminderModal({
     getState: () => state,
-    dueAmount: (ledger, customer, month) => {
-      const allocations = calculatePaymentAllocations(ledger);
-      const figures = totalOutstandingFigures(customer, allocations);
-      const missing = missingCurrentMonthBillDue(customer, month, allocations);
-      return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
-    },
+    // Batch22 Due: reminder default = Due card total (charges map
+    // + installation baqaya samait), exact cents, breakdown named.
+    dueBreakdown: (ledger, customer) =>
+      recoveryReminderBreakdown(ledger, customer.id, loadTickets(), new Date()),
     onPersist: (updated) => {
       const idx = state.customers.findIndex((c) => c.id === updated.id);
       if (idx >= 0) state.customers[idx] = updated;

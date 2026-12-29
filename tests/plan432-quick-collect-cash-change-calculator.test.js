@@ -200,7 +200,7 @@ test('wiring: a programmatic amount set re-computes the change — concession, w
   // The count moves from 12 to 14 for those two new call sites
   // only; the intent is unchanged.
   const calls = (wiringSrc.match(/renderCashChange\(\)/g) || []).length;
-  assert.equal(calls, 15, `expected 14 renderCashChange call sites + the definition (batch3 draft restore), found ${calls}`);
+  assert.equal(calls, 16, `expected 15 renderCashChange call sites + the definition (batch3 draft restore, batch18 stale reset), found ${calls}`);
   for (const anchor of [
     'the concession sets the amount, so the change',
     'the waiver tick sets the amount, so the change',
@@ -243,7 +243,7 @@ test('wiring: the calculator still posts nothing — only the Sharafat 7 submit 
   // then 10 to 12 for Batch17 draft save/restore of the typed
   // cash figure; the intent — the calculator posts nothing — is
   // unchanged.
-  assert.equal((wiringSrc.match(/cashReceivedInput/g) || []).length, 12);
+  assert.equal((wiringSrc.match(/cashReceivedInput/g) || []).length, 14); // Batch18 stale-form reset +2
 });
 
 test('page: the calculator box, cash input, and change line live in the amount field group', () => {

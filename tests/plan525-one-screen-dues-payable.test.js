@@ -105,7 +105,7 @@ test('the dues line stays empty without a usable figure', () => {
 
 test('wiring: the one-screen dues line is fed the prefilled amount figure', () => {
   const block = oneScreenBlock();
-  assert.match(block, /quickCollectOneScreenDuesText\(activeDefaults\.suggestedAmount\)/);
+  assert.match(block, /quickCollectOneScreenDuesText\(Math\.round\(activeDefaults\.suggestedAmount \* 100\)\)/); // Batch18: rupees->cents
 });
 
 test('wiring: the one-screen dues line is no longer fed bill dues only', () => {

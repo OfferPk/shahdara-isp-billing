@@ -7159,7 +7159,15 @@ export function setupQuickCollectModal({
     cashReceived: cashReceivedInput?.value ?? ''
   });
   const qcDraftDetailEl = qcDraftBanner?.querySelector('.qc-draft-detail') ?? null;
-  const clearQuickCollectDraft = () => {
+  // Batch18 QC: a saved payment only drops ITS OWN draft — another
+  // customer's unsaved draft must survive a save here. Expired or
+  // corrupt drafts (parse returns null) still clear as before.
+  const clearQuickCollectDraft = (expectedCustomerId = null) => {
+    if (expectedCustomerId) {
+      let draft = null;
+      try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
+      if (draft && draft.customerId !== expectedCustomerId) return;
+    }
     try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
     if (qcDraftDetailEl) qcDraftDetailEl.textContent = '';
     if (qcDraftBanner) qcDraftBanner.hidden = true;
@@ -7286,7 +7294,7 @@ export function setupQuickCollectModal({
   paymentForm?.addEventListener('input', saveQuickCollectDraft);
   paymentForm?.addEventListener('change', saveQuickCollectDraft);
   document.getElementById('quickCollectDraftDiscardBtn')?.addEventListener('click', () => {
-    clearQuickCollectDraft();
+    clearQuickCollectDraft(activeCustomerId);
     if (activeCustomerId) openCustomerCollectionForm(activeCustomerId);
   });
 
@@ -8014,7 +8022,11 @@ export function setupQuickCollectModal({
     // Pick a combobox option: the hidden input takes the id, the
     // search box shows the picked name, the list closes, and the
     // change below runs — the same handler the old select drove.
+    // Batch18 QC: remember the picked label so typing over it can
+    // invalidate the pick instead of silently saving the old one.
+    let pickedComboboxLabel = '';
     const pickComboboxCustomer = (customerId, label) => {
+      pickedComboboxLabel = label || '';
       if (customerSelect) {
         customerSelect.value = customerId;
         if (typeof customerSelect.dispatchEvent === 'function') {
@@ -8038,8 +8050,20 @@ export function setupQuickCollectModal({
             customerSelect.dispatchEvent(new Event('change', { bubbles: true }));
           }
         }
+        pickedComboboxLabel = '';
         renderComboboxList('');
         return;
+      }
+      // Batch18 QC: typing a different name over a pick invalidates
+      // that pick — Save must never record the previous customer
+      // while the box names someone else. The typed query stays so
+      // the operator can pick from the filtered list.
+      if (customerSelect && customerSelect.value !== '' && query !== pickedComboboxLabel) {
+        customerSelect.value = '';
+        pickedComboboxLabel = '';
+        if (typeof customerSelect.dispatchEvent === 'function') {
+          customerSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
       }
       renderComboboxList(query);
     });
@@ -8216,7 +8240,10 @@ export function setupQuickCollectModal({
         // Plan 525: the line shows the payable figure the amount field
         // prefills (suggestedAmount — full dues plus any pending
         // charges), never bill dues alone, so the two agree.
-        duesLine.textContent = quickCollectOneScreenDuesText(activeDefaults.suggestedAmount);
+        // Batch18 QC: suggestedAmount is rupees, the dues-text
+        // helper takes cents — without conversion PKR 1,000 of
+        // dues read as "PKR 10" beside a 1000.00 amount field.
+        duesLine.textContent = quickCollectOneScreenDuesText(Math.round(activeDefaults.suggestedAmount * 100));
         duesLine.hidden = duesLine.textContent === '';
       }
       // Plan 431: the one screen pre-selects the remembered method too;
@@ -8229,6 +8256,65 @@ export function setupQuickCollectModal({
     });
     saveBtn?.addEventListener('click', () => { submitOneScreenPayment(); });
     backBtn?.addEventListener('click', () => { showStep('pick'); });
+  }
+
+  // Batch18 QC (paisa risk): the one-screen save never opens the
+  // main form, so hidden state typed for a PREVIOUS customer —
+  // split leg 2, waiver tick, remainder waada, cash-received, TID /
+  // override, screenshot, Urdu note, payer picks — could ride onto
+  // this payment invisibly (confirm summary shows none of it).
+  // Clear-only reset to this customer's fresh-open defaults;
+  // amount/method/date/month are the caller's and stay untouched.
+  // Programmatic clears fire no input event, so a saved draft for
+  // the previous customer is preserved exactly as left.
+  function clearStaleHiddenFormState() {
+    if (splitToggle) splitToggle.checked = false;
+    if (splitAmountInput) splitAmountInput.value = '';
+    if (splitTransactionIdInput) splitTransactionIdInput.value = '';
+    if (splitOverrideReasonInput) splitOverrideReasonInput.value = '';
+    if (splitSenderNameInput) splitSenderNameInput.value = '';
+    if (splitSenderDigitsInput) splitSenderDigitsInput.value = '';
+    waiverTicked = false;
+    selectedRemainderWaadaDate = null;
+    remainderWaadaSkipped = false;
+    if (cashReceivedInput) cashReceivedInput.value = '';
+    if (transactionIdInput) transactionIdInput.value = '';
+    if (senderNameInput) senderNameInput.value = '';
+    if (senderDigitsInput) senderDigitsInput.value = '';
+    if (overrideReasonInput) overrideReasonInput.value = '';
+    if (overrideDetails) overrideDetails.open = false;
+    duplicateBypassedForTxnKey = null;
+    duplicateBypassedForLeg2TxnKey = null;
+    trackedTidPrefixLeg1 = '';
+    trackedTidPrefixLeg2 = '';
+    currentScreenshotDataUrl = '';
+    if (screenshotInput) screenshotInput.value = '';
+    if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
+    if (screenshotPreview) screenshotPreview.src = '';
+    if (urduNoteInput) urduNoteInput.value = '';
+    if (paidByInput) paidByInput.value = activeDefaults?.lastPaidBy || '';
+    if (collectedByInput) collectedByInput.value = readLastCollector();
+    if (crossPayerSelect) crossPayerSelect.value = '';
+    if (crossPayerNameInput) crossPayerNameInput.value = '';
+    if (crossRelationshipInput) crossRelationshipInput.value = '';
+    if (promiseLinkSelect) promiseLinkSelect.value = '';
+    if (contributorSelect) contributorSelect.value = '';
+    if (excessCashPurposeSelect) excessCashPurposeSelect.value = '';
+    if (largeCashApproverInput) largeCashApproverInput.value = '';
+    if (categoryTagSelect) categoryTagSelect.value = 'collection';
+    if (advanceCheckbox && activeDefaults) {
+      advanceCheckbox.checked = activeDefaults.totalDues <= 0 && activeDefaults.ticketChargesPending <= 0 && activeDefaults.addonChargesPending <= 0 && activeDefaults.manualBaqayaPending <= 0;
+    }
+    if (overpaymentChoiceBox) {
+      overpaymentChoiceBox.querySelectorAll?.('input[name="quickCollectOverpaymentChoice"]:checked')
+        .forEach((radio) => { radio.checked = false; });
+    }
+    if (advanceTargetSelect) advanceTargetSelect.value = defaultAdvanceTargetMonth();
+    autoMonthManual = false;
+    autoDueManual = false;
+    syncTidIndicators();
+    updateSplitVisibility();
+    renderCashChange();
   }
 
   function submitOneScreenPayment() {
@@ -8274,6 +8360,10 @@ export function setupQuickCollectModal({
     // today — if the TID switch then shows the form step, its chips
     // must already agree with the date (Plan 543).
     syncDateChips();
+    // Batch18 QC: stale hidden-form state from a previous customer
+    // is cleared before visibility/sender/month handling below, so
+    // nothing invisible rides onto this payment.
+    clearStaleHiddenFormState();
     // Plan 625: the one-screen submit is a programmatic method
     // switch — without this the digital fields keep a stale TID
     // from the form step and it rides onto the Cash payment. Placed
@@ -10913,7 +11003,7 @@ export function setupQuickCollectModal({
           // Plan 539: a saved payment drops the Back draft — a later
           // "Collect again" opens a fresh form, not the just-saved one.
           backToPickDraft = null;
-          clearQuickCollectDraft();
+          clearQuickCollectDraft(activeCustomerId);
           showStep('success');
           updateCounts();
           announcePaymentSuccess(activeReceipt);
@@ -11104,7 +11194,7 @@ export function setupQuickCollectModal({
       // Plan 539: a saved payment drops the Back draft — a later
       // "Collect again" opens a fresh form, not the just-saved one.
       backToPickDraft = null;
-          clearQuickCollectDraft();
+      clearQuickCollectDraft(activeCustomerId);
       showStep('success');
       updateCounts();
 

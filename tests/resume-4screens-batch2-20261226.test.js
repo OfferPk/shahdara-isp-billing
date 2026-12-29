@@ -32,7 +32,7 @@ test('QC draft: persist fields, restore banner, discard, clear on save, not in b
   assert.match(index, /id="quickCollectDraftBanner"/);
   assert.match(index, /id="quickCollectDraftDiscardBtn"/);
   assert.match(qc, /restoreQuickCollectDraft\(customerId, options\)/); // batch3: options carve-out
-  assert.ok((qc.match(/clearQuickCollectDraft\(\)/g) || []).length >= 3);
+  assert.ok((qc.match(/clearQuickCollectDraft\(activeCustomerId\)/g) || []).length >= 3); // Batch18 draft ownership
   assert.ok(!app.includes('shahdara_quick_collect_draft'), 'draft key never in app/backup code');
 });
 

@@ -290,7 +290,7 @@ test('wiring: executeUndo captures the cleared-waada stamp before the delete and
   // gained the per-leg addon reopen, so the single-payment restore
   // now sits further down. The pin is unchanged: the stamp is still
   // captured before the delete and restored after it.
-  const slice = wiringSrc.slice(start, start + 12000);
+  const slice = wiringSrc.slice(start, start + 16000); // Batch21 waiver rollback grew undo
   assert.match(slice, /const undoClearedWaada = clearedWaadaOf\(doomedPayment\);/);
   assert.match(slice, /restoreClearedWaada\(custAfter, undoClearedWaada\)/);
   assert.ok(

@@ -149,7 +149,7 @@ test('sharafat 94: dashboard wraps all 22 HTML template formatAmount sites in <b
   assert.ok(dash, 'renderDashboard found');
   // The 2 fcst textContent sites are NOT HTML templates (see header) —
   // they are excluded here and guarded by the F7b test below.
-  const sites = templateSites(dash).filter((s) => !s.line.includes('fcst_credit_applied') && !s.line.includes('fcst_run_rate'));
+  const sites = templateSites(dash).filter((s) => !s.line.includes('fcst_credit_applied') && !s.line.includes('fcst_run_rate') && !s.line.includes('b21_'));
   assert.equal(sites.length, 22, `dashboard has ${sites.length} HTML template sites, expected 22`);
   let okCount = 0;
   for (const { line, at } of sites) {

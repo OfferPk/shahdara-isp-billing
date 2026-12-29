@@ -443,7 +443,7 @@ test('wiring: the confirm step renders the preview beside the summary and hides 
   assert.match(wiringSrc, /const receiptPreviewBox = /);
   assert.match(wiringSrc, /document\.getElementById\('rpvReceiptPreview'\)/);
   const start = wiringSrc.indexOf('const pendingSummary = buildSaveConfirmationSummary();');
-  const slice = wiringSrc.slice(start, start + 1200);
+  const slice = wiringSrc.slice(start, start + 2400); // Batch21 extra confirm lines
   assert.match(slice, /receiptPreviewHtml\(buildReceiptPreview\(\)\)/);
   assert.match(slice, /receiptPreviewBox\.hidden = previewHtml === ''/);
 });

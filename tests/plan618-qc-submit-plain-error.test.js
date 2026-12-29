@@ -92,8 +92,8 @@ test('S2: the other err.message passthroughs are untouched', () => {
 });
 
 test('S3: the success step still shows on a clean save', () => {
-  assert.equal((qc.match(/showStep\('success'\)/g) || []).length, 2,
-    'both success paths (split + single) must still show the success step');
+  assert.equal((qc.match(/showStep\('success'\)/g) || []).length, 4,
+    'success paths (split + single + Batch21 committed-followup guards) must still show the success step');
   assert.ok(qc.includes("onToast(t('qc_toast_payment_recorded'"),
     'the recorded-payment toast is untouched');
 });

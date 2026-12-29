@@ -465,11 +465,12 @@ export function getCustomerMonthBalance(customer, month, allocations = null) {
 function canonicalBillMonthKey(rawMonth) {
   const folded = typeof rawMonth === 'string'
     ? rawMonth.trim()
+      .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
       .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
       .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
         (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
     : '';
-  const monthMatch = /^(\d{4})-(\d{1,2})$/.exec(folded);
+  const monthMatch = /^(\d{4})[-\/.](\d{1,2})$/.exec(folded); // slash/dot = wahi mahina (core canonicalBillMonth jaisa)
   if (!monthMatch || Number(monthMatch[1]) < 1 || Number(monthMatch[2]) < 1 || Number(monthMatch[2]) > 12) return null;
   return `${monthMatch[1]}-${String(Number(monthMatch[2])).padStart(2, '0')}`;
 }

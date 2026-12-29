@@ -424,7 +424,7 @@ test('wiring source: the card container delegates the Add number click to the IN
   assert.ok(setupSrc.includes("closest?.('[data-qc-add-phone], [data-qc-edit-phone]')"), 'the delegation matches the Add number / Change hooks');
   assert.ok(setupSrc.includes("closest?.('[data-qc-phone-save]')"), 'the delegation matches the Save hook');
   assert.ok(setupSrc.includes('updateCustomerProfile(getState(), activeReceipt.customerId'), 'Save writes through the canonical profile path');
-  assert.ok(setupSrc.includes('onSaveState(next)'), 'Save persists the updated state');
+  assert.ok(setupSrc.includes('commitSaveState(next)'), 'Save persists the updated state');
   const blockStart = setupSrc.indexOf('// LIVE FIX 3: the success card');
   const blockEnd = setupSrc.indexOf('function executeUndo()', blockStart);
   const block = setupSrc.slice(blockStart, blockEnd);

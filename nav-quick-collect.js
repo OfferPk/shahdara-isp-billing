@@ -1821,8 +1821,14 @@ export function executeQuickCollection(state, {
   // dues so payableRemaining, the waada amount and isSettled never
   // read settled while December is unpaid. A materialized priced
   // bill makes the helper return null, so nothing double-counts.
-  const missingAfterCents = missingCurrentMonthBillDue(updatedCustomer, currentMonthKey, newAllocations)?.amountCents > 0
-    ? missingCurrentMonthBillDue(updatedCustomer, currentMonthKey, newAllocations).amountCents
+  // Sirf woh missing mahina jo collection se PEHLE maloom qeemat par
+  // payable mein khara tha. Package-follow is collection mein nayi
+  // qeemat set kar de to October ka bill receipt par invent nahi
+  // hota (polish11 pin: operator ne woh bill dekha hi nahi tha);
+  // maloom qeemat barh jaye to bhi pehle wali had rehti hai.
+  const missingAfterCents = missingCurrent?.amountCents > 0
+    ? Math.min(missingCurrent.amountCents,
+        missingCurrentMonthBillDue(updatedCustomer, currentMonthKey, newAllocations)?.amountCents ?? 0)
     : 0;
   const newTotalDues = Math.max(0, (newTotalDuesCents + missingAfterCents) / 100);
 
@@ -6174,8 +6180,6 @@ export function setupQuickCollectModal({
   // covered the dues.
   splitAmountInput?.addEventListener('input', () => renderRemainderWaadaRow());
   splitAmountInput?.addEventListener('input', () => renderSettlementPreview());
-  splitToggle?.addEventListener('change', () => renderRemainderWaadaRow());
-  splitToggle?.addEventListener('change', () => renderSettlementPreview());
   // Plan 533: the split total follows every keystroke in either leg —
   // the amount field is leg 1, the split amount field is leg 2.
   amountInput?.addEventListener('input', () => renderSplitTotal());
@@ -6250,6 +6254,11 @@ export function setupQuickCollectModal({
     // QC month-note: the split moves the tendered total, so the
     // excess-purpose row re-plans with it.
     renderMonthNoteConditionals();
+    // Batch23 QC4: toggling the split moves the combined tender, so
+    // the waada row and settlement preview re-render here — inside
+    // the existing split change listener, five-listener pin intact.
+    renderRemainderWaadaRow();
+    renderSettlementPreview();
     // Sharafat 1: toggling the split re-plans the waiver box — the
     // gate is the combined total while split is on, leg 1 alone
     // when it is off. Same rule as the total above: no new split

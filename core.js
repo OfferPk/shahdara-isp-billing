@@ -153,10 +153,13 @@ const nextMonthKey = month => shiftMonth(month, 1);
 export function canonicalBillMonth(value) {
   if (typeof value !== 'string') return null;
   const folded = value.trim()
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
     .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
     .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
     .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
-  const match = /^(\d{4})-(\d{1,2})$/.exec(folded);
+  // Slash/dot shaklein bhi wahi mahina hain jo baqi readers maantay
+  // hain ('2026/11', '2026.9'); ulta '10-2026' phir bhi reject hai.
+  const match = /^(\d{4})[-\/.](\d{1,2})$/.exec(folded);
   if (!match || Number(match[1]) < 1 || Number(match[2]) < 1 || Number(match[2]) > 12) return null;
   return `${match[1]}-${String(Number(match[2])).padStart(2, '0')}`;
 }

@@ -231,8 +231,8 @@ test('QC4: waada + preview read combined tender; leg2/toggle re-render; advance 
   for (const wiring of [
     "splitAmountInput?.addEventListener('input', () => renderRemainderWaadaRow());",
     "splitAmountInput?.addEventListener('input', () => renderSettlementPreview());",
-    "splitToggle?.addEventListener('change', () => renderRemainderWaadaRow());",
-    "splitToggle?.addEventListener('change', () => renderSettlementPreview());",
+    // Toggle renders ride updateSplitVisibility (five-listener pin).
+    "renderRemainderWaadaRow();\n    renderSettlementPreview();",
   ]) {
     assert.ok(nav.includes(wiring), `re-render wiring: ${wiring}`);
   }

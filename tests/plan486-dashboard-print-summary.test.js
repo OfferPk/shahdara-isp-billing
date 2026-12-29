@@ -90,10 +90,11 @@ test('print summary: the five figures match the live dashboard\'s own figures on
   // free connections never appear.
   assert.equal(summary.overdueTotalCents, calculateOverdueList(state, referenceDate).totalCents);
   assert.equal(summary.overdueTotalCents, 284975);
-  // Cash in hand: 500 + 400 + 250.25 (no method reads as cash) —
-  // the voided 700 and the archived 1000 never count.
+  // Cash in hand: 500 + 400 + 250.25 (no method reads as cash) +
+  // archived 1000 — batch23 sachai: archived customer ki cash
+  // handover tak haath mein hai, ghayab nahi hoti. Voided 700 kabhi nahi.
   assert.equal(summary.cashInHandCents, calculateCashInHand(state, referenceDate, null).amountCents);
-  assert.equal(summary.cashInHandCents, 115025);
+  assert.equal(summary.cashInHandCents, 215025);
   assert.equal(summary.today, '2026-11-08');
   assert.equal(summary.month, '2026-11');
 });
@@ -129,7 +130,7 @@ test('print summary: an archived customer\'s payment counts in the month total b
   assert.equal(summary.monthCollectedCents, 100000, 'the monthly snapshot counts every recorded payment by its date');
   assert.equal(summary.totalDuesCents, 0, 'the archived bill no longer counts in total dues (dashboard baqaya fix 2026-12-09: archived customers are excluded, like every other dues surface)');
   assert.equal(summary.overdueTotalCents, 0, 'archived customers never appear in the overdue total');
-  assert.equal(summary.cashInHandCents, 0, 'archived customers never hold cash in hand');
+  assert.equal(summary.cashInHandCents, 100000, 'batch23: archived cash stays in hand until handover');
 });
 
 test('print summary: total dues follows the dashboard\'s own total-due figure, free connections included', () => {
@@ -192,7 +193,7 @@ test('print summary render: the five PKR figures and the date land in the view',
   // no longer counts in total dues, so the printed total is 3849.75.
   assert.equal(els.ppsTotalDues.textContent, 'PKR 3,849.75');
   assert.equal(els.ppsOverdueTotal.textContent, 'PKR 2,849.75');
-  assert.equal(els.ppsCashInHand.textContent, 'PKR 1,150.25');
+  assert.equal(els.ppsCashInHand.textContent, 'PKR 2,150.25');
   assert.equal(els.ppsPrintDate.textContent, 'Printed 2026-11-08');
 });
 

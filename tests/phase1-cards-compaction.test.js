@@ -87,6 +87,7 @@
 // buildCustomerHealthScore with real history — never a hand-edited
 // health object.
 import { test } from 'node:test';
+import { customerBillForMonth } from '../form-validation.js'; // batch23 card canonical bill finder
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -158,7 +159,7 @@ const factory = new Function('R', `
     summarizeCustomerReceipts, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
     manualBaqayaCardBadgeMarkup, buildCustomerHealthScore, calculatePaymentAllocations, formatAmount, formatPKR, plural,
     customerIdPillClass, healthScoreBandClass, knownAsNameFor, canonicalMohalla, dsIcon, contactActionTargets,
-    PAKISTAN_TIME_ZONE } = R;
+    PAKISTAN_TIME_ZONE, customerBillForMonth } = R;
   let state = R.state;
   let selectedBillingMonth = R.selectedBillingMonth;
   let selectedCustomerId = R.selectedCustomerId;
@@ -184,7 +185,7 @@ function renderCard(customer, state, langCode = 'en', archived = false) {
     customerIdPillClass: cardStyle.customerIdPillClass,
     healthScoreBandClass: cardStyle.healthScoreBandClass,
     knownAsNameFor: knownAs.knownAsNameFor,
-    canonicalMohalla: phase3.canonicalMohalla,
+    canonicalMohalla: phase3.canonicalMohalla, customerBillForMonth,
     dsIcon: dsIcons.dsIcon,
     contactActionTargets,
     plural, PAKISTAN_TIME_ZONE: core.PAKISTAN_TIME_ZONE,

@@ -183,7 +183,7 @@ test('§8.6 area pill: delegated save path, empty choice never wipes, pill is 30
   assert.ok(answer.includes('applyAreaChange(stored, previousMohalla)'), 'a confirmed answer must apply the change');
   const apply = quickCollectSrc.slice(quickCollectSrc.indexOf('function applyAreaChange'), quickCollectSrc.indexOf('function applyAreaChange') + 1200);
   assert.ok(apply.includes('updateCustomerProfile(getState(), activeCustomerId, { mohalla: stored })'), 'area change must save via updateCustomerProfile');
-  assert.ok(apply.includes('onSaveState(nextState)'), 'area change must call onSaveState');
+  assert.ok(apply.includes('commitSaveState(nextState)'), 'area change must call onSaveState');
   const areaSelect = ruleBlock(stylesSrc, '#quickCollectModal.qc-success-open .qc-receipt-card .qc-area-select {');
   assert.ok(areaSelect.includes('height: 30px'), 'area pill must be 30px tall (≤ 32px)');
   assert.ok(areaSelect.includes('min-height: 0'), 'area pill must beat the 44px select floor');

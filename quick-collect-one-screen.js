@@ -467,6 +467,9 @@ export function quickCollectOneScreenComboboxChoices(entries, highDuesMinRupees 
       // Batch 9 combobox parity: a separate WhatsApp number and the
       // alias fields are match-only, exactly like the main list.
       whatsappPhone: textOfValue(safeGet(rawEntry, 'whatsappPhone')),
+      // Batch21 QC5: alternate + landlord phones, match-only.
+      alternatePhone: textOfValue(safeGet(rawEntry, 'alternatePhone')),
+      landlordPhone: textOfValue(safeGet(rawEntry, 'landlordPhone')),
       searchAliases: [textOfValue(safeGet(rawEntry, 'fatherOrReferenceName')),
         textOfValue(safeGet(rawEntry, 'landlordOrGuarantorName')),
         ...(Array.isArray(safeGet(rawEntry, 'searchAliases')) ? safeGet(rawEntry, 'searchAliases').filter((a) => typeof a === 'string') : [])].filter(Boolean),
@@ -518,7 +521,8 @@ export function quickCollectOneScreenComboboxFilter(choices, query = '') {
       else if (digits.startsWith('92') && digits.length >= 12) digits = `0${digits.slice(2)}`;
       return digits;
     };
-    const phoneDigitsList = [localDigits(safeGet(choice, 'phone')), localDigits(safeGet(choice, 'whatsappPhone'))].filter(Boolean);
+    const phoneDigitsList = [localDigits(safeGet(choice, 'phone')), localDigits(safeGet(choice, 'whatsappPhone')),
+      localDigits(safeGet(choice, 'alternatePhone')), localDigits(safeGet(choice, 'landlordPhone'))].filter(Boolean);
     return tokens.every((token) => {
       if (token.startsWith('#')) {
         // Batch10 QC: "#0102" names customer 102 exactly.

@@ -130,7 +130,7 @@ export function recoveryPhoneLines(customer) {
   if (!customer) return [];
   const clean = (v) => String(v ?? '').trim();
   const digits = (v) => clean(v).replace(/\D/g, '').replace(/^92(?=3\d{9}$)/, '0');
-  const phone = clean(customer.phone);
+  const phone = clean(customer.phone) || clean(customer.customerPhone); // Batch21 legacy fallback
   const whatsapp = clean(customer.whatsappPhone);
   const alternate = clean(customer.alternatePhone);
   const lines = [];
@@ -694,7 +694,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   // prompt, Enter again saves a shared number exactly like
   // Save, Save does.
   const saveRecoveryPhone=customerId=>{
-    const value=String(recoveryPhoneEditing?.value??'').trim();
+    // Batch21: save canonical ASCII digits — Urdu-digit input used to
+    // validate then save raw, breaking tel:/WhatsApp links.
+    const value=String(recoveryPhoneEditing?.value??'').trim().replace(/[\u0660-\u0669\u06f0-\u06f9]/g,ch=>String(ch.charCodeAt(0)&0xf)).replace(/[\s\-()]/g,'');
     if(!value){recoveryPhoneEditing={customerId,field:recoveryPhoneEditing?.field??null,value:'',error:t('due_phone_enter'),focusInput:true};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
     const check=validatePakistanPhone(value);
     if(!check.valid){recoveryPhoneEditing={customerId,field:recoveryPhoneEditing?.field??null,value,error:check.message||t('due_phone_check'),focusInput:true};if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);return;}
@@ -827,7 +829,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const lastPaidLine=lastPaid?t('due_last_payment',null,{date:dueDateLabel(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
-        const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}`:''}</span>`:'';
+        const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}${row.promiseAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
         const charges={ticket:row.ticketCharges??0,boost:row.boostCharges??0,total:row.charges??0};
         const chargesLine=charges.total>0?`<span class="recovery-charges-line">${escapeHtml([charges.ticket>0?`${t('prof_current_ticket_charges')}: ${formatAmount(charges.ticket)}`:'',charges.boost>0?`${t('boost_current_charges')}: ${formatAmount(charges.boost)}`:'',t('due_total_payable',null,{total:formatAmount(row.outstanding)})].filter(Boolean).join(' · '))}</span>`:'';
         // Batch19 DUE4: blocked / vacation-hold / shield badges on

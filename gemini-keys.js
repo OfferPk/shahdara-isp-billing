@@ -8,7 +8,10 @@
  * implementer consumes one shape and one rotation rule.
  *
  * Stored shape (localStorage key `aiGeminiKeys`):
- *   [{ id, label, key, enabled, status, lastTested, lastStatus, lastUsed, lastError }]
+ *   [{ id, label, key, enabled, status, lastTested, lastStatus, lastUsed,
+ *      lastError, exhaustedAt, cooldownUntil }]
+ * The key is sent only in the x-goog-api-key header, never in a URL,
+ * and is displayed masked with only its last 4 characters.
  *   status: 'unused' | 'active' | 'exhausted' | 'failed'
  *     unused    — added, never run on yet (grey)
  *     active    — the key the system is currently running on (green)
@@ -64,15 +67,17 @@ function newGeminiKeyId() {
 }
 
 /**
- * Masks a key for display: first 4 + last 4 characters, the rest bullets.
- * Short keys (8 chars or fewer) are fully masked — never reveal a short key.
+ * Masks a key for display: sirf aakhri 4 characters, us se pehle fixed
+ * bullets (Batch 21 P0 — pehle 4 kabhi nahi, aur lambai bhi nahi
+ * khulti). Short keys (8 chars or fewer) are fully masked — never
+ * reveal most of a short key.
  * @param {string} key
  * @returns {string}
  */
 export function maskGeminiKey(key) {
   const value = String(key ?? '');
-  if (value.length <= 8) return '•'.repeat(Math.max(value.length, 4));
-  return `${value.slice(0, 4)}${'•'.repeat(value.length - 8)}${value.slice(-4)}`;
+  if (value.length <= 8) return '••••••••';
+  return `••••••••${value.slice(-4)}`;
 }
 
 function sanitizeGeminiKeyEntry(input = {}) {
@@ -87,7 +92,12 @@ function sanitizeGeminiKeyEntry(input = {}) {
     lastTested: Number.isFinite(source.lastTested) ? source.lastTested : null,
     lastStatus: typeof source.lastStatus === 'string' ? source.lastStatus : null,
     lastUsed: Number.isFinite(source.lastUsed) ? source.lastUsed : null,
-    lastError: source.lastError === 'invalid' || source.lastError === 'quota' ? source.lastError : null
+    lastError: source.lastError === 'invalid' || source.lastError === 'quota' ? source.lastError : null,
+    // Exhausted cooldown (Batch 21): kab quota khatam hua aur Google ke
+    // diye hue retry waqt ke mutabiq kab dobara try ho sakta hai.
+    // cooldownUntil null = Google ne waqt nahi diya, tareekh ghari nahi jati.
+    exhaustedAt: Number.isFinite(source.exhaustedAt) ? source.exhaustedAt : null,
+    cooldownUntil: Number.isFinite(source.cooldownUntil) ? source.cooldownUntil : null
   };
 }
 
@@ -228,6 +238,18 @@ export function removeGeminiKey(id, storage = defaultStorage()) {
 }
 
 /**
+ * Deletes EVERY stored key (multi-key sachai: card par "sab delete" ka
+ * raasta, taake ek delete ke baad baqi keys chhupi na reh jayen).
+ * @param {Storage|null} [storage]
+ * @returns {number} kitni keys delete hui
+ */
+export function removeAllGeminiKeys(storage = defaultStorage()) {
+  const count = getGeminiKeys(storage).length;
+  if (count) saveGeminiKeys([], storage);
+  return count;
+}
+
+/**
  * Renames a key's label (trimmed, max 40 chars). An empty label keeps the old one.
  * @param {string} id
  * @param {string} label
@@ -275,8 +297,13 @@ function updateGeminiKey(id, patch, storage) {
  * @param {Storage|null} [storage]
  * @returns {Object|null} the updated entry
  */
-export function markKeyExhausted(id, storage = defaultStorage()) {
-  return updateGeminiKey(id, { status: 'exhausted', lastError: 'quota' }, storage);
+export function markKeyExhausted(id, storage = defaultStorage(), options = {}) {
+  return updateGeminiKey(id, {
+    status: 'exhausted',
+    lastError: 'quota',
+    exhaustedAt: Number.isFinite(options?.now) ? options.now : nowMs(),
+    cooldownUntil: Number.isFinite(options?.cooldownUntil) ? options.cooldownUntil : null
+  }, storage);
 }
 
 /**
@@ -286,7 +313,9 @@ export function markKeyExhausted(id, storage = defaultStorage()) {
  * @returns {Object|null} the updated entry
  */
 export function markKeyFailed(id, storage = defaultStorage()) {
-  return updateGeminiKey(id, { status: 'failed', lastError: 'invalid' }, storage);
+  return updateGeminiKey(id, {
+    status: 'failed', lastError: 'invalid', exhaustedAt: null, cooldownUntil: null
+  }, storage);
 }
 
 /**
@@ -306,6 +335,8 @@ export function markKeyActive(id, storage = defaultStorage()) {
   }
   entry.status = 'active';
   entry.lastUsed = nowMs();
+  entry.exhaustedAt = null;
+  entry.cooldownUntil = null;
   saveGeminiKeys(keys, storage);
   return entry;
 }
@@ -334,13 +365,21 @@ export function recordKeyTest(id, result, storage = defaultStorage()) {
     entry.status = 'active';
     entry.lastUsed = nowMs();
     entry.lastError = null;
+    entry.exhaustedAt = null;
+    entry.cooldownUntil = null;
   } else if (status === 'invalid') {
     entry.status = 'failed';
     entry.lastError = 'invalid';
+    entry.exhaustedAt = null;
+    entry.cooldownUntil = null;
   } else if (status === 'quota') {
     entry.status = 'exhausted';
     entry.lastError = 'quota';
+    entry.exhaustedAt = nowMs();
+    entry.cooldownUntil = Number.isFinite(result?.cooldownUntil) ? result.cooldownUntil : null;
   }
+  // network / timeout / error: status nahi hilta — dead connection ya
+  // slow net dead key nahi hai.
   saveGeminiKeys(keys, storage);
   return entry;
 }
@@ -353,10 +392,28 @@ export function recordKeyTest(id, result, storage = defaultStorage()) {
  * @param {Storage|null} [storage]
  * @returns {Object|null}
  */
-export function getNextUsableKey(storage = defaultStorage()) {
+export function getNextUsableKey(storage = defaultStorage(), now = nowMs()) {
   const keys = getGeminiKeys(storage);
   const usable = keys.filter((entry) => entry.enabled && (entry.status === 'active' || entry.status === 'unused'));
-  return usable.find((entry) => entry.status === 'active') ?? usable[0] ?? null;
+  const fresh = usable.find((entry) => entry.status === 'active') ?? usable[0] ?? null;
+  if (fresh) return fresh;
+  // Cooldown guzar chuki exhausted key dobara try ke qabil hai (quota
+  // reset ho chuka ho sakta hai); cooldown ke andar wali skip rehti hai.
+  return keys.find((entry) => entry.enabled && entry.status === 'exhausted'
+    && Number.isFinite(entry.cooldownUntil) && entry.cooldownUntil <= now) ?? null;
+}
+
+/**
+ * Earliest future cooldown among exhausted keys — "kab dobara try
+ * karein" ki sachhi tareekh, jab Google ne retry waqt diya ho.
+ * @returns {number|null} epoch ms ya null (waqt maloom nahi)
+ */
+export function earliestGeminiCooldownUntil(storage = defaultStorage(), now = nowMs()) {
+  const future = getGeminiKeys(storage)
+    .filter((entry) => entry.status === 'exhausted'
+      && Number.isFinite(entry.cooldownUntil) && entry.cooldownUntil > now)
+    .map((entry) => entry.cooldownUntil);
+  return future.length ? Math.min(...future) : null;
 }
 
 /**
@@ -378,6 +435,104 @@ export function extractGeminiText(json) {
 }
 
 /**
+ * Google ke diye hue retry waqt ko ms mein badalta hai: Retry-After
+ * header (seconds ya HTTP-date) ya error body ka RetryInfo retryDelay
+ * ("30s"). Waqt na mile to null — tareekh ghari nahi jati.
+ */
+export function geminiRetryAfterMs(response, json, now = nowMs()) {
+  try {
+    const header = response?.headers && typeof response.headers.get === 'function'
+      ? response.headers.get('retry-after')
+      : null;
+    if (header) {
+      const seconds = Number(header);
+      if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000);
+      const when = Date.parse(header);
+      if (Number.isFinite(when) && when > now) return when - now;
+    }
+  } catch { /* header na parha jaye to body dekho */ }
+  const details = json?.error?.details;
+  if (Array.isArray(details)) {
+    for (const detail of details) {
+      const delay = detail?.retryDelay;
+      if (typeof delay === 'string') {
+        const match = /^([\d.]+)s$/.exec(delay.trim());
+        if (match) return Math.round(Number(match[1]) * 1000);
+      }
+    }
+  }
+  return null;
+}
+
+function geminiErrorBodySaysInvalidKey(json) {
+  try {
+    const haystack = JSON.stringify(json?.error ?? '');
+    return /API_KEY_INVALID|api key not valid|invalid api key/i.test(haystack);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ek HTTP jawab ki sachhi pehchan (Batch 21 error sachai):
+ * 429 = quota, 401/403 = key nahi chali, 400 sirf tab invalid jab body
+ * API_KEY_INVALID kahe (warna request ki ghalti hai, key ki nahi),
+ * baqi sab generic error.
+ */
+async function classifyGeminiHttpFailure(response) {
+  const httpStatus = response ? response.status : 0;
+  let json = null;
+  try { json = response && typeof response.json === 'function' ? await response.json() : null; } catch { json = null; }
+  if (httpStatus === 429) {
+    const retryAfterMs = geminiRetryAfterMs(response, json);
+    return {
+      error: 'quota',
+      httpStatus,
+      ...(retryAfterMs !== null ? { retryAfterMs, cooldownUntil: nowMs() + retryAfterMs } : {})
+    };
+  }
+  if (httpStatus === 401 || httpStatus === 403
+      || (httpStatus === 400 && geminiErrorBodySaysInvalidKey(json))) {
+    return { error: 'invalid', httpStatus };
+  }
+  return { error: 'error', httpStatus };
+}
+
+/**
+ * Key sirf x-goog-api-key header mein jati hai — URL mein kabhi nahi
+ * (URL log/history/screenshot mein reh sakta hai, header nahi).
+ * Timeout alag pehchana jata hai: slow net ghalat key nahi hai.
+ */
+async function geminiFetch(fetchFn, url, { method, key, body, timeoutMs }) {
+  let controller = null;
+  let timeoutId = null;
+  let timedOut = false;
+  try {
+    if (typeof AbortController !== 'undefined') {
+      controller = new AbortController();
+      timeoutId = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+    }
+    const response = await fetchFn(url, {
+      method,
+      headers: {
+        'x-goog-api-key': key,
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: controller ? controller.signal : undefined
+    });
+    return { response };
+  } catch (err) {
+    if (timedOut || err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+      return { failure: 'timeout' };
+    }
+    return { failure: 'network' };
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+/**
  * callGemini — the ONE central AI call for the whole app.
  *
  * Whenever ANY feature needs AI (Owner Assistant, smart alerts, OCR help,
@@ -392,21 +547,27 @@ export function extractGeminiText(json) {
  *   if (result.ok) use(result.text); else show(result.error);
  *
  * Behaviour:
- * - Picks the next usable key (active first, else first unused; skips
- *   exhausted / failed / disabled keys) and POSTs to
- *   models/{model}:generateContent with the given contents.
- * - On 429 (quota) it marks that key exhausted and automatically retries
- *   ONCE with the next usable key. On 400/401/403 (invalid key) it marks
- *   that key failed and retries ONCE the same way. A network error and
- *   other HTTP errors are not retried and never move a key's status.
+ * - Picks the next usable key (active first, else first unused, else a
+ *   cooled-down exhausted key; skips exhausted-in-cooldown / failed /
+ *   disabled keys) and POSTs to models/{model}:generateContent. The key
+ *   travels ONLY in the x-goog-api-key header, never in the URL.
+ * - On 429 (quota) it marks that key exhausted (with Google's cooldown
+ *   tareekh when given) and retries ONCE with the next usable key. On an
+ *   invalid key it marks it failed and retries ONCE the same way. A
+ *   network error, a timeout and other HTTP errors are not retried and
+ *   never move a key's status.
  * - On success the serving key is adopted as active (markKeyActive) and
  *   its id is returned, so the settings list shows which key is running.
  * - Returns { ok: true, text, raw, model, keyId } or
- *   { ok: false, error, httpStatus? } where error is one of:
+ *   { ok: false, error, reason?, cooldownUntil?, httpStatus? } where
+ *   error is one of:
  *     'no-keys'      — no keys stored at all
- *     'all-exhausted'— keys exist but none usable, or the retry also failed
- *                      at the key level (quota / invalid)
+ *     'all-exhausted'— keys exist but none usable, or the retry also
+ *                      failed at the key level; reason says sach kya hai:
+ *                      'quota' | 'invalid' | 'mixed' | 'disabled', and
+ *                      cooldownUntil (epoch ms) jab Google ne diya ho
  *     'network'      — fetch itself failed (offline)
+ *     'timeout'      — waqt khatam, net slow (key kharab nahi)
  *     'error'        — any other HTTP failure
  * The key itself is never logged or returned.
  *
@@ -416,108 +577,103 @@ export function extractGeminiText(json) {
  * @param {Object} [args.generationConfig]
  * @param {Function|null} [args.fetchFn] — injected fetch (tests)
  * @param {Storage|null} [args.storage]
+ * @param {number} [args.timeoutMs=30000]
  * @returns {Promise<Object>}
  */
-export async function callGemini({ model = 'gemini-2.5-flash', contents, generationConfig, fetchFn = defaultFetch(), storage = defaultStorage() } = {}) {
+export async function callGemini({ model = 'gemini-2.5-flash', contents, generationConfig, fetchFn = defaultFetch(), storage = defaultStorage(), timeoutMs = 30000 } = {}) {
   if (!Array.isArray(contents) || contents.length === 0) {
     return { ok: false, error: 'error' };
   }
   if (typeof fetchFn !== 'function') return { ok: false, error: 'network' };
 
   async function attempt(entry) {
-    let controller = null;
-    let timeoutId = null;
-    try {
-      if (typeof AbortController !== 'undefined') {
-        controller = new AbortController();
-        timeoutId = setTimeout(() => controller.abort(), 30000);
-      }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(entry.key)}`;
-      const body = { contents };
-      if (generationConfig && typeof generationConfig === 'object') body.generationConfig = generationConfig;
-      const response = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller ? controller.signal : undefined
-      });
-      if (response && response.ok) {
-        const json = await response.json().catch(() => null);
-        markKeyActive(entry.id, storage);
-        return { ok: true, text: extractGeminiText(json), raw: json, model, keyId: entry.id };
-      }
-      const httpStatus = response ? response.status : 0;
-      if (httpStatus === 429) return { ok: false, error: 'quota', httpStatus };
-      if (httpStatus === 400 || httpStatus === 401 || httpStatus === 403) {
-        return { ok: false, error: 'invalid', httpStatus };
-      }
-      return { ok: false, error: 'error', httpStatus };
-    } catch {
-      return { ok: false, error: 'network' };
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const body = { contents };
+    if (generationConfig && typeof generationConfig === 'object') body.generationConfig = generationConfig;
+    const { response, failure } = await geminiFetch(fetchFn, url, {
+      method: 'POST', key: entry.key, body, timeoutMs
+    });
+    if (failure) return { ok: false, error: failure };
+    if (response && response.ok) {
+      const json = await response.json().catch(() => null);
+      markKeyActive(entry.id, storage);
+      return { ok: true, text: extractGeminiText(json), raw: json, model, keyId: entry.id };
     }
+    const classified = await classifyGeminiHttpFailure(response);
+    return { ok: false, ...classified };
+  }
+
+  function keyLevelFailure(reasons, httpStatus) {
+    const unique = [...new Set(reasons)];
+    const failure = {
+      ok: false,
+      error: 'all-exhausted',
+      reason: unique.length === 1 ? unique[0] : 'mixed'
+    };
+    if (Number.isFinite(httpStatus)) failure.httpStatus = httpStatus;
+    const cooldownUntil = earliestGeminiCooldownUntil(storage);
+    if (cooldownUntil !== null) failure.cooldownUntil = cooldownUntil;
+    return failure;
   }
 
   const stored = getGeminiKeys(storage);
   if (stored.length === 0) return { ok: false, error: 'no-keys' };
-  let entry = getNextUsableKey(storage);
-  if (!entry) return { ok: false, error: 'all-exhausted' };
+  const entry = getNextUsableKey(storage);
+  if (!entry) {
+    const reasons = stored
+      .filter((item) => item.enabled)
+      .map((item) => (item.status === 'exhausted' ? 'quota' : item.status === 'failed' ? 'invalid' : null))
+      .filter(Boolean);
+    return keyLevelFailure(reasons.length ? reasons : ['disabled'], undefined);
+  }
 
   const first = await attempt(entry);
   if (first.ok) return first;
   if (first.error === 'quota' || first.error === 'invalid') {
-    if (first.error === 'quota') markKeyExhausted(entry.id, storage);
-    else markKeyFailed(entry.id, storage);
+    if (first.error === 'quota') {
+      markKeyExhausted(entry.id, storage, { cooldownUntil: first.cooldownUntil });
+    } else markKeyFailed(entry.id, storage);
     // One automatic retry on the next usable key (the failed key is now
     // skipped by rotation, so this is a different key when one exists).
     const next = getNextUsableKey(storage);
-    if (!next || next.id === entry.id) return { ok: false, error: 'all-exhausted', httpStatus: first.httpStatus };
+    if (!next || next.id === entry.id) return keyLevelFailure([first.error], first.httpStatus);
     const second = await attempt(next);
     if (second.ok) return second;
-    if (second.error === 'quota') markKeyExhausted(next.id, storage);
-    else if (second.error === 'invalid') markKeyFailed(next.id, storage);
+    if (second.error === 'quota') {
+      markKeyExhausted(next.id, storage, { cooldownUntil: second.cooldownUntil });
+    } else if (second.error === 'invalid') markKeyFailed(next.id, storage);
     if (second.error === 'quota' || second.error === 'invalid') {
-      return { ok: false, error: 'all-exhausted', httpStatus: second.httpStatus };
+      return keyLevelFailure([first.error, second.error], second.httpStatus);
     }
     return second;
   }
   return first;
 }
+
 /**
  * Tests one key against Gemini with a tiny models-list request — no user
- * data is ever sent, only the key itself. Classifies the outcome so the
- * caller can show words and move the status.
+ * data is ever sent, only the key itself, and only in the
+ * x-goog-api-key header (URL mein kabhi nahi). Classifies the outcome
+ * sach ke saath so the caller can show words and move the status.
  * @param {string} key
  * @param {Function|null} [fetchFn] — injected fetch (tests); defaults to global fetch
- * @returns {Promise<{ ok: boolean, status: string, httpStatus?: number }>}
- *   status: 'ok' | 'invalid' | 'quota' | 'network' | 'error'
+ * @param {Object} [options] — { timeoutMs }
+ * @returns {Promise<{ ok: boolean, status: string, httpStatus?: number, cooldownUntil?: number }>}
+ *   status: 'ok' | 'invalid' | 'quota' | 'network' | 'timeout' | 'error'
  */
-export async function testGeminiKey(key, fetchFn = defaultFetch()) {
+export async function testGeminiKey(key, fetchFn = defaultFetch(), options = {}) {
   const value = String(key ?? '').trim();
   if (!value) return { ok: false, status: 'invalid' };
   if (typeof fetchFn !== 'function') return { ok: false, status: 'network' };
-  let controller = null;
-  let timeoutId = null;
-  try {
-    if (typeof AbortController !== 'undefined') {
-      controller = new AbortController();
-      timeoutId = setTimeout(() => controller.abort(), 15000);
-    }
-    const response = await fetchFn(`${GEMINI_MODELS_URL}?key=${encodeURIComponent(value)}`, {
-      method: 'GET',
-      signal: controller ? controller.signal : undefined
-    });
-    if (response && response.ok) return { ok: true, status: 'ok' };
-    const httpStatus = response ? response.status : 0;
-    if (httpStatus === 400 || httpStatus === 401 || httpStatus === 403) {
-      return { ok: false, status: 'invalid', httpStatus };
-    }
-    if (httpStatus === 429) return { ok: false, status: 'quota', httpStatus };
-    return { ok: false, status: 'error', httpStatus };
-  } catch {
-    return { ok: false, status: 'network' };
-  } finally {
-    if (timeoutId) clearTimeout(timeoutId);
-  }
+  const timeoutMs = Number.isFinite(options?.timeoutMs) ? options.timeoutMs : 15000;
+  const { response, failure } = await geminiFetch(fetchFn, GEMINI_MODELS_URL, {
+    method: 'GET', key: value, timeoutMs
+  });
+  if (failure) return { ok: false, status: failure };
+  if (response && response.ok) return { ok: true, status: 'ok' };
+  const classified = await classifyGeminiHttpFailure(response);
+  const result = { ok: false, status: classified.error, httpStatus: classified.httpStatus };
+  if (Number.isFinite(classified.cooldownUntil)) result.cooldownUntil = classified.cooldownUntil;
+  if (Number.isFinite(classified.retryAfterMs)) result.retryAfterMs = classified.retryAfterMs;
+  return result;
 }

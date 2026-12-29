@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
 import { calculateDuesAgingBreakdown } from './dashboard-dues-aging.js';
@@ -32,6 +32,14 @@ export function monthCollectionDisplayRate(collected, billed) {
   const collectedNum = Number(collected) || 0;
   const rounded = Math.round((collectedNum / billedNum) * 100);
   return collectedNum < billedNum ? Math.min(99, rounded) : rounded;
+}
+
+/** Batch21: briefing ki date PKT mein — UTC date par "PKT" label
+ * aadhi raat ke aas paas ek din peeche parh-ta tha. */
+export function pktDateStr(date) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: PAKISTAN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(date);
 }
 
 /**
@@ -370,7 +378,9 @@ export function calculatePaymentMethodBreakdown(state, referenceDate = new Date(
     totalAmount += amount;
     if (amount > 0) totalCount++;
 
-    const isDigital = ['JazzCash', 'Easypaisa', 'Bank Transfer'].some(m => rawMethod.toLowerCase().includes(m.toLowerCase()));
+    // Batch21: core isDigitalPaymentMethod hi ek definition hai —
+    // Raast/NayaPay/Bank bhi digital, purani 3-naam list inhein cash gin-ti thi.
+    const isDigital = isDigitalPaymentMethod(rawMethod);
     if (isDigital) {
       digitalTotal += amount;
     } else {
@@ -585,7 +595,7 @@ export function generateDashboardBriefingText(state, referenceDate = new Date())
   const churn = calculateChurnRiskAnalysis(state, referenceDate);
   const heatmap = calculateAreaCollectionHeatmap(state, referenceDate);
   const monthStr = kpis.currentMonth;
-  const dateStr = referenceDate.toISOString().slice(0, 10);
+  const dateStr = pktDateStr(referenceDate); // Batch21: PKT date, UTC nahi
 
   const lines = [
     `📡 SHAHDARA ISP — EXECUTIVE SUMMARY`,
@@ -606,7 +616,7 @@ export function generateDashboardBriefingText(state, referenceDate = new Date())
     ``,
     `[ MONTHLY FINANCIALS (${monthStr}) ]`,
     `• Billed Snapshot Revenue: ${formatPKR(kpis.currentMonthBilled)}`,
-    `• Actual Cash Collected: ${formatPKR(kpis.currentMonthCollection)}${kpis.collectionRate !== null ? ` (${kpis.collectionRate}% collection rate)` : ''}`,
+    `• Actual Cash Collected: ${formatPKR(kpis.currentMonthCollection)}${monthCollectionDisplayRate(kpis.currentMonthCollection, kpis.currentMonthBilled) !== null ? ` (${monthCollectionDisplayRate(kpis.currentMonthCollection, kpis.currentMonthBilled)}% collection rate)` : ''}`,
     `• Known Outstanding Dues: ${formatPKR(kpis.totalDue)}`,
     `• Bill Settlement: ${kpis.paidBillsCount} Paid, ${kpis.partialBillsCount} Partial, ${kpis.unpaidBillsCount} Unpaid`,
     ``,
@@ -1013,7 +1023,7 @@ export function generateDashboardBriefingHtml(state, referenceDate = new Date())
   const churn = calculateChurnRiskAnalysis(state, referenceDate);
   const heatmap = calculateAreaCollectionHeatmap(state, referenceDate);
   const monthStr = kpis.currentMonth;
-  const dateStr = referenceDate.toISOString().slice(0, 10);
+  const dateStr = pktDateStr(referenceDate); // Batch21: PKT date, UTC nahi
 
   return `
     <div class="briefing-slip">
@@ -1068,7 +1078,7 @@ export function generateDashboardBriefingHtml(state, referenceDate = new Date())
             </tr>
             <tr>
               <td>Collection Rate:</td>
-              <td class="text-right"><strong>${kpis.collectionRate !== null ? `${kpis.collectionRate}%` : 'N/A'}</strong></td>
+              <td class="text-right"><strong>${monthCollectionDisplayRate(kpis.currentMonthCollection, kpis.currentMonthBilled) !== null ? `${monthCollectionDisplayRate(kpis.currentMonthCollection, kpis.currentMonthBilled)}%` : 'N/A'}</strong></td>
             </tr>
             <tr>
               <td>Daily Run Rate:</td>

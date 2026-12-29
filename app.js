@@ -701,6 +701,7 @@ import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
 import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
 import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError, installationFeeQueueOpenCollect, installationFeeQueueCloseCollect, installationFeeQueueRecordCollected, installationFeeCollectedError, installationFeeInlineSave, installationFeeInlineText } from './installation-dashboard.js';
 import { buildMonthlyCashReconciliation, monthlyCashReconciliationHtml, monthlyCashSummaryText, monthlyCashCopyText, validReconMonth } from './monthly-cash-reconciliation.js';
+import { installPendingDashboardHtml, applyInstallationPendingEdit, applyInstallationClear, installPendingErrorText, duesBreakdown } from './dashboard-install-pending.js';
 import { normalizePaymentFailureList, recordPaymentFailure, removePaymentFailure, paymentFailuresSorted, paymentFailuresForCustomer, paymentFailureCountsForCustomer, paymentFailureAllHtml, paymentFailureSummaryText, paymentFailureCsv, paymentFailureFilename } from './payment-failure.js';
 import { normalizeCorrectionApprovalList, recordCorrectionApproval, removeCorrectionApproval, approvalsSorted, approvalsForPeriod, approvalsMissingSecondApprover, correctionApprovalAllHtml, correctionApprovalSummaryText, correctionApprovalCsv, correctionApprovalFilename } from './correction-approval.js';
 import { normalizePartPaymentReceiptNoteList, recordPartPaymentReceiptNote, removePartPaymentReceiptNote, findPartPaymentReceiptNote, receiptNotesForCustomer, receiptNotesSorted, receiptNoteAllHtml, receiptNoteSummaryText, receiptNoteCsv, receiptNoteFilename, receiptsMissingReceiptNotes, reconcileReceiptNote } from './part-payment-receipt-note.js';
@@ -3078,6 +3079,7 @@ function renderTotalInstallationSection(state) {
   // scroll; after that, every render writes the final width.
   if (barFillEl) barFillEl.style.width = sectionEl.dataset.totalInstallAnimated === '1' ? `${percent}%` : '0%';
   renderInstallFeeQueue(sectionEl);
+  renderInstallPendingBox(sectionEl);
   renderMonthlyCashReconciliation(sectionEl);
 }
 
@@ -3380,6 +3382,126 @@ function renderInstallFeeQueue(sectionEl) {
   }
 }
 
+
+
+// Batch21 (Chief, 2026-12-29) — Installation pending + saaf dues
+// breakdown + monthly closing report, Total Installation card ke
+// andar Dashboard par. Hisaab dashboard-install-pending.js mein hai;
+// yahan sirf wiring hai. Save maujooda fields par jata hai
+// (connectionFee + connectionFeeCollected) updateCustomerProfile
+// se, is liye profile/localStorage/backup sab saath update hotay
+// hain. Double-tap lock, bari rakam par confirm, refuse par typed
+// rakam screen par rehti hai.
+let installPendingSaving = false;
+function renderInstallPendingBox(sectionEl) {
+  const cardEl = sectionEl.querySelector('.home-today-card') || sectionEl;
+  let boxEl = cardEl.querySelector('#installPendingBox');
+  if (!boxEl) {
+    boxEl = document.createElement('div');
+    boxEl.id = 'installPendingBox';
+    boxEl.style.cssText = 'display:grid;gap:8px;margin-top:10px;box-sizing:border-box;';
+    cardEl.appendChild(boxEl);
+  }
+  const lang = currentAppLanguage() === 'ur' ? 'ur' : 'en';
+  // Khuli details/search render par band na hon: haalat yaad rakho.
+  const openKeys = [...boxEl.querySelectorAll('details[open]')].map((el) => {
+    const saveBtn = el.querySelector('[data-b21-id]');
+    return saveBtn ? `edit:${saveBtn.dataset.b21Id}` : el.className;
+  });
+  const filterEl = boxEl.querySelector('[data-b21-filter]');
+  const filterValue = filterEl ? filterEl.value : '';
+  boxEl.innerHTML = installPendingDashboardHtml({ state, lang, referenceDate: new Date() });
+  boxEl.querySelectorAll('details').forEach((el) => {
+    const saveBtn = el.querySelector('[data-b21-id]');
+    const key = saveBtn ? `edit:${saveBtn.dataset.b21Id}` : el.className;
+    if (openKeys.includes(key)) el.open = true;
+    el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;overflow-wrap:anywhere;';
+  });
+  boxEl.querySelectorAll('.b21-box, .b21-breakdown, .b21-users, .b21-user').forEach((el) => {
+    el.style.cssText = 'display:grid;gap:8px;box-sizing:border-box;overflow-wrap:anywhere;';
+  });
+  boxEl.querySelectorAll('.b21-row, .b21-user-head, .b21-actions').forEach((el) => {
+    el.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;box-sizing:border-box;overflow-wrap:anywhere;';
+  });
+  boxEl.querySelectorAll('.b21-label').forEach((el) => {
+    el.style.cssText = 'display:grid;gap:4px;box-sizing:border-box;';
+  });
+  boxEl.querySelectorAll('.b21-input').forEach((el) => {
+    el.style.cssText = 'min-height:48px;font-size:16px;width:100%;box-sizing:border-box;padding:10px 12px;';
+  });
+  boxEl.querySelectorAll('.b21-box button, .b21-box summary').forEach((el) => {
+    el.style.cssText = 'min-height:48px;min-width:48px;padding:10px 14px;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;cursor:pointer;';
+  });
+  boxEl.querySelectorAll('.b21-note, .b21-status').forEach((el) => {
+    el.style.overflowWrap = 'anywhere';
+  });
+  const nextFilterEl = boxEl.querySelector('[data-b21-filter]');
+  if (nextFilterEl && filterValue) {
+    nextFilterEl.value = filterValue;
+    applyInstallPendingFilter(boxEl, filterValue);
+  }
+  if (!boxEl.dataset.b21Bound) {
+    boxEl.dataset.b21Bound = '1';
+    boxEl.addEventListener('input', (event) => {
+      if (event.target.matches('[data-b21-filter]')) {
+        applyInstallPendingFilter(boxEl, event.target.value);
+      }
+    });
+    boxEl.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-b21-action]');
+      if (!btn || btn.disabled || installPendingSaving) return;
+      const id = btn.dataset.b21Id;
+      const langNow = currentAppLanguage() === 'ur' ? 'ur' : 'en';
+      const result = btn.dataset.b21Action === 'clear'
+        ? applyInstallationClear(state.customers || [], id)
+        : applyInstallationPendingEdit(state.customers || [], id, {
+          pending: boxEl.querySelector(`[data-b21-pending="${CSS.escape(id)}"]`)?.value ?? '',
+          paid: boxEl.querySelector(`[data-b21-paid="${CSS.escape(id)}"]`)?.value ?? ''
+        });
+      if (!result.ok) {
+        toast(installPendingErrorText(result.code, langNow), { type: 'error' });
+        return;
+      }
+      installPendingSaving = true;
+      btn.disabled = true;
+      void (async () => {
+        try {
+          if (Math.max(result.fee, result.collected, result.pending) >= 50000) {
+            const confirmed = await appConfirm({
+              tone: 'warning',
+              title: langNow === 'ur' ? 'بڑی رقم — تصدیق کریں' : 'Large amount — please confirm',
+              subject: result.row && result.row.name ? result.row.name : '',
+              message: langNow === 'ur'
+                ? `انسٹالیشن بقایا ${formatAmount(result.pending)} محفوظ کریں؟`
+                : `Save installation pending ${formatAmount(result.pending)}?`,
+              confirmLabel: langNow === 'ur' ? 'محفوظ کریں' : 'Save',
+              cancelLabel: langNow === 'ur' ? 'منسوخ' : 'Cancel'
+            });
+            if (!confirmed) { btn.disabled = false; return; }
+          }
+          state = updateCustomerProfile(state, result.savedId, {
+            connectionFee: result.fee,
+            connectionFeeCollected: result.collected
+          });
+          save();
+          if (selectedCustomerId === result.savedId) renderDetail();
+          toast(t('b21_saved'));
+        } catch (err) {
+          toast(err && err.message ? err.message : installPendingErrorText('invalid', langNow), { type: 'error' });
+          btn.disabled = false;
+        } finally {
+          installPendingSaving = false;
+        }
+      })();
+    });
+  }
+}
+function applyInstallPendingFilter(boxEl, raw) {
+  const needle = String(raw || '').trim().toLowerCase();
+  boxEl.querySelectorAll('[data-b21-search]').forEach((el) => {
+    el.hidden = needle !== '' && !el.dataset.b21Search.includes(needle);
+  });
+}
 
 // Phase 4 (Chief, 2026-12-22) — Monthly Cash Reconciliation, one
 // screen under the Total Installation card: any YYYY-MM month,
@@ -5117,6 +5239,22 @@ function renderDashboard() {
       }
     }
   }
+    // Batch21 (Chief 2026-12-29): saaf hisaab card par hi — is
+    // mahina + agla mahina (+ purana/manual) + installation
+    // pending = kul. Headline purana Total Dues rehta hai; kul
+    // alag labelled hai, purani definition khamoshi se nahi badli.
+    const duesBreakEl = $('#kpiDuesBreakdownSub');
+    if (duesBreakEl) {
+      const bd = duesBreakdown(state, referenceDate);
+      const parts = [
+        `${t('b21_this_month')} ${formatAmount(bd.thisMonthCents / 100)}`,
+        `${t('b21_next_month')} ${formatAmount(bd.nextMonthCents / 100)}`
+      ];
+      if (bd.olderManualCents > 0) parts.push(`${t('b21_older_manual')} ${formatAmount(bd.olderManualCents / 100)}`);
+      parts.push(`${t('b21_install_pending')} ${formatAmount(bd.installationPendingCents / 100)}`);
+      duesBreakEl.textContent = `${parts.join(' + ')} ${t('b21_grand_total')} ${formatAmount(bd.grandTotalCents / 100)}`;
+      duesBreakEl.hidden = bd.grandTotalCents <= 0;
+    }
   // Home Dashboard overhaul: the Total Dues card's sub-line is the
   // ENGINE-based accounts-with-dues count (a bill counts only when
   // the billing engine still calls it unpaid — the old "Customers
@@ -6221,7 +6359,8 @@ function openCustomerListSearch(query, field = UNIFIED_IDENTIFIER_FIELD_ID) {
 // relevance can never drift between what is shown and what is exported.
 function filteredCustomerRoster(healthAllocations) {
   const customerQuery = customerListQuery();
-  const fieldScopedSearch = customerSearchField !== 'name' && customerQuery.trim() !== '';
+  // Batch21: Name field searches names only (CNIC/amount/date no longer match).
+  const fieldScopedSearch = customerQuery.trim() !== '';
   let filtered = filterCustomersByStatus(state, { serviceStatus:selectedServiceFilter, billingStatus:selectedBillingFilter, month:selectedBillingMonth, customerQuery: fieldScopedSearch ? '' : customerQuery });
   if (fieldScopedSearch) {
     filtered = customerSearchField === UNIFIED_IDENTIFIER_FIELD_ID
@@ -23911,6 +24050,7 @@ async function requestOperatorModeSwitch(target) {
   const next = applyModeSwitch(currentOperatorMode(), target, { ownerConfirmed: confirmed });
   if (next === request.from) { renderOperatorModes(); return; }
   saveOperatorMode(next);
+  try { window.dispatchEvent(new CustomEvent('shahdara:operator-mode-change')); } catch {}
   recordAudit('mode_switched', {
     recordRef: 'operator-mode',
     detail: `Switched from ${request.from} to ${next} mode`,

@@ -49,9 +49,9 @@ function fillStorage(n, prefix = 'test-key-fill') {
 
 /* ---------------- masking ---------------- */
 
-test('gemini keys: masking shows first 4 + last 4, never the middle', () => {
-  assert.equal(maskGeminiKey(KEY_A), 'test•••••••••••0001');
-  assert.equal(maskGeminiKey('short'), '•••••');
+test('gemini keys: masking shows only last 4 (Batch21)', () => {
+  assert.equal(maskGeminiKey(KEY_A), '••••••••0001');
+  assert.equal(maskGeminiKey('short'), '••••••••');
   assert.equal(maskGeminiKey('12345678'), '••••••••');
 });
 
@@ -174,8 +174,9 @@ test('gemini keys: getNextUsableKey prefers the active key, skips exhausted/fail
 /* ---------------- key test classification ---------------- */
 
 function fakeFetchFor(map) {
-  return async (url) => {
-    const hit = Object.entries(map).find(([needle]) => url.includes(needle));
+  return async (url, options) => {
+    const key = options?.headers?.['x-goog-api-key'] || '';
+    const hit = Object.entries(map).find(([needle]) => key.includes(needle));
     if (!hit) return { ok: true, status: 200, json: async () => ({ models: [] }) };
     const status = hit[1];
     if (status === 'throw') throw new Error('offline');
@@ -238,7 +239,8 @@ test('gemini keys: bulk summary counts match the paste exactly', () => {
 function geminiFetchFor(map) {
   // map: key needle -> { httpStatus, text } or 'throw'
   return async (url, options) => {
-    const hit = Object.entries(map).find(([needle]) => url.includes(needle));
+    const key = options?.headers?.['x-goog-api-key'] || '';
+    const hit = Object.entries(map).find(([needle]) => key.includes(needle));
     const body = options && options.body ? JSON.parse(options.body) : {};
     assert.ok(Array.isArray(body.contents), 'callGemini posts a contents array');
     if (!hit) return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'default answer' }] } }] }) };

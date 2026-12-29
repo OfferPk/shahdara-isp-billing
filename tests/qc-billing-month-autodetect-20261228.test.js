@@ -84,7 +84,7 @@ test('wiring pins + i18n parity', () => {
   assert.ok(qc.includes('autoMonth: autoMonthSelect?.value'));
   assert.ok(receipt.includes('Advance For Month'));
   assert.ok(index.includes('id="quickCollectAutoDueDate"'));
-  assert.ok(qc.includes('nextDueDateOverride: autoDueDateInput.value'));
+  assert.ok(qc.includes('nextDueDateOverride: strictQcDate(value)'));
   assert.ok(read('app.js').includes('nextDueMonthAfterAdvance(customer, nextMonth)'));
   for (const k of ['qc_auto_month_label', 'qc_auto_month_due', 'qc_auto_month_current', 'qc_auto_month_month_end', 'qc_auto_month_advance', 'qc_auto_month_manual', 'qc_auto_due_label', 'qc_auto_due_manual']) {
     assert.ok(TRANSLATIONS.en[k] && TRANSLATIONS.ur[k], k);

@@ -436,7 +436,7 @@ test('plan 547 wiring: the TID pattern shared, pre-checks before the confirm and
   // QC month-note: renderMonthNoteConditionals calls the same rule
   // earlier in the file, so the first occurrence is the render, not
   // the submit gate — anchor the slice at the submit handler.
-  const cashIdx = wiringSrc.indexOf('requiresLargeCashApproval(isCashPaymentMethod(methodVal)', submitIdx);
+  const cashIdx = wiringSrc.indexOf("quickCollectGuardError({ amount: amountVal", submitIdx);
   const cashBlock = wiringSrc.slice(cashIdx, cashIdx + 1200);
   assert.ok(cashBlock.includes('moreOptionsDetails.open = true;'), 'details opened before the focus');
   assert.ok(cashBlock.indexOf('moreOptionsDetails.open = true;') < cashBlock.indexOf('largeCashApproverInput?.focus();'), 'open happens before focus');

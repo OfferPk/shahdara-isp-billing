@@ -20955,9 +20955,14 @@ const offerCollectedUndo = ({ customerId, paymentId, amount, customerName } = {}
 // Setup 2-Tap Quick Collect Mobile Field Flow (agent2 - shahdara-mobile-nav)
 window.quickCollectModalController = setupQuickCollectModal({
   getState: () => state,
+  // Batch22 QC1: report the ledger write result to Quick Collect —
+  // false means NOT saved, and the in-memory state rolls back to
+  // the pre-save ledger so a retry can never double-record.
   onSaveState: (nextState) => {
+    const previousState = state;
     state = nextState;
-    save();
+    const saved = save();
+    if (saved === false) state = previousState;
     renderDetail();
     renderTransactions();
     renderMonthlyReport();
@@ -20965,6 +20970,7 @@ window.quickCollectModalController = setupQuickCollectModal({
     if (typeof fieldRouteSheetController?.recalculate === 'function') {
       fieldRouteSheetController.recalculate();
     }
+    return saved;
   },
   onToast: (msg, opts) => toast(msg, opts),
   // Plan 361: the payment entry screen reads the customer's handling

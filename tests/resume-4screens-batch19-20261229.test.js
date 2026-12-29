@@ -102,7 +102,7 @@ test('Batch19 QC2: both save paths apply override to the saved state, inline err
   assert.ok(qc.includes("showQuickCollectFieldError(autoDueDateInput, 'quickCollectAutoDueError', dueMsg)"));
   assert.ok(qc.includes('nextState = applyManualNextDueOverride(nextState, activeCustomerId, manualNextDue);'), 'single path');
   assert.ok(qc.includes('const splitNextState = applyManualNextDueOverride(splitResult.nextState, activeCustomerId, manualNextDue);'), 'split path');
-  assert.ok(qc.includes('onSaveState(splitNextState);'), 'split saves the override state');
+  assert.ok(qc.includes('commitSaveState(splitNextState)'), 'split saves the override state (Batch22: commit-checked)');
   assert.ok(!qc.includes('try { nextState = updateCustomerProfile(nextState, activeCustomerId, { nextDueDateOverride:'), 'TDZ swallow gone');
 });
 

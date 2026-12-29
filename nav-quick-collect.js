@@ -255,6 +255,28 @@ import { qc3CardActions } from './qc3-customer-card.js';
 export const QUICK_COLLECT_STORAGE_KEY = 'shahdara_quick_collect_last_used_v1';
 export const QUICK_COLLECT_AUDIT_KEY = 'shahdara_quick_collect_audits_v1';
 
+// Batch22 QC3: the receipt's stable identity is its paymentId — the
+// receipt object carries no `id`, so every `activeReceipt.id` read was
+// undefined (editors never reset between receipts, shared-marking was
+// dead). A split receipt keys on BOTH leg paymentIds joined, so it
+// can never collide with either leg alone. Null when no payment id
+// is present (shared-marking then no-ops, exactly as before).
+export function quickCollectReceiptKey(receipt) {
+  const legs = receipt?.splitTender?.legs;
+  if (Array.isArray(legs) && legs.length > 0) {
+    const ids = legs.map((leg) => leg?.paymentId).filter(Boolean);
+    if (ids.length > 0) return ids.join('+');
+  }
+  return receipt?.paymentId || receipt?.id || null;
+}
+
+// Batch22 QC4: a waiver tick, an armed remainder waada, or a manual
+// next-due date each make the collection non-standard — the direct
+// save must not skip the confirm summary for any of them.
+export function directSaveBlockedByExtras({ waiverTicked, waadaDate, manualDue } = {}) {
+  return waiverTicked === true || Boolean(waadaDate) || manualDue === true;
+}
+
 // Plan 632: the last operator who collected — stored once on the
 // device, reused across customers ("Collected by" remembers the
 // operator, not the last customer). Written at a QC save only, read
@@ -1552,7 +1574,12 @@ export function executeQuickCollection(state, {
       settledBaqayaLines = baqayaPlan.lines;
       remainderCents -= baqayaPlan.totalCents;
     }
-    if (Array.isArray(tickets)) {
+    // Batch22 QC2: advance money is pre-payment credit by definition
+    // — it never settles ticket or boost charges either (the baqaya
+    // rule above). The full amount stays advance credit; the pending
+    // charges still show on the receipt as pending, and an ordinary
+    // collection settles them exactly as before.
+    if (kind !== 'advance' && Array.isArray(tickets)) {
       settledTicketLines = planTicketChargeSettlement(tickets, customerId, remainderCents).lines;
       // SISP-106: pending boost fees settle from what the ticket plan
       // left of the remainder — whole fees, oldest first, same rule.
@@ -1972,10 +1999,14 @@ export function executeQuickCollection(state, {
     collectedAt: new Date().toISOString()
   };
 
-  // Persist quick collection audit log
+  // Persist quick collection audit log. Batch22 QC1: the proof
+  // screenshot (a data URL up to ~200 KB) never rides the audit copy
+  // — 100 receipts with screenshots bloated the very storage whose
+  // quota failure this batch guards against. Nothing reads the
+  // screenshot back from the audit log; the payment record keeps it.
   try {
     const audits = JSON.parse(localStorage.getItem(QUICK_COLLECT_AUDIT_KEY) || '[]');
-    audits.unshift(receipt);
+    audits.unshift({ ...receipt, screenshot: '' });
     localStorage.setItem(QUICK_COLLECT_AUDIT_KEY, JSON.stringify(audits.slice(0, 100)));
   } catch {
     // Ignore storage issues
@@ -5357,6 +5388,13 @@ export function setupQuickCollectModal({
     if (dateInput?.value && dateInput.value !== getPakistanLocalDate()) return false;
     if (advanceCheckbox?.checked) return false;
     if (splitToggle?.checked) return false;
+    // Batch22 QC4: waiver / armed waada / manual next-due are never
+    // standard — the confirm summary must show their lines first.
+    if (directSaveBlockedByExtras({
+      waiverTicked,
+      waadaDate: selectedRemainderWaadaDate,
+      manualDue: autoDueManual
+    })) return false;
     const txnIdVal = (transactionIdInput?.value || '').trim();
     if (txnIdVal) {
       const dup = findDuplicatePaymentReference(getState(), txnIdVal);
@@ -5372,6 +5410,42 @@ export function setupQuickCollectModal({
     if (!directSaveBtn) return;
     directSaveBtn.textContent = quickCollectOneScreenSaveLabel(amountInput?.value ?? '');
     directSaveBtn.hidden = !isDirectSaveStandard();
+  }
+  // Batch22 QC1: the host save result decides committed-or-not. The
+  // host returns false when the ledger write failed (quota / blocked
+  // storage); only an explicit false is a failure, so hosts that
+  // return nothing keep the old behaviour. Side stores (ticket
+  // settlement, waada mirror, remembered collector) are written by
+  // the callers ONLY after this returns true, and the recorder's
+  // device-local writes (audit log + last method) roll back from the
+  // snapshot on false — a failed save never looks saved anywhere.
+  function commitSaveState(nextState) {
+    if (typeof onSaveState !== 'function') return true;
+    return onSaveState(nextState) !== false;
+  }
+  function snapshotRecorderSideStores() {
+    try {
+      return {
+        audit: localStorage.getItem(QUICK_COLLECT_AUDIT_KEY),
+        method: localStorage.getItem(QUICK_COLLECT_STORAGE_KEY)
+      };
+    } catch { return null; }
+  }
+  function restoreRecorderSideStores(snapshot) {
+    if (!snapshot) return;
+    try {
+      if (snapshot.audit === null || snapshot.audit === undefined) localStorage.removeItem(QUICK_COLLECT_AUDIT_KEY);
+      else localStorage.setItem(QUICK_COLLECT_AUDIT_KEY, snapshot.audit);
+      if (snapshot.method === null || snapshot.method === undefined) localStorage.removeItem(QUICK_COLLECT_STORAGE_KEY);
+      else localStorage.setItem(QUICK_COLLECT_STORAGE_KEY, snapshot.method);
+    } catch { /* ignore storage issues */ }
+  }
+  // Batch22 QC1: one clear refusal for a failed ledger write — the
+  // form (and its draft) stay exactly as typed for a retry.
+  function toastSaveFailedRetry() {
+    if (typeof onToast === 'function') {
+      onToast(t('qc_toast_save_failed_retry'), { type: 'error', title: 'Payment not saved' });
+    }
   }
   // Plan 437: the double-tap save guard — one in-flight save at a
   // time. tryStart arms it at the top of the submit handler and the
@@ -5866,6 +5940,8 @@ export function setupQuickCollectModal({
     // Plan 387: a month switch moves the dues too, so the warning is
     // re-shown for the new remaining figure before anything is saved.
     renderUnderpaymentWarning();
+    // Batch22 QC4: the waiver reset above can restore standardness.
+    syncDirectSaveButton();
   }
 
   // SISP-30: refresh the concession badge when the operator picks another month.
@@ -5910,6 +5986,8 @@ export function setupQuickCollectModal({
   autoDueDateInput?.addEventListener('change', () => {
     autoDueManual = true;
     if (autoDueLine) { autoDueLine.hidden = false; autoDueLine.textContent = t('qc_auto_due_manual'); }
+    // Batch22 QC4: a manual next-due date is never direct-save standard.
+    syncDirectSaveButton();
     saveQuickCollectDraft();
   });
 
@@ -6607,6 +6685,10 @@ export function setupQuickCollectModal({
       remainderWaadaRow.innerHTML = '';
       selectedRemainderWaadaDate = null;
       remainderWaadaSkipped = false;
+      // Batch22 QC4: clearing an armed waada can restore
+      // direct-save standardness (amount typing reaches here after
+      // the amount listener's own sync).
+      syncDirectSaveButton();
     };
     try {
       if (!activeCustomerId || !activeDefaults || advanceCheckbox?.checked) { hide(); return; }
@@ -6658,6 +6740,9 @@ export function setupQuickCollectModal({
       selectedRemainderWaadaDate = null;
       remainderWaadaSkipped = true;
       renderRemainderWaadaRow();
+      // Batch22 QC4: clearing the waada can make the collection
+      // standard again — re-check the direct-save CTA.
+      syncDirectSaveButton();
       saveQuickCollectDraft();
       focusRemainderWaadaChip(key);
       return;
@@ -6669,6 +6754,8 @@ export function setupQuickCollectModal({
     selectedRemainderWaadaDate = picked;
     remainderWaadaSkipped = false;
     renderRemainderWaadaRow();
+    // Batch22 QC4: an armed waada is never direct-save standard.
+    syncDirectSaveButton();
     saveQuickCollectDraft();
     focusRemainderWaadaChip(key);
   });
@@ -6935,6 +7022,8 @@ export function setupQuickCollectModal({
           // Plan 432: the concession sets the amount, so the change
           // refreshes explicitly too.
           renderCashChange();
+          // Batch22 QC4: programmatic amount — direct-save label follows.
+          syncDirectSaveButton();
           if (typeof onToast === 'function') onToast(t('qc_toast_concession_applied', null, { amount: effective.suggestedAmount, month }));
         } catch (err) {
           if (typeof onToast === 'function') onToast(err.message);
@@ -7042,6 +7131,10 @@ export function setupQuickCollectModal({
           // Plan 432: the waiver tick sets the amount, so the change
           // refreshes explicitly too.
           renderCashChange();
+          // Batch22 QC4: the tick sets the amount programmatically
+          // and makes the collection non-standard — the direct-save
+          // CTA must hide/relabel now, not on the next keystroke.
+          syncDirectSaveButton();
           renderWaiverBox(customerId, month);
           // Plan 540: the re-render replaces the checkbox just
           // ticked — without this, focus falls back to the document
@@ -7312,6 +7405,8 @@ export function setupQuickCollectModal({
     renderSplitLeg2Remaining();
     renderRemainderWaadaRow();
     renderSplitTotal();
+    // Batch22 QC4: restored amount — direct-save label follows.
+    syncDirectSaveButton();
     // The prefill line names the oldest open bill as the amount's
     // source — hide it when the restored amount is the operator's
     // own figure rather than the suggested one (the polish #13
@@ -8611,6 +8706,8 @@ export function setupQuickCollectModal({
       && !(overrideReasonInput?.value || '').trim()) {
       showStep('form');
     }
+    // Batch22 QC4: programmatic amount — direct-save label follows.
+    syncDirectSaveButton();
     if (typeof paymentForm?.requestSubmit === 'function') paymentForm.requestSubmit();
   }
 
@@ -8801,6 +8898,9 @@ export function setupQuickCollectModal({
     activeCustomerId = null;
     activeDefaults = null;
     activeReceipt = null;
+    // Batch22 QC3: closing drops any open receipt editor with the
+    // receipt — never onto the next opening's card.
+    resetReceiptEditors(null);
     // Plan 539: closing drops the Back draft with the rest of the
     // form — the next opening starts fresh.
     backToPickDraft = null;
@@ -9262,6 +9362,8 @@ export function setupQuickCollectModal({
     // clear the box without re-rendering it (its guard returns
     // before the plan when the customer or month is missing).
     if (activeCustomerId) renderWaiverBox(activeCustomerId, monthSelect?.value || activeDefaults?.targetMonth);
+    // Batch22 QC4: keypad-set amount — direct-save label follows.
+    syncDirectSaveButton();
     saveQuickCollectDraft();
     amountInput.focus();
   });
@@ -9313,6 +9415,8 @@ export function setupQuickCollectModal({
     // Plan 533: a loose-change tap fills the amount, so the split
     // total refreshes explicitly too.
     renderSplitTotal();
+    // Batch22 QC4: loose-change amount — direct-save label follows.
+    syncDirectSaveButton();
     saveQuickCollectDraft();
     amountInput.focus();
   });
@@ -9368,30 +9472,38 @@ export function setupQuickCollectModal({
   // collection (activeReceipt.splitTender), the ordinary card otherwise.
   // Polish 6 (B): the combined card gets the same on-screen Area select
   // as the ordinary card, so an unassigned area can be picked right here.
+  // Batch22 QC3: drop every inline receipt editor. Keyed on the
+  // receipt's paymentId (quickCollectReceiptKey) — the old
+  // activeReceipt.id read was always undefined, so an open phone
+  // editor (with the previous customer's typed number) rode onto
+  // the next receipt and could save onto the wrong customer.
+  function resetReceiptEditors(receiptKey = null) {
+    lastPhoneEditReceiptId = receiptKey;
+    editingPhone = false;
+    editingPhoneValue = '';
+    phoneEditError = '';
+    editingDateMethod = false;
+    dateMethodDateValue = '';
+    dateMethodMethodValue = '';
+    dateMethodError = '';
+    editingNextDue = false;
+    nextDueDateValue = '';
+    nextDueError = '';
+    editingSplitDate = false;
+    splitDateValue = '';
+    splitDateError = '';
+    editingCustomerName = false;
+    customerNameEditValue = '';
+    customerNameEditError = '';
+  }
   function renderActiveReceiptCard() {
     if (!receiptCardContainer || !activeReceipt) return;
     // LIVE FIX 3: a new receipt (a fresh save, Collect Another, a
     // reopened modal) drops the inline phone editor — a stale editor
     // must never ride onto another receipt's card. The Date & Method,
     // Next due date and split Date editors drop with it (same reset).
-    if (activeReceipt.id !== lastPhoneEditReceiptId) {
-      lastPhoneEditReceiptId = activeReceipt.id;
-      editingPhone = false;
-      editingPhoneValue = '';
-      phoneEditError = '';
-      editingDateMethod = false;
-      dateMethodDateValue = '';
-      dateMethodMethodValue = '';
-      dateMethodError = '';
-      editingNextDue = false;
-      nextDueDateValue = '';
-      nextDueError = '';
-      editingSplitDate = false;
-      splitDateValue = '';
-      splitDateError = '';
-      editingCustomerName = false;
-      customerNameEditValue = '';
-      customerNameEditError = '';
+    if (quickCollectReceiptKey(activeReceipt) !== lastPhoneEditReceiptId) {
+      resetReceiptEditors(quickCollectReceiptKey(activeReceipt));
     }
     // BUT HOUSE fix: resolve the receipt owner's WhatsApp number from
     // live state (whatsappPhone first, else the primary phone) — the
@@ -9602,6 +9714,10 @@ export function setupQuickCollectModal({
       return;
     }
     if (recordBtn) recordBtn.disabled = true;
+    // Batch22 QC1: snapshot the recorder's device-local writes so a
+    // failed ledger save rolls them back too.
+    const recorderSnapshot = snapshotRecorderSideStores();
+    let secondCommitted = false;
     try {
       // The second payment reuses the first payment's method and
       // date and the same target month — one visit, one method, one
@@ -9634,11 +9750,20 @@ export function setupQuickCollectModal({
         strictDigitalReference: true,
         tickets: loadTickets(),
       });
-      // Batch21 QC1: settled ticket charges persist BEFORE the
-      // ledger state, exactly as the single submit does — before
-      // this the second payment's nextTickets was dropped, so the
-      // tickets it settled stayed pending and could be charged
-      // again. A failed write aborts before anything is saved.
+      // Batch22 QC1: the ledger write decides. On false nothing is
+      // committed — no ticket settlement, no recorded flag, the
+      // first receipt and the typed second amount stay for a retry.
+      if (!commitSaveState(nextState)) {
+        restoreRecorderSideStores(recorderSnapshot);
+        toastSaveFailedRetry();
+        if (recordBtn) recordBtn.disabled = false;
+        return;
+      }
+      secondCommitted = true;
+      // Batch21 QC1: settled ticket charges persist with the second
+      // payment — before this the second payment's nextTickets was
+      // dropped, so the tickets it settled stayed pending and could
+      // be charged again. (Batch22: after the ledger save succeeds.)
       if (nextTickets) {
         saveTickets(nextTickets);
       }
@@ -9657,7 +9782,9 @@ export function setupQuickCollectModal({
       if (undoBtn) undoBtn.hidden = true;
       if (typeof onUndoOfferRetire === 'function') onUndoOfferRetire(firstReceipt.paymentId);
       activeReceipt = receipt;
-      if (typeof onSaveState === 'function') onSaveState(nextState);
+      // Batch22 QC3: the second receipt drops the first receipt's
+      // open editors before its card renders.
+      resetReceiptEditors(quickCollectReceiptKey(receipt));
       renderActiveReceiptCard();
       renderStillOwesLine();
       renderOfflineSavedBadge();
@@ -9687,6 +9814,8 @@ export function setupQuickCollectModal({
         );
       }
     } catch (err) {
+      // Batch22 QC1: a throw before commit rolls recorder writes back.
+      if (!secondCommitted) restoreRecorderSideStores(recorderSnapshot);
       if (typeof onToast === 'function') onToast(err?.message || err, { type: 'error' });
       if (recordBtn) recordBtn.disabled = false;
     }
@@ -9787,7 +9916,7 @@ export function setupQuickCollectModal({
       shareDraftBox.hidden = true;
       return;
     }
-    if (isReceiptShared(activeReceipt.id)) {
+    if (isReceiptShared(quickCollectReceiptKey(activeReceipt))) {
       shareDraftBox.innerHTML = '';
       shareDraftBox.hidden = true;
       return;
@@ -10768,6 +10897,7 @@ export function setupQuickCollectModal({
     // failure after that point must never read "Payment not saved"
     // (the operator would collect/record it again).
     let paymentCommitted = false;
+    let singleRecorderSnapshot = null;
     let committedAmount = 0;
     let committedName = '';
 
@@ -11300,27 +11430,37 @@ export function setupQuickCollectModal({
             tickets: loadTickets()
           }, { execute: executeQuickCollection });
 
-          // Plan 632: the split recorded — remember the operator who
-          // collected, so the next customer's form prefills them.
-          // After the save succeeds only: a failed split restores the
-          // recorder's device side effects, and a collector that never
-          // saved must not be remembered.
-          rememberLastCollector(collectedByVal);
           // Batch19 QC2: manual next-due override applied to the
           // split RESULT state — the old code assigned to the
           // single path's `nextState` (TDZ ReferenceError, swallowed
           // by try/catch) and saved splitResult.nextState without
           // the override, so the promised date never saved.
           const splitNextState = applyManualNextDueOverride(splitResult.nextState, activeCustomerId, manualNextDue);
+          const [legReceipt1, legReceipt2] = splitResult.receipts;
+          const totalCollected = Math.round((Number(legReceipt1.amount) + Number(legReceipt2.amount)) * 100) / 100;
+          // Batch22 QC1: the ledger write decides. On false nothing
+          // is committed — side stores untouched, recorder writes
+          // rolled back, form and draft kept for a retry.
+          if (!commitSaveState(splitNextState)) {
+            restoreRecorderSideStores({ audit: auditSnapshot, method: methodSnapshot });
+            toastSaveFailedRetry();
+            saveQuickCollectDraft();
+            showStep('form');
+            return;
+          }
+          splitCommitted = true;
+          splitCommittedTotal = totalCollected;
+          // Plan 632: the split recorded — remember the operator who
+          // collected, so the next customer's form prefills them.
+          // After the save succeeds only: a collector that never
+          // saved must not be remembered.
+          rememberLastCollector(collectedByVal);
           // Batch19 QC3: host saves the mirrored wada-record list,
           // exactly as the single path does.
           if (splitResult.wadaMirrorStatus === 'written' && typeof onWadaRecords === 'function') onWadaRecords(splitResult.wadaRecords);
-
           if (splitResult.nextTickets) {
             saveTickets(splitResult.nextTickets);
           }
-          const [legReceipt1, legReceipt2] = splitResult.receipts;
-          const totalCollected = Math.round((Number(legReceipt1.amount) + Number(legReceipt2.amount)) * 100) / 100;
           activeReceipt = { ...legReceipt2, splitTender: splitResult.combinedReceipt };
           activeUndoContext = {
             customerId: activeCustomerId,
@@ -11359,11 +11499,6 @@ export function setupQuickCollectModal({
           // so it never arms the sixty-second reversal undo — and a
           // stale arming from an earlier single save is dropped here.
           disarmReversalUndo();
-          if (typeof onSaveState === 'function') {
-            onSaveState(splitNextState);
-          }
-          splitCommitted = true;
-          splitCommittedTotal = totalCollected;
           if (typeof onToast === 'function') {
             onToast(t('split_saved_msg', null, { amount: totalCollected.toLocaleString('en-PK') }), {
               type: 'success',
@@ -11437,6 +11572,10 @@ export function setupQuickCollectModal({
       // Sharafat 1: the overpayment choice and the excess-cash note
       // are read BEFORE the split branch above (both paths share
       // them) — the single submit below reads the same variables.
+      // Batch22 QC1: snapshot the recorder's device-local writes so
+      // a failed ledger save rolls them back too.
+      const recorderSnapshot = snapshotRecorderSideStores();
+      singleRecorderSnapshot = recorderSnapshot;
       let { nextState, receipt, nextTickets, wadaRecords, wadaMirrorStatus } = executeQuickCollection(state, {
         customerId: activeCustomerId,
         month: monthVal,
@@ -11481,26 +11620,40 @@ export function setupQuickCollectModal({
         tickets: loadTickets()
       });
 
-      // Plan 632: the payment recorded — remember the operator who
-      // collected, so the next customer's form prefills them. After
-      // the save succeeds only: a save that throws never reaches
-      // here, so a collector that never saved is never remembered.
-      rememberLastCollector(collectedByVal);
-
       // Batch19 QC2: manual next-due override on the RESULT state
       // (after addPayment cleared any older override) — the single
       // path never applied it, so the promised date never saved.
       // This nextState is the one onSaveState receives below.
       nextState = applyManualNextDueOverride(nextState, activeCustomerId, manualNextDue);
 
+      // Batch22 QC1: the ledger write decides. On false nothing is
+      // committed — side stores untouched, recorder writes rolled
+      // back, form and draft kept exactly as typed for a retry, and
+      // no success receipt/undo is armed.
+      if (!commitSaveState(nextState)) {
+        restoreRecorderSideStores(recorderSnapshot);
+        toastSaveFailedRetry();
+        saveQuickCollectDraft();
+        showStep('form');
+        return;
+      }
+      paymentCommitted = true;
+      committedAmount = amountVal;
+      committedName = receipt.customerName || '';
+
+      // Plan 632: the payment recorded — remember the operator who
+      // collected, so the next customer's form prefills them. After
+      // the save succeeds only, so a collector that never saved is
+      // never remembered.
+      rememberLastCollector(collectedByVal);
+
       // Sharafat 64: a remainder waada stamped by this collection is
       // mirrored into the wada-record store — the host saves the
       // returned list; this modal never writes it itself.
       if (wadaMirrorStatus === 'written' && typeof onWadaRecords === 'function') onWadaRecords(wadaRecords);
 
-      // SISP-43: persist the settled tickets BEFORE the ledger state —
-      // if this write fails, the whole submit aborts and nothing is
-      // half-saved (the payment exists only in the unsaved nextState).
+      // SISP-43: persist the settled tickets with the payment
+      // (Batch22: after the ledger save succeeds, never before it).
       if (nextTickets) {
         saveTickets(nextTickets);
       }
@@ -11552,14 +11705,6 @@ export function setupQuickCollectModal({
           manualBaqayaSettlements: receipt.manualBaqayaSettlements ?? [],
         });
       }
-
-      // Update parent application state
-      if (typeof onSaveState === 'function') {
-        onSaveState(nextState);
-      }
-      paymentCommitted = true;
-      committedAmount = amountVal;
-      committedName = receipt.customerName || '';
 
       // SISP-141: when the host provides onCollected, the floating
       // 10-second undo toast is owned by the host-level presenter —
@@ -11635,7 +11780,11 @@ export function setupQuickCollectModal({
         if (typeof onToast === 'function') {
           onToast(t('qc_toast_payment_saved', null, { amount: committedAmount.toLocaleString('en-PK'), name: committedName }), { type: 'warning', title: t('qc_toast_payment_saved_title') });
         }
-      } else if (typeof onToast === 'function') {
+      } else {
+        // Batch22 QC1: a throw before commit (incl. the host save
+        // itself) rolls the recorder writes back too.
+        restoreRecorderSideStores(singleRecorderSnapshot);
+        if (typeof onToast === 'function') {
         // Plan 618: mirror Polish #16 Req 1b — a TypeError thrown
         // before the save must not surface as a raw engine error
         // ("Cannot read properties…"), so route it through
@@ -11644,6 +11793,7 @@ export function setupQuickCollectModal({
         // (app.js:13836/:13956). Other errors keep their own
         // message, as the guard passes them through.
         onToast(paymentSaveErrorMessage(err), { type: 'error', title: 'Payment not saved' });
+        }
       }
     } finally {
       // Plan 437: the save has settled (posted, refused, or thrown) —
@@ -11681,20 +11831,24 @@ export function setupQuickCollectModal({
     // SISP-91: render the draft in the customer's saved receipt
     // language when set (the preference wins over the default draft).
     const receiptCustomer = getState()?.customers?.find(c => c.id === activeReceipt.customerId);
+    // Batch22 QC3: the live WhatsApp number wins for BOTH shapes —
+    // a split used to send to the receipt's stamped (possibly stale
+    // or empty) phone while the single path resolved live.
+    const liveWhatsappPhone = receiptCustomer ? whatsappPhoneFor(receiptCustomer) : (activeReceipt.phone || '');
     // SISP-121: a split collection shares the COMBINED receipt text
     // (both legs, both real receipt numbers, one total).
     const { url, text } = activeReceipt.splitTender
       ? (() => {
           const splitText = formatSplitTenderWhatsAppText(activeReceipt.splitTender);
-          const wa = formatWhatsAppUrl(activeReceipt.phone, splitText);
+          const wa = formatWhatsAppUrl(liveWhatsappPhone, splitText);
           return { url: wa.url || '', text: splitText };
         })()
-      : formatQuickCollectWhatsAppReceipt(activeReceipt, { whatsappPhone: receiptCustomer ? whatsappPhoneFor(receiptCustomer) : '', lang: receiptLangPreference(receiptCustomer) });
+      : formatQuickCollectWhatsAppReceipt(activeReceipt, { whatsappPhone: liveWhatsappPhone, lang: receiptLangPreference(receiptCustomer) });
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer');
-      markReceiptShared(activeReceipt.id, {
+      markReceiptShared(quickCollectReceiptKey(activeReceipt), {
         method: 'whatsapp',
-        phone: activeReceipt.phone,
+        phone: liveWhatsappPhone,
         customerId: activeReceipt.customerId,
         amount: activeReceipt.amount
       });
@@ -11705,7 +11859,7 @@ export function setupQuickCollectModal({
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         try {
           await navigator.clipboard.writeText(text);
-          markReceiptShared(activeReceipt.id, {
+          markReceiptShared(quickCollectReceiptKey(activeReceipt), {
             method: 'clipboard',
             phone: '',
             customerId: activeReceipt.customerId,
@@ -11797,7 +11951,7 @@ export function setupQuickCollectModal({
         }
       }
 
-      markReceiptShared(activeReceipt.id, {
+      markReceiptShared(quickCollectReceiptKey(activeReceipt), {
         method: 'image',
         phone: activeReceipt.phone,
         customerId: activeReceipt.customerId,
@@ -11981,6 +12135,9 @@ export function setupQuickCollectModal({
     activeCustomerId = null;
     activeDefaults = null;
     activeReceipt = null;
+    // Batch22 QC3: looping to the next customer drops any open
+    // receipt editor with the receipt — never onto the next card.
+    resetReceiptEditors(null);
     // Plan 449: looping back to the picker drops the second-connection
     // step with the rest of the save — the next save offers it afresh.
     secondConnectionRecorded = false;
@@ -12101,9 +12258,10 @@ export function setupQuickCollectModal({
     // Used by bulk-collect.js: read the live state and save through the same path as a single collection.
     getState: () => getState(),
     commitState: (nextState) => {
-      if (typeof onSaveState === 'function') onSaveState(nextState);
+      const saved = commitSaveState(nextState);
       updateCounts();
       renderList();
+      return saved;
     },
     refresh: () => { updateCounts(); renderList(); }
   };

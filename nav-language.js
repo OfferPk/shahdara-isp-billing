@@ -5085,6 +5085,7 @@ export const TRANSLATIONS = {
     qc_toast_concession_removed: 'Outage concession removed from bill {month}.',
     qc_toast_payment_saved: 'Payment of PKR {amount} for {name} saved.',
     qc_toast_payment_saved_title: 'Payment saved',
+    qc_toast_save_failed_retry: 'Payment was NOT saved — storage could not be written. Your entries are kept; free space or take a backup, then save again.',
     // QC receipt-modal overhaul (§4.4.2): the draft accordion's Copy Text toast.
     qc_toast_draft_copied: 'Draft copied — paste it anywhere.',
     qc_toast_draft_copy_failed: 'Could not copy the draft — open the preview and copy it manually.',
@@ -11344,6 +11345,7 @@ export const TRANSLATIONS = {
     qc_toast_concession_removed: 'بل {month} سے بندش رعایت ہٹا دی گئی۔',
     qc_toast_payment_saved: '{name} کی PKR {amount} ادائیگی محفوظ ہو گئی۔',
     qc_toast_payment_saved_title: 'ادائیگی محفوظ ہو گئی',
+    qc_toast_save_failed_retry: 'ادائیگی محفوظ نہیں ہوئی — ذخیرے میں لکھا نہیں جا سکا۔ آپ کی درج تفصیل برقرار ہے؛ جگہ خالی کریں یا بیک اپ لیں، پھر دوبارہ محفوظ کریں۔',
     qc_toast_draft_copied: 'مسودہ کاپی ہو گیا — کہیں بھی پیسٹ کریں۔',
     qc_toast_draft_copy_failed: 'مسودہ کاپی نہیں ہو سکا — پیش نظارہ کھول کر دستی کاپی کریں۔',
     qc_toast_second_invalid_amount: 'دوسرے کنکشن کے لیے صفر سے زیادہ درست رقم درج کریں۔',

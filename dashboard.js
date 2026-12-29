@@ -18,6 +18,23 @@ function escapeXml(str) {
 }
 
 /**
+ * Batch19 Dashboard (DASH4): the Month card's display rate. Plain
+ * Math.round read 100% while money was still to collect (billed
+ * 100,000, collected 99,600 → 100% beside "PKR 400 still to
+ * collect"). While any remaining is left the shown rate caps at 99;
+ * at/over the billed figure the rounded rate stands (over-collection
+ * still reads over 100). Display only — no accounting figure moves.
+ * @returns {number|null} integer percent, null when nothing billed
+ */
+export function monthCollectionDisplayRate(collected, billed) {
+  const billedNum = Number(billed) || 0;
+  if (!(billedNum > 0)) return null;
+  const collectedNum = Number(collected) || 0;
+  const rounded = Math.round((collectedNum / billedNum) * 100);
+  return collectedNum < billedNum ? Math.min(99, rounded) : rounded;
+}
+
+/**
  * Calculates extended dashboard KPIs including active subscriber breakdown,
  * bill payment status for the current month, new connections, and collection rates.
  */

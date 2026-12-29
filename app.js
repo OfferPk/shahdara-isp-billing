@@ -121,7 +121,7 @@ import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, assessBackupHealth,
 import { verifyBackup, describeRestoreChanges } from './backup-verification.js?v=1.11.0';
 import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaError, selectSafetySnapshotsToRotate, countLedgerRecords, verifyLiveLedger, rankRecoveryCandidates, createSaveFallbackStore } from './storage-safety.js?v=1.11.0';
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
-import { calculateDashboardKpis, calculateMonthBridge, calculateDuesBridge, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
+import { calculateDashboardKpis, monthCollectionDisplayRate, calculateMonthBridge, calculateDuesBridge, setupDashboardQuickActions, renderDashboardCharts, setupDashboardBriefingButton, setupDashboardBriefingModal, setupAreaDrilldownModal, setupCustomerHealthActions, setupChurnRiskModal, setupAreaHeatmapEvents, setupDailyClosingCard, setupKhataDoctorCard, calculateNextMonthForecast, buildPonCapacityReport, renderPonCapacityRows } from './dashboard.js?v=1.11.0';
 import { queueTelecomCharts, setLazyBusy } from './lazy-telecom.js';
 import { setupTotalInstallAnimation, cancelTotalInstallCountUp } from './total-install-animation.js';
 import { setupNavigationDrawer, updateNavigationBadges, setupSidebarRailToggle, setupScrollToTop, setupSpeedDialScrollHide, wireDsIcons, setupNetworkStatusIndicator, setupKeyboardShortcuts, setupMobileActionSheet, triggerHaptic, setupPullToRefresh, setupCommandPalette, setupSwipeNavigation, setupOfflineSyncBanner, setupMobileSpeedDial, setupOfflineQueueModal, setupMobileBreadcrumbs, setupTabSliderIndicator, setupCustomerEnrollmentWizard, startOfflineQueueAutoRetryEngine, setupFieldDiagnosticsModal, setupFieldRouteSheet, setupFieldWorkOrderSheet, setupSyncConflictModal, setupOpticalSignalMapModal, setupVehicleTransferModal, setupAerialAlertsModal, setupMobileOtdrTraceModal, setupMobileGpsBreadcrumbsModal, setupMobileOpmTestingModal, setupMobileVflModal, setupMobileFusionSpliceModal, setupMobileWifiSurveyModal, setupMobileOpticalBudgetModal, setupMobileFdtAllocationModal, setupMobileOntDiagnosticsModal, setupMobileFiberProbeModal, setupMobileSplitterTreeModal, setupMobileMacroBendModal, setupMobileAttenuatorModal, setupMobileOrlModal, setupMobileCleaverModal, setupMobileOltsModal, setupMobileFiberIdentifierModal, setupMobileMpoModal, setupMobileFastConnectorModal, setupMobileOtdrLaunchModal, setupMobileBareFiberAdapterModal, setupMobileSlsToneModal, setupMobileFiberTalksetModal, setupMobileWdmSpectrumModal, setupMobileMidspanAccessModal, setupMobilePowerLoggerModal, setupMobileDropRetentionModal, setupMobileRefJumpersModal, setupMobileRibbonSeparatorModal, setupMobileMechanicalSpliceModal, setupMobileFiberMicroscopeModal, setupMobileConnectorCleaningModal, setupMobileOtdrDeadzoneModal, setupMobileTubeShavingModal, setupQuickCollectModal, setupFastCustomerSearchModal, setupMobileQuickProfileModal, setupLanguageToggle, setupPendingActionsModal, setupPwaInstallPrompt, setupPwaStatusModal, setupPwaShortcuts, setupSwUpdatePrompt, createLazyModalController, deferLowPriorityInit, t } from './nav.js?v=1.11.0';
@@ -3515,6 +3515,28 @@ function flushMorningSetups() {
       // interaction / tap retries (loader caches clear on failure).
       morningFlushPromise = null;
       morningDeferArmed = false;
+      // Batch19 DASH3: a failed chunk must not leave fake zeros (or
+      // an endless …) on screen — sections still in their placeholder
+      // busy state say plainly that loading failed and a tap retries;
+      // a section that already rendered real figures is untouched.
+      for (const sectionId of ['morningBriefingSection', 'homeTodaySection']) {
+        const section = document.getElementById(sectionId);
+        if (!section || section.getAttribute('aria-busy') !== 'true') continue;
+        section.removeAttribute('aria-busy');
+        if (sectionId === 'morningBriefingSection') {
+          for (const valueId of ['briefWaadaValue', 'briefWorkValue', 'briefShopValue', 'briefBackupValue']) {
+            const el = document.getElementById(valueId);
+            if (el) el.textContent = '—';
+          }
+          const sub = document.getElementById('briefWaadaSub');
+          if (sub) sub.textContent = t('dash_brief_load_failed');
+        } else {
+          const dateEl = document.getElementById('homeTodayDateText');
+          if (dateEl) dateEl.textContent = t('dash_brief_load_failed');
+          const listEl = document.getElementById('homeTopOverdueList');
+          if (listEl) listEl.innerHTML = `<li class="overdue-empty-item">${escapeHtml(t('dash_brief_load_failed'))}</li>`;
+        }
+      }
       if (window.console && console.warn) console.warn('[load-nav] Morning chunk load failed, will retry', err);
       return false;
     });
@@ -3605,9 +3627,12 @@ const kpiReducedMotion = () => {
 function kpiCountUp(el, target, format) {
   if (!el || typeof format !== 'function') return;
   const goal = Number(target);
-  if (!Number.isFinite(goal)) { el.textContent = format(target); return; }
+  if (!Number.isFinite(goal)) { el.textContent = format(target); el._kpiTargetText = el.textContent; return; }
   const from = Number.isFinite(el._kpiShown) ? el._kpiShown : 0;
   el._kpiShown = goal;
+  // Batch19 DASH1: the aria label reads the TARGET figure during the
+  // count-up (never the mid-animation or previous text).
+  el._kpiTargetText = format(goal);
   const token = (el._kpiAnimToken = (el._kpiAnimToken || 0) + 1);
   if (kpiReducedMotion() || from === goal || typeof requestAnimationFrame !== 'function'
       || (typeof document !== 'undefined' && document.hidden)) {
@@ -4896,19 +4921,29 @@ function renderDashboard() {
   }
   // Batch2 Dashboard: the five KPI cards are tappable (button role,
   // keyboard Enter/Space), each opening its own detail surface.
+  // Batch19 DASH1+DASH2: the aria-label is written by
+  // refreshKpiAria AFTER every figure and sub-line below (Month and
+  // Dues used to wire first and write figures later, so the label
+  // spoke PKR 0 on first render and the previous figure after every
+  // save — even over a Dues "Not set"). The label carries the
+  // headline target figure plus every visible sub-line (bridge lines
+  // only while visible), because role=button hides the card's
+  // children from the screen reader. A language switch re-renders
+  // and refreshes it in the new language (Batch 9 rule kept).
+  const refreshKpiAria = (id, ariaKey) => {
+    const card = document.getElementById(id);
+    if (!card || !ariaKey) return;
+    const valEl = card.querySelector('.home-kpi-val');
+    const valText = valEl?._kpiTargetText || valEl?.textContent?.trim();
+    const subTexts = [...card.querySelectorAll('.home-kpi-sub')]
+      .filter((el) => !el.hidden && el.textContent.trim())
+      .map((el) => el.textContent.trim());
+    card.setAttribute('aria-label',
+      `${t(ariaKey)}${valText ? `: ${valText}` : ''}${subTexts.length ? ` — ${subTexts.join(' · ')}` : ''}`);
+  };
   const wireKpiCard = (id, action, ariaKey) => {
     const card = document.getElementById(id);
     if (!card) return;
-    // Batch 9 Dashboard: the aria-label refreshes on every render so
-    // a language switch never leaves the screen reader in the old
-    // language; listeners still wire only once.
-    if (ariaKey) {
-      const valEl = card.querySelector('.home-kpi-val');
-      // Count-up ke darmiyan aria hamesha asal target figure bole.
-      const valText = (valEl && Number.isFinite(valEl._kpiShown) && valEl.textContent.includes('PKR'))
-        ? formatAmount(valEl._kpiShown) : valEl?.textContent?.trim();
-      card.setAttribute('aria-label', valText ? `${t(ariaKey)}: ${valText}` : t(ariaKey));
-    }
     kpiCardMotion(card);
     if (card.dataset.kpiWired) return;
     card.dataset.kpiWired = 'true';
@@ -4991,7 +5026,12 @@ function renderDashboard() {
     kpiCountUp(kpiMonthEl, kpis.currentMonthCollection || 0, (v) => formatAmount(v));
     const kpiRateSub = $('#kpiMonthRateSub');
     if (kpiRateSub) {
-      kpiRateSub.textContent = kpis.collectionRate !== null ? t('dash_kpi_month_sub', null, { billed: billStr, rate: kpis.collectionRate }) : t('dash_kpi_month_sub_zero', null, { billed: billStr });
+      // Batch19 DASH4: display rate never reads 100% while a
+      // remaining line follows it (monthCollectionDisplayRate);
+      // over-collection still reads over 100 in text and label,
+      // the bar fill below stays clamped to the track.
+      const displayRate = monthCollectionDisplayRate(kpis.currentMonthCollection || 0, kpis.currentMonthBilled || 0);
+      kpiRateSub.textContent = displayRate !== null ? t('dash_kpi_month_sub', null, { billed: billStr, rate: displayRate }) : t('dash_kpi_month_sub_zero', null, { billed: billStr });
     }
     // Home Dashboard overhaul: the month KPI carries its own
     // progress bar (the "PKR 119,700 / PKR 194,300" figure is shown
@@ -5001,8 +5041,10 @@ function renderDashboard() {
     if (kpiMonthFill) {
       const pct = Math.min(100, Math.max(0, kpis.collectionRate ?? 0));
       kpiMonthFill.style.width = `${pct}%`;
-      kpiMonthFill.parentElement?.setAttribute('aria-valuenow', String(Math.round(pct)));
-      kpiMonthFill.parentElement?.setAttribute('aria-label', t('dash_month_progress_aria'));
+      // Batch19 DASH2: the bar is decorative inside the role=button
+      // card (aria-hidden in index.html) — the rate and remaining
+      // reach the screen reader through the card label's sub-line,
+      // so no nested progressbar role fights the button.
       kpiBarShimmer(kpiMonthFill, pct);
     }
     // Batch6 Dashboard: remaining line no longer hides inside the
@@ -5039,6 +5081,7 @@ function renderDashboard() {
       kpiDuesEl._kpiShown = 0;
       kpiDuesEl._kpiAnimToken = (kpiDuesEl._kpiAnimToken || 0) + 1;
       kpiDuesEl.textContent = t('dash_not_set');
+      kpiDuesEl._kpiTargetText = kpiDuesEl.textContent;
     }
     const duesBridgeEl = $('#kpiDuesBridgeSub');
     if (duesBridgeEl) {
@@ -5098,6 +5141,16 @@ function renderDashboard() {
       });
     }
   }
+
+  // Batch19 DASH1: every KPI figure + sub-line above is final now
+  // (Today/Active/Cash early, Month/Dues/defaulters/Advance late) —
+  // refresh all five labels in one place so none speaks a stale
+  // figure. Advance Held lives on Collect, not a wired KPI card.
+  refreshKpiAria('kpiCardToday', 'dash_kpi_today_aria');
+  refreshKpiAria('kpiCardMonth', 'dash_kpi_month_aria');
+  refreshKpiAria('kpiCardDues', 'dash_kpi_dues_aria');
+  refreshKpiAria('kpiCardCash', 'dash_kpi_cash_aria');
+  refreshKpiAria('kpiCardActive', 'dash_kpi_active_aria');
 
   ispPerfMark('isp-dashboard-kpi-written');
   // SISP-54: Monthly Collection Thermometer — collected so far vs
@@ -6432,7 +6485,11 @@ function renderCustomers() {
         $('#resetCustomerTableFiltersBtn')?.addEventListener('click', resetCustomerRosterFilters);
       } else {
         tableBody.innerHTML = shownActive.map(customer => renderCustomerTableRowMarkup(customer, { selectedCustomerId, selectedBillingMonth, allocations: healthAllocations })).join('');
-        tableBody.querySelectorAll('[data-customer-id]').forEach(button => button.addEventListener('click', () => selectCustomer(button.dataset.customerId)));
+        // Batch19 CUST3: no direct per-row Open handler here — the
+        // delegated #customerRosterTableBody handler (wired once at
+        // boot) owns table Open. Both together fired selectCustomer
+        // twice per tap: two history entries, first Back stayed put.
+        // Call/WhatsApp are plain links, untouched either way.
       }
     }
     // Sharafat 27 — shape (a): the Balance column is the selected month's
@@ -6607,7 +6664,10 @@ function renderCustomers() {
     // Batch8 Customers: archived-only match says so in both modes
     // instead of "no matching" while the match sits in the panel.
     emptySearch.textContent = unifiedEmptyText || (active.length === 0 && archived.length > 0 ? t('cust_no_matching_archived_only', null, { count: archived.length }) : customerQuery.trim() || customerAreaFilter !== 'all' ? t('cust_no_matching') : t('cust_no_match_filters'));
-    emptySearch.hidden = active.length > 0;
+    // Batch19 CUST4: cards mode only — in table mode the table's own
+    // empty row (with its Reset) is the one message; this note used
+    // to repeat it below the archived panel.
+    emptySearch.hidden = active.length > 0 || customerViewMode !== 'cards';
     // Sharafat 35: the cards-mode reset lives in a SIBLING wrapper, never
     // inside #noSearchResults — the <p> above is textContent-driven, so a
     // button nested inside it would be destroyed on the next render. It
@@ -6632,7 +6692,14 @@ function renderCustomers() {
   }
   document.querySelectorAll('[data-customer-service-filter]').forEach(button => button.setAttribute('aria-pressed', button.dataset.customerServiceFilter === selectedServiceFilter ? 'true' : 'false'));
   document.querySelectorAll('[data-customer-billing-filter]').forEach(button => button.setAttribute('aria-pressed', button.dataset.customerBillingFilter === selectedBillingFilter ? 'true' : 'false'));
-  for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-customer-id]').forEach(button => button.addEventListener('click', () => selectCustomer(button.dataset.customerId)));
+  // Batch19 CUST2: the rows div is a profile tap target and the
+  // Package Reminder + count-fix buttons live inside it. Their own
+  // document-level handler (package-reminder.js) only preventDefaults
+  // — and runs after this one — so a reminder tap also opened the
+  // profile underneath the share sheet. Exclude reminder/fix clicks
+  // here and let them bubble on to that handler; a tap anywhere else
+  // on the rows (or the header button) still opens the profile.
+  for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-customer-id]').forEach(button => button.addEventListener('click', (event) => { if (event.target.closest?.('[data-package-reminder], [data-package-reminder-count-fix]')) return; selectCustomer(button.dataset.customerId); }));
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-set-service]').forEach(button => button.addEventListener('click', () => setManualServiceStatus(button.dataset.setService, button.dataset.serviceStatus)));
   for (const list of [customerList,$('#archivedCustomerList')]) list.querySelectorAll('[data-additional-pending]').forEach(button => button.addEventListener('click', (event) => { event.stopPropagation(); openAdditionalPendingDialog(button.dataset.additionalPending); }));
   // Unpaid Cards: the green Clear dues control on the card — it sits
@@ -47981,7 +48048,6 @@ let wadaQuickAddSelectedCustomerId = null;
 // Home card: one compact KPI — headline % kept, sub-line counts. Pure
 // read; never writes the store.
 function renderWadaHomeCard() {
-  $('#wadaHomeCard')?.setAttribute('aria-label', t('dash_wada_aria'));
   const percentEl = $('#wadaHomePercent');
   const subEl = $('#wadaHomeSub');
   if (!percentEl || !subEl) return;
@@ -47991,6 +48057,7 @@ function renderWadaHomeCard() {
     percentEl._kpiShown = 0;
     percentEl._kpiAnimToken = (percentEl._kpiAnimToken || 0) + 1;
     percentEl.textContent = '—';
+    percentEl._kpiTargetText = '—';
   } else {
     kpiCountUp(percentEl, summary.percentKept, (v) => `${Math.round(v)}%`);
   }
@@ -48012,6 +48079,11 @@ function renderWadaHomeCard() {
     : [`${kept} ${t('wada_kept')}`, `${broken} ${t('wada_broken')}`,
        ...(todayCount ? [`${t('wada_today')}: ${todayCount}`] : []),
        ...(upcomingCount ? [`${t('wada_upcoming')}: ${upcomingCount}`] : [])].join(' · ');
+  // Batch19 DASH2: the button label speaks the percent (count-up
+  // target, never mid-animation) and the counts sub-line — the
+  // generic label alone hid both from the screen reader.
+  $('#wadaHomeCard')?.setAttribute('aria-label',
+    `${t('dash_wada_aria')}: ${percentEl._kpiTargetText || percentEl.textContent.trim()} · ${subEl.textContent}`);
 }
 
 // One bucket row — the same .wada-card markup as the follow-up modal,

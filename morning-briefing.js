@@ -387,5 +387,8 @@ export function renderMorningBriefing(doc = document, briefing) {
     backupPill.classList.remove('pill-safe', 'pill-due', 'pill-critical', 'pill-never');
     backupPill.classList.add(`pill-${briefing.backup.stateKey}`);
   }
+  // Batch19 DASH3: real figures are in — the placeholder busy state
+  // (static … pills, aria-busy in index.html) ends here.
+  root.removeAttribute?.('aria-busy');
   return true;
 }

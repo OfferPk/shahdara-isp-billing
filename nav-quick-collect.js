@@ -962,8 +962,8 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // customer's full dues, read below — the pre-fill is the reference,
   // not the amount.)
   const prefill = oldestOpenBillPrefill(customer, allocations);
-  const earliestUnpaidMonth = prefill ? prefill.month : null;
-  const targetDue = prefill ? prefill.amount : 0;
+  let earliestUnpaidMonth = prefill ? prefill.month : null;
+  let targetDue = prefill ? prefill.amount : 0;
 
   let totalDuesCents = 0;
   let currentMonthBalanceCents = 0;
@@ -975,6 +975,26 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     }
     if (bill.month === currentMonth && typeof balance === 'number') {
       currentMonthBalanceCents = balance;
+    }
+  }
+
+  // Batch19 QC1: missing-current-month parity with the picker
+  // (line ~684). The picker already adds missingCurrentMonthBillDue
+  // to its total, but the form defaults read existing bills only —
+  // so the same customer opened with Payable 0, a January-advance
+  // detection and the Advance box pre-ticked for a month that was
+  // simply never billed/priced. The helper is the one seam: priced
+  // current bill -> null (no double count), genuine advance covering
+  // the month -> amountCents 0 (stays settled/advance), paused/free/
+  // archived -> null. Only a positive remainder joins the defaults.
+  const missingCurrent = missingCurrentMonthBillDue(customer, currentMonth, allocations);
+  const missingCurrentCents = missingCurrent?.amountCents > 0 ? missingCurrent.amountCents : 0;
+  if (missingCurrentCents > 0) {
+    totalDuesCents += missingCurrentCents;
+    currentMonthBalanceCents = missingCurrentCents;
+    if (!earliestUnpaidMonth || currentMonth < earliestUnpaidMonth) {
+      earliestUnpaidMonth = currentMonth;
+      targetDue = missingCurrentCents / 100;
     }
   }
 
@@ -1000,7 +1020,12 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // below, exactly as before.)
   const manualBaqayaPendingCents = manualBaqayaOutstandingCents(customer);
   const duesDefault = duesAmountDefault(customer, allocations, manualBaqayaPendingCents);
-  let suggestedAmount = duesDefault !== null ? duesDefault : 0;
+  // Batch19 QC1: the suggested amount carries the missing-current
+  // remainder too (duesAmountDefault reads existing bills only), so
+  // the prefill equals the picker total / payable below. Advance
+  // pre-tick reads totalDues, which now includes it — a missing
+  // current month is a due, never an advance.
+  let suggestedAmount = (duesDefault !== null ? duesDefault : 0) + missingCurrentCents / 100;
   // Plan 376: a customer with no open bill offers nothing — the
   // package price is never offered as a bill figure. (The monthly
   // selling amount used to be the last fallback here; an advance for
@@ -1089,6 +1114,10 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     targetBillSalesTaxCents,
     targetBillPackage,
     currentMonthBalance: Math.max(0, currentMonthBalanceCents / 100),
+    // Batch19 QC1: additive — the missing-current remainder already
+    // inside totalDues/payableTotal/suggestedAmount (0 when the
+    // current bill is priced, advance-covered, paused or free).
+    missingCurrentMonthCents: missingCurrentCents,
     totalDues,
     ticketChargeLines,
     ticketChargesPending,
@@ -1114,6 +1143,63 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     lastSenderTitle,
     lastSenderDigits
   };
+}
+
+// Batch19 QC4: the one amount cap every Quick Collect record path
+// shares — single, split leg 1, split leg 2 and the second
+// connection. Leg 2 / second connection used to bypass it (HTML max
+// only, form novalidate), so a typed extra zero posted there.
+export const QUICK_COLLECT_AMOUNT_CAP = 999999;
+
+/**
+ * Batch19 QC4: guard parity for one payment record — the amount cap
+ * plus the large-cash approval gate (threshold PKR 10,000 standing
+ * default), exactly as the single-payment submit has always applied
+ * them to leg 1. Returns 'cap', 'large-cash' or null. Accounting is
+ * untouched: this only refuses, it never adjusts a figure.
+ */
+export function quickCollectGuardError({ amount, method, approver = '', thresholdCents = LARGE_CASH_DEFAULT_THRESHOLD_CENTS } = {}) {
+  const value = Number(amount);
+  if (Number.isFinite(value) && value > QUICK_COLLECT_AMOUNT_CAP) return 'cap';
+  if (requiresLargeCashApproval(isCashPaymentMethod(method || 'Cash'), Math.round(value * 100), thresholdCents)
+    && !String(approver ?? '').trim()) return 'large-cash';
+  return null;
+}
+
+const strictQcDate = (value) => {
+  const text = String(value ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return '';
+  const parsed = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === text ? text : '';
+};
+
+/**
+ * Batch19 QC2: a manually chosen next due date must be a real
+ * calendar date strictly after today — the UI promises "saved with
+ * this payment", so an unusable date is an inline error at submit,
+ * never a silent ignore. Returns 'future' or null (not manual, or
+ * a valid future date).
+ */
+export function manualNextDueDateError({ manual, value, today } = {}) {
+  if (!manual) return null;
+  const date = strictQcDate(value);
+  const todayText = strictQcDate(today);
+  if (!date || (todayText && date <= todayText)) return 'future';
+  return null;
+}
+
+/**
+ * Batch19 QC2: apply the manual next-due override to the RESULT
+ * state of a payment (single or split), so the state the caller
+ * saves is the state carrying the override. Applied after
+ * addPayment, which clears any older override — one cycle, the
+ * same override the success-card editor writes. Not manual (or an
+ * invalid date the submit already refused inline) returns the
+ * state untouched.
+ */
+export function applyManualNextDueOverride(state, customerId, { manual, value, today } = {}) {
+  if (!manual || manualNextDueDateError({ manual, value, today })) return state;
+  return updateCustomerProfile(state, customerId, { nextDueDateOverride: strictQcDate(value) });
 }
 
 /**
@@ -4691,7 +4777,13 @@ export function setupQuickCollectModal({
     const leg1Cents = Math.round(Number(amountInput?.value || 0) * 100);
     const tenderCents = leg1Cents + (splitToggle?.checked ? Math.round(Number(splitAmountInput?.value || 0) * 100) : 0);
     const methodVal = methodSelect?.value || 'Cash';
-    const needsApproval = requiresLargeCashApproval(isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS);
+    // Batch19 QC4: a large cash leg 2 shows the approver field too
+    // — the gate now reads both legs, so the field must be
+    // reachable for either.
+    const leg2Cents = splitToggle?.checked ? Math.round(Number(splitAmountInput?.value || 0) * 100) : 0;
+    const leg2MethodVal = splitMethodSelect?.value || 'Easypaisa';
+    const needsApproval = requiresLargeCashApproval(isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS)
+      || (splitToggle?.checked && requiresLargeCashApproval(isCashPaymentMethod(leg2MethodVal), leg2Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS));
     if (largeCashApproverField) largeCashApproverField.hidden = !needsApproval;
     const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
     const excessPurposePicked = (excessCashPurposeSelect?.value || '') !== '';
@@ -9333,6 +9425,23 @@ export function setupQuickCollectModal({
       amountInput?.focus();
       return;
     }
+    // Batch19 QC4: the second connection carries the same guards
+    // as every other record — amount cap + large-cash approval
+    // (approver read from the form field the first payment used;
+    // a large cash second payment with no approver recorded is
+    // refused, never posted unchecked).
+    const secondApprover = (largeCashApproverInput?.value || '').trim();
+    const secondGuard = quickCollectGuardError({
+      amount: amountVal,
+      method: activeReceipt.method || 'Cash',
+      approver: secondApprover,
+      thresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS
+    });
+    if (secondGuard) {
+      if (typeof onToast === 'function') onToast(t(secondGuard === 'cap' ? 'qc_amount_too_large' : 'qc_toast_large_cash_approval'), { type: 'error' });
+      amountInput?.focus();
+      return;
+    }
     const firstReceipt = activeReceipt;
     const postSaveState = getState();
     const postSaveCustomer = postSaveState?.customers?.find((c) => c.id === activeCustomerId) ?? null;
@@ -9393,6 +9502,10 @@ export function setupQuickCollectModal({
         referenceOverrideReason: firstReceipt.referenceOverrideReason || undefined,
         senderTitle: firstReceipt.senderTitle || undefined,
         senderDigits: firstReceipt.senderDigits || undefined,
+        // Batch19 QC4: approver rides the record (core keeps it
+        // only when this payment actually needs approval).
+        largeCashApproval: secondApprover || undefined,
+        largeCashThresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS,
         strictDigitalReference: true,
         tickets: loadTickets(),
       });
@@ -10190,6 +10303,30 @@ export function setupQuickCollectModal({
           }
         }
         saveTickets(workingTickets);
+        // Batch19 QC3: the remainder waada the split stamped on its
+        // last leg is undone with the split — restore the promise
+        // it replaced, or clear it — but only while the live
+        // promise is still exactly that waada (a newer promise is
+        // never clobbered). Same rule as the single-payment undo
+        // below; before this the remainder waada stayed live at the
+        // split's (now wrong) amount after Undo.
+        const splitRemainderWaada = splitLegs
+          .map((leg) => {
+            const legPayment = state?.customers?.find((c) => c.id === customerId)
+              ?.bills?.find((b) => b.month === month)?.payments?.find((p) => p.id === leg.paymentId);
+            const stamp = remainderWaadaOf(legPayment);
+            return stamp ? { stamp, previous: remainderWaadaPreviousOf(legPayment) } : null;
+          })
+          .find((entry) => entry !== null) ?? null;
+        if (splitRemainderWaada) {
+          const custAfterSplit = workingState.customers.find((c) => c.id === customerId);
+          if (custAfterSplit && isRemainderWaadaCurrent(custAfterSplit, splitRemainderWaada.stamp)) {
+            const restored = splitRemainderWaada.previous
+              ? setCustomerWaada(custAfterSplit, splitRemainderWaada.previous)
+              : clearCustomerWaada(custAfterSplit);
+            workingState = { ...workingState, customers: workingState.customers.map((c) => (c.id === customerId ? restored : c)) };
+          }
+        }
         // Sharafat 3: both legs are gone — put the cleared promise
         // back, only while no newer promise exists (a promise set
         // after the split is never clobbered).
@@ -10479,13 +10616,26 @@ export function setupQuickCollectModal({
         }
         return;
       }
-      if (amountVal > 999999) {
+      if (amountVal > QUICK_COLLECT_AMOUNT_CAP) {
         const capMsg = t('qc_amount_too_large');
         if (!showQuickCollectFieldError(amountInput, 'quickCollectAmountError', capMsg)
           && typeof onToast === 'function') onToast(capMsg, { type: 'error' });
         return;
       }
       clearQuickCollectFieldError(amountInput, 'quickCollectAmountError');
+      // Batch19 QC2: the manual next due date the UI promises to
+      // save with this payment is validated here, before the
+      // confirm summary — a date not after today is an inline
+      // error under the date field, never silently dropped at
+      // save time. The captured choice rides both save paths.
+      const manualNextDue = { manual: !!autoDueManual, value: autoDueDateInput?.value ?? '', today: getPakistanLocalDate() };
+      if (manualNextDueDateError(manualNextDue)) {
+        const dueMsg = t('qc_auto_due_future_error');
+        if (!showQuickCollectFieldError(autoDueDateInput, 'quickCollectAutoDueError', dueMsg)
+          && typeof onToast === 'function') onToast(dueMsg, { type: 'error' });
+        return;
+      }
+      clearQuickCollectFieldError(autoDueDateInput, 'quickCollectAutoDueError');
       const methodVal = methodSelect?.value || 'Cash';
       const monthVal = monthSelect?.value || activeDefaults.targetMonth;
       const paidByVal = paidByInput?.value || '';
@@ -10669,7 +10819,14 @@ export function setupQuickCollectModal({
       // reads the default instead of a form value.
       const largeCashThresholdCents = LARGE_CASH_DEFAULT_THRESHOLD_CENTS;
       const largeCashApprover = (largeCashApproverInput?.value || '').trim();
-      if (requiresLargeCashApproval(isCashPaymentMethod(methodVal), Math.round(amountVal * 100), largeCashThresholdCents) && !largeCashApprover) {
+      // Batch19 QC4: the gate reads EVERY leg — a large cash leg 2
+      // needs the same approver leg 1 does (it used to bypass: the
+      // check read the main amount/method only, and the approver
+      // never threaded into the split spec).
+      const leg2GuardAmount = splitToggle?.checked ? Number(splitAmountInput?.value) : 0;
+      const leg2GuardMethod = splitMethodSelect?.value || 'Easypaisa';
+      if ((quickCollectGuardError({ amount: amountVal, method: methodVal, approver: largeCashApprover, thresholdCents: largeCashThresholdCents }) === 'large-cash'
+        || (splitToggle?.checked && quickCollectGuardError({ amount: leg2GuardAmount, method: leg2GuardMethod, approver: largeCashApprover, thresholdCents: largeCashThresholdCents }) === 'large-cash'))) {
         if (typeof onToast === 'function') onToast(t('qc_toast_large_cash_approval'), { type: 'error' });
         // Plan 547: the approver field lives inside the collapsed
         // More Options — focus on a hidden element is invisible, so
@@ -10771,6 +10928,16 @@ export function setupQuickCollectModal({
           if (typeof onToast === 'function') onToast(t('split_advance_conflict'), { type: 'error' });
           return;
         }
+        // Batch19 QC4: leg 2 carries the same amount cap as leg 1 —
+        // before this only the HTML max stood there, and the form is
+        // novalidate, so an extra zero on leg 2 posted unchecked.
+        if (quickCollectGuardError({ amount: leg2Amount, method: leg2Method, approver: largeCashApprover, thresholdCents: largeCashThresholdCents }) === 'cap') {
+          const capMsg = t('qc_amount_too_large');
+          if (!showQuickCollectFieldError(splitAmountInput, 'quickCollectSplitAmountError', capMsg)
+            && typeof onToast === 'function') onToast(capMsg, { type: 'error' });
+          return;
+        }
+        clearQuickCollectFieldError(splitAmountInput, 'quickCollectSplitAmountError');
         // The fully-paid guard applies to a split exactly as to a normal
         // collection (a split is two ordinary payments, never advance).
         // Sharafat 5: the split guard carries the same three exemptions
@@ -10913,6 +11080,16 @@ export function setupQuickCollectModal({
             excessCashNote: selectedExcessCashPurpose || undefined,
             excessCashDuesCents: selectedExcessCashPurpose ? excessCashDuesCents : undefined,
             remainderWaadaDate: selectedRemainderWaadaDate || undefined,
+            // Batch19 QC4: the large-cash approver threads into the
+            // split spec — each leg that needs it records it, core
+            // drops it on legs below the threshold / non-cash.
+            largeCashApproval: largeCashApprover || undefined,
+            largeCashThresholdCents: largeCashThresholdCents,
+            // Batch19 QC3: the wada-record mirror list threads the
+            // same way the single submit sends it — the remainder
+            // waada on the last leg mirrors, and the mirrored list
+            // travels back for the host to save below.
+            wadaRecords: typeof getWadaRecords === 'function' ? getWadaRecords() : undefined,
             legs: [
               // FU-SISP121-SENDER: leg 1 is the main form, so its sender
               // values are the main SISP-63 inputs (visible when leg 1's
@@ -10929,14 +11106,16 @@ export function setupQuickCollectModal({
           // After the save succeeds only: a failed split restores the
           // recorder's device side effects, and a collector that never
           // saved must not be remembered.
-          // Chief 2026-12-28: manual next-due-date override from the
-      // auto section, stored on the customer record (one cycle,
-      // same override the success-card editor writes). Applied
-      // AFTER addPayment, which clears any older override.
-      if (autoDueManual && autoDueDateInput?.value && isStrictDate(autoDueDateInput.value) && autoDueDateInput.value > getPakistanLocalDate()) {
-        try { nextState = updateCustomerProfile(nextState, activeCustomerId, { nextDueDateOverride: autoDueDateInput.value }); } catch {}
-      }
-      rememberLastCollector(collectedByVal);
+          rememberLastCollector(collectedByVal);
+          // Batch19 QC2: manual next-due override applied to the
+          // split RESULT state — the old code assigned to the
+          // single path's `nextState` (TDZ ReferenceError, swallowed
+          // by try/catch) and saved splitResult.nextState without
+          // the override, so the promised date never saved.
+          const splitNextState = applyManualNextDueOverride(splitResult.nextState, activeCustomerId, manualNextDue);
+          // Batch19 QC3: host saves the mirrored wada-record list,
+          // exactly as the single path does.
+          if (splitResult.wadaMirrorStatus === 'written' && typeof onWadaRecords === 'function') onWadaRecords(splitResult.wadaRecords);
 
           if (splitResult.nextTickets) {
             saveTickets(splitResult.nextTickets);
@@ -10982,7 +11161,7 @@ export function setupQuickCollectModal({
           // stale arming from an earlier single save is dropped here.
           disarmReversalUndo();
           if (typeof onSaveState === 'function') {
-            onSaveState(splitResult.nextState);
+            onSaveState(splitNextState);
           }
           if (typeof onToast === 'function') {
             onToast(t('split_saved_msg', null, { amount: totalCollected.toLocaleString('en-PK') }), {
@@ -11087,6 +11266,12 @@ export function setupQuickCollectModal({
       // the save succeeds only: a save that throws never reaches
       // here, so a collector that never saved is never remembered.
       rememberLastCollector(collectedByVal);
+
+      // Batch19 QC2: manual next-due override on the RESULT state
+      // (after addPayment cleared any older override) — the single
+      // path never applied it, so the promised date never saved.
+      // This nextState is the one onSaveState receives below.
+      nextState = applyManualNextDueOverride(nextState, activeCustomerId, manualNextDue);
 
       // Sharafat 64: a remainder waada stamped by this collection is
       // mirrored into the wada-record store — the host saves the

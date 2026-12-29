@@ -342,20 +342,72 @@ function sumReceivedExcludingVoided(payments) {
  * @param {Object} [allocations]
  * @returns {number} Balance in PKR
  */
-export function getCustomerMonthBalance(customer, month, allocations = null) {
-  if (!customer) return 0;
-  if (allocations?.byMonth && month) {
-    const key = `${customer.id}_${month}`;
-    const alloc = allocations.byMonth.get(key);
-    if (alloc && alloc.balanceDueCents !== null && alloc.balanceDueCents !== undefined) {
-      return alloc.balanceDueCents / 100;
-    }
+// Batch19 Customers (CUST1): the allocation engine
+// (calculatePaymentAllocations) returns { byPaymentId,
+// byCustomerMonth, forMonth } — there is no byMonth map, so the old
+// allocations?.byMonth reads here never matched and every caller fell
+// back to billed-minus-this-month's-own-payments. An advance-credit or
+// discount-settled month read Pending with the full balance (table,
+// balance sort and roster CSV alike), and FIFO arrears coverage read
+// the reverse. One shared reader now: forMonth first, then the
+// byCustomerMonth map (JSON key, as core.js builds it), then the
+// legacy byMonth shape some test fakes still pass.
+function customerMonthAllocation(customer, month, allocations) {
+  if (!customer || !month || !allocations) return null;
+  if (typeof allocations.forMonth === 'function') {
+    return allocations.forMonth(customer.id, month) ?? null;
   }
+  if (typeof allocations.byCustomerMonth?.get === 'function') {
+    return allocations.byCustomerMonth.get(JSON.stringify([customer.id, month])) ?? null;
+  }
+  if (typeof allocations.byMonth?.get === 'function') {
+    return allocations.byMonth.get(`${customer.id}_${month}`) ?? null;
+  }
+  return null;
+}
+
+/**
+ * Batch19 Customers (CUST1): one month's billing truth for the roster
+ * table, the balance sort and the roster CSV — the derivedBillStatus
+ * rule (core.js) over the allocation summary: no bill or a null
+ * balance (unpriced) is 'not-set', balance <= 0 is 'paid' (a flagged
+ * zero-priced bill included), any same-month / carried-credit /
+ * discount application with balance left is 'partial', else
+ * 'pending'. Balance is balanceDueCents / 100 (0 when not set, so the
+ * sort never ranks an unpriced month as money owed). Without an
+ * allocation summary the legacy same-month reading stays, with the
+ * same zero-priced / unpriced guards. The accounting engine itself
+ * is untouched; this only reads its summary.
+ * @returns {{ status: string, balance: number }}
+ */
+export function customerMonthBilling(customer, month, allocations = null) {
+  if (!customer || !month) return { status: 'not-set', balance: 0 };
   const bill = (customer.bills || []).find(b => b.month === month);
-  if (!bill) return 0;
+  if (!bill) return { status: 'not-set', balance: 0 };
+  const summary = customerMonthAllocation(customer, month, allocations);
+  if (summary) {
+    if (summary.balanceDueCents === null || summary.balanceDueCents === undefined) {
+      return { status: 'not-set', balance: 0 };
+    }
+    const balance = summary.balanceDueCents / 100;
+    if (summary.balanceDueCents <= 0) return { status: 'paid', balance };
+    const applied = (summary.sameMonthAppliedCents || 0)
+      + (summary.creditAppliedCents || 0)
+      + (summary.discountAppliedCents || 0);
+    return { status: applied > 0 ? 'partial' : 'pending', balance };
+  }
   const billed = Number(bill.dueAmount ?? bill.nominalPrice ?? 0);
   const received = sumReceivedExcludingVoided(bill.payments);
-  return Math.max(0, billed - received);
+  const balance = Math.max(0, billed - received);
+  if (bill.isZeroPriced === true && billed === 0) return { status: 'paid', balance: 0 };
+  if (!(billed > 0)) return { status: 'not-set', balance: 0 };
+  if (received >= billed) return { status: 'paid', balance };
+  if (received > 0) return { status: 'partial', balance };
+  return { status: 'pending', balance };
+}
+
+export function getCustomerMonthBalance(customer, month, allocations = null) {
+  return customerMonthBilling(customer, month, allocations).balance;
 }
 
 /**
@@ -589,16 +641,11 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   let billingLabel = t('cust_not_set');
   let billingClass = 'status-empty';
   if (monthBill) {
-    if (allocations?.byMonth) {
-      const alloc = allocations.byMonth.get(`${customer.id}_${selectedBillingMonth}`);
-      if (alloc) billingStatus = alloc.status || 'pending';
-    } else {
-      const billed = Number(monthBill.dueAmount ?? monthBill.nominalPrice ?? 0);
-      const rec = sumReceivedExcludingVoided(monthBill.payments);
-      if (rec >= billed && billed > 0) billingStatus = 'paid';
-      else if (rec > 0) billingStatus = 'partial';
-      else if (billed > 0) billingStatus = 'pending';
-    }
+    // Batch19 CUST1: allocation summary via the shared helper —
+    // advance credit / discount / FIFO coverage now read the same
+    // Paid/Partial/Pending the engine derives (alloc.status never
+    // existed on a summary).
+    billingStatus = customerMonthBilling(customer, selectedBillingMonth, allocations).status;
     const map = {
       paid: { label: t('cust_bill_paid'), cls: 'status-received' },
       pending: { label: t('cust_bill_pending'), cls: 'status-pending' },
@@ -733,16 +780,11 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     const monthBill = (cust.bills || []).find(b => b.month === billingMonth);
     let billStatus = 'Not set';
     if (monthBill) {
-      if (allocations?.byMonth) {
-        const alloc = allocations.byMonth.get(`${cust.id}_${billingMonth}`);
-        if (alloc) billStatus = (alloc.status || 'pending').toUpperCase();
-      } else {
-        const billed = Number(monthBill.dueAmount ?? monthBill.nominalPrice ?? 0);
-        const rec = sumReceivedExcludingVoided(monthBill.payments);
-        if (rec >= billed && billed > 0) billStatus = 'PAID';
-        else if (rec > 0) billStatus = 'PARTIAL';
-        else if (billed > 0) billStatus = 'PENDING';
-      }
+      // Batch19 CUST1: same shared helper as the table/sort — an
+      // advance- or discount-settled month exports PAID, an unpriced
+      // month stays 'Not set' with the balance cell empty below.
+      const monthStatus = customerMonthBilling(cust, billingMonth, allocations).status;
+      if (monthStatus !== 'not-set') billStatus = monthStatus.toUpperCase();
     }
     const service = ({ active: 'Active', offline: 'Offline', 'not-set': 'Not set' })[cust.serviceStatus] || 'Not set';
 

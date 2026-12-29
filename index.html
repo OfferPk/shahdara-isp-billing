@@ -351,7 +351,7 @@
                is shown once, here, with the bar instead of repeating
                the 62% in three places). The fill is found by class
                inside this card, so no new element id is needed. -->
-          <span class="home-kpi-progress" role="progressbar" aria-label="Month collected rate" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" style="height:10px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" style="display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b);background-size:200% 100%"></span></span>
+          <span class="home-kpi-progress" aria-hidden="true" style="height:10px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" style="display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b);background-size:200% 100%"></span></span>
         </div>
         <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#881337,#e11d48);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(225 29 72/.35)">
           <div class="home-kpi-head">
@@ -467,7 +467,7 @@
         </button>
       </div>
       <!-- Morning Briefing Strip (SISP-145) -->
-      <section class="morning-briefing-section" id="morningBriefingSection" aria-labelledby="morningBriefingHeading">
+      <section class="morning-briefing-section" id="morningBriefingSection" aria-labelledby="morningBriefingHeading" aria-busy="true">
         <div class="morning-briefing-card">
           <div class="morning-briefing-header">
             <h3 id="morningBriefingHeading" class="morning-briefing-title"><span data-ds-icon="Sun" aria-hidden="true"></span><span data-i18n="brief_heading">Morning Briefing</span></h3>
@@ -478,22 +478,22 @@
           <div class="morning-briefing-pills" id="morningBriefingPills">
             <button type="button" class="morning-pill" id="briefPillWaada" data-brief-nav="waada">
               <span class="morning-pill-label" data-i18n="brief_waada_label">Today's Waadas</span>
-              <strong class="morning-pill-value" id="briefWaadaValue">0</strong>
+              <strong class="morning-pill-value" id="briefWaadaValue">…</strong>
               <span class="morning-pill-sub" id="briefWaadaSub"></span>
             </button>
             <button type="button" class="morning-pill" id="briefPillWork" data-brief-nav="complaints">
               <span class="morning-pill-label" data-i18n="brief_work_label">Complaints &amp; Installs</span>
-              <strong class="morning-pill-value" id="briefWorkValue">0</strong>
+              <strong class="morning-pill-value" id="briefWorkValue">…</strong>
               <span class="morning-pill-sub" id="briefWorkSub"></span>
             </button>
             <button type="button" class="morning-pill" id="briefPillShop" data-brief-nav="shops">
               <span class="morning-pill-label" data-i18n="brief_shop_label">Unsettled Shop Cash</span>
-              <strong class="morning-pill-value" id="briefShopValue">PKR 0</strong>
+              <strong class="morning-pill-value" id="briefShopValue">…</strong>
               <span class="morning-pill-sub" id="briefShopSub"></span>
             </button>
             <button type="button" class="morning-pill" id="briefPillBackup" data-brief-nav="backup">
               <span class="morning-pill-label" data-i18n="brief_backup_label">Backup</span>
-              <span class="morning-pill-value-row"><span class="backup-status-dot" aria-hidden="true"></span><strong class="morning-pill-value" id="briefBackupValue">—</strong></span>
+              <span class="morning-pill-value-row"><span class="backup-status-dot" aria-hidden="true"></span><strong class="morning-pill-value" id="briefBackupValue">…</strong></span>
               <span class="morning-pill-sub" id="briefBackupSub"></span>
             </button>
           </div>
@@ -512,13 +512,13 @@
           <button id="copyPartnerDigestBtn" class="partner-digest-copy home-share-menu-item" type="button" data-i18n="digest_copy">📲 Copy Daily Partner Digest</button>
         </div>
       </details><!-- Home Today Summary Card (Issue #231 & #278) -->
-      <section class="home-today-section" id="homeTodaySection" aria-labelledby="homeTodayHeading">
+      <section class="home-today-section" id="homeTodaySection" aria-labelledby="homeTodayHeading" aria-busy="true">
         <div class="home-today-card" id="homeTodaySummaryCard">
           <div class="home-today-header">
             <div class="home-today-title-wrap">
               <span class="home-today-badge"><span data-ds-icon="Calendar" aria-hidden="true"></span><span data-i18n="dash_today_badge">Aaj · Today</span></span>
               <h3 id="homeTodayHeading" class="home-today-title" data-i18n="dash_today_heading">Today's Summary · آج کا خلاصہ</h3>
-              <p class="home-today-subtitle" id="homeTodayDateText">Live closing register &amp; collection status</p>
+              <p class="home-today-subtitle" id="homeTodayDateText">…</p>
             </div>
             <!-- Home Dashboard overhaul: the standalone "Send to my
                  WhatsApp" button is gone — that action lives in the
@@ -536,7 +536,8 @@
               <a href="#/transactions" class="overdue-view-all-link" data-i18n="dash_today_overdue_all">View all in Collect →</a>
             </div>
             <ul id="homeTopOverdueList" class="home-top-overdue-list" aria-label="Top 3 overdue customer accounts" data-i18n-aria-label="dash_today_overdue_aria">
-              <!-- Populated dynamically via JS -->
+              <!-- Batch19 DASH3: placeholder until the lazy first render — never a fake empty/zero. -->
+              <li class="overdue-empty-item" aria-hidden="true">…</li>
             </ul>
           </div>
         </div>
@@ -6479,6 +6480,9 @@
             </table>
           </div>
         </div>
+        <!-- Batch19 CUST4: active empty note + cards Reset sit right after the list/table, before pagination and the archived panel (they used to render below the closed archived panel). -->
+        <p id="noSearchResults" class="muted empty-search" hidden>No matching customers.</p>
+        <div id="customerCardsEmptyActions" class="customer-cards-empty-actions" hidden><button id="resetCustomerCardsFiltersBtn" class="secondary-button reset-filter-btn" type="button" data-i18n="cust_table_reset">Reset Filters &amp; Search</button></div>
         <nav id="customerPagination" class="table-pagination" aria-label="Customer list pagination" data-i18n-aria-label="cust_pagination_aria">
           <button id="customerPrevPage" class="pagination-btn" type="button" aria-label="Previous customer page" data-i18n-aria-label="cust_prev_aria">←</button>
           <span id="customerPageInfo" class="pagination-page-info" aria-live="polite">Page 1 of 1</span>
@@ -6495,8 +6499,6 @@
         <span id="customerRosterShowing" class="pagination-page-info" aria-live="polite" hidden></span>
         <button id="customerRosterShowMore" class="secondary-button receipt-finder-show-more" type="button" data-i18n="cust_roster_show_more" hidden>Show More (100 per page)</button>
         <details id="archivedCustomersPanel" class="archived-customers-panel"><summary><span data-i18n="cust_archived">Archived customers</span> <span id="archivedCustomerCount" class="count-badge">0</span></summary><button id="exportArchivedCustomerRosterCsvBtn" class="secondary-button" type="button" disabled data-i18n="cust_export_archived" data-i18n-title="cust_export_archived_title" title="Export archived customers to CSV" aria-describedby="archivedCustomerExportPreview">Export archived CSV</button><p id="archivedCustomerExportPreview" class="customer-export-preview" aria-live="polite" data-export-count="0" hidden style="margin:6px 0 0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.45;font-size:.85em;opacity:.82"><bdi dir="ltr"><span data-export-preview-count>0</span></bdi> <span data-export-preview-text>archived · quick pill does not apply · all matching (not just this page)</span></p><p id="archivedCustomerEmpty" class="empty-state" hidden></p><ul id="archivedCustomerList" class="archived-customer-list" aria-label="Archived customer profiles" data-i18n-aria-label="cust_archived_list_aria"></ul><div id="archivedCustomerTableWrap" class="customer-table-wrap" hidden><div class="customer-table-scroll"><table id="archivedCustomerTable" class="customer-roster-table" aria-label="Archived Customer Roster Table"><thead><tr><th scope="col" class="col-num" role="columnheader">#</th><th scope="col" class="col-name" role="columnheader"><span data-i18n="cust_th_customer">Customer</span></th><th scope="col" class="col-area" role="columnheader"><span data-i18n="cust_th_area">Area / Mohalla</span></th><th scope="col" class="col-plan" role="columnheader"><span data-i18n="cust_th_plan">Plan</span></th><th scope="col" class="col-service" role="columnheader"><span data-i18n="cust_th_service">Service</span></th><th scope="col" class="col-billing" role="columnheader"><span data-i18n="cust_th_status">Status</span></th><th scope="col" class="col-balance" role="columnheader"><span data-i18n="cust_th_balance">Balance Due</span></th><th scope="col" class="col-action" role="columnheader"><span data-i18n="cust_th_action">Action</span></th></tr></thead><tbody id="archivedCustomerTableBody"></tbody></table></div></div><nav id="archivedPagination" class="table-pagination" aria-label="Archived customer list pagination"><button id="archivedPrevPage" class="pagination-btn" type="button" aria-label="Previous archived customer page" data-i18n="cust_prev" data-i18n-aria-label="cust_prev_aria">← Previous</button><span id="archivedPageInfo" class="pagination-page-info" aria-live="polite">Page 1 of 1</span><button id="archivedNextPage" class="pagination-btn" type="button" aria-label="Next archived customer page" data-i18n="cust_next" data-i18n-aria-label="cust_next_aria">Next →</button></nav><span id="archivedRosterShowing" class="pagination-page-info" aria-live="polite" hidden></span><button id="archivedRosterShowMore" class="secondary-button receipt-finder-show-more" type="button" data-i18n="cust_roster_show_more" hidden>Show More (100 per page)</button><div id="archivedRetentionView" class="archived-retention-view"></div></details>
-        <p id="noSearchResults" class="muted empty-search" hidden>No matching customers.</p>
-        <div id="customerCardsEmptyActions" class="customer-cards-empty-actions" hidden><button id="resetCustomerCardsFiltersBtn" class="secondary-button reset-filter-btn" type="button" data-i18n="cust_table_reset">Reset Filters &amp; Search</button></div>
         <div class="pane-footer"><span class="local-lock" aria-hidden="true">▣</span> <span data-i18n="cust_footer">Billing entries never leave this browser.</span></div>
       </section>
 

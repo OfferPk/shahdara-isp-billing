@@ -49,11 +49,13 @@
 import {
   PAYMENT_METHODS,
   isDigitalPaymentMethod,
+  isCashPaymentMethod,
   validatePayment,
   calculatePaymentAllocations,
   monthsForHistory,
   manualBaqayaOutstandingCents
 } from './core.js';
+import { requiresLargeCashApproval } from './large-cash-approval.js';
 import { buildPaymentReceipt, RECEIPT_URDU_NOTE, shortReceiptNumber } from './receipt.js';
 import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 import { receiptTermsNoteHtml, receiptTermsNoteText } from './receipt-terms.js';
@@ -254,12 +256,35 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
     throw new Error('A split payment needs exactly two legs.');
   }
   const cleaned = legs.map((leg, index) => cleanLeg(leg, index));
+  // Batch19 QC4: guard parity per leg — the same 999,999 amount cap
+  // and large-cash approval gate the single-payment submit applies.
+  // Leg 2 used to bypass both (HTML max only, approver never
+  // threaded into the spec), so a large cash leg 2 posted with no
+  // approval recorded. The approver/threshold ride the spec exactly
+  // as the single submit hands them to the recorder; core keeps the
+  // approval only on a leg that actually needs it.
+  const largeCashApproval = String(spec?.largeCashApproval ?? '').trim();
+  // House pattern (large-cash-approval.js): the threshold rides
+  // along for the check; a caller that passes none keeps its
+  // historical behaviour. The Quick Collect submit always passes
+  // the standing default, so the gate is live on every real split.
+  const largeCashThresholdCents = spec?.largeCashThresholdCents !== undefined && spec?.largeCashThresholdCents !== null
+    && Number.isFinite(Number(spec.largeCashThresholdCents))
+    ? Math.round(Number(spec.largeCashThresholdCents))
+    : undefined;
   for (const leg of cleaned) {
     if (!Number.isFinite(leg.amount) || leg.amount <= 0) {
       throw new Error(`Leg ${leg.leg}: enter a valid amount greater than zero.`);
     }
+    if (leg.amount > 999999) {
+      throw new Error(`Leg ${leg.leg}: amount is too large — check the zeros (max 999,999).`);
+    }
     if (!PAYMENT_METHODS.includes(leg.method)) {
       throw new Error(`Leg ${leg.leg}: choose a valid payment method.`);
+    }
+    if (largeCashThresholdCents !== undefined
+      && requiresLargeCashApproval(isCashPaymentMethod(leg.method), Math.round(leg.amount * 100), largeCashThresholdCents) && !largeCashApproval) {
+      throw new Error(`Leg ${leg.leg}: large cash payments need the owner's approval recorded.`);
     }
   }
   if (cleaned[0].method === cleaned[1].method) {
@@ -289,9 +314,10 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
   // single-payment submit hands them to the recorder, so the
   // recorder stays the single sanitization point for every one of
   // them; this module only decides WHICH leg each field lands on.
-  // (The large-cash approval, cross-payment note, contributor pick
-  // and second-connection tag are NOT threaded here — the design
-  // names the fields above only; those stay single-path fields.)
+  // (The cross-payment note, contributor pick and
+  // second-connection tag are NOT threaded here — those stay
+  // single-path fields. Batch19 QC4: the large-cash approval IS
+  // threaded now, per leg, like every other guard.)
   const shared = {
     collectedBy: String(spec?.collectedBy ?? '').trim(),
     collectionPlace: String(spec?.collectionPlace ?? '').trim(),
@@ -350,6 +376,10 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
       senderDigits: leg.senderDigits || undefined,
       referenceOverrideReason: leg.referenceOverrideReason || undefined,
       screenshot: leg.screenshot,
+      // Batch19 QC4: approver + threshold mirror the recording
+      // call per leg (core stores the approval only where needed).
+      largeCashApproval: largeCashApproval || undefined,
+      largeCashThresholdCents,
       // Sharafat 1: the choice / excess note ride the LAST leg only,
       // with the dues still outstanding after leg 1 (see above) —
       // the first leg's call carries neither, exactly as its
@@ -376,6 +406,10 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
     overpaymentChoice: spec?.overpaymentChoice,
     excessCashNote: spec?.excessCashNote,
     remainderWaadaDate: spec?.remainderWaadaDate,
+    // Batch19 QC3/QC4: wada mirror list + large-cash approver.
+    wadaRecords: spec?.wadaRecords,
+    largeCashApproval: largeCashApproval || undefined,
+    largeCashThresholdCents,
     totalAmount: Math.round(cleaned.reduce((sum, leg) => sum + centsOf(leg.amount), 0)) / 100
   };
 }
@@ -463,6 +497,10 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
       senderDigits: leg.senderDigits || undefined,
       referenceOverrideReason: leg.referenceOverrideReason || undefined,
       screenshot: leg.screenshot,
+      // Batch19 QC4: approver + threshold ride every leg; core
+      // stores the approval only on a leg that needs it.
+      largeCashApproval: clean.largeCashApproval,
+      largeCashThresholdCents: clean.largeCashThresholdCents,
       // Sharafat 1: the waiver rides the leg that settles the target
       // bill (decided in validation); the recorder's own gate
       // decides there whether it is honoured or the whole split is
@@ -476,6 +514,10 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
       ...(legNo === clean.legs.length && clean.overpaymentChoice ? { overpaymentChoice: clean.overpaymentChoice, overpaymentDuesCents: clean.leg2OverpaymentDuesCents } : {}),
       ...(legNo === clean.legs.length && clean.excessCashNote ? { excessCashNote: clean.excessCashNote, excessCashDuesCents: clean.leg2ExcessCashDuesCents } : {}),
       ...(legNo === clean.legs.length && clean.remainderWaadaDate ? { remainderWaadaDate: clean.remainderWaadaDate } : {}),
+      // Batch19 QC3: the wada-record mirror list rides the last
+      // leg with the remainder waada, exactly as the single submit
+      // sends it; the mirrored list returns in the split result.
+      ...(legNo === clean.legs.length && clean.wadaRecords !== undefined ? { wadaRecords: clean.wadaRecords } : {}),
       // Settlement, not a fee decision: the bill keeps its price, so
       // a split below the due leaves a normal partial balance and a
       // split above it leaves the excess as advance credit. A direct single collection reprices the bill only when the
@@ -515,6 +557,11 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
     nextState: stamped,
     receipts: [first.receipt, second.receipt],
     nextTickets: second.nextTickets ?? first.nextTickets,
+    // Batch19 QC3: mirrored wada-record list from the last leg
+    // (null when no remainder waada was stamped / no mirror list
+    // was supplied), for the host to save like the single path.
+    wadaRecords: second.wadaRecords ?? null,
+    wadaMirrorStatus: second.wadaMirrorStatus ?? null,
     splitGroupId: groupId,
     // Sharafat 2: the post-settlement ticket list — the legs settle
     // ticket charges from the remainder after bill dues, so only the

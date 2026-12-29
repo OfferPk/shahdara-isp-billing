@@ -51,7 +51,7 @@ test('Dashboard: Wada sub-line shows today/upcoming, not none', () => {
 });
 
 test('Dashboard: month progress is a progressbar with remaining amount', () => {
-  assert.match(index, /home-kpi-progress" role="progressbar"/);
+  assert.match(index, /home-kpi-progress" aria-hidden="true"/); // Batch19: bar decorative, card aria-label carries rate+remaining
   assert.match(app, /aria-valuenow/);
   assert.match(app, /dash_monthtarget_remaining/);
 });

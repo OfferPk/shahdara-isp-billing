@@ -304,7 +304,7 @@ export function renderDashboardCashInHand(doc, summary) {
   // Chief 2026-12-28 KPI animation: app.js count-up adapter deta hai;
   // baghair adapter ke purana foran-write behaviour byte-identical hai.
   if (totalEl && cashValueAnimator) cashValueAnimator(totalEl, safeAmountCents(summary.amountCents) / 100);
-  else if (totalEl) totalEl.textContent = formatPKR(safeAmountCents(summary.amountCents) / 100);
+  else if (totalEl) { totalEl.textContent = formatPKR(safeAmountCents(summary.amountCents) / 100); totalEl._kpiTargetText = totalEl.textContent; }
   const lineEl = doc.getElementById('cihCashLine');
   if (lineEl) lineEl.textContent = cashInHandCountText(summary);
   const emptyEl = doc.getElementById('cihCashEmpty');

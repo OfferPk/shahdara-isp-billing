@@ -199,13 +199,60 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
   // matches the Due card and Quick Collect payable.
   const ticketCharges = Number(details?.ticketCharges);
   const boostCharges = Number(details?.boostCharges);
-  const chargeLines = [
-    ...(Number.isFinite(ticketCharges) && ticketCharges > 0 ? [`Ticket charges pending: ${formatPKR(ticketCharges)}`] : []),
-    ...(Number.isFinite(boostCharges) && boostCharges > 0 ? [`Boost charges pending: ${formatPKR(boostCharges)}`] : [])
-  ];
-  if (chargeLines.length) {
+  // Batch19 DUE2: when the caller passes the real breakdown
+  // (Due List scorer row), the draft names each part instead of
+  // hiding manual baqaya + charges inside "Previous balance":
+  // Bill dues / Manual baqaya / Ticket / Boost / Total payable,
+  // Previous balance only for genuine old bill arrears, and each
+  // date under its own name (a baqaya/charges-only customer no
+  // longer reads "Due date: Not recorded"). Callers without a
+  // breakdown keep the exact old text.
+  const breakdown = details?.breakdown && typeof details.breakdown === 'object' ? details.breakdown : null;
+  if (breakdown) {
+    const part = (value) => {
+      const n = Number(value);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    const billDues = part(breakdown.billDues);
+    const manualBaqaya = part(breakdown.manualBaqaya);
+    const ticket = part(breakdown.ticketCharges ?? ticketCharges);
+    const boost = part(breakdown.boostCharges ?? boostCharges);
+    const breakdownLines = [
+      ...(billDues > 0 ? [`Bill dues: ${formatPKR(billDues)}`] : []),
+      ...(manualBaqaya > 0 ? [`Manual baqaya: ${formatPKR(manualBaqaya)}`] : []),
+      ...(ticket > 0 ? [`Ticket charges pending: ${formatPKR(ticket)}`] : []),
+      ...(boost > 0 ? [`Boost charges pending: ${formatPKR(boost)}`] : []),
+      `Total payable: ${formatPKR(outstanding)}`
+    ];
     const at = lines.findIndex(line => line.startsWith('Outstanding') || line.includes('outstanding balance') || line.startsWith('Remaining balance'));
-    lines.splice(at >= 0 ? at + 1 : 2, 0, ...chargeLines);
+    lines.splice(at >= 0 ? at + 1 : 2, 0, ...breakdownLines);
+    // Previous balance = old bill arrears only; no arrears, no line.
+    const prevAt = lines.findIndex(line => line.startsWith('Previous balance:'));
+    if (prevAt >= 0) {
+      if (part(breakdown.billArrears) > 0) lines[prevAt] = `Previous balance: ${formatPKR(part(breakdown.billArrears))}`;
+      else lines.splice(prevAt, 1);
+    }
+    // Dates under their own names; an unrecorded bill due date is
+    // omitted rather than printed as "Not recorded" beside a
+    // baqaya/charge date that is the real date owed from.
+    const dueAt = lines.findIndex(line => line.startsWith('Due date:'));
+    const namedDateLines = [
+      ...(validCalendarDate(breakdown.oldestManualBaqayaDate) ? [`Manual baqaya recorded: ${formatReceiptDate(breakdown.oldestManualBaqayaDate)}`] : []),
+      ...(validCalendarDate(breakdown.oldestChargeDate) ? [`Oldest charge date: ${formatReceiptDate(breakdown.oldestChargeDate)}`] : [])
+    ];
+    if (dueAt >= 0) {
+      if (validCalendarDate(details?.dueDate)) lines.splice(dueAt + 1, 0, ...namedDateLines);
+      else lines.splice(dueAt, 1, ...namedDateLines);
+    }
+  } else {
+    const chargeLines = [
+      ...(Number.isFinite(ticketCharges) && ticketCharges > 0 ? [`Ticket charges pending: ${formatPKR(ticketCharges)}`] : []),
+      ...(Number.isFinite(boostCharges) && boostCharges > 0 ? [`Boost charges pending: ${formatPKR(boostCharges)}`] : [])
+    ];
+    if (chargeLines.length) {
+      const at = lines.findIndex(line => line.startsWith('Outstanding') || line.includes('outstanding balance') || line.startsWith('Remaining balance'));
+      lines.splice(at >= 0 ? at + 1 : 2, 0, ...chargeLines);
+    }
   }
   const message = lines.join('\n');
   return { url:`${target}?text=${encodeURIComponent(message)}`, message };

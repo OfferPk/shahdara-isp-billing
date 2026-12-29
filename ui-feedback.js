@@ -733,10 +733,17 @@ export function setupCustomerSection(doc = document, win = window) {
       appEmptyNoteVisible: appNoteVisible
     }));
     const archived = doc.getElementById('archivedCustomerList');
+    // Batch19 CUST4: the app owns the archived empty explanation now
+    // (#archivedCustomerEmpty, Batch17 — filtered-to-zero vs truly
+    // empty, translated). Suppress the shell state while that note
+    // shows, exactly like the active list's appNoteVisible above;
+    // the old hardcoded false doubled the message in cards mode and
+    // claimed "No archived customers" on a filter-zero archive.
+    const archivedNote = doc.getElementById('archivedCustomerEmpty');
     if (archived) syncShellEmptyState(doc, archived, shellEmptyStateFor('archivedCustomerList'), shouldShowShellEmptyState({
       itemCount: archived.querySelectorAll('[data-customer-id]').length,
       listVisible: !archived.hidden,
-      appEmptyNoteVisible: false
+      appEmptyNoteVisible: Boolean(archivedNote && !archivedNote.hidden)
     }));
   };
   const refreshRoster = () => { markUnset(); syncRosterEmptyStates(); };

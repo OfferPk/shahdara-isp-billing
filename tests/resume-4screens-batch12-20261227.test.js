@@ -42,7 +42,7 @@ test('Batch12 wiring pins',()=>{
   assert.ok(app.includes("setMoney('#installationsKpiCost', extras.totalCostAll)"));
   assert.ok(app.includes('qaUnsaved'));
   assert.ok(qc.includes('buildSameNameIndex(getState()?.customers).has(activeCustomerId)'));
-  assert.ok(qc.includes('amountVal > 999999'));
+  assert.ok(qc.includes('amountVal > QUICK_COLLECT_AMOUNT_CAP')); // Batch19 named cap, same 999999
   assert.ok(due.includes('findPhoneConflicts(getState().customers'));
   assert.ok(app.includes('newCustToggleWired')); // Batch17 toggle wiring supersedes the open-only pin
   assert.ok(TRANSLATIONS.en.qc_amount_too_large&&TRANSLATIONS.ur.qc_amount_too_large);

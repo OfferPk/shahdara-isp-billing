@@ -3,7 +3,7 @@
 //
 // The split-tender branch of the Quick Collect `paymentForm` submit
 // listener builds both legs with `executeSplitTenderCollection`,
-// persists them at `onSaveState(splitResult.nextState)`, and then runs
+// persists them at `onSaveState(splitNextState)`, and then runs
 // post-save rendering (receipt card, success step, …) still inside the
 // same inner try. A TypeError thrown in any post-save step landed in
 // the split catch, which toasted `splitErr.message` verbatim — so the
@@ -95,7 +95,7 @@ test('S2: the Plan 618 outer catch is untouched (guard + title intact)', () => {
 test('S3: the split record and receipt behaviour are unchanged', () => {
   assert.ok(qc.includes('executeSplitTenderCollection(state, {'),
     'the split build call must stay');
-  assert.ok(qc.includes('onSaveState(splitResult.nextState)'),
+  assert.ok(qc.includes('onSaveState(splitNextState)'),
     'the split persistence point must stay');
   assert.equal((qc.match(/showStep\('success'\)/g) || []).length, 2,
     'both success paths (split + single) must still show the success step');

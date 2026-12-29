@@ -385,6 +385,9 @@ export function renderHomeTodaySummary(doc = document, summary) {
       }).join('');
     }
   }
+  // Batch19 DASH3: date + Top-3 are real now — end the placeholder
+  // busy state (static … in index.html until this first render).
+  doc.getElementById('homeTodaySection')?.removeAttribute?.('aria-busy');
 }
 
 /**

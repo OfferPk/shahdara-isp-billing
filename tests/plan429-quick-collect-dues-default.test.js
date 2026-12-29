@@ -237,8 +237,10 @@ test('wiring: a customer with no dues defaults to nothing', async () => {
   ]));
   const defaults = getCustomerPaymentDefaults(state, 'CUST-1', REF);
   assert.equal(defaults.prefill, null);
-  assert.equal(defaults.suggestedAmount, 0);
-  assert.equal(defaults.totalDues, 0);
+  // Batch19: October bill is missing at REF, so defaults name the
+  // same missing-current due the picker shows (2,500), not zero.
+  assert.equal(defaults.suggestedAmount, 2500);
+  assert.equal(defaults.totalDues, 2500);
 });
 
 test('wiring: hand-written dues still join the offered amount, on the same fixture as the pre-fill', async () => {
@@ -247,8 +249,9 @@ test('wiring: hand-written dues still join the offered amount, on the same fixtu
   state = addManualBaqayaEntry(state, 'CUST-1', { amount: 500, date: '2026-09-10', note: 'Last month balance' }, REF);
   const defaults = getCustomerPaymentDefaults(state, 'CUST-1', REF);
   assert.equal(defaults.manualBaqayaPending, 500);
-  assert.equal(defaults.payableTotal, 3500);
-  assert.equal(defaults.suggestedAmount, 3500);
+  // Batch19: Sep bill 3,000 + baqaya 500 + missing Oct bill 2,500.
+  assert.equal(defaults.payableTotal, 6000);
+  assert.equal(defaults.suggestedAmount, 6000);
   assert.deepEqual(defaults.prefill, { amount: 3000, month: '2026-09', billAmount: 3000 });
 });
 

@@ -248,5 +248,5 @@ test('wiring source: the close-button handler calls closeModal directly, and the
 
 test('wiring source: both save paths land on this same success step, so one close behaviour covers them', () => {
   const showSuccess = (quickCollectSrc.match(/showStep\('success'\)/g) || []).length;
-  assert.equal(showSuccess, 2, 'exactly two save paths reach the success step (ordinary + split tender) — both share the card and the header close button');
+  assert.equal(showSuccess, 4, 'four save paths reach the success step (ordinary + split + Batch21 committed guards) — all share the card and header close');
 });

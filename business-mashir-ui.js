@@ -2,11 +2,13 @@
  * business-mashir-ui.js — Business Khooji dashboard card controller.
  *
  * One card on the dashboard: "Aaj ka mashwara / Business Khooji".
- * - Key: single-key simple Save / Test / Delete on the EXISTING
- *   gemini-keys.js store (localStorage `aiGeminiKeys`, the same store the
- *   hidden Gemini Keys settings use — now visible through this card and
- *   the unhidden More-menu button). The key is shown masked only, and
- *   never enters backup/export/log/screenshot (pinned by tests).
+ * - Key: simple Save / Test / Delete on the EXISTING gemini-keys.js
+ *   store (localStorage `aiGeminiKeys`, the same store the Gemini Keys
+ *   settings use). Masked sirf aakhri 4, kul keys ki tadaad saaf,
+ *   multi-key par sab-delete ka raasta, type ki hui key DOM value mein
+ *   kabhi wapas nahi, aur key backup/export/log/screenshot mein kabhi
+ *   nahi (pinned by tests). Collector mode mein har action par
+ *   isBlocked guard: pendingPayload + chart + mashwara DOM se saaf.
  * - No key: the app works exactly as before; the card only explains.
  * - Preview first: the exact aggregate payload is shown and Chief
  *   confirms before anything is sent. Roz pehli dafa the card shows a
@@ -22,12 +24,12 @@
 
 import { t } from './nav-language.js';
 import {
-  getGeminiKeys, addGeminiKey, removeGeminiKey, recordKeyTest,
+  getGeminiKeys, addGeminiKey, removeGeminiKey, removeAllGeminiKeys, recordKeyTest,
   getNextUsableKey, testGeminiKey, maskGeminiKey, callGemini
 } from './gemini-keys.js';
 import {
   buildBusinessMashirAggregate, buildMashirPrompt, parseMashirAdvice,
-  guardMashirQuestion, createGeminiMashirProvider,
+  guardMashirQuestion, guardMashirPayload, createGeminiMashirProvider,
   loadMashirAdvice, saveMashirAdvice, mashirDailyAdviceDue,
   loadMashirRoadmap, saveMashirRoadmap, mergeMashirRoadmapSteps,
   toggleMashirRoadmapStep, mashirChartBars
@@ -40,6 +42,16 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/** Cooldown tareekh insaani shakl mein (epoch ms -> "30 Dec 2026, 9:00 am"). */
+export function formatMashirCooldownDate(ms) {
+  if (!Number.isFinite(ms)) return '';
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString('en-PK', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit'
+  });
 }
 
 const CHIP_KEYS = ['bm_chip_collection', 'bm_chip_baqaya', 'bm_chip_kharcha', 'bm_chip_customer'];
@@ -84,8 +96,19 @@ export function initBusinessMashirCard(options = {}) {
   let pendingPayload = null;
   let message = '';
   let busy = false;
+  let lastBlocked = null;
 
-  const currentKey = () => getNextUsableKey(storage) || getGeminiKeys(storage)[0] || null;
+  const currentKey = () => {
+    const usable = getNextUsableKey(storage);
+    if (usable) return usable;
+    const keys = getGeminiKeys(storage);
+    // Sab exhausted hon to woh key dikhayein jis ka cooldown sab se
+    // pehle khatam hota hai — tareekh sachhi aur kaam ki ho.
+    const exhausted = keys
+      .filter((entry) => entry.status === 'exhausted' && Number.isFinite(entry.cooldownUntil))
+      .sort((a, b) => a.cooldownUntil - b.cooldownUntil);
+    return exhausted[0] || keys[0] || null;
+  };
 
   function aggregate(question) {
     return buildBusinessMashirAggregate(getState() ?? {}, {
@@ -97,7 +120,14 @@ export function initBusinessMashirCard(options = {}) {
   }
 
   function render(preserve = {}) {
-    if (isBlocked()) {
+    const blocked = isBlocked();
+    lastBlocked = blocked;
+    if (blocked) {
+      // Collector mode: preview payload, chart, mashwara, key — sab
+      // DOM se saaf. Pending payload bhi khatam, taake mode wapas
+      // owner honay par purana preview confirm na ho sakay.
+      pendingPayload = null;
+      message = '';
       card.innerHTML = `<h3 class="bm-title">${escapeHtml(t('bm_title'))}</h3>`
         + `<p class="bm-note">${escapeHtml(t('bm_owner_only'))}</p>`;
       return;
@@ -109,16 +139,32 @@ export function initBusinessMashirCard(options = {}) {
     const done = roadmap.filter((step) => step.done).length;
     const dailyDue = mashirDailyAdviceDue(advice, keys.length > 0);
 
+    const cooldownNote = key && key.status === 'exhausted'
+      ? (Number.isFinite(key.cooldownUntil)
+        ? `<p class="bm-note">${escapeHtml(t('bm_key_cooldown', null, { date: formatMashirCooldownDate(key.cooldownUntil) }))}</p>`
+        : Number.isFinite(key.exhaustedAt)
+          ? `<p class="bm-note">${escapeHtml(t('bm_key_exhausted_since', null, { date: formatMashirCooldownDate(key.exhaustedAt) }))}</p>`
+          : `<p class="bm-note">${escapeHtml(t('bm_key_quota'))}</p>`)
+      : '';
     const keyBlock = key
       ? `<p class="bm-note">${escapeHtml(t('bm_key_saved', null, { masked: maskGeminiKey(key.key) }))}</p>`
+        // Multi-key sachai: kul tadaad saaf, aur sab delete ka raasta —
+        // ek delete ke baad baqi keys chhupi nahi rehti.
+        + `<p class="bm-note">${escapeHtml(t('bm_key_count', null, { count: keys.length }))}</p>`
+        + cooldownNote
         + `<div class="bm-row">`
         + `<button type="button" class="secondary-button btn-sm" data-bm-action="test-key" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_key_test'))}</button>`
         + `<button type="button" class="secondary-button btn-sm" data-bm-action="delete-key" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_key_delete'))}</button>`
+        + (keys.length > 1
+          ? `<button type="button" class="secondary-button btn-sm" data-bm-action="delete-all-keys" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_key_delete_all'))}</button>`
+          : '')
         + `</div>`
       : `<p class="bm-note">${escapeHtml(t('bm_key_none'))}</p>`
         + `<label class="bm-label" for="bmKeyInput">${escapeHtml(t('bm_key_label'))}</label>`
         + `<div class="bm-row">`
-        + `<input id="bmKeyInput" class="bm-input" type="password" maxlength="200" autocomplete="off" value="${escapeHtml(preserve.keyInput ?? '')}">`
+        // Type ki hui key DOM value mein kabhi wapas nahi likhi jati —
+        // render par input hamesha khaali (screenshot/log hifazat).
+        + `<input id="bmKeyInput" class="bm-input" type="password" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" value="">`
         + `<button type="button" class="primary-button btn-sm" data-bm-action="save-key">${escapeHtml(t('bm_key_save'))}</button>`
         + `</div>`;
 
@@ -179,13 +225,24 @@ export function initBusinessMashirCard(options = {}) {
   }
 
   function preserveInputs() {
+    // Sirf sawal preserve hota hai; key kabhi nahi (DOM value mein
+    // wapas likhna mana hai — render par key input khaali rehta hai).
     return {
-      keyInput: doc.getElementById('bmKeyInput')?.value ?? '',
       questionInput: doc.getElementById('bmQuestionInput')?.value ?? ''
     };
   }
 
   function startPreview(question) {
+    if (isBlocked()) { render(); return; }
+    if (typeof question === 'string' && question.trim()) {
+      const guard = guardMashirQuestion(question);
+      if (!guard.ok) {
+        pendingPayload = null;
+        message = guard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
+        render(preserveInputs());
+        return;
+      }
+    }
     if (getGeminiKeys(storage).length === 0) {
       message = t('bm_error_no_key');
       render(preserveInputs());
@@ -196,17 +253,44 @@ export function initBusinessMashirCard(options = {}) {
     render(preserveInputs());
   }
 
+  function sendErrorMessage(result) {
+    if (result.error === 'no-keys') return t('bm_error_no_key');
+    if (result.error === 'network') return t('bm_error_network');
+    if (result.error === 'timeout') return t('bm_error_timeout');
+    if (result.error === 'all-exhausted' && result.reason === 'invalid') return t('bm_key_invalid');
+    if (result.error === 'all-exhausted' && result.reason === 'quota') {
+      return Number.isFinite(result.cooldownUntil)
+        ? `${t('bm_error_quota')} ${t('bm_key_cooldown', null, { date: formatMashirCooldownDate(result.cooldownUntil) })}`
+        : t('bm_error_quota');
+    }
+    return t('bm_error_generic');
+  }
+
   async function confirmSend() {
+    if (isBlocked()) { render(); return; }
     if (!pendingPayload || busy) return;
+    // Bhejnay se pehle ek hi guard dobara: sawal/roadmap/purana
+    // mashwara — preview ke baad kuch badla ho to number bahar na jaye.
+    const payloadGuard = guardMashirPayload(pendingPayload);
+    if (!payloadGuard.ok) {
+      pendingPayload = null;
+      message = payloadGuard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
+      render(preserveInputs());
+      return;
+    }
     busy = true;
     render(preserveInputs());
     try {
       const result = await provider.ask(buildMashirPrompt(pendingPayload));
+      if (isBlocked()) {
+        // Jawab aanay tak mode collector ho gaya: mashwara save nahi,
+        // card owner-only render hoga (finally mein).
+        pendingPayload = null;
+        message = '';
+        return;
+      }
       if (!result.ok) {
-        message = result.error === 'no-keys' ? t('bm_error_no_key')
-          : result.error === 'all-exhausted' ? t('bm_error_quota')
-            : result.error === 'network' ? t('bm_error_network')
-              : t('bm_error_generic');
+        message = sendErrorMessage(result);
         return;
       }
       const advice = parseMashirAdvice(result.text);
@@ -227,9 +311,13 @@ export function initBusinessMashirCard(options = {}) {
   }
 
   async function onAction(action) {
+    // Collector guard har action par — DOM mein purana button reh bhi
+    // jaye to save/test/delete/send kuch nahi chalta, card saaf hota hai.
+    if (isBlocked()) { render(); return; }
     if (action === 'save-key') {
       const input = doc.getElementById('bmKeyInput');
       const value = String(input?.value ?? '').trim();
+      if (input) input.value = ''; // type ki hui key DOM mein na rahe
       if (!value) { message = t('bm_key_empty'); render(preserveInputs()); return; }
       if (value.length < 10) { message = t('bm_key_short'); render(preserveInputs()); return; }
       const result = addGeminiKey('Business Khooji', value, storage);
@@ -251,10 +339,16 @@ export function initBusinessMashirCard(options = {}) {
       try {
         const result = await testGeminiKey(key.key, fetchFn);
         recordKeyTest(key.id, result, storage);
+        if (isBlocked()) { message = ''; return; }
         message = result.status === 'ok' ? t('bm_key_works')
-          : result.status === 'quota' ? t('bm_key_quota')
+          : result.status === 'quota'
+            ? (Number.isFinite(result.cooldownUntil)
+              ? `${t('bm_key_quota')} ${t('bm_key_cooldown', null, { date: formatMashirCooldownDate(result.cooldownUntil) })}`
+              : t('bm_key_quota'))
             : result.status === 'network' ? t('bm_key_network')
-              : t('bm_key_invalid');
+              : result.status === 'timeout' ? t('bm_error_timeout')
+                : result.status === 'invalid' ? t('bm_key_invalid')
+                  : t('bm_error_generic');
       } finally {
         busy = false;
         render(preserveInputs());
@@ -264,6 +358,11 @@ export function initBusinessMashirCard(options = {}) {
       if (key) removeGeminiKey(key.id, storage);
       pendingPayload = null;
       message = t('bm_key_deleted');
+      render();
+    } else if (action === 'delete-all-keys') {
+      removeAllGeminiKeys(storage);
+      pendingPayload = null;
+      message = t('bm_keys_deleted_all');
       render();
     } else if (action === 'get-advice') {
       startPreview(undefined);
@@ -287,6 +386,7 @@ export function initBusinessMashirCard(options = {}) {
   }
 
   card.addEventListener('click', (e) => {
+    if (isBlocked()) { render(); return; }
     const target = e.target && typeof e.target.closest === 'function' ? e.target : null;
     if (!target) return;
     const chip = target.closest('[data-bm-chip]');
@@ -303,6 +403,7 @@ export function initBusinessMashirCard(options = {}) {
   });
 
   card.addEventListener('change', (e) => {
+    if (isBlocked()) { render(); return; }
     const target = e.target;
     if (!target || typeof target.getAttribute !== 'function') return;
     const index = target.getAttribute('data-bm-step');
@@ -317,6 +418,38 @@ export function initBusinessMashirCard(options = {}) {
     globalThis.addEventListener('shahdara:language-change', () => render(preserveInputs()));
   }
 
+  // Mode switch par re-render (inhi files se mumkin hook): app.js abhi
+  // mode-change event nahi bhejta, is liye teen raastay —
+  // 1) 'shahdara:operator-mode-change' event jab coordinator app.js se
+  //    dispatch karay (report mein likha hai),
+  // 2) document click capture: mode badalnay ke baad pehli click par,
+  //    kisi action se pehle, card saaf/owner-only ho jata hai,
+  // 3) header mode toggle button par MutationObserver: switch par us
+  //    ka text badalta hai, foran re-render.
+  // Har haal mein onAction/confirmSend ka isBlocked guard asal hifazat
+  // hai; ye hook sirf purana DOM collector ke saamnay rehnay nahi deta.
+  function syncBlockedState() {
+    const blocked = isBlocked();
+    if (blocked !== lastBlocked) render(preserveInputs());
+    else if (blocked && pendingPayload) render();
+  }
+  if (options.listenMode !== false) {
+    if (typeof globalThis !== 'undefined' && typeof globalThis.addEventListener === 'function') {
+      globalThis.addEventListener('shahdara:operator-mode-change', syncBlockedState);
+    }
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('click', syncBlockedState, true);
+    }
+    const toggle = typeof doc.getElementById === 'function'
+      ? doc.getElementById('operatorModeToggleBtn') : null;
+    if (toggle && typeof MutationObserver !== 'undefined') {
+      try {
+        const observer = new MutationObserver(syncBlockedState);
+        observer.observe(toggle, { childList: true, characterData: true, subtree: true });
+      } catch { /* observer na chale to click-capture + guard maujood hain */ }
+    }
+  }
+
   render();
 
   return {
@@ -325,8 +458,15 @@ export function initBusinessMashirCard(options = {}) {
     // likha hua sawal/key kabhi nahi urta.
     refreshData(totals) {
       if (totals && typeof totals === 'object') dashboardTotals = totals;
+      const blocked = isBlocked();
+      if (blocked || blocked !== lastBlocked) {
+        // Collector mein chart/preview saaf; owner wapas aaye to poora
+        // card dobara — purana chart collector ko kabhi nahi dikhta.
+        render(preserveInputs());
+        return;
+      }
       const chartEl = doc.getElementById('bmChart');
-      if (chartEl && !isBlocked()) chartEl.innerHTML = renderMashirChartHtml(aggregate());
+      if (chartEl) chartEl.innerHTML = renderMashirChartHtml(aggregate());
     },
     _pendingPayload: () => pendingPayload
   };

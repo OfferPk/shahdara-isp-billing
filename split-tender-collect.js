@@ -562,6 +562,9 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
     // was supplied), for the host to save like the single path.
     wadaRecords: second.wadaRecords ?? null,
     wadaMirrorStatus: second.wadaMirrorStatus ?? null,
+    // Batch21 QC6: a past/invalid remainder-waada date the last
+    // leg ignored, with its reason — surfaced, never silent.
+    remainderWaadaIgnored: second.receipt?.remainderWaadaIgnored ?? null,
     splitGroupId: groupId,
     // Sharafat 2: the post-settlement ticket list — the legs settle
     // ticket charges from the remainder after bill dues, so only the

@@ -25,11 +25,77 @@ export const MASHIR_MAX_ROADMAP_STEPS = 20;
 // Expense categories are whitelisted (mirrors phase3.js EXPENSE_CATEGORIES)
 // so a free-text category typed by hand can never smuggle a name out;
 // anything unknown folds into "Other expenses" as a bare total.
+// Batch 21 P0: "Salary — <naam>" categories NEVER leave with the name —
+// every salary entry folds into one majmooi "Salary" total. A breakdown
+// cell built from fewer than MASHIR_MIN_BUCKET_BILLS bills/entries can be
+// one person's exact amount, so small expense categories fold into
+// "Other expenses" and small baqaya-age buckets fold into "otherAge"
+// (complementary folding: the residual bucket itself must also reach the
+// minimum, otherwise total-minus-named would reveal it by subtraction;
+// when even that is impossible the breakdown amount is rok diya jata hai
+// — amount: null — rather than sent).
 export const MASHIR_EXPENSE_CATEGORIES = Object.freeze([
   'Nayatel bill', 'Electricity', 'Salary — Saad', 'Salary — Umair', 'Cable',
   'ONU', 'Routers', 'Charger', 'Repairs', 'OLT', 'Tools',
   'RADIUS server bill', 'Other expenses'
 ]);
+export const MASHIR_MIN_BUCKET_BILLS = 3;
+export const MASHIR_SALARY_CATEGORY = 'Salary';
+export const MASHIR_OTHER_CATEGORY = 'Other expenses';
+
+const SALARY_CATEGORY_RE = /^salary(?:\s*[—–\-:]\s*.*)?$/i;
+
+/** Output category for one expense: salary names stripped, unknowns Other. */
+function mashirExpenseCategory(rawCategory) {
+  const category = String(rawCategory ?? '').trim();
+  if (SALARY_CATEGORY_RE.test(category)) return MASHIR_SALARY_CATEGORY;
+  return MASHIR_EXPENSE_CATEGORIES.includes(category) ? category : MASHIR_OTHER_CATEGORY;
+}
+
+/**
+ * Folds breakdown cells smaller than the minimum into the residual cell.
+ * cells: [{ key, count, amount, exempt }] — exempt cells (majmooi Salary
+ * from 2+ entries: already an aggregate of more than one person) stay
+ * named. If the residual still has < minimum entries while named cells
+ * remain, the smallest named cell folds too (complementary suppression),
+ * so the residual can never be derived by subtraction. Returns
+ * { named: Map key->amount, residual: {count, amount|null} } where a null
+ * residual amount means "rok diya" (too few entries to show safely).
+ */
+function foldSmallCells(cells, residualKey) {
+  const named = new Map();
+  let residualCount = 0;
+  let residualAmount = 0;
+  const foldable = [];
+  for (const cell of cells) {
+    if (cell.key === residualKey || (!cell.exempt && cell.count < MASHIR_MIN_BUCKET_BILLS)) {
+      residualCount += cell.count;
+      residualAmount += cell.amount;
+    } else {
+      named.set(cell.key, cell);
+      if (!cell.exempt) foldable.push(cell);
+    }
+  }
+  foldable.sort((a, b) => a.count - b.count || a.amount - b.amount);
+  // Aakhri raasta: exempt cell (majmooi Salary) bhi mil jaye, warna
+  // total-minus-Salary se chhoti category ki raqam khul jayegi.
+  const exemptFoldable = [...named.values()].filter((cell) => cell.exempt);
+  while (residualCount > 0 && residualCount < MASHIR_MIN_BUCKET_BILLS
+      && (foldable.length || exemptFoldable.length)) {
+    const cell = foldable.length ? foldable.shift() : exemptFoldable.shift();
+    named.delete(cell.key);
+    residualCount += cell.count;
+    residualAmount += cell.amount;
+  }
+  const residualShown = residualCount >= MASHIR_MIN_BUCKET_BILLS;
+  return {
+    named,
+    residual: {
+      count: residualCount,
+      amount: residualCount === 0 ? 0 : (residualShown ? round2(residualAmount) : null)
+    }
+  };
+}
 
 function defaultStorage() {
   if (typeof globalThis === 'undefined') return null;
@@ -169,7 +235,7 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     }
   }
 
-  const expenseByCategory = {};
+  const expenseCells = new Map(); // output category -> { key, count, amount }
   const expenseTotal = { current: 0, previous: 0 };
   for (const expense of expenses) {
     const expMonth = monthOf(expense?.date);
@@ -177,14 +243,31 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     const amount = num(expense?.amount);
     if (expMonth === currentMonth) {
       expenseTotal.current += amount;
-      const category = MASHIR_EXPENSE_CATEGORIES.includes(expense?.category)
-        ? expense.category
-        : 'Other expenses';
-      expenseByCategory[category] = round2((expenseByCategory[category] ?? 0) + amount);
+      const category = mashirExpenseCategory(expense?.category);
+      const cell = expenseCells.get(category) ?? { key: category, count: 0, amount: 0 };
+      cell.count += 1;
+      cell.amount += amount;
+      expenseCells.set(category, cell);
     } else {
       expenseTotal.previous += amount;
     }
   }
+  // Majmooi Salary (2+ entries = more than one person) stays named even
+  // under the minimum; a single salary entry is one person's pay and
+  // folds into Other like any other small cell.
+  for (const cell of expenseCells.values()) {
+    cell.exempt = cell.key === MASHIR_SALARY_CATEGORY && cell.count >= 2;
+  }
+  const foldedExpenses = foldSmallCells([...expenseCells.values()], MASHIR_OTHER_CATEGORY);
+  const expenseByCategory = {};
+  for (const cell of foldedExpenses.named.values()) {
+    expenseByCategory[cell.key] = round2(cell.amount);
+  }
+  if (foldedExpenses.residual.count > 0 && foldedExpenses.residual.amount !== null) {
+    expenseByCategory[MASHIR_OTHER_CATEGORY] = foldedExpenses.residual.amount;
+  }
+  const expenseBreakdownSuppressed = foldedExpenses.residual.count > 0
+    && foldedExpenses.residual.amount === null;
 
   const dashboard = options.dashboard && typeof options.dashboard === 'object' ? options.dashboard : null;
   const totalBaqaya = dashboard && Number.isFinite(Number(dashboard.totalDue))
@@ -194,14 +277,46 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     ? round2(dashboard.expectedMonthlyPackageProfit)
     : null;
 
-  const roadmapSteps = Array.isArray(options.roadmap) ? options.roadmap : [];
+  // Ek hi guard har bheji janay wali text par: sawal, roadmap step aur
+  // purana mashwara — jo text phone/CNIC jaisa lage woh payload mein
+  // jata hi nahi, aur privacyDropped preview mein saaf dikhta hai ke
+  // kuch roka gaya (bina woh text dikhaye).
+  const privacyDropped = [];
+  const roadmapSteps = (Array.isArray(options.roadmap) ? options.roadmap : [])
+    .slice(0, MASHIR_MAX_ROADMAP_STEPS)
+    .map((step) => ({ text: String(step?.text ?? '').slice(0, 200), done: step?.done === true }))
+    .filter((step) => {
+      if (!step.text.trim()) return false;
+      if (!guardMashirQuestion(step.text).ok) {
+        if (!privacyDropped.includes('roadmapStep')) privacyDropped.push('roadmapStep');
+        return false;
+      }
+      return true;
+    });
   const roadmap = {
-    doneCount: roadmapSteps.filter((step) => step?.done === true).length,
-    pendingCount: roadmapSteps.filter((step) => step?.done !== true).length,
-    steps: roadmapSteps.slice(0, MASHIR_MAX_ROADMAP_STEPS).map((step) => ({
-      text: String(step?.text ?? '').slice(0, 200),
-      done: step?.done === true
-    }))
+    doneCount: roadmapSteps.filter((step) => step.done).length,
+    pendingCount: roadmapSteps.filter((step) => !step.done).length,
+    steps: roadmapSteps
+  };
+
+  // Baqaya-age buckets: <3 bills wali bucket ki raqam otherAge mein
+  // milti hai (ek bill ki raqam kabhi akeli nahi jati); otherAge bhi
+  // <3 reh jaye to complementary fold, warna amount null (rok diya).
+  const ageCells = Object.entries(ageBuckets).map(([key, bucket]) => ({
+    key, count: bucket.bills, amount: bucket.amount, exempt: false
+  }));
+  const foldedAge = foldSmallCells(ageCells, 'otherAge');
+  const baqayaAge = {};
+  for (const [key, bucket] of Object.entries(ageBuckets)) {
+    baqayaAge[key] = {
+      bills: bucket.bills,
+      amount: bucket.bills === 0 ? 0
+        : foldedAge.named.has(key) ? round2(bucket.amount) : null
+    };
+  }
+  baqayaAge.otherAge = {
+    bills: foldedAge.residual.count,
+    amount: foldedAge.residual.amount
   };
 
   const payload = {
@@ -225,7 +340,8 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     expenses: {
       current: round2(expenseTotal.current),
       previous: round2(expenseTotal.previous),
-      byCategoryCurrent: expenseByCategory
+      byCategoryCurrent: expenseByCategory,
+      ...(expenseBreakdownSuppressed ? { byCategorySuppressed: true } : {})
     },
     munafa: {
       current: round2(collection.current - expenseTotal.current),
@@ -233,44 +349,125 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       expectedPackageProfit
     },
     currentMonthBills: billCounts,
-    baqayaAge: {
-      currentMonth: { bills: ageBuckets.currentMonth.bills, amount: round2(ageBuckets.currentMonth.amount) },
-      oneMonthOld: { bills: ageBuckets.oneMonthOld.bills, amount: round2(ageBuckets.oneMonthOld.amount) },
-      twoMonthsOld: { bills: ageBuckets.twoMonthsOld.bills, amount: round2(ageBuckets.twoMonthsOld.amount) },
-      threePlusMonthsOld: { bills: ageBuckets.threePlusMonthsOld.bills, amount: round2(ageBuckets.threePlusMonthsOld.amount) }
-    },
+    baqayaAge,
     roadmap
   };
 
   const previous = options.previousAdvice;
   if (previous && typeof previous === 'object' && typeof previous.mashwara === 'string' && previous.mashwara) {
-    payload.previousAdvice = {
-      date: String(previous.date ?? '').slice(0, 10),
-      mashwara: previous.mashwara.slice(0, 600),
-      qadam: String(previous.qadam ?? '').slice(0, 300)
-    };
+    const mashwara = previous.mashwara.slice(0, 600);
+    const qadam = String(previous.qadam ?? '').slice(0, 300);
+    if (guardMashirQuestion(mashwara).ok && guardMashirQuestion(qadam).ok) {
+      payload.previousAdvice = {
+        date: String(previous.date ?? '').slice(0, 10),
+        mashwara,
+        qadam
+      };
+    } else {
+      privacyDropped.push('previousAdvice');
+    }
   }
   if (typeof options.question === 'string' && options.question.trim()) {
-    payload.question = options.question.trim().slice(0, 500);
+    const question = options.question.trim().slice(0, 500);
+    if (guardMashirQuestion(question).ok) payload.question = question;
+    else privacyDropped.push('question');
   }
+  if (privacyDropped.length) payload.privacyDropped = privacyDropped;
   return payload;
 }
 
 /**
- * Number-guard for the open question box: a phone number or CNIC typed by
+ * Folds Urdu/Arabic-Indic digits (۰-۹ U+06F0, ٠-٩ U+0660) and fullwidth
+ * digits (０-９) to ASCII so a number typed in Urdu script is checked
+ * exactly like one typed in English digits.
+ */
+export function foldMashirDigits(text) {
+  return String(text ?? '').replace(/[٠-٩۰-۹０-９]/g, (ch) => {
+    const code = ch.codePointAt(0);
+    const digit = code >= 0xFF10 ? code - 0xFF10
+      : code >= 0x06F0 ? code - 0x06F0
+        : code - 0x0660;
+    return String(digit);
+  });
+}
+
+/**
+ * Number-guard for every text that may leave the phone (sawal, roadmap
+ * step, purana mashwara — ek hi guard): a phone number or CNIC typed by
  * hand must never be sent. Detects Pakistani mobiles (03xx…, +92 3xx…)
- * and CNICs (#####-#######-#), with spaces/dashes folded away first, plus
- * any long digit run. Ordinary amounts (230000) and years pass.
+ * and CNICs (#####-#######-#). Urdu/Arabic digits fold first, then
+ * spaces, dashes, dots, slashes, brackets, commas and zero-width
+ * characters are removed, so 0300.1234567, 0300/1234567,
+ * 35202.1234567.1 and zero-width-split numbers are all caught. Ordinary
+ * amounts (230000) and years pass.
  * @returns {{ ok: boolean, reason: string|null }}
  */
 export function guardMashirQuestion(text) {
-  const raw = String(text ?? '');
-  if (/\d{5}-\d{7}-\d/.test(raw)) return { ok: false, reason: 'cnic' };
-  const folded = raw.replace(/[\s\-()]/g, '');
+  const digitFolded = foldMashirDigits(text);
+  if (/\d{5}[-./]\d{7}[-./]\d/.test(digitFolded)) return { ok: false, reason: 'cnic' };
+  const folded = digitFolded.replace(/[\s\-().\/\\,_\u200B-\u200D\uFEFF\u00AD\u060C\u066B\u066C]/g, '');
   if (/(?:\+?92|0)3\d{9}/.test(folded)) return { ok: false, reason: 'phone' };
   if (/\d{13}/.test(folded)) return { ok: false, reason: 'cnic' };
   if (/\d{10,}/.test(folded)) return { ok: false, reason: 'phone' };
   return { ok: true, reason: null };
+}
+
+/**
+ * The same guard over a whole payload, checked again right before
+ * sending (preview ke baad payload badla ho to bhi number bahar na jaye).
+ * @returns {{ ok: boolean, reason: string|null, field: string|null }}
+ */
+export function guardMashirPayload(payload) {
+  if (!payload || typeof payload !== 'object') return { ok: true, reason: null, field: null };
+  const checks = [
+    ['question', payload.question],
+    ['previousAdvice', payload.previousAdvice?.mashwara],
+    ['previousAdvice', payload.previousAdvice?.qadam],
+    ...(Array.isArray(payload.roadmap?.steps)
+      ? payload.roadmap.steps.map((step) => ['roadmapStep', step?.text])
+      : [])
+  ];
+  for (const [field, text] of checks) {
+    if (typeof text !== 'string' || !text) continue;
+    const guard = guardMashirQuestion(text);
+    if (!guard.ok) return { ok: false, reason: guard.reason, field };
+  }
+  return { ok: true, reason: null, field: null };
+}
+
+/**
+ * Last-line defence for the prompt builder: returns a copy of the
+ * payload with any guarded text removed, so even a hand-built payload
+ * cannot carry a phone/CNIC into the prompt.
+ */
+export function sanitizeMashirPayloadForSend(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  const clean = { ...payload };
+  const dropped = new Set(Array.isArray(clean.privacyDropped) ? clean.privacyDropped : []);
+  if (typeof clean.question === 'string' && !guardMashirQuestion(clean.question).ok) {
+    delete clean.question;
+    dropped.add('question');
+  }
+  if (clean.previousAdvice
+      && (!guardMashirQuestion(clean.previousAdvice.mashwara).ok
+        || !guardMashirQuestion(clean.previousAdvice.qadam).ok)) {
+    delete clean.previousAdvice;
+    dropped.add('previousAdvice');
+  }
+  if (Array.isArray(clean.roadmap?.steps)) {
+    const steps = clean.roadmap.steps.filter((step) => guardMashirQuestion(step?.text).ok);
+    if (steps.length !== clean.roadmap.steps.length) {
+      dropped.add('roadmapStep');
+      clean.roadmap = {
+        ...clean.roadmap,
+        steps,
+        doneCount: steps.filter((step) => step?.done === true).length,
+        pendingCount: steps.filter((step) => step?.done !== true).length
+      };
+    }
+  }
+  if (dropped.size) clean.privacyDropped = [...dropped];
+  return clean;
 }
 
 /**
@@ -280,7 +477,8 @@ export function guardMashirQuestion(text) {
  * the app can show mashwara + one qadam + the number it rests on, and
  * save roadmap steps.
  */
-export function buildMashirPrompt(payload) {
+export function buildMashirPrompt(rawPayload) {
+  const payload = sanitizeMashirPayloadForSend(rawPayload);
   const lines = [
     'Aap ek tajurbakaar chhotay ISP ke business khooji hain. Neeche sirf majmooi number diye gaye hain (PKR), kisi ek customer ka naam, number ya raqam nahi hai.',
     'Usool: puranay tajir usool par mashwara dein — udhaar ki hadd, wasooli pehle, kharcha aamdani se bandha, stock aur cash ka farq — dukaan aur stock ki saada misal se samjhayein. Kisi qaum ya giroh ke baaray mein aam daawa na karein. Ghari hui kahani na sunayein. Jo number neeche nahi, woh daawa na karein.',
@@ -343,7 +541,15 @@ export function createGeminiMashirProvider({ callGeminiFn, storage, fetchFn } = 
         storage,
         fetchFn
       });
-      if (!result?.ok) return { ok: false, error: result?.error ?? 'error' };
+      if (!result?.ok) {
+        // Error sachai aagay tak: ghalat key (invalid) aur quota khatam
+        // ek paighaam mein na ghulay; cooldown tareekh bhi saath jaye.
+        const failure = { ok: false, error: result?.error ?? 'error' };
+        if (result?.reason) failure.reason = result.reason;
+        if (Number.isFinite(result?.cooldownUntil)) failure.cooldownUntil = result.cooldownUntil;
+        if (Number.isFinite(result?.httpStatus)) failure.httpStatus = result.httpStatus;
+        return failure;
+      }
       if (!String(result.text ?? '').trim()) return { ok: false, error: 'empty' };
       return { ok: true, text: result.text };
     }

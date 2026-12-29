@@ -417,7 +417,13 @@ export function getCustomerMonthBalance(customer, month, allocations = null) {
  */
 export function getCustomerTotalCollections(customer) {
   if (!customer || !Array.isArray(customer.bills)) return 0;
-  return customer.bills.reduce((total, b) => total + sumReceivedExcludingVoided(b.payments), 0);
+  // Batch21: a duplicated bill month counts once, like Outstanding.
+  const seen = new Set();
+  return customer.bills.reduce((total, b) => {
+    const m = typeof b?.month === 'string' ? b.month.trim() : '';
+    if (m) { if (seen.has(m)) return total; seen.add(m); }
+    return total + sumReceivedExcludingVoided(b.payments);
+  }, 0);
 }
 
 /**
@@ -860,7 +866,7 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       // importing manual-baqaya here would close an import cycle.
       escapeCsv((outstandingBillCents + manualBaqayaOutstandingCents(cust)) / 100),
       escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
-      escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0)),
+      escapeCsv((() => { const seen = new Set(); return (Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => { const m = typeof bill?.month === 'string' ? bill.month.trim() : ''; if (m) { if (seen.has(m)) return sum; seen.add(m); } return sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0); }, 0); })()),
       escapeCsv(cust.archived ? 'Yes' : 'No'),
       escapeCsv(cust.archived && typeof cust.archivedAt === 'string' ? cust.archivedAt.slice(0, 10) : ''),
       escapeCsv(cust.archived ? (cust.disconnectReason || '') : '')
@@ -1154,9 +1160,12 @@ export function wireFormDraftAutosave(formElement, formIdOrOptions, maybeOptions
 // Pass" verdict columns are real exports).
 export function isSecretCsvHeader(value) {
   const raw = String(value ?? '');
-  if (raw.includes('پاس ورڈ')) return true;
+  if (raw.includes('پاس ورڈ') || raw.includes('پاسورڈ')) return true;
   const norm = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (norm.includes('password') || norm.includes('passwd') || norm.includes('passphrase')) return true;
+  // Batch21: passcode/loginPass/userPass/secret/psk/credential too —
+  // bare "pass" verdict columns stay exportable (checked below).
+  if (['password','passwd','passphrase','passcode','loginpass','userpass','secret','credential'].some(w=>norm.includes(w))) return true;
+  if (norm==='psk' || norm.endsWith('psk')) return true;
   const tokens = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   if (tokens.includes('pwd')) return true;
   const camel = raw.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);

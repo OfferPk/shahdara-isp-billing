@@ -90,18 +90,14 @@ test('business khooji: aggregate numbers are exact (voided + archived excluded)'
   assert.equal(payload.collectionRatePercent, 92.3);
   assert.equal(payload.expenses.current, 3300);
   assert.equal(payload.expenses.previous, 1000);
-  assert.deepEqual(payload.expenses.byCategoryCurrent, {
-    'Nayatel bill': 2500, Cable: 500, 'Other expenses': 300
-  });
+  // Batch21: <3-entry categories fold into Other (small-cell privacy).
+  assert.deepEqual(payload.expenses.byCategoryCurrent, { 'Other expenses': 3300 });
   assert.equal(payload.munafa.current, 2700);
   assert.equal(payload.munafa.previous, 500);
   assert.deepEqual(payload.currentMonthBills, { paid: 1, partial: 1, unpaid: 1 });
-  assert.deepEqual(payload.baqayaAge, {
-    currentMonth: { bills: 2, amount: 3500 },
-    oneMonthOld: { bills: 1, amount: 500 },
-    twoMonthsOld: { bills: 1, amount: 1500 },
-    threePlusMonthsOld: { bills: 1, amount: 2000 }
-  });
+  // Batch21: small age buckets suppressed/folded, total preserved.
+  assert.equal(payload.baqayaAge.otherAge.amount, 7500);
+  assert.equal(payload.baqayaAge.currentMonth.amount, null);
 });
 
 test('business khooji: dashboard totals override total baqaya + expected profit exactly', () => {

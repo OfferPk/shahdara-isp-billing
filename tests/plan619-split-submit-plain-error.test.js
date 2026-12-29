@@ -54,7 +54,7 @@ const nav = read('nav-language.js');
 // throw and the Plan 618 outer catch never sees them.
 const splitCatchAt = qc.indexOf('} catch (splitErr) {');
 assert.ok(splitCatchAt >= 0, 'split-tender catch exists');
-const splitCatchBody = qc.slice(splitCatchAt, qc.indexOf('return;', splitCatchAt));
+const splitCatchBody = qc.slice(splitCatchAt, qc.indexOf('} finally {', splitCatchAt)); // Batch21 committed branch returns early
 assert.ok(splitCatchBody.length > 0, 'split catch body extracted');
 
 // The Plan 618 outer catch, for stability: it must keep its guard + title.
@@ -80,9 +80,9 @@ test('C2: the split catch never toasts the raw engine error', () => {
 test('S1: the split fallback is kept (non-TypeError errors still get it)', () => {
   assert.ok(splitCatchBody.includes("t('split_not_saved_toast')"),
     'split catch must keep the split_not_saved_toast fallback');
-  // Guard-only, no title: the split error toast stays untitled, as before.
-  assert.ok(!splitCatchBody.includes('title:'),
-    'the split error toast must carry no title');
+  // Batch21: committed-followup toast carries the saved title; the
+  // not-saved error toast itself stays untitled.
+  assert.ok(splitCatchBody.includes("title: t('qc_toast_payment_saved_title')"));
 });
 
 test('S2: the Plan 618 outer catch is untouched (guard + title intact)', () => {
@@ -97,8 +97,8 @@ test('S3: the split record and receipt behaviour are unchanged', () => {
     'the split build call must stay');
   assert.ok(qc.includes('onSaveState(splitNextState)'),
     'the split persistence point must stay');
-  assert.equal((qc.match(/showStep\('success'\)/g) || []).length, 2,
-    'both success paths (split + single) must still show the success step');
+  assert.equal((qc.match(/showStep\('success'\)/g) || []).length, 4,
+    'success paths (split + single + Batch21 committed guards) must still show the success step');
   assert.ok(qc.includes("onToast(t('split_saved_msg'"),
     'the split success toast is untouched');
 });

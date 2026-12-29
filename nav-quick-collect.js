@@ -771,8 +771,13 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       const qcTokens = normalizedQuery.split(/\s+/).filter(Boolean);
       const qcDigitTokens = qcTokens.filter((tok) => /^[+#()\d-]+$/.test(tok) && normalizePhoneDigits(tok).length >= 1);
       const qcLetterTokens = qcTokens.filter((tok) => !qcDigitTokens.includes(tok));
+      // Batch21 QC5: alternate + landlord/guarantor phones match
+      // too (match-only, never displayed) — the number the family
+      // actually calls from finds the customer.
+      const qcPhoneFields = [customer.phone, customer.whatsappPhone,
+        customer.alternatePhone, customer.landlordPhone];
       const qcPhoneMatch = (digits) => digits.length >= 3
-        && [customer.phone, customer.whatsappPhone].some((v) => phoneDigitsMatch(v, digits));
+        && qcPhoneFields.some((v) => phoneDigitsMatch(v, digits));
       const qcTextMatch = (text) => searchFieldsMatchQuery(qcFields, text)
         || (text.replace(/\s/g, '').length >= 4 && fuzzyCustomerNameMatches(customer, text));
       // Batch10 QC: canonical #ID — "#0102" and "# 102" name
@@ -789,7 +794,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       if (!match) continue;
       const queryDigitsExact = queryDigits;
       const exactId = canonicalExactId;
-      const exactPhone = queryDigitsExact.length >= 3 && [customer.phone, customer.whatsappPhone]
+      const exactPhone = queryDigitsExact.length >= 3 && qcPhoneFields
         .some(v => normalizePhoneDigits(v) === queryDigitsExact || phoneDigitsMatch(v, queryDigitsExact) && normalizePhoneDigits(v).length === queryDigitsExact.length);
       const namePrefix = customer.name.toLowerCase().startsWith(normalizedQuery)
         || String(customer.nameUrdu ?? '').startsWith(normalizedQuery);
@@ -804,6 +809,9 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       phone: customer.phone || customer.whatsappPhone || '',
       // Batch 9 combobox parity (match-only, never displayed):
       whatsappPhone: customer.whatsappPhone || '',
+      // Batch21 QC5: match-only for the combobox, never displayed.
+      alternatePhone: customer.alternatePhone || '',
+      landlordPhone: customer.landlordPhone || '',
       fatherOrReferenceName: customer.fatherOrReferenceName || '',
       landlordOrGuarantorName: customer.landlordOrGuarantorName || '',
       searchAliases: Array.isArray(customer.searchAliases) ? customer.searchAliases : [],
@@ -1186,6 +1194,52 @@ export function manualNextDueDateError({ manual, value, today } = {}) {
   const todayText = strictQcDate(today);
   if (!date || (todayText && date <= todayText)) return 'future';
   return null;
+}
+
+/**
+ * Batch21 QC6: the remainder-waada chip base — a backdated payment
+ * date must never offer waada chips in the past, so the chips count
+ * from max(paymentDate, today). An unusable payment date falls back
+ * to today; an unusable today keeps the payment date.
+ */
+export function remainderWaadaChipBaseDate(paymentDate, today) {
+  const pay = strictQcDate(paymentDate);
+  const now = strictQcDate(today);
+  if (!pay) return now;
+  if (!now) return pay;
+  return pay > now ? pay : now;
+}
+
+/**
+ * Batch21 QC4: the confirm-summary lines the base summary does not
+ * carry — the remainder waada (date + rakam), the waived late fee
+ * and the manual next due date — each line ONLY when that thing is
+ * actually part of this collection, so an ordinary payment's
+ * summary is byte-identical to before. Pure: figures are the
+ * caller's own form reads, nothing is priced here.
+ */
+export function quickCollectConfirmExtraLines({ waadaDate, waadaAmount, waivedAmount, manualDueDate } = {}) {
+  const lines = [];
+  const waada = strictQcDate(waadaDate);
+  const waadaAmt = Number(waadaAmount);
+  if (waada && Number.isFinite(waadaAmt) && waadaAmt > 0) {
+    lines.push({ label: 'Waada (baqi)', value: `PKR ${waadaAmt.toLocaleString('en-PK', { maximumFractionDigits: 2 })} by ${waada}` });
+  }
+  const waived = Number(waivedAmount);
+  if (Number.isFinite(waived) && waived > 0) {
+    lines.push({ label: 'Late fee waived', value: `PKR ${waived.toLocaleString('en-PK', { maximumFractionDigits: 2 })}` });
+  }
+  const due = strictQcDate(manualDueDate);
+  if (due) lines.push({ label: 'Next due date (manual)', value: due });
+  return lines;
+}
+
+export function quickCollectConfirmExtraLinesHtml(lines) {
+  const rows = (Array.isArray(lines) ? lines : [])
+    .filter((line) => line && typeof line.label === 'string' && typeof line.value === 'string')
+    .map((line) => `<dt>${escapeHtml(line.label)}</dt><dd>${escapeHtml(line.value)}</dd>`)
+    .join('');
+  return rows ? `<dl class="scs-summary">${rows}</dl>` : '';
 }
 
 /**
@@ -1751,8 +1805,24 @@ export function executeQuickCollection(state, {
   // here). null when no remainder waada was stamped.
   let wadaRecordsOut = null;
   let wadaMirrorStatus = null;
-  const cleanRemainderWaadaDate = typeof remainderWaadaDate === 'string' && isValidWaadaDate(remainderWaadaDate.trim())
-    ? remainderWaadaDate.trim()
+  // Batch21 QC6: a waada date in the past (backdated payment, stale
+  // draft chip) is never written as a live promise — the payment
+  // records, the waada is ignored, and the receipt carries the
+  // reason so the operator is told, never left guessing. Same for
+  // a malformed date the caller actually supplied.
+  const waadaToday = getPakistanLocalDate(referenceDate);
+  const rawWaadaDate = typeof remainderWaadaDate === 'string' ? remainderWaadaDate.trim() : '';
+  const cleanRemainderWaadaDate = rawWaadaDate && isValidWaadaDate(rawWaadaDate) && rawWaadaDate >= waadaToday
+    ? rawWaadaDate
+    : null;
+  const remainderWaadaIgnored = rawWaadaDate && !cleanRemainderWaadaDate
+    ? {
+      promiseDate: rawWaadaDate,
+      reason: isValidWaadaDate(rawWaadaDate) ? 'past-date' : 'invalid-date',
+      message: isValidWaadaDate(rawWaadaDate)
+        ? `Waada date ${rawWaadaDate} is in the past, so no waada was set.`
+        : `Waada date ${rawWaadaDate} is not a valid date, so no waada was set.`
+    }
     : null;
   if (cleanRemainderWaadaDate && payableRemaining > 0 && newPayment) {
     const custNow = nextState.customers.find(c => c.id === customerId);
@@ -1882,6 +1952,7 @@ export function executeQuickCollection(state, {
     addonChargesPending: addonChargesPendingAfter,
     payableRemaining,
     remainderWaada,
+    remainderWaadaIgnored,
     advanceCreditGenerated,
     isSettled: newTotalDues <= 0 && ticketChargesPendingAfter <= 0 && addonChargesPendingAfter <= 0,
     // SISP-101: the late fee this collection waived (false / 0 on every
@@ -4906,7 +4977,7 @@ export function setupQuickCollectModal({
       const picked = overpaymentChoiceBox?.querySelector('input[name="quickCollectOverpaymentChoice"]:checked') ?? null;
       overpaymentChoice = picked?.value || '';
     }
-    return normalizeSaveConfirmationSummary({
+    const summary = normalizeSaveConfirmationSummary({
       customerId: activeCustomerId,
       customerName: activeDefaults.name,
       mohalla: activeDefaults.area,
@@ -4921,6 +4992,40 @@ export function setupQuickCollectModal({
       overpaymentExtraCents: extraCents,
       overpaymentChoice,
     });
+    if (!summary) return null;
+    // Batch21 QC4: waada / waiver / manual-due lines ride the
+    // summary object itself, so the armed key covers them — any
+    // change re-shows the confirm step with the new figures.
+    const tender = amountVal + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0);
+    const waadaRemainder = advanceCheckbox?.checked
+      ? 0
+      : Math.max(0, Math.round((Number(activeDefaults?.payableTotal ?? 0) - tender) * 100) / 100);
+    let waivedAmount = 0;
+    if (waiverTicked && !advanceCheckbox?.checked) {
+      try {
+        const state = getState();
+        const month = monthSelect?.value || activeDefaults.targetMonth;
+        const customer = state?.customers?.find((c) => c.id === activeCustomerId);
+        const bill = customer?.bills?.find((b) => b.month === month);
+        const monthSummary = state ? calculatePaymentAllocations(state).forMonth(activeCustomerId, month) : null;
+        const plan = planLateFeeWaiver({
+          bill,
+          balanceDueCents: monthSummary?.balanceDueCents,
+          lateFeeCents: monthSummary?.lateFeeCents,
+          paymentAmountCents: Math.round(tender * 100)
+        });
+        if (plan.eligible) waivedAmount = plan.waivedAmountCents / 100;
+      } catch { waivedAmount = 0; }
+    }
+    summary.confirmExtraLines = quickCollectConfirmExtraLines({
+      waadaDate: advanceCheckbox?.checked ? '' : (selectedRemainderWaadaDate || ''),
+      waadaAmount: waadaRemainder,
+      waivedAmount,
+      manualDueDate: autoDueManual && !manualNextDueDateError({ manual: true, value: autoDueDateInput?.value ?? '', today: getPakistanLocalDate() })
+        ? (autoDueDateInput?.value ?? '')
+        : ''
+    });
+    return summary;
   }
 
   // Plan 433: the receipt preview — built from the same reads the
@@ -6508,7 +6613,9 @@ export function setupQuickCollectModal({
       const payable = activeDefaults.payableTotal;
       const partial = computeRemainderWaada(payable, Number(amountInput?.value));
       if (!partial) { hide(); return; }
-      const baseDate = isValidWaadaDate(dateInput?.value ?? '') ? dateInput.value : getPakistanLocalDate();
+      // Batch21 QC6: chips count from max(paymentDate, today) — a
+      // backdated payment never offers a waada date already past.
+      const baseDate = remainderWaadaChipBaseDate(dateInput?.value ?? '', getPakistanLocalDate());
       const dates = remainderWaadaChipDates(baseDate);
       if (!dates) { hide(); return; }
       // A payment-date change can strand a previously tapped chip date —
@@ -6555,7 +6662,7 @@ export function setupQuickCollectModal({
       focusRemainderWaadaChip(key);
       return;
     }
-    const baseDate = isValidWaadaDate(dateInput?.value ?? '') ? dateInput.value : getPakistanLocalDate();
+    const baseDate = remainderWaadaChipBaseDate(dateInput?.value ?? '', getPakistanLocalDate());
     const dates = remainderWaadaChipDates(baseDate);
     const picked = dates?.[key];
     if (!picked) return;
@@ -9509,7 +9616,7 @@ export function setupQuickCollectModal({
       // through the current modal it cannot fire (the single submit
       // already passed the form check, so a digital first payment
       // always carries a TID or an override reason).
-      const { nextState, receipt } = executeQuickCollection(postSaveState, {
+      const { nextState, receipt, nextTickets } = executeQuickCollection(postSaveState, {
         customerId: activeCustomerId,
         month: firstReceipt.month,
         amount: amountVal,
@@ -9527,6 +9634,14 @@ export function setupQuickCollectModal({
         strictDigitalReference: true,
         tickets: loadTickets(),
       });
+      // Batch21 QC1: settled ticket charges persist BEFORE the
+      // ledger state, exactly as the single submit does — before
+      // this the second payment's nextTickets was dropped, so the
+      // tickets it settled stayed pending and could be charged
+      // again. A failed write aborts before anything is saved.
+      if (nextTickets) {
+        saveTickets(nextTickets);
+      }
       secondConnectionRecorded = true;
       // Batch 20: once the second connection is recorded, the first
       // payment's undos retire — reversing/deleting the first alone
@@ -9550,6 +9665,13 @@ export function setupQuickCollectModal({
       renderSuccessPendingClearanceFlag();
       hideSecondConnectionStep();
       updateCounts();
+      // Batch21 QC1: the same host hooks the single save fires —
+      // receipt screenshot history and the success announcement —
+      // so the second payment is not invisible to the host. (No
+      // onCollected: that arms the host undo for this payment
+      // alone, which Batch 20 deliberately retired.)
+      announcePaymentSuccess(receipt);
+      if (typeof onPaymentRecorded === 'function') onPaymentRecorded({ customerId: activeCustomerId, month: firstReceipt.month, paymentId: receipt.paymentId, source: 'qc' });
       const totalCents = secondConnectionTotalCents(
         Math.round(Number(firstReceipt.amount || 0) * 100),
         Math.round(amountVal * 100)
@@ -10305,6 +10427,17 @@ export function setupQuickCollectModal({
           .map((leg) => clearedWaadaOf(state?.customers?.find((c) => c.id === customerId)
             ?.bills?.find((b) => b.month === month)?.payments?.find((p) => p.id === leg.paymentId)))
           .find((stamp) => stamp !== null) ?? null;
+        // Batch21 QC2: the waiver leg and the package-follow stamp,
+        // captured BEFORE either leg is deleted — the single undo
+        // restores both; the split undo restored neither, so a
+        // split+waiver undo was refused by core (fee left waived
+        // with no payment behind it) and a package follow stayed.
+        const splitLegPayment = (leg) => state?.customers?.find((c) => c.id === customerId)
+          ?.bills?.find((b) => b.month === month)?.payments?.find((p) => p.id === leg.paymentId);
+        const splitWaiverPayment = splitLegs.map(splitLegPayment)
+          .find((p) => lateFeeWaiverOf(p)) ?? null;
+        const splitPackageRollback = splitLegs.map((leg) => autoPackageRollbackOf(splitLegPayment(leg)))
+          .find((stamp) => stamp) ?? null;
         for (const leg of [...splitLegs].reverse()) {
           const legLines = Array.isArray(leg.ticketCharges) ? leg.ticketCharges : [];
           // Sharafat 4: same for boost charges — they live on the
@@ -10324,10 +10457,18 @@ export function setupQuickCollectModal({
               workingState = { ...workingState, customers: workingState.customers.map((c) => (c.id === customerId ? reopenedCustomer : c)) };
             }
           }
-          if (legLines.length > 0 || legAddonLines.length > 0) {
+          // Batch21 QC2: the waiver fee restores on the working
+          // state before its leg is deleted, with the reverted
+          // flag core demands — exactly the single undo's order.
+          const legHasWaiver = !!splitWaiverPayment && splitWaiverPayment.id === leg.paymentId;
+          if (legHasWaiver) {
+            workingState = restoreWaivedLateFee(workingState, customerId, splitWaiverPayment, { note: 'Late fee restored (payment undone)' }).state;
+          }
+          if (legLines.length > 0 || legAddonLines.length > 0 || legHasWaiver) {
             workingState = deletePayment(workingState, customerId, month, leg.paymentId, new Date(), {
               ...(legLines.length > 0 ? { ticketChargesReverted: true } : {}),
-              ...(legAddonLines.length > 0 ? { addonChargesReverted: true } : {})
+              ...(legAddonLines.length > 0 ? { addonChargesReverted: true } : {}),
+              ...(legHasWaiver ? { lateFeeWaiverReverted: true } : {})
             });
           } else {
             workingState = deletePayment(workingState, customerId, month, leg.paymentId);
@@ -10366,6 +10507,16 @@ export function setupQuickCollectModal({
           const restoredSplit = custAfterSplit ? restoreClearedWaada(custAfterSplit, splitClearedWaada) : null;
           if (restoredSplit) {
             workingState = { ...workingState, customers: workingState.customers.map((c) => (c.id === customerId ? restoredSplit : c)) };
+          }
+        }
+        // Batch21 QC2: roll back the package follow the split
+        // caused — only while the live package is still exactly
+        // the follow's result (the single undo's rule).
+        if (splitPackageRollback) {
+          const custAfterSplit = workingState.customers.find((c) => c.id === customerId);
+          if (custAfterSplit) {
+            const restored = rollbackAutoPackage(custAfterSplit, splitPackageRollback);
+            if (restored) workingState = { ...workingState, customers: workingState.customers.map((c) => (c.id === customerId ? restored : c)) };
           }
         }
         if (typeof onSaveState === 'function') {
@@ -10613,6 +10764,12 @@ export function setupQuickCollectModal({
     doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, true);
     doubleTapSaveGuardSetDisabled(confirmSaveBtn, true);
     doubleTapSaveGuardSetDisabled(directSaveBtn, true);
+    // Batch21 QC3: true once the host has the saved state — a
+    // failure after that point must never read "Payment not saved"
+    // (the operator would collect/record it again).
+    let paymentCommitted = false;
+    let committedAmount = 0;
+    let committedName = '';
 
     try {
       const state = getState();
@@ -11048,7 +11205,8 @@ export function setupQuickCollectModal({
       // state. Anything else shows the confirm step as before.
       const skipConfirm = directSaveRequested && isDirectSaveStandard();
       if (pendingSummary && saveConfirmationSummaryKey(pendingSummary) !== saveConfirmationArmedKey && !skipConfirm) {
-        if (confirmSummaryBox) confirmSummaryBox.innerHTML = saveConfirmationSummaryHtml(pendingSummary);
+        if (confirmSummaryBox) confirmSummaryBox.innerHTML = saveConfirmationSummaryHtml(pendingSummary)
+          + quickCollectConfirmExtraLinesHtml(pendingSummary.confirmExtraLines);
         // Plan 433: the receipt preview beside the summary, on the
         // same confirm step — the receipt exactly as it will print.
         // Hidden when there is nothing to preview (a split entry has
@@ -11077,6 +11235,10 @@ export function setupQuickCollectModal({
         // the split is all-or-nothing, display log included.
         let auditSnapshot;
         let methodSnapshot;
+        // Batch21 QC3: true once the host has the saved state — a
+        // failure after that point must never read "not saved".
+        let splitCommitted = false;
+        let splitCommittedTotal = 0;
         try {
           auditSnapshot = localStorage.getItem(QUICK_COLLECT_AUDIT_KEY);
           methodSnapshot = localStorage.getItem(QUICK_COLLECT_STORAGE_KEY);
@@ -11200,6 +11362,8 @@ export function setupQuickCollectModal({
           if (typeof onSaveState === 'function') {
             onSaveState(splitNextState);
           }
+          splitCommitted = true;
+          splitCommittedTotal = totalCollected;
           if (typeof onToast === 'function') {
             onToast(t('split_saved_msg', null, { amount: totalCollected.toLocaleString('en-PK') }), {
               type: 'success',
@@ -11210,6 +11374,11 @@ export function setupQuickCollectModal({
               },
               duration: UNDO_WINDOW_MS
             });
+          }
+          // Batch21 QC6: an ignored past/invalid waada date is
+          // told to the operator with its reason, never silent.
+          if (splitResult.remainderWaadaIgnored && typeof onToast === 'function') {
+            onToast(splitResult.remainderWaadaIgnored.message, { type: 'warning' });
           }
           renderActiveReceiptCard();
           renderStillOwesLine();
@@ -11235,6 +11404,20 @@ export function setupQuickCollectModal({
             successHeading?.focus();
           }, 60);
         } catch (splitErr) {
+          // Batch21 QC3: the split IS saved and only a follow-up
+          // step failed — say so plainly, clear the draft so the
+          // form cannot be resubmitted into a double collection,
+          // and never restore the pre-save audit/method snapshots
+          // over a recorded payment.
+          if (splitCommitted) {
+            backToPickDraft = null;
+            clearQuickCollectDraft(activeCustomerId);
+            try { showStep('success'); } catch { /* success step unavailable */ }
+            if (typeof onToast === 'function') {
+              onToast(t('qc_toast_payment_saved', null, { amount: splitCommittedTotal.toLocaleString('en-PK'), name: activeReceipt?.customerName || '' }), { type: 'warning', title: t('qc_toast_payment_saved_title') });
+            }
+            return;
+          }
           // Plan 619: mirror Polish #16 Req 1b — a TypeError (e.g. in a
           // post-save render step, after the split IS recorded) must not
           // surface as a raw engine error, so route it through
@@ -11374,6 +11557,9 @@ export function setupQuickCollectModal({
       if (typeof onSaveState === 'function') {
         onSaveState(nextState);
       }
+      paymentCommitted = true;
+      committedAmount = amountVal;
+      committedName = receipt.customerName || '';
 
       // SISP-141: when the host provides onCollected, the floating
       // 10-second undo toast is owned by the host-level presenter —
@@ -11402,6 +11588,11 @@ export function setupQuickCollectModal({
         });
       }
 
+      // Batch21 QC6: an ignored past/invalid waada date is told
+      // to the operator with its reason, never silent.
+      if (receipt.remainderWaadaIgnored && typeof onToast === 'function') {
+        onToast(receipt.remainderWaadaIgnored.message, { type: 'warning' });
+      }
       // Render success screen
       renderActiveReceiptCard();
       renderStillOwesLine();
@@ -11433,13 +11624,25 @@ export function setupQuickCollectModal({
       }, 60);
 
     } catch (err) {
-      // Plan 618: mirror Polish #16 Req 1b — a TypeError thrown after the
-      // payment was saved must not surface as a raw engine error ("Cannot
-      // read properties…"), so route it through paymentSaveErrorMessage
-      // and title the toast 'Payment not saved', exactly as the profile
-      // payment form does (app.js:13836/:13956). Other errors keep their
-      // own message, as the guard passes them through.
-      if (typeof onToast === 'function') {
+      // Batch21 QC3: the payment IS saved and only a follow-up
+      // step failed — say saved, clear the draft so the form
+      // cannot be resubmitted into a double collection, and land
+      // on the success step. Never the false "Payment not saved".
+      if (paymentCommitted) {
+        backToPickDraft = null;
+        clearQuickCollectDraft(activeCustomerId);
+        try { showStep('success'); } catch { /* success step unavailable */ }
+        if (typeof onToast === 'function') {
+          onToast(t('qc_toast_payment_saved', null, { amount: committedAmount.toLocaleString('en-PK'), name: committedName }), { type: 'warning', title: t('qc_toast_payment_saved_title') });
+        }
+      } else if (typeof onToast === 'function') {
+        // Plan 618: mirror Polish #16 Req 1b — a TypeError thrown
+        // before the save must not surface as a raw engine error
+        // ("Cannot read properties…"), so route it through
+        // paymentSaveErrorMessage and title the toast 'Payment not
+        // saved', exactly as the profile payment form does
+        // (app.js:13836/:13956). Other errors keep their own
+        // message, as the guard passes them through.
         onToast(paymentSaveErrorMessage(err), { type: 'error', title: 'Payment not saved' });
       }
     } finally {

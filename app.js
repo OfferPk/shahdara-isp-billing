@@ -3390,8 +3390,10 @@ function renderInstallFeeQueue(sectionEl) {
 // yahan sirf wiring hai. Save maujooda fields par jata hai
 // (connectionFee + connectionFeeCollected) updateCustomerProfile
 // se, is liye profile/localStorage/backup sab saath update hotay
-// hain. Double-tap lock, bari rakam par confirm, refuse par typed
-// rakam screen par rehti hai.
+// hain. Double-tap lock, refuse par typed rakam screen par rehti
+// hai. Batch22: sirf badla khaana gina jata hai (dirty-field),
+// Clear hamesha naam + purana→naya confirm, kul fee badlay to
+// preview confirm, save ke baad undo purani fee/collected par.
 let installPendingSaving = false;
 function renderInstallPendingBox(sectionEl) {
   const cardEl = sectionEl.querySelector('.home-today-card') || sectionEl;
@@ -3464,17 +3466,31 @@ function renderInstallPendingBox(sectionEl) {
       }
       installPendingSaving = true;
       btn.disabled = true;
+      const isClear = btn.dataset.b21Action === 'clear';
       void (async () => {
         try {
-          if (Math.max(result.fee, result.collected, result.pending) >= 50000) {
+          // Batch22: Clear hamesha confirm (naam + purana→naya);
+          // edit mein kul fee badlay, pehla record banay ya bari
+          // rakam ho to save se pehle purana→naya preview confirm.
+          // Saaf qist (fee barqarar) bina extra tap save hoti hai.
+          const prev = result.previous || {};
+          const needsConfirm = isClear || result.feeChanged
+            || prev.fee === null || prev.fee === undefined
+            || prev.collected === null || prev.collected === undefined
+            || Math.max(result.fee, result.collected, result.pending) >= 50000;
+          if (needsConfirm) {
+            const moneyOrNone = (value) => (value === null || value === undefined
+              ? t('b22_not_recorded', langNow) : formatAmount(value));
             const confirmed = await appConfirm({
               tone: 'warning',
-              title: langNow === 'ur' ? 'بڑی رقم — تصدیق کریں' : 'Large amount — please confirm',
+              title: t(isClear ? 'b22_confirm_clear_title' : 'b22_confirm_title', langNow),
               subject: result.row && result.row.name ? result.row.name : '',
-              message: langNow === 'ur'
-                ? `انسٹالیشن بقایا ${formatAmount(result.pending)} محفوظ کریں؟`
-                : `Save installation pending ${formatAmount(result.pending)}?`,
-              confirmLabel: langNow === 'ur' ? 'محفوظ کریں' : 'Save',
+              message: t('b22_confirm_line', langNow, {
+                oldFee: moneyOrNone(prev.fee), newFee: formatAmount(result.fee),
+                oldPaid: moneyOrNone(prev.collected), newPaid: formatAmount(result.collected),
+                oldPending: moneyOrNone(prev.pending), newPending: formatAmount(result.pending)
+              }),
+              confirmLabel: t('b21_save', langNow),
               cancelLabel: langNow === 'ur' ? 'منسوخ' : 'Cancel'
             });
             if (!confirmed) { btn.disabled = false; return; }
@@ -3485,7 +3501,26 @@ function renderInstallPendingBox(sectionEl) {
           });
           save();
           if (selectedCustomerId === result.savedId) renderDetail();
-          toast(t('b21_saved'));
+          // Batch22 undo: purani fee/collected (record-nahi null
+          // samait) ek tap par wapas, wahi profile+save raasta.
+          toast(t('b21_saved', langNow), {
+            type: 'success',
+            duration: 8000,
+            actionLabel: t('b22_undo', langNow),
+            onAction: () => {
+              try {
+                state = updateCustomerProfile(state, result.savedId, {
+                  connectionFee: prev.fee ?? null,
+                  connectionFeeCollected: prev.collected ?? null
+                });
+                save();
+                if (selectedCustomerId === result.savedId) renderDetail();
+                toast(t('b22_undone', langNow), { type: 'info' });
+              } catch (err) {
+                toast(err && err.message ? err.message : installPendingErrorText('invalid', langNow), { type: 'error' });
+              }
+            }
+          });
         } catch (err) {
           toast(err && err.message ? err.message : installPendingErrorText('invalid', langNow), { type: 'error' });
           btn.disabled = false;

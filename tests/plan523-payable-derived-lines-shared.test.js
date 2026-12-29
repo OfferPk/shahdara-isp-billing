@@ -257,7 +257,7 @@ test('wiring: the waada remainder is always the shared payable figure', () => {
   const fn = fnSlice('renderRemainderWaadaRow', '// Chip taps are the ONLY way');
   assert.ok(fn.includes('const payable = activeDefaults.payableTotal;'), 'remainder is the shared payable figure, unconditionally');
   assert.ok(!fn.includes('ticketChargesPending > 0'), 'remainder no longer gates on a ticket charge');
-  assert.ok(fn.includes('computeRemainderWaada(payable, Number(amountInput?.value))'), 'remainder still goes through the shared helper');
+  assert.ok(fn.includes('computeRemainderWaada(payable, quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked) / 100)'), 'remainder still goes through the shared helper, over the combined tender (Batch23 QC4)');
 });
 
 test('wiring: the submit-time re-read records the shared payable figure', () => {

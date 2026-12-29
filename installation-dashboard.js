@@ -579,6 +579,20 @@ export function installationFeeQueueRows(customers) {
       const row = {
         id,
         name,
+        // Batch23 Dashboard: pehchan sirf naam nahi — customer
+        // number aur Urdu naam bhi satar ke saath, taake ek jaisay
+        // naam walay do user ghalat satar par edit na hon. Number
+        // sirf asal positive number/digit-string se; andaza kabhi nahi.
+        customerNumber: (() => {
+          const raw = entry.customerNumber;
+          if (Number.isSafeInteger(raw) && raw > 0) return raw;
+          if (typeof raw === 'string' && /^\d+$/.test(foldDigits(raw.trim()))) {
+            const parsed = Number(foldDigits(raw.trim()));
+            return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+          }
+          return null;
+        })(),
+        nameUrdu: cleanName(entry.nameUrdu) || cleanName(entry.urduName),
         mohalla: cleanText(entry.mohalla),
         fee: recordedFee(entry.connectionFee),
         collected: recordedFee(entry.connectionFeeCollected),

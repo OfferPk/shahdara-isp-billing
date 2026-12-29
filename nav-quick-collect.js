@@ -277,6 +277,42 @@ export function directSaveBlockedByExtras({ waiverTicked, waadaDate, manualDue }
   return waiverTicked === true || Boolean(waadaDate) || manualDue === true;
 }
 
+// Batch23 QC4: the tendered amount is ONE figure — leg 1 plus leg 2
+// while the split is on, leg 1 alone otherwise. The remainder waada
+// and the settlement preview read this, exactly like the remaining
+// line, the overpayment choice and the submit already do; before
+// this both read leg 1 alone, so a split that covered the dues in
+// full still offered a waada for leg 2's share and previewed only
+// leg 1's settlement. Non-positive / invalid legs count as zero.
+export function quickCollectCombinedTenderCents(leg1Value, leg2Value, splitOn) {
+  const leg = (v) => {
+    const cents = Math.round(Number(v || 0) * 100);
+    return Number.isFinite(cents) && cents > 0 ? cents : 0;
+  };
+  return leg(leg1Value) + (splitOn ? leg(leg2Value) : 0);
+}
+
+// Batch23 QC2: one extra, one disposition. The excess-cash purpose
+// records ONLY when it is the sole disposition of a real extra:
+// the select enabled (the overpayment radios do not own the extra),
+// no radio picked, and the combined tender strictly above the ONE
+// payable total (bills + missing-current + ticket/addon/baqaya —
+// activeDefaults.payableTotal, the figure every other line reads).
+// Before this the dues base summed existing bills only, so charges
+// and a missing current month inflated the recorded extra, and a
+// purpose picked before the radios appeared rode along disabled —
+// two dispositions for the same extra. The returned duesCents is
+// that same payable total, so core's extra = tender - dues agrees
+// with the extra the operator saw.
+export function excessCashDisposition({ purpose, purposeDisabled, overpaymentChoice, tenderCents, payableCents } = {}) {
+  const cleanPurpose = typeof purpose === 'string' ? purpose.trim() : '';
+  const tender = Number(tenderCents);
+  const payable = Number(payableCents);
+  if (!cleanPurpose || purposeDisabled === true || overpaymentChoice) return { purpose: '', duesCents: 0 };
+  if (!Number.isFinite(tender) || !Number.isFinite(payable) || tender <= payable) return { purpose: '', duesCents: 0 };
+  return { purpose: cleanPurpose, duesCents: Math.round(payable) };
+}
+
 // Plan 632: the last operator who collected — stored once on the
 // device, reused across customers ("Collected by" remembers the
 // operator, not the last customer). Written at a QC save only, read
@@ -1559,6 +1595,23 @@ export function executeQuickCollection(state, {
   let settledTicketLines = [];
   let settledBaqayaLines = [];
   let settledAddonLines = [];
+  // Batch23 QC1: a known-price missing current month is a priced due
+  // in every figure this collection computes. The defaults already
+  // add it to the payable (Batch19 QC1), but the save read existing
+  // bills only: a partial 500 against a missing December priced at
+  // the 1,000 selling amount settled nothing, repriced the month to
+  // 500, moved the package to 500 and dropped the waada — and the
+  // same 500 could settle a ticket charge as if no bill stood open.
+  // Now the missing remainder joins preDues (so baqaya/ticket/addon
+  // settle only from money beyond the WHOLE payable), and a
+  // collection against that month first prices its bill at the
+  // known price, so the partial guard, the remainder and the waada
+  // all read a real priced bill. Unknown price (helper null: no
+  // schedule/selling price, or no billing continuity) keeps the old
+  // behaviour exactly — the entered fee is the month's fee decision.
+  const currentMonthKey = monthsForHistory(referenceDate)[0];
+  let missingCurrent = null;
+  let pricedBaseState = state;
   {
 
     const preAllocations = calculatePaymentAllocations(state);
@@ -1567,7 +1620,12 @@ export function executeQuickCollection(state, {
       const s = preAllocations.forMonth(customerId, b.month);
       if (s?.balanceDueCents && s.balanceDueCents > 0) preDuesCents += s.balanceDueCents;
     }
+    missingCurrent = missingCurrentMonthBillDue(customer, currentMonthKey, preAllocations);
+    if (missingCurrent?.amountCents > 0) preDuesCents += missingCurrent.amountCents;
     preDuesCentsTotal = preDuesCents;
+    if (missingCurrent?.amountCents > 0 && kind !== 'advance' && targetMonth === currentMonthKey) {
+      pricedBaseState = saveBillMonth(state, customerId, { month: currentMonthKey, dueAmount: missingCurrent.price, status: 'pending' }, referenceDate);
+    }
     let remainderCents = Math.max(0, Math.round(numAmount * 100) - preDuesCents);
     if (kind !== 'advance') {
       const baqayaPlan = planManualBaqayaSettlement(customer, remainderCents);
@@ -1628,8 +1686,8 @@ export function executeQuickCollection(state, {
     if (!waiverStamp) throw new Error('This bill has no late fee to waive.');
   }
   const collectBaseState = waiverPlan
-    ? waiveLateFeeFromBill(state, customerId, targetMonth, { reason: 'Late fee waived on full payment (Quick Collect)' }, referenceDate)
-    : state;
+    ? waiveLateFeeFromBill(pricedBaseState, customerId, targetMonth, { reason: 'Late fee waived on full payment (Quick Collect)' }, referenceDate)
+    : pricedBaseState;
 
   // Create immutable payment entry through core function. An explicit
   // kind:'advance' tags the collection as advance credit (the only way
@@ -1738,7 +1796,7 @@ export function executeQuickCollection(state, {
   if (kind !== 'advance') {
     const addedPayment = nextState.customers.find(c => c.id === customerId)?.bills?.find(b => b.month === targetMonth)?.payments?.find(p => !beforePaymentIds.has(p.id));
     if (addedPayment) {
-      const followed = autoPackageFromPayment(state, nextState, customerId, targetMonth, addedPayment.id, referenceDate, { repriceBill });
+      const followed = autoPackageFromPayment(pricedBaseState, nextState, customerId, targetMonth, addedPayment.id, referenceDate, { repriceBill });
       nextState = followed.nextState;
       autoPackage = followed.autoPackage;
     }
@@ -1757,7 +1815,16 @@ export function executeQuickCollection(state, {
       newTotalDuesCents += s.balanceDueCents;
     }
   }
-  const newTotalDues = Math.max(0, newTotalDuesCents / 100);
+  // Batch23 QC1: a missing current month that still stands after
+  // this collection (collected against another month, or an advance
+  // that only partly covers it) is still owed — it joins the total
+  // dues so payableRemaining, the waada amount and isSettled never
+  // read settled while December is unpaid. A materialized priced
+  // bill makes the helper return null, so nothing double-counts.
+  const missingAfterCents = missingCurrentMonthBillDue(updatedCustomer, currentMonthKey, newAllocations)?.amountCents > 0
+    ? missingCurrentMonthBillDue(updatedCustomer, currentMonthKey, newAllocations).amountCents
+    : 0;
+  const newTotalDues = Math.max(0, (newTotalDuesCents + missingAfterCents) / 100);
 
   // Resolve receipt identifier
   const targetBill = updatedCustomer?.bills?.find(b => b.month === targetMonth);
@@ -4122,7 +4189,7 @@ export function setupQuickCollectModal({
       prefillFromScan: () => {},
       isOpen: () => false,
       getState: () => getState(),
-      commitState: (nextState) => { if (typeof onSaveState === 'function') onSaveState(nextState); },
+      commitState: (nextState) => (typeof onSaveState === 'function' ? onSaveState(nextState) !== false : true),
       refresh: () => {}
     };
   }
@@ -4720,7 +4787,10 @@ export function setupQuickCollectModal({
   function renderSettlementPreview() {
     if (!settlementPreviewBox) return;
     let html = '';
-    const amountCents = Math.round(Number(amountInput?.value || 0) * 100);
+    // Batch23 QC4: the preview walks the COMBINED tender — leg 2 is
+    // half the payment, so previewing leg 1 alone told the customer
+    // a split that covers the dues still leaves a remainder.
+    const amountCents = quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked);
     const month = monthSelect?.value || activeDefaults?.targetMonth;
     if (activeCustomerId && month && amountCents > 0) {
       const state = getState();
@@ -4741,6 +4811,16 @@ export function setupQuickCollectModal({
         // Never the walk's leftover: the two differ when unpaid
         // bills pre-date the target month, and the walk's leftover
         // would preview charge settlement the record will not have.
+        // Batch23 QC1: the known-price missing current month stands
+        // in the preview exactly as the save prices it — its row
+        // walks like a priced bill and its remainder joins preDues,
+        // so charge settlement is previewed only beyond the whole
+        // payable (the save's own remainder).
+        const missingPreview = missingCurrentMonthBillDue(customer, monthsForHistory(new Date())[0], allocations);
+        if (missingPreview?.amountCents > 0 && !bills.some((bill) => bill.month === missingPreview.month && bill.balanceDueCents > 0)) {
+          bills.push({ month: missingPreview.month, balanceDueCents: missingPreview.amountCents });
+          bills.sort((a, b) => a.month.localeCompare(b.month));
+        }
         const preDuesCents = bills.reduce((sum, bill) => sum + Math.max(0, bill.balanceDueCents), 0);
         let chargeBudgetCents = Math.max(0, amountCents - preDuesCents);
         const isAdvance = advanceCheckbox?.checked === true;
@@ -4768,8 +4848,12 @@ export function setupQuickCollectModal({
         // the same planner the save uses, from the ticket list the
         // save reads. Addon fees last, whole fees only, oldest
         // first, from what the ticket plan left of the remainder.
+        // Batch23 QC4: advance money settles NO charges (Batch22
+        // QC2) — the preview must not promise a ticket/boost
+        // settlement the save will not record, so the whole charge
+        // plan is gated on !isAdvance, baqaya included above.
         const tickets = loadTickets();
-        if (Array.isArray(tickets)) {
+        if (!isAdvance && Array.isArray(tickets)) {
           const ticketPlan = planTicketChargeSettlement(tickets, customer.id, chargeBudgetCents);
           for (const line of ticketPlan.lines) {
             const cents = Math.round(line.amount * 100);
@@ -4792,7 +4876,7 @@ export function setupQuickCollectModal({
         if (waiverTicked && !isAdvance) {
           const targetBill = customer.bills?.find((b) => b.month === month);
           const summary = allocations.forMonth(customer.id, month);
-          const paymentAmountCents = Math.round((Number(amountInput?.value || 0) + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
+          const paymentAmountCents = quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked);
           const waiverPlan = planLateFeeWaiver({
             bill: targetBill,
             balanceDueCents: summary?.balanceDueCents,
@@ -4859,11 +4943,14 @@ export function setupQuickCollectModal({
     // extra-cash question, so the excess-purpose select is disabled
     // (with its note) and cannot record a second, contradicting
     // disposition; when the box hides the select works exactly as
-    // before. The select's value is never cleared here — a purpose
-    // picked before the amount was typed stands, and clearing it
-    // would destroy a "Change to return" pick the radios cannot
-    // express.
+    // before. Batch23 QC2: disabling now also CLEARS the value —
+    // a purpose picked before the radios appeared used to ride
+    // along disabled and the submit read it anyway, recording two
+    // dispositions for one extra. One extra, one disposition: the
+    // radios own it while shown; a purpose can be picked afresh
+    // when the box hides and the select works again.
     if (excessCashPurposeSelect) excessCashPurposeSelect.disabled = !overpaymentChoiceBox.hidden;
+    if (excessCashPurposeSelect && !overpaymentChoiceBox.hidden) excessCashPurposeSelect.value = '';
     if (excessPurposeNote) excessPurposeNote.hidden = overpaymentChoiceBox.hidden;
   }
   // QC month-note: the optional section shows only the fields that
@@ -6080,6 +6167,15 @@ export function setupQuickCollectModal({
   amountInput?.addEventListener('input', () => renderRemainderWaadaRow());
   dateInput?.addEventListener('change', () => renderRemainderWaadaRow());
   advanceCheckbox?.addEventListener('change', () => renderRemainderWaadaRow());
+  // Batch23 QC4: leg 2 and the split toggle move the combined
+  // tender, so both re-render the waada row and the settlement
+  // preview — before this neither did, and both kept leg 1's
+  // remainder on screen (and an armed waada chip) after leg 2
+  // covered the dues.
+  splitAmountInput?.addEventListener('input', () => renderRemainderWaadaRow());
+  splitAmountInput?.addEventListener('input', () => renderSettlementPreview());
+  splitToggle?.addEventListener('change', () => renderRemainderWaadaRow());
+  splitToggle?.addEventListener('change', () => renderSettlementPreview());
   // Plan 533: the split total follows every keystroke in either leg —
   // the amount field is leg 1, the split amount field is leg 2.
   amountInput?.addEventListener('input', () => renderSplitTotal());
@@ -6356,7 +6452,13 @@ export function setupQuickCollectModal({
       if (focusId) newCustomerForm.querySelector(focusId)?.focus();
       return;
     }
-    if (typeof onSaveState === 'function') onSaveState(result.nextState);
+    // Batch23 QC3: a failed ledger write is not a saved customer —
+    // the form stays open with its entries for a retry.
+    if (!commitSaveState(result.nextState)) {
+      if (addBtn) addBtn.disabled = false;
+      toastSaveFailedRetry();
+      return;
+    }
     updateCounts();
     renderList();
     newCustomerForm.hidden = true;
@@ -6693,7 +6795,7 @@ export function setupQuickCollectModal({
     try {
       if (!activeCustomerId || !activeDefaults || advanceCheckbox?.checked) { hide(); return; }
       const payable = activeDefaults.payableTotal;
-      const partial = computeRemainderWaada(payable, Number(amountInput?.value));
+      const partial = computeRemainderWaada(payable, quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked) / 100);
       if (!partial) { hide(); return; }
       // Batch21 QC6: chips count from max(paymentDate, today) — a
       // backdated payment never offers a waada date already past.
@@ -6991,7 +7093,9 @@ export function setupQuickCollectModal({
             mode: concessionBox.querySelector('[data-qc-round50-mode]')?.value || 'nearest'
           });
           const next = applyConcessionToBill(freshState, customerId, month, { amount: effective.suggestedAmount, reason: fresh.reason, rounding: effective.rounding });
-          if (typeof onSaveState === 'function') onSaveState(next);
+          // Batch23 QC3: on save-fail nothing reopened, nothing
+          // re-priced — the form stands exactly as typed.
+          if (!commitSaveState(next)) { toastSaveFailedRetry(); return; }
           uptimeConcessionFill = null;
           openCustomerCollectionForm(customerId);
           // Plan 538: restore the captured entries — the reopen
@@ -7053,7 +7157,7 @@ export function setupQuickCollectModal({
           // form, exactly like the Apply path above.
           const entriesBeforeConcession = captureConcessionFormEntries();
           const next = removeConcessionFromBill(getState(), customerId, month, { reason: 'Outage concession removed by owner' });
-          if (typeof onSaveState === 'function') onSaveState(next);
+          if (!commitSaveState(next)) { toastSaveFailedRetry(); return; }
           uptimeConcessionFill = null;
           openCustomerCollectionForm(customerId);
           // Plan 538: restore the captured entries. The amount is
@@ -7095,7 +7199,7 @@ export function setupQuickCollectModal({
       // together — the gate is the combined payment against the
       // full principal, the same figure the recorder will judge the
       // split's waiver on.
-      const paymentAmountCents = Math.round((Number(amountInput?.value || 0) + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
+      const paymentAmountCents = quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked);
       const plan = planLateFeeWaiver({
         bill,
         balanceDueCents: summary?.balanceDueCents,
@@ -7257,7 +7361,10 @@ export function setupQuickCollectModal({
           // concession Apply/Remove reopen, so the whole form
           // survives the package change, not just the amount.
           const entriesBeforePackageChange = captureConcessionFormEntries();
-          if (typeof onSaveState === 'function') onSaveState(result.nextState);
+          // Batch23 QC3: a failed write never reopens as if the
+          // package changed, and never offers an undo for a change
+          // that did not save.
+          if (!commitSaveState(result.nextState)) { toastSaveFailedRetry(); return; }
           openCustomerCollectionForm(customerId, packageChangeAmountOptions(amountBeforeChange, suggestedBeforeChange, result.balanceDue));
           // Plan 623: restore the captured entries — the reopen above
           // reset them. The amount is NOT in the captured entries, so
@@ -7283,7 +7390,7 @@ export function setupQuickCollectModal({
               actionLabel: t('qcpkg_undo'),
               duration: 8000,
               onAction: () => {
-                if (typeof onSaveState === 'function') onSaveState(beforeState);
+                if (!commitSaveState(beforeState)) { toastSaveFailedRetry(); return; }
                 // Polish #13: Undo restores the exact pre-change
                 // amount — the typed figure when the operator had
                 // entered one, otherwise the fresh prefill, which on
@@ -10029,7 +10136,9 @@ export function setupQuickCollectModal({
   function applyAreaChange(stored, previousMohalla) {
     try {
       const nextState = updateCustomerProfile(getState(), activeCustomerId, { mohalla: stored });
-      if (typeof onSaveState === 'function') onSaveState(nextState);
+      // Batch23 QC3: receipt snapshot moves only after the ledger
+      // write succeeds; on failure the card re-renders the old area.
+      if (!commitSaveState(nextState)) { toastSaveFailedRetry(); renderActiveReceiptCard(); return; }
       activeReceipt = { ...activeReceipt, area: stored };
       // Polish 6 (B): the combined split card reads its area from the
       // split receipt, not from the top-level receipt, so sync it too —
@@ -10046,7 +10155,7 @@ export function setupQuickCollectModal({
         onAction: () => {
           try {
             const restoredState = updateCustomerProfile(getState(), activeCustomerId, { mohalla: previousMohalla });
-            if (typeof onSaveState === 'function') onSaveState(restoredState);
+            if (!commitSaveState(restoredState)) { toastSaveFailedRetry(); renderActiveReceiptCard(); return; }
             const restoredCustomer = restoredState?.customers?.find((c) => c.id === activeCustomerId) ?? null;
             const restoredArea = restoredCustomer?.mohalla || restoredCustomer?.area || 'Unassigned';
             activeReceipt = { ...activeReceipt, area: restoredArea };
@@ -10191,7 +10300,14 @@ export function setupQuickCollectModal({
         const displayed = customer ? whatsappPhoneFor(customer) : (activeReceipt.phone || '');
         const field = receiptPhoneSaveField(customer, displayed);
         const next = updateCustomerProfile(getState(), activeReceipt.customerId, { [field]: value });
-        onSaveState(next);
+        // Batch23 QC3: editor stays open with the typed number on
+        // save-fail — never a success toast for an unsaved write.
+        if (!commitSaveState(next)) {
+          phoneEditError = t('qc_toast_save_failed_retry');
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-phone-input]');
+          return;
+        }
         editingPhone = false;
         editingPhoneValue = '';
         phoneEditError = '';
@@ -10240,7 +10356,12 @@ export function setupQuickCollectModal({
         }
         try {
           const next = updateCustomerProfile(getState(), activeReceipt.customerId, { name: value });
-          onSaveState(next);
+          if (!commitSaveState(next)) {
+            customerNameEditError = t('qc_toast_save_failed_retry');
+            renderActiveReceiptCard();
+            focusEditorInput('[data-qc-customer-name-input]');
+            return;
+          }
           activeReceipt = { ...activeReceipt, customerName: value };
           if (activeReceipt.splitTender) {
             activeReceipt = { ...activeReceipt, splitTender: { ...activeReceipt.splitTender, customerName: value } };
@@ -10311,7 +10432,12 @@ export function setupQuickCollectModal({
         try {
           const livePayment = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((p) => p.id === activeReceipt.paymentId) ?? null;
           const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount });
-          onSaveState(corrected);
+          if (!commitSaveState(corrected)) {
+            dateMethodError = t('qc_toast_save_failed_retry');
+            renderActiveReceiptCard();
+            focusEditorInput('[data-qc-datemethod-date]');
+            return;
+          }
           activeReceipt = { ...activeReceipt, date, method };
           editingDateMethod = false;
           dateMethodDateValue = '';
@@ -10355,7 +10481,11 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-nextdue-reset]')) {
         try {
           const cleared = updateCustomerProfile(getState(), activeReceipt.customerId, { nextDueDateOverride: '' });
-          onSaveState(cleared);
+          if (!commitSaveState(cleared)) {
+            nextDueError = t('qc_toast_save_failed_retry');
+            renderActiveReceiptCard();
+            return;
+          }
           editingNextDue = false;
           nextDueDateValue = '';
           nextDueError = '';
@@ -10384,7 +10514,12 @@ export function setupQuickCollectModal({
         }
         try {
           const saved = updateCustomerProfile(getState(), activeReceipt.customerId, { nextDueDateOverride: value });
-          onSaveState(saved);
+          if (!commitSaveState(saved)) {
+            nextDueError = t('qc_toast_save_failed_retry');
+            renderActiveReceiptCard();
+            focusEditorInput('[data-qc-nextdue-input]');
+            return;
+          }
           editingNextDue = false;
           nextDueDateValue = '';
           nextDueError = '';
@@ -10456,7 +10591,12 @@ export function setupQuickCollectModal({
           focusEditorInput('[data-qc-split-date-input]');
           return;
         }
-        onSaveState(threaded);
+        if (!commitSaveState(threaded)) {
+          splitDateError = t('qc_toast_save_failed_retry');
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-split-date-input]');
+          return;
+        }
         const nextCombined = { ...combined, date, legs: legs.map((leg) => (correctedIds.has(leg.paymentId) ? { ...leg, date } : leg)) };
         activeReceipt = { ...(correctedIds.has(activeReceipt.paymentId) ? { ...activeReceipt, date } : activeReceipt), splitTender: nextCombined };
         if (firstError) {
@@ -10509,8 +10649,30 @@ export function setupQuickCollectModal({
     });
   }
 
+  // Batch23 QC3: a save-failed undo hands the offer back — context,
+  // button and a fresh window — so the operator can retry once
+  // storage is freed, instead of a false "undone" with the payment
+  // (and reopened tickets) stranded half-applied.
+  function restoreUndoOffer(context) {
+    activeUndoContext = context;
+    if (undoBtn) {
+      undoBtn.hidden = false;
+      undoBtn.disabled = false;
+    }
+    if (undoTimeoutId) clearTimeout(undoTimeoutId);
+    undoTimeoutId = setTimeout(() => {
+      undoTimeoutId = null;
+      activeUndoContext = null;
+      stopUndoCountdown();
+      if (undoBtn) undoBtn.hidden = true;
+      if (reversalUndoNote) reversalUndoNote.hidden = true;
+    }, UNDO_WINDOW_MS);
+    startUndoCountdown();
+  }
+
   function executeUndo() {
     if (!activeUndoContext) return;
+    const undoContextSnapshot = activeUndoContext;
     const { customerId, month, paymentId, amount, customerName, ticketCharges, addonCharges, splitLegs: undoSplitLegs } = activeUndoContext;
     activeUndoContext = null;
     if (undoTimeoutId) {
@@ -10603,7 +10765,9 @@ export function setupQuickCollectModal({
             workingState = deletePayment(workingState, customerId, month, leg.paymentId);
           }
         }
-        saveTickets(workingTickets);
+        // Batch23 QC3: reopened tickets persist only AFTER the
+        // ledger write below succeeds — saving them first stranded
+        // reopened charges against a payment that still stood.
         // Batch19 QC3: the remainder waada the split stamped on its
         // last leg is undone with the split — restore the promise
         // it replaced, or clear it — but only while the live
@@ -10648,9 +10812,12 @@ export function setupQuickCollectModal({
             if (restored) workingState = { ...workingState, customers: workingState.customers.map((c) => (c.id === customerId ? restored : c)) };
           }
         }
-        if (typeof onSaveState === 'function') {
-          onSaveState(workingState);
+        if (!commitSaveState(workingState)) {
+          toastSaveFailedRetry();
+          restoreUndoOffer(undoContextSnapshot);
+          return;
         }
+        saveTickets(workingTickets);
         // Receipt screenshot history (D5 cascade): both legs are gone,
         // so their saved images drop with them.
         if (typeof onPaymentRemoved === 'function') {
@@ -10686,10 +10853,13 @@ export function setupQuickCollectModal({
       // the delete, under the same guard contract.
       const settledAddonLines = Array.isArray(addonCharges) ? addonCharges : [];
       let nextState;
+      // Batch23 QC3: reopened tickets are HELD, not saved, until
+      // the ledger delete below commits.
+      let revertedTicketsHeld = null;
       if (settledLines.length > 0 || settledAddonLines.length > 0) {
         if (settledLines.length > 0) {
           const { tickets: revertedTickets } = unsettleTicketChargesForPayment(loadTickets(), { id: paymentId, ticketCharges: settledLines });
-          saveTickets(revertedTickets);
+          revertedTicketsHeld = revertedTickets;
         }
         if (settledAddonLines.length > 0) {
           const cust = workingState.customers.find(c => c.id === customerId);
@@ -10742,9 +10912,12 @@ export function setupQuickCollectModal({
           if (restored) nextState = { ...nextState, customers: nextState.customers.map(c => (c.id === customerId ? restored : c)) };
         }
       }
-      if (typeof onSaveState === 'function') {
-        onSaveState(nextState);
+      if (!commitSaveState(nextState)) {
+        toastSaveFailedRetry();
+        restoreUndoOffer(undoContextSnapshot);
+        return;
       }
+      if (revertedTicketsHeld) saveTickets(revertedTicketsHeld);
       // Receipt screenshot history (D5 cascade): the undone payment's
       // saved image drops with it (a pending save is cancelled).
       if (typeof onPaymentRemoved === 'function') onPaymentRemoved(paymentId);
@@ -10802,8 +10975,22 @@ export function setupQuickCollectModal({
         return;
       }
       const nextState = addPayment(state, ctx.customerId, ctx.month, fields, new Date());
-      if (typeof onSaveState === 'function') {
-        onSaveState(nextState);
+      // Batch23 QC3: a failed write is not a reversal — side
+      // effects below wait, and the offer re-arms for the rest of
+      // its original window so the operator can retry.
+      if (!commitSaveState(nextState)) {
+        toastSaveFailedRetry();
+        if (quickCollectReversalUndoAllowed(ctx.savedAtMs, Date.now())) {
+          activeReversalUndo = ctx;
+          if (reversalUndoBtn) {
+            reversalUndoBtn.hidden = false;
+            reversalUndoBtn.disabled = false;
+          }
+          const remainingMs = Math.max(0, QUICK_COLLECT_REVERSAL_UNDO_WINDOW_MS - (Date.now() - ctx.savedAtMs));
+          reversalUndoTimeoutId = setTimeout(() => { disarmReversalUndo(); }, remainingMs);
+          startReversalUndoCountdown();
+        }
+        return;
       }
       // Batch 20: the host floating Undo toast for this payment is
       // retired — it must never delete a reversed original. The
@@ -11236,15 +11423,24 @@ export function setupQuickCollectModal({
       let selectedExcessCashPurpose = '';
       let excessCashDuesCents = 0;
       {
-        selectedExcessCashPurpose = excessCashPurposeSelect?.value || '';
-        if (selectedExcessCashPurpose) {
-          const submitAllocations = calculatePaymentAllocations(state);
-          const submitCustomer = state?.customers?.find((c) => c.id === activeCustomerId) ?? null;
-          for (const bill of (submitCustomer?.bills ?? [])) {
-            const remaining = submitAllocations.forMonth(activeCustomerId, bill.month)?.balanceDueCents ?? 0;
-            if (remaining > 0) excessCashDuesCents += remaining;
-          }
-        }
+        // Batch23 QC2: one extra, one disposition, one payable sach.
+        // The dues base is activeDefaults.payableTotal — bills plus
+        // missing-current plus ticket/addon/baqaya — the same figure
+        // the overpayment choice, the warning and the header read;
+        // before this it summed existing bills only, so a pending
+        // charge or a missing month inflated the recorded extra. A
+        // disabled select (radios own the extra), a picked radio, or
+        // a tender that no longer exceeds the payable records no
+        // purpose at all.
+        const disposition = excessCashDisposition({
+          purpose: excessCashPurposeSelect?.value || '',
+          purposeDisabled: excessCashPurposeSelect?.disabled === true,
+          overpaymentChoice: selectedOverpaymentChoice,
+          tenderCents: quickCollectCombinedTenderCents(amountVal, splitToggle?.checked ? leg2Amount : 0, splitToggle?.checked),
+          payableCents: Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100),
+        });
+        selectedExcessCashPurpose = disposition.purpose;
+        excessCashDuesCents = disposition.duesCents;
       }
 
       if (splitToggle?.checked) {

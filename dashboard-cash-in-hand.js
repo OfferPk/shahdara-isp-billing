@@ -8,14 +8,19 @@
  * — nothing here edits a bill, a payment, or a customer. Cash
  * receipts are read in one pass over the ledger, applying the
  * daily closing summary's own cash rule verbatim: a voided receipt is history, never collected
- * cash; archived customers never appear; a payment counts on
+ * cash; a payment counts on
  * its recorded date, in full, and only with a positive amount;
  * a payment with no method recorded reads as cash, exactly as
- * the closing register reads it. A handover record for a date
- * covers that date's cash — the same rule the collector
- * cash-in-hand prompt and the pre-close sweep already use — so
- * the figure is the sum of cash receipts on dates with no
- * handover record at all. Cash collected after the dashboard's
+ * the closing register reads it. Batch23 (Chief, 2026-12-29):
+ * archived customer ki cash bhi handover tak haath mein rehti hai
+ * (Today collection usay gintaa hai, ye figure ghayab nahi karega),
+ * aur handover sirf tareekh nahi band karta — collector aur rakam
+ * ghata hai: named collector ka countedCash sirf usi ke paidBy/
+ * collector/shop match wali receipts se ghata hai, expected se
+ * zyada wasooli (handover ke baad ki receipt) baqaya rehti hai,
+ * kami (counted < expected) bhi baqaya rehti hai, aur sirf
+ * All Physical Cash / General Till poori tareekh ki cash se
+ * ghata sakta hai. Cash collected after the dashboard's
  * own day is not in hand yet, so dates after that day never
  * count. A day with no cash in hand shows zero, never a blank.
  * All money is PKR only, never converted to any other currency.
@@ -25,7 +30,7 @@
  * itself.
  */
 
-import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod } from './dashboard-daily-closing.js';
+import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod, resolveCollectorName, resolveShopLocation } from './dashboard-daily-closing.js';
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
 
@@ -122,14 +127,25 @@ function cashBucketsByDate(safeState) {
     if (!bucket) { bucket = { seen: new Set(), receipts: [] }; buckets.set(date, bucket); }
     return bucket;
   };
-  const addReceipt = (date, payKey, amount, method) => {
+  const addReceipt = (date, payKey, amount, method, paidBy) => {
     const bucket = bucketFor(date);
     if (payKey && bucket.seen.has(payKey)) return;
     if (payKey) bucket.seen.add(payKey);
-    bucket.receipts.push({ amount, isCash: isPhysicalCashMethod(method) });
+    // Batch23: receipt ki collector pehchan saath rehti hai —
+    // paidBy, us se bana collector naam, aur shop naam — wahi
+    // teen match jo calculateCollectorCashExpected istemal karta hai.
+    bucket.receipts.push({
+      amount,
+      isCash: isPhysicalCashMethod(method),
+      paidBy: cleanLabelValue(paidBy),
+      collectorName: resolveCollectorName(method, paidBy),
+      shopName: resolveShopLocation(method, paidBy),
+    });
   };
   for (const customer of asArray(safeState.customers)) {
-    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
+    // Batch23: archived customer ki cash ghayab nahi hoti — woh
+    // handover tak collector ke haath mein hai.
+    if (!isRecordValue(customer)) continue;
     for (const bill of asArray(customer.bills)) {
       if (!isRecordValue(bill)) continue;
       for (const payment of asArray(bill.payments)) {
@@ -138,7 +154,8 @@ function cashBucketsByDate(safeState) {
         if (!date) continue;
         const amount = strictMoneyValue(payment.amount);
         if (amount === null || amount <= 0) continue;
-        addReceipt(date, recordIdKey(payment.id), amount, cleanLabelValue(payment.method) || 'Cash');
+        addReceipt(date, recordIdKey(payment.id), amount,
+          cleanLabelValue(payment.method) || 'Cash', payment.paidBy);
       }
     }
   }
@@ -161,7 +178,9 @@ function cashBucketsByDate(safeState) {
       if (amount === null || amount <= 0) continue;
       const method = cleanLabelValue(payment.method) || cleanLabelValue(payment.paymentMethod)
         || cleanLabelValue(entry.paymentMethod) || 'Cash';
-      addReceipt(date, recordIdKey(payment.id || entry.id), amount, method);
+      const paidBy = cleanLabelValue(payment.paidBy) || cleanLabelValue(payment.collector)
+        || cleanLabelValue(payment.collectorName) || cleanLabelValue(entry.collectorName);
+      addReceipt(date, recordIdKey(payment.id || entry.id), amount, method, paidBy);
     }
   }
   return buckets;
@@ -211,10 +230,47 @@ function normalizedState(state) {
 }
 
 
+const ALL_TILL_NAMES = new Set([
+  '', 'all', 'all physical cash / general till', 'all physical cash', 'general till',
+]);
+const collectorKeyOf = (value) => cleanLabelValue(value).toLowerCase();
+// Ek handover kitni cash ghata sakta hai, cents mein. countedCash
+// asal di hui rakam hai; woh na likha ho to expectedCash; dono na
+// hon to purana date-only record apnay dairay ki poori cash band
+// karta hai (Infinity, receipt par had lagti hai). Likha hua magar
+// kharab counted (negative/kachra) kuch nahi ghata — kharab record
+// cash ghayab nahi kar sakta.
+function handoverCreditCents(handover) {
+  const absent = (value) => value === null || value === undefined
+    || (typeof value === 'string' && !value.trim());
+  if (!absent(handover?.countedCash)) {
+    const counted = strictMoneyValue(handover.countedCash);
+    return counted === null ? 0 : Math.round(counted * 100);
+  }
+  if (!absent(handover?.expectedCash)) {
+    const expected = strictMoneyValue(handover.expectedCash);
+    return expected === null ? 0 : Math.round(expected * 100);
+  }
+  return Infinity;
+}
+
 /**
- * Reads the cash in hand now, in integer cents: the physical
- * cash receipts on dates with no handover record, up to the
- * dashboard's own day, plus the count of payments behind it.
+ * Reads the cash in hand now, in integer cents: physical cash
+ * receipts up to the dashboard's own day, minus what handover
+ * records actually handed over, plus the count of payments with
+ * cash still in hand behind it.
+ *
+ * Batch23 definition (Chief, 2026-12-29): handover tareekh nahi
+ * band karta, collector + rakam ghata hai. Named collector ka
+ * countedCash sirf usi tareekh ki un receipts se ghata hai jin ka
+ * paidBy, collector naam ya shop naam us se milta hai; All
+ * Physical Cash / General Till hi poori tareekh ki cash se ghata
+ * sakta hai. Expected se zyada wasooli aur kami dono baqaya
+ * rehti hain (baqaya = receipts − counted, har receipt par had);
+ * zyada counted (surplus) doosray collector/tareekh ko nahi
+ * ghata. Ek tareekh+collector ke duplicate record mein aakhri
+ * jeet-ta hai (correction wahi shakal hai). Archived customer ki
+ * cash handover tak shamil hai.
  *
  * @param {Object} state - The app state
  * @param {Date} referenceDate - The day "now" is (required; the
@@ -225,12 +281,12 @@ function normalizedState(state) {
  * @returns {Object} { today, amountCents, count, oldestDate,
  *   oldestAgeDays, todayUnhandedCents, olderUnhandedCents,
  *   todayHandedCents } — money in integer cents; count is the
- *   number of cash payments behind the figure. Batch11 bridge
- *   fields are additive only: todayUnhandedCents +
- *   olderUnhandedCents always equals amountCents (today's still
- *   in-hand cash plus earlier days'), and todayHandedCents is
- *   today's cash on a date already handed over, so it never
- *   sits inside amountCents. Expenses are never deducted here.
+ *   number of cash payments with cash still in hand. Batch11
+ *   bridge fields: todayUnhandedCents + olderUnhandedCents always
+ *   equals amountCents, and todayHandedCents is today's cash
+ *   actually credited to a handover (receipt par had ke saath),
+ *   so it never sits inside amountCents. Expenses are never
+ *   deducted here.
  */
 export function calculateCashInHand(state, referenceDate, storage = null) {
   const today = formatDateYmd(referenceDate);
@@ -240,27 +296,56 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
   };
   if (!today) return summary;
   const safeState = normalizedState(state);
-  const handedOverDates = new Set();
+  // Handover record tareekh ke hisaab se; ek collector ka aakhri
+  // record jeet-ta hai, taake correction do dafa na ghatay.
+  const handoversByDate = new Map();
   for (const handover of getDailyCashHandovers(storage)) {
     const date = validDateYmd(handover?.date);
-    if (date) handedOverDates.add(date);
+    if (!date || date > today) continue;
+    const collectorKey = collectorKeyOf(handover?.collectorName);
+    const isAll = ALL_TILL_NAMES.has(collectorKey);
+    let byCollector = handoversByDate.get(date);
+    if (!byCollector) { byCollector = new Map(); handoversByDate.set(date, byCollector); }
+    byCollector.set(isAll ? '__all__' : collectorKey, {
+      isAll, collectorKey, creditCents: handoverCreditCents(handover),
+    });
   }
   const buckets = cashBucketsByDate(safeState);
   for (const date of [...buckets.keys()].sort()) {
     if (date > today) continue;
-    const handedOver = handedOverDates.has(date);
+    const receipts = [];
     for (const receipt of buckets.get(date).receipts) {
       if (!receipt?.isCash) continue;
       const cents = receiptCents(receipt.amount);
       if (cents === null) continue;
-      if (handedOver) {
-        // Only today's handed cash is bridged; earlier handed
-        // dates stay out of every figure, exactly as before.
-        if (date === today && Number.isSafeInteger(summary.todayHandedCents + cents)) {
-          summary.todayHandedCents += cents;
+      receipts.push({ ...receipt, remainingCents: cents });
+    }
+    const records = [...(handoversByDate.get(date)?.values() ?? [])]
+      // Named collector pehle, All Till aakhir mein — All Till
+      // baqi bachi cash se ghata hai, named ka hissa do dafa nahi.
+      .sort((a, b) => Number(a.isAll) - Number(b.isAll));
+    for (const record of records) {
+      let creditLeft = record.creditCents;
+      if (!(creditLeft > 0)) continue;
+      for (const receipt of receipts) {
+        if (creditLeft <= 0) break;
+        if (receipt.remainingCents <= 0) continue;
+        const matches = record.isAll
+          || collectorKeyOf(receipt.paidBy) === record.collectorKey
+          || collectorKeyOf(receipt.collectorName) === record.collectorKey
+          || collectorKeyOf(receipt.shopName) === record.collectorKey;
+        if (!matches) continue;
+        const applied = Math.min(receipt.remainingCents, creditLeft);
+        receipt.remainingCents -= applied;
+        creditLeft -= applied;
+        if (date === today && Number.isSafeInteger(summary.todayHandedCents + applied)) {
+          summary.todayHandedCents += applied;
         }
-        continue;
       }
+    }
+    for (const receipt of receipts) {
+      const cents = receipt.remainingCents;
+      if (cents <= 0) continue;
       const total = summary.amountCents + cents;
       if (!Number.isSafeInteger(total)) continue;
       summary.amountCents = total;

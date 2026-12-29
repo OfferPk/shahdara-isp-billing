@@ -728,14 +728,24 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // balance prefers the engine's canonical-month figure (the
     // profile's own read), then the raw spelling's, then the
     // priced amount — so Due, profile and the QC tiers agree.
-    const seenMonths=new Set();
-    const openAll=[];
+    // Batch23 Due: the ONE selected row per canonical month is
+    // the first PRICED row, whatever order the duplicates sit
+    // in — an unpriced/zero row first used to claim the month
+    // (seenMonths before validPrice) and the priced row behind
+    // it was skipped, so the customer vanished from the Due
+    // List while the profile still showed the money. Unpriced
+    // rows never claim a month; a later priced duplicate still
+    // counts exactly once.
+    const selectedByMonth=new Map();
     for (const bill of (Array.isArray(customer.bills)?customer.bills:[])) {
       if (!bill||typeof bill!=='object') continue;
       const month=canonicalBillMonth(bill.month);
-      if (!month||seenMonths.has(month)) continue;
-      seenMonths.add(month);
+      if (!month||selectedByMonth.has(month)) continue;
       if (!validPrice(bill.dueAmount)) continue;
+      selectedByMonth.set(month,bill);
+    }
+    const openAll=[];
+    for (const [month,bill] of selectedByMonth) {
       const balance=Math.max(0,
         allocations.forMonth(customer.id,month)?.balanceDueCents
         ??allocations.forMonth(customer.id,bill.month)?.balanceDueCents

@@ -16,7 +16,23 @@
  * This module is pure (no DOM). Storage and the provider call are
  * injected so tests run against fakes. The key itself never passes
  * through here — callGemini (gemini-keys.js) owns key selection.
+ *
+ * Batch 23 allocation parity: baqi / billed / bill counts / baqaya-age
+ * ab apna hisaab nahi — dashboard wala allocation engine
+ * (core.js calculatePaymentAllocations) hi chalta hai, taake advance
+ * credit, discount, reversal aur duplicate-copy ka asar Khooji aur
+ * dashboard par ek jaisa ho. Voided ki har shakl shared
+ * isVoidedPayment se parkhi jati hai. Ticket/addon/manual hissa
+ * collectionBreakdown mein alag labelled hai, manual baqaya aur
+ * installation pending otherDues mein alag — ek customer wali raqam
+ * har jagah roki jati hai (headlineSuppressed).
  */
+
+import {
+  calculatePaymentAllocations, manualBaqayaOutstandingCents,
+  paymentTicketChargeCents, paymentAddonChargeCents, paymentManualBaqayaCents
+} from './core.js';
+import { isVoidedPayment } from './payment-void-audit.js';
 
 export const MASHIR_ADVICE_STORAGE_KEY = 'sisp_business_mashir_advice_v1';
 export const MASHIR_ROADMAP_STORAGE_KEY = 'sisp_business_mashir_roadmap_v1';
@@ -170,21 +186,83 @@ function monthAge(currentMonth, month) {
 }
 
 /**
+ * Recorded installation fee amount: finite number >= 0 (numeric string
+ * bhi), warna null — record na ho to pending andazay se nahi banta
+ * (dashboard-install-pending wali hi tareef).
+ */
+function recordedFeeAmount(value) {
+  let n = null;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^\d+(\.\d+)?$/.test(value.trim())) n = Number(value.trim());
+  if (n === null || !Number.isFinite(n) || n < 0) return null;
+  return round2(n);
+}
+
+/**
+ * Allocation engine ke liye mehfooz scoped copy: asal record ko haath
+ * nahi lagta, sirf woh shaklein theek hoti hain jin par engine ruk
+ * sakta hai (month/date/id missing) aur voided ki har shakl
+ * ('true'/'yes'/1/...) shared isVoidedPayment se voided:true banti
+ * hai — engine khud sirf ===true dekhta hai, is liye ye normalization
+ * Khooji ki taraf se hai. Naam/phone/pata copy mein rehte hain magar
+ * payload mein kabhi nahi parhe jatay (summary sirf number deta hai).
+ */
+function engineScopedCustomers(customers) {
+  return customers.map((customer, customerIndex) => {
+    const bills = (Array.isArray(customer?.bills) ? customer.bills : [])
+      .filter((bill) => bill && typeof bill === 'object'
+        && typeof bill.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month))
+      .map((bill, billIndex) => ({
+        ...bill,
+        payments: (Array.isArray(bill.payments) ? bill.payments : [])
+          .filter((payment) => payment && typeof payment === 'object')
+          .map((payment, paymentIndex) => ({
+            ...payment,
+            id: typeof payment.id === 'string' && payment.id
+              ? payment.id
+              : `mashir-payment-${customerIndex}-${billIndex}-${paymentIndex}`,
+            date: typeof payment.date === 'string' ? payment.date : '',
+            ...(isVoidedPayment(payment) ? { voided: true } : {})
+          }))
+      }));
+    return {
+      ...(customer && typeof customer === 'object' ? customer : {}),
+      id: customer?.id ?? `mashir-customer-${customerIndex}`,
+      bills
+    };
+  });
+}
+
+/**
  * Builds the ONLY payload that may leave the phone: aggregate numbers.
  *
  * Definitions (kept plain so Chief can trust the figures):
- * - billed: sum of bill dueAmount for bills of that month.
+ * - billed: allocation engine ka billAmount (base + late/shifting fee)
+ *   us mahinay ke ghair-archived bills ka majmooa.
  * - collection: cash received in that month (payment date month),
- *   voided receipts excluded — same rule as the dashboard.
- * - baqi (month): that month's bills minus payments recorded on them,
- *   floored at zero per bill, then summed.
- * - totalBaqaya: the dashboard's own total-due figure when the caller
- *   passes it (includes manual baqaya, matches the KPI card exactly);
- *   otherwise the sum of every bill's remaining balance.
+ *   voided receipts (har shakl) excluded, exact duplicate copy ek
+ *   dafa — dashboard wali hi tareef. Ticket/addon/manual hissa
+ *   collectionBreakdown mein alag labelled hai; billCash baqi cash hai
+ *   (purana baqaya aur advance wasooli samait).
+ * - baqi (month) / bill counts / baqayaAge: allocation engine ke
+ *   balanceDue se — advance credit aagay/pichhle arrears par, discount
+ *   aur reversal engine ke usool se lagtay hain, apna hisaab nahi.
+ * - totalBaqaya: dashboard total-due jab caller de (KPI se exact);
+ *   warna engine bill baqaya + manual baqaya outstanding (dashboard
+ *   wali hi jama). Manual hissa otherDues.manualBaqaya mein alag
+ *   labelled hai; installationFeePendingRecorded baqi.total mein
+ *   shamil NAHI, alag labelled hai.
  * - munafa: collection minus expenses for the month (cash basis);
- *   negative means nuqsan. expectedPackageProfit is the dashboard's
- *   estimate when passed.
- * - paid/unpaid/partial: current-month bill counts.
+ *   negative means nuqsan. expectedPackageProfit dashboard ka
+ *   estimate hai, sirf tab jata hai jab complete profit profiles ki
+ *   gintee maloom ho aur 2 ya zyada ho — ek customer ka munafa kabhi
+ *   nahi, gintee na mile to bhi roka gaya (safe).
+ * - collectionRatePercent: is mahinay ki cash / is mahinay ka billed
+ *   (purani wasooli ki wajah se 100 se zyada ho sakta hai);
+ *   currentMonthSettlementPercent: is mahinay ke bill par lagi
+ *   cash/credit / billed (engine se, 100 se zyada nahi).
+ * - paid/unpaid/partial: current-month priced bill counts (engine
+ *   status: balance 0 paid, kuch laga ho to partial, warna unpaid).
  * - baqayaAge: counts + totals of bills still owing, by bill age.
  *
  * Batch 22 headline suppression: breakdown rokna kaafi nahi tha —
@@ -210,6 +288,28 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const expenses = Array.isArray(state?.expenses) ? state.expenses : [];
 
+  // Batch 23: dashboard wala allocation engine. Aam haalat mein asal
+  // state hi engine ko jata hai taake dashboard ki memoised allocation
+  // dobara istemaal ho (chart har render par banta hai); scoped copy
+  // sirf tab banti hai jab koi shakl engine ko roke ya voided ki
+  // ghair-boolean shakl normalize karni ho.
+  const needsScope = customers.some((customer) => !customer
+    || typeof customer !== 'object'
+    || customer.id === undefined || customer.id === null
+    || !Array.isArray(customer.bills)
+    || customer.bills.some((bill) => !bill || typeof bill !== 'object'
+      || typeof bill.month !== 'string'
+      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month)
+      || !Array.isArray(bill.payments)
+      || bill.payments.some((payment) => !payment || typeof payment !== 'object'
+        || typeof payment.id !== 'string' || !payment.id
+        || typeof payment.date !== 'string'
+        || (isVoidedPayment(payment) && payment.voided !== true))));
+  const scopedCustomers = needsScope ? engineScopedCustomers(customers) : customers;
+  const allocations = calculatePaymentAllocations(
+    needsScope ? { customers: scopedCustomers }
+      : (state && Array.isArray(state.customers) ? state : { customers }));
+
   let active = 0;
   let archived = 0;
   let newThisMonth = 0;
@@ -218,6 +318,8 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   const collection = { current: 0, previous: 0 };
   const baqi = { current: 0, previous: 0 };
   let allBillsBaqi = 0;
+  let appliedToCurrentBills = 0;
+  let manualOutstanding = 0;
   const billCounts = { paid: 0, partial: 0, unpaid: 0 };
   const ageBuckets = {
     currentMonth: { bills: 0, amount: 0, contributors: new Set() },
@@ -231,9 +333,40 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   const collectionFrom = { current: new Set(), previous: new Set() };
   const owingFrom = { current: new Set(), previous: new Set(), other: new Set(), total: new Set() };
   const manualOwingFrom = new Set();
+  const breakdown = {
+    current: { billCash: 0, ticketCharges: 0, addonCharges: 0, manualBaqayaSettled: 0 },
+    previous: { billCash: 0, ticketCharges: 0, addonCharges: 0, manualBaqayaSettled: 0 }
+  };
+  const breakdownFrom = {
+    current: { billCash: new Set(), ticketCharges: new Set(), addonCharges: new Set(), manualBaqayaSettled: new Set() },
+    previous: { billCash: new Set(), ticketCharges: new Set(), addonCharges: new Set(), manualBaqayaSettled: new Set() }
+  };
+
+  // Installation pending: fee aur collected dono record hon tabhi
+  // pending banta hai; ek hi customer ki duplicate record ek dafa
+  // (aakhri record, installation queue wali hi tareef).
+  const installByKey = new Map();
+  customers.forEach((customer, customerIndex) => {
+    if (!customer || typeof customer !== 'object' || customer.archived) return;
+    const fee = recordedFeeAmount(customer.connectionFee);
+    const collected = recordedFeeAmount(customer.connectionFeeCollected);
+    if (fee === null || collected === null) return;
+    const key = typeof customer.id === 'string' && customer.id
+      ? `id:${customer.id.toLocaleLowerCase()}` : `idx:${customerIndex}`;
+    installByKey.set(key, { pending: round2(Math.max(0, fee - collected)), customerIndex });
+  });
+  let installationPending = 0;
+  const installationFrom = new Set();
+  for (const { pending, customerIndex } of installByKey.values()) {
+    if (pending > 0) {
+      installationPending += pending;
+      installationFrom.add(customerIndex);
+    }
+  }
 
   customers.forEach((customer, customerIndex) => {
-    const isArchived = customer?.archived === true;
+    // Dashboard population: archived truthy ho to roster se bahar.
+    const isArchived = Boolean(customer?.archived);
     if (isArchived) archived += 1;
     else active += 1;
     if (monthOf(customer?.connectionDate) === currentMonth) newThisMonth += 1;
@@ -241,84 +374,94 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       || (isArchived ? monthOf(customer?.archivedAt) : '');
     if (churn === currentMonth) leftThisMonth += 1;
 
+    // Cash collection: archived samait sab, voided har shakl bahar,
+    // exact duplicate copy (id+amount+date) ek dafa — engine wali hi
+    // dedupe tareef, taake copy ki hui receipt do dafa cash na banay.
+    const seenPaymentCopies = new Set();
     const bills = Array.isArray(customer?.bills) ? customer.bills : [];
     for (const bill of bills) {
-      const billMonth = monthOf(bill?.month);
-      const due = Math.max(0, num(bill?.dueAmount));
-      let paidOnBill = 0;
       const payments = Array.isArray(bill?.payments) ? bill.payments : [];
       for (const payment of payments) {
-        if (payment?.voided === true) continue;
-        const amount = num(payment?.amount);
-        paidOnBill += amount;
-        const payMonth = monthOf(payment?.date);
-        if (payMonth === currentMonth) {
-          collection.current += amount;
-          if (amount !== 0) collectionFrom.current.add(customerIndex);
-        } else if (payMonth === previousMonth) {
-          collection.previous += amount;
-          if (amount !== 0) collectionFrom.previous.add(customerIndex);
+        if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        if (typeof payment.id === 'string' && payment.id) {
+          const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+          if (seenPaymentCopies.has(copyKey)) continue;
+          seenPaymentCopies.add(copyKey);
+        }
+        const payMonth = monthOf(payment.date);
+        const which = payMonth === currentMonth ? 'current'
+          : payMonth === previousMonth ? 'previous' : null;
+        if (!which) continue;
+        const amount = num(payment.amount);
+        collection[which] += amount;
+        if (amount !== 0) collectionFrom[which].add(customerIndex);
+        const ticketCharges = paymentTicketChargeCents(payment) / 100;
+        const addonCharges = paymentAddonChargeCents(payment) / 100;
+        const manualBaqayaSettled = paymentManualBaqayaCents(payment) / 100;
+        const parts = {
+          billCash: amount - ticketCharges - addonCharges - manualBaqayaSettled,
+          ticketCharges, addonCharges, manualBaqayaSettled
+        };
+        for (const [part, value] of Object.entries(parts)) {
+          breakdown[which][part] += value;
+          if (value !== 0) breakdownFrom[which][part].add(customerIndex);
         }
       }
-      const remaining = Math.max(0, due - paidOnBill);
-      // Archived roster is out of billed/baqi/counts/age (same population
-      // as the analytics); cash actually received still counted above.
-      if (isArchived) continue;
-      allBillsBaqi += remaining;
-      if (billMonth === currentMonth) {
-        billed.current += due;
-        baqi.current += remaining;
-        if (due > 0) {
-          billedFrom.current.add(customerIndex);
-          if (paidOnBill >= due) billCounts.paid += 1;
-          else if (paidOnBill > 0) billCounts.partial += 1;
-          else billCounts.unpaid += 1;
-        }
-      } else if (billMonth === previousMonth) {
-        billed.previous += due;
-        baqi.previous += remaining;
-        if (due > 0) billedFrom.previous.add(customerIndex);
+    }
+
+    // Archived roster billed/baqi/counts/age/manual se bahar hai
+    // (dashboard total wali hi population); cash upar gin liya gaya.
+    if (isArchived) return;
+    const scoped = scopedCustomers[customerIndex];
+    const monthsSeen = new Set();
+    for (const bill of scoped.bills) {
+      // Ek customer ke ek mahinay ke duplicate bill ek hi summary
+      // hain — dedupe, do dafa baqaya nahi.
+      if (monthsSeen.has(bill.month)) continue;
+      monthsSeen.add(bill.month);
+      const summary = allocations.forMonth(scoped.id, bill.month);
+      if (!summary) continue;
+      const balance = summary.balanceDueCents === null || summary.balanceDueCents === undefined
+        ? 0 : Math.max(0, summary.balanceDueCents / 100);
+      const billAmount = summary.billAmountCents === null || summary.billAmountCents === undefined
+        ? null : summary.billAmountCents / 100;
+      const which = bill.month === currentMonth ? 'current'
+        : bill.month === previousMonth ? 'previous' : null;
+      if (which && billAmount !== null) {
+        billed[which] += billAmount;
+        if (billAmount > 0) billedFrom[which].add(customerIndex);
       }
-      if (remaining > 0) {
+      if (which) baqi[which] += balance;
+      allBillsBaqi += balance;
+      if (bill.month === currentMonth && billAmount !== null) {
+        const appliedCents = (summary.sameMonthAppliedCents ?? 0)
+          + (summary.creditAppliedCents ?? 0);
+        appliedToCurrentBills += appliedCents / 100;
+        if (balance <= 0) billCounts.paid += 1;
+        else if (appliedCents > 0 || (summary.discountAppliedCents ?? 0) > 0) billCounts.partial += 1;
+        else billCounts.unpaid += 1;
+      }
+      if (balance > 0) {
         owingFrom.total.add(customerIndex);
-        if (billMonth === currentMonth) owingFrom.current.add(customerIndex);
-        else if (billMonth === previousMonth) owingFrom.previous.add(customerIndex);
+        if (which === 'current') owingFrom.current.add(customerIndex);
+        else if (which === 'previous') owingFrom.previous.add(customerIndex);
         else owingFrom.other.add(customerIndex);
-      }
-      if (remaining > 0 && billMonth) {
-        const age = monthAge(currentMonth, billMonth);
+        const age = monthAge(currentMonth, bill.month);
         const bucket = age <= 0 ? ageBuckets.currentMonth
           : age === 1 ? ageBuckets.oneMonthOld
             : age === 2 ? ageBuckets.twoMonthsOld
               : ageBuckets.threePlusMonthsOld;
         bucket.bills += 1;
-        bucket.amount += remaining;
+        bucket.amount += balance;
         bucket.contributors.add(customerIndex);
       }
     }
-    // Manual baqaya (dashboard total mein shamil): sirf distinct
-    // customer gintee, raqam/note/id kabhi nahi parha jata. Remaining
-    // ka andaza entry − adjustments − settlement stamps se hai.
-    if (!isArchived && Array.isArray(customer?.manualBaqaya) && customer.manualBaqaya.length) {
-      const settledByEntry = new Map();
-      for (const bill of bills) {
-        for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
-          if (payment?.voided === true) continue;
-          for (const line of Array.isArray(payment?.manualBaqayaSettlements)
-            ? payment.manualBaqayaSettlements : []) {
-            const entryId = String(line?.entryId ?? '');
-            if (entryId) settledByEntry.set(entryId, (settledByEntry.get(entryId) ?? 0) + num(line?.amount));
-          }
-        }
-      }
-      let manualRemaining = 0;
-      for (const entry of customer.manualBaqaya) {
-        const adjusted = (Array.isArray(entry?.adjustments) ? entry.adjustments : [])
-          .reduce((sum, adjustment) => sum + Math.max(0, num(adjustment?.amount)), 0);
-        manualRemaining += Math.max(0,
-          num(entry?.amount) - adjusted - (settledByEntry.get(String(entry?.id ?? '')) ?? 0));
-      }
-      if (manualRemaining > 0) manualOwingFrom.add(customerIndex);
+    // Manual baqaya dashboard wali hi derivation se (scoped copy par,
+    // taake voided shakl wala settlement stamp bhi na ginay).
+    const manualCents = manualBaqayaOutstandingCents(scoped);
+    if (manualCents > 0) {
+      manualOutstanding += manualCents / 100;
+      manualOwingFrom.add(customerIndex);
     }
   });
 
@@ -366,12 +509,30 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     && foldedExpenses.residual.amount === null;
 
   const dashboard = options.dashboard && typeof options.dashboard === 'object' ? options.dashboard : null;
+  // Dashboard total na mile to wahi jama jo dashboard karta hai:
+  // engine bill baqaya + manual baqaya outstanding.
   const totalBaqaya = dashboard && Number.isFinite(Number(dashboard.totalDue))
     ? round2(dashboard.totalDue)
-    : round2(allBillsBaqi);
+    : round2(allBillsBaqi + manualOutstanding);
   const expectedPackageProfit = dashboard && Number.isFinite(Number(dashboard.expectedMonthlyPackageProfit))
     ? round2(dashboard.expectedMonthlyPackageProfit)
     : null;
+  // Complete profit profiles ki gintee sirf dashboard se: seedhi
+  // completeProfitProfiles, warna totalCustomers (active) minus
+  // incompleteProfitProfiles. Gintee na mile ya shak wali ho to null
+  // — expected profit roka jata hai, andaza nahi lagta. Active
+  // customer ki gintee kaafi nahi: 2 active mein 1 complete ho to
+  // munafa us ek customer ka hai.
+  const validCount = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
+  const completeProfitProfiles = (() => {
+    if (!dashboard) return null;
+    const direct = validCount(dashboard.completeProfitProfiles);
+    if (direct !== null) return direct;
+    const total = validCount(dashboard.totalCustomers);
+    const incomplete = validCount(dashboard.incompleteProfitProfiles);
+    if (total !== null && incomplete !== null && total >= incomplete) return total - incomplete;
+    return null;
+  })();
 
   // Ek hi guard har bheji janay wali text par: sawal, roadmap step aur
   // purana mashwara — jo text phone/CNIC jaisa lage woh payload mein
@@ -435,12 +596,11 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   const single = (set) => set.size === 1;
   const baqiCurrentSuppressed = suppress('baqi.current', single(owingFrom.current));
   const baqiPreviousSuppressed = suppress('baqi.previous', single(owingFrom.previous));
-  // baqi.total = current + previous + purana (+ manual): koi hissa ek
+  // baqi.total = current + previous + purana + manual: koi hissa ek
   // customer ka ho to total exact rehne se woh subtraction se khul
-  // jata hai. Manual baqaya ek customer ka ho aur dashboard total
-  // bill-baqaya se alag ho to bhi total roka jata hai.
-  const manualInTotal = dashboard && Number.isFinite(Number(dashboard.totalDue))
-    && Math.abs(totalBaqaya - round2(allBillsBaqi)) > 0.005;
+  // jata hai. Manual baqaya total mein hamesha shamil hai (dashboard
+  // tareef), is liye ek customer ka manual ho to total roka jata hai.
+  const manualInTotal = manualOutstanding > 0;
   const baqiTotalSuppressed = suppress('baqi.total',
     single(owingFrom.total) || baqiCurrentSuppressed || baqiPreviousSuppressed
     || single(owingFrom.other)
@@ -465,9 +625,37 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     collectionPreviousSuppressed || expensesPreviousSuppressed);
   const rateSuppressed = suppress('collectionRatePercent',
     billed.current > 0 && (billedCurrentSuppressed || collectionCurrentSuppressed));
+  // Settlement percent billed/baqi se subtraction se banta hai: ek
+  // taraf roki ho to ye bhi roka, warna baqi wapas nikal aata hai.
+  const settlementSuppressed = suppress('currentMonthSettlementPercent',
+    billed.current > 0 && (billedCurrentSuppressed || baqiCurrentSuppressed));
+  // Batch 23: expected profit sirf complete profiles ki gintee par —
+  // gintee 2 se kam ho ya maloom hi na ho to null + suppressed.
   const expectedSuppressed = suppress('munafa.expectedPackageProfit',
-    expectedPackageProfit !== null && active === 1);
+    expectedPackageProfit !== null
+    && (completeProfitProfiles === null || completeProfitProfiles < 2));
+  // Collection breakdown alag labelled hai magar subtraction se bandha
+  // hai (billCash + ticket + addon + manual = collection): koi hissa
+  // ek customer ka ho to poora breakdown us mahinay ka roka jata hai,
+  // warna woh hissa baqi hisson se nikal aata hai.
+  const breakdownSuppressed = {};
+  for (const which of ['current', 'previous']) {
+    const collectionSuppressed = which === 'current'
+      ? collectionCurrentSuppressed : collectionPreviousSuppressed;
+    breakdownSuppressed[which] = suppress(`collectionBreakdown.${which}`,
+      collectionSuppressed
+      || Object.entries(breakdown[which]).some(([part, value]) => value !== 0
+        && breakdownFrom[which][part].size < 2));
+  }
+  const manualSuppressed = suppress('otherDues.manualBaqaya',
+    manualOutstanding > 0 && manualOwingFrom.size < 2);
+  const installationSuppressed = suppress('otherDues.installationFeePendingRecorded',
+    installationPending > 0 && installationFrom.size < 2);
   const shown = (value, suppressed) => (suppressed ? null : round2(value));
+  const breakdownShown = (which) => Object.fromEntries(
+    Object.entries(breakdown[which]).map(([part, value]) => [
+      part, breakdownSuppressed[which] ? null : round2(value)
+    ]));
 
   const payload = {
     kind: 'business-mashir-aggregate-v1',
@@ -497,6 +685,17 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     collectionRatePercent: billed.current > 0 && !rateSuppressed
       ? Math.round((collection.current / billed.current) * 1000) / 10
       : null,
+    currentMonthSettlementPercent: billed.current > 0 && !settlementSuppressed
+      ? Math.round((appliedToCurrentBills / billed.current) * 1000) / 10
+      : null,
+    collectionBreakdown: {
+      current: breakdownShown('current'),
+      previous: breakdownShown('previous')
+    },
+    otherDues: {
+      manualBaqaya: shown(manualOutstanding, manualSuppressed),
+      installationFeePendingRecorded: shown(installationPending, installationSuppressed)
+    },
     expenses: {
       current: shown(expenseTotal.current, expensesCurrentSuppressed),
       previous: shown(expenseTotal.previous, expensesPreviousSuppressed),
@@ -710,7 +909,7 @@ export function sanitizeMashirPayloadForSend(payload) {
   // number prompt mein jatay hi nahi — chart sirf phone ke liye hai.
   if (clean.localOnlyChart === true) {
     delete clean.localOnlyChart;
-    for (const section of ['billed', 'collection', 'baqi', 'expenses', 'munafa']) {
+    for (const section of ['billed', 'collection', 'baqi', 'expenses', 'munafa', 'otherDues']) {
       if (clean[section] && typeof clean[section] === 'object') {
         clean[section] = { ...clean[section] };
         for (const key of Object.keys(clean[section])) {
@@ -718,7 +917,21 @@ export function sanitizeMashirPayloadForSend(payload) {
         }
       }
     }
+    if (clean.collectionBreakdown && typeof clean.collectionBreakdown === 'object') {
+      clean.collectionBreakdown = { ...clean.collectionBreakdown };
+      for (const which of Object.keys(clean.collectionBreakdown)) {
+        const part = clean.collectionBreakdown[which];
+        if (!part || typeof part !== 'object') continue;
+        clean.collectionBreakdown[which] = { ...part };
+        for (const key of Object.keys(clean.collectionBreakdown[which])) {
+          if (typeof clean.collectionBreakdown[which][key] === 'number') {
+            clean.collectionBreakdown[which][key] = null;
+          }
+        }
+      }
+    }
     clean.collectionRatePercent = null;
+    clean.currentMonthSettlementPercent = null;
     clean.headlineSuppressed = ['localOnlyChart'];
   }
   if (typeof clean.question === 'string' && !guardMashirQuestion(clean.question).ok) {
@@ -772,6 +985,7 @@ export function buildMashirPrompt(rawPayload) {
     'Usool: puranay tajir usool par mashwara dein — udhaar ki hadd, wasooli pehle, kharcha aamdani se bandha, stock aur cash ka farq — dukaan aur stock ki saada misal se samjhayein. Kisi qaum ya giroh ke baaray mein aam daawa na karein. Ghari hui kahani na sunayein. Jo number neeche nahi, woh daawa na karein.',
     'Agar previousAdvice diya hai to wohi baat dobara na kahein; roadmap mein jo step done hai woh ho gaya samjhein, pending par agla qadam dein.',
     'Jahan number null hai woh chhoti tadaad ki hifazat mein roka gaya hai — usay zero na samjhein aur us ka andaza daawa na karein. Jawab mein koi naam, pata, phone ya CNIC na likhein, aur koi naya number na gharrein: har raqam neeche diye gaye majmooi numberon se hi lein.',
+    'Numberon ki tareef: collection us mahinay ki kul cash hai (purana baqaya aur advance wasooli samait, is liye collectionRatePercent 100 se zyada ho sakta hai); collectionBreakdown mein ticket/addon/manual hissa alag hai aur billCash baqi cash hai. currentMonthSettlementPercent is mahinay ke bill par lagi cash/credit ka hissa hai. otherDues.manualBaqaya baqi.total mein shamil hai, installationFeePendingRecorded baqi.total mein shamil nahi — dono ko dobara na jodein.',
     'Jawab sirf JSON mein dein, koi aur text nahi:',
     '{"mashwara":"salees Urdu script mein 3 se 5 satar","qadam":"ek saaf agla qadam, ek satar","number":"woh majmooi number jis par mashwara bana","steps":["roadmap step 1","step 2","step 3"]}',
     'steps zyada se zyada 3, har step chhota aur amal ke qabil. Mashwara sirf mashwara hai, faisla malik ka hai — qeemat ya customer badalnay ka hukm na dein, sirf soch dein.'
@@ -990,11 +1204,18 @@ function readJson(storage, key) {
   }
 }
 
+/**
+ * Batch 23 storage sachai: likhna kaafi nahi, read-back tasdeeq bhi —
+ * jo likha wahi wapas parha jaye tabhi true. Storage bhara ho, setItem
+ * khamoshi se nakam ho ya purani value reh jaye to false, aur caller
+ * jhoota "save ho gaya" paighaam nahi deta.
+ */
 function writeJson(storage, key, value) {
   if (!storage) return false;
   try {
-    storage.setItem(key, JSON.stringify(value));
-    return true;
+    const serialized = JSON.stringify(value);
+    storage.setItem(key, serialized);
+    return storage.getItem(key) === serialized;
   } catch {
     return false;
   }
@@ -1013,6 +1234,12 @@ export function loadMashirAdvice(storage = defaultStorage()) {
   };
 }
 
+/**
+ * Mashwara save karta hai aur sach batata hai: { ...record, saved }.
+ * saved:false matlab storage mein nahi gaya — UI mashwara screen par
+ * warning ke saath dikhata hai, "save ho gaya" nahi kehta. Khaali ya
+ * phone/CNIC wala mashwara null hai (save ki koshish hi nahi hui).
+ */
 export function saveMashirAdvice(advice, storage = defaultStorage(), referenceDate = new Date()) {
   const record = {
     date: mashirDayKey(referenceDate),
@@ -1026,8 +1253,8 @@ export function saveMashirAdvice(advice, storage = defaultStorage(), referenceDa
   if (!guardMashirQuestion(record.mashwara).ok
       || !guardMashirQuestion(record.qadam).ok
       || !guardMashirQuestion(record.number).ok) return null;
-  writeJson(storage, MASHIR_ADVICE_STORAGE_KEY, record);
-  return record;
+  const saved = writeJson(storage, MASHIR_ADVICE_STORAGE_KEY, record);
+  return { ...record, saved };
 }
 
 /**
@@ -1049,13 +1276,18 @@ export function loadMashirRoadmap(storage = defaultStorage()) {
     .map((step) => ({ text: step.text.trim().slice(0, 200), done: step.done === true }));
 }
 
+/**
+ * Roadmap save karta hai: { steps, saved } — saved read-back tasdeeq
+ * ke baad hi true hai. Caller saved:false par warning dikhata hai aur
+ * tick wapas purani haalat par render hota hai, jhooti tasalli nahi.
+ */
 export function saveMashirRoadmap(steps, storage = defaultStorage()) {
   const cleaned = (Array.isArray(steps) ? steps : [])
     .filter((step) => step && typeof step.text === 'string' && step.text.trim())
     .slice(0, MASHIR_MAX_ROADMAP_STEPS)
     .map((step) => ({ text: step.text.trim().slice(0, 200), done: step.done === true }));
-  writeJson(storage, MASHIR_ROADMAP_STORAGE_KEY, cleaned);
-  return cleaned;
+  const saved = writeJson(storage, MASHIR_ROADMAP_STORAGE_KEY, cleaned);
+  return { steps: cleaned, saved };
 }
 
 /** Adds new advisor steps; a step already on the list (done or pending) is never duplicated. */

@@ -119,11 +119,19 @@ export function getGeminiKeys(storage = defaultStorage()) {
   }
 }
 
+/**
+ * Batch 23 storage sachai: likhna kaafi nahi, read-back tasdeeq bhi —
+ * jo likha wahi wapas parha jaye tabhi true. Storage bhara ho ya
+ * setItem khamoshi se nakam ho to false, aur har caller jhoota
+ * "save/delete ho gaya" paighaam rokta hai. Key ki value kabhi
+ * error/log mein nahi jati — muqabla sirf andar hota hai.
+ */
 function saveGeminiKeys(keys, storage) {
   if (!storage) return false;
   try {
-    storage.setItem(GEMINI_KEYS_STORAGE_KEY, JSON.stringify(keys.map(sanitizeGeminiKeyEntry)));
-    return true;
+    const serialized = JSON.stringify(keys.map(sanitizeGeminiKeyEntry));
+    storage.setItem(GEMINI_KEYS_STORAGE_KEY, serialized);
+    return storage.getItem(GEMINI_KEYS_STORAGE_KEY) === serialized;
   } catch {
     return false;
   }
@@ -151,7 +159,9 @@ export function addGeminiKey(label, key, storage = defaultStorage()) {
     status: 'unused'
   });
   keys.push(entry);
-  saveGeminiKeys(keys, storage);
+  // Storage fail par ok:false aur entry bhi wapas nahi — caller key
+  // save honay ka jhoota paighaam nahi de sakta.
+  if (!saveGeminiKeys(keys, storage)) return { ok: false, error: 'storage' };
   return { ok: true, entry };
 }
 
@@ -219,7 +229,14 @@ export function addGeminiKeysBulk(text, storage = defaultStorage()) {
     });
     added.push(entry);
   }
-  if (added.length) saveGeminiKeys([...stored, ...added], storage);
+  if (added.length && !saveGeminiKeys([...stored, ...added], storage)) {
+    // Kuch save nahi hua: added gintee jhooti nahi jati, storageError
+    // saaf hai taake UI salees storage paighaam dikha sakay.
+    return {
+      added: [], addedCount: 0, duplicateCount, invalidCount, emptyCount,
+      skippedOverLimit, storageError: true
+    };
+  }
   return { added, addedCount: added.length, duplicateCount, invalidCount, emptyCount, skippedOverLimit };
 }
 
@@ -233,19 +250,20 @@ export function removeGeminiKey(id, storage = defaultStorage()) {
   const keys = getGeminiKeys(storage);
   const kept = keys.filter((entry) => entry.id !== id);
   if (kept.length === keys.length) return false;
-  saveGeminiKeys(kept, storage);
-  return true;
+  // Read-back tasdeeq ke baghair delete ka daawa nahi.
+  return saveGeminiKeys(kept, storage);
 }
 
 /**
  * Deletes EVERY stored key (multi-key sachai: card par "sab delete" ka
  * raasta, taake ek delete ke baad baqi keys chhupi na reh jayen).
  * @param {Storage|null} [storage]
- * @returns {number} kitni keys delete hui
+ * @returns {number} kitni keys delete hui; storage fail par -1
+ *   (keys waisi ki waisi hain, delete ka jhoota daawa nahi)
  */
 export function removeAllGeminiKeys(storage = defaultStorage()) {
   const count = getGeminiKeys(storage).length;
-  if (count) saveGeminiKeys([], storage);
+  if (count && !saveGeminiKeys([], storage)) return -1;
   return count;
 }
 
@@ -262,8 +280,7 @@ export function renameGeminiKey(id, label, storage = defaultStorage()) {
   if (!entry) return false;
   const next = String(label ?? '').trim().slice(0, 40);
   if (next) entry.label = next;
-  saveGeminiKeys(keys, storage);
-  return true;
+  return saveGeminiKeys(keys, storage);
 }
 
 /**
@@ -278,8 +295,7 @@ export function setGeminiKeyEnabled(id, enabled, storage = defaultStorage()) {
   const entry = keys.find((item) => item.id === id);
   if (!entry) return false;
   entry.enabled = enabled !== false;
-  saveGeminiKeys(keys, storage);
-  return true;
+  return saveGeminiKeys(keys, storage);
 }
 
 function updateGeminiKey(id, patch, storage) {
@@ -287,8 +303,7 @@ function updateGeminiKey(id, patch, storage) {
   const entry = keys.find((item) => item.id === id);
   if (!entry) return null;
   Object.assign(entry, patch);
-  saveGeminiKeys(keys, storage);
-  return entry;
+  return saveGeminiKeys(keys, storage) ? entry : null;
 }
 
 /**
@@ -337,8 +352,7 @@ export function markKeyActive(id, storage = defaultStorage()) {
   entry.lastUsed = nowMs();
   entry.exhaustedAt = null;
   entry.cooldownUntil = null;
-  saveGeminiKeys(keys, storage);
-  return entry;
+  return saveGeminiKeys(keys, storage) ? entry : null;
 }
 
 /**
@@ -380,8 +394,9 @@ export function recordKeyTest(id, result, storage = defaultStorage()) {
   }
   // network / timeout / error: status nahi hilta — dead connection ya
   // slow net dead key nahi hai.
-  saveGeminiKeys(keys, storage);
-  return entry;
+  // Status save na ho to null: UI test ka natija to bata sakta hai,
+  // magar status save honay ka daawa nahi kar sakta.
+  return saveGeminiKeys(keys, storage) ? entry : null;
 }
 
 /**

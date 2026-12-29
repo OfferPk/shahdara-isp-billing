@@ -24,7 +24,7 @@
 // snapshot ek hi definition gintay hain (core monthPendingCents:
 // ghair-archived priced bill ka allocation baqaya).
 
-import { calculatePaymentAllocations, manualBaqayaOutstandingCents, monthPendingCents, monthsForHistory, formatPKR } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, dedupedCustomerMonthBills, manualBaqayaOutstandingCents, monthPendingCents, monthsForHistory, formatPKR } from './core.js';
 import { installationFeeQueueRows, parseInstallationFeeInput } from './installation-dashboard.js';
 import { t } from './nav-language.js';
 
@@ -97,6 +97,19 @@ export function installationPendingSummary(customers) {
     collectedTotal: sum((row) => row.collected ?? 0),
     writtenTotal: sum((row) => row.fee ?? 0)
   };
+}
+
+/**
+ * Batch23: satar/confirm ki pehchan ek jagah — '#number Naam ·
+ * Urdu naam'. Number ya Urdu naam na ho to woh hissa khaali rehta
+ * hai, andazay se kuch nahi judta.
+ */
+export function installPendingRowSubject(row) {
+  if (!row || !row.name) return '';
+  const number = Number.isSafeInteger(row.customerNumber) && row.customerNumber > 0
+    ? `#${row.customerNumber} ` : '';
+  const urdu = row.nameUrdu ? ` · ${row.nameUrdu}` : '';
+  return `${number}${row.name}${urdu}`;
 }
 
 function findRow(customers, id) {
@@ -251,8 +264,12 @@ export function applyInstallationClear(customers, id) {
  * engine balance hai jo purana Total Dues ginta hai (har bill,
  * archived bahar, manual baqaya shamil) — sirf mahinay ke hisaab
  * se baanta gaya hai, is liye:
- *   thisMonth + nextMonth + olderManual === oldTotal (purana figure)
+ *   thisMonth + nextMonth + olderManual + future === oldTotal
  *   oldTotal + installationPending === grandTotal (naya kul)
+ * Batch23: duplicate canonical mahina ek dafa (dedupe ek jagah
+ * core mein), namumkin mahina bahar, aur aglay mahinay se aagay ke
+ * bill 'purana' nahi kehlatay — woh future satar mein sachay label
+ * ke saath aatay hain.
  */
 export function duesBreakdown(state, referenceDate = new Date()) {
   const currentMonth = monthsForHistory(referenceDate)[0];
@@ -265,26 +282,28 @@ export function duesBreakdown(state, referenceDate = new Date()) {
   const thisMonthCents = monthPendingCents(state, currentMonth, allocations).pendingCents;
   const nextMonthCents = monthPendingCents(state, nextMonth, allocations).pendingCents;
   let olderManualCents = 0;
+  let futureCents = 0;
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object' || customer.archived) continue;
-    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
-      if (!bill || typeof bill !== 'object') continue;
-      if (bill.month === currentMonth || bill.month === nextMonth) continue;
-      const balance = allocations.forMonth?.(customer.id, bill.month)?.balanceDueCents;
+    for (const { month } of dedupedCustomerMonthBills(customer)) {
+      if (month === currentMonth || month === nextMonth) continue;
+      const balance = allocations.forMonth?.(customer.id, month)?.balanceDueCents;
       if (!(typeof balance === 'number' && balance > 0)) continue;
-      olderManualCents += balance;
+      if (month > nextMonth) futureCents += balance;
+      else olderManualCents += balance;
     }
     olderManualCents += manualBaqayaOutstandingCents(customer);
   }
   const install = installationPendingSummary(state?.customers || []);
   const installationPendingCents = Math.round(install.pendingTotal * 100);
-  const oldTotalCents = thisMonthCents + nextMonthCents + olderManualCents;
+  const oldTotalCents = thisMonthCents + nextMonthCents + olderManualCents + futureCents;
   return {
     currentMonth,
     nextMonth,
     thisMonthCents,
     nextMonthCents,
     olderManualCents,
+    futureCents,
     oldTotalCents,
     installationPendingCents,
     installationPendingCount: install.pendingCount,
@@ -299,30 +318,47 @@ export function duesBreakdown(state, referenceDate = new Date()) {
  * mein na ho to live satar aakhir mein (saved:false) — closing par
  * wahi figure snapshot ban kar mehfooz ho jayegi. Duplicate/ghalat
  * mahina ek hi dafa, aakhri snapshot jeet-ta hai.
+ * Batch23: mehfooz closingon ke darmiyan ghayab pichhla mahina
+ * khamoshi se nahi koodta — woh wazeh record-nahi satar hai
+ * (missing:true, pending:null), cumulative mein us ki rakam
+ * andazay se nahi judti. autoClosePreviousMonth aam tor par in
+ * mahinon ko tartib se band kar deta hai; jo phir bhi ghayab ho
+ * (pehli closing se pehle ke mahinay, ya 24-mahina had se puranay)
+ * woh yahan sachay label ke saath dikhta hai.
  */
 export function monthlyClosingReport(state, livePending = null, referenceDate = new Date()) {
   const currentMonth = monthsForHistory(referenceDate)[0];
   const byMonth = new Map();
   for (const snap of (Array.isArray(state?.monthlyClosings) ? state.monthlyClosings : [])) {
     if (!snap || typeof snap !== 'object') continue;
-    const month = typeof snap.month === 'string' ? snap.month.trim() : '';
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    const month = canonicalBillMonth(snap.month);
+    if (!month) continue;
     const pending = Number(snap.pending);
     if (!Number.isFinite(pending) || pending < 0) continue;
     byMonth.set(month, roundMoney(pending));
   }
   const rows = [...byMonth.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([month, pending]) => ({ month, pending, saved: true }));
+    .map(([month, pending]) => ({ month, pending, saved: true, missing: false }));
   if (livePending !== null && livePending !== undefined
     && Number.isFinite(Number(livePending)) && Number(livePending) >= 0
     && !byMonth.has(currentMonth)) {
-    rows.push({ month: currentMonth, pending: roundMoney(Number(livePending)), saved: false });
-    rows.sort((a, b) => a.month.localeCompare(b.month));
+    rows.push({ month: currentMonth, pending: roundMoney(Number(livePending)), saved: false, missing: false });
   }
+  if (byMonth.size) {
+    const earliestSaved = [...byMonth.keys()].sort()[0];
+    const capStart = shiftMonthKey(currentMonth, -24);
+    let month = earliestSaved < capStart ? capStart : earliestSaved;
+    for (; month < currentMonth; month = shiftMonthKey(month, 1)) {
+      if (!byMonth.has(month)) {
+        rows.push({ month, pending: null, saved: false, missing: true });
+      }
+    }
+  }
+  rows.sort((a, b) => a.month.localeCompare(b.month));
   let cumulative = 0;
   for (const row of rows) {
-    cumulative = roundMoney(cumulative + row.pending);
+    if (!row.missing) cumulative = roundMoney(cumulative + row.pending);
     row.cumulative = cumulative;
   }
   return { rows, cumulativeTotal: cumulative, currentMonth };
@@ -379,6 +415,7 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
     + line('b21_this_month', breakdown.thisMonthCents)
     + line('b21_next_month', breakdown.nextMonthCents)
     + (breakdown.olderManualCents > 0 ? line('b21_older_manual', breakdown.olderManualCents) : '')
+    + (breakdown.futureCents > 0 ? line('b23_future_months', breakdown.futureCents) : '')
     + line('b21_old_total_dues', breakdown.oldTotalCents)
     + line('b21_install_pending', breakdown.installationPendingCents)
     + line('b21_grand_total', breakdown.grandTotalCents, true)
@@ -387,9 +424,13 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
       : '')
     + '</div>';
   const userRows = install.rows.map((row) => {
-    const searchText = escapeHtml(`${row.name} ${row.mohalla}`.toLowerCase());
+    // Batch23: search naam/mohalla ke saath #number, khaali number
+    // aur Urdu naam par bhi — ek jaisay naam alag pehchan se miltay hain.
+    const numberText = row.customerNumber ? `#${row.customerNumber} ${row.customerNumber}` : '';
+    const searchText = escapeHtml(`${numberText} ${row.name} ${row.nameUrdu || ''} ${row.mohalla}`.toLowerCase());
+    const subject = installPendingRowSubject(row);
     return `<div class="b21-user" data-b21-search="${searchText}">`
-      + `<div class="b21-user-head"><span><strong>${escapeHtml(row.name)}</strong>`
+      + `<div class="b21-user-head"><span><strong>${escapeHtml(subject)}</strong>`
       + `${row.mohalla ? ` · ${escapeHtml(row.mohalla)}` : ''}<br>`
       + `<span class="b21-status">${escapeHtml(rowStatusText(row, lang))}</span></span></div>`
       + `<details class="b21-edit"><summary>${escapeHtml(t('b21_edit', lang))}</summary>`
@@ -410,10 +451,13 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
     + `<label class="b21-label">${escapeHtml(t('b21_search_label', lang))}`
     + `<input class="b21-input" data-b21-filter type="search" autocomplete="off" placeholder="${escapeHtml(t('b21_search_ph', lang))}"></label>`
     + `<div class="b21-users">${userRows}</div></details>`;
-  const closingRows = closing.rows.map((row) => `<div class="b21-row">`
-    + `<span>${escapeHtml(monthLabel(row.month, lang))} · ${escapeHtml(t(row.saved ? 'b21_closing_saved' : 'b21_closing_live', lang))}</span>`
-    + `<span>${escapeHtml(t('b21_closing_pending', lang))} <strong>${escapeHtml(formatPKR(row.pending))}</strong>`
-    + ` · ${escapeHtml(t('b21_closing_cumulative', lang))} <strong>${escapeHtml(formatPKR(row.cumulative))}</strong></span></div>`).join('');
+  const closingRows = closing.rows.map((row) => (row.missing
+    ? `<div class="b21-row"><span>${escapeHtml(monthLabel(row.month, lang))} · ${escapeHtml(t('b23_closing_missing', lang))}</span>`
+      + `<span>${escapeHtml(t('b23_closing_no_record', lang))}</span></div>`
+    : `<div class="b21-row">`
+      + `<span>${escapeHtml(monthLabel(row.month, lang))} · ${escapeHtml(t(row.saved ? 'b21_closing_saved' : 'b21_closing_live', lang))}</span>`
+      + `<span>${escapeHtml(t('b21_closing_pending', lang))} <strong>${escapeHtml(formatPKR(row.pending))}</strong>`
+      + ` · ${escapeHtml(t('b21_closing_cumulative', lang))} <strong>${escapeHtml(formatPKR(row.cumulative))}</strong></span></div>`)).join('');
   const closingHtml = `<details class="b21-closing"${dir}>`
     + `<summary><strong>${escapeHtml(t('b21_closing_title', lang))}</strong> · `
     + `${escapeHtml(t('b22_closing_still_due', lang))} `

@@ -379,7 +379,7 @@ test('wiring: a split collection never arms the reversal undo — it disarms it'
 test('wiring: the undo reverses through the recorder and returns to the entry form', () => {
   const start = wiringSrc.indexOf('function executeReversalUndo()');
   assert.ok(start > 0, 'execute function found');
-  const slice = wiringSrc.slice(start, start + 2600);
+  const slice = wiringSrc.slice(start, start + 3600) /* Batch23 QC3: save-fail re-arm block */;
   assert.match(slice, /quickCollectReversalUndoAllowed\(ctx\.savedAtMs, Date\.now\(\)\)/);
   assert.match(slice, /quickCollectReversalUndoFields\(original,/);
   assert.match(slice, /addPayment\(state, ctx\.customerId, ctx\.month, fields, new Date\(\)\)/);
@@ -394,7 +394,7 @@ test('wiring: the undo reverses through the recorder and returns to the entry fo
 
 test('wiring: undo after sixty seconds is refused with a plain message', () => {
   const start = wiringSrc.indexOf('function executeReversalUndo()');
-  const slice = wiringSrc.slice(start, start + 2600);
+  const slice = wiringSrc.slice(start, start + 3600) /* Batch23 QC3: save-fail re-arm block */;
   // Plan 549: the refusal wording moved into nav-language.js (key
   // qc_toast_reversal_window_passed, English byte-identical) — the
   // wording itself is unchanged, only its home moved, so this pin

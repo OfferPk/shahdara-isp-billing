@@ -288,11 +288,25 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
       const promiseAmount = Number(details?.promiseAmount);
       const amountPart = Number.isFinite(promiseAmount) && promiseAmount > 0
         ? `${formatPKR(promiseAmount)} ` : '';
+      // Batch23 Due: the promise figure is compared with the
+      // baqaya actually remaining. A part-payment since the
+      // waada (promise above the remaining balance) used to read
+      // "PKR 2,000 ... is still outstanding" when only PKR 500
+      // remained — the draft now names the original waada AND
+      // the now-remaining figure, exactly like the Due card chip
+      // (due_waada_remaining_now / اب باقی). Promise at or below
+      // the remaining balance keeps the old truthful line
+      // byte-identical; the Total payable line already names the
+      // full remaining figure there.
+      const remainingPart = Number.isFinite(promiseAmount) && promiseAmount > outstanding
+        ? `; now remaining ${formatPKR(outstanding)}` : '';
       const waadaLine = promiseDate < asOf
-        ? `Waada promise: ${amountPart}was due on ${formatReceiptDate(promiseDate)} and is still outstanding.`
+        ? (remainingPart
+          ? `Waada promise: ${amountPart}was due on ${formatReceiptDate(promiseDate)}${remainingPart}.`
+          : `Waada promise: ${amountPart}was due on ${formatReceiptDate(promiseDate)} and is still outstanding.`)
         : promiseDate === asOf
-          ? `Waada promise: ${amountPart}due today (${formatReceiptDate(promiseDate)}).`
-          : `Waada promise: ${amountPart}due on ${formatReceiptDate(promiseDate)}.`;
+          ? `Waada promise: ${amountPart}due today (${formatReceiptDate(promiseDate)})${remainingPart}.`
+          : `Waada promise: ${amountPart}due on ${formatReceiptDate(promiseDate)}${remainingPart}.`;
       const packageAt = lines.findIndex(line => line.startsWith('Package:'));
       lines.splice(packageAt >= 0 ? packageAt + 1 : lines.length, 0, waadaLine);
     }

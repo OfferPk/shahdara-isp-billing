@@ -134,15 +134,20 @@ export function recoveryPhoneLines(customer) {
   const clean = (v) => String(v ?? '').trim();
   const digits = (v) => clean(v).replace(/\D/g, '').replace(/^92(?=3\d{9}$)/, '0');
   const phone = clean(customer.phone) || clean(customer.customerPhone); // Batch21 legacy fallback
+  // Batch23 Due: the line names the field the number actually
+  // came from — an alias-only number edits from `customerPhone`
+  // (editor prefilled with the alias, save syncs primary+alias),
+  // instead of opening an empty editor over a shown number.
+  const phoneField = clean(customer.phone) ? 'phone' : 'customerPhone';
   const whatsapp = clean(customer.whatsappPhone);
   const alternate = clean(customer.alternatePhone);
   const lines = [];
   if (phone && whatsapp && digits(phone) !== digits(whatsapp)) {
-    lines.push({ kind: 'call', field: 'phone', value: phone });
+    lines.push({ kind: 'call', field: phoneField, value: phone });
     lines.push({ kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
   } else if (phone || whatsapp) {
     lines.push(phone
-      ? { kind: 'call-whatsapp', field: 'phone', value: phone }
+      ? { kind: 'call-whatsapp', field: phoneField, value: phone }
       : { kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
   }
   if (alternate && digits(alternate) !== digits(phone) && digits(alternate) !== digits(whatsapp)) {
@@ -312,12 +317,30 @@ export function recoveryRowMatches(row, customer, filter = {}) {
   // Batch16 Due: Charges pill — every row with pending ticket/boost
   // charges (charges-only AND bill+charges), Waada-style cross-cut.
   if (!recoveryFilter.ignorePriority && recoveryFilter.priority==='charges'&&!(row.chargesCents>0)) return false;
-  if (!recoveryFilter.ignorePriority && priority !== 'all' && priority !== 'waada' && priority !== 'charges' && row.group !== priority) return false;
+  // Batch23 Due: Installation pill — every row with installation
+  // baqaya pending (install-only AND bill+install), Charges-style
+  // cross-cut. Unknown collected (pending 0) never lists here:
+  // no guessed pending, the Dashboard rule. Score/group untouched.
+  if (!recoveryFilter.ignorePriority && priority==='installation'&&!(row.installationPendingCents>0)) return false;
+  if (!recoveryFilter.ignorePriority && priority !== 'all' && priority !== 'waada' && priority !== 'charges' && priority !== 'installation' && row.group !== priority) return false;
   // Batch19 DUE4: one match helper — k:unassigned matches the
   // rows the option was built from (canonicalMohalla null).
   if (!recoveryMohallaMatches(row.area,recoveryFilter.mohalla)) return false;
-  const query = String(recoveryFilter.query ?? '').trim().toLowerCase();
+  let query = String(recoveryFilter.query ?? '').trim().toLowerCase();
   if (!query) return true;
+  // Batch23 Due: the search word "installation" (or انسٹالیشن /
+  // install) names the installation-baqaya rows — it matched
+  // nothing before, so install-only customers were unfindable by
+  // the very word on their card. The token is an AND condition:
+  // "ali installation" is Ali AND installation pending; the word
+  // alone lists every installation-pending row.
+  const installWords = new Set(['installation', 'install', 'انسٹالیشن', 'انسٹال']);
+  const queryWords = query.split(/\s+/).filter(Boolean);
+  if (queryWords.some(word => installWords.has(word))) {
+    if (!(row.installationPendingCents > 0)) return false;
+    query = queryWords.filter(word => !installWords.has(word)).join(' ');
+    if (!query) return true;
+  }
   // Batch10 Due: #ID canonical — Urdu digits fold, leading zeros
   // and "# 102" name the same customer; exact ID matches here and
   // the render lifts that row first (below).
@@ -768,11 +791,15 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);
       return;
     }
-    const next=updateCustomerProfile(getState(),customerId,{[field]:value});
+    // Batch23 Due: editing the legacy alias writes the primary
+    // AND the alias to the same new value — the shown number is
+    // the updated number everywhere, no stale alias left behind.
+    const next=updateCustomerProfile(getState(),customerId,
+      field==='customerPhone'?{phone:value,customerPhone:value}:{[field]:value});
     if(typeof onSaveState==='function')onSaveState(next);
     recoveryPhoneEditing=null;
     renderRecovery();
-    focusRecoveryPhoneReturn(customerId,field);
+    focusRecoveryPhoneReturn(customerId,field==='customerPhone'?'phone':field);
     if(typeof onToast==='function')onToast(t('due_phone_saved'),{type:'success'});
   };
   // Reports Status polish: the WhatsApp / Remind <details> open state
@@ -846,16 +873,16 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch8 Due single-pass: each row is match-checked once;
     // pill counts, group sets and all totals come from that pass.
     // Sort runs only for groups the render budget reaches.
-    const pillCounts={all:0,waada:0,charges:0};
+    const pillCounts={all:0,waada:0,charges:0,installation:0};
     let recoveryShownChargesCents=0;
     let recoveryShownFutureCents=0,recoveryShownInstallCents=0;
     const groupData=result.groups.map(group=>{
       const filtered=[];let cents=0,arrears=0,current=0;
       for(const row of group.customers){
         if(!recoveryRowMatches(row,customerById.get(row.customerId)??null,{...recoveryFilter,ignorePriority:true}))continue;
-        pillCounts.all++;if(row.waadaDue)pillCounts.waada++;if(row.chargesCents>0)pillCounts.charges++;
+        pillCounts.all++;if(row.waadaDue)pillCounts.waada++;if(row.chargesCents>0)pillCounts.charges++;if(row.installationPendingCents>0)pillCounts.installation++;
         pillCounts[row.group]=(pillCounts[row.group]??0)+1;
-        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:row.group===recoveryFilter.priority);
+        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:recoveryFilter.priority==='installation'?row.installationPendingCents>0:row.group===recoveryFilter.priority);
         if(!priorityOk)continue;
         filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);recoveryShownFutureCents+=(row.futureBillCents||0);recoveryShownInstallCents+=(row.installationPendingCents||0);
       }
@@ -890,7 +917,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch22 Due: installation wasooli on the card — rakam
         // connectionFeeCollected mein jati hai, bill payment
         // kabhi nahi banta. Editor sirf pending par dikhta hai.
-        const installEditor=row.installationPendingCents>0?`<span class="recovery-install-editor" style="display:flex;gap:6px;align-items:center;width:100%"><input type="number" inputmode="decimal" min="0" step="0.01" placeholder="${escapeHtml(String(row.installationPending))}" aria-label="${escapeHtml(t('due_install_amount_aria',null,{name:row.name}))}" data-recovery-install-input="${escapeHtml(row.customerId)}" style="min-height:44px;flex:1;min-width:0"><button class="secondary-button" type="button" style="min-height:44px" aria-label="${escapeHtml(t('due_install_collect_aria',null,{name:row.name}))}" data-recovery-install-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('due_install_collect'))}</button></span>`:'';
+        // Batch23 Due: editor amount wale tang column se nikal
+        // kar card ki poori chaudi satar par hai (head ke neechay)
+        // — 360px par input+button ab sikudte nahi.
+        const installEditor=row.installationPendingCents>0?`<div class="recovery-install-editor"><input type="number" inputmode="decimal" min="0" step="0.01" placeholder="${escapeHtml(String(row.installationPending))}" aria-label="${escapeHtml(t('due_install_amount_aria',null,{name:row.name}))}" data-recovery-install-input="${escapeHtml(row.customerId)}"><button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_install_collect_aria',null,{name:row.name}))}" data-recovery-install-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('due_install_collect'))}</button></div>`:'';
         // Batch19 DUE4: blocked / vacation-hold / shield badges on
         // the card (display-only, from the customer record — the
         // scorer row and due figure are untouched), same words
@@ -943,7 +973,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(savedPhone.trim())contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-disabled="true" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t(chosenTemplate==='payment-confirmation'&&!lastPaid?'due_no_saved_payment':'due_no_whatsapp_number'))}</a>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${installLine}${futureLine}${installEditor}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${installOnly?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId))}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${installLine}${futureLine}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${installEditor}${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${installOnly?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId),undefined,null,`📩 ${t('due_bill_reminder')}`)}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
@@ -962,11 +992,16 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // payable, so the charges subtotal is named separately — the
     // payable is never mistaken for charges alone. Other states keep
     // the line byte-identical.
+    // Batch23 Due: same rule on the Installation pill — the
+    // installation subtotal (due_showing_install) is named beside
+    // the full payable whenever installation baqaya is in the
+    // filtered set, so the pill total is never read as
+    // installation alone.
     if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}${recoveryFilter.priority==='charges'?` · ${t('due_showing_charges',null,{charges:formatAmount(recoveryShownChargesCents/100)})}`:''}${recoveryShownFutureCents>0?` · ${t('due_showing_next',null,{amount:formatAmount(recoveryShownFutureCents/100)})}`:''}${recoveryShownInstallCents>0?` · ${t('due_showing_install',null,{amount:formatAmount(recoveryShownInstallCents/100)})}`:''}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
-    const pillLabelKeys={all:'recovery_pill_all','High Priority':'recovery_pill_high','Medium Priority':'recovery_pill_medium','Low Priority':'recovery_pill_low',waada:'recovery_pill_waada',charges:'recovery_pill_charges'};
+    const pillLabelKeys={all:'recovery_pill_all','High Priority':'recovery_pill_high','Medium Priority':'recovery_pill_medium','Low Priority':'recovery_pill_low',waada:'recovery_pill_waada',charges:'recovery_pill_charges',installation:'recovery_pill_installation'};
     document.querySelectorAll('[data-recovery-priority]').forEach(button=>{
       const key=button.dataset.recoveryPriority;
       button.textContent=`${t(pillLabelKeys[key]??'recovery_pill_all')} (${pillCounts[key]??0})`;

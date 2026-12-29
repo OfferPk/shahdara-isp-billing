@@ -106,27 +106,30 @@ test('example 1 (AWAIS): package-less customer pays 2,000 -> package 2,000, bill
   assert.equal(Number(billOf(november, '2026-11').dueAmount), 2000);
 });
 
-test('example 2: package 2,000, next month fee taken at 1,000 -> bill and package become 1,000, following month bills 1,000', () => {
+test('example 2 (Batch23 QC1): package 2,000, missing month known-priced 2,000, 1,000 taken is a PARTIAL — bill and package stay 2,000, remainder due', () => {
+  // Batch23 QC1 supersedes the old example-2 reading for a
+  // KNOWN-price missing month: the payable already showed 2,000, so
+  // 1,000 against it is a partial exactly as on a priced bill
+  // (2026-12-04 rule) — it must not silently reprice the month,
+  // move the package and erase the remainder/waada. An intentional
+  // downgrade goes through the explicit package-change control;
+  // unknown-price months keep the fee-decision follow (example 1).
   const before = septemberSettledState();
   assert.equal(customerOf(before).monthlySellingAmount, 2000);
   assert.equal(billOf(before, '2026-10'), undefined, 'October not priced yet in the pre-payment state');
   const { nextState, receipt } = executeQuickCollection(before, {
     customerId: 'seed-001', month: '2026-10', amount: 1000, date: '2026-10-05', method: 'Cash'
   }, OCT_5);
-  assert.deepEqual(receipt.packageAutoSet, { fee: 1000, packageLabel: '3Mbps / 100GB' });
+  assert.equal(receipt.packageAutoSet, null);
   const customer = customerOf(nextState);
-  assert.equal(customer.monthlySellingAmount, 1000);
-  assert.equal(customer.packageSpeed, '3Mbps / 100GB');
-  // October's bill stands at 1,000 and is settled by the 1,000 taken.
-  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 1000);
-  assert.equal(balanceOf(nextState, '2026-10'), 0);
-  const last = customer.packageHistory.at(-1);
-  assert.equal(last.oldMonthlyRate, 2000);
-  assert.equal(last.newMonthlyRate, 1000);
-  assert.equal(last.staffName, AUTO_PACKAGE_STAFF_NAME);
-  // The following month bills 1,000 with no manual change.
+  assert.equal(customer.monthlySellingAmount, 2000);
+  // October's bill stands at its known price; 1,000 remains due.
+  assert.equal(Number(billOf(nextState, '2026-10').dueAmount), 2000);
+  assert.equal(balanceOf(nextState, '2026-10'), 100000);
+  assert.equal(receipt.payableRemaining, 1000);
+  // The following month still bills the standing package.
   const november = generateMonthlyBillsThroughCurrentMonth(nextState, NOV_2);
-  assert.equal(Number(billOf(november, '2026-11').dueAmount), 1000);
+  assert.equal(Number(billOf(november, '2026-11').dueAmount), 2000);
 });
 
 // User decision 2026-12-04 (superseding the 2026-11-12 priced-month
@@ -340,7 +343,7 @@ test('i18n + wiring: the auto-set note exists in both dictionaries and both entr
     assert.ok(TRANSLATIONS[lang].pkg_auto_set_note.includes('{amount}'), `${lang} note keeps the amount placeholder`);
   }
   const qc = readFileSync(new URL('../nav-quick-collect.js', import.meta.url), 'utf8');
-  assert.ok(qc.includes('autoPackageFromPayment(state, nextState'), 'Quick Collect (and Field Mode / Bulk / Group through it) applies the follow');
+  assert.ok(qc.includes('autoPackageFromPayment(pricedBaseState, nextState'), 'Quick Collect (and Field Mode / Bulk / Group through it) applies the follow from the priced base state (Batch23 QC1)');
   assert.ok(qc.includes("t('pkg_auto_set_note'"), 'the receipt card prints the note through t()');
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.ok(app.includes('autoPackageFromPayment(stateBeforePayment, state'), 'the profile payment form applies the follow from its pre-payment state');

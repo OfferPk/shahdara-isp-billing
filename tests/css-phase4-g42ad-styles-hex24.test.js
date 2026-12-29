@@ -29,7 +29,7 @@ const body = strip(raw);
 const tokens = strip(read('tokens.css'));
 
 test('G42ad: ink sites ride the bare token', () => {
-  assert.equal(body.split('var(--ink)').length - 1, 225 /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */ /* install-screen 2026-12-27 */ /* QC CSS batch 2026-12-19: concession select ink joins */ /* Quick Collect file and confirm ink joins */ /* top-defaulters modal/chart ink */);
+  assert.equal(body.split('var(--ink)').length - 1, 226 /* Business Khooji ink +1 2026-12-29 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */ /* install-screen 2026-12-27 */ /* QC CSS batch 2026-12-19: concession select ink joins */ /* Quick Collect file and confirm ink joins */ /* top-defaulters modal/chart ink */);
   assert.ok(!/var\(--ink\s*,\s*#/.test(raw),
     'dead ink fallback remains');
   assert.ok(!/var\(--ink\s*,\s*var\(/.test(raw),

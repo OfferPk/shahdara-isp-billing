@@ -24,7 +24,7 @@ test('G13v8-1: rare values gone, only scale plus the held 320 remain', () => {
 });
 
 test('G13v8-2: scale census after alignment', () => {
-  assert.equal(count(380), 11);
+  assert.equal(count(380), 12); /* Business Khooji bar-row <=380 (house scale) +1 2026-12-29 */
   assert.equal(count(480), 11); /* search-placeholder <=480 block +1 */
   assert.equal(count(700), 15);
   assert.equal(count(800), 12);

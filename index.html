@@ -411,6 +411,10 @@
         <span class="home-kpi-sub" id="wadaHomeSub" style="color:#ede9fe;white-space:normal;overflow:visible;text-overflow:clip">No promises recorded yet</span>
         <span class="home-kpi-progress" id="wadaHomeBar" aria-hidden="true" style="height:8px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden" hidden><span class="home-kpi-progress-fill" id="wadaHomeBarFill" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#c4b5fd,#f5f3ff,#c4b5fd);background-size:200% 100%"></span></span>
       </button>
+      <!-- Business Khooji (Chief 2026-12-29): Aaj ka mashwara card.
+           Chief ki apni Gemini key, sirf majmooi number, preview ke
+           baghair kuch nahi bheja jata. Controller: business-mashir-ui.js -->
+      <section id="businessMashirCard" class="business-mashir-card" aria-label="Business Khooji"></section>
       <!-- Home Dashboard overhaul: ONE unified Share / Digest menu.
            It replaces three standalone buttons: Copy Morning Briefing
            (was in the briefing header), Send to my WhatsApp (was in
@@ -6110,7 +6114,7 @@
         <span class="more-menu-toggle-switch" aria-hidden="true"></span>
       </button>
       <button type="button" data-mobile-more="digital-settings" id="mobileMoreDigitalSettingsBtn">💳 Digital Payments &amp; QR Settings</button>
-      <button type="button" data-mobile-more="gemini-keys" id="mobileMoreGeminiKeysBtn" hidden>🤖 Gemini API Keys</button>
+      <button type="button" data-mobile-more="gemini-keys" id="mobileMoreGeminiKeysBtn">🤖 Gemini API Keys</button>
       <button type="button" data-mobile-more="receipt-footer" id="mobileMoreReceiptFooterBtn" data-i18n="rcptfoot_menu">🧾 Receipt Footer Studio</button>
       <button type="button" data-mobile-more="business-identity" id="mobileMoreBusinessIdentityBtn" data-i18n="bizid_menu">🏢 Official Name &amp; Number</button>
       <button type="button" data-mobile-more="owner-pin" id="mobileMoreOwnerPinBtn" data-i18n="pin_menu_btn">🔐 Owner PIN &amp; Restricted Mode</button>

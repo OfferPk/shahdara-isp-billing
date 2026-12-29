@@ -25,6 +25,7 @@ import { taggedFirstMonths, firstMonthWaiverOf } from './new-customer-tag.js';
 import { openSheetElements, closeSheetElements, pickerRowsHtml } from './bottom-sheet-picker.js';
 import { initDigitalPaymentsSettingsModal, getDigitalPaymentsSettings, saveDigitalPaymentsSettings, DIGITAL_PAYMENTS_SETTINGS_KEY } from './digital-payments-settings.js?v=1.11.0';
 import { initGeminiKeysSettingsModal } from './gemini-keys-settings.js?v=1.11.0';
+import { initBusinessMashirCard } from './business-mashir-ui.js?v=1.11.0';
 import { initReceiptFooterStudioModal, getReceiptFooter, saveReceiptFooter, buildReceiptFooterText, RECEIPT_FOOTER_STORAGE_KEY } from './receipt-footer-studio.js?v=1.11.0';
 import { loadHomeToday } from './lazy-home-today.js'; // Load/Nav 2026-12-21: Morning Briefing + Home Today defer to idle/first interaction (was static boot import).
 import { calculateFieldRecoveryToday, renderFieldRecoveryTodayCard } from './dashboard-field-recovery.js?v=1.11.0';
@@ -3782,6 +3783,7 @@ function renderDashboard() {
     }
   }
   const totals = calculateDashboard(state, referenceDate);
+  window.businessMashirController?.refreshData?.(totals);
   const currentCash = buildMonthlyClosingSnapshot(state, totals.currentMonth, referenceDate);
   // Sharafat 83: the six roster walks below used to run inline on every
   // render; they live in memoised deriveDashboardBillRows (core.js) now,
@@ -21045,6 +21047,14 @@ if (window.geminiKeysSettingsController && typeof window.geminiKeysSettingsContr
     return openGeminiKeys(...args);
   };
 }
+
+// Business Khooji card (Chief 2026-12-29): dashboard par Aaj ka mashwara.
+// Key maujooda gemini-keys store mein, sirf majmooi number, preview lazmi.
+// Collector mode mein band — key aur business number malik ke hain.
+window.businessMashirController = initBusinessMashirCard({
+  getState: () => state,
+  isBlocked: () => !canPerformAction(currentOperatorMode(), 'settings')
+});
 
 // Setup Receipt Footer Studio Modal (SISP-96)
 window.receiptFooterStudioController = initReceiptFooterStudioModal({

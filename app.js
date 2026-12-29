@@ -6056,6 +6056,11 @@ let customerViewMode = (typeof localStorage !== 'undefined' && localStorage.getI
 // New-customers panel (customer ledger): view-only monthly join counts and
 // onboarding totals over saved customers. Join months come from
 // buildNewCustomerReport; this function never rewrites any saved value.
+// Batch22 Customers: the panel reads the WHOLE ledger — the note under
+// it has always said join counts include customers archived later, so
+// an archived join still counts in its join month and its row carries
+// the Archived badge. (The installation dashboard keeps its own
+// active-only join report; that filter is deliberate and untouched.)
 
 // Urdu auto-translation phases 1-3: month names on the Customers +
 // Dashboard + Profile screens. Other screens keep monthName() until their
@@ -6120,7 +6125,7 @@ function buildUrduTenure(customer) {
 function renderNewCustomersPanel() {
   const mount = $('#newCustomersPanel');
   if (!mount) return;
-  const report = buildNewCustomerReport(state.customers.filter(customer => !customer.archived), new Date());
+  const report = buildNewCustomerReport(state.customers, new Date());
   const ranges = newCustomerQuickRanges(new Date());
   const NEWCUST_RANGE_KEYS = { thisMonth: 'cust_newcust_this_month', lastMonth: 'cust_newcust_last_month', last3Months: 'cust_newcust_last_3_months', last6Months: 'cust_newcust_last_6_months' };
   // Customers Directory Polish: short labels for the 1-row segmented
@@ -6176,7 +6181,12 @@ function renderNewCustomersPanel() {
     // or area-only customer no longer reads 'area not set').
     const newCustAreaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
     const newCustArea = newCustAreaRaw ? (canonicalMohalla(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
-    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
+    // Batch22 Customers: an archived join is labelled on its row
+    // (existing cust_card_archived EN/UR, no new key) so the count
+    // the note promises never reads as a live customer.
+    const archivedBadge = customer.archived
+      ? `<span class="new-customer-archived-badge">${escapeHtml(t('cust_card_archived'))}</span>` : '';
+    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}${customer.archived ? ' new-customer-row--archived' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${archivedBadge}${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
   })).join('');
   const panelIsUr = currentAppLanguage() === 'ur';
   mount.innerHTML = `<div class="new-customers-head"><div><p class="eyebrow">${t('cust_new_customers_eyebrow')}</p><h3>${t('cust_new_customers_by_month')}</h3></div><p class="new-customers-heading">${escapeHtml(heading)}</p></div>`
@@ -6799,7 +6809,10 @@ function renderCustomers() {
         const row = buildRetentionView(state.customers).years.find((entry) => entry.year === year);
         const count = row?.billMonths ?? 0;
         if (!count) { toast(t('cust_retention_export_empty_reason', null, { year })); return; }
-        const ok = downloadCsvFile(`retention-${year}.csv`, retentionYearCsv(state.customers, year));
+        // Batch22 Customers: Balance Due comes from the allocation
+        // engine (discount / advance credit / charges included),
+        // never bill-minus-own-payments arithmetic in the CSV.
+        const ok = downloadCsvFile(`retention-${year}.csv`, retentionYearCsv(state.customers, year, calculatePaymentAllocations(state)));
         toast(ok ? t('cust_retention_export_done', null, { count, year }) : t('cust_export_failed'));
       }));
     };

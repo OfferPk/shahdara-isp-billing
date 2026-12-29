@@ -365,14 +365,22 @@ function csvCell(value) {
  * parity); Archived / Archived Date / Balance Due appended after
  * the original six columns, whose order never moves. Voided and
  * invalid-amount payments are out of both the count and the total
- * (same exclusion as buildRetentionView). Balance Due is the bill
- * amount minus counted payments, never below zero, and stays empty
- * when the bill amount itself is not plain money — no figure is
- * invented. No note row is written into this CSV (the csvNote is
- * HTML-only, see retentionViewHtml); passwords and the free-text
- * disconnect note never export.
+ * (same exclusion as buildRetentionView). No note row is written
+ * into this CSV (the csvNote is HTML-only, see retentionViewHtml);
+ * passwords and the free-text disconnect note never export.
+ *
+ * Batch22 Customers: Balance Due is the allocation engine's figure
+ * (allocations.forMonth(id, month).balanceDueCents / 100), so a
+ * discount, carried advance credit, late/shifting charges and every
+ * other engine adjustment read exactly as the rest of the app reads
+ * them. The old bill-minus-own-payments arithmetic missed all of
+ * those. When no summary is found — allocations not supplied, an
+ * unpriced bill (balanceDueCents null), or a lookup that fails —
+ * the cell stays EMPTY: a wrong figure is never printed in its
+ * place. This module stays import-free; the caller passes the
+ * engine result in.
  */
-export function retentionYearCsv(customers, year) {
+export function retentionYearCsv(customers, year, allocations = null) {
   const list = dedupeCustomers(Array.isArray(customers) ? customers : []);
   const wanted = foldDigits(stripInvisible(year)).trim();
   const header = ['Customer number', 'Customer name', 'Month', 'Bill amount',
@@ -396,8 +404,15 @@ export function retentionYearCsv(customers, year) {
       const paymentsTotal = Math.round(countedAmounts.reduce(
         (sum, amount) => sum + amount, 0) * 100) / 100;
       const dueAmount = parseAmount(safeGet(bill, 'dueAmount'));
-      const balanceDue = dueAmount === null ? ''
-        : Math.max(0, Math.round((dueAmount - paymentsTotal) * 100) / 100);
+      // Batch22: engine balance only (see the header note). A
+      // throwing lookup on damaged data reads as "not found" —
+      // empty cell, never a crash and never an invented figure.
+      let balanceDueCents = null;
+      try {
+        balanceDueCents = allocations?.forMonth?.(safeGet(customer, 'id'), billMonth)?.balanceDueCents ?? null;
+      } catch { balanceDueCents = null; }
+      const balanceDue = typeof balanceDueCents === 'number' && Number.isFinite(balanceDueCents)
+        ? Math.max(0, balanceDueCents) / 100 : '';
       const customerNumber = safeGet(customer, 'customerNumber');
       const customerName = safeGet(customer, 'name');
       rows.push([

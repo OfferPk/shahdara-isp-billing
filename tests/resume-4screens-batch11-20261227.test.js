@@ -123,7 +123,8 @@ test('Batch11 Customers retention CSV archived balance voided BOM', () => {
       { id: 'c', date: '2025-01-07', amount: 'junk' },
     ] }],
   }];
-  const csv = retentionYearCsv(customers, '2025');
+  // Batch22: Balance Due is the engine figure — allocations supplied.
+  const csv = retentionYearCsv(customers, '2025', { forMonth: () => ({ balanceDueCents: 60000 }) });
   assert.ok(csv.charCodeAt(0) === 0xFEFF);
   assert.match(csv, /"Archived","Archived Date","Balance Due"/);
   assert.match(csv, /"7","Fake One","2025-01","1000","1","400","Yes","2025-06-02","600"/);

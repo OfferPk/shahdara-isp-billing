@@ -206,7 +206,7 @@ test('18 duplicate customer/bill rows count once; id-less rows each count', () =
 
 test('19 CSV formula/CR/amount guards and Urdu year', () => {
   const csv = retentionYearCsv([{ id: 'a', customerNumber: '=1+1', name: '=HYPERLINK("x")\rBad', bills: [
-    { month: '2025-01', dueAmount: '۳٬۰۰۰', payments: [{ amount: '۱٬۵۰۰' }, { amount: true }, { amount: {} }] }] }], '۲۰۲۵');
+    { month: '2025-01', dueAmount: '۳٬۰۰۰', payments: [{ amount: '۱٬۵۰۰' }, { amount: true }, { amount: {} }] }] }], '۲۰۲۵', { forMonth: () => ({ balanceDueCents: 150000 }) }); // Batch22: engine Balance Due
   assert.ok(csv.includes("'=1+1"));
   assert.ok(csv.includes(`"'=HYPERLINK`));
   assert.ok(csv.includes('"3000","1","1500","No","","1500"')); // Batch11: invalid amounts out of count

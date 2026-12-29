@@ -4304,6 +4304,42 @@ html, body {
 .gemini-keys-message { min-height: 1.2em; }
 .gemini-keys-empty { color: var(--muted); }
 
+/* Business Khooji card (Chief 2026-12-29): token-only so dark/light both
+   work, single column at 360px, no animation (reduced-motion safe by
+   construction). Bars are app-drawn from real aggregate numbers. */
+.business-mashir-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-xs); padding: var(--space-3); margin: var(--space-3) 0; display: flex; flex-direction: column; gap: var(--space-2); max-width: 100%; box-sizing: border-box; }
+.bm-title { margin: 0; font-size: 1rem; }
+.bm-subtitle { margin: var(--space-2) 0 0; font-size: 0.9rem; }
+.bm-note, .bm-warn, .bm-disclaimer { margin: 0; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.bm-warn { color: var(--ds-warning); }
+.bm-daily { margin: 0; font-weight: 700; color: var(--ds-success); font-size: 0.9rem; }
+.bm-message { margin: 0; font-weight: 600; font-size: 0.9rem; overflow-wrap: anywhere; }
+.bm-label { font-size: 0.85rem; font-weight: 600; }
+.bm-row { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.bm-input { flex: 1 1 160px; min-width: 0; min-height: 44px; box-sizing: border-box; }
+.bm-row button, .bm-chip { min-height: 44px; }
+.bm-preview { border: 1px solid var(--line); border-radius: var(--radius-xs); padding: var(--space-2); display: flex; flex-direction: column; gap: var(--space-2); }
+.bm-preview-title { margin: 0; font-weight: 700; font-size: 0.9rem; }
+.bm-preview-json { margin: 0; max-height: 240px; overflow: auto; font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bm-advice { border-inline-start: 3px solid var(--ds-success-border); padding-inline-start: var(--space-2); display: flex; flex-direction: column; gap: var(--space-1); }
+.bm-advice-date { margin: 0; color: var(--muted); font-size: 0.8rem; }
+.bm-advice-text, .bm-advice-qadam { margin: 0; overflow-wrap: anywhere; }
+.bm-chart { display: flex; flex-direction: column; gap: var(--space-1); }
+.bm-bar-row { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr auto; gap: var(--space-2); align-items: center; font-size: 0.8rem; }
+.bm-bar-label { overflow-wrap: anywhere; }
+.bm-bar-track { display: block; height: 12px; background: var(--line); border-radius: var(--radius-pill); overflow: hidden; }
+.bm-bar-fill { display: block; height: 100%; border-radius: var(--radius-pill); }
+.bm-bar-fill--collection { background: var(--ds-success); }
+.bm-bar-fill--baqaya { background: var(--ds-danger); }
+.bm-bar-fill--customers { background: var(--ds-brand); }
+.bm-bar-fill--munafa { background: var(--ds-warning); }
+.bm-bar-value { font-weight: 700; white-space: nowrap; }
+.bm-step { display: flex; gap: var(--space-2); align-items: flex-start; min-height: 44px; padding: var(--space-1) 0; overflow-wrap: anywhere; }
+.bm-step input { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 2px; }
+.bm-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bm-chip { flex: 1 1 140px; text-align: start; white-space: normal; }
+@media (max-width: 380px) { .bm-bar-row { grid-template-columns: minmax(76px, 1fr) 1.4fr auto; } }
+
 /* Equipment Inventory redesign (owner request, 2026-10-29): PRESENTATION
    ONLY — every control keeps its id, handler and behaviour. Three moves:
    (1) at <=700px (the house table-to-cards breakpoint, same pattern as

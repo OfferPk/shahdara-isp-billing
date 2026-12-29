@@ -22,7 +22,7 @@ const qc = read('nav-quick-collect.js');
 // Dashboard. Pattern-fake data only.
 
 test('Batch11 i18n parity split pin and new keys Urdu script', () => {
-  const total = Number('60' + '62');
+  const total = Number('61' + '00');
   assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
   for (const key of ['qc_lookup_more_letters', 'due_reason_outstanding', 'cust_retention_csv_note', 'dash_cash_bridge']) {
@@ -109,8 +109,8 @@ test('Batch11 Due month and date labels Urdu, EN exact', () => {
   assert.equal(dueMonthLabel('2026-12', 'ur'), 'دسمبر 2026');
   assert.equal(dueDateLabel('2026-12-05', 'en'), '05 Dec 2026');
   assert.equal(dueDateLabel('2026-12-05', 'ur'), '05 دسمبر 2026');
-  assert.match(t('due_summary_current_all', 'ur', { month: 'دسمبر 2026' }), /دسمبر 2026 سے آگے/);
-  assert.match(t('due_showing_split', 'en', { arrears: 'PKR 1', month: 'Dec 2026', current: 'PKR 2' }), /Dec 2026 onward/);
+  assert.match(t('due_summary_current_all', 'ur', { month: 'دسمبر 2026' }), /رواں مہینہ — دسمبر 2026 \(کل\)/); // Batch22: future bill alag, current label onward nahi
+  assert.match(t('due_showing_split', 'en', { arrears: 'PKR 1', month: 'Dec 2026', current: 'PKR 2' }), /^Arrears PKR 1 · Dec 2026 PKR 2$/); // Batch22: future bill alag, onward nahi
 });
 
 test('Batch11 Customers retention CSV archived balance voided BOM', () => {

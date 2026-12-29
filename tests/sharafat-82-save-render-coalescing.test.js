@@ -368,10 +368,14 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // queue's three writes (fee save, undo, collected-cash save) now
 // share one persistIfnw helper with a single bare save() site,
 // return unused; no new save() site was added for the collect save.
-test('Sharafat 82: no other save() call site changed — 109 sites /* Batch21 install edit +1 */ /* quick-add 2026-12-27 +2 */, none using the return value', () => {
+test('Sharafat 82: no other save() call site changed — 110 sites /* Batch22 install undo +1 */, exactly one return-value reader (Batch22 QC save-fail host)', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 109, `save() must still have 109 call sites (found ${sites.length})`);
-  assert.ok(!/= save\(\)/.test(app), 'no caller may use save()\'s return value');
+  assert.equal(sites.length, 110, `save() must still have 110 call sites (found ${sites.length})`);
+  // Batch22 QC1: the Quick Collect host is the ONLY caller that reads
+  // the return — false rolls the in-memory ledger back so a failed
+  // write never shows as saved. Every other site stays bare.
+  assert.equal((app.match(/const saved = save\(\);/g) || []).length, 1, 'exactly one save() return reader');
+  assert.equal(sites.filter(l => l.includes('= save()')).length, 1, 'no other caller may use save()\'s return value');
   assert.ok(!/if \(save\(\)/.test(app), 'no caller may branch on save()');
   assert.ok(!/return save\(\)/.test(app), 'no caller may return save()');
 });

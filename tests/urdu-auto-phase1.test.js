@@ -134,7 +134,7 @@ test('phase 1 render: new-customers rows show the short month label, not the raw
   // month now.
   const root = path.dirname(fileURLToPath(new URL('../package.json', import.meta.url)));
   const appSrc = readFileSync(path.join(root, 'app.js'), 'utf8');
-  assert.ok(appSrc.includes("shortMonthLabel } from './owner-ui.js"), 'app.js must import shortMonthLabel from owner-ui.js');
+  assert.ok(appSrc.includes("shortMonthLabel, recoveryReminderBreakdown } from './owner-ui.js"), 'app.js must import shortMonthLabel from owner-ui.js');
   const at = appSrc.indexOf('function renderNewCustomersPanel(');
   assert.ok(at >= 0, 'renderNewCustomersPanel must exist in app.js');
   const next = appSrc.indexOf('\nfunction ', at + 10);

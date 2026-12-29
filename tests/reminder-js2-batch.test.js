@@ -112,7 +112,7 @@ test('8 due amount: archived/infinite/throwing ledger maths yield 0', () => {
   assert.equal(billReminderDueAmount({}, cust({ archived: true }), '2026-12', { dueAmount: () => 500 }), 0);
   assert.equal(billReminderDueAmount({}, cust(), '2026-12', { dueAmount: () => Infinity }), 0);
   assert.equal(billReminderDueAmount({}, cust(), '2026-12', { dueAmount: () => { throw new Error('x'); } }), 0);
-  assert.equal(billReminderDueAmount({}, cust(), '2026-12', { dueAmount: () => 1500.6 }), 1501);
+  assert.equal(billReminderDueAmount({}, cust(), '2026-12', { dueAmount: () => 1500.6 }), 1500.6); // Batch22: exact cents, whole-rupee rounding gone
 });
 
 test('9 waada +days uses the Pakistan date, not UTC', () => {

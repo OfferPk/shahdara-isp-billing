@@ -90,8 +90,8 @@ test('parity: the six new keys move the suite to the new total in both dicts', (
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 6062, 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6062, 'UR parity');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 6100, 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6100, 'UR parity');});
 
 test('breakdown cards: one header row with a count · rate badge, then Billed | Collected | Due', () => {
   assert.ok(ownerUi.includes('class="area-breakdown-card-head"'), 'the card has a header row');
@@ -168,7 +168,7 @@ test('PON badge is an ID rule and the tab sync is wired with no new import edge'
   assert.ok(html.includes('<strong id="dashboardPonCapacityValue" class="summary-value ds-card-metric">'), 'the PON metric markup is untouched');
   assert.ok(ownerUi.includes('export function syncAreaNetworkTabs()'), 'the sync is exported at module top level');
   assert.ok(ownerUi.includes("let areaNetworkTab = 'areas'"), 'the default tab is 1 · Areas');
-  assert.ok(appJs.includes("import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel } from './owner-ui.js?v=1.11.0';"), 'app.js extends the existing owner-ui.js import (zero new edge)');
+  assert.ok(appJs.includes("import { setupOwnerCenter, syncAreaNetworkTabs, shortMonthLabel, recoveryReminderBreakdown } from './owner-ui.js?v=1.11.0';"), 'app.js extends the existing owner-ui.js import (zero new edge)');
   assert.ok(appJs.includes('syncAreaNetworkTabs();'), 'renderAnalytics calls the sync');
   assert.ok(ownerUi.includes('syncAreaNetworkTabs();'), 'refresh() calls the sync');
   assert.ok(styles.includes('[data-area-network-tab][hidden]{display:none}'), 'the scoped hidden rule beats .table-card display:grid');

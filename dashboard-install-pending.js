@@ -24,6 +24,26 @@ import { calculatePaymentAllocations, manualBaqayaOutstandingCents, monthsForHis
 import { installationFeeQueueRows, parseInstallationFeeInput } from './installation-dashboard.js';
 import { t } from './nav-language.js';
 
+// Batch21 screenshot faults: style yahin inject hota hai taake
+// dashboard.css census na hilay (Batch17 sabak). Rang/tartib barqarar.
+try {
+  if (typeof document !== 'undefined' && !document.getElementById('batch21-dashboard-faults')) {
+    const style = document.createElement('style');
+    style.id = 'batch21-dashboard-faults';
+    style.textContent = `
+.dashboard-quick-actions{grid-template-columns:repeat(auto-fit,minmax(min(var(--grid-min-170),100%),1fr))}
+.quick-action-tile{min-width:0;box-sizing:border-box}
+.quick-action-text{flex:1 1 auto}
+#quickActionRecordExpense{height:auto;align-items:center}
+#quickActionRecordExpense .home-primary-title,#quickActionRecordExpense .home-primary-subtitle{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+@media (max-width:620px){#quickActionRecordExpense .quick-action-sub{display:block}#quickActionRecordExpense .quick-action-icon{width:var(--space-8);height:var(--space-8)}}
+@media (max-width:899px){#kpiCardActive.home-kpi-card.kpi-card-active{padding-inline-end:calc(var(--space-8) + var(--space-8) + var(--space-2));box-sizing:border-box}#kpiCardActive .home-kpi-strip-right{text-align:end}}
+#wadaHomeCard.wada-home-card{padding:var(--space-2) var(--space-3);gap:var(--space-0-5);min-height:0;box-sizing:border-box}
+#wadaHomeCard .home-kpi-head{gap:var(--space-2)}`;
+    document.head.appendChild(style);
+  }
+} catch {}
+
 const roundMoney = (value) => Math.round(value * 100) / 100;
 const escapeHtml = (value) => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

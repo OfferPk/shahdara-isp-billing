@@ -20,7 +20,7 @@ test('batch21 customerPhone fallback line',()=>{
 });
 test('batch21 source pins',()=>{
  assert.ok(src('app.js').includes("const fieldScopedSearch = customerQuery.trim() !== '';"));
- assert.ok(src('roster-scale.js').includes("safeGet(customer, 'archived') === true"));
+ assert.ok(src('roster-scale.js').includes("safeGet(customer, 'archived') === false"));
  assert.ok(src('owner-insights.js').includes("customer.area"));
  assert.ok(src('owner-ui.js').includes('due_waada_remaining_now'));
  assert.ok(src('owner-ui.js').includes('canonical ASCII'));

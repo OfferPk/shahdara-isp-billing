@@ -284,7 +284,7 @@ export function buildRetentionView(customers) {
     const customerKey = customerIdKey(safeGet(customer, 'id')) ?? `__noid_${anonymous++}`;
     // Batch21: stale archivedAt on an active (unarchived) customer
     // must not count them archived — the flag decides.
-    const archivedYear = safeGet(customer, 'archived') === true ? yearOfDate(safeGet(customer, 'archivedAt')) : null;
+    const archivedYear = safeGet(customer, 'archived') === false ? null : yearOfDate(safeGet(customer, 'archivedAt'));
     if (archivedYear) {
       const row = ensureYear(archivedYear);
       row.customers.add(customerKey);

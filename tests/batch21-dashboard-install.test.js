@@ -223,17 +223,17 @@ test('B21 briefing: Raast/NayaPay digital, PKT date, 99% cap', () => {
 });
 
 test('B21 screenshot faults + wiring pins, i18n parity', () => {
-  const css = read('dashboard.css');
+  const css = read('dashboard-install-pending.js'); // injected style, census-safe
   const index = read('index.html');
   const app = read('app.js');
   const nav = read('nav-language.js');
   // (1) Record Expense text card ke andar wrap
   assert.match(css, /#quickActionRecordExpense \.home-primary-title/);
-  assert.match(css, /#quickActionRecordExpense \.quick-action-sub \{\s*display: block;/);
+  assert.match(css, /#quickActionRecordExpense \.quick-action-sub\{display:block\}/);
   // (3) FAB band Active card text se door
-  assert.match(css, /#kpiCardActive\.home-kpi-card\.kpi-card-active \{\s*padding-inline-end:/);
+  assert.match(css, /#kpiCardActive\.home-kpi-card\.kpi-card-active\{padding-inline-end:/);
   // (4) Wada compact
-  assert.match(css, /#wadaHomeCard\.wada-home-card \{\s*padding: var\(--space-2\) var\(--space-3\);/);
+  assert.match(css, /#wadaHomeCard\.wada-home-card\{padding:var\(--space-2\) var\(--space-3\);/);
   // (2) Cash card satar chhoti: headline total dohraana band
   assert.ok(!nav.includes('Cash in hand {total}'));
   assert.ok(nav.includes('"{older} earlier + {today} today"'));

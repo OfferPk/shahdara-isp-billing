@@ -17,8 +17,23 @@ import { totalOutstandingFigures } from './manual-baqaya.js';
 import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
 import { pkrNoteChipsMarkup } from './pkr-notes.js';
 import { calculateDailyClosingSummary } from './dashboard-daily-closing.js';
+// Batch20 Dashboard: the Month % uses the KPI card's own display
+// rate (99% cap while money remains). dashboard.js is already in
+// the boot graph (app.js imports it statically), so this edge adds
+// no first-load bytes and the KPI-first split is untouched.
 import { buildMorningBriefing, buildMorningBriefingText, renderMorningBriefing } from './morning-briefing.js';
 import { t } from './nav-language.js';
+
+// Batch20: same display rule as dashboard.js monthCollectionDisplayRate
+// (99% cap while money remains) — local copy, importing dashboard.js
+// here split a new lazy chunk and broke the dist inventory pin.
+const monthCollectionDisplayRate = (collected, billed) => {
+  const billedNum = Number(billed) || 0;
+  if (!(billedNum > 0)) return null;
+  const collectedNum = Number(collected) || 0;
+  const rounded = Math.round((collectedNum / billedNum) * 100);
+  return collectedNum < billedNum ? Math.min(99, rounded) : rounded;
+};
 
 export const OWNER_WHATSAPP_PHONE_KEY = 'shahdara_owner_whatsapp_phone';
 
@@ -105,6 +120,17 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
 
   const seenCustomerIds = new Set();
   const seenPaymentIds = new Set();
+  // Batch20 Dashboard: ONE dues definition for the amount/count
+  // pair. totalDue is the dashboard KPI figure (all bills + manual
+  // baqaya, FREE included, missing current bill excluded), so the
+  // count beside it counts exactly the customers inside that
+  // figure: non-archived, total outstanding (bill + baqaya) over
+  // zero — the KPI card's own count rule. The old count was the
+  // Top-3/Due-List pool length (FREE excluded, missing bill
+  // included, whole-PKR rounded), so amount and count described
+  // different sets on the card and in the owner WhatsApp line.
+  // Top 3 keeps its Due-List definition (Batch9) untouched.
+  let customersWithDuesCount = 0;
   for (const c of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!c || typeof c !== 'object') continue;
     if (flagOn(c.archived)) continue;
@@ -136,6 +162,7 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
     // directly; do NOT re-derive rupees from per-bill rounding, or
     // Top 3 would disagree with the profile by paisa.
     const outstandingFig = totalOutstandingFigures(c, allocations);
+    if (outstandingFig.totalCents > 0) customersWithDuesCount++;
     const custTotalDueCents = outstandingFig.totalCents;
     const bills = Array.isArray(c.bills) ? c.bills : [];
     for (const b of bills) {
@@ -216,7 +243,11 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
 
   const monthBilled = Math.round(monthBilledCents / 100);
   const monthCollected = Math.round(monthCollectedCents / 100);
-  const targetPct = monthBilled > 0 ? Math.round((monthCollected / monthBilled) * 100) : 0;
+  // Batch20 Dashboard: same display rate as the Month KPI — while
+  // any billed money remains uncollected the % caps at 99 (plain
+  // rounding read 100% beside a still-to-collect remainder);
+  // over-collection still reads over 100; nothing billed reads 0.
+  const targetPct = monthCollectionDisplayRate(monthCollected, monthBilled) ?? 0;
 
   return {
     todayStr: dailySummary.todayStr,
@@ -229,7 +260,7 @@ export function calculateHomeTodaySummary(state = {}, referenceDate = new Date()
     monthCollected,
     targetPct,
     totalDue: dashboard.totalDue,
-    customersWithDuesCount: overdueCustomers.length,
+    customersWithDuesCount,
     newCustomersThisMonth: newConnectionsThisMonth,
     topOverdue
   };

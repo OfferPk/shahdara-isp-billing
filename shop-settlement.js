@@ -398,6 +398,31 @@ function settledAmountOf(payment) {
 export function collectShopPayments(state) {
   const out = [];
   const seenPaymentIds = new Set();
+  // Batch 20: shop reversals. A genuine reversal recorded at the
+  // same shop returns that shop's cash, so the original's unsettled
+  // remainder shrinks by the reversed amount (capped at the
+  // original) and the reversal row itself rides along negative so
+  // date-based collected/commission totals net on the reversal's
+  // own date. A reversal refunded from elsewhere (plain Cash) does
+  // not touch the shop tray: the shop still holds the original cash
+  // and the drawer made the customer whole.
+  const reversedAtShop = new Map();
+  for (const customer of (state && Array.isArray(state.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || qcIsVoidedRow(payment)) continue;
+        const amount = moneyValue(payment.amount);
+        const link = payment.reversalLink && typeof payment.reversalLink === 'object' ? payment.reversalLink : null;
+        const reversesId = link ? String(link.reversesPaymentId ?? '').trim() : '';
+        if (!(amount < 0) || !reversesId) continue;
+        const shop = resolveShopCollector(payment.method, payment.paidBy);
+        if (!shop) continue;
+        const key = `${shop}|${reversesId}`;
+        reversedAtShop.set(key, (reversedAtShop.get(key) ?? 0) + Math.abs(amount));
+      }
+    }
+  }
   for (const customer of (state && Array.isArray(state.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object') continue;
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
@@ -410,13 +435,17 @@ export function collectShopPayments(state) {
         const shop = resolveShopCollector(payment.method, payment.paidBy);
         if (!shop) continue;
         const amount = moneyValue(payment.amount);
-        if (!(amount > 0)) continue;
+        const reversalLink = payment.reversalLink && typeof payment.reversalLink === 'object' ? payment.reversalLink : null;
+        const isReversal = amount < 0 && reversalLink && String(reversalLink.reversesPaymentId ?? '').trim() !== '';
+        if (!(amount > 0) && !isReversal) continue;
         const paymentKey = payment.id === null || payment.id === undefined || payment.id === '' ? '' : String(payment.id);
         if (paymentKey) {
           if (seenPaymentIds.has(paymentKey)) continue;
           seenPaymentIds.add(paymentKey);
         }
-        const settled = settledAmountOf(payment);
+        const settled = isReversal ? 0 : settledAmountOf(payment);
+        const reversedAmount = isReversal ? 0
+          : Math.min(amount, reversedAtShop.get(`${shop}|${String(payment.id ?? '').trim()}`) ?? 0);
         out.push({
           shop,
           customerId: customer.id ?? null,
@@ -429,8 +458,10 @@ export function collectShopPayments(state) {
           method: payment.method ?? '',
           paidBy: payment.paidBy ?? '',
           settledAmount: settled,
-          remaining: Math.max(0, amount - settled),
-          shopSettled: settled >= amount && amount > 0,
+          ...(reversedAmount > 0 ? { reversedAmount: round2(reversedAmount) } : {}),
+          ...(isReversal ? { isReversal: true } : {}),
+          remaining: isReversal ? 0 : Math.max(0, amount - reversedAmount - settled),
+          shopSettled: !isReversal && settled >= amount - reversedAmount && amount - reversedAmount > 0,
           settlementIds: Array.isArray(payment.settlementIds) ? [...payment.settlementIds] : []
         });
       }
@@ -477,7 +508,7 @@ export function buildShopSummaries(state, settlements, referenceDate = new Date(
     s.totalCollected += payment.amount;
     s.settledTotal += payment.settledAmount;
     s.unsettled += payment.remaining;
-    s.receiptCount += 1;
+    if (payment.amount > 0) s.receiptCount += 1;
     if (payment.remaining > 0) s.unsettledReceiptCount += 1;
     if (typeof payment.date === 'string' && payment.date.slice(0, 7) === month) {
       s.collectedThisMonth += payment.amount;
@@ -498,7 +529,7 @@ export function buildShopSummaries(state, settlements, referenceDate = new Date(
     if (!s) continue;
     if (!s.lastHandoverDate) {
       s.receiptsSinceLastSettlement = s.receiptCount;
-    } else if (typeof payment.date !== 'string' || !DATE_RE.test(payment.date) || payment.date > s.lastHandoverDate) {
+    } else if (payment.amount > 0 && (typeof payment.date !== 'string' || !DATE_RE.test(payment.date) || payment.date > s.lastHandoverDate)) {
       s.receiptsSinceLastSettlement += 1;
     }
   }

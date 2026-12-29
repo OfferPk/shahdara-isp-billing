@@ -434,6 +434,28 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
   // ascending in every sort (mohalla already did), so hum-naam /
   // equal-balance rows and the CSV export read in number order.
   const list = Array.isArray(customers) ? [...customers] : [];
+  // Batch20 Customers: Plan sort is numeric speed, not A-Z text —
+  // lexical order put '100 Mbps' before '20 Mbps' and blank first.
+  // The first number in the label is the Mbps figure ('5Mbps / 200GB'
+  // sorts as 5); a label with no number (blank, 'Not set', a custom
+  // digit-free plan name) is unknown speed and sorts LAST in both
+  // directions, ties on customer number ascending.
+  const planSpeedMbps = (customer) => {
+    const text = String(customer?.packageSpeed ?? '')
+      .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+      .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+        (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)));
+    const match = /\d+(?:\.\d+)?/.exec(text);
+    return match ? Number(match[0]) : null;
+  };
+  const comparePlanSpeed = (a, b, direction) => {
+    const speedA = planSpeedMbps(a);
+    const speedB = planSpeedMbps(b);
+    if (speedA === null && speedB === null) return (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+    if (speedA === null) return 1;
+    if (speedB === null) return -1;
+    return direction * (speedA - speedB) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+  };
   return list.sort((a, b) => {
     switch (sortBy) {
       case 'number-asc':
@@ -468,12 +490,12 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
         return recB - recA || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       case 'package-asc':
-        return String(a.packageSpeed || '').localeCompare(String(b.packageSpeed || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+        return comparePlanSpeed(a, b, 1);
       // Sharafat 29: the header toggle produces package-desc on a second
       // Plan click, but until now no case handled it — it fell through to
       // the default number-asc sort while the header showed ▼.
       case 'package-desc':
-        return String(b.packageSpeed || '').localeCompare(String(a.packageSpeed || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+        return comparePlanSpeed(a, b, -1);
       // Sharafat 29: received-asc is select-only (no Received column, so
       // no header produces it). It calls the same getCustomerTotalCollections
       // the received-desc case uses, so it inherits Sharafat 27's
@@ -787,6 +809,31 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       if (monthStatus !== 'not-set') billStatus = monthStatus.toUpperCase();
     }
     const service = ({ active: 'Active', offline: 'Offline', 'not-set': 'Not set' })[cust.serviceStatus] || 'Not set';
+    // Batch20 Customers: Outstanding dedupes duplicate bill months
+    // exactly like the card helper (totalOutstandingFigures) — months
+    // canonicalise to YYYY-MM (2026-1 / fullwidth / Urdu digits =
+    // 2026-01), an impossible month (2026-13, year 0000) is skipped,
+    // and a duplicated month row counts once, never twice. A normal
+    // unique-YYYY-MM roster sums in the same order as before, so its
+    // CSV stays byte-identical. Passwords still never export.
+    const seenOutstandingMonths = new Set();
+    let outstandingBillCents = 0;
+    for (const bill of Array.isArray(cust.bills) ? cust.bills : []) {
+      const rawMonth = bill?.month;
+      const folded = typeof rawMonth === 'string'
+        ? rawMonth.trim()
+          .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+          .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
+            (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
+        : '';
+      const monthMatch = /^(\d{4})-(\d{1,2})$/.exec(folded);
+      if (!monthMatch || Number(monthMatch[1]) < 1 || Number(monthMatch[2]) < 1 || Number(monthMatch[2]) > 12) continue;
+      const canonicalMonth = `${monthMatch[1]}-${String(Number(monthMatch[2])).padStart(2, '0')}`;
+      if (seenOutstandingMonths.has(canonicalMonth)) continue;
+      seenOutstandingMonths.add(canonicalMonth);
+      const balance = allocations?.forMonth?.(cust.id, canonicalMonth)?.balanceDueCents;
+      if (typeof balance === 'number' && balance > 0) outstandingBillCents += balance;
+    }
 
     return [
       escapeCsv(custNum),
@@ -811,10 +858,7 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       escapeCsv(cust.connectionDate || ''),
       // Inline shared figure (engine balances + manual baqaya);
       // importing manual-baqaya here would close an import cycle.
-      escapeCsv(((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => {
-        const balance = allocations?.forMonth?.(cust.id, bill?.month)?.balanceDueCents;
-        return sum + (typeof balance === 'number' && balance > 0 ? balance : 0);
-      }, 0) + manualBaqayaOutstandingCents(cust)) / 100),
+      escapeCsv((outstandingBillCents + manualBaqayaOutstandingCents(cust)) / 100),
       escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
       escapeCsv((Array.isArray(cust.bills) ? cust.bills : []).reduce((sum, bill) => sum + (Array.isArray(bill?.payments) ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0), 0)),
       escapeCsv(cust.archived ? 'Yes' : 'No'),

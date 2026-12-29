@@ -189,8 +189,8 @@ test('sort states sync - every header sort has a dropdown option and every optio
   // so each exact string pins the dict its key lives in.
   for (const [key, en, ur] of [
     ['cust_sort_mohalla_desc', 'Area (12 → 1)', 'علاقہ (12 سے 1)'],
-    ['cust_sort_package_asc', 'Plan (A → Z)', 'پلان (A سے Z)'],
-    ['cust_sort_package_desc', 'Plan (Z → A)', 'پلان (Z سے A)'],
+    ['cust_sort_package_asc', 'Plan speed (Low → High)', 'پلان رفتار (کم سے زیادہ)'],
+    ['cust_sort_package_desc', 'Plan speed (High → Low)', 'پلان رفتار (زیادہ سے کم)'],
     ['cust_sort_received_asc', 'Collected (Low → High)', 'وصول شدہ (کم سے زیادہ)']
   ]) {
     assert.ok(navLanguage.includes(`${key}: '${en}',`), `${key} in EN dict`);

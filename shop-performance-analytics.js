@@ -184,7 +184,9 @@ export function buildShopScorecard(state, settlements, month, referenceDate = ne
     if (!row) continue;
     const day = strictDay(payment.date);
     const amount = strictNumber(payment.amount);
-    if (day && day.slice(0, 7) === validMonth && amount !== null && amount > 0) {
+    // Batch 20: reversal rows arrive negative from
+    // collectShopPayments and net the month they were recorded in.
+    if (day && day.slice(0, 7) === validMonth && amount !== null && amount !== 0) {
       row.collected += amount;
     }
     const remaining = strictNumber(payment.remaining);

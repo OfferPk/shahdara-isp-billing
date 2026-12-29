@@ -688,14 +688,15 @@ test('Sharafat 81: every direct path updates the stored state (exact counts)', (
   // restore. The stored query alone no longer describes the screen.
   // (Indented only: the `let ... = null;` declaration is not counted.)
   assert.equal((app.match(/^ +lastRenderedListQuery = null;/gm) || []).length, 3);
-  // lastRenderedListQuery = <normalised effective query> — eight
+  // lastRenderedListQuery = <normalised effective query> — nine
   // paths that render the roster for a query: list callback, global
   // callback, clear-list (list-only branch), chip, clear-global,
   // transaction-filters Clear, add-customer submit, batch3 Enter
-  // debounce flush.
+  // debounce flush, batch20 Dashboard drill-down landing
+  // (openCustomerListSearch pre-marks its own render).
   assert.equal(
     (app.match(/lastRenderedListQuery = String\(customerListQuery\(\)/g) || []).length,
-    8,
+    9,
   );
   // The global callback records the effective global query once.
   assert.equal(

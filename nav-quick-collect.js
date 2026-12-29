@@ -3981,6 +3981,11 @@ export function setupQuickCollectModal({
   onCollected,
   onPaymentRecorded,
   onPaymentRemoved,
+  // Batch 20: retire the host's floating Undo offer for a payment
+  // that was just reversed (or followed by a second-connection
+  // payment) — the host toast must never delete it afterwards.
+  // Optional: without it the in-dialog undos still clear each other.
+  onUndoOfferRetire,
   loadHandlingNotes,
   loadCollectionPromises,
   // Plan 449: the host's billing-link loader, read fresh whenever
@@ -8631,12 +8636,17 @@ export function setupQuickCollectModal({
   // touched a promise keeps the five-second undo, which restores
   // those, and is never offered the reversal. Nothing is recorded
   // by arming; the button only asks.
-  function armReversalUndo({ customerId, month, paymentId, amount, customerName, savedPayment, ticketCharges, addonCharges }) {
+  function armReversalUndo({ customerId, month, paymentId, amount, customerName, savedPayment, ticketCharges, addonCharges, manualBaqayaSettlements }) {
     disarmReversalUndo();
     if (!reversalUndoBtn) return;
     const plain = quickCollectReversalUndoIsPlainPayment({
       ticketCharges,
       addonCharges,
+      // Batch 20: manual-baqaya settlement and a package follow are
+      // side effects a money-only reversal cannot restore — those
+      // payments keep the five-second undo only.
+      manualBaqayaSettlements: manualBaqayaSettlements ?? savedPayment?.manualBaqayaSettlements,
+      hasPackageRollback: !!autoPackageRollbackOf(savedPayment),
       hasWaiver: !!lateFeeWaiverOf(savedPayment),
       // Sharafat 3: a cleared waada counts as a touched promise
       // too — reversing the money alone would leave it cleared
@@ -9454,7 +9464,15 @@ export function setupQuickCollectModal({
     // step refuses instead of recording a lone second payment.
     const firstStillThere = (postSaveCustomer.bills ?? []).some((bill) =>
       (bill?.payments ?? []).some((p) => p?.id === firstReceipt.paymentId));
-    if (!firstStillThere) {
+    // Batch 20: a first payment that was reversed (or voided) after
+    // the step was offered leaves nothing to follow either — the
+    // second payment is refused, never recorded alone.
+    const firstReversedOrVoided = (postSaveCustomer.bills ?? []).some((bill) =>
+      (bill?.payments ?? []).some((p) => p?.voided !== true && Number(p?.amount) < 0
+        && p?.reversalLink && String(p.reversalLink.reversesPaymentId ?? '') === String(firstReceipt.paymentId ?? '')))
+      || (postSaveCustomer.bills ?? []).some((bill) =>
+        (bill?.payments ?? []).some((p) => p?.id === firstReceipt.paymentId && p?.voided === true));
+    if (!firstStillThere || firstReversedOrVoided) {
       hideSecondConnectionStep();
       if (typeof onToast === 'function') onToast(t('qc_toast_second_first_gone'), { type: 'error' });
       return;
@@ -9510,6 +9528,19 @@ export function setupQuickCollectModal({
         tickets: loadTickets(),
       });
       secondConnectionRecorded = true;
+      // Batch 20: once the second connection is recorded, the first
+      // payment's undos retire — reversing/deleting the first alone
+      // would strand the second. Both in-dialog undos and the host
+      // floating toast for the first payment are disarmed.
+      disarmReversalUndo();
+      if (undoTimeoutId) {
+        clearTimeout(undoTimeoutId);
+        undoTimeoutId = null;
+      }
+      stopUndoCountdown();
+      activeUndoContext = null;
+      if (undoBtn) undoBtn.hidden = true;
+      if (typeof onUndoOfferRetire === 'function') onUndoOfferRetire(firstReceipt.paymentId);
       activeReceipt = receipt;
       if (typeof onSaveState === 'function') onSaveState(nextState);
       renderActiveReceiptCard();
@@ -10494,6 +10525,12 @@ export function setupQuickCollectModal({
       if (typeof onSaveState === 'function') {
         onSaveState(nextState);
       }
+      // Batch 20: the host floating Undo toast for this payment is
+      // retired — it must never delete a reversed original. The
+      // second-connection step likewise dies with the reversal.
+      if (typeof onUndoOfferRetire === 'function') onUndoOfferRetire(ctx.paymentId);
+      secondConnectionRecorded = false;
+      hideSecondConnectionStep();
       // Receipt screenshot history (D5 cascade): the reversal posts a
       // negative entry while the original stays — the original's saved
       // image still drops, so the pair nets to zero with no image left.
@@ -11329,6 +11366,7 @@ export function setupQuickCollectModal({
           savedPayment,
           ticketCharges: receipt.ticketCharges ?? [],
           addonCharges: receipt.addonCharges ?? [],
+          manualBaqayaSettlements: receipt.manualBaqayaSettlements ?? [],
         });
       }
 

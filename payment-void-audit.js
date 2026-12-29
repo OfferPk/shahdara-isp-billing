@@ -352,6 +352,24 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
     .find((p) => p && typeof p === 'object' && sameId(p.id, paymentId));
   if (!payment) throw new Error('Payment not found. Void was not applied.');
   if (isVoidedPayment(payment)) throw new Error('This payment is already voided.');
+  // Batch 20: an original with a standing reversal is frozen —
+  // voiding it would double-undo the same money (the pair already
+  // nets to its effective amount). Undo the reversal first. This
+  // module stays import-free, so the link is read inline, mirroring
+  // core's assertPaymentNotReversed.
+  const reversedTarget = foldDigits(payment.id);
+  const hasStandingReversal = (Array.isArray(customer.bills) ? customer.bills : []).some((entryBill) =>
+    (Array.isArray(entryBill?.payments) ? entryBill.payments : []).some((entry) => {
+      if (!entry || typeof entry !== 'object' || isVoidedPayment(entry)) return false;
+      if (sameId(entry.id, payment.id)) return false;
+      const entryAmount = strictAmount(entry.amount);
+      // strictAmount is unsigned; read the sign off the raw value.
+      const rawAmount = typeof entry.amount === 'number' ? entry.amount : Number(foldDigits(entry.amount).replace(/,/g, ''));
+      if (!(rawAmount < 0) || entryAmount === null) return false;
+      const link = entry.reversalLink && typeof entry.reversalLink === 'object' ? entry.reversalLink : null;
+      return !!link && foldDigits(link.reversesPaymentId) === reversedTarget && reversedTarget !== '';
+    }));
+  if (hasStandingReversal) throw new Error('This payment has a reversal recorded, so it cannot be voided. Undo the reversal first.');
   const paymentAmount = strictAmount(payment.amount);
   if (paymentAmount === null || paymentAmount <= 0) {
     throw new Error('This payment has no readable amount, so it cannot be voided. Fix the amount first.');

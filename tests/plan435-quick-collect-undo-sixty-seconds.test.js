@@ -356,8 +356,12 @@ test('wiring: the single-payment save arms the reversal undo from the saved paym
   assert.match(slice, /addonCharges: receipt\.addonCharges/);
   const defAt = wiringSrc.indexOf('function armReversalUndo(');
   assert.ok(defAt > 0, 'arm function found');
-  const defSlice = wiringSrc.slice(defAt, defAt + 1400);
+  const defSlice = wiringSrc.slice(defAt, defAt + 2200);
   assert.match(defSlice, /quickCollectReversalUndoIsPlainPayment/);
+  // Batch 20: manual-baqaya and package-rollback side effects are
+  // part of the plain check at arm time.
+  assert.match(defSlice, /manualBaqayaSettlements/);
+  assert.match(defSlice, /autoPackageRollbackOf\(savedPayment\)/);
   assert.match(defSlice, /lateFeeWaiverOf\(savedPayment\)/);
   assert.match(defSlice, /remainderWaadaOf\(savedPayment\)/);
   assert.match(defSlice, /QUICK_COLLECT_REVERSAL_UNDO_WINDOW_MS/);

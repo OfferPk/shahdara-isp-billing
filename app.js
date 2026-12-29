@@ -746,7 +746,7 @@ import './bulk-customer-import.js'; // SISP-53: self-wiring Excel/CSV import wiz
 import './bulk-onboarding-grid.js'; // SISP-172: self-wiring private roster import + bulk setup grid (dialog lives in index.html).
 import { applyDefaultCustomerRoster } from './default-customers.js';
 import { buildMonthlyScorecard, setupLinemanScorecardModal } from './lineman-scorecard.js';
-import { buildRecentPayments, buildRecentPaymentPills, filterRecentPayments, RECENT_PAYMENTS_FILTER_POOL, RECENT_PAYMENTS_ALL_FILTER } from './recent-payments.js';
+import { buildRecentPaymentsCard, filterRecentPayments, RECENT_PAYMENTS_ALL_FILTER } from './recent-payments.js';
 import { buildFuelEfficiency, fuelEfficiencyCardHtml, normalizeFuelMonth } from './fuel-efficiency-tracker.js';
 import { classifyCustomerDefaulter, defaulterSegmentChipHtml, segmentTemplateType, segmentStudioTemplateId } from './defaulter-risk-segment.js';
 import { buildCollectionVelocityComparison, renderCollectionVelocityRowsHtml } from './collection-velocity.js';
@@ -2326,6 +2326,9 @@ function renderAreaModuleCards() {
     // re-renders once (R5 pin).
     lastRenderedListQuery = null;
     customerCurrentPage = 1;
+    // Batch20 Customers: the archived panel re-filters too, so its
+    // page restarts at 1 with the active page (was left mid-archive).
+    archivedCurrentPage = 1;
     // Sharafat 84: the click-through sets a new area search — both
     // panels re-filter, so both shown counts restart at 100 (D4).
     customerRosterShown = 100;
@@ -2376,6 +2379,9 @@ function renderAreaModuleCards() {
       // query so the next same-text keystroke re-renders once (R5).
       lastRenderedListQuery = null;
       customerCurrentPage = 1;
+      // Batch20 Customers: archived page restarts too — see the
+      // mohalla-card setter above.
+      archivedCurrentPage = 1;
       // Sharafat 84: same click-through class as the mohalla card —
       // both shown counts restart at 100 (D4).
       customerRosterShown = 100;
@@ -3839,8 +3845,12 @@ function renderDashboard() {
   // profile-navigation button so tapping one never opens the profile.
   const recentPaymentsListEl = $('#recentPaymentsList');
   if (recentPaymentsListEl) {
-    const recentPool = buildRecentPayments(state, RECENT_PAYMENTS_FILTER_POOL);
-    const recentPills = buildRecentPaymentPills(recentPool);
+    // Batch20 Dashboard: rows stay capped at the 25 pool, but the
+    // pill/All/showing counts describe the whole ledger (rule 9 in
+    // recent-payments.js) — "All 25" was never the ledger size.
+    const recentCard = buildRecentPaymentsCard(state);
+    const recentPool = recentCard.pool;
+    const recentPills = recentCard.pills;
     if (recentPaymentsFilter !== RECENT_PAYMENTS_ALL_FILTER && !recentPills.some(pill => pill.key === recentPaymentsFilter)) {
       recentPaymentsFilter = RECENT_PAYMENTS_ALL_FILTER;
     }
@@ -3854,8 +3864,8 @@ function renderDashboard() {
       const activePillKey = recentFiltersEl.contains(document.activeElement)
         ? document.activeElement.dataset?.recentFilter : null;
       const recentPillScrollLeft = recentFiltersEl.scrollLeft;
-      recentFiltersEl.innerHTML = recentPool.length === 0 ? '' : [
-        `<button type="button" class="recent-payment-pill${recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER ? ' is-active' : ''}" data-recent-filter="${RECENT_PAYMENTS_ALL_FILTER}" aria-pressed="${recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER}">${escapeHtml(t('dash_recent_filter_all'))} <span class="recent-payment-pill-count">${recentPool.length}</span></button>`,
+      recentFiltersEl.innerHTML = recentCard.total === 0 ? '' : [
+        `<button type="button" class="recent-payment-pill${recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER ? ' is-active' : ''}" data-recent-filter="${RECENT_PAYMENTS_ALL_FILTER}" aria-pressed="${recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER}">${escapeHtml(t('dash_recent_filter_all'))} <span class="recent-payment-pill-count">${recentCard.total}</span></button>`,
         ...recentPills.map(pill => `<button type="button" class="recent-payment-pill${recentPaymentsFilter === pill.key ? ' is-active' : ''}" data-recent-filter="${escapeHtml(pill.key)}" aria-pressed="${recentPaymentsFilter === pill.key}">${escapeHtml(pill.label)} <span class="recent-payment-pill-count">${pill.count}</span></button>`)
       ].join('');
       recentFiltersEl.querySelectorAll('[data-recent-filter]').forEach(button => button.addEventListener('click', () => {
@@ -3869,16 +3879,20 @@ function renderDashboard() {
         if (target) { recentFiltersEl.scrollLeft = recentPillScrollLeft; target.focus({ preventScroll: true }); }
       }
     }
-    // Sharafat 21 (option c): the pills count the 25-row pool while the card
-    // shows only 3 rows — state the visible count against the ACTIVE filter's
-    // matches (All → pool size; Cash (9) → 9), only when the total exceeds
-    // what is shown (the receipt_finder_more precedent). The note is a
+    // Sharafat 21 (option c) + Batch20: the pills count the whole
+    // ledger while the card shows only 3 rows from the 25 pool —
+    // state the visible count against the ACTIVE filter's ledger
+    // matches (All → ledger total; Cash (9) → 9), only when the
+    // total exceeds what is shown (the receipt_finder_more
+    // precedent). The note is a
     // separate element under the pills — the pills row itself never wraps
     // (#1396 pins flex-wrap: nowrap + overflow-x: auto), so nothing is
     // squeezed into it, and the note never lives inside the row template.
     const recentShowingEl = $('#recentPaymentsShowing');
     if (recentShowingEl) {
-      const recentFilteredTotal = filterRecentPayments(recentPool, recentPaymentsFilter, RECENT_PAYMENTS_FILTER_POOL).length;
+      const recentFilteredTotal = recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER
+        ? recentCard.total
+        : (recentPills.find(pill => pill.key === recentPaymentsFilter)?.count ?? 0);
       if (recentFilteredTotal > recentRows.length) {
         recentShowingEl.textContent = t('dash_recent_showing', null, { shown: recentRows.length, total: recentFilteredTotal });
         recentShowingEl.hidden = false;
@@ -5388,14 +5402,7 @@ function renderDashboard() {
     win: window
   });
   setupAreaDrilldownModal(state, referenceDate, {
-    onFilterRoster: (areaName) => {
-      switchView('customers');
-      const searchInput = $('#customerSearch');
-      if (searchInput) {
-        searchInput.value = areaName;
-        searchInput.dispatchEvent(new Event('input'));
-      }
-    }
+    onFilterRoster: (areaName) => openCustomerListSearch(areaName, 'area')
   });
   setupCustomerHealthActions(state, referenceDate, {
     onFilterHealth: (category, healthData) => {
@@ -5410,46 +5417,21 @@ function renderDashboard() {
         const pendingBtn = document.querySelector('[data-customer-billing-filter="pending"]');
         if (pendingBtn) pendingBtn.click();
       } else if (category === 'delinquent') {
-        const searchInput = $('#customerSearch');
-        if (searchInput && healthData.delinquent?.customerIds?.length) {
+        if (healthData.delinquent?.customerIds?.length) {
           const cust = state.customers.find(c => c.id === healthData.delinquent.customerIds[0]);
-          if (cust) {
-            searchInput.value = cust.name;
-            searchInput.dispatchEvent(new Event('input'));
-          }
+          if (cust) openCustomerListSearch(cust.name);
         }
       }
     }
   });
   setupChurnRiskModal(state, referenceDate, {
-    onFilterCustomer: (customerName) => {
-      switchView('customers');
-      const searchInput = $('#customerSearch');
-      if (searchInput) {
-        searchInput.value = customerName;
-        searchInput.dispatchEvent(new Event('input'));
-      }
-    }
+    onFilterCustomer: (customerName) => openCustomerListSearch(customerName)
   });
   setupAreaHeatmapEvents(state, referenceDate, {
-    onFilterArea: (areaName) => {
-      switchView('customers');
-      const searchInput = $('#customerSearch');
-      if (searchInput) {
-        searchInput.value = areaName;
-        searchInput.dispatchEvent(new Event('input'));
-      }
-    }
+    onFilterArea: (areaName) => openCustomerListSearch(areaName, 'area')
   });
   renderDashboardCharts(state, referenceDate, {
-    onFilterCustomer: (customerName) => {
-      switchView('customers');
-      const searchInput = $('#customerSearch');
-      if (searchInput) {
-        searchInput.value = customerName;
-        searchInput.dispatchEvent(new Event('input'));
-      }
-    },
+    onFilterCustomer: (customerName) => openCustomerListSearch(customerName),
     onToast: (msg) => {
       toast(msg);
     }
@@ -6048,7 +6030,13 @@ function renderNewCustomersPanel() {
     // ("Dec 2026", EN) / full month name (UR); the area is its own tag row.
     const joinLabel = panelIsUr ? displayMonthName(entry.month) : shortMonthLabel(entry.month);
     const chips = onboarding.map(item => `<span class="new-customer-chip new-customer-chip--${item.tone}">${item.text}</span>`).join('');
-    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name">${escapeHtml(customer.name)}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area">${escapeHtml(customer.mohalla || t('cust_newcust_area_not_set'))}</span>${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
+    // Batch20 Customers: same name/area truth as the customer card —
+    // Urdu display name in Urdu mode, and the area falls back
+    // mohalla || area || zone through the canonical label (a zone-only
+    // or area-only customer no longer reads 'area not set').
+    const newCustAreaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
+    const newCustArea = newCustAreaRaw ? (canonicalMohalla(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
+    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
   })).join('');
   const panelIsUr = currentAppLanguage() === 'ur';
   mount.innerHTML = `<div class="new-customers-head"><div><p class="eyebrow">${t('cust_new_customers_eyebrow')}</p><h3>${t('cust_new_customers_by_month')}</h3></div><p class="new-customers-heading">${escapeHtml(heading)}</p></div>`
@@ -6189,6 +6177,41 @@ function resetCustomerRosterFilters() {
   renderGlobalSearch();
   renderTransactions();
   renderMonthlyReport();
+  renderCustomers();
+}
+// Batch20 Dashboard: ONE drill-down landing for every dashboard
+// callback that filters the roster (area / churn / heatmap /
+// delinquent / telecom charts). They all wrote to #customerSearch,
+// an id that does not exist, so the tap switched screens and
+// filtered nothing. The landing writes the real #customerListSearch,
+// resets the search field (area landings search the area field;
+// name landings reset to the unified any-identifier field, so a
+// stale mobile/identity field never hides the target), clears the
+// area filter so it cannot double-narrow the search, restarts at
+// page 1 with both shown counts at 100, dispatches input (the
+// clear-✕ listener syncs; the debounced render is pre-marked as
+// rendered so it does not re-render over this landing), and renders
+// the roster immediately.
+function openCustomerListSearch(query, field = UNIFIED_IDENTIFIER_FIELD_ID) {
+  const searchInput = $('#customerListSearch');
+  customerSearchField = field === UNIFIED_IDENTIFIER_FIELD_ID
+    ? UNIFIED_IDENTIFIER_FIELD_ID
+    : normalizeCustomerSearchField(field);
+  if ($('#customerSearchField')) $('#customerSearchField').value = customerSearchField;
+  customerAreaFilter = 'all';
+  if ($('#customerFilterArea')) $('#customerFilterArea').value = 'all';
+  if (searchInput) searchInput.value = String(query ?? '');
+  customerCurrentPage = 1;
+  archivedCurrentPage = 1;
+  customerRosterShown = 100;
+  archivedRosterShown = 100;
+  if (listSearchDebounceTimer) {
+    clearTimeout(listSearchDebounceTimer);
+    listSearchDebounceTimer = null;
+  }
+  lastRenderedListQuery = String(customerListQuery() ?? '').normalize('NFKC').trim().toLocaleLowerCase();
+  switchView('customers');
+  if (searchInput) searchInput.dispatchEvent(new Event('input'));
   renderCustomers();
 }
 // Batch2 Customers: ONE filtered-roster pipeline shared by the screen
@@ -6334,6 +6357,12 @@ function preservePaginationFocus(prevBtn, nextBtn, navHidden) {
   }
 }
 function renderCustomers() {
+  // Batch20 Customers: the search ✕ follows the box's ACTUAL value on
+  // every render — programmatic setters (mohalla card / area view)
+  // write the value without firing 'input', so the ✕ stayed hidden
+  // over a filled box (and a programmatic clear left it showing).
+  const listSearchClearBtn = globalThis.document?.getElementById('clearCustomerListSearch');
+  if (listSearchClearBtn) listSearchClearBtn.hidden = $('#customerListSearch').value.trim() === '';
   const customerQuery = customerListQuery();
   const healthAllocations = calculatePaymentAllocations(state);
   // Batch6 Customers speed: one same-name index per render, shared
@@ -20841,6 +20870,9 @@ window.quickCollectModalController = setupQuickCollectModal({
   // payment (D5/D6). The history module owns the timer + queue.
   onPaymentRecorded: (ref) => receiptImageHistory.schedule(ref),
   onPaymentRemoved: (paymentId) => receiptImageHistory.onPaymentRemoved(paymentId),
+  // Batch 20: a reversed (or second-connection-followed) payment's
+  // floating Undo toast retires at once.
+  onUndoOfferRetire: (paymentId) => quickUndoController.cancelFor(paymentId),
   onSelectCustomer: (customerId) => {
     selectedCustomerId = customerId;
     renderDetail();
@@ -24570,14 +24602,7 @@ function renderAnalytics() {
   // hydrate before telecom setups bind inner controls.
   if (labSection && labSection.open) Promise.resolve(window.__ensureLazyDialogs ? window.__ensureLazyDialogs() : true)
     .then(() => queueTelecomCharts(state, new Date(), {
-    onFilterCustomer: (customerName) => {
-      switchView('customers');
-      const searchInput = $('#customerSearch');
-      if (searchInput) {
-        searchInput.value = customerName;
-        searchInput.dispatchEvent(new Event('input'));
-      }
-    },
+    onFilterCustomer: (customerName) => openCustomerListSearch(customerName),
     onToast: (msg) => { toast(msg); }
     }));
   renderPreDueReminders();

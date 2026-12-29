@@ -157,12 +157,12 @@ test('14 ledger filter: Raast and spaced labels normalize to their group', () =>
   assert.equal(isLedgerMethodFilter('all'), true);
 });
 
-test('15 ledger summary: Urdu/grouped read, bool/hex/negative never subtract', () => {
+test('15 ledger summary: Urdu/grouped read, bool/hex/negative never subtract, count positive only (batch20)', () => {
   assert.deepEqual(ledgerMethodSummary([
     { id: 'a', amount: '1,500' }, { id: 'b', amount: '۱۵۰۰' },
     { id: 'c', amount: true }, { id: 'd', amount: '0x10' },
     { id: 'e', amount: -500 },
-  ]), { count: 5, total: 3000 });
+  ]), { count: 4, total: 3000 });
 });
 
 test('16 ledger summary: duplicate id once, string-voided excluded', () => {

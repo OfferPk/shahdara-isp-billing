@@ -39,6 +39,13 @@ import { contactedToday } from './contact-cooldown-tracker.js';
 import { classifyCustomerDefaulter } from './defaulter-risk-segment.js';
 import { buildFaultSuppressedCustomerIds } from './fix-and-collect-bridge.js';
 import { isShielded } from './suspension-shield.js';
+// Batch29 Dashboard: ONE canonical wada bucket (wada-stats.js) for the
+// stats strip, the bucket lists and this follow-up list — a status
+// synonym or a date-less row can no longer count two ways.
+import {
+  wadaPromiseBucket, wadaPromiseOutcome, wadaOriginalPromisedDate,
+  wadaRescheduleInfo, wadaPktDate, wadaPromisedAmount
+} from './wada-stats.js';
 
 
 // Dues reminder/waada/risk re-audit: stored dates/amounts/ids may carry
@@ -1413,6 +1420,22 @@ export function recordCustomerPromise(promiseData, storage = null) {
     const promises = getCollectionPromises(targetStorage);
     const id = promiseData.id || `prom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const nowIso = new Date().toISOString();
+    const existingIndex = isPlaceholderId(id) ? -1 : promises.findIndex(p => canonicalId(safeGet(p, 'id')) === canonicalId(id));
+    const existing = existingIndex >= 0 ? promises[existingIndex] : null;
+    // Batch29: an update never deletes the wada's history — the first
+    // promised date, the previous date and the reschedule count carry
+    // over from the stored row when the new data does not name them,
+    // and a status synonym (void / done / keptLate …) is stored in its
+    // canonical family so every surface reads the same outcome.
+    const outcome = wadaPromiseOutcome(promiseData);
+    const promisedDate = canonicalDate(safeGet(promiseData, 'promisedDate'));
+    const originalPromisedDate = canonicalDate(safeGet(promiseData, 'originalPromisedDate'))
+      || (existing ? wadaOriginalPromisedDate(existing) : '') || promisedDate;
+    const previousPromisedDate = canonicalDate(safeGet(promiseData, 'previousPromisedDate'))
+      || canonicalDate(safeGet(existing, 'previousPromisedDate')) || null;
+    const rescheduleInfo = wadaRescheduleInfo({
+      ...existing, ...promiseData, originalPromisedDate, previousPromisedDate, promisedDate
+    });
 
     const record = {
       id,
@@ -1421,17 +1444,22 @@ export function recordCustomerPromise(promiseData, storage = null) {
       customerName: cleanLabel(safeGet(promiseData, 'customerName'), '') || cleanLabel(safeGet(promiseData, 'name'), 'Customer'),
       phone: cleanText(safeGet(promiseData, 'phone')),
       area: cleanLabel(safeGet(promiseData, 'area'), '') || cleanLabel(safeGet(promiseData, 'mohalla'), ''),
-      promisedDate: canonicalDate(safeGet(promiseData, 'promisedDate')),
+      promisedDate,
+      originalPromisedDate,
+      previousPromisedDate,
+      rescheduleCount: rescheduleInfo.count,
+      rescheduleCountExact: rescheduleInfo.exact,
       promisedAmount: Math.max(0, parseAmount(safeGet(promiseData, 'promisedAmount') ?? safeGet(promiseData, 'amount')) ?? 0),
       note: cleanLabel(safeGet(promiseData, 'note'), 'Promise-to-pay commitment'),
-      status: cleanText(safeGet(promiseData, 'status')).toLowerCase().replace(/[.!]+$/, '') || 'pending', // 'pending' | 'fulfilled' | 'cancelled'
-      createdAt: promiseData.createdAt || nowIso,
+      status: outcome === 'late' ? 'keptLate' : outcome === 'fulfilled' ? 'fulfilled'
+        : outcome === 'cancelled' ? 'cancelled'
+          : outcome === 'broken' ? 'broken' : 'pending',
+      createdAt: promiseData.createdAt || safeGet(existing, 'createdAt') || nowIso,
       updatedAt: nowIso,
-      fulfilledAt: promiseData.fulfilledAt || null,
-      fulfilledPaymentId: promiseData.fulfilledPaymentId || null
+      fulfilledAt: promiseData.fulfilledAt || safeGet(existing, 'fulfilledAt') || null,
+      fulfilledPaymentId: promiseData.fulfilledPaymentId || safeGet(existing, 'fulfilledPaymentId') || null
     };
 
-    const existingIndex = isPlaceholderId(id) ? -1 : promises.findIndex(p => canonicalId(safeGet(p, 'id')) === canonicalId(id));
     if (existingIndex >= 0) {
       promises[existingIndex] = record;
     } else {
@@ -1448,23 +1476,32 @@ export function recordCustomerPromise(promiseData, storage = null) {
 /**
  * Marks a collection promise as fulfilled.
  *
+ * Batch29: `options.fulfilledAt` carries the settling payment's own
+ * PKT date (payment-save reconcile), so late/on-time is judged by when
+ * the money arrived — never by when a screen happened to open. A
+ * manual Fulfill tap passes no date and stamps now, as before. A
+ * cancelled wada is never resurrected by a fulfill mark.
+ *
  * @param {string} promiseId
  * @param {string} [paymentId]
  * @param {Storage|object} [storage]
+ * @param {Object} [options]
+ * @param {string} [options.fulfilledAt] - PKT payment date (YYYY-MM-DD)
  * @returns {Object|null}
  */
-export function markPromiseFulfilled(promiseId, paymentId = null, storage = null) {
+export function markPromiseFulfilled(promiseId, paymentId = null, storage = null, options = {}) {
   if (!promiseId || isPlaceholderId(promiseId)) return null;
   const targetStorage = storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
   if (!targetStorage || typeof targetStorage.getItem !== 'function') return null;
   try {
     const promises = getCollectionPromises(targetStorage);
     const target = promises.find(p => canonicalId(safeGet(p, 'id')) === canonicalId(promiseId));
-    if (!target) return null;
+    if (!target || wadaPromiseOutcome(target) === 'cancelled') return null;
 
+    const paymentDate = wadaPktDate(options?.fulfilledAt);
     target.status = 'fulfilled';
-    target.fulfilledAt = new Date().toISOString();
-    target.updatedAt = target.fulfilledAt;
+    target.fulfilledAt = paymentDate || new Date().toISOString();
+    target.updatedAt = new Date().toISOString();
     target.fulfilledPaymentId = paymentId && !isPlaceholderId(paymentId) ? paymentId : null;
 
     targetStorage.setItem(COLLECTION_PROMISES_STORAGE_KEY, JSON.stringify(promises));
@@ -1489,7 +1526,8 @@ export function cancelPromise(promiseId, reason = '', storage = null) {
   try {
     const promises = getCollectionPromises(targetStorage);
     const target = promises.find(p => canonicalId(safeGet(p, 'id')) === canonicalId(promiseId));
-    if (!target) return null;
+    // A kept wada stays kept — cancelling it would erase the history.
+    if (!target || ['fulfilled', 'late'].includes(wadaPromiseOutcome(target))) return null;
 
     target.status = 'cancelled';
     target.cancelledReason = cleanText(reason);
@@ -1505,6 +1543,13 @@ export function cancelPromise(promiseId, reason = '', storage = null) {
 /**
  * Reschedules a collection promise to a new date.
  *
+ * Batch29: the FIRST promised date is preserved forever
+ * (originalPromisedDate) and every move is counted, so rescheduling a
+ * broken wada can no longer make the broken past disappear — paying
+ * after the first date still reads late-kept, and the card line shows
+ * how many times the date moved. A fulfilled/cancelled wada is never
+ * resurrected into pending by a reschedule.
+ *
  * @param {string} promiseId
  * @param {string} newDateStr
  * @param {Storage|object} [storage]
@@ -1517,11 +1562,19 @@ export function reschedulePromise(promiseId, newDateStr, storage = null) {
   try {
     const promises = getCollectionPromises(targetStorage);
     const target = promises.find(p => canonicalId(safeGet(p, 'id')) === canonicalId(promiseId));
-    if (!target) return null;
+    if (!target || ['fulfilled', 'late', 'cancelled'].includes(wadaPromiseOutcome(target))) return null;
 
-    target.previousPromisedDate = target.promisedDate;
+    const currentDate = canonicalDate(safeGet(target, 'promisedDate'));
+    const priorInfo = wadaRescheduleInfo(target);
+    const priorCount = priorInfo.count;
+    target.originalPromisedDate = wadaOriginalPromisedDate(target) || currentDate;
+    target.previousPromisedDate = currentDate || target.previousPromisedDate || null;
+    target.rescheduleCount = priorCount + 1;
+    target.rescheduleCountExact = priorCount === 0 || priorInfo.exact;
     target.promisedDate = canonicalDate(newDateStr);
     target.status = 'pending';
+    target.fulfilledAt = null;
+    target.fulfilledPaymentId = null;
     target.updatedAt = new Date().toISOString();
 
     targetStorage.setItem(COLLECTION_PROMISES_STORAGE_KEY, JSON.stringify(promises));
@@ -1531,14 +1584,179 @@ export function reschedulePromise(promiseId, newDateStr, storage = null) {
   }
 }
 
+// Batch29 Dashboard fix 1 — settlement evidence. A wada is fulfilled by
+// money, not by a screen opening: the customer's TOTAL outstanding
+// (every bill month, allocation balanceDueCents — never one month's
+// figure alone) must be zero AND a real payment must have arrived on
+// or after the day the promise was recorded. A future wada for a
+// customer who already owed nothing therefore stays upcoming instead
+// of reading kept, and the fulfilled date is the settling payment's
+// own PKT date, so late/on-time never depends on when a list opened.
+function customerTotalOutstandingCents(customer, allocations) {
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
+  const seenMonths = new Set();
+  let sawAllocation = false;
+  let totalCents = 0;
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object' || isGoneRecord(bill)) continue;
+    const month = canonicalMonth(safeGet(bill, 'month'));
+    if (!month || seenMonths.has(month)) continue;
+    seenMonths.add(month);
+    let summary = null;
+    try { summary = allocations?.forMonth?.(safeGet(customer, 'id'), month); } catch { summary = null; }
+    const balanceDueCents = wholeNumberOrNull(safeGet(summary, 'balanceDueCents'));
+    if (balanceDueCents !== null) {
+      sawAllocation = true;
+      if (balanceDueCents > 0) totalCents += balanceDueCents;
+    }
+  }
+  if (sawAllocation) return totalCents;
+  // Legacy bills with no allocation summary (no month): due minus paid
+  // per bill, the same fallback getCustomerOutstandingDues uses.
+  let fallbackCents = 0;
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object' || isGoneRecord(bill)) continue;
+    const due = parseAmount(safeGet(bill, 'dueAmount')) ?? 0;
+    const paid = (Array.isArray(safeGet(bill, 'payments')) ? bill.payments : [])
+      .filter(pay => pay && typeof pay === 'object' && !isGoneRecord(pay))
+      .reduce((sum, pay) => sum + (parseAmount(safeGet(pay, 'amount')) ?? 0), 0);
+    if (due > paid) fallbackCents += Math.round((due - paid) * 100);
+  }
+  return fallbackCents;
+}
+
+function settlementPaymentForPromise(customer, promise, todayStr) {
+  const createdDate = wadaPktDate(safeGet(promise, 'createdAt'))
+    || canonicalDate(safeGet(promise, 'createdAt'));
+  const promisedDate = canonicalDate(safeGet(promise, 'promisedDate'))
+    || wadaPktDate(safeGet(promise, 'promisedDate'));
+  const dated = [];
+  let undated = null;
+  const bills = Array.isArray(safeGet(customer, 'bills')) ? customer.bills : [];
+  for (const bill of bills) {
+    if (!bill || typeof bill !== 'object' || isGoneRecord(bill)) continue;
+    for (const payment of (Array.isArray(safeGet(bill, 'payments')) ? bill.payments : [])) {
+      if (!payment || typeof payment !== 'object' || isGoneRecord(payment)) continue;
+      if (!((parseAmount(safeGet(payment, 'amount')) ?? 0) > 0)) continue;
+      const date = wadaPktDate(safeGet(payment, 'date')) || canonicalDate(safeGet(payment, 'date'));
+      if (!date) { undated = undated || payment; continue; }
+      // The settlement must come after the promise. A legacy row with
+      // no createdAt can only prove order against its promised date:
+      // payment on/after that date, or any payment once the date has
+      // passed and the balance is settled.
+      const afterPromise = createdDate
+        ? date >= createdDate
+        : (promisedDate ? (date >= promisedDate || promisedDate <= todayStr) : true);
+      if (afterPromise) dated.push({ payment, date });
+    }
+  }
+  if (dated.length) {
+    dated.sort((a, b) => a.date.localeCompare(b.date)
+      || String(safeGet(a.payment, 'recordedAt') || '').localeCompare(String(safeGet(b.payment, 'recordedAt') || ''))
+      || naturalIdCompare(safeGet(a.payment, 'id'), safeGet(b.payment, 'id')));
+    return dated[dated.length - 1];
+  }
+  // Legacy undated payment: it settles the balance but proves no day,
+  // so fulfilledAt stays null (late-kept needs date evidence).
+  return undated ? { payment: undated, date: '' } : null;
+}
+
+function effectiveWadaSettlement(customer, allocations, promise, todayStr) {
+  if (!customer) return null;
+  const outcome = wadaPromiseOutcome(promise);
+  if (outcome !== 'pending' && outcome !== 'broken') return null;
+  if (customerTotalOutstandingCents(customer, allocations) !== 0) return null;
+  const settlement = settlementPaymentForPromise(customer, promise, todayStr);
+  if (!settlement) return null;
+  const paymentId = safeGet(settlement.payment, 'id');
+  return {
+    fulfilledAt: settlement.date || null,
+    fulfilledPaymentId: paymentId && !isPlaceholderId(paymentId) ? paymentId : null
+  };
+}
+
+const wadaDedupeKey = (promise) => cleanText(
+  typeof safeGet(promise, 'id') === 'number' ? String(promise.id) : safeGet(promise, 'id')
+).replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+  .replace(/[\u00ad\u0640]/g, '').replace(/\s+/g, ' ').toLowerCase();
+const WADA_PLACEHOLDER_IDS = new Set(['', '-', '--', '\u2014', '\u2013', 'null', 'undefined', 'n/a', 'na', 'none', 'nil']);
+
 /**
- * Generates an executive Promise-to-Pay (Wada) follow-up list categorized for reference date.
- * Automatically synchronizes with state payments to detect fulfilled commitments.
+ * Payment-save reconcile (Batch29 fix 1): after a payment is saved,
+ * every open wada the money has now settled is marked fulfilled in the
+ * store with the settling payment's PKT date and id. Idempotent, one
+ * storage write, and contained — a failure here must never lose or
+ * block the payment itself. Display surfaces never call this; they
+ * read the effective bucket from getPromiseToPayFollowupList instead.
+ *
+ * @param {Object} state - Application state AFTER the payment save.
+ * @param {Object} [options={}]
+ * @param {Storage|object} [options.storage]
+ * @param {string} [options.todayString]
+ * @param {string} [options.customerId] - Limit to one customer.
+ * @returns {{changed:number, fulfilled:Array<Object>}}
+ */
+export function reconcileWadaPromisesOnPaymentSave(state, options = {}) {
+  const storage = options.storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
+  if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') {
+    return { changed: 0, fulfilled: [] };
+  }
+  try {
+    const todayStr = canonicalDate(options.todayString) || getTodayDateString();
+    const promises = getCollectionPromises(storage);
+    if (!promises.length) return { changed: 0, fulfilled: [] };
+    const customers = Array.isArray(safeGet(state, 'customers')) ? state.customers : [];
+    const customerMap = new Map(customers
+      .filter(c => c && typeof c === 'object' && !isPlaceholderId(safeGet(c, 'id')))
+      .map(c => [canonicalId(safeGet(c, 'id')), c]));
+    let allocations = null;
+    try { allocations = calculatePaymentAllocations(state); } catch { allocations = null; }
+    const onlyCustomer = options.customerId ? canonicalId(options.customerId) : '';
+    const fulfilled = [];
+    for (const promise of promises) {
+      if (isPlaceholderId(safeGet(promise, 'customerId'))) continue;
+      if (onlyCustomer && canonicalId(safeGet(promise, 'customerId')) !== onlyCustomer) continue;
+      const cust = customerMap.get(canonicalId(safeGet(promise, 'customerId')));
+      const settlement = effectiveWadaSettlement(cust, allocations, promise, todayStr);
+      if (!settlement) continue;
+      promise.status = 'fulfilled';
+      promise.fulfilledAt = settlement.fulfilledAt;
+      promise.fulfilledPaymentId = settlement.fulfilledPaymentId;
+      promise.updatedAt = new Date().toISOString();
+      fulfilled.push({
+        id: safeGet(promise, 'id'),
+        customerId: safeGet(promise, 'customerId'),
+        fulfilledAt: settlement.fulfilledAt,
+        fulfilledPaymentId: settlement.fulfilledPaymentId
+      });
+    }
+    if (fulfilled.length) {
+      storage.setItem(COLLECTION_PROMISES_STORAGE_KEY, JSON.stringify(promises));
+    }
+    return { changed: fulfilled.length, fulfilled };
+  } catch {
+    return { changed: 0, fulfilled: [] };
+  }
+}
+
+/**
+ * Promise-to-Pay (Wada) follow-up list for a reference date.
+ *
+ * Batch29: every row buckets through the ONE canonical
+ * wadaPromiseBucket (wada-stats.js) — the same bucket the Home card
+ * and the Wada section stats strip count — so synonyms (void / done /
+ * broken) and date-less rows land in exactly one list and the strip
+ * counts are these lists' lengths. A wada the money has settled reads
+ * fulfilled here (effective bucket, fulfilledAt = payment date)
+ * WITHOUT writing the store: display never mutates. The stored mark
+ * happens on payment save (reconcileWadaPromisesOnPaymentSave), or
+ * here only when options.persistReconcile is explicitly true.
  *
  * @param {Object} state - The ISP billing application state.
  * @param {Object} [options={}]
  * @param {string} [options.todayString]
  * @param {Storage|object} [options.storage]
+ * @param {boolean} [options.persistReconcile]
  * @returns {Object} Categorized promises
  */
 export function getPromiseToPayFollowupList(state, options = {}) {
@@ -1548,46 +1766,56 @@ export function getPromiseToPayFollowupList(state, options = {}) {
 
   const customers = Array.isArray(safeGet(state, 'customers')) ? state.customers : [];
   const customerMap = new Map(customers.filter(c => c && typeof c === 'object' && !isPlaceholderId(safeGet(c, 'id'))).map(c => [canonicalId(safeGet(c, 'id')), c]));
+  let allocations = null;
+  try { allocations = calculatePaymentAllocations(state); } catch { allocations = null; }
 
   const todayList = [];
   const brokenList = [];
   const upcomingList = [];
   const fulfilledList = [];
   const cancelledList = [];
+  const onTimeList = [];
+  const lateList = [];
+  const toPersist = [];
 
   const seenPromises = new Set();
   for (const p of rawPromises) {
-    if (!isPlaceholderId(safeGet(p, 'id'))) {
-      const key = canonicalId(safeGet(p, 'id'));
-      if (seenPromises.has(key)) continue;
-      seenPromises.add(key);
+    const dedupeKey = wadaDedupeKey(p);
+    if (!WADA_PLACEHOLDER_IDS.has(dedupeKey)) {
+      if (seenPromises.has(dedupeKey)) continue;
+      seenPromises.add(dedupeKey);
     }
-    const promisedDate = canonicalDate(safeGet(p, 'promisedDate'));
-    if (!promisedDate) continue;
-    const status = [safeGet(p, 'status'), safeGet(p, 'state')]
-      .map(v => cleanText(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/[.!]+$/, ''))
-      .find(v => ['pending', 'fulfilled', 'cancelled', 'canceled'].includes(v)) || 'pending';
+    const promisedDate = canonicalDate(safeGet(p, 'promisedDate'))
+      || wadaPktDate(safeGet(p, 'promisedDate')) || '';
     const cust = isPlaceholderId(safeGet(p, 'customerId')) ? undefined : customerMap.get(canonicalId(safeGet(p, 'customerId')));
-    const currentBalance = cust ? getCustomerOutstandingDues(cust, state, todayStr.slice(0, 7)) : 0;
+    const currentBalance = cust ? customerTotalOutstandingCents(cust, allocations) / 100 : 0;
 
-    // Check if customer paid in full -> auto-fulfill
-    let isFulfilled = status === 'fulfilled';
-    if (!isFulfilled && status === 'pending' && cust && currentBalance === 0) {
-      isFulfilled = true;
-      markPromiseFulfilled(safeGet(p, 'id'), null, storage);
-      p.status = 'fulfilled';
-    }
-
-    const diffDays = calendarDaysDifference(todayStr, promisedDate);
-    const isToday = status === 'pending' && promisedDate === todayStr;
-    const isBroken = status === 'pending' && diffDays > 0; // promised date was before today and not fulfilled
-    const isUpcoming = status === 'pending' && diffDays < 0;
+    // Effective settlement: display truth without a display write.
+    const settlement = effectiveWadaSettlement(cust, allocations, p, todayStr);
+    const effective = settlement
+      ? { ...p, status: 'fulfilled', fulfilledAt: settlement.fulfilledAt, fulfilledPaymentId: settlement.fulfilledPaymentId }
+      : p;
+    if (settlement && options.persistReconcile === true) toPersist.push({ row: p, settlement });
+    const bucket = wadaPromiseBucket(effective, todayStr);
+    const outcome = wadaPromiseOutcome(effective);
+    const isFulfilled = bucket === 'onTime' || bucket === 'late';
+    const isCancelled = bucket === 'cancelled';
+    const isToday = bucket === 'today';
+    const isBroken = bucket === 'broken';
+    const isUpcoming = bucket === 'upcoming';
+    const diffDays = promisedDate ? calendarDaysDifference(todayStr, promisedDate) : 0;
+    const reschedule = wadaRescheduleInfo(p);
 
     const item = {
-      ...p,
-      status: isFulfilled ? 'fulfilled' : status,
+      ...effective,
+      status: isFulfilled ? 'fulfilled' : isCancelled ? 'cancelled' : outcome === 'broken' ? 'broken' : 'pending',
+      bucket,
       promisedDate,
-      promisedAmount: Math.max(0, parseAmount(safeGet(p, 'promisedAmount')) ?? 0),
+      originalPromisedDate: wadaOriginalPromisedDate(p) || promisedDate || null,
+      previousPromisedDate: canonicalDate(safeGet(p, 'previousPromisedDate')) || null,
+      rescheduleCount: reschedule.count,
+      rescheduleExact: reschedule.exact,
+      promisedAmount: wadaPromisedAmount(p),
       customerName: cleanLabel(safeGet(cust, 'name'), '') || cleanLabel(safeGet(p, 'customerName'), 'Subscriber'),
       customerNumber: wholeNumberOrNull(safeGet(cust, 'customerNumber') ?? safeGet(p, 'customerNumber')),
       // SISP-118: the follow-up list's send target prefers the live
@@ -1601,41 +1829,58 @@ export function getPromiseToPayFollowupList(state, options = {}) {
       isBroken,
       isUpcoming,
       isFulfilled,
-      formattedPromisedDate: formatDisplayDate(promisedDate),
+      isCancelled,
+      effectiveFulfilled: Boolean(settlement),
+      formattedPromisedDate: promisedDate ? formatDisplayDate(promisedDate) : '',
       relativeText: isToday
         ? 'Due Today'
-        : isBroken
+        : isBroken && diffDays > 0
           ? `${diffDays} ${diffDays === 1 ? 'day' : 'days'} overdue (Broken Wada)`
-          : `Due in ${Math.abs(diffDays)} ${Math.abs(diffDays) === 1 ? 'day' : 'days'}`
+          : isBroken
+            ? 'Broken Wada'
+            : !promisedDate
+              ? 'No promised date'
+              : `Due in ${Math.abs(diffDays)} ${Math.abs(diffDays) === 1 ? 'day' : 'days'}`
     };
 
-    if (status === 'cancelled' || status === 'canceled') {
-      cancelledList.push(item);
-    } else if (isFulfilled) {
-      fulfilledList.push(item);
-    } else if (isToday) {
-      todayList.push(item);
-    } else if (isBroken) {
-      brokenList.push(item);
-    } else if (isUpcoming) {
-      upcomingList.push(item);
-    }
+    if (bucket === 'cancelled') cancelledList.push(item);
+    else if (bucket === 'onTime') { fulfilledList.push(item); onTimeList.push(item); }
+    else if (bucket === 'late') { fulfilledList.push(item); lateList.push(item); }
+    else if (bucket === 'today') todayList.push(item);
+    else if (bucket === 'broken') brokenList.push(item);
+    else upcomingList.push(item);
+  }
+
+  if (toPersist.length && storage && typeof storage.setItem === 'function') {
+    try {
+      for (const { row, settlement } of toPersist) {
+        row.status = 'fulfilled';
+        row.fulfilledAt = settlement.fulfilledAt;
+        row.fulfilledPaymentId = settlement.fulfilledPaymentId;
+        row.updatedAt = new Date().toISOString();
+      }
+      storage.setItem(COLLECTION_PROMISES_STORAGE_KEY, JSON.stringify(rawPromises));
+    } catch { /* display list already carries the effective bucket */ }
   }
 
   // Sort lists
   todayList.sort((a, b) => (b.promisedAmount - a.promisedAmount) || naturalIdCompare(a.id, b.id));
   brokenList.sort((a, b) => (b.diffDays - a.diffDays) || naturalIdCompare(a.id, b.id));
-  upcomingList.sort((a, b) => a.promisedDate.localeCompare(b.promisedDate));
+  upcomingList.sort((a, b) => (a.promisedDate || '9999-12-31').localeCompare(b.promisedDate || '9999-12-31')
+    || naturalIdCompare(a.id, b.id));
   fulfilledList.sort((a, b) => String(b.fulfilledAt || '').localeCompare(String(a.fulfilledAt || '')));
+  cancelledList.sort((a, b) => (a.promisedDate || '9999-12-31').localeCompare(b.promisedDate || '9999-12-31'));
 
-  const totalPromisedAmount = [...todayList, ...brokenList, ...upcomingList]
-    .reduce((sum, p) => sum + (p.promisedAmount || 0), 0);
+  const amountOf = (rows) => Math.round(rows.reduce((sum, row) => sum + (row.promisedAmount || 0), 0) * 100) / 100;
+  const decidedTotal = fulfilledList.length + brokenList.length;
 
   return {
     today: todayList,
     broken: brokenList,
     upcoming: upcomingList,
     fulfilled: fulfilledList,
+    onTime: onTimeList,
+    late: lateList,
     cancelled: cancelledList,
     all: rawPromises,
     summary: {
@@ -1643,8 +1888,16 @@ export function getPromiseToPayFollowupList(state, options = {}) {
       brokenCount: brokenList.length,
       upcomingCount: upcomingList.length,
       fulfilledCount: fulfilledList.length,
+      onTimeCount: onTimeList.length,
+      lateCount: lateList.length,
+      cancelledCount: cancelledList.length,
       totalPendingCount: todayList.length + brokenList.length + upcomingList.length,
-      totalPromisedAmount
+      totalPromisedAmount: amountOf([...todayList, ...brokenList, ...upcomingList]),
+      todayAmount: amountOf(todayList),
+      brokenAmount: amountOf(brokenList),
+      fulfilledAmount: amountOf(fulfilledList),
+      decidedTotal,
+      percentKept: decidedTotal === 0 ? null : Math.round((fulfilledList.length / decidedTotal) * 100)
     }
   };
 }

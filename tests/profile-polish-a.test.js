@@ -122,7 +122,7 @@ test('Polish A (8): the actions block stays after the first row when the first r
 
 test('Polish A (5): the header merges Active + Profile: Active into one pill only when live and Active', () => {
   const app = read('app.js');
-  assert.ok(app.includes("!customer.archived && derivedServiceState.state === 'active'"), 'merge only for a live profile whose derived state is Active');
+  assert.ok(app.includes("!isArchivedCustomer(customer) && derivedServiceState.state === 'active'"), 'merge only for a live profile whose derived state is Active');
   assert.ok(app.includes('archiveStateBadge.hidden = isSingleActivePill'), 'the archive pill hides exactly when the pills merge');
   // Pucho + Profile Header Polish deliberately reverses the tick: the
   // merged pill reads cleanly as '● Active' now. The merge itself stays.

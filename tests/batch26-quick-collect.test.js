@@ -92,6 +92,10 @@ const BATCH26_KEYS = {
   qc_draft_one_screen_banner: ['Unsaved one-screen draft on this device.', 'اس ڈیوائس پر محفوظ نہ کیا گیا ون اسکرین مسودہ موجود ہے۔'],
   qc_draft_review: ['Review draft', 'مسودہ دیکھیں'],
   qc_draft_discard_new: ['Discard draft & start new', 'مسودہ ختم کر کے نیا شروع کریں'],
+  // Batch30 QC stale-date/chip/eviction keys, same integrator table.
+  qc_draft_warn_stale_date: ['Warning: the draft date is {date}, today is {today} — check the date before saving.', 'تنبیہ: مسودے کی تاریخ {date} ہے، آج {today} ہے — محفوظ کرنے سے پہلے تاریخ جانچ لیں۔'],
+  qc_draft_chip: ['Draft', 'مسودہ'],
+  qc_draft_evicted: ['Draft limit reached — the oldest unsaved draft was removed.', 'مسودوں کی حد پوری ہو گئی — سب سے پرانا محفوظ نہ کیا گیا مسودہ ختم کر دیا گیا۔'],
 };
 
 function baseReceipt(overrides = {}) {
@@ -306,7 +310,7 @@ test('Batch26 QC4: every qcText key in the file is in the integrator table; land
       assert.equal(TRANSLATIONS.ur[key], BATCH26_KEYS[key][1], `${key} UR matches`);
     }
   }
-  assert.equal(Object.keys(BATCH26_KEYS).length, 67, '67 new keys for the integrator (56 Batch26 + 3 Batch28 + 8 Batch29)');
+  assert.equal(Object.keys(BATCH26_KEYS).length, 70, '70 new keys for the integrator (56 Batch26 + 3 Batch28 + 8 Batch29 + 3 Batch30)');
 });
 
 test('Batch26 QC4: submit + editor hard-coded English replaced by keys', () => {

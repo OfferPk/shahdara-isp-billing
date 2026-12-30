@@ -60,7 +60,7 @@ test('Batch15 preview markup: aria-live, separate bdi count span, 360px wrap', (
 test('Batch15 pill narrows active only; archived preview says pill does not apply', () => {
   // Pipeline order: archived is split out before the pill filter,
   // and the pill filter is applied to active alone.
-  const splitAt = app.indexOf('let archived = filtered.filter(customer => customer.archived);');
+  const splitAt = app.indexOf('let archived = filtered.filter(customer => isArchivedCustomer(customer));');
   const pillAt = app.indexOf('active = applyRosterPillFilter(active, rosterPillSummary, customerRosterPill);');
   assert.ok(splitAt > 0 && pillAt > splitAt);
   assert.ok(!app.includes('archived = applyRosterPillFilter'));

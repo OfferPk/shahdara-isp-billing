@@ -55,6 +55,13 @@ function wlFlag(value) {
   return typeof value === 'string'
     && ['true', 'yes', 'archived', 'voided'].includes(value.trim().toLowerCase());
 }
+// Batch30: voided canonical set; archived qaida (wlFlag) achhoota,
+// likha 'false' zinda receipt hai.
+function wlVoided(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(value.trim().toLowerCase());
+}
 function wlPlaceholderId(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return true;
   const id = String(value).trim().toLowerCase();
@@ -261,7 +268,7 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
                 ...x,
                 amount: wlMoney(x.amount) ?? 0,
                 date: wlValidYmd(x.date) || '',
-                voided: wlFlag(x.voided)
+                voided: wlVoided(x.voided)
               }))
           }))
       }))
@@ -299,7 +306,7 @@ export function calculateDisconnectReconnectWorklists(state, options = {}) {
       }
       if (Array.isArray(bill.payments)) {
         for (const p of bill.payments) {
-          if (!p || typeof p !== 'object' || wlFlag(p.voided)) continue;
+          if (!p || typeof p !== 'object' || wlVoided(p.voided)) continue;
           totalPaymentsCount++;
           const pDate = wlValidYmd(p.date);
           if (pDate && (!latestPayment || pDate.localeCompare(latestPayment.date) > 0)) {

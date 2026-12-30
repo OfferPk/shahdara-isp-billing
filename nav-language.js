@@ -275,6 +275,10 @@ export const TRANSLATIONS = {
     qc_draft_one_screen_banner: "Unsaved one-screen draft on this device.",
     qc_draft_review: "Review draft",
     qc_draft_discard_new: "Discard draft & start new",
+    // Batch30 QC (Chief, 2026-12-30): stale-date warning, Draft chip, eviction toast — 3 keys, UR twin below.
+    qc_draft_warn_stale_date: "Warning: the draft date is {date}, today is {today} — check the date before saving.",
+    qc_draft_chip: "Draft",
+    qc_draft_evicted: "Draft limit reached — the oldest unsaved draft was removed.",
     addcust_name_ph: "Enter the real customer name",
     addcust_name_urdu_note: "Optional · shown when Urdu is selected",
     addcust_phone_ph: "e.g. 0300 1234567",
@@ -6376,6 +6380,8 @@ export const TRANSLATIONS = {
     wada_no_date: 'No promised date',
     wada_select_customer_first: 'Select a customer first.',
     wada_choose_date: 'Please choose a promised date.',
+    // Batch30 Dashboard (Chief, 2026-12-30): wada bucket drill aria — 1 key, UR twin below.
+    wada_drill_aria: '{label}: {count} · PKR {amount} — show list',
     // Monthly complaint report table headers (G15b)
     mcr_customer: 'Customer',
     mcr_area_zone: 'Area/Zone',
@@ -6490,6 +6496,15 @@ export const TRANSLATIONS = {
     bm_chart_delta_small_base: 'previous base too small — percent not shown',
     bm_chart_negative_collection: 'negative collection',
     bm_chart_marker_legend: 'The mark on the bar shows the previous full month.',
+    // Batch30 Khooji (Chief, 2026-12-30): expense category chart + preview — 8 keys, UR twin below.
+    bm_chart_expenses: 'Expenses this month',
+    bm_chart_negative_expenses: 'negative expenses',
+    bm_chart_category: '{category}: {value}',
+    bm_chart_category_not_shown: 'not shown separately',
+    bm_chart_category_previous_not_shown: 'previous not shown separately',
+    bm_preview_expense_category_previous: 'Expense category previous month {category}: {value}',
+    bm_preview_expense_category_previous_empty: 'Expense categories previous month: none',
+    bm_preview_expense_category_previous_suppressed: 'Previous month expense category breakdown held back (small count).',
     // Batch26 (2026-12-30): QC submit/receipt-editor errors + phone, Due WhatsApp aria + QC head lines, Dashboard cash/closing — 62 keys, UR twin below in same order.
     qc_err_method_required: "Choose a payment method first.",
     qc_err_amount_invalid: "Enter a valid collected amount greater than zero.",
@@ -6854,6 +6869,10 @@ export const TRANSLATIONS = {
     qc_draft_one_screen_banner: "اس ڈیوائس پر محفوظ نہ کیا گیا ون اسکرین مسودہ موجود ہے۔",
     qc_draft_review: "مسودہ دیکھیں",
     qc_draft_discard_new: "مسودہ ختم کر کے نیا شروع کریں",
+    // Batch30 QC (Chief, 2026-12-30): پرانی تاریخ کی تنبیہ، مسودہ چپ، اخراج اطلاع — 3 keys، EN کے ہم ترتیب۔
+    qc_draft_warn_stale_date: "تنبیہ: مسودے کی تاریخ {date} ہے، آج {today} ہے — محفوظ کرنے سے پہلے تاریخ جانچ لیں۔",
+    qc_draft_chip: "مسودہ",
+    qc_draft_evicted: "مسودوں کی حد پوری ہو گئی — سب سے پرانا محفوظ نہ کیا گیا مسودہ ختم کر دیا گیا۔",
     addcust_name_ph: "اصل گاہک کا نام لکھیں",
     addcust_name_urdu_note: "اختیاری · اردو منتخب ہونے پر دکھایا جاتا ہے",
     addcust_phone_ph: "مثلاً: 0300 1234567",
@@ -12873,6 +12892,8 @@ export const TRANSLATIONS = {
     wada_no_date: 'وعدے کی تاریخ درج نہیں',
     wada_select_customer_first: 'پہلے گاہک منتخب کریں۔',
     wada_choose_date: 'براہ کرم وعدے کی تاریخ منتخب کریں۔',
+    // Batch30 Dashboard (Chief, 2026-12-30): وعدہ فہرست aria — 1 key، EN کے ہم ترتیب۔
+    wada_drill_aria: '{label}: {count} · {amount} روپے — فہرست دکھائیں',
     // Monthly complaint report table headers (G15b)
     mcr_customer: 'گاہک',
     mcr_area_zone: 'علاقہ / زون',
@@ -12986,6 +13007,15 @@ export const TRANSLATIONS = {
     bm_chart_delta_small_base: 'پچھلی بنیاد بہت چھوٹی ہے — فیصد نہیں دکھایا',
     bm_chart_negative_collection: 'منفی وصولی',
     bm_chart_marker_legend: 'بار پر نشان پچھلا پورا مہینہ دکھاتا ہے۔',
+    // Batch30 Khooji (Chief, 2026-12-30): خرچہ قسم چارٹ + پیش نظارہ — 8 keys، EN کے ہم ترتیب۔
+    bm_chart_expenses: 'اس مہینے خرچہ',
+    bm_chart_negative_expenses: 'منفی خرچہ',
+    bm_chart_category: 'خرچہ قسم {category}: {value}',
+    bm_chart_category_not_shown: 'الگ نہیں دکھایا گیا',
+    bm_chart_category_previous_not_shown: 'پچھلا الگ نہیں دکھایا گیا',
+    bm_preview_expense_category_previous: 'پچھلے مہینے خرچہ قسم {category}: {value}',
+    bm_preview_expense_category_previous_empty: 'پچھلے مہینے خرچہ قسمیں: کوئی نہیں',
+    bm_preview_expense_category_previous_suppressed: 'پچھلے مہینے خرچہ قسموں کی تفصیل روک لی گئی (چھوٹی تعداد)۔',
     // Batch26 (2026-12-30): QC غلطیاں/فون، Due واٹس ایپ aria + QC سرخی سطریں، Dashboard نقد/بندش — 62 keys، EN کے ہم ترتیب۔
     qc_err_method_required: "پہلے ادائیگی کا طریقہ منتخب کریں۔",
     qc_err_amount_invalid: "صفر سے بڑی درست وصول شدہ رقم درج کریں۔",

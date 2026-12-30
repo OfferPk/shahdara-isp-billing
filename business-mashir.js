@@ -92,11 +92,33 @@
  * chhoti bunyaad). Bar scale mein previous bhi shamil hai,
  * marker + legend ke saath; customer 115/130 shakl mein naye/
  * chhoray note samait. Haddain waisi hi.
+ *
+ * Batch 30 (researcher kharcha category delta + canonical):
+ * pichhle mahine ki kharcha categories bhi wohi foldSmallCells
+ * hifazat se expenses.byCategoryPrevious mein jati hain (residual
+ * complementary; na banay to null + byCategoryPreviousSuppressed),
+ * chart mein kharcha bar aur category satrein same-days bunyaad
+ * par hain (same-days sirf phone ke localChart mein, sanitize
+ * hatata hai), delta sirf dono taraf named/shown category par —
+ * folded raqam subtraction se nahi khulti. Naam warning darmiyani
+ * known cheez (baqaya/bill/collection/wasooli, بقایا/بل/وصولی)
+ * ke baad kitna/kab/fe'l par bhi hai, aam sawal mehfooz hai.
+ * Collection dashboard canonical reader par hai
+ * (canonicalPaymentDate, canonicalMoneyCents, paymentCopyKey —
+ * slash/Urdu-digit tareekh, '1,000' raqam, copy ki har shakl ek
+ * dafa, Feb31 andazay se kisi mahinay mein nahi). Archived har
+ * jagah isArchivedCustomer se hai (archived:'false' zinda hai)
+ * aur kharcha raqam canonicalMoneyCents se hai; kharcha tareekh
+ * dashboard qaiday (mahina slice) se aagay nahi badli. Haddain
+ * waisi hi: key sirf phone, backup kabhi nahi; sirf majmooi
+ * number preview+confirm ke baad; naam/phone/CNIC/ek ki raqam
+ * kabhi nahi; mashwara sirf mashwara, faisla Chief ka.
  */
 
 import {
   calculatePaymentAllocations, canonicalBillMonth, manualBaqayaOutstandingCents,
-  paymentTicketChargeCents, paymentAddonChargeCents, paymentManualBaqayaCents
+  paymentTicketChargeCents, paymentAddonChargeCents, paymentManualBaqayaCents,
+  canonicalPaymentDate, canonicalMoneyCents, paymentCopyKey, isArchivedCustomer
 } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
@@ -349,9 +371,15 @@ function engineScopedCustomers(customers) {
           .filter((payment) => payment && typeof payment === 'object')
           .map((payment, paymentIndex) => ({
             ...payment,
-            id: typeof payment.id === 'string' && payment.id
+            // Batch 30: copy pehchan paymentCopyKey hai — id ki
+            // asal shakl (' p1 ' ya adad wali id) scoped copy mein
+            // mehfooz rehti hai taake engine bhi copy ek dafa
+            // ginay; sirf ghayab id par andar ka token banta hai.
+            id: (typeof payment.id === 'string' && payment.id.trim())
               ? payment.id
-              : `mashir-payment-${customerIndex}-${billIndex}-${paymentIndex}`,
+              : (typeof payment.id === 'number' && Number.isFinite(payment.id)
+                ? String(payment.id)
+                : `mashir-payment-${customerIndex}-${billIndex}-${paymentIndex}`),
             date: typeof payment.date === 'string' ? payment.date : '',
             ...(isVoidedPayment(payment) ? { voided: true } : {})
           }))
@@ -399,6 +427,12 @@ function engineScopedCustomers(customers) {
  *   hai; settlement priced hadd par hai.
  * - baqayaAge: counts + totals of bills still owing, by bill age;
  *   aanay walay mahinay ka bill futureMonth bucket mein alag hai.
+ * - expenses.byCategoryCurrent jaari (adhooray) mahine ki aur
+ *   byCategoryPrevious pichhle poore mahine ki category raqmain
+ *   hain, dono wohi fold hifazat se; pichhla breakdown na banay
+ *   to null + byCategoryPreviousSuppressed. Category ghayab ho
+ *   to zero nahi — chhoti tadaad mein Other mein mili ho sakti
+ *   hai, is liye delta sirf dono taraf named/shown par hai.
  *
  * Batch 22 headline suppression: breakdown rokna kaafi nahi tha —
  * baqi.current/total, expenses.current aur munafa.current exact jatay
@@ -504,7 +538,9 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   // (aakhri record, installation queue wali hi tareef).
   const installByKey = new Map();
   customers.forEach((customer, customerIndex) => {
-    if (!customer || typeof customer !== 'object' || customer.archived) return;
+    // Batch 30: archived ki EK canonical pehchan — 'false' likha
+    // customer zinda hai, truthiness usay band nahi karti.
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) return;
     const fee = recordedFeeAmount(customer.connectionFee);
     const collected = recordedFeeAmount(customer.connectionFeeCollected);
     if (fee === null || collected === null) return;
@@ -524,8 +560,11 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     // Batch 26: har contributor set isi token par hai — duplicate
     // record (ek id) ek hi contributor, rakam jama waisi hi.
     const token = contributorToken(customer, customerIndex);
-    // Dashboard population: archived truthy ho to roster se bahar.
-    const isArchived = Boolean(customer?.archived);
+    // Dashboard population: canonical archived ho to roster se
+    // bahar (Batch 30 isArchivedCustomer — 'false' zinda hai).
+    // Yahi ek pehchan billed/baqi/manual/installation/churn sab
+    // par hai, apni truthiness kahin nahi.
+    const isArchived = isArchivedCustomer(customer);
     if (isArchived) archived += 1;
     else active += 1;
     if (monthOf(customer?.connectionDate) === currentMonth) newThisMonth += 1;
@@ -542,24 +581,35 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       const payments = Array.isArray(bill?.payments) ? bill.payments : [];
       for (const payment of payments) {
         if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        // Batch 30: dashboard canonical reader — raqam
+        // canonicalMoneyCents ('1,000', '۱۰۰۰', '1000.00' wahi
+        // raqam jo baqi gintaa hai), tareekh canonicalPaymentDate
+        // ('2026/12/02', Urdu digit wahi din; Feb31 jaisi
+        // namumkin tareekh null hai, andazay se kisi mahinay
+        // mein nahi jati), copy pehchan paymentCopyKey (id
+        // ' p1 ', raqam '1000.00', tareekh '2026-12-2' wali
+        // copy bhi ek dafa). Asal record kabhi badla nahi jata.
+        const amountCents = canonicalMoneyCents(payment.amount) ?? 0;
         // Batch 26: baghair reversal-link negative satar kharab
         // record hai, collection nahi ghatati — dashboard wali hi
         // tareef. Asal linked reversal apnay mahinay net rehta hai.
-        if (num(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
-        if (typeof payment.id === 'string' && payment.id) {
-          const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        if (amountCents < 0 && reversalLinkOf(payment) === null) continue;
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
           if (seenPaymentCopies.has(copyKey)) continue;
           seenPaymentCopies.add(copyKey);
         }
-        const payMonth = monthOf(payment.date);
+        const payDate = canonicalPaymentDate(payment.date);
+        if (!payDate) continue;
+        const payMonth = payDate.slice(0, 7);
         const which = payMonth === currentMonth ? 'current'
           : payMonth === previousMonth ? 'previous' : null;
         if (!which) continue;
-        const amount = num(payment.amount);
+        const amount = amountCents / 100;
         collection[which] += amount;
         if (which === 'previous') {
-          const payDay = dayOf(payment.date);
-          if (payDay !== null && payDay <= asOfDay) {
+          const payDay = Number(payDate.slice(8, 10));
+          if (payDay <= asOfDay) {
             collectionPreviousSameDays += amount;
           }
         }
@@ -638,55 +688,94 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     }
   });
 
-  const expenseCells = new Map(); // output category -> cell
+  // Batch 30: category cells teen shaklon mein — jaari mahina,
+  // pichhla poora mahina (payload byCategoryPrevious) aur
+  // pichhle ke pehle asOfDay din (sirf phone ke localChart
+  // mein, chart delta ki bunyaad). Teeno par wohi foldSmallCells
+  // hifazat hai: contributor token, Salary 2+ shakhs exempt, ek
+  // shakhs ki salary force-fold, residual complementary.
+  const expenseCells = new Map(); // jaari: output category -> cell
+  const expenseCellsPrevious = new Map();
+  const expenseCellsPreviousSameDays = new Map();
   const expenseTotal = { current: 0, previous: 0 };
   // Headline gintee: salary entry ka token shakhs hai, baqi har entry
   // apna token — ek shakhs ki kai salary entries ek hi contributor.
   const expenseFrom = { current: new Set(), previous: new Set() };
+  const addExpenseCell = (cells, category, amount, token) => {
+    const cell = cells.get(category)
+      ?? { key: category, count: 0, amount: 0, contributors: new Set() };
+    cell.count += 1;
+    cell.amount += amount;
+    cell.contributors.add(token);
+    cells.set(category, cell);
+  };
   expenses.forEach((expense, expenseIndex) => {
+    // Kharcha tareekh dashboard qaiday par hai (mahina slice) —
+    // is se aagay nahi badli gayi (Batch 30 hadd).
     const expMonth = monthOf(expense?.date);
     if (expMonth !== currentMonth && expMonth !== previousMonth) return;
-    const amount = num(expense?.amount);
+    // Batch 30: kharcha raqam canonicalMoneyCents se — '60,000'
+    // wahi 60000 hai jo dashboard gintaa hai, 200 nahi.
+    const amount = (canonicalMoneyCents(expense?.amount) ?? 0) / 100;
     const { category, person, contributor } = mashirExpenseCategory(expense?.category);
     // Batch 27: salary shakhs token, unknown category normalized
     // text token, known category har entry apna token. Token sirf
     // andar ki gintee hai, payload mein kabhi nahi jata.
     const token = person ? `salary:${person}` : (contributor ?? `entry:${expenseIndex}`);
-    if (amount !== 0) expenseFrom[expMonth === currentMonth ? 'current' : 'previous'].add(token);
-    if (expMonth === currentMonth) {
-      expenseTotal.current += amount;
-      const cell = expenseCells.get(category)
-        ?? { key: category, count: 0, amount: 0, contributors: new Set() };
-      cell.count += 1;
-      cell.amount += amount;
-      cell.contributors.add(token);
-      expenseCells.set(category, cell);
-    } else {
-      expenseTotal.previous += amount;
+    const which = expMonth === currentMonth ? 'current' : 'previous';
+    if (amount !== 0) expenseFrom[which].add(token);
+    expenseTotal[which] += amount;
+    addExpenseCell(
+      which === 'current' ? expenseCells : expenseCellsPrevious,
+      category, amount, token);
+    if (which === 'previous') {
       const expDay = dayOf(expense?.date);
       if (expDay !== null && expDay <= asOfDay) {
         expensePreviousSameDays += amount;
+        addExpenseCell(expenseCellsPreviousSameDays, category, amount, token);
       }
     }
   });
   // Majmooi Salary (2+ shakhs) stays named even under the minimum;
   // ek shakhs ki salary — entries kitni bhi hon — hamesha Other mein
-  // milti hai, Salary naam se kabhi nahi jati.
-  for (const cell of expenseCells.values()) {
-    if (cell.key !== MASHIR_SALARY_CATEGORY) continue;
-    cell.exempt = cell.contributors.size >= 2;
-    cell.forceFold = cell.contributors.size < 2;
-  }
-  const foldedExpenses = foldSmallCells([...expenseCells.values()], MASHIR_OTHER_CATEGORY);
-  const expenseByCategory = {};
-  for (const cell of foldedExpenses.named.values()) {
-    expenseByCategory[cell.key] = round2(cell.amount);
-  }
-  if (foldedExpenses.residual.count > 0 && foldedExpenses.residual.amount !== null) {
-    expenseByCategory[MASHIR_OTHER_CATEGORY] = foldedExpenses.residual.amount;
-  }
-  const expenseBreakdownSuppressed = foldedExpenses.residual.count > 0
-    && foldedExpenses.residual.amount === null;
+  // milti hai, Salary naam se kabhi nahi jati. Ye qaida har
+  // shakl (jaari / pichhla / same-days) par alag se lagta hai:
+  // jaari mein 2 shakhs ki Salary named ho sakti hai jabke
+  // pichhle mein ek shakhs ki Salary Other mein mili hogi —
+  // delta tab nahi banta (chart qaida neeche).
+  const foldedExpenseMap = (cells) => {
+    for (const cell of cells.values()) {
+      if (cell.key !== MASHIR_SALARY_CATEGORY) continue;
+      cell.exempt = cell.contributors.size >= 2;
+      cell.forceFold = cell.contributors.size < 2;
+    }
+    const folded = foldSmallCells([...cells.values()], MASHIR_OTHER_CATEGORY);
+    const map = {};
+    for (const cell of folded.named.values()) {
+      map[cell.key] = round2(cell.amount);
+    }
+    const residualShown = folded.residual.count > 0
+      && folded.residual.amount !== null;
+    if (residualShown) map[MASHIR_OTHER_CATEGORY] = folded.residual.amount;
+    return {
+      map,
+      residualShown,
+      suppressed: folded.residual.count > 0 && folded.residual.amount === null
+    };
+  };
+  const foldedCurrent = foldedExpenseMap(expenseCells);
+  const foldedPrevious = foldedExpenseMap(expenseCellsPrevious);
+  const foldedPreviousSameDays = foldedExpenseMap(expenseCellsPreviousSameDays);
+  const expenseByCategory = foldedCurrent.map;
+  const expenseBreakdownSuppressed = foldedCurrent.suppressed;
+  // Pichhla breakdown residual complementary se bhi na banay to
+  // poora null + byCategoryPreviousSuppressed — aadha named
+  // hissa total se subtraction kar ke folded raqam nahi kholta.
+  const expenseByCategoryPrevious = foldedPrevious.suppressed
+    ? null : foldedPrevious.map;
+  const expensePreviousBreakdownSuppressed = foldedPrevious.suppressed;
+  const expenseCategoryPreviousSameDays = foldedPreviousSameDays.suppressed
+    ? null : foldedPreviousSameDays.map;
 
   const dashboard = options.dashboard && typeof options.dashboard === 'object' ? options.dashboard : null;
   // Dashboard total na mile to wahi jama jo dashboard karta hai:
@@ -906,7 +995,14 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       current: shown(expenseTotal.current, expensesCurrentSuppressed),
       previous: shown(expenseTotal.previous, expensesPreviousSuppressed),
       byCategoryCurrent: expenseByCategory,
-      ...(expenseBreakdownSuppressed ? { byCategorySuppressed: true } : {})
+      // Batch 30: pichhle poore mahine ki categories, wohi fold
+      // hifazat — kharcha kahani (Cable 60000->30000, Electricity
+      // 6000->15000) ab payload mein hai. Null matlab roka gaya,
+      // zero nahi.
+      byCategoryPrevious: expenseByCategoryPrevious,
+      ...(expenseBreakdownSuppressed ? { byCategorySuppressed: true } : {}),
+      ...(expensePreviousBreakdownSuppressed
+        ? { byCategoryPreviousSuppressed: true } : {})
     },
     munafa: {
       current: shown(collection.current - expenseTotal.current, munafaCurrentSuppressed),
@@ -928,7 +1024,13 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       localChart: {
         collectionPreviousSameDays: round2(collectionPreviousSameDays),
         munafaPreviousSameDays: round2(
-          collectionPreviousSameDays - expensePreviousSameDays)
+          collectionPreviousSameDays - expensePreviousSameDays),
+        // Batch 30: kharcha bar aur category satron ki same-days
+        // bunyaad — sirf phone par, bheje payload mein nahi.
+        expensesPreviousSameDays: round2(expensePreviousSameDays),
+        expenseCategoryPreviousSameDays,
+        ...(foldedPreviousSameDays.suppressed
+          ? { expenseCategoryPreviousSameDaysSuppressed: true } : {})
       }
     } : {})
   };
@@ -1105,7 +1207,9 @@ const MASHIR_KNOWN_WORDS = new Set([
   'khareed', 'farokht', 'sale', 'sales', 'saal', 'hafta', 'haftay',
   'roz', 'rozana', 'din', 'kal', 'waqt', 'naya', 'nayi', 'purani',
   'pehla', 'pehle', 'agla', 'zyada', 'kam', 'behtar', 'sab', 'kul',
-  'total', 'mere', 'meri', 'apna', 'apne', 'apni', 'aap', 'hum',
+  'total', 'mere', 'meri', 'mera', 'meray', 'aapka', 'aapki',
+  'hamara', 'hamari', 'unka', 'inka', 'uska', 'iska',
+  'apna', 'apne', 'apni', 'aap', 'hum',
   'kisi', 'koi', 'wala', 'walay', 'wali', 'walon', 'wale', 'logon',
   'karna', 'karnay', 'karne', 'karke', 'barhana', 'barhanay', 'barhane',
   'ghatana', 'ghatanay', 'rakhna', 'rakhnay', 'bhejna', 'bhejnay',
@@ -1158,6 +1262,7 @@ const MASHIR_KNOWN_WORDS_URDU = new Set([
   'کل', 'کاروبار', 'آمدنی', 'ادھار', 'قیمت', 'گھر', 'دکان', 'بجلی',
   'پانی', 'کرایہ', 'تنخواہ', 'ملازم', 'ٹیم', 'سروس', 'نیٹ', 'انٹرنیٹ',
   'فائبر', 'کیبل', 'پیکیج', 'کنکشن', 'اس', 'ان', 'آپ', 'ہم', 'میرے',
+  'میرا', 'ہماری', 'ہمارا',
   'میری', 'اپنے', 'اپنی', 'اپنا', 'ہر', 'سب', 'والا', 'والے', 'والی',
   'والوں', 'لوگوں', 'کسی', 'کوئی', 'نیا', 'نئے', 'نئی', 'پرانا',
   'پرانے', 'پہلا', 'پہلے', 'اگلا', 'زیادہ', 'کم', 'بہتر', 'بچت',
@@ -1218,6 +1323,12 @@ const MASHIR_KNOWN_WORDS_URDU = new Set([
  * "وصولی کتنی ہوئی") known lafz hai, warning nahi. Ye warning hi
  * hai, sakht rok nahi: sawal preview mein dobara confirm mangta
  * hai, roadmap/purana mashwara/jawab par structured rok rehti hai.
+ * Batch 30: darmiyani known cheez wala jumla bhi warning hai —
+ * "patternfake baqaya kitna hai", "patternfake bill kab dega",
+ * "احمد بل کب دے گا": ghair-known subject + baqaya/bill/
+ * collection/wasooli (بقایا/بل/وصولی) + kitna/kab/fe'l. Aam
+ * sawal ("baqaya kitna hai", "collection kitni hui", "وصولی
+ * کتنی ہوئی") subject known honay ki wajah se mehfooz hai.
  * @returns {string[]} subset of ['name','address','amount']
  */
 export function mashirQuestionWarnings(text) {
@@ -1374,6 +1485,75 @@ export function mashirQuestionWarnings(text) {
         }
       }
     }
+    // Batch 30: darmiyani known cheez — "patternfake baqaya
+    // kitna hai", "patternfake bill kab dega", "patternfake
+    // wasooli kab karega", "patternfake collection kitni deta
+    // hai". Subject ghair-known ho, darmiyan mein baqaya/bill/
+    // bills/collection/wasooli ho, aur us ke baad kitna/kab ya
+    // shakhs-fe'l (nahi ke saath bhi) aaye to naam warning hai.
+    // Known subject ("mera baqaya kitna hai", "kul collection
+    // kitni hui", "customer bill kab dega") mehfooz hai — yahi
+    // hifazat aam sawal ko warning se bachati hai.
+    if (!warnings.has('name')) {
+      const lower = tokens.map((token) => token.toLocaleLowerCase());
+      const middles = new Set(['baqaya', 'bill', 'bills', 'collection', 'wasooli']);
+      const triggers = new Set([
+        'kitna', 'kitni', 'kitne', 'kitnay', 'kab',
+        'deta', 'deti', 'dete', 'detay', 'dega', 'degi', 'denge', 'dengay',
+        'leta', 'leti', 'lete', 'lega', 'legi',
+        'karta', 'karti', 'kartay', 'karega', 'karegi',
+        'aata', 'aati', 'aatay', 'aayega', 'aayegi',
+        'jata', 'jati', 'jatay', 'jayega', 'jayegi',
+        'bharta', 'bharti', 'bharega', 'bharegi',
+        'mangta', 'mangti', 'chhorta', 'chhorti',
+        'diya', 'aaya', 'aayi', 'gaya', 'gayi'
+      ]);
+      for (let i = 0; i + 2 < lower.length && !warnings.has('name'); i += 1) {
+        if (!/^[a-z]{3,}$/.test(lower[i]) || MASHIR_KNOWN_WORDS.has(lower[i])) continue;
+        if (!middles.has(lower[i + 1])) continue;
+        const after = lower[i + 2];
+        const after2 = lower[i + 3] ?? '';
+        if (triggers.has(after)
+            || ((after === 'nahi' || after === 'nahin') && triggers.has(after2))) {
+          warnings.add('name');
+        }
+      }
+    }
+    // Batch 30: Urdu darmiyani known cheez — "احمد بقایا کتنا
+    // ہے", "احمد بل کب دے گا", "احمد وصولی کب کرے گا". Known
+    // subject ("بقایا کتنا ہے", "وصولی کتنی ہوئی", "گاہک بل کب
+    // دے گا", "میرا بقایا کتنا ہے") mehfooz hai.
+    if (!warnings.has('name')) {
+      const middlesUrdu = new Set(['بقایا', 'بل', 'وصولی']);
+      const triggersUrdu = new Set([
+        'کتنا', 'کتنی', 'کتنے', 'کب',
+        'دیتا', 'دیتی', 'دیتے',
+        'لیتا', 'لیتی',
+        'کرتا', 'کرتی',
+        'آتا', 'آتی', 'جاتا', 'جاتی',
+        'بھرتا', 'بھرتی', 'مانگتا', 'چھوڑتا',
+        'دیا', 'آیا', 'آئی', 'گیا', 'گئی'
+      ]);
+      // Aanay wala waqt jori mein hai: دے گا / کرے گا / آئے گا.
+      // Akela دیں hukm hai ("توجہ دیں"), shakhs-fe'l nahi —
+      // woh trigger nahi hai, warna aam qadam phans jata hai.
+      const futureStemsUrdu = new Set(['دے', 'لے', 'کرے', 'آئے', 'جائے']);
+      const futureTailsUrdu = new Set(['گا', 'گی', 'گے']);
+      for (let i = 0; i + 2 < tokens.length && !warnings.has('name'); i += 1) {
+        if (!/^[\u0600-\u06FF]{2,}$/.test(tokens[i])
+            || MASHIR_KNOWN_WORDS_URDU.has(tokens[i])) continue;
+        if (!middlesUrdu.has(tokens[i + 1])) continue;
+        const after = tokens[i + 2];
+        const after2 = tokens[i + 3] ?? '';
+        const after3 = tokens[i + 4] ?? '';
+        if (triggersUrdu.has(after)
+            || (futureStemsUrdu.has(after) && futureTailsUrdu.has(after2))
+            || (after === 'نہیں' && (triggersUrdu.has(after2)
+              || (futureStemsUrdu.has(after2) && futureTailsUrdu.has(after3))))) {
+          warnings.add('name');
+        }
+      }
+    }
     // Batch 28: naam subject + fe'l shakl — "patternfake bill nahi
     // deta", "patternfake nahi aata", "patternfake bill deta hai".
     // Subject ghair-known lafz ho aur aglay teen lafzon mein
@@ -1389,7 +1569,12 @@ export function mashirQuestionWarnings(text) {
         'karta', 'karti', 'kartay', 'aata', 'aati', 'aatay',
         'jata', 'jati', 'jatay', 'bharta', 'bharti', 'mangta',
         'mangti', 'chhorta', 'chhorti', 'diya', 'aaya', 'aayi',
-        'gaya', 'gayi'
+        'gaya', 'gayi',
+        // Batch 30: aanay walay waqt ki shaklein bhi shakhs-fe'l
+        // hain — "patternfake dega", "patternfake bill nahi dega".
+        'dega', 'degi', 'denge', 'dengay', 'lega', 'legi',
+        'karega', 'karegi', 'aayega', 'aayegi', 'jayega', 'jayegi',
+        'bharega', 'bharegi'
       ]);
       for (let i = 0; i < lower.length && !warnings.has('name'); i += 1) {
         if (!/^[a-z]{3,}$/.test(lower[i]) || MASHIR_KNOWN_WORDS.has(lower[i])) continue;
@@ -1412,16 +1597,28 @@ export function mashirQuestionWarnings(text) {
         'آتا', 'آتی', 'جاتا', 'جاتی', 'بھرتا', 'بھرتی', 'مانگتا',
         'چھوڑتا', 'دیا', 'آیا', 'آئی', 'گیا', 'گئی'
       ]);
+      // Batch 30 aanay wala waqt jori mein: "احمد دے گا",
+      // "احمد بل نہیں دے گا". Akela دیں hukm hai ("بقایا پر
+      // توجہ دیں"), shakhs-fe'l nahi.
+      const futureStemsUrdu = new Set(['دے', 'لے', 'کرے', 'آئے', 'جائے']);
+      const futureTailsUrdu = new Set(['گا', 'گی', 'گے']);
+      const futureAt = (stem, tail) => futureStemsUrdu.has(stem)
+        && futureTailsUrdu.has(tail);
       for (let i = 0; i < tokens.length && !warnings.has('name'); i += 1) {
         if (!/^[\u0600-\u06FF]{2,}$/.test(tokens[i])
             || MASHIR_KNOWN_WORDS_URDU.has(tokens[i])) continue;
         const next = tokens[i + 1] ?? '';
         const next2 = tokens[i + 2] ?? '';
         const next3 = tokens[i + 3] ?? '';
+        const next4 = tokens[i + 4] ?? '';
         const hit = personVerbsUrdu.has(next)
           || (next === 'نہیں' && personVerbsUrdu.has(next2))
           || (next2 === 'نہیں' && personVerbsUrdu.has(next3))
-          || personVerbsUrdu.has(next2);
+          || personVerbsUrdu.has(next2)
+          || futureAt(next, next2)
+          || futureAt(next2, next3)
+          || (next === 'نہیں' && futureAt(next2, next3))
+          || (next2 === 'نہیں' && futureAt(next3, next4));
         if (hit) warnings.add('name');
       }
     }
@@ -1549,6 +1746,21 @@ export function sanitizeMashirPayloadForSend(payload) {
       delete clean[section].previousSameDays;
     }
   }
+  // Batch 30: kharcha/category same-days bhi sirf phone ka hai —
+  // haath se bana payload bhi woh number prompt mein nahi bhej
+  // sakta. byCategoryPrevious (poora pichhla, fold hifazat ke
+  // saath) bheja janay wala majmooi number hai, woh rehta hai.
+  if (clean.expenses && typeof clean.expenses === 'object') {
+    const sameDaysKeys = [
+      'previousSameDays', 'byCategoryPreviousSameDays',
+      'expenseCategoryPreviousSameDays',
+      'expenseCategoryPreviousSameDaysSuppressed'
+    ];
+    if (sameDaysKeys.some((key) => key in clean.expenses)) {
+      clean.expenses = { ...clean.expenses };
+      for (const key of sameDaysKeys) delete clean.expenses[key];
+    }
+  }
   // Local chart payload galti se bhejnay ki koshish ho to headline
   // number prompt mein jatay hi nahi — chart sirf phone ke liye hai.
   if (clean.localOnlyChart === true) {
@@ -1653,6 +1865,7 @@ export function buildMashirPrompt(rawPayload) {
     'Agar previousAdvice diya hai to wohi baat dobara na kahein; roadmap mein jo step done hai woh ho gaya samjhein, pending par agla qadam dein.',
     'Jahan number null hai woh chhoti tadaad ki hifazat mein roka gaya hai — usay zero na samjhein aur us ka andaza daawa na karein. Jawab mein koi naam, pata, phone ya CNIC na likhein, aur koi naya number na gharrein: har raqam neeche diye gaye majmooi numberon se hi lein.',
     'Mahina jaari hai: currentMonth ke number asOfDay din tak ke hain, mahinay ke kul din daysInMonth hain — jaari mahinay ko poore pichhle mahinay se seedha toal kar girawat ya barhawa na kahein, rukh batatay hue guzray din lazmi ginain. baqi.current sirf is mahinay ke billon ka baqaya hissa hai aur baqi.previous sirf pichhle mahinay ke billon ka baqaya hissa hai — baqi.previous pichhle mahinay ka kul baqaya NAHI hai, is liye baqi.total aur baqi.previous ke farq se baqaya ka rukh ya percent kabhi na nikalein; baqi.total mein is mahinay, pichhle mahinay, puranay, manual aur aanay walay billon ka baqaya sab shamil hai.',
+    'Kharcha categories ki tareef: expenses.byCategoryCurrent jaari mahinay ki categories hain aur jaari mahina adhoora hai (sirf asOfDay din tak), expenses.byCategoryPrevious pichhle poore mahinay ki categories hain — category ka farq toaltay hue adhoora jaari aur poora pichhla lazmi ginain, seedha girawat ya barhawa ka daawa na karein. byCategoryPrevious null ho to woh chhoti tadaad ki hifazat mein roka gaya hai, zero nahi hai. Koi category ek taraf ghayab ho to usay zero na samjhein — woh chhoti tadaad ki wajah se Other expenses mein mili ho sakti hai; jis category ka number dono taraf na ho us ka farq ya percent na nikalein, aur total se subtraction kar ke mili hui category ki raqam ka andaza daawa na karein.',
     'Numberon ki tareef: collection us mahinay ki kul cash hai (purana baqaya aur advance wasooli samait, is liye collectionRatePercent 100 se zyada ho sakta hai); baghair reversal-link negative satar collection mein shamil nahi, asal linked reversal net hai. collectionBreakdown mein ticket/addon/manual hissa alag hai aur billCash baqi cash hai. currentMonthSettlementPercent sirf is mahinay ke priced billon par lagi cash/credit ka hissa hai — unpricedBills is mahinay ke baghair-qeemat billon ki sirf gintee hai, un ki raqam maloom nahi, is liye settlement ko kul customer wasooli na samjhein. baqayaAge.futureMonth aanay walay mahinay ke bill hain, currentMonth mein shamil nahi, baqi.total mein shamil hain. otherDues.manualBaqaya baqi.total mein shamil hai, installationFeePendingRecorded baqi.total mein shamil nahi — dono ko dobara na jodein.',
     'Jawab sirf JSON mein dein, koi aur text nahi. Lambi English tafseel bilkul nahi — pehle salees Urdu, mukhtasar:',
     '{"mashwara":"salees Urdu script mein sirf 2 se 3 chhoti satar","qadam":"ek saaf agla qadam, ek chhoti satar","number":"woh majmooi number jis par mashwara bana","steps":["roadmap step 1","step 2","step 3"]}',
@@ -1924,7 +2137,8 @@ export function mashirAdviceFailureReason(adviceOrResult) {
  * chhoti tadaad ki hifazat mein roka gaya, zero nahi.
  * Batch 28: payload ka HAR bheja field saaf satar mein hai —
  * collectionBreakdown (dono mahinay, har hissa),
- * expenses.byCategoryCurrent (har category), baqayaAge (har
+ * expenses.byCategoryCurrent + byCategoryPrevious (har
+ * category, null roka gaya labelled), baqayaAge (har
  * bucket bill gintee + raqam/roka gaya), settlementPercent,
  * unpricedBills, expectedPackageProfit, customers kul/archived,
  * roadmap step asal text, purana mashwara asal text (date/
@@ -2052,6 +2266,47 @@ export function mashirPreviewLines(payload) {
       fields: ['expenses.byCategorySuppressed']
     });
   }
+  // Batch 30: pichhle mahine ki categories bhi har leaf ke saath
+  // preview mein hain — jo Gemini ko jayega wohi Chief pehle
+  // dekhega. Null matlab poora breakdown roka gaya (zero nahi),
+  // khaali {} matlab pichhle mahine kharcha category koi nahi.
+  if (p.expenses && 'byCategoryPrevious' in p.expenses) {
+    const byCategoryPrevious = p.expenses.byCategoryPrevious;
+    if (byCategoryPrevious === null || byCategoryPrevious === undefined) {
+      lines.push({
+        id: 'expenseCategoryPrevious', kind: 'held', value: null,
+        fields: [
+          'expenses.byCategoryPrevious',
+          ...(p.expenses.byCategoryPreviousSuppressed !== undefined
+            ? ['expenses.byCategoryPreviousSuppressed'] : [])
+        ]
+      });
+    } else if (typeof byCategoryPrevious === 'object') {
+      const entries = Object.entries(byCategoryPrevious);
+      if (!entries.length) {
+        lines.push({
+          id: 'expenseByCategoryPrevious', kind: 'empty', value: {},
+          fields: ['expenses.byCategoryPrevious']
+        });
+      }
+      for (const [category, value] of entries) {
+        lines.push({
+          id: `expenseCategoryPrevious:${category}`, kind: 'money',
+          value: value ?? null, previous: null, hasPrevious: false,
+          held: value === null || value === undefined, previousHeld: false,
+          category,
+          fields: [`expenses.byCategoryPrevious.${category}`]
+        });
+      }
+      if (p.expenses.byCategoryPreviousSuppressed !== undefined) {
+        lines.push({
+          id: 'expenseCategoryPreviousSuppressed', kind: 'held',
+          value: p.expenses.byCategoryPreviousSuppressed === true,
+          fields: ['expenses.byCategoryPreviousSuppressed']
+        });
+      }
+    }
+  }
   money('munafa', p.munafa?.current, p.munafa?.previous,
     ['munafa.current', 'munafa.previous']);
   if (p.munafa && 'expectedPackageProfit' in p.munafa) {
@@ -2173,7 +2428,8 @@ export function mashirPreviewLines(payload) {
     .reduce((sum, value) => sum + (Number(value) || 0), 0);
   const privacyCount = privacy.reduce((sum, item) => sum
     + (item === 'roadmapStep' ? Math.max(1, roadmapDroppedTotal) : 1), 0);
-  const categoryHeld = p.expenses?.byCategorySuppressed === true ? 1 : 0;
+  const categoryHeld = (p.expenses?.byCategorySuppressed === true ? 1 : 0)
+    + (p.expenses?.byCategoryPreviousSuppressed === true ? 1 : 0);
   const held = headline.length + privacyCount + categoryHeld
     + ageSuppressed.length;
   if (held > 0) {
@@ -2183,7 +2439,9 @@ export function mashirPreviewLines(payload) {
         headline: [...headline],
         privacy: [...privacy],
         roadmapDropped: { ...roadmapDropped },
-        categorySuppressed: categoryHeld === 1,
+        categorySuppressed: p.expenses?.byCategorySuppressed === true,
+        categoryPreviousSuppressed:
+          p.expenses?.byCategoryPreviousSuppressed === true,
         ageSuppressed: [...ageSuppressed]
       },
       fields: [
@@ -2200,7 +2458,8 @@ export function mashirPreviewLines(payload) {
         detail: {
           headline: [...headline], privacy: [...privacy],
           roadmapDropped: { ...roadmapDropped },
-          categorySuppressed: false, ageSuppressed: []
+          categorySuppressed: false, categoryPreviousSuppressed: false,
+          ageSuppressed: []
         },
         fields: [
           ...(Array.isArray(p.headlineSuppressed) ? ['headlineSuppressed'] : []),
@@ -2695,6 +2954,23 @@ export const MASHIR_DELTA_PERCENT_LIMIT = 500;
  *   marker ki jagah previousPercent hai.
  * - Customers value active hai magar total/naye/chhoray saath
  *   jatay hain taake UI 115/130 aur note dikha sakay.
+ * Batch 30 kharcha bar + category satrein:
+ * - Kharcha bar collection/munafa wali hi same-days bunyaad par
+ *   hai (localChart.expensesPreviousSameDays), poora previous
+ *   note/marker ke liye rehta hai.
+ * - Category satrein expenses bar ke saath hain: jaari shown
+ *   raqam, same-days bunyaad se farq, poora previous note.
+ *   Delta SIRF tab banta hai jab category dono taraf named/
+ *   shown ho (jaari map mein bhi aur bunyaad map mein bhi) —
+ *   folded category ka farq subtraction se us ki raqam khol
+ *   deta, is liye woh satar baghair delta ke hai. Residual
+ *   (Other expenses) par bhi yahi qaida hai: dono taraf shown
+ *   ho tabhi delta. Same-days map na mile (haath ka payload)
+ *   to bunyaad poora previous hai aur deltaBasis ye batata
+ *   hai; same-days map roka gaya (null) ho to delta nahi
+ *   banta, poora previous note phir bhi dikhta hai.
+ * - Percent Batch 29 qaiday par hai: farq raqam hamesha,
+ *   percent sirf saaf bunyaad par warna lafz.
  */
 export function mashirChartBars(payload) {
   // Roka gaya (null) number chart par zero nahi banta — value null
@@ -2715,6 +2991,37 @@ export function mashirChartBars(payload) {
   const munafaSameDays = shownOrNull(
     payload?.localChart?.munafaPreviousSameDays
     ?? payload?.munafa?.previousSameDays);
+  // Batch 30 kharcha bar: jaari, poora pichhla, same-days.
+  const expenses = shownOrNull(payload?.expenses?.current);
+  const expensesPrevious = shownOrNull(payload?.expenses?.previous);
+  const expensesSameDays = shownOrNull(
+    payload?.localChart?.expensesPreviousSameDays
+    ?? payload?.expenses?.previousSameDays);
+  // Category maps shown shakl mein hi hain (fold hifazat ke
+  // baad) — chart inhi se satrein banata hai, raw cell kabhi
+  // nahi parhta, is liye folded raqam chart se bhi nahi khulti.
+  const categoryMapOf = (value) => (value && typeof value === 'object'
+    && !Array.isArray(value) ? value : null);
+  const categoryCurrentMap = categoryMapOf(payload?.expenses?.byCategoryCurrent);
+  const categoryPreviousMap = categoryMapOf(payload?.expenses?.byCategoryPrevious);
+  const hasLocalCategorySameDays = Boolean(payload?.localChart
+    && typeof payload.localChart === 'object'
+    && 'expenseCategoryPreviousSameDays' in payload.localChart);
+  const categorySameDaysMap = hasLocalCategorySameDays
+    ? categoryMapOf(payload.localChart.expenseCategoryPreviousSameDays)
+    : null;
+  const shownCategoryValue = (map, category) => {
+    if (!map || !Object.prototype.hasOwnProperty.call(map, category)) return null;
+    const value = map[category];
+    return typeof value === 'number' && Number.isFinite(value) ? value : null;
+  };
+  const categoryNames = [];
+  for (const map of [categoryCurrentMap, categorySameDaysMap, categoryPreviousMap]) {
+    if (!map) continue;
+    for (const category of Object.keys(map)) {
+      if (!categoryNames.includes(category)) categoryNames.push(category);
+    }
+  }
   const active = num(payload?.customers?.active);
   const total = num(payload?.customers?.total);
   const countOrNull = (value) => (value === null || value === undefined ? null : num(value));
@@ -2725,7 +3032,13 @@ export function mashirChartBars(payload) {
   // track se bahar ya rukh ulta nahi.
   const moneyMax = Math.max(
     ...[collection, baqaya, baqiCurrent, baqiPreviousPart, munafa,
-      collectionPrevious, munafaPrevious, collectionSameDays, munafaSameDays]
+      collectionPrevious, munafaPrevious, collectionSameDays, munafaSameDays,
+      expenses, expensesPrevious, expensesSameDays,
+      ...categoryNames.flatMap((category) => [
+        shownCategoryValue(categoryCurrentMap, category),
+        shownCategoryValue(categoryPreviousMap, category),
+        shownCategoryValue(categorySameDaysMap, category)
+      ])]
       .map((value) => Math.abs(value ?? 0)),
     1);
   const scalePercent = (value) => (value === null
@@ -2783,6 +3096,37 @@ export function mashirChartBars(payload) {
       sameDays !== null ? 'sameDays' : 'previousMonth')
   });
 
+  // Batch 30 category satrein: delta sirf dono taraf named/
+  // shown par. Jaari shown na ho ya bunyaad (same-days, warna
+  // poora previous) shown na ho to delta null hai — satar phir
+  // bhi hai taake kahani ghayab na ho, magar folded raqam
+  // subtraction se nahi khulti. Residual (Other) bhi yahi.
+  const expenseCategories = categoryNames.map((category) => {
+    const currentValue = shownCategoryValue(categoryCurrentMap, category);
+    const previousValue = shownCategoryValue(categoryPreviousMap, category);
+    const sameDaysValue = shownCategoryValue(categorySameDaysMap, category);
+    const basisValue = hasLocalCategorySameDays ? sameDaysValue : previousValue;
+    const basisKind = hasLocalCategorySameDays ? 'sameDays' : 'previousMonth';
+    const delta = currentValue !== null && basisValue !== null
+      ? compare('expenses', currentValue, basisValue, basisKind)
+      : {
+        deltaBasis: null, deltaBasisValue: null,
+        deltaAmount: null, deltaPercent: null, deltaNote: null
+      };
+    return {
+      category,
+      value: currentValue === null ? null : round2(currentValue),
+      currentShown: currentValue !== null,
+      previous: previousValue === null ? null : round2(previousValue),
+      previousShown: previousValue !== null,
+      sameDaysPrevious: sameDaysValue === null ? null : round2(sameDaysValue),
+      sameDaysShown: sameDaysValue !== null,
+      ...delta
+    };
+  }).sort((a, b) => Math.abs(b.value ?? b.previous ?? 0)
+    - Math.abs(a.value ?? a.previous ?? 0)
+    || a.category.localeCompare(b.category));
+
   // Baqaya hisse: residual = kul - is mahina - pichhla hissa
   // (purana + manual + aanay wala). Koi hissa roka gaya ho ya
   // residual negative ho to satar nahi banti.
@@ -2834,6 +3178,10 @@ export function mashirChartBars(payload) {
       total,
       newThisMonth,
       leftThisMonth
+    },
+    {
+      ...moneyBar('expenses', expenses, expensesPrevious, expensesSameDays),
+      categories: expenseCategories
     },
     moneyBar('munafa', munafa, munafaPrevious, munafaSameDays)
   ];

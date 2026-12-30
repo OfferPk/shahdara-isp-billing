@@ -124,7 +124,10 @@ test('batch29 khooji 2: asOf payload/preview/prompt, same-days sirf phone', () =
   // munafa 1000-200. Poora previous alag rehta hai.
   assert.deepEqual(local.localChart, {
     collectionPreviousSameDays: 1000,
-    munafaPreviousSameDays: 800
+    munafaPreviousSameDays: 800,
+    expensesPreviousSameDays: 200,
+    expenseCategoryPreviousSameDays: null,
+    expenseCategoryPreviousSameDaysSuppressed: true
   });
   assert.equal(local.collection.previous, 10000);
   assert.equal(local.munafa.previous, 9000);

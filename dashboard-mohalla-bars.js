@@ -50,6 +50,23 @@ function plainNumber(value) {
 }
 const flagTrue = (v) => v === true || v === 1
   || (typeof v === 'string' && ['true', 'yes', '1'].includes(foldDigits(v.trim()).toLowerCase()));
+// Batch30: voided canonical set (archived/free qaida achhoota);
+// 'false' likha ho to receipt zinda hai.
+const flagVoided = (v) => v === true || v === 1
+  || (typeof v === 'string' && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(foldDigits(v.trim()).toLowerCase()));
+const voidedCanonicalState = (state) => ({
+  ...(state && typeof state === 'object' ? state : {}),
+  customers: (Array.isArray(state?.customers) ? state.customers : []).map((c) => (
+    c && typeof c === 'object' ? {
+      ...c,
+      bills: (Array.isArray(c.bills) ? c.bills : []).map((b) => (
+        b && typeof b === 'object' ? {
+          ...b,
+          payments: (Array.isArray(b.payments) ? b.payments : []).map((p) => (
+            p && typeof p === 'object' ? { ...p, voided: flagVoided(p.voided) } : p))
+        } : b))
+    } : c))
+});
 const isPlaceholder = (v) => typeof v === 'string'
   && ['', '-', '\u2014', '\u2013', 'n/a', 'na', 'null', 'none', 'not set'].includes(v.trim().toLowerCase());
 function validDateKey(value) {
@@ -127,7 +144,7 @@ export function calculateMohallaBars(state, referenceDate) {
     });
   }
   let unassigned = null;
-  const allocations = calculatePaymentAllocations(state ?? {});
+  const allocations = calculatePaymentAllocations(voidedCanonicalState(state));
   const seenCustomerIds = new Set();
   const seenPaymentIds = new Set();
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
@@ -169,7 +186,7 @@ export function calculateMohallaBars(state, referenceDate) {
           if (seenPaymentIds.has(paymentId)) continue;
           seenPaymentIds.add(paymentId);
         }
-        if (flagTrue(payment.voided)) continue;
+        if (flagVoided(payment.voided)) continue;
         const paymentDate = validDateKey(payment.date);
         if (!paymentDate.startsWith(month)) continue;
         const cents = toCents(payment.amount);

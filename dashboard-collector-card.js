@@ -77,6 +77,14 @@ function flagOn(value) {
   if (typeof value !== 'string') return false;
   return ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase());
 }
+// Batch30: voided canonical set taake row ka jama din ke kul
+// (daily closing, canonical) se hamesha milay; archived/free qaida
+// (flagOn) achhoota, likha 'false' zinda receipt hai.
+function voidedOn(value) {
+  if (value === true || value === 1) return true;
+  if (typeof value !== 'string') return false;
+  return ['true', 'yes', 'y', '1', 'void', 'voided'].includes(value.trim().toLowerCase());
+}
 
 function cleanName(value) {
   if (typeof value !== 'string') return '';
@@ -163,7 +171,7 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
       for (const payment of payments) {
         if (!payment || typeof payment !== 'object') continue;
         allPayments.push(payment);
-        if (flagOn(payment.voided)) continue;
+        if (voidedOn(payment.voided)) continue;
         if (paymentDay(payment.date) !== today) continue;
         const cents = amountCents(payment.amount);
         if (cents === null || cents <= 0) continue;
@@ -195,7 +203,20 @@ export function calculateCollectorCard(state, referenceDate, assignments) {
 
   let allocations = null;
   try {
-    allocations = calculatePaymentAllocations(state ?? {});
+    // Allocation engine sirf boolean true parhta hai: canonical
+    // boolean wali copy, asal record achhoota.
+    allocations = calculatePaymentAllocations({
+      ...(state && typeof state === 'object' ? state : {}),
+      customers: customers.map((c) => (c && typeof c === 'object' ? {
+        ...c,
+        bills: (Array.isArray(c.bills) ? c.bills : []).map((b) => (
+          b && typeof b === 'object' ? {
+            ...b,
+            payments: (Array.isArray(b.payments) ? b.payments : []).map((p) => (
+              p && typeof p === 'object' ? { ...p, voided: voidedOn(p.voided) } : p))
+          } : b))
+      } : c))
+    });
   } catch {
     allocations = null;
   }

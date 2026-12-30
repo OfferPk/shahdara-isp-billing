@@ -307,7 +307,7 @@ test('phase B Req 3: contact and location rows dash empty values', () => {
   assert.ok(contact.includes("[t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH]"), 'cnic must dash when empty');
   const location = fragmentSlice(frags, 'location', 'service');
   for (const row of [
-    "[t('prof_field_area'), profileEmptyText(customer.mohalla)]",
+    "[t('prof_field_area'), profileEmptyText(areaDisplayLabel(customerAreaText(customer), currentAppLanguage()))]",
     "[t('prof_field_zone'), profileEmptyText(customer.zone)]",
     "[t('prof_field_address'), profileEmptyText(customer.address), true]",
     "[t('prof_field_notes'), profileEmptyText(customer.notes), true]",

@@ -42,6 +42,13 @@ function spFlag(value) {
   return typeof value === 'string'
     && ['true', 'yes', 'archived', 'voided'].includes(value.trim().toLowerCase());
 }
+// Batch30: voided canonical set; archived qaida (spFlag) achhoota,
+// likha 'false' zinda receipt hai.
+function spVoided(value) {
+  if (value === true || value === 1) return true;
+  return typeof value === 'string'
+    && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(value.trim().toLowerCase());
+}
 function spPlaceholder(value) {
   if (typeof value !== 'string' && typeof value !== 'number') return true;
   const t = String(value).trim().toLowerCase();
@@ -330,7 +337,7 @@ export function calculateStaffPerformance(state = {}, options = {}) {
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
         if (!p || typeof p !== 'object') continue;
-        if (spFlag(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (spVoided(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
         if (!spPlaceholder(p.id)) {
           const payKey = String(p.id);
           if (seenPaymentIds.has(payKey)) continue;

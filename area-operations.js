@@ -179,6 +179,49 @@ const stripUrduMohallaPrefix = (value) => {
   }
 };
 const hasUrduScript = (value) => /[\u0600-\u06ff]/.test(value);
+// Batch30 Customers: Urdu display label for a mohalla — ONLY the
+// Urdu spellings already in the app (the alias table above, read
+// backwards by canonical key; بنی/تھلی, never an invented بانیی).
+// A mohalla with no existing Urdu spelling (GANGALL, JABBIYAA, a
+// custom area) keeps its canonical Roman label in Urdu mode too,
+// and an Urdu-stored spelling prints exactly as stored. English
+// is the canonical label the card already showed, byte-identical.
+const URDU_AREA_LABELS = Object.freeze({
+  banii: 'بنی',
+  kishtii: 'کشتی',
+  chamyaaa: 'چمیا',
+  palaliyaa: 'پلالیہ',
+  charyaa: 'چڑیہ',
+  barrian: 'بریاں',
+  malla: 'ملہ',
+  thalii: 'تھلی',
+  nakar: 'نکر',
+  sodaa: 'سوڈا',
+  haveli: 'حویلی',
+  chudriyaa: 'چوڑیہ',
+  shahdara: 'شاہدرہ',
+  'pull side': 'پل',
+});
+const isUrduLang = (lang) => typeof lang === 'string'
+  && (/^(?:ur(?:[-_].*)?|urdu(?:[-_].*)?|nastaliq)$/i.test(lang.trim()) || lang.trim() === 'اردو');
+
+/**
+ * Display label for one area spelling in the given language.
+ * Placeholder / non-string text names no place and labels ''.
+ * The stored record and the filter VALUE stay Roman canonical;
+ * only this label changes with the language.
+ */
+export function areaDisplayLabel(raw, lang = 'en') {
+  if (typeof raw !== 'string') return '';
+  const text = raw.trim();
+  if (!text || isPlaceholderAreaText(text)) return '';
+  if (isUrduLang(lang)) {
+    if (hasUrduScript(text)) return text;
+    const resolved = resolveAreaFilter(text);
+    return (resolved && URDU_AREA_LABELS[resolved.key]) || resolved?.label || text;
+  }
+  return resolveAreaFilter(text)?.label ?? text;
+}
 // Canonical identity of one area spelling: placeholder text resolves
 // to nothing, a known Urdu spelling to its mohalla, everything else
 // through canonicalMohalla unchanged.

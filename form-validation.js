@@ -2,9 +2,10 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts, isArchivedCustomer } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
-import { areaFilterKey, customerInArea, customerAreaText, customerAreaDisplayText, resolveAreaFilter } from './area-operations.js';
+import { areaFilterKey, customerInArea, customerAreaText, customerAreaDisplayText, resolveAreaFilter, areaDisplayLabel } from './area-operations.js';
+import { canonicalServiceStatus } from './profile-labels.js';
 import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 import { isVoidedPayment } from './payment-void-audit.js';
@@ -570,6 +571,14 @@ export function customerReceiptSummary(customer) {
   return summarizeCustomerReceipts({ bills });
 }
 
+// Batch30 Customers: sort identity of one customer — the shared
+// area text resolved to its canonical label, so spelling variants
+// and Urdu-stored areas rank in their numbered mohalla block.
+const mohallaSortText = (customer) => {
+  const raw = customerAreaText(customer);
+  return raw ? (resolveAreaFilter(raw)?.label ?? raw) : '';
+};
+
 /**
  * Sorts customer roster by specified criterion.
  * @param {Array<Object>} customers
@@ -654,10 +663,16 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
       // order (1 CHARYAA … 12 HAWELI OR END POINT), not A–Z — a mohalla
       // not in the list sorts after #12; ties inside one mohalla keep
       // customer-number order, so the roster reads as mohalla blocks.
+      // Batch30 Customers: mohalla sort reads the shared
+      // placeholder-aware area text (a placeholder mohalla no
+      // longer shadows the real area, a non-string mohalla
+      // cannot scatter the block, an Urdu-stored بنی ranks as
+      // Banii through its canonical label); zone never joins
+      // the sort identity (Batch29 qaida).
       case 'mohalla-asc':
-        return compareMohallaAreas(a.mohalla || a.area || '', b.mohalla || b.area || '') || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+        return compareMohallaAreas(mohallaSortText(a), mohallaSortText(b)) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       case 'mohalla-desc':
-        return compareMohallaAreas(b.mohalla || b.area || '', a.mohalla || a.area || '') || (Number(b.customerNumber) || 0) - (Number(a.customerNumber) || 0);
+        return compareMohallaAreas(mohallaSortText(b), mohallaSortText(a)) || (Number(b.customerNumber) || 0) - (Number(a.customerNumber) || 0);
       case 'balance-desc': {
         const balA = getCustomerMonthBalance(a, billingMonth, allocations);
         const balB = getCustomerMonthBalance(b, billingMonth, allocations);
@@ -757,11 +772,14 @@ export function getUniqueCustomerAreas(customers) {
  * Callers may pass keyOf/displayOf to group by another identity
  * instead (the mohalla canonicalizer), in which case the option value is
  * the canonical label. Customers without an area value are skipped.
- * Returns [{value,label,count}] in the numbered mohalla order
- * (1 CHARYAA … 12 HAWELI OR END POINT; unlisted areas after #12),
- * where label is "Name (N)".
+ * Returns [{value,displayLabel,label,count}] in the numbered
+ * mohalla order (1 CHARYAA … 12 HAWELI OR END POINT; unlisted
+ * areas after #12), where label is "Name (N)". Batch30: value
+ * stays the Roman canonical spelling in every language; only
+ * displayLabel (and so label) follows `lang` — Urdu mode shows
+ * the existing Urdu spelling (بنی), English is byte-identical.
  */
-export function groupAreasWithCounts(customers, areaOf = customerAreaText, keyOf = value => resolveAreaFilter(value)?.key ?? value.replace(/\s+/g, ' ').toLowerCase(), displayOf = value => value) {
+export function groupAreasWithCounts(customers, areaOf = customerAreaText, keyOf = value => resolveAreaFilter(value)?.key ?? value.replace(/\s+/g, ' ').toLowerCase(), displayOf = value => value, lang = 'en') {
   const list = Array.isArray(customers) ? customers : [];
   const groups = new Map();
   for (const customer of list) {
@@ -783,7 +801,11 @@ export function groupAreasWithCounts(customers, areaOf = customerAreaText, keyOf
       groups.set(key, { value: typeof value === 'string' && value ? value : raw, count: 1 });
     }
   }
-  return [...groups.values()].map(group => ({ ...group, label: `${group.value} (${group.count})` })).sort((a, b) => compareMohallaAreas(a.value, b.value));
+  const urdu = typeof lang === 'string' && /^(?:ur(?:[-_].*)?|urdu(?:[-_].*)?|nastaliq)$/i.test(lang.trim());
+  return [...groups.values()].map(group => {
+    const displayLabel = urdu ? (areaDisplayLabel(group.value, lang) || group.value) : group.value;
+    return { ...group, displayLabel, label: `${displayLabel} (${group.count})` };
+  }).sort((a, b) => compareMohallaAreas(a.value, b.value));
 }
 
 /**
@@ -864,10 +886,16 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
   const custNum = customer.customerNumber || customer.id;
   const isSelected = customer.id === selectedCustomerId;
   const balance = getCustomerMonthBalance(customer, selectedBillingMonth, allocations);
-  const rawArea = customer.mohalla || customer.area || customer.zone || '—';
-  const area = canonicalMohalla(rawArea)?.label ?? rawArea;
+  // Batch30 Customers: table area is the shared display chain
+  // (mohalla / area / zone, placeholder- and non-string-aware —
+  // {mohalla:'unknown', area:'BANII'} reads Banii, never Unknown,
+  // and {mohalla:123} never prints 123), labelled in the app
+  // language; service status is the shared canonical reader, so
+  // ' Active ' reads Active here exactly as on the profile.
+  const rawArea = customerAreaDisplayText(customer);
+  const area = rawArea ? areaDisplayLabel(rawArea, currentAppLanguage()) : '—';
   const plan = customer.packageSpeed || t('cust_not_set');
-  const service = customer.serviceStatus || 'not-set';
+  const service = canonicalServiceStatus(customer.serviceStatus) ?? 'not-set';
   const CUST_TABLE_SERVICE_WORDS = { active: 'cust_service_active', offline: 'cust_service_offline', 'not-set': 'cust_not_set' };
   const serviceLabel = t(CUST_TABLE_SERVICE_WORDS[service] || 'cust_not_set');
 
@@ -1028,7 +1056,10 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       const monthStatus = customerMonthBilling(cust, billingMonth, allocations).status;
       if (monthStatus !== 'not-set') billStatus = monthStatus.toUpperCase();
     }
-    const service = ({ active: 'Active', offline: 'Offline', 'not-set': 'Not set' })[cust.serviceStatus] || 'Not set';
+    // Batch30 Customers: CSV service status is the shared
+    // canonical reader (' Active ' exports Active, an unknown
+    // word still exports Not set — no invented synonym).
+    const service = ({ active: 'Active', offline: 'Offline', 'not-set': 'Not set' })[canonicalServiceStatus(cust.serviceStatus)] || 'Not set';
     // Batch20 Customers: Outstanding dedupes duplicate bill months
     // exactly like the card helper (totalOutstandingFigures) — months
     // canonicalise to YYYY-MM (2026-1 / fullwidth / Urdu digits =
@@ -1061,7 +1092,11 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       escapeCsv(cust.name || ''),
       escapeCsv(cust.phone || ''),
       escapeCsv(cust.cnic || ''),
-      escapeCsv(canonicalMohalla(cust.mohalla || cust.area || '')?.label ?? (cust.mohalla || cust.area || '')),
+      // Batch30 Customers: CSV area is the shared area text
+      // (placeholder / non-string mohalla falls through to the
+      // real area); zone keeps its own column and never becomes
+      // the mohalla here (Batch29 qaida).
+      escapeCsv(resolveAreaFilter(customerAreaText(cust))?.label ?? customerAreaText(cust)),
       escapeCsv(cust.zone || ''),
       escapeCsv(cust.address || ''),
       escapeCsv(cust.packageSpeed || 'Not set'),
@@ -1082,9 +1117,12 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       escapeCsv((outstandingBillCents + manualBaqayaOutstandingCents(cust)) / 100),
       escapeCsv(manualBaqayaOutstandingCents(cust) / 100),
       escapeCsv(receiptsCount),
-      escapeCsv(cust.archived ? 'Yes' : 'No'),
-      escapeCsv(cust.archived && typeof cust.archivedAt === 'string' ? cust.archivedAt.slice(0, 10) : ''),
-      escapeCsv(cust.archived ? (cust.disconnectReason || '') : '')
+      // Batch30 Customers: archived identity is the canonical
+      // isArchivedCustomer — archived:'false'/'no'/'0' exports
+      // No with no date/reason, 'yes'/'1' exports Yes.
+      escapeCsv(isArchivedCustomer(cust) ? 'Yes' : 'No'),
+      escapeCsv(isArchivedCustomer(cust) && typeof cust.archivedAt === 'string' ? cust.archivedAt.slice(0, 10) : ''),
+      escapeCsv(isArchivedCustomer(cust) ? (cust.disconnectReason || '') : '')
     ].join(',');
   });
 

@@ -126,7 +126,7 @@ test('Polish B (10): the Communication Wada stays put; both Wada buttons open th
 test('Polish B (10): Record payment and Archive keep their wiring — the buttons moved, the handlers did not', () => {
   assert.ok(app.includes("$('#currentBillPaymentShortcut').addEventListener('click'"), 'Record payment wiring still attaches once at startup');
   assert.ok(app.includes("$('#archiveCustomerButton').addEventListener('click'"), 'Archive wiring still attaches once at startup');
-  assert.ok(app.includes("$('#archiveCustomerButton').hidden = customer.archived"), 'Archive still hides on an archived profile');
+  assert.ok(app.includes("$('#archiveCustomerButton').hidden = isArchivedCustomer(customer)"), 'Archive still hides on an archived profile');
 });
 
 // ------------------------------------------------------------ (11)

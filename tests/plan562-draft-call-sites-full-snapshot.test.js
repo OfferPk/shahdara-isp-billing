@@ -154,7 +154,7 @@ test('plan562 wiring: profileShareDraftReceiptInput carries status and voided', 
   const end = appSrc.indexOf('function renderProfileShareDraft', start);
   const body = appSrc.slice(start, end);
   assert.ok(body.includes('status: receiptData.status'), 'the helper passes the receipt status through');
-  assert.ok(body.includes('voided: payment.voided === true'), 'the helper passes the voided flag through');
+  assert.ok(body.includes('voided: isVoidedPayment(payment)'), 'the helper passes the voided flag through');
 });
 
 test('plan562 wiring: the profile-history caller passes status, voided and the follow field', () => {
@@ -163,7 +163,7 @@ test('plan562 wiring: the profile-history caller passes status, voided and the f
   assert.ok(start >= 0, 'the profile-history call site exists');
   const body = appSrc.slice(start, start + 1400);
   assert.ok(body.includes('status:receiptData.status'), 'history passes the receipt status');
-  assert.ok(body.includes('voided:payment.voided === true'), 'history passes the voided flag');
+  assert.ok(body.includes('voided:isVoidedPayment(payment)'), 'history passes the voided flag');
   assert.ok(body.includes('...autoPackageFieldForDraft(payment)'), 'history derives the follow field from the rollback stamp');
 });
 

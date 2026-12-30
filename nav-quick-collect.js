@@ -251,6 +251,8 @@ import {
 // Location) — one shared read-only layer for the picker and Field
 // Mode cards.
 import { qc3CardActions } from './qc3-customer-card.js';
+// Batch30 QC: voided ki EK sach — canonical isVoidedPayment har jagah.
+import { isVoidedPayment } from './payment-void-audit.js';
 
 export const QUICK_COLLECT_STORAGE_KEY = 'shahdara_quick_collect_last_used_v1';
 export const QUICK_COLLECT_AUDIT_KEY = 'shahdara_quick_collect_audits_v1';
@@ -453,34 +455,78 @@ export function parseQuickCollectDraftMap(raw, now = Date.now()) {
   } catch { return {}; }
 }
 
-/** Batch24 QC4 pure: insert/replace one draft, evict oldest past cap. */
+/** Batch24 QC4 pure: insert/replace one draft, evict oldest past cap.
+ * Batch30 QC: the evicted customer id(s) ride back on the returned
+ * map as NON-enumerable evictedCustomerId / evictedCustomerIds, so
+ * the caller can toast the eviction — the signature and the stored
+ * shape are unchanged (JSON/spread/Object.keys never see them). */
 export function upsertQuickCollectDraft(map, draft, max = QUICK_COLLECT_DRAFT_MAX) {
   const next = { ...(map && typeof map === 'object' ? map : {}) };
   if (!draft || !draft.customerId) return next;
   next[draft.customerId] = draft;
   const entries = Object.values(next)
     .sort((a, b) => (Number(a?.savedAt) || 0) - (Number(b?.savedAt) || 0));
+  const evictedCustomerIds = [];
   while (entries.length > Math.max(1, max)) {
     const oldest = entries.shift();
-    if (oldest.customerId !== draft.customerId) delete next[oldest.customerId];
-    else break;
+    if (oldest.customerId !== draft.customerId) {
+      delete next[oldest.customerId];
+      evictedCustomerIds.push(oldest.customerId);
+    } else break;
+  }
+  if (evictedCustomerIds.length) {
+    Object.defineProperty(next, 'evictedCustomerIds', { value: evictedCustomerIds, enumerable: false });
+    Object.defineProperty(next, 'evictedCustomerId', { value: evictedCustomerIds[0], enumerable: false });
   }
   return next;
 }
 
+/** Batch30 QC pure: ids of customers holding a live (unexpired)
+ * draft, from the stored draft-map value — the picker card and the
+ * one-screen combobox Draft chip read this one list. */
+export function quickCollectDraftCustomerIds(raw, now = Date.now()) {
+  return Object.keys(parseQuickCollectDraftMap(raw, now));
+}
+
+/** Batch30 QC: the Draft chip shown on a picker card / combobox
+ * option for a customer with an unsaved draft. Existing tier-label
+ * styling only — no new CSS. */
+export function quickCollectDraftChipHtml() {
+  return `<span class="qc2-tier-label" data-qc-draft-chip>${escapeHtml(qcText('qc_draft_chip', 'Draft'))}</span>`;
+}
+
 /** Batch24 QC1 pure: stored value -> { customerId: {leg1, leg2, savedAt} }.
- * Only storable proof data URLs survive; same 24h TTL as the draft. */
-export function parseQuickCollectDraftProofMap(raw, now = Date.now()) {
+ * Only storable proof data URLs survive; same 24h TTL as the draft.
+ * Batch30 QC: proof expiry follows its DRAFT — editing a draft
+ * refreshes the draft savedAt, so a proof attached yesterday must
+ * not vanish at +25h while its draft is still live. When the
+ * caller hands the parsed draft map, an entry whose own stamp is
+ * stale survives while that customer's draft is fresh, and reads
+ * back with the draft's savedAt. No data URL is re-serialised on
+ * typing to achieve this; a draft that expires or is cleared lets
+ * the proof expire with it. Without a draft map the old rule is
+ * byte-identical. */
+export function parseQuickCollectDraftProofMap(raw, now = Date.now(), draftMap = null) {
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const map = {};
     for (const [customerId, entry] of Object.entries(parsed)) {
       if (!customerId || !entry || typeof entry !== 'object') continue;
-      if (!Number.isFinite(entry.savedAt) || now - entry.savedAt > QUICK_COLLECT_DRAFT_TTL_MS || entry.savedAt > now) continue;
+      const ownFresh = Number.isFinite(entry.savedAt)
+        && now - entry.savedAt <= QUICK_COLLECT_DRAFT_TTL_MS && entry.savedAt <= now;
+      const draft = draftMap && typeof draftMap === 'object' ? draftMap[customerId] : null;
+      const draftFresh = !!draft && Number.isFinite(draft.savedAt)
+        && now - draft.savedAt <= QUICK_COLLECT_DRAFT_TTL_MS && draft.savedAt <= now;
+      if (!ownFresh && !draftFresh) continue;
       const leg1 = isPaymentProofDataUrl(entry.leg1) ? entry.leg1 : '';
       const leg2 = isPaymentProofDataUrl(entry.leg2) ? entry.leg2 : '';
-      if (leg1 || leg2) map[customerId] = { leg1, leg2, savedAt: entry.savedAt };
+      if (leg1 || leg2) {
+        map[customerId] = {
+          leg1, leg2,
+          savedAt: draftFresh ? Math.max(entry.savedAt || 0, draft.savedAt) : entry.savedAt,
+        };
+      }
     }
     return map;
   } catch { return {}; }
@@ -579,6 +625,11 @@ export function mergeQuickCollectOneScreenDraft(existing, edit = {}) {
 // figures — draft above today's payable, no dues payable today at
 // all, or a draft typed for a different month than today's target.
 // Warning only: the draft amount itself is never auto-changed.
+// Batch30 QC: a draft carrying an earlier payment DATE (typed
+// yesterday, restored today) warns 'stale-date' against
+// context.todayDate — the date itself is never auto-changed, the
+// operator decides. A future or malformed date is not this warning
+// (the submit guards own those).
 export function quickCollectDraftPayableWarnings(draft, context = {}) {
   const warnings = [];
   const payable = Number(context?.payableTotal);
@@ -592,6 +643,14 @@ export function quickCollectDraftPayableWarnings(draft, context = {}) {
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(draftMonth)
     && /^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth)
     && draftMonth !== targetMonth) warnings.push('other-month');
+  const draftDate = String(draft?.fields?.date ?? '');
+  const todayDate = String(context?.todayDate ?? '');
+  const strictDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v)
+    && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+    && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  if (strictDay(draftDate) && strictDay(todayDate) && draftDate < todayDate) {
+    warnings.push('stale-date');
+  }
   return warnings;
 }
 
@@ -646,6 +705,10 @@ export function quickCollectDraftDetail(draft, context = null) {
       parts.push(qcText('qc_draft_warn_other_month',
         'Warning: the draft is for {month}, today is for {todayMonth} — check before saving.',
         { month: String(fields.month ?? ''), todayMonth: String(context.targetMonth ?? '') }));
+    } else if (warning === 'stale-date') {
+      parts.push(qcText('qc_draft_warn_stale_date',
+        'Warning: the draft date is {date}, today is {today} — check the date before saving.',
+        { date: String(fields.date ?? ''), today: String(context.todayDate ?? '') }));
     }
   }
   return parts.join(' · ');
@@ -1084,7 +1147,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     // Batch17 QC: voided / bad-date / zero-amount rows never
     // choose the remembered method or payer (method-memory rule).
     const allPayments = bills.flatMap(b => b.payments ?? [])
-      .filter(p => p && p.voided !== true && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
+      .filter(p => p && !isVoidedPayment(p) && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
     if (allPayments.length > 0) {
       const lastP = allPayments[allPayments.length - 1];
@@ -1483,7 +1546,7 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // itself; a cash/cleared last usable row still blanks (no
   // scan-back past it).
   const allPayments = bills.flatMap(b => b.payments ?? [])
-    .filter(p => p && p.voided !== true && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
+    .filter(p => p && !isVoidedPayment(p) && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   if (allPayments.length > 0) {
     const lastP = allPayments[allPayments.length - 1];
@@ -1621,6 +1684,16 @@ export function quickCollectGuardError({ amount, method, approver = '', threshol
   if (requiresLargeCashApproval(isCashPaymentMethod(method || 'Cash'), Math.round(value * 100), thresholdCents)
     && !String(approver ?? '').trim()) return 'large-cash';
   return null;
+}
+
+// Batch30 QC pure: a one-screen Cash tender over the large-cash
+// threshold with no approver recorded must land on the FORM step
+// (approver field inside More Options), exactly like the digital
+// TID switch — before this the submit guard toasted and focused a
+// hidden approver while the operator stayed stranded on the one
+// screen with no field to fill.
+export function oneScreenLargeCashNeedsForm({ amount, method, approver = '', thresholdCents = LARGE_CASH_DEFAULT_THRESHOLD_CENTS } = {}) {
+  return quickCollectGuardError({ amount, method, approver, thresholdCents }) === 'large-cash';
 }
 
 const strictQcDate = (value) => {
@@ -3842,7 +3915,7 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
     mohallaCounts,
     html: needsSetup
       ? damagedListNote + renderQuickCollectNeedsSetupHtml(withoutFee)
-      : allCollected ? damagedListNote + renderQuickCollectAllCollectedHtml() : paidEmpty ? damagedListNote + renderQuickCollectPaidEmptyHtml(neverBilled) : paidListNote + damagedListNote + renderQuickCollectCustomerListHtml(customers, activeCustomerId, sameNameBadges, mohallaFilter, priorityById, options?.shownLimit)
+      : allCollected ? damagedListNote + renderQuickCollectAllCollectedHtml() : paidEmpty ? damagedListNote + renderQuickCollectPaidEmptyHtml(neverBilled) : paidListNote + damagedListNote + renderQuickCollectCustomerListHtml(customers, activeCustomerId, sameNameBadges, mohallaFilter, priorityById, options?.shownLimit, options?.draftCustomerIds ?? null)
   };
 }
 
@@ -3959,7 +4032,7 @@ function speedEmojiForPackage(packageName) {
   return '🛸';
 }
 
-export function renderQuickCollectCustomerListHtml(customers, activeCustomerId = null, sameNameBadges = null, mohallaFilter = '', priorityById = null, shownLimit = 100) {
+export function renderQuickCollectCustomerListHtml(customers, activeCustomerId = null, sameNameBadges = null, mohallaFilter = '', priorityById = null, shownLimit = 100, draftCustomerIds = null) {
   if (!customers || customers.length === 0) {
     // Plan 542: when a mohalla filter is what emptied the list, name
     // the mohalla and offer a one-tap clear — the generic message
@@ -4151,8 +4224,16 @@ export function renderQuickCollectCustomerListHtml(customers, activeCustomerId =
     const chargesChip = Number(c.chargesDue) > 0
       ? `<span class="qc2-tier-label">${escapeHtml(t('qc_card_charges_line', null, { amount: `PKR ${Number(c.chargesDue).toLocaleString('en-PK')}` }))}</span>`
       : '';
-    const chipsHtml = (priorityBadge || highBalanceTag || tierLabels || reminderPill || chargesChip)
-      ? `<div class="qc-card-chips">${priorityBadge}${highBalanceTag}${tierLabels}${chargesChip}${reminderPill}</div>`
+    // Batch30 QC: an unsaved draft for this customer shows a Draft
+    // chip on the picker card, so the operator sees it before
+    // opening — the id list is the live draft map's keys.
+    const draftChip = (Array.isArray(draftCustomerIds)
+      ? draftCustomerIds.includes(c.id)
+      : draftCustomerIds && typeof draftCustomerIds.has === 'function'
+        ? draftCustomerIds.has(c.id) : false)
+      ? quickCollectDraftChipHtml() : '';
+    const chipsHtml = (priorityBadge || highBalanceTag || tierLabels || reminderPill || chargesChip || draftChip)
+      ? `<div class="qc-card-chips">${priorityBadge}${highBalanceTag}${tierLabels}${chargesChip}${draftChip}${reminderPill}</div>`
       : '';
     return `
       <div class="qc-customer-card qc3-card ${dueClass} ${isSelected ? 'is-selected' : ''}${cardPriority && cardPriority.tierKeys.length > 0 ? ' qc2-tier-high' : ''}${priorityTierClass ? ` ${priorityTierClass}` : ''}"
@@ -7265,7 +7346,9 @@ export function setupQuickCollectModal({
     // Batch15 QC: one charges snapshot shared by the picker pool
     // and the lookup rows below.
     const chargesMap = quickCollectChargesByCustomer(state, loadTickets(), new Date());
-    const picked = renderQuickCollectPickerHtml(state, query, activeFilter, activeCustomerId, activeMohallaFilter, { sortOrder: activeSortOrder, shownLimit: qcShownLimit, chargesByCustomerId: chargesMap });
+    let draftCustomerIds = [];
+    try { draftCustomerIds = quickCollectDraftCustomerIds(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch { draftCustomerIds = []; }
+    const picked = renderQuickCollectPickerHtml(state, query, activeFilter, activeCustomerId, activeMohallaFilter, { sortOrder: activeSortOrder, shownLimit: qcShownLimit, chargesByCustomerId: chargesMap, draftCustomerIds });
     customerListContainer.innerHTML = picked.html;
     // QC-4: the mohalla select carries the live per-mohalla counts
     // from the same pool the list above was built from — a count
@@ -8400,35 +8483,52 @@ export function setupQuickCollectModal({
     try { return parseQuickCollectDraftMap(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch { return {}; }
   };
   const readQuickCollectDraftProofMap = () => {
-    try { return parseQuickCollectDraftProofMap(localStorage.getItem(QUICK_COLLECT_DRAFT_PROOF_KEY)); } catch { return {}; }
+    // Batch30 QC: proof expiry follows its draft (see
+    // parseQuickCollectDraftProofMap) — an edited draft keeps its
+    // proof alive past the proof stamp's own 24h.
+    try {
+      return parseQuickCollectDraftProofMap(
+        localStorage.getItem(QUICK_COLLECT_DRAFT_PROOF_KEY),
+        Date.now(), readQuickCollectDraftMap());
+    } catch { return {}; }
   };
   const writeQuickCollectDraftMaps = (draftMap, proofMap) => {
     try {
       if (Object.keys(draftMap).length) localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify(draftMap));
       else localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY);
     } catch {}
+    // Batch30 QC: a null proofMap leaves the proof key untouched —
+    // ordinary typing/merging never re-serialises proof data URLs.
+    if (proofMap === null || proofMap === undefined) return;
     try {
       if (Object.keys(proofMap).length) localStorage.setItem(QUICK_COLLECT_DRAFT_PROOF_KEY, JSON.stringify(proofMap));
       else localStorage.removeItem(QUICK_COLLECT_DRAFT_PROOF_KEY);
     } catch {}
+  };
+  // Batch30 QC: the 5-draft cap eviction is never silent — the
+  // operator is told the oldest unsaved draft was removed.
+  const toastDraftEviction = (draftMap) => {
+    if (draftMap?.evictedCustomerId && typeof onToast === 'function') {
+      onToast(qcText('qc_draft_evicted',
+        'Draft limit reached — the oldest unsaved draft was removed.'));
+    }
   };
   // Batch18 QC: a saved payment only drops ITS OWN draft — another
   // customer's unsaved draft must survive a save here. Batch24 QC4:
   // with the per-customer map that is now structural — clearing one
   // customer removes only their entry (and their proof entry).
   const clearQuickCollectDraft = (expectedCustomerId = null) => {
-    if (expectedCustomerId) {
-      const draft = readQuickCollectDraftMap()[expectedCustomerId] ?? null;
-      if (draft && draft.customerId !== expectedCustomerId) return;
-      const draftMap = readQuickCollectDraftMap();
-      const proofMap = readQuickCollectDraftProofMap();
-      delete draftMap[expectedCustomerId];
-      delete proofMap[expectedCustomerId];
-      writeQuickCollectDraftMaps(draftMap, proofMap);
-    } else {
-      try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
-      try { localStorage.removeItem(QUICK_COLLECT_DRAFT_PROOF_KEY); } catch {}
-    }
+    // Batch30 QC: no customer named = no-op. Clearing with a null
+    // id used to wipe EVERY customer's draft and proof; a draft
+    // only falls to its own save or its own explicit Discard.
+    if (!expectedCustomerId) return;
+    const draft = readQuickCollectDraftMap()[expectedCustomerId] ?? null;
+    if (draft && draft.customerId !== expectedCustomerId) return;
+    const draftMap = readQuickCollectDraftMap();
+    const proofMap = readQuickCollectDraftProofMap();
+    delete draftMap[expectedCustomerId];
+    delete proofMap[expectedCustomerId];
+    writeQuickCollectDraftMaps(draftMap, proofMap);
     if (qcDraftDetailEl) qcDraftDetailEl.textContent = '';
     if (qcDraftBanner) qcDraftBanner.hidden = true;
   };
@@ -8436,7 +8536,7 @@ export function setupQuickCollectModal({
   // only while the defaults on screen are this customer's own.
   const qcDraftPayableContext = () => (
     activeDefaults && activeDefaults.customerId === activeCustomerId
-      ? { payableTotal: activeDefaults.payableTotal, targetMonth: activeDefaults.targetMonth }
+      ? { payableTotal: activeDefaults.payableTotal, targetMonth: activeDefaults.targetMonth, todayDate: getPakistanLocalDate() }
       : null);
   const saveQuickCollectDraft = () => {
     if (!activeCustomerId) return;
@@ -8455,6 +8555,9 @@ export function setupQuickCollectModal({
       // drops the evicted customer's proof with their draft). The
       // proof map is only rewritten when a proof actually changed,
       // so ordinary typing never re-serialises screenshots.
+      // Batch30 QC: an unchanged proof needs no rewrite to stay
+      // alive — its expiry follows this draft's fresh savedAt on
+      // read; the quota-fail flag clearing below is unchanged.
       const proofMap = readQuickCollectDraftProofMap();
       const storedProof = proofMap[activeCustomerId] ?? { leg1: '', leg2: '' };
       const leg1Proof = fields.proofAttached ? currentScreenshotDataUrl : '';
@@ -8479,6 +8582,7 @@ export function setupQuickCollectModal({
         }
       }
       localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify(draftMap));
+      toastDraftEviction(draftMap);
       // Batch13 QC: banner detail never goes stale — an edit after
       // restore refreshes amount/time in place.
       if (qcDraftBanner && !qcDraftBanner.hidden && qcDraftDetailEl) {
@@ -9356,7 +9460,7 @@ export function setupQuickCollectModal({
     let oneScreenBaseline = null;
     const oneScreenDraftContext = () => (
       activeDefaults && activeDefaults.customerId === (customerSelect?.value || '')
-        ? { payableTotal: activeDefaults.payableTotal, targetMonth: activeDefaults.targetMonth }
+        ? { payableTotal: activeDefaults.payableTotal, targetMonth: activeDefaults.targetMonth, todayDate: getPakistanLocalDate() }
         : null);
     const renderOneScreenDraftBanner = (draft) => {
       if (!draft) { draftBanner.hidden = true; draftBanner.innerHTML = ''; return; }
@@ -9382,10 +9486,17 @@ export function setupQuickCollectModal({
       if (!merged) return;
       const draftMap = upsertQuickCollectDraft(readQuickCollectDraftMap(), merged);
       const proofMap = readQuickCollectDraftProofMap();
+      let proofPruned = false;
       for (const id of Object.keys(proofMap)) {
-        if (!draftMap[id]) delete proofMap[id];
+        if (!draftMap[id]) { delete proofMap[id]; proofPruned = true; }
       }
-      writeQuickCollectDraftMaps(draftMap, proofMap);
+      // Batch30 QC: the merge refreshes the draft savedAt and the
+      // proof follows it on read — the proof key (data URLs) is
+      // only rewritten when an orphan actually fell, never on
+      // every one-screen edit. Cap eviction toasts, never silent.
+      if (proofPruned) writeQuickCollectDraftMaps(draftMap, proofMap);
+      else writeQuickCollectDraftMaps(draftMap, null);
+      toastDraftEviction(draftMap);
       oneScreenBaseline = {
         customerId, amount: amountInputOne?.value ?? '', method: methodSelectOne?.value ?? ''
       };
@@ -9431,8 +9542,19 @@ export function setupQuickCollectModal({
       if (!customerList) return;
       comboboxMatches = quickCollectOneScreenComboboxFilter(comboboxChoices, query);
       if (!keepActive) comboboxActiveIndex = -1;
+      // Batch30 QC: a customer holding an unsaved draft carries
+      // the Draft chip on their combobox option too (the option
+      // builder lives in quick-collect-one-screen.js; the chip is
+      // appended inside the option here).
+      let comboboxDraftIds = [];
+      try { comboboxDraftIds = quickCollectDraftCustomerIds(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch { comboboxDraftIds = []; }
       customerList.innerHTML = comboboxMatches.length
-        ? comboboxMatches.map((choice, index) => quickCollectOneScreenComboboxOptionHtml(choice, choice.value === (customerSelect?.value || ''), index === comboboxActiveIndex)).join('')
+        ? comboboxMatches.map((choice, index) => {
+          const optionHtml = quickCollectOneScreenComboboxOptionHtml(choice, choice.value === (customerSelect?.value || ''), index === comboboxActiveIndex);
+          return comboboxDraftIds.includes(choice.value)
+            ? optionHtml.replace(/<\/li>$/, `${quickCollectDraftChipHtml()}</li>`)
+            : optionHtml;
+        }).join('')
         : `<li class="qos-combobox-empty" role="option" aria-disabled="true">${escapeHtml(t('cust_no_matching'))}</li>`;
       customerList.hidden = false;
       if (customerSearchInput && typeof customerSearchInput.setAttribute === 'function') {
@@ -9914,6 +10036,24 @@ export function setupQuickCollectModal({
       && (!(transactionIdInput?.value || '').trim() || isUntouchedTidPrefix(1, transactionIdInput?.value || ''))
       && !(overrideReasonInput?.value || '').trim()) {
       showStep('form');
+    }
+    // Batch30 QC: the same switch for a large Cash tender — the
+    // approver lives in the form's More Options, so show the form,
+    // unhide the approver field, open More Options and focus it
+    // before the submit guard runs (its toast then lands on a
+    // visible field, never a hidden one on the one screen).
+    if (oneScreenLargeCashNeedsForm({
+      amount: draft.amount, method: draft.method,
+      approver: largeCashApproverInput?.value || '',
+      thresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS,
+    })) {
+      showStep('form');
+      renderMonthNoteConditionals();
+      if (moreOptionsDetails) {
+        moreOptionsDetails.open = true;
+        moreOptionsDetails.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      }
+      largeCashApproverInput?.focus();
     }
     // Batch22 QC4: programmatic amount — direct-save label follows.
     syncDirectSaveButton();
@@ -10914,10 +11054,10 @@ export function setupQuickCollectModal({
     // the step was offered leaves nothing to follow either — the
     // second payment is refused, never recorded alone.
     const firstReversedOrVoided = (postSaveCustomer.bills ?? []).some((bill) =>
-      (bill?.payments ?? []).some((p) => p?.voided !== true && Number(p?.amount) < 0
+      (bill?.payments ?? []).some((p) => !isVoidedPayment(p) && Number(p?.amount) < 0
         && p?.reversalLink && String(p.reversalLink.reversesPaymentId ?? '') === String(firstReceipt.paymentId ?? '')))
       || (postSaveCustomer.bills ?? []).some((bill) =>
-        (bill?.payments ?? []).some((p) => p?.id === firstReceipt.paymentId && p?.voided === true));
+        (bill?.payments ?? []).some((p) => p?.id === firstReceipt.paymentId && isVoidedPayment(p)));
     if (!firstStillThere || firstReversedOrVoided) {
       hideSecondConnectionStep();
       if (typeof onToast === 'function') onToast(t('qc_toast_second_first_gone'), { type: 'error' });
@@ -11862,7 +12002,7 @@ export function setupQuickCollectModal({
         for (const leg of legs) {
           const legMonth = leg.month ?? combined.month ?? activeReceipt.month;
           const stored = liveCustomer?.bills?.find((b) => b.month === legMonth)?.payments?.find((p) => p.id === leg.paymentId) ?? null;
-          if (stored?.voided === true) continue;
+          if (isVoidedPayment(stored)) continue;
           try {
             // The stored amount AND method ride along verbatim
             // (correctPayment carries neither over — a {date}-only

@@ -124,7 +124,7 @@ test('cards: service status rides the meta line as the bare word, with the full 
   assert.ok(card.includes('customer-card-meta-status'), 'the status rides the meta line as a plain segment');
   assert.ok(card.includes("aria-label=\"${escapeHtml(serviceAria)}\""), 'the status segment carries the full-status aria-label');
   assert.ok(!card.includes('customer-manual-state'), 'the old 92px "Service status: …" pill is gone from the card');
-  assert.ok(card.includes("const serviceStatus = ['active', 'offline', 'not-set'].includes(customer.serviceStatus) ? customer.serviceStatus : 'not-set'"), 'unknown/missing status falls back to not-set, never an undefined class');
+  assert.ok(card.includes("const serviceStatus = canonicalServiceStatus(customer.serviceStatus) ?? 'not-set'"), 'unknown/missing status falls back to not-set, never an undefined class');
 });
 
 test('cards: header is [#N] badge + Bold Name + status pill + billing pill, badges in a strip below', () => {
@@ -172,7 +172,7 @@ test('cards: muted line is Father/ref + Mohalla · package in one line, mohalla 
   // bahar) aur label resolveAreaFilter se — purani seedhi chain
   // placeholder 'unknown' ko asal mohalla dikha deti thi.
   assert.ok(card.includes('const mohallaRaw = customerAreaDisplayText(customer);'), 'mohalla falls back to zone via shared display helper');
-  assert.ok(card.includes('resolveAreaFilter(mohallaRaw)?.label'), 'mohalla casing comes from resolveAreaFilter().label (Title Case, not the ALL-CAPS recovery labels)');
+  assert.ok(card.includes('areaDisplayLabel(mohallaRaw, currentAppLanguage())'), 'mohalla casing comes from resolveAreaFilter().label (Title Case, not the ALL-CAPS recovery labels)');
   assert.ok(card.includes("customer.packageSpeed || t('cust_card_package_not_set')"), 'package fallback stays exactly "Package not set"');
 });
 

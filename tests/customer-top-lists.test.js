@@ -96,8 +96,8 @@ test('mohalla headcounts group spelling variants and skip empty areas', () => {
     { mohalla: 'Bani' }, { mohalla: 'bani' }, { mohalla: 'Bani ' }, { mohalla: 'Kishti' }, { mohalla: '' }, { area: 'Bani' },
   ]);
   assert.deepEqual(groups, [
-    { value: 'Bani', count: 4, label: 'Bani (4)' },
-    { value: 'Kishti', count: 1, label: 'Kishti (1)' },
+    { value: 'Bani', count: 4, displayLabel: 'Bani', label: 'Bani (4)' },
+    { value: 'Kishti', count: 1, displayLabel: 'Kishti', label: 'Kishti (1)' },
   ]);
   const rankingGroups = groupAreasWithCounts([
     { zone: 'North' }, { mohalla: '', zone: 'North' }, { mohalla: 'Bani' }, { mohalla: '', zone: '' },
@@ -105,9 +105,9 @@ test('mohalla headcounts group spelling variants and skip empty areas', () => {
   // Mohalla Numbering: Bani is #9 in the fixed order, so it reads
   // first; the two areas outside the list follow alphabetically.
   assert.deepEqual(rankingGroups, [
-    { value: 'Bani', count: 1, label: 'Bani (1)' },
-    { value: 'Area not recorded', count: 1, label: 'Area not recorded (1)' },
-    { value: 'North', count: 2, label: 'North (2)' },
+    { value: 'Bani', count: 1, displayLabel: 'Bani', label: 'Bani (1)' },
+    { value: 'Area not recorded', count: 1, displayLabel: 'Area not recorded', label: 'Area not recorded (1)' },
+    { value: 'North', count: 2, displayLabel: 'North', label: 'North (2)' },
   ]);
 });
 
@@ -118,7 +118,7 @@ test('mohalla headcounts group by canonical identity when the caller passes it',
     { mohalla: 'Bani' }, { mohalla: 'BANII' }, { mohalla: 'MOHALAA BANI' }, { mohalla: 'Kishti' },
   ], c => (c.mohalla || c.area || '').trim(), canonicalKey, canonicalLabel);
   assert.deepEqual(groups, [
-    { value: 'Banii', count: 3, label: 'Banii (3)' },
-    { value: 'Kishtii', count: 1, label: 'Kishtii (1)' },
+    { value: 'Banii', count: 3, displayLabel: 'Banii', label: 'Banii (3)' },
+    { value: 'Kishtii', count: 1, displayLabel: 'Kishtii', label: 'Kishtii (1)' },
   ]);
 });

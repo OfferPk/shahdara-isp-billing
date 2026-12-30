@@ -64,7 +64,7 @@ test('Batch29 CUST1: unknown/n-a mohalla ke neeche BANII area har jagah milta ha
   const roster = [cust(1, { mohalla: 'unknown', area: 'BANII' }), cust(2, { mohalla: 'Bani' })];
   assert.deepEqual(buildMohallaUserCounts(roster).map((r) => [r.key, r.label, r.count]),
     [['banii', 'Banii', 2]]);
-  assert.deepEqual(groupAreasWithCounts(roster), [{ value: 'BANII', count: 2, label: 'BANII (2)' }]);
+  assert.deepEqual(groupAreasWithCounts(roster), [{ value: 'BANII', count: 2, displayLabel: 'BANII', label: 'BANII (2)' }]);
   assert.deepEqual(getUniqueCustomerAreas(roster), ['BANII']);
 });
 
@@ -213,7 +213,7 @@ test('Batch29 CUST4: getUniqueCustomerAreas canonical dedupe, placeholder chhore
   assert.deepEqual(getUniqueCustomerAreas(roster), ['THALII', 'BANI']);
   // Grouping bhi variants ek saath ginti hai.
   assert.deepEqual(groupAreasWithCounts(roster.slice(0, 4)),
-    [{ value: 'BANI', count: 4, label: 'BANI (4)' }]);
+    [{ value: 'BANI', count: 4, displayLabel: 'BANI', label: 'BANI (4)' }]);
 });
 
 test('Batch29 CUST4: app card/dropdown shared rule par, archived-only no-area option full roster se', () => {

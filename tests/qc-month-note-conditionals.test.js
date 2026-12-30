@@ -130,7 +130,7 @@ test('QC month-note D8: the render runs from every control its conditions read â
   // listeners above, updateSplitVisibility, form open, batch8 draft
   // restore, Chief 2026-12-28 auto-month apply).
   // Batch27 refreshAmountDerivedLines ek aur call.
-  assert.equal(navSrc.split('renderMonthNoteConditionals()').length - 1, 11);
+  assert.equal(navSrc.split('renderMonthNoteConditionals()').length - 1, 12);
 });
 
 test('QC month-note D8: exactly five splitToggle change listeners (Plan 527 pin holds)', () => {

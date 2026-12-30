@@ -9,9 +9,12 @@ const SERVICE_STATUS_LABELS = Object.freeze({
   'not-set': 'prof_service_not_chosen'
 });
 
-// Only a real archived flag archives: boolean true, or the stored
-// string 'true'. A truthy string like 'false' (or a stray object)
-// must never read as archived.
+// Batch30 Customers: ONE archived reader, the core.js
+// isArchivedCustomer rule verbatim (true / 1 / 'true' / '1' /
+// 'yes'), so the profile badge, the roster partition, the CSV
+// and the payment guard can never disagree. A truthy string
+// like 'false' / 'no' / '0' (or a stray object) is a live
+// customer, never archived.
 function foldFullwidth(value) {
   return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
 }
@@ -56,9 +59,12 @@ function canonicalSinceDate(cleaned) {
   if (day > maxDay) return cleaned;
   return `${match[1]}-${match[3]}-${match[4]}`;
 }
-function isArchivedFlag(value) {
-  return value === true
-    || (typeof value === 'string' && cleanLabel(value).toLowerCase() === 'true');
+export function isArchivedFlag(value) {
+  // cleanLabel keeps the profile's older fullwidth / zero-width
+  // folding ('ｔｒｕｅ' still archives here); the word set itself
+  // is exactly core's.
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(cleanLabel(value).toLowerCase()));
 }
 
 export function profileArchiveLabel(isArchived, archivedSinceLabel = '') {
@@ -70,21 +76,30 @@ export function profileArchiveLabel(isArchived, archivedSinceLabel = '') {
   return since ? t('prof_archive_since', null, { date: since }) : t('prof_archive_archived');
 }
 
-export function manualServiceStatusBareLabel(serviceStatus) {
-  // Stored variants (' Active ', 'OFFLINE', 'not_set') name the same
-  // status; canonicalise before lookup so they do not read Not set.
+/**
+ * Batch30 Customers: the ONE canonical service-status reader,
+ * shared by the profile label, the customer card, the roster
+ * table and the CSV — stored variants (' Active ', 'OFFLINE',
+ * 'not_set') name the same status everywhere, so a customer the
+ * profile calls Active never reads Not set on the card. Returns
+ * 'active' / 'offline' / 'not-set', or null for a truly unknown
+ * word ('online' is not a synonym anyone stored on purpose).
+ * A placeholder status was never chosen, and the label's own
+ * words ('Not chosen', 'notset') name that same never-chosen
+ * state.
+ */
+export function canonicalServiceStatus(serviceStatus) {
   const cleaned = cleanLabel(serviceStatus);
   let canonical = cleaned.toLowerCase()
     .replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '');
-  // A placeholder status was never chosen, and the label's own
-  // words ('Not chosen', 'notset') name that same never-chosen
-  // state; only a truly unknown word reads Not set.
   if (isCompoundPlaceholder(cleaned)
     || ['not-chosen', 'notset', 'never-chosen'].includes(canonical)) canonical = 'not-set';
-  const key = Object.hasOwn(SERVICE_STATUS_LABELS, canonical)
-    ? SERVICE_STATUS_LABELS[canonical]
-    : 'prof_not_set';
-  return t(key);
+  return Object.hasOwn(SERVICE_STATUS_LABELS, canonical) ? canonical : null;
+}
+
+export function manualServiceStatusBareLabel(serviceStatus) {
+  const canonical = canonicalServiceStatus(serviceStatus);
+  return t(canonical ? SERVICE_STATUS_LABELS[canonical] : 'prof_not_set');
 }
 
 export function manualServiceStatusLabel(serviceStatus) {

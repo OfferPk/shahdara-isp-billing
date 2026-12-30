@@ -65,13 +65,13 @@ test('sortCustomerRoster - sorts roster by outstanding balance and total collect
     {
       id: 'c1', customerNumber: 1, name: 'Customer Low Due',
       bills: [
-        { month: '2026-10', dueAmount: 1500, payments: [{ amount: 1500 }] }
+        { month: '2026-10', dueAmount: 1500, payments: [{ amount: 1500, date: '2026-10-05', method: 'Cash' }] }
       ]
     },
     {
       id: 'c2', customerNumber: 2, name: 'Customer High Due',
       bills: [
-        { month: '2026-10', dueAmount: 3000, payments: [{ amount: 500 }] }
+        { month: '2026-10', dueAmount: 3000, payments: [{ amount: 500, date: '2026-10-05', method: 'Cash' }] }
       ]
     },
     {
@@ -119,13 +119,13 @@ test('sortCustomerRoster - sorts roster by total collections ascending (Sharafat
     {
       id: 'c1', customerNumber: 1, name: 'Customer Low Due',
       bills: [
-        { month: '2026-10', dueAmount: 1500, payments: [{ amount: 1500 }] }
+        { month: '2026-10', dueAmount: 1500, payments: [{ amount: 1500, date: '2026-10-05', method: 'Cash' }] }
       ]
     },
     {
       id: 'c2', customerNumber: 2, name: 'Customer High Due',
       bills: [
-        { month: '2026-10', dueAmount: 3000, payments: [{ amount: 500 }] }
+        { month: '2026-10', dueAmount: 3000, payments: [{ amount: 500, date: '2026-10-05', method: 'Cash' }] }
       ]
     },
     {
@@ -268,7 +268,7 @@ test('renderCustomerTableRowMarkup - generates valid HTML row markup with status
     packageSpeed: '20 Mbps',
     serviceStatus: 'active',
     bills: [
-      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000 }] }
+      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash' }] }
     ]
   };
 
@@ -299,7 +299,7 @@ test('renderCustomerTableRowMarkup - archived rows carry the marker and an Unarc
     packageSpeed: '20 Mbps',
     serviceStatus: 'active',
     bills: [
-      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000 }] }
+      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash' }] }
     ]
   };
 
@@ -340,7 +340,7 @@ test('renderCustomerTableRowMarkup - exactly one profile-opening control per row
     packageSpeed: '20 Mbps',
     serviceStatus: 'active',
     bills: [
-      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000 }] }
+      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash' }] }
     ]
   };
 
@@ -412,7 +412,7 @@ test('renderCustomerTableRowMarkup - a voided-only payment never reduces the bal
     packageSpeed: '20 Mbps',
     serviceStatus: 'active',
     bills: [
-      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, voided: true }] }
+      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash', voided: true }] }
     ]
   };
 
@@ -435,7 +435,7 @@ test('renderCustomerTableRowMarkup - a voided-only payment never reduces the bal
     customerNumber: 12,
     name: 'Mixed Payment Customer',
     bills: [
-      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 500 }, { amount: 1500, voided: true }] }
+      { month: '2026-10', dueAmount: 2000, payments: [{ amount: 500, date: '2026-10-05', method: 'Cash' }, { amount: 1500, date: '2026-10-05', method: 'Cash', voided: true }] }
     ]
   };
   assert.strictEqual(getCustomerMonthBalance(mixed, '2026-10'), 1500);
@@ -453,13 +453,13 @@ test('sortCustomerRoster - a voided-only payment sorts as 0 collected and full d
       id: 'c-void',
       customerNumber: 1,
       name: 'Voided Payer',
-      bills: [{ month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, voided: true }] }]
+      bills: [{ month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash', voided: true }] }]
     },
     {
       id: 'c-real',
       customerNumber: 2,
       name: 'Real Payer',
-      bills: [{ month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000 }] }]
+      bills: [{ month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash' }] }]
     }
   ];
 

@@ -200,10 +200,13 @@ test('wiring: a programmatic amount set re-computes the change — concession, w
   // The count moves from 12 to 14 for those two new call sites
   // only; the intent is unchanged.
   const calls = (wiringSrc.match(/renderCashChange\(\)/g) || []).length;
-  assert.equal(calls, 16, `expected 15 renderCashChange call sites + the definition (batch3 draft restore, batch18 stale reset), found ${calls}`);
+  // Batch27: direct calls refreshAmountDerivedLines() mein jama — 14 sites + definition.
+  assert.equal(calls, 15, `expected 14 renderCashChange call sites + the definition (batch27 refresh helper), found ${calls}`);
   for (const anchor of [
-    'the concession sets the amount, so the change',
-    'the waiver tick sets the amount, so the change',
+    // Batch27: concession/waiver snap refreshAmountDerivedLines() se
+    // change samet har derived line refresh karta hai.
+    'refreshAmountDerivedLines();',
+    'the snap is programmatic (no input event)',
     'a chip-set amount re-computes the change',
     'a loose-change tap fills the amount, so the change',
     'keypad tap sets the amount, so the change',

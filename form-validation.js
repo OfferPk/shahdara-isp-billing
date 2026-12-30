@@ -2,7 +2,7 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
 import { areaFilterKey, customerInArea } from './area-operations.js';
 import { t } from './nav-language.js';
@@ -481,20 +481,42 @@ function canonicalBillMonthKey(rawMonth) {
  * @returns {number} Total received in PKR
  */
 export function getCustomerTotalCollections(customer) {
-  if (!customer || !Array.isArray(customer.bills)) return 0;
-  // Batch21: a duplicated bill month counts once, like Outstanding.
-  // Batch22: the dedupe key is the canonical month (see
-  // canonicalBillMonthKey) — duplicate month SHAPES of one month
-  // ('2026-01' / '2026-1' / Urdu / fullwidth) count once, and an
-  // impossible month (2026-13) is skipped, exactly as Outstanding
-  // already read it. The raw-string key counted every shape.
+  return customerReceiptSummary(customer).total;
+}
+
+/**
+ * Batch27 Customers: ONE receipt summary for Total Collections,
+ * Receipts Count and the received sort — core's
+ * summarizeCustomerReceipts, the same qaida the card's Lifetime
+ * pill reads: payment-id dedupe across months, voided bahar, a
+ * reversal nets the total but is not a new receipt, and only a
+ * valid-dated positive row counts. The old local sum counted a
+ * duplicate payment id on two months twice, counted the reversal
+ * row as a receipt, and counted dateless/zero/negative rows, so
+ * CSV and card disagreed (reversal pair: card 0 (1), CSV 0 (2);
+ * duplicate id p1: card 3000 (1), CSV 6000 (2)).
+ * The bill universe stays the Batch21/22 rule Outstanding reads:
+ * the first row per canonical month (duplicate month SHAPES of one
+ * month count once) and an impossible month (2026-13) skipped —
+ * only the receipt qaida inside those rows is now shared. A
+ * normal roster (unique YYYY-MM, unique ids, valid dates) reads
+ * byte-identical figures.
+ * @param {Object} customer
+ * @returns {{ total: number, receiptCount: number, monthly: Array }}
+ */
+export function customerReceiptSummary(customer) {
+  if (!customer || !Array.isArray(customer.bills)) {
+    return { total: 0, receiptCount: 0, monthly: [] };
+  }
   const seen = new Set();
-  return customer.bills.reduce((total, b) => {
+  const bills = [];
+  for (const b of customer.bills) {
     const canonicalMonth = canonicalBillMonthKey(b?.month);
-    if (!canonicalMonth || seen.has(canonicalMonth)) return total;
+    if (!canonicalMonth || seen.has(canonicalMonth)) continue;
     seen.add(canonicalMonth);
-    return total + sumReceivedExcludingVoided(b.payments);
-  }, 0);
+    bills.push(b);
+  }
+  return summarizeCustomerReceipts({ bills });
 }
 
 /**
@@ -558,6 +580,12 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
   const compareDisplayName = (a, b, direction) => direction
     * nameCollator.compare(displayNames.get(a) ?? '', displayNames.get(b) ?? '')
     || (Number(a?.customerNumber) || 0) - (Number(b?.customerNumber) || 0);
+  // Batch27 Customers: received sort totals are the shared receipt
+  // summary (customerReceiptSummary via getCustomerTotalCollections),
+  // computed once per row — not once per comparison.
+  const receivedTotals = (sortBy === 'received-desc' || sortBy === 'received-asc')
+    ? new Map(list.map((customer) => [customer, getCustomerTotalCollections(customer)]))
+    : null;
   return list.sort((a, b) => {
     switch (sortBy) {
       case 'number-asc':
@@ -590,8 +618,8 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
         return balA - balB || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       case 'received-desc': {
-        const recA = getCustomerTotalCollections(a);
-        const recB = getCustomerTotalCollections(b);
+        const recA = receivedTotals.get(a) ?? 0;
+        const recB = receivedTotals.get(b) ?? 0;
         return recB - recA || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       case 'package-asc':
@@ -602,12 +630,11 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
       case 'package-desc':
         return comparePlanSpeed(a, b, -1);
       // Sharafat 29: received-asc is select-only (no Received column, so
-      // no header produces it). It calls the same getCustomerTotalCollections
-      // the received-desc case uses, so it inherits Sharafat 27's
-      // voided-excluding shared reduce automatically.
+      // no header produces it). Batch27: it reads the same shared
+      // receipt-summary totals the received-desc case uses.
       case 'received-asc': {
-        const recA = getCustomerTotalCollections(a);
-        const recB = getCustomerTotalCollections(b);
+        const recA = receivedTotals.get(a) ?? 0;
+        const recB = receivedTotals.get(b) ?? 0;
         return recA - recB || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
       }
       default:
@@ -912,7 +939,13 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
   const rows = (Array.isArray(customers) ? customers : []).map(cust => {
     const custNum = cust.customerNumber || cust.id;
     const balance = getCustomerMonthBalance(cust, billingMonth, allocations);
-    const collections = getCustomerTotalCollections(cust);
+    // Batch27 Customers: Total Collections and Receipts Count are
+    // the ONE shared receipt summary (customerReceiptSummary) —
+    // payment-id dedupe, voided bahar, reversal net bina count,
+    // valid date + positive hi receipt hai, card ke Lifetime pill
+    // jaisa. Pehle count har non-voided row gin leta tha.
+    const receiptSummary = customerReceiptSummary(cust);
+    const collections = receiptSummary.total;
     const monthBill = customerBillForMonth(cust, billingMonth);
     let billStatus = 'Not set';
     if (monthBill) {
@@ -930,25 +963,16 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     // and a duplicated month row counts once, never twice. A normal
     // unique-YYYY-MM roster sums in the same order as before, so its
     // CSV stays byte-identical. Passwords still never export.
-    // Batch22: that canonical rule now lives in canonicalBillMonthKey
-    // and Total Collections / Receipts Count read the same helper,
-    // so all three columns dedupe and skip identically.
+    // Batch22: that canonical rule now lives in canonicalBillMonthKey.
+    // Batch27: Total Collections / Receipts Count read the shared
+    // receipt summary above, whose bill universe is this same
+    // first-row-per-canonical-month rule.
     const seenOutstandingMonths = new Set();
     let outstandingBillCents = 0;
-    // Batch22: Receipts Count on the same canonical rule — the old
-    // raw-string dedupe counted every duplicate month shape's
-    // receipts again and counted impossible months Outstanding
-    // skipped. Voided payments stay history, never receipts.
-    const seenReceiptMonths = new Set();
-    let receiptsCount = 0;
+    const receiptsCount = receiptSummary.receiptCount;
     for (const bill of Array.isArray(cust.bills) ? cust.bills : []) {
       const canonicalMonth = canonicalBillMonthKey(bill?.month);
       if (!canonicalMonth) continue;
-      if (!seenReceiptMonths.has(canonicalMonth)) {
-        seenReceiptMonths.add(canonicalMonth);
-        receiptsCount += Array.isArray(bill?.payments)
-          ? bill.payments.filter(payment => payment && !isVoidedPayment(payment)).length : 0;
-      }
       if (seenOutstandingMonths.has(canonicalMonth)) continue;
       seenOutstandingMonths.add(canonicalMonth);
       // Batch23: shared raw/canonical reader — the engine summary
@@ -1338,6 +1362,30 @@ export function isSecretCsvHeader(value) {
   if (['pppoe', 'wifi', 'router', 'admin', 'account', 'customer', 'device', 'portal', 'login', 'user']
       .some(prefix => norm.startsWith(prefix))
     && camel.some((tok, i) => ['pass', 'pin', 'pwd'].includes(tok) && secretTail(camel, i))) return true;
+  // Batch27 Customers: secret lafz PEHLE, value/text/code/key
+  // baad mein — passValue / pinValue / passText / pinText /
+  // pass_value / "PIN Value" credential hain, verdict nahi
+  // (passRatePercent / passStatus / "Conditional Pass" mehfooz
+  // rehtay hain). OTP khandan (otp, otpCode), authCode /
+  // verificationCode, aur wifiKey / pppoeKey / routerKey bhi
+  // kabhi export nahi hotay; "Token Count" aur "GPS Pin" waisay
+  // hi export hotay hain. Joined lowercase shaklein (authcode,
+  // wifikey) norm par pakri jati hain, apiKey wali misaal par.
+  if (norm === 'otp') return true;
+  if (['passvalue', 'pinvalue', 'passtext', 'pintext', 'otpcode',
+    'authcode', 'verificationcode', 'wifikey', 'pppoekey', 'routerkey']
+    .some(w => norm.includes(w))) return true;
+  const secretFirst = (parts) => parts.length > 1
+    && ['pass', 'pin', 'otp'].includes(parts[0])
+    && ['value', 'text', 'code', 'key'].includes(parts[1])
+    && (parts.length === 2 || ['value', 'text', 'code', 'key'].includes(parts[2]));
+  if (secretFirst(camel) || secretFirst(tokens)) return true;
+  for (let i = 1; i < camel.length; i++) {
+    if (camel[i] === 'code' && ['auth', 'verification', 'otp'].includes(camel[i - 1])
+      && secretTail(camel, i)) return true;
+  }
+  if (['wifi', 'pppoe', 'router'].some(prefix => norm.startsWith(prefix))
+    && camel.some((tok, i) => tok === 'key' && secretTail(camel, i))) return true;
   const tokenAt = camel.indexOf('token');
   return tokenAt >= 0 && secretTail(camel, tokenAt);
 }

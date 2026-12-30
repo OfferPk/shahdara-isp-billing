@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, PAYMENT_METHODS } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
@@ -64,8 +64,67 @@ function bridgeCentsOf(value) {
   return Number.isFinite(number) ? Math.round(number * 100) : 0;
 }
 function paymentMonthOf(payment) {
-  if (typeof payment?.date !== 'string') return null;
-  return canonicalBillMonth(payment.date.trim().slice(0, 7));
+  // Batch27: mahina canonical tareekh se — '2026/12/30' December
+  // hai, namumkin tareekh kisi mahinay ki nahi.
+  return canonicalPaymentDate(payment?.date)?.slice(0, 7) ?? null;
+}
+
+// Batch27 Dashboard (Chief, 2026-12-30): method naam ki EK
+// canonical shakal — 'Cash'/'cash'/' CASH ' ek satar, wallet
+// shaklein (Jazz Cash, Easy-Paisa) wahi naam jo Recent gintaa
+// hai. Ghair-ma'roof method apnay likhay naam par rehta hai
+// (shop naam ghayab nahi hota); khaali 'Unspecified' hai.
+const METHOD_ALIASES = new Map([
+  ['jazz cash', 'JazzCash'], ['easy paisa', 'Easypaisa'],
+  ['naya pay', 'NayaPay'], ['bank', 'Bank Transfer'],
+  ['نقد', 'Cash'], ['کیش', 'Cash'],
+  ['ایزی پیسہ', 'Easypaisa'], ['ایزی پیسا', 'Easypaisa'],
+  ['جاز کیش', 'JazzCash'], ['جازکیش', 'JazzCash'],
+  ['بینک ٹرانسفر', 'Bank Transfer'], ['راست', 'Raast'],
+  ['نیا پے', 'NayaPay']
+]);
+export function canonicalPaymentMethodName(value) {
+  const raw = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!raw) return 'Unspecified';
+  const key = raw.toLowerCase().replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const known = PAYMENT_METHODS.find((name) => name.toLowerCase() === key);
+  if (known) return known;
+  return METHOD_ALIASES.get(key) ?? METHOD_ALIASES.get(raw.toLowerCase()) ?? raw;
+}
+
+// Batch27: payment parhnay ka EK shared reader har Dashboard
+// hisaab ke liye — canonical tareekh, isVoidedPayment tamam
+// shaklein (voided:'yes' bahar), copy receipt dedupe
+// id|rakam|canonical tareekh per customer, baghair reversal-link
+// negative bahar, asal reversal net. KPI Month, bridge, closing,
+// Today, method breakdown aur Recent ek sach gintay hain.
+// Namumkin tareekh wali satar kisi din/mahinay ki nahi.
+export function readLedgerPayments(state) {
+  const rows = [];
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    const seenCopies = new Set();
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        const date = canonicalPaymentDate(payment.date);
+        if (!date) continue;
+        if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
+          if (seenCopies.has(copyKey)) continue;
+          seenCopies.add(copyKey);
+        }
+        const cents = bridgeCentsOf(payment.amount);
+        rows.push({
+          customer, bill, payment, date, month: date.slice(0, 7),
+          cents, amount: cents / 100,
+          method: canonicalPaymentMethodName(payment.method)
+        });
+      }
+    }
+  }
+  return rows;
 }
 
 // Batch6 Dashboard: Month bridge — why the Month KPI (cash by
@@ -95,8 +154,10 @@ export function calculateMonthBridge(state, month) {
       for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
         if (!payment || isVoidedPayment(payment)) continue;
         if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
-        if (typeof payment.id === 'string' && payment.id) {
-          const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        // Batch27: copy pehchan canonical tareekh par — copy par
+        // '2026/12/30' likha ho tab bhi ek dafa.
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
           if (seenCopies.has(copyKey)) continue;
           seenCopies.add(copyKey);
         }
@@ -381,6 +442,44 @@ export function calculateCustomerHealthBreakdown(state, referenceDate = new Date
   };
 }
 
+// Batch27 Dashboard (Chief, 2026-12-30): health drill-down ka EK
+// raasta chaaron category ke liye — bucket ke customerIds hi
+// roster id-set hain. Purana raasta har category ko alag
+// andazay se filter karta tha (offline service pill, good paid
+// pill, watch pending pill, delinquent pehlay customer ka naam
+// search) — list bucket ke barabar kabhi nahi hoti thi, aur
+// purana search/area/service/month filter usay aur kaat deta
+// tha. Ab list = bucket ids, hamesha.
+export const HEALTH_CATEGORIES = Object.freeze(['goodStanding', 'watchlist', 'delinquent', 'offline']);
+export function healthBucketCustomerIds(healthData, category) {
+  if (!HEALTH_CATEGORIES.includes(category)) return [];
+  const ids = healthData?.[category]?.customerIds;
+  return Array.isArray(ids) ? [...new Set(ids)] : [];
+}
+export function filterCustomersByHealthBucket(customers, healthData, category) {
+  const idSet = new Set(healthBucketCustomerIds(healthData, category).map(String));
+  return (Array.isArray(customers) ? customers : [])
+    .filter((customer) => customer && typeof customer === 'object' && idSet.has(String(customer.id)));
+}
+// Tap par chuna gaya id-set yahan mehfooz rehta hai taake roster
+// landing usi set par list dikhaye; naya tap purana set badal
+// deta hai, clear par koi health filter nahi rehta.
+let activeHealthRoster = null;
+export function setActiveHealthRosterFilter(category, healthData) {
+  const customerIds = healthBucketCustomerIds(healthData, category);
+  activeHealthRoster = HEALTH_CATEGORIES.includes(category)
+    ? { category, customerIds } : null;
+  return activeHealthRoster;
+}
+export function activeHealthRosterFilter() {
+  return activeHealthRoster
+    ? { category: activeHealthRoster.category, customerIds: [...activeHealthRoster.customerIds] }
+    : null;
+}
+export function clearActiveHealthRosterFilter() {
+  activeHealthRoster = null;
+}
+
 /**
  * Calculates payment method breakdown, transaction counts, digital vs physical cash share,
  * and average ticket sizes for a selected time period ('currentMonth', '30days', 'all').
@@ -389,78 +488,89 @@ export function calculatePaymentMethodBreakdown(state, referenceDate = new Date(
   const totals = calculateDashboard(state, referenceDate);
   const currentMonth = totals.currentMonth;
 
-  let txs = [];
+  // Batch27: shared reader par — canonical tareekh ('2026/12/30'
+  // is mahinay mein), isVoidedPayment tamam shaklein
+  // (voided:'yes' bahar), copy receipt ek dafa, method canonical
+  // naam (Cash/cash ek satar). KPI Month/bridge/closing/Today/
+  // Recent wala ek sach; listTransactions ki raw shaklein
+  // (voided boolean, slash tareekh, copy dugna) ab nahi gintii.
+  let rows = readLedgerPayments(state);
   if (period === '30days') {
-    txs = listTransactions(state, { recencyDays: 30 }, referenceDate);
-  } else {
-    txs = listTransactions(state, { recencyDays: null }, referenceDate);
-    if (period === 'currentMonth') {
-      txs = txs.filter(t => typeof t.date === 'string' && t.date.slice(0, 7) === currentMonth);
-    }
+    const through = pktDateStr(referenceDate);
+    const fromDate = new Date(`${through}T00:00:00.000Z`);
+    fromDate.setUTCDate(fromDate.getUTCDate() - 29);
+    const from = fromDate.toISOString().slice(0, 10);
+    rows = rows.filter((row) => row.date >= from && row.date <= through);
+  } else if (period === 'currentMonth') {
+    rows = rows.filter((row) => row.month === currentMonth);
   }
 
   const methodMap = new Map();
-  let totalAmount = 0;
+  let totalCents = 0;
   let totalCount = 0;
-  let cashTotal = 0;
-  let digitalTotal = 0;
+  let cashCents = 0;
+  let digitalCents = 0;
 
-  for (const t of txs) {
-    // SISP-34: voided receipts are history, not collected cash.
-    if (t?.voided === true) continue;
-    const rawMethod = t.method && String(t.method).trim() ? String(t.method).trim() : 'Unspecified';
-    const amount = Number(t.amount) || 0;
-    // Batch 20: a genuine reversal nets its method/cash/digital
-    // total on its own date (the period filter above already keys
-    // on the entry date), but is not a new transaction. A plain
-    // negative row is damaged data and still counts for nothing.
-    const isReversal = amount < 0 && t.reversalLink && typeof t.reversalLink === 'object'
-      && String(t.reversalLink.reversesPaymentId ?? '').trim() !== '';
-    if (amount <= 0 && !isReversal) continue;
-
-    totalAmount += amount;
-    if (amount > 0) totalCount++;
+  for (const row of rows) {
+    // Batch 20: asal reversal apnay method/cash/digital ko net
+    // karta hai magar nayi transaction nahi; baghair link
+    // negative shared reader pehle hi bahar kar chuka hai.
+    if (row.cents <= 0 && reversalLinkOf(row.payment) === null) continue;
+    totalCents += row.cents;
+    if (row.cents > 0) totalCount++;
 
     // Batch21: core isDigitalPaymentMethod hi ek definition hai —
     // Raast/NayaPay/Bank bhi digital, purani 3-naam list inhein cash gin-ti thi.
-    const isDigital = isDigitalPaymentMethod(rawMethod);
-    if (isDigital) {
-      digitalTotal += amount;
-    } else {
-      cashTotal += amount;
-    }
+    const isDigital = isDigitalPaymentMethod(row.method);
+    if (isDigital) digitalCents += row.cents;
+    else cashCents += row.cents;
 
-    if (!methodMap.has(rawMethod)) {
-      methodMap.set(rawMethod, {
-        method: rawMethod,
-        amount: 0,
-        count: 0,
-        isDigital
-      });
+    if (!methodMap.has(row.method)) {
+      methodMap.set(row.method, { method: row.method, cents: 0, count: 0, isDigital });
     }
-
-    const entry = methodMap.get(rawMethod);
-    entry.amount += amount;
-    if (amount > 0) entry.count++;
+    const entry = methodMap.get(row.method);
+    entry.cents += row.cents;
+    if (row.cents > 0) entry.count++;
   }
 
-  const methods = [...methodMap.values()]
-    .map(m => ({
-      ...m,
-      percent: totalAmount > 0 ? Math.round((m.amount / totalAmount) * 100) : 0,
-      avgAmount: m.count > 0 ? Math.round(m.amount / m.count) : 0
-    }))
-    .sort((a, b) => b.amount - a.amount || b.count - a.count);
+  const totalAmount = totalCents / 100;
+  const sorted = [...methodMap.values()]
+    .sort((a, b) => b.cents - a.cents || b.count - a.count);
+  // Batch27: percent jama hamesha 100 (largest remainder) — teen
+  // barabar hisay 33+33+33=99 nahi boltay. Negative method
+  // (reversal net) ho to seedha round, jama ka dawa nahi.
+  const percents = sorted.map((m) => (totalCents > 0 ? Math.round((m.cents / totalCents) * 100) : 0));
+  if (totalCents > 0 && sorted.length && sorted.every((m) => m.cents >= 0)) {
+    const exact = sorted.map((m) => (m.cents / totalCents) * 100);
+    const floors = exact.map((value) => Math.floor(value));
+    let remainder = 100 - floors.reduce((sum, value) => sum + value, 0);
+    const order = exact.map((value, index) => ({ index, frac: value - floors[index] }))
+      .sort((a, b) => b.frac - a.frac || a.index - b.index);
+    for (const { index } of order) {
+      if (remainder <= 0) break;
+      floors[index]++;
+      remainder--;
+    }
+    percents.splice(0, percents.length, ...floors);
+  }
+  const methods = sorted.map((m, index) => ({
+    method: m.method,
+    amount: m.cents / 100,
+    count: m.count,
+    isDigital: m.isDigital,
+    percent: percents[index],
+    avgAmount: m.count > 0 ? Math.round((m.cents / 100) / m.count) : 0
+  }));
 
-  const cashPercent = totalAmount > 0 ? Math.round((cashTotal / totalAmount) * 100) : 0;
-  const digitalPercent = totalAmount > 0 ? Math.round((digitalTotal / totalAmount) * 100) : 0;
+  const cashPercent = totalCents > 0 ? Math.round((cashCents / totalCents) * 100) : 0;
+  const digitalPercent = totalCents > 0 ? 100 - cashPercent : 0;
 
   return {
     methods,
     totalAmount,
     totalCount,
-    cashTotal,
-    digitalTotal,
+    cashTotal: cashCents / 100,
+    digitalTotal: digitalCents / 100,
     cashPercent,
     digitalPercent,
     period,
@@ -485,29 +595,50 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
   let highRiskTotalDue = 0;
   let moderateRiskTotalDue = 0;
 
+  const todayKey = pktDateStr(referenceDate);
   for (const customer of (state.customers ?? [])) {
-    if (isArchivedCustomer(customer)) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
     totalCustomers++;
 
     let unpaidBillsCount = 0;
-    let totalDueCents = 0;
+    let billDueCents = 0;
     let latestPaymentDate = null;
 
-    for (const bill of (customer.bills ?? [])) {
-      for (const p of (bill.payments ?? [])) {
-        if (p.date && (!latestPaymentDate || p.date > latestPaymentDate)) {
-          latestPaymentDate = p.date;
-        }
-      }
-
-      if (!retainedMonths.has(bill.month)) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || Number(amount) <= 0) continue;
-      const alloc = allocations.forMonth?.(customer.id, bill.month);
-      const balanceDueCents = alloc?.balanceDueCents ?? Math.round(Number(amount) * 100);
-      if (balanceDueCents > 0) {
-        totalDueCents += balanceDueCents;
+    // Batch27 Dashboard (Chief, 2026-12-30): churn ki EK
+    // definition — wahi jo Health aur Total Dues gintay hain:
+    // deduped canonical mahinay (duplicate satar ek dafa,
+    // '2026/10' shamil), allocation balanceDueCents > 0,
+    // manual baqaya shamil. Purana hisaab raw satar dugna
+    // gintaa, slash mahina ghayab karta aur manual chor deta
+    // tha — churn health se alag bolta tha.
+    for (const { month } of dedupedCustomerMonthBills(customer)) {
+      if (!retainedMonths.has(month)) continue;
+      const balanceDueCents = allocations.forMonth?.(customer.id, month)?.balanceDueCents;
+      if (typeof balanceDueCents === 'number' && balanceDueCents > 0) {
+        billDueCents += balanceDueCents;
         unpaidBillsCount++;
+      }
+    }
+    const manualDueCents = manualBaqayaOutstandingCents(customer);
+    const totalDueCents = billDueCents + manualDueCents;
+
+    // Latest payment: sirf asal (ghair-voided tamam shaklein
+    // bahar), canonical tareekh, aur aaj se aagay ki tareekh
+    // latest nahi banti — future/voided receipt 'abhi adaigi
+    // hui' ka jhoota saboot nahi hai.
+    const seenCopies = new Set();
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        const date = canonicalPaymentDate(payment.date);
+        if (!date || date > todayKey) continue;
+        if (!(Number(payment.amount) > 0)) continue;
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
+          if (seenCopies.has(copyKey)) continue;
+          seenCopies.add(copyKey);
+        }
+        if (!latestPaymentDate || date > latestPaymentDate) latestPaymentDate = date;
       }
     }
 
@@ -546,6 +677,8 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       phone: customer.phone || '',
       serviceStatus: customer.serviceStatus || 'not-set',
       totalDue,
+      billDue: Math.round(billDueCents / 100),
+      manualDue: Math.round(manualDueCents / 100),
       unpaidBillsCount,
       latestPaymentDate,
       daysSinceLastPayment,
@@ -1379,7 +1512,11 @@ export function setupCustomerHealthActions(state, referenceDate = new Date(), { 
       if (typeof latest.onFilterHealth === 'function') {
         // Breakdown computed at tap time from the latest render's
         // state/date — never the wiring render's snapshot.
-        latest.onFilterHealth(category, calculateCustomerHealthBreakdown(latest.state, latest.referenceDate));
+        // Batch27: bucket customerIds hi roster id-set hain —
+        // chaaron category ek raasta, tap par set mehfooz.
+        const healthData = calculateCustomerHealthBreakdown(latest.state, latest.referenceDate);
+        setActiveHealthRosterFilter(category, healthData);
+        latest.onFilterHealth(category, healthData);
       }
     });
   });
@@ -1502,7 +1639,7 @@ export function setupChurnRiskModal(state, referenceDate = new Date(), { onFilte
               <strong class="text-${cust.totalDue > 0 ? 'danger' : 'muted'}">${formatPKR(cust.totalDue)}</strong>
             </td>
             <td>
-              <button type="button" class="action-btn-sm" data-filter-customer="${escapeXml(cust.name)}">
+              <button type="button" class="action-btn-sm" data-filter-customer="${escapeXml(cust.id)}">
                 View Roster
               </button>
             </td>
@@ -1511,11 +1648,14 @@ export function setupChurnRiskModal(state, referenceDate = new Date(), { onFilte
 
         tableBody.querySelectorAll('[data-filter-customer]').forEach(btn => {
           btn.addEventListener('click', () => {
-            const name = btn.getAttribute('data-filter-customer');
+            // Batch27: drill-down id par hai, naam par nahi — ek
+            // jaisay naam walay do customer alag pehchan se
+            // khultay hain, naam search doosray ko nahi laata.
+            const customerId = btn.getAttribute('data-filter-customer');
             if (modal.close) modal.close();
             else modal.removeAttribute('open');
             if (typeof churnRiskLatest.onFilterCustomer === 'function') {
-              churnRiskLatest.onFilterCustomer(name);
+              churnRiskLatest.onFilterCustomer(customerId);
             }
           });
         });
@@ -1633,7 +1773,7 @@ export function calculateCustomerLtvCohorts(state, referenceDate = new Date()) {
     let customerTotalLtvCents = 0;
     for (const bill of (customer.bills ?? [])) {
       for (const p of (bill.payments ?? [])) {
-        if (p?.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (isVoidedPayment(p)) continue; // FU4: SISP-34 voided receipts are not collected cash (Batch27: tamam shaklein, voided:'yes' bhi).
         const amt = Number(p.amount) || 0;
         if (amt > 0) {
           customerTotalLtvCents += Math.round(amt * 100);
@@ -3024,7 +3164,7 @@ export function calculateAcquisitionRoiMetrics(state, referenceDate = new Date()
     let custRevenueCents = 0;
     for (const bill of (c.bills ?? [])) {
       for (const p of (bill.payments ?? [])) {
-        if (p?.voided === true) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (isVoidedPayment(p)) continue; // FU4: SISP-34 voided receipts are not collected cash (Batch27: tamam shaklein, voided:'yes' bhi).
         const amt = Number(p.amount) || 0;
         if (amt > 0) custRevenueCents += Math.round(amt * 100);
       }

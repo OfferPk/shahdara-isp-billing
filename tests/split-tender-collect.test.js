@@ -642,7 +642,9 @@ test('Sharafat 1: a waiver rides leg 1 when leg 1 alone already covers the princ
   const novBill = feeBillOf(nextState, id, '2026-11');
   assert.equal(octBill.lateFee, 0, 'the October fee is waived');
   assert.equal(feeBalanceOf(nextState, id), 0, 'October settled');
-  assert.equal(feeBalanceOf(nextState, id, '2026-11'), 0, 'leg 2 settled November');
+  // Batch27 QC1: November future bill hai — advance choice baghair achhoota,
+  // leg-2 excess held credit, future juzwi paid nahi.
+  assert.equal(feeBalanceOf(nextState, id, '2026-11'), 2000, 'future November untouched without advance choice');
   const [p1, p2] = octBill.payments;
   assert.equal(lateFeeWaiverOf(p1).waivedAmount, 150, 'leg 1 waived the fee — it settled the bill');
   assert.equal(lateFeeWaiverOf(p2), null, 'leg 2 waived nothing');

@@ -1,4 +1,5 @@
-import { monthsForHistory, buildMonthlyClosingSnapshot, calculatePaymentAllocations, formatPKR, calculateDashboard, derivedBillStatus, listTransactions } from './core.js';
+import { monthsForHistory, buildMonthlyClosingSnapshot, calculatePaymentAllocations, formatPKR, calculateDashboard, derivedBillStatus, listTransactions, canonicalPaymentDate, paymentCopyKey } from './core.js';
+import { isVoidedPayment } from './payment-void-audit.js';
 import { calculateDashboardKpis, calculateCustomerHealthBreakdown, calculatePaymentMethodBreakdown, calculateChurnRiskAnalysis, calculateCustomerLtvCohorts, setupLtvCohortModal, calculateIncidentImpactMatrix, setupIncidentImpactModal, calculateCashflowProjections, setupProjectionScenarioModal, calculateUpstreamGatewayMetrics, setupUpstreamGatewayModal, calculateAcquisitionRoiMetrics, setupAcquisitionRoiModal, calculateBandwidthShapingMetrics, setupBandwidthShapingModal, calculateFiberDistributionMetrics, setupFiberDistributionModal, calculateDelinquencyRecoveryPipeline, setupDelinquencyPipelineModal, calculateCpeAssetMetrics, setupCpeAssetModal, calculatePowerBackupMetrics, setupPowerBackupModal, calculateRouteDensityMetrics, setupRouteDensityModal } from './dashboard.js';
 import { canonicalMohalla } from './phase3.js';
 import { calculateDuesAgingBreakdown, setupDuesAgingModal, renderDuesAgingSvg } from './dashboard-dues-aging.js';
@@ -410,17 +411,27 @@ export function calculateAreaCollectionHeatmap(state, referenceDate = new Date()
         }
       }
 
-      // Actual cash receipts dated in current month for this customer
-      const payments = Array.isArray(bill.payments) ? bill.payments : [];
-      for (const p of payments) {
-        if (!p || typeof p !== 'object' || flagTrue(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
-        if (typeof p.date === 'string' && foldDigits(p.date).trim().startsWith(currentMonth)) {
-          const parsedAmt = strictNumber(p.amount);
-          const amt = Number.isFinite(parsedAmt) ? parsedAmt : 0;
-          if (amt > 0) {
-            group.currentCollectedCents += Math.round(amt * 100);
-          }
+    }
+
+    // Batch27: asal wasooli shared definition par — canonical
+    // tareekh ('2026/12/30' is mahinay mein), isVoidedPayment
+    // tamam shaklein (voided:'yes' bahar), copy receipt per
+    // customer ek dafa, har bill satar se (KPI Month wala sach;
+    // duplicate/non-retained satar par copy dugna nahi).
+    const seenCopies = new Set();
+    for (const bill of bills) {
+      const payments = Array.isArray(bill?.payments) ? bill.payments : [];
+      for (const payment of payments) {
+        if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        if (canonicalPaymentDate(payment.date)?.slice(0, 7) !== currentMonth) continue;
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
+          if (seenCopies.has(copyKey)) continue;
+          seenCopies.add(copyKey);
         }
+        const parsedAmt = strictNumber(payment.amount);
+        const amt = Number.isFinite(parsedAmt) ? parsedAmt : 0;
+        if (amt > 0) group.currentCollectedCents += Math.round(amt * 100);
       }
     }
   }
@@ -977,6 +988,28 @@ export function methodPeriodDisplayLabel(period) {
   return String(period ?? '');
 }
 
+/**
+ * Batch27: legend ki satrain — 5 ya kam method sab, zyada hon to
+ * pehlay 4 + Other (baqi rakam/gintee/percent ka jama). Donut
+ * slices tamam method par rehtay hain; legend kul se kam nahi
+ * bolti.
+ */
+export function methodLegendRows(methods) {
+  const list = Array.isArray(methods) ? methods : [];
+  if (list.length <= 5) return list;
+  const rest = list.slice(4);
+  const amount = rest.reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+  const count = rest.reduce((sum, m) => sum + (Number(m.count) || 0), 0);
+  return [...list.slice(0, 4), {
+    method: 'Other',
+    amount,
+    count,
+    percent: rest.reduce((sum, m) => sum + (Number(m.percent) || 0), 0),
+    avgAmount: count > 0 ? Math.round(amount / count) : 0,
+    isDigital: false
+  }];
+}
+
 export function renderPaymentMethodSvg(data, { width = 480, height = 240 } = {}) {
   if (!data || !Array.isArray(data.methods) || data.totalCount === 0 || data.totalAmount === 0) {
     return `<svg class="chart-svg chart-methods-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Payment Methods: No recorded payments for this period">
@@ -1035,7 +1068,11 @@ export function renderPaymentMethodSvg(data, { width = 480, height = 240 } = {})
   `).join('');
 
   const legendX = 224;
-  const visibleMethods = data.methods.slice(0, 5);
+  // Batch27: legend 5 satar se zyada method ghayab nahi karti —
+  // pehlay 4 + 'Other' satar baqi sab ka jama hai, is liye
+  // legend rakam kul ke barabar aur percent jama 100 rehta hai
+  // (breakdown percent largest-remainder par pehle hi 100 hai).
+  const visibleMethods = methodLegendRows(data.methods);
   const legendSvg = visibleMethods.map((m, idx) => {
     const y = 30 + idx * 36;
     const color = getMethodColor(m.method, idx);

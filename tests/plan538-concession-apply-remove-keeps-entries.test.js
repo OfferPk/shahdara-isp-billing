@@ -274,7 +274,8 @@ test('plan 538 acceptance (apply): entries survive the concession reopen, amount
     // The concession itself: exactly the suggestion, bill untouched.
     assert.equal(Number(billOf(h.state, month).concessionAmount), 100, 'concession stamped at the suggested 100');
     assert.equal(Number(billOf(h.state, month).dueAmount), 1000, 'bill amount never rewritten');
-    assert.equal(h.getEl('quickCollectAmountInput').value, '900', 'amount at the net due (1,000 − 100)');
+    // Batch27 QC2: split legs achhootay — leg-1 rakam waisi hi, snap sirf ghair-split par.
+    assert.equal(h.getEl('quickCollectAmountInput').value, '1000', 'split leg-1 amount stands verbatim (net due 900 box mein)');
     assert.ok(h.boxHtml().includes('Net due: PKR 900'), 'box shows the same net due — the display and the amount agree');
     assertEntriesIntact(h, yesterday);
     assert.ok(h.removeBtn(), 'box now offers Remove for the applied concession');
@@ -293,7 +294,7 @@ test('plan 538 acceptance (remove): removing the concession likewise preserves t
     h.controller.open('seed-001');
     const yesterday = await typeAcceptanceEntries(h);
     await h.applyBtn().click();
-    assert.equal(h.getEl('quickCollectAmountInput').value, '900', 'precondition: concession applied');
+    assert.equal(h.getEl('quickCollectAmountInput').value, '1000', 'precondition: concession applied, split leg-1 verbatim');
 
     // The operator re-types nothing between Apply and Remove — the
     // entries Apply restored are the ones Remove must keep.

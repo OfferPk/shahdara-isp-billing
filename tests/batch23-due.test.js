@@ -252,7 +252,7 @@ test('B23 Due4: editor poori chaudi satar, reminder label t(...) EN/UR', () => {
   assert.ok(ownerUi.includes('<div class="recovery-install-editor">'));
   assert.ok(!ownerUi.includes('${installLine}${futureLine}${installEditor}'),
     'editor tang amount column mein nahi');
-  assert.ok(ownerUi.includes('</div></div>${installEditor}${facePhoneHtml}'),
+  assert.ok(ownerUi.includes('</div>${breakdownHtml}${installEditor}${facePhoneHtml}'),
     'editor head ke neechay poori satar');
   assert.ok(ownerUi.includes("billReminderButtonMarkup(customerById.get(row.customerId),undefined,null,`📩 ${t('due_bill_reminder')}`)"));
   const css = read('styles.css');

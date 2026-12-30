@@ -87,10 +87,15 @@ test('Due card Waada chip inline with last-paid line, en+ur keys', () => {
 test('Due followupFor excludes voided, String date sort', () => {
   // Batch5: latest-receipt hisaab moved to latestReceiptFor helper
   // just above followupFor; voided/String-sort literals live there.
-  const block = owner.slice(owner.indexOf('const latestReceiptFor'));
-  const body = block.slice(0, block.indexOf('recoveryFilter='));
-  assert.match(body, /payment\.voided===true/); // Batch7 single-pass, voided still excluded
-  assert.match(body, /String\(payment\.date\)\.localeCompare\(String\(latest\.date\)\)/);
+  // Batch27 Due3: latest receipt profile-ui shared helper mein hai —
+  // voided canonical (isVoidedPayment, 'yes' bhi), reversed katauti,
+  // canonical tareekh muqabla.
+  assert.match(owner, /const latestReceiptFor=customer=>latestReceiptForCustomer\(customer\);/);
+  const profile = read('profile-ui.js');
+  const block = profile.slice(profile.indexOf('export function latestReceiptFor'));
+  const body = block.slice(0, block.indexOf('\nexport ', 10));
+  assert.match(body, /isVoidedPayment\(payment\)/);
+  assert.match(body, /validCalendarDate\(payment\.date\)/);
 });
 
 // 6. Due search parity + placeholder.

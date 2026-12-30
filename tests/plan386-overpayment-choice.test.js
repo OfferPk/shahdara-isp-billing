@@ -353,7 +353,7 @@ test('Plan 386: the choice refreshes on every keystroke, month, Advance, split, 
   // typing the second leg re-offers the choice over the combined
   // total, exactly like typing leg 1. The count moves from 10 to
   // 11 for that one new call site only; the intent is unchanged.
-  assert.equal(calls.length, 12, `expected 12 renderOverpaymentChoice() sites (batch3 draft restore), found ${calls.length}`);
+  assert.equal(calls.length, 13, `expected 13 renderOverpaymentChoice() sites (batch3 draft restore, batch27 refreshAmountDerivedLines), found ${calls.length}`);
 });
 
 test('Plan 386: the submit posts the choice and the dues through the collection path', () => {

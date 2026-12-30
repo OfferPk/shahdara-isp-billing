@@ -699,10 +699,10 @@ export function quickCollectOneScreenShopShortLabel(method) {
 
 // The method the pills resolve to: the picked method when it is one
 // of the offered values (a shop value counts — the group pill shows
-// selected for it), Cash when nothing usable was picked (Cash is
-// pre-selected on the one screen), else the first offered pill.
-// A picked value outside the offered list never wins — it falls
-// back to Cash rather than submitting a method nobody offered.
+// selected for it). Batch27 QC4: nothing usable picked resolves to
+// '' — NO silent Cash. A remembered/shop method still pre-selects
+// exactly as before; an empty/unknown pick stays empty so Save can
+// ask for the method instead of recording Cash nobody chose.
 export function quickCollectOneScreenResolveMethod(method, methods) {
   const { pills, shopMethods } = quickCollectOneScreenMethodPills(methods);
   // A remembered legacy shop method resolves to the unified shop
@@ -713,15 +713,15 @@ export function quickCollectOneScreenResolveMethod(method, methods) {
   if (pickedPill) return pickedPill.value;
   const pickedShop = picked ? shopMethods.find((value) => methodKey(value) === methodKey(picked)) : null;
   if (pickedShop) return pickedShop;
-  if (pills.some((pill) => pill.value === 'Cash')) return 'Cash';
-  return pills[0]?.value ?? '';
+  return '';
 }
 
 // The method pills row + shop sub-row + the hidden input that
 // carries the picked method (the same id the old select carried, so
-// the caller's draft/submit wiring reads it unchanged). The Cash
-// pill is pre-selected when nothing was picked; a picked shop
-// method selects the group pill and opens its sub-row on the shop.
+// the caller's draft/submit wiring reads it unchanged). Batch27
+// QC4: nothing picked = no pill checked + empty hidden value, with
+// an inline error host Save fills; a picked shop method selects the
+// group pill and opens its sub-row on the shop.
 export function quickCollectOneScreenMethodPillsHtml(methods, selectedMethod) {
   const { pills, shopMethods } = quickCollectOneScreenMethodPills(methods);
   const selected = quickCollectOneScreenResolveMethod(selectedMethod, methods);
@@ -737,7 +737,8 @@ export function quickCollectOneScreenMethodPillsHtml(methods, selectedMethod) {
   )).join('');
   return `<div id="qosOneScreenMethodPills" class="qos-method-pills" role="radiogroup" aria-label="Payment method">${pillHtml}</div>` +
     `<div id="qosOneScreenShopRow" class="qos-shop-row" role="radiogroup" aria-label="Shop"${isShopSelected ? '' : ' hidden'}>${shopHtml}</div>` +
-    `<input id="qosOneScreenMethod" type="hidden" value="${escapeHtml(selected)}">`;
+    `<input id="qosOneScreenMethod" type="hidden" value="${escapeHtml(selected)}">` +
+    `<p id="qosOneScreenMethodError" class="qos-method-error" role="alert" hidden></p>`;
 }
 
 // The one-screen panel: customer, amount, method, save — every field

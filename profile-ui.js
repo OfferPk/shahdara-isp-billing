@@ -31,6 +31,11 @@ import { historyRowLabel } from './receipt.js';
 import { receiptTermsNoteText } from './receipt-terms.js';
 import { formatSalesTaxAmount } from './package-sales-tax.js';
 import { helpButtonMarkup } from './help-guide.js';
+// Batch27 Due: latestReceiptFor ke liye — reversal link aur
+// voided qaida wohi shared helpers jo allocation engine /
+// baqi surfaces parhtay hain (dono import-free, cycle nahi).
+import { reversalLinkOf } from './reversal-link.js';
+import { isVoidedPayment } from './payment-void-audit.js';
 
 const BILL_STATUS = Object.freeze({
   paid: { label:'Paid', className:'status-received' },
@@ -63,6 +68,103 @@ export const formatReceiptMonth = value => validMonth(value)
   : null;
 const receiptMonthDate = (month, day) => validMonth(month) ? `${month}-${String(day).padStart(2, '0')}` : null;
 const safeLine = (value, limit = 120) => String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, limit);
+
+// Batch27 Due: EK latest-receipt helper har Due surface ke liye —
+// card ki last-payment satar, template/WhatsApp toggle aur
+// payment-confirmation draft sab yehi parhtay hain (owner-ui
+// yahan se import karta hai; draft builder bhi isi file mein
+// hai, is liye helper ki jagah yehi hai, cycle nahi banta).
+// Effective receipt woh hai jo asal mein khara hai:
+//   - voided adaigi kabhi last payment nahi (isVoidedPayment
+//     qaida barqarar, har voided shakl samait);
+//   - fully reversed adaigi bhi nahi — us ke paisay wapas ja
+//     chukay, confirmation draft usay "payment recorded" keh
+//     kar jhoota dawa karta tha;
+//   - partial reversal par effective rakam dikhti hai
+//     (2000 − 500 reversal = 1500), asal rakam nahi;
+//   - ghalat calendar tareekh (2026-02-31) wali adaigi bahar
+//     hai — woh string-sort mein sab se aagay aa kar asal
+//     aakhri adaigi ko chhupa deti thi.
+// Reversal netting allocation engine (core reversalNetting)
+// jaisi hai: reversal sirf tab kat-ta hai jab woh asal
+// negative linked entry ho (reversalLinkOf — voided reversal
+// kuch nahi kaat-ta), original ek hi ghair-mubham record ho
+// (reused id par andaza nahi), aur katauti original rakam par
+// capped hai. Exact-copy duplicate (ek receipt do billon par)
+// ek hi receipt hai. Tie par recordedAt/receiptSequence stamp
+// jeet-ta hai, purana qaida barqarar.
+const latestReceiptIdKey = (value) => {
+  const folded = String(value ?? '').trim()
+    .replace(/[\u0660-\u0669\u06f0-\u06f9\uff10-\uff19]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code - (code >= 0xff10 ? 0xff10 : code >= 0x06f0 ? 0x06f0 : 0x0660));
+    });
+  if (!folded || ['na', 'null', 'undefined', 'unknown', 'none', 'notset'].includes(folded.toLowerCase().replace(/[^a-z0-9]/g, ''))) return '';
+  return /^\d+$/.test(folded) ? String(Number(folded)) : folded;
+};
+export function latestReceiptFor(customer) {
+  const entries = [];
+  const seenCopyKeys = new Set();
+  for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
+    if (!bill || typeof bill !== 'object') continue;
+    for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
+      if (!payment || typeof payment !== 'object') continue;
+      if (typeof payment.id === 'string' && payment.id) {
+        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        if (seenCopyKeys.has(copyKey)) continue;
+        seenCopyKeys.add(copyKey);
+      }
+      entries.push({ bill, payment });
+    }
+  }
+  // Pehle reversal katauti har original ke liye, phir latest.
+  const originalsById = new Map();
+  const reversals = [];
+  for (const { payment } of entries) {
+    if (isVoidedPayment(payment)) continue;
+    const link = reversalLinkOf(payment);
+    if (link) { reversals.push({ payment, link }); continue; }
+    if (!(Number(payment.amount) > 0) || !Number.isFinite(Number(payment.amount))) continue;
+    const key = latestReceiptIdKey(payment.id);
+    if (!key) continue;
+    if (!originalsById.has(key)) originalsById.set(key, []);
+    originalsById.get(key).push(payment);
+  }
+  const reversedCentsByPayment = new Map();
+  for (const { payment, link } of reversals) {
+    const candidates = originalsById.get(link.reversesPaymentId) ?? [];
+    if (candidates.length !== 1) continue;
+    const original = candidates[0];
+    const originalCents = Math.round(Number(original.amount) * 100);
+    const alreadyCents = reversedCentsByPayment.get(original) ?? 0;
+    const appliedCents = Math.min(Math.abs(Math.round(Number(payment.amount) * 100)), originalCents - alreadyCents);
+    if (appliedCents > 0) reversedCentsByPayment.set(original, alreadyCents + appliedCents);
+  }
+  let latest = null;
+  const stamp = (p) => String(p.recordedAt || p.receiptSequence || '');
+  for (const { bill, payment } of entries) {
+    if (isVoidedPayment(payment)) continue;
+    if (reversalLinkOf(payment)) continue;
+    const amount = Number(payment.amount);
+    if (!Number.isFinite(amount) || !(amount > 0)) continue;
+    if (!validCalendarDate(payment.date)) continue;
+    const originalCents = Math.round(amount * 100);
+    const reversedCents = reversedCentsByPayment.get(payment) ?? 0;
+    const effectiveCents = originalCents - reversedCents;
+    if (effectiveCents <= 0) continue;
+    const candidate = {
+      ...payment,
+      month: bill.month,
+      amount: effectiveCents / 100,
+      originalAmount: originalCents / 100,
+      reversedAmount: reversedCents / 100,
+      effectiveAmount: effectiveCents / 100,
+    };
+    const cmp = latest ? String(candidate.date).localeCompare(String(latest.date)) : 1;
+    if (!latest || cmp > 0 || (cmp === 0 && stamp(candidate) >= stamp(latest))) latest = candidate;
+  }
+  return latest;
+}
 
 /** Present only a saved bill and the balance computed from existing payment allocations. */
 export function currentBillPresentation(customer, month, allocations) {

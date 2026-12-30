@@ -678,11 +678,11 @@ test('Sharafat 81: every direct path updates the stored state (exact counts)', (
   // box and render: clear-list (global branch), chip, clear-global,
   // reset, transaction-filters Clear, add-customer submit, batch4
   // Dashboard Month KPI landing reset.
-  assert.equal((app.match(/lastRenderedGlobalQuery = '';/g) || []).length, 8); // batch11 Today clean landing
+  assert.equal((app.match(/lastRenderedGlobalQuery = '';/g) || []).length, 9); // batch11 Today + batch27 health drill landing
   // lastRenderedListQuery = '' — three paths that empty both boxes and
   // render: clear-list (global branch), reset, batch5 Dashboard Month
   // KPI tap clearing the stale customer search.
-  assert.equal((app.match(/lastRenderedListQuery = '';/g) || []).length, 4); // batch11 Today clean landing
+  assert.equal((app.match(/lastRenderedListQuery = '';/g) || []).length, 5); // batch11 Today + batch27 health drill landing
   // lastRenderedListQuery = null — three paths that move the FIELD
   // with the query: field change, mohalla-card setter, stored-filter
   // restore. The stored query alone no longer describes the screen.

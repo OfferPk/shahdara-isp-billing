@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, getLedgerVersion, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, getLedgerVersion, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
 import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './phase3.js';
 // The numbered mohalla order lives in phase3.js (see its note there —
 // the import-cycle ratchet); it is re-exported here so the recovery
@@ -691,21 +691,16 @@ function chargesFingerprint(chargesByCustomerId) {
   }
   return prefix+parts.sort().join('|');
 }
-// Batch22 Due: canonical bill month — '2026-1' (and Urdu/fullwidth
-// digit spellings) is the same month as '2026-01', the exact rule
-// the shared profile total (totalOutstandingFigures) already uses.
-// An impossible month (2026-13, year 0000) is not a bill month.
-function canonicalBillMonth(raw) {
-  if (typeof raw !== 'string') return null;
-  const folded = raw
-    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
-    .replace(/[\u06f0-\u06f9\u0660-\u0669]/g,
-      (ch) => String(ch.charCodeAt(0) - (ch.charCodeAt(0) >= 0x06f0 ? 0x06f0 : 0x0660)))
-    .trim();
-  const match = /^(\d{4})-(\d{1,2})$/.exec(folded);
-  if (!match || Number(match[1]) < 1 || Number(match[2]) < 1 || Number(match[2]) > 12) return null;
-  return `${match[1]}-${String(Number(match[2])).padStart(2, '0')}`;
-}
+// Batch27 Due: canonical bill month ab core ki shared
+// canonicalBillMonth hai (import upar) — '2026/11', '2026.11',
+// '2026-11', '2026-1' aur Urdu/fullwidth digit shaklein ek hi
+// mahina, bilkul allocation engine / profile total jaisa.
+// Yahan ki purani local copy sirf hyphen maanti thi, is liye
+// slash/dot bill Due List se ghayab ho jata tha jabke profile
+// rakam dikhata tha. Namumkin mahina (2026/13, saal 0000)
+// canonical null hai aur kabhi nahi gina jata; stored shakl
+// kabhi rewrite nahi hoti, duplicate shaklein ek dafa ginti
+// hain (selectedByMonth neechay).
 function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesByCustomerId=null) {
   const rows=[];
   const currentMonth=monthFor(referenceDate);

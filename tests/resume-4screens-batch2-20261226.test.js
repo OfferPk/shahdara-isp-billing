@@ -51,7 +51,9 @@ test('Due: showing line, clear filters, sort inside group, last paid', () => {
   assert.match(owner, /sortRecoveryRows/);
   assert.match(owner, /due-desc/);
   assert.match(owner, /longestOverdueDays/);
-  assert.match(owner, /payment\.voided===true/); // Batch7 single-pass latest receipt
+  // Batch27 Due3: latest receipt profile-ui shared helper, voided canonical isVoidedPayment.
+  assert.match(owner, /latestReceiptForCustomer/);
+  assert.match(read('profile-ui.js'), /isVoidedPayment\(payment\)/);
   assert.match(owner, /due_last_payment/);
   assert.match(owner, /due_never_paid/);
 });

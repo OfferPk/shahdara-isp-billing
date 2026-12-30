@@ -28,11 +28,16 @@
  *   alag bandha variable; kamyab send par sawal khaali. Preview mein
  *   prompt ka khulasa aur sawal ek dafa, JSON wohi jo prompt mein
  *   jata hai (sawal JSON mein dobara nahi).
+ * - Batch 27: adhoora (truncated) ya blocked jawab salees paighaam
+ *   ke saath rukta hai — kuch save nahi hota, roadmap nahi badalta,
+ *   purana mashwara waisa hi rehta hai. Key test asal model
+ *   (gemini-2.5-flash) par hota hai taake quota ka farq saaf rahe,
+ *   aur paste ki hui key ke andar ka whitespace saaf ho jata hai.
  *
  * Injected { document, storage, fetchFn, getState, isBlocked } for tests.
  */
 
-import { t } from './nav-language.js';
+import { t, getAppLanguage } from './nav-language.js';
 import {
   getGeminiKeys, addGeminiKey, removeGeminiKey, removeAllGeminiKeys, recordKeyTest,
   getNextUsableKey, testGeminiKey, maskGeminiKey, callGemini
@@ -45,8 +50,90 @@ import {
   loadMashirAdvice, saveMashirAdvice, mashirDailyAdviceDue,
   loadMashirRoadmap, saveMashirRoadmap, mergeMashirRoadmapStepsDetailed,
   clearMashirDoneRoadmapSteps,
-  toggleMashirRoadmapStep, mashirChartBars, MASHIR_MAX_ROADMAP_STEPS
+  toggleMashirRoadmapStep, mashirChartBars, MASHIR_MAX_ROADMAP_STEPS,
+  mashirPreviewLines, mashirAdviceFailureReason, mashirAdviceShortText
 } from './business-mashir.js';
+
+// Chief hukm 2026-12-30 naye keys (integrator nav-language EN+UR
+// joday ga; tab tak yahi salees jumla fallback hai taake screen
+// par khaam key ya lambi English na aaye).
+const B27K_FALLBACK = {
+  bm_subtitle_short: {
+    en: 'Only aggregate numbers go. No name, phone, CNIC or one customer\u2019s amount — ever.',
+    ur: 'صرف مجموعی نمبر جائیں گے۔ نام، فون، CNIC یا ایک گاہک کی رقم کبھی نہیں۔'
+  },
+  bm_limits_short: {
+    en: 'Your own Gemini key, on this phone only. No paid key needed.',
+    ur: 'آپ کی اپنی Gemini key، صرف اسی فون پر۔ پیسے والی key لازم نہیں۔'
+  },
+  bm_preview_lines_title: { en: 'This is what will be sent', ur: 'یہ بھیجا جائے گا' },
+  bm_preview_code_toggle: { en: 'See the exact code (optional)', ur: 'اصل code دیکھیں (اختیاری)' },
+  bm_preview_months: { en: 'Month {month} (previous {previous})', ur: 'مہینہ {month} (پچھلا {previous})' },
+  bm_preview_customers_active: { en: 'Active customers: {count}', ur: 'چلتے گاہک: {count}' },
+  bm_preview_customers_new: { en: 'New this month: {count}', ur: 'اس مہینے نئے: {count}' },
+  bm_preview_customers_left: { en: 'Left this month: {count}', ur: 'اس مہینے چھوڑ گئے: {count}' },
+  bm_preview_billed: { en: 'Billed this month: {value}', ur: 'اس مہینے بل بنا: {value}' },
+  bm_preview_collection: { en: 'Collection this month: {value}', ur: 'اس مہینے وصولی: {value}' },
+  bm_preview_baqi_total: { en: 'Total baqaya: {value}', ur: 'کل بقایا: {value}' },
+  bm_preview_baqi_current: { en: 'This month baqaya: {value}', ur: 'اس مہینے کا بقایا: {value}' },
+  bm_preview_rate: { en: 'Collection rate: {value}%', ur: 'وصولی کی شرح: {value}٪' },
+  bm_preview_expenses: { en: 'Expenses this month: {value}', ur: 'اس مہینے خرچہ: {value}' },
+  bm_preview_munafa: { en: 'Munafa this month: {value}', ur: 'اس مہینے منافع: {value}' },
+  bm_preview_bills: {
+    en: 'This month bills — paid {paid}, partial {partial}, unpaid {unpaid}',
+    ur: 'اس مہینے کے بل — ادا {paid}، آدھے {partial}، باقی {unpaid}'
+  },
+  bm_preview_manual: { en: 'Manual baqaya: {value}', ur: 'دستی بقایا: {value}' },
+  bm_preview_install: { en: 'Installation pending: {value}', ur: 'انسٹالیشن بقایا: {value}' },
+  bm_preview_roadmap: { en: 'Roadmap: {done} done, {pending} pending', ur: 'روڈ میپ: {done} ہو گئے، {pending} باقی' },
+  bm_preview_question_yes: { en: 'Your question will also go (shown above).', ur: 'آپ کا سوال بھی جائے گا (اوپر دکھایا ہے)۔' },
+  bm_preview_question_no: { en: 'No question — only these numbers.', ur: 'سوال نہیں — صرف یہ نمبر۔' },
+  bm_preview_previous_yes: { en: 'Last advice summary will also go.', ur: 'پچھلے مشورے کا خلاصہ بھی جائے گا۔' },
+  bm_preview_previous_no: { en: 'No previous advice will go.', ur: 'پچھلا مشورہ نہیں جائے گا۔' },
+  bm_preview_held: { en: '{count} small/unsafe item(s) held back for privacy.', ur: '{count} چھوٹی/غیر محفوظ چیز حفاظت میں روک لی گئی۔' },
+  bm_preview_previous_month: { en: 'previous {value}', ur: 'پچھلا {value}' },
+  bm_preview_held_value: { en: 'held back (small count)', ur: 'روکا گیا (چھوٹی تعداد)' },
+  bm_retry: { en: 'Try again', ur: 'دوبارہ کوشش کریں' },
+  bm_error_empty: {
+    en: 'The reply came empty. Your key looks fine — please try again.',
+    ur: 'جواب خالی آیا۔ آپ کی key ٹھیک لگتی ہے — دوبارہ کوشش کریں۔'
+  },
+  bm_error_validation_number: {
+    en: 'The reply had a number that does not match your totals, so it was not saved. Please try again.',
+    ur: 'جواب میں ایسا نمبر تھا جو آپ کے مجموعی نمبروں سے نہیں ملتا، اس لیے محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔'
+  },
+  bm_error_validation_privacy: {
+    en: 'The reply had a name or personal detail, so it was not saved. Please try again.',
+    ur: 'جواب میں نام یا ذاتی تفصیل تھی، اس لیے محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔'
+  },
+  bm_error_validation_hukm: {
+    en: 'The reply gave an order instead of advice, so it was not saved. Please try again.',
+    ur: 'جواب مشورے کی جگہ حکم دے رہا تھا، اس لیے محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔'
+  },
+  bm_chart_previous: { en: 'previous {value}', ur: 'پچھلا {value}' },
+  bm_chart_delta: { en: '{delta}% vs previous month', ur: 'پچھلے مہینے سے {delta}٪' },
+  bm_roadmap_empty_no_advice: {
+    en: 'No steps yet — take the first advice and steps will fill from it.',
+    ur: 'ابھی قدم نہیں — پہلا مشورہ لیں، قدم اسی سے بھریں گے۔'
+  },
+  bm_roadmap_empty_after_advice: {
+    en: 'Advice came but no safe step could be made. Take advice again and steps will fill.',
+    ur: 'مشورہ آیا مگر محفوظ قدم نہ بن سکا۔ دوبارہ مشورہ لیں، قدم بھریں گے۔'
+  },
+  bm_advice_more: { en: 'Read the rest', ur: 'باقی پڑھیں' }
+};
+export function mashirUiText(key, params = {}, lang = null) {
+  const translated = t(key, lang, params);
+  if (translated !== key) return translated;
+  const useLang = lang === 'ur' || lang === 'en' ? lang
+    : (typeof getAppLanguage === 'function' && getAppLanguage() === 'ur' ? 'ur' : 'en');
+  let text = B27K_FALLBACK[key]?.[useLang] ?? key;
+  for (const [name, value] of Object.entries(params ?? {})) {
+    text = text.replaceAll(`{${name}}`, String(value ?? ''));
+  }
+  return text;
+}
+const bmText = (key, params) => mashirUiText(key, params);
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -111,17 +198,76 @@ export function renderMashirChartHtml(payload, translate = t) {
         ? String(bar.value)
         : `PKR ${bar.value.toLocaleString('en-PK')}`
           + (bar.negative && bar.id === 'munafa' ? ` (${translate('bm_chart_nuqsan')})` : '');
+    // Chief hukm 2026-12-30: mahina muqabla — pichhla mahina aur
+    // farq percent bar ke neeche saaf satar mein.
+    const compare = bar.id !== 'customers' && bar.previous !== null && bar.previous !== undefined
+      ? `<div class="bm-note">${escapeHtml(bmText('bm_chart_previous', {
+          value: `PKR ${bar.previous.toLocaleString('en-PK')}`
+        }))}${bar.deltaPercent !== null && bar.deltaPercent !== undefined
+          ? ` · ${escapeHtml(bmText('bm_chart_delta', {
+            delta: `${bar.deltaPercent > 0 ? '+' : ''}${bar.deltaPercent}`
+          }))}` : ''}</div>`
+      : '';
     return `<div class="bm-bar-row">`
       + `<span class="bm-bar-label">${escapeHtml(label)}</span>`
       + `<span class="bm-bar-track" aria-hidden="true"><span class="bm-bar-fill bm-bar-fill--${bar.id}${bar.negative ? ' bm-bar-fill--negative' : ''}" style="width:${bar.percent}%"></span></span>`
       + `<span class="bm-bar-value">${escapeHtml(value)}</span>`
-      + `</div>`;
+      + `</div>${compare}`;
   }).join('');
   // Chart kis mahinay ka hai, saaf likha hai (Batch 24 K5).
   const month = typeof payload?.currentMonth === 'string' && payload.currentMonth
     ? `<p class="bm-note">${escapeHtml(translate('bm_chart_month', null, { month: payload.currentMonth }))}</p>`
     : '';
   return `<div class="bm-chart" role="img" aria-label="${escapeHtml(translate('bm_chart_title'))}">${month}${rows}</div>`;
+}
+
+const PREVIEW_LINE_KEYS = {
+  customersActive: 'bm_preview_customers_active',
+  customersNew: 'bm_preview_customers_new',
+  customersLeft: 'bm_preview_customers_left',
+  billed: 'bm_preview_billed',
+  collection: 'bm_preview_collection',
+  baqiTotal: 'bm_preview_baqi_total',
+  baqiCurrent: 'bm_preview_baqi_current',
+  expenses: 'bm_preview_expenses',
+  munafa: 'bm_preview_munafa',
+  manualBaqaya: 'bm_preview_manual',
+  installationPending: 'bm_preview_install'
+};
+/** Preview saaf satron mein — khaam JSON code fold mein rehta hai. */
+export function renderMashirPreviewLinesHtml(payload) {
+  const moneyText = (value) => (value === null || value === undefined
+    ? bmText('bm_preview_held_value')
+    : `PKR ${Number(value).toLocaleString('en-PK')}`);
+  const rows = mashirPreviewLines(payload).map((line) => {
+    let text = '';
+    if (line.id === 'months') {
+      text = bmText('bm_preview_months', { month: line.value ?? '', previous: line.previous ?? '' });
+    } else if (line.kind === 'money') {
+      text = bmText(PREVIEW_LINE_KEYS[line.id], { value: moneyText(line.value) });
+      if (line.previous !== null && line.previous !== undefined) {
+        text += ` · ${bmText('bm_preview_previous_month', { value: moneyText(line.previous) })}`;
+      }
+    } else if (line.kind === 'count' && PREVIEW_LINE_KEYS[line.id]) {
+      text = bmText(PREVIEW_LINE_KEYS[line.id], { count: line.value ?? 0 });
+    } else if (line.id === 'collectionRate') {
+      text = line.value === null
+        ? `${bmText('bm_preview_rate', { value: '' })} ${bmText('bm_preview_held_value')}`
+        : bmText('bm_preview_rate', { value: line.value });
+    } else if (line.id === 'bills') {
+      text = bmText('bm_preview_bills', line.value);
+    } else if (line.id === 'roadmap') {
+      text = bmText('bm_preview_roadmap', line.value);
+    } else if (line.id === 'question') {
+      text = bmText(line.value ? 'bm_preview_question_yes' : 'bm_preview_question_no');
+    } else if (line.id === 'previousAdvice') {
+      text = bmText(line.value ? 'bm_preview_previous_yes' : 'bm_preview_previous_no');
+    } else if (line.id === 'heldBack') {
+      text = bmText('bm_preview_held', { count: line.value });
+    }
+    return text ? `<p class="bm-note" dir="auto">${escapeHtml(text)}</p>` : '';
+  }).join('');
+  return `<p class="bm-preview-title">${escapeHtml(bmText('bm_preview_lines_title'))}</p>${rows}`;
 }
 
 export function initBusinessMashirCard(options = {}) {
@@ -159,6 +305,11 @@ export function initBusinessMashirCard(options = {}) {
   // Storage fail par aaya hua mashwara screen par rehta hai warning
   // ke saath — save honay ka jhoota daawa kabhi nahi.
   let unsavedAdvice = null;
+  // Chief hukm 2026-12-30: nakami ki wajah + dobara koshish —
+  // aakhri sawal aur wajah mehfooz, retry wohi preview dobara
+  // kholta hai (bhejna phir bhi confirm se hoga).
+  let lastFailure = null;
+  let lastQuestion = undefined;
 
   const currentKey = () => {
     const usable = getNextUsableKey(storage);
@@ -273,7 +424,14 @@ export function initBusinessMashirCard(options = {}) {
           ? `<p class="bm-warn" role="alert">${escapeHtml(t('bm_storage_advice_not_saved'))}</p>`
           : '')
         + `<p class="bm-advice-date">${escapeHtml(t('bm_advice_date', null, { date: shownAdvice.date }))}</p>`
-        + `<p class="bm-advice-text" dir="auto">${escapeHtml(shownAdvice.mashwara)}</p>`
+        + (() => {
+          const { short, rest } = mashirAdviceShortText(shownAdvice.mashwara);
+          return `<p class="bm-advice-text" dir="auto">${escapeHtml(short || shownAdvice.mashwara)}</p>`
+            + (rest
+              ? `<details><summary>${escapeHtml(bmText('bm_advice_more'))}</summary>`
+                + `<p class="bm-advice-text" dir="auto">${escapeHtml(rest)}</p></details>`
+              : '');
+        })()
         + (shownAdvice.qadam
           ? `<p class="bm-advice-qadam"><strong>${escapeHtml(t('bm_qadam'))}:</strong> <span dir="auto">${escapeHtml(shownAdvice.qadam)}</span></p>`
           : '')
@@ -296,7 +454,9 @@ export function initBusinessMashirCard(options = {}) {
         + (done > 0
           ? `<div class="bm-row"><button type="button" class="secondary-button btn-sm" data-bm-action="clear-done-steps" ${busy ? 'disabled' : ''}>${escapeHtml(t(clearDoneArmed ? 'bm_roadmap_clear_done_confirm' : 'bm_roadmap_clear_done'))}</button></div>`
           : '')
-      : `<p class="bm-note">${escapeHtml(t('bm_roadmap_empty'))}</p>`;
+      : `<p class="bm-note">${escapeHtml(bmText(shownAdvice
+          ? 'bm_roadmap_empty_after_advice' : 'bm_roadmap_empty_no_advice'))}</p>`
+        + `<div class="bm-row"><button type="button" class="primary-button btn-sm" data-bm-action="get-advice" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_get_advice'))}</button></div>`;
 
     const previewWarnings = pendingPayload && Array.isArray(pendingPayload.questionWarnings)
       ? pendingPayload.questionWarnings.filter((kind) => WARNING_KEYS[kind])
@@ -326,7 +486,9 @@ export function initBusinessMashirCard(options = {}) {
         + (typeof pendingPayload.question === 'string' && pendingPayload.question
           ? `<p class="bm-note" dir="auto">${escapeHtml(t('bm_preview_question', null, { question: pendingPayload.question }))}</p>`
           : '')
-        + `<pre class="bm-preview-json">${escapeHtml(JSON.stringify(mashirPromptPayload(pendingPayload), null, 2))}</pre>`
+        + renderMashirPreviewLinesHtml(pendingPayload)
+        + `<details><summary>${escapeHtml(bmText('bm_preview_code_toggle'))}</summary>`
+        + `<pre class="bm-preview-json">${escapeHtml(JSON.stringify(mashirPromptPayload(pendingPayload), null, 2))}</pre></details>`
         + `<p class="bm-note">${escapeHtml(t('bm_preview_note'))}</p>`
         + `<div class="bm-row">`
         // Batch 24 K3: shak par pehla button tasdeeq ka hai, ack ke
@@ -340,13 +502,16 @@ export function initBusinessMashirCard(options = {}) {
       : '';
 
     card.innerHTML = `<h3 class="bm-title">${escapeHtml(t('bm_title'))}</h3>`
-      + `<p class="bm-note">${escapeHtml(t('bm_subtitle'))}</p>`
-      + `<p class="bm-note">${escapeHtml(t('bm_limits'))}</p>`
+      + `<p class="bm-note" dir="auto">${escapeHtml(bmText('bm_subtitle_short'))}</p>`
+      + `<p class="bm-note" dir="auto">${escapeHtml(bmText('bm_limits_short'))}</p>`
       + keyBlock
       + (dailyDue && !pendingPayload ? `<p class="bm-daily">${escapeHtml(t('bm_daily_ready'))}</p>` : '')
       + `<div class="bm-row"><button type="button" class="primary-button btn-sm" data-bm-action="get-advice" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_get_advice'))}</button></div>`
       + previewBlock
-      + (message ? `<p class="bm-message" role="status">${escapeHtml(message)}</p>` : '')
+      + (message ? `<p class="bm-message" role="status" dir="auto">${escapeHtml(message)}</p>` : '')
+      + (lastFailure && !busy
+        ? `<div class="bm-row"><button type="button" class="primary-button btn-sm" data-bm-action="retry-advice">${escapeHtml(bmText('bm_retry'))}</button></div>`
+        : '')
       + adviceBlock
       + `<p class="bm-note">${escapeHtml(t('bm_offline_note'))}</p>`
       + `<h4 class="bm-subtitle">${escapeHtml(t('bm_chart_title'))}</h4>`
@@ -396,6 +561,8 @@ export function initBusinessMashirCard(options = {}) {
       return;
     }
     pendingPayload = aggregate(question);
+    lastQuestion = question;
+    lastFailure = null;
     questionSuspectAck = false;
     questionSuspectAckAt = null;
     // Naam/pata/raqam shak: preview warning ke saath dobara dikhta
@@ -406,6 +573,17 @@ export function initBusinessMashirCard(options = {}) {
   }
 
   function sendErrorMessage(result) {
+    // Batch 27: adhoora/blocked jawab alag salees paighaam — kuch
+    // save nahi hua, roadmap nahi badla, dobara try karein.
+    // Chief hukm 2026-12-30: khaali jawab aur validation drop ki
+    // wajah bhi saaf — key theek honay par bhi mashwara kyun nahi
+    // aaya, ye likha aata hai, khaam generic paighaam nahi.
+    if (result.error === 'truncated') return t('bm_error_truncated');
+    if (result.error === 'blocked') return t('bm_error_blocked');
+    if (result.error === 'empty') return bmText('bm_error_empty');
+    if (result.error === 'validation-number') return bmText('bm_error_validation_number');
+    if (result.error === 'validation-privacy') return bmText('bm_error_validation_privacy');
+    if (result.error === 'validation-hukm') return bmText('bm_error_validation_hukm');
     if (result.error === 'no-keys') return t('bm_error_no_key');
     if (result.error === 'network') return t('bm_error_network');
     if (result.error === 'timeout') return t('bm_error_timeout');
@@ -476,6 +654,7 @@ export function initBusinessMashirCard(options = {}) {
         return;
       }
       if (!result.ok) {
+        lastFailure = result.error ?? 'error';
         // Busy ke dauraan preview band ho chuka ho to purana preview
         // retry ke liye nahi bachta — wajah saath likhi hai (K2).
         message = staleDuringSend
@@ -493,12 +672,21 @@ export function initBusinessMashirCard(options = {}) {
       // satar save nahi hoti.
       const advice = parseMashirAdvice(result.text, sentPayload);
       if (!advice.mashwara) {
+        // Batch 27: adhoora JSON bhi yahin rukta hai — save bilkul
+        // nahi, roadmap nahi badalta, paighaam wajah ke saath saaf.
+        // Chief hukm 2026-12-30: validation drop (ghara number/
+        // naam/hukm) ki wajah alag likhi aati hai aur dobara
+        // koshish ka button naya preview kholta hai — khaamoshi
+        // se drop nahi, purana preview band hi rehta hai.
+        const reason = mashirAdviceFailureReason(advice) ?? advice.error ?? 'empty';
+        lastFailure = reason;
         pendingPayload = null;
         questionSuspectAck = false;
         questionSuspectAckAt = null;
-        message = t('bm_advice_rejected');
+        message = sendErrorMessage({ error: reason });
         return;
       }
+      lastFailure = null;
       // Batch 24 K7: kamyab send par bheja sawal screen se khaali —
       // purana sawal aglay preview mein ghalti se nahi jata.
       clearQuestionInput();
@@ -515,7 +703,7 @@ export function initBusinessMashirCard(options = {}) {
       } else {
         unsavedAdvice = null;
       }
-      if (advice.steps.length || advice.stepsDropped > 0) {
+      if (advice.steps.length || advice.stepsDropped > 0 || !loadMashirRoadmap(storage).length) {
         // Batch 24 K4: cap par reh gaye ya hifazat par rokay gaye
         // naye step ki gintee saaf dikhti hai, khamoshi se ghayab nahi.
         // Rokay gaye step parse par bhi girtay hain (stepsDropped) aur
@@ -531,6 +719,9 @@ export function initBusinessMashirCard(options = {}) {
         if (heldSteps > 0) {
           warnings.push(t('bm_roadmap_steps_held', null, { count: heldSteps }));
         }
+        // Roadmap phir bhi khaali ho to wajah saaf — khaali roadmap
+        // khaamoshi se nahi rehta.
+        if (!merged.steps.length) warnings.push(bmText('bm_roadmap_empty_after_advice'));
       }
       pendingPayload = null;
       questionSuspectAck = false;
@@ -553,7 +744,9 @@ export function initBusinessMashirCard(options = {}) {
     if (busy && action !== 'confirm-send') return;
     if (action === 'save-key') {
       const input = doc.getElementById('bmKeyInput');
-      const value = String(input?.value ?? '').trim();
+      // Batch 27: paste ki hui key ke andar ka whitespace saaf —
+      // asal key mein whitespace hota hi nahi.
+      const value = String(input?.value ?? '').replace(/\s+/g, '');
       if (input) input.value = ''; // type ki hui key DOM mein na rahe
       if (!value) { message = t('bm_key_empty'); render(preserveInputs()); return; }
       if (value.length < 10) { message = t('bm_key_short'); render(preserveInputs()); return; }
@@ -579,7 +772,9 @@ export function initBusinessMashirCard(options = {}) {
       busy = true;
       render(preserveInputs());
       try {
-        const result = await testGeminiKey(key.key, fetchFn);
+        // Batch 27: test asal model par — models-list test model ka
+        // quota khatam honay par bhi "key theek" keh deta tha.
+        const result = await testGeminiKey(key.key, fetchFn, { model: 'gemini-2.5-flash' });
         const recorded = recordKeyTest(key.id, result, storage);
         if (isBlocked()) { message = ''; return; }
         message = result.status === 'ok' ? t('bm_key_works')
@@ -636,9 +831,17 @@ export function initBusinessMashirCard(options = {}) {
         return;
       }
       startPreview(question);
+    } else if (action === 'retry-advice') {
+      // Dobara koshish: preview maujood ho to wohi confirm raasta,
+      // warna aakhri sawal par naya preview — bhejna hamesha
+      // Chief ke confirm se hoga, khudkaar send kabhi nahi.
+      lastFailure = null;
+      if (pendingPayload) await confirmSend(eventTime);
+      else startPreview(lastQuestion);
     } else if (action === 'confirm-send') {
       await confirmSend(eventTime);
     } else if (action === 'cancel-send') {
+      lastFailure = null;
       pendingPayload = null;
       questionSuspectAck = false;
       questionSuspectAckAt = null;

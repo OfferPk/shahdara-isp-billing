@@ -33,6 +33,16 @@
  *
  * Every function takes an optional storage (default: globalThis.localStorage
  * when it exists) so tests inject a fake. Nothing here touches the DOM.
+ *
+ * Batch 27: callGemini provider finishReason + promptFeedback
+ * blockReason aagay deta hai taake adhoora/blocked jawab caller
+ * pehchan sakay; paste ki hui key ke andar ka whitespace (space,
+ * line break, tab) saaf ho jata hai; aur testGeminiKey ko model
+ * diya jaye to test asal model par ek chhoti request se hota hai —
+ * models-list test key to parkhta hai magar us model ka quota nahi,
+ * is liye Khooji ka test asal model tak jata hai (koi customer
+ * data nahi, sirf "ping"). Key sirf phone par, header mein, aur
+ * backup/export/GitHub/log/screenshot mein kabhi nahi.
  */
 
 export const GEMINI_KEYS_STORAGE_KEY = 'aiGeminiKeys';
@@ -80,13 +90,23 @@ export function maskGeminiKey(key) {
   return `••••••••${value.slice(-4)}`;
 }
 
+/**
+ * Paste ki hui key saaf karta hai (Batch 27): andar ka har
+ * whitespace — space, line break, tab — hat jata hai, kyunke asal
+ * key mein whitespace hota hi nahi aur paste mein aksar aa jata
+ * hai. Sirf saaf shakal save/test hoti hai.
+ */
+export function normalizeGeminiKeyInput(value) {
+  return String(value ?? '').replace(/\s+/g, '').slice(0, 200);
+}
+
 function sanitizeGeminiKeyEntry(input = {}) {
   const source = input && typeof input === 'object' ? input : {};
   const status = GEMINI_KEY_STATUSES.includes(source.status) ? source.status : 'unused';
   return {
     id: typeof source.id === 'string' && source.id ? source.id : newGeminiKeyId(),
     label: String(source.label ?? '').trim().slice(0, 40) || 'Key',
-    key: String(source.key ?? '').trim().slice(0, 200),
+    key: normalizeGeminiKeyInput(source.key),
     enabled: source.enabled !== false,
     status,
     lastTested: Number.isFinite(source.lastTested) ? source.lastTested : null,
@@ -146,7 +166,7 @@ function saveGeminiKeys(keys, storage) {
  * @returns {{ ok: boolean, error?: string, entry?: Object }}
  */
 export function addGeminiKey(label, key, storage = defaultStorage()) {
-  const value = String(key ?? '').trim();
+  const value = normalizeGeminiKeyInput(key);
   if (!value) return { ok: false, error: 'empty' };
   if (value.length < 10) return { ok: false, error: 'too-short' };
   const keys = getGeminiKeys(storage);
@@ -167,7 +187,8 @@ export function addGeminiKey(label, key, storage = defaultStorage()) {
 
 /**
  * Splits pasted text into key candidates: one per line, commas also split.
- * Trims each piece; empties are counted, not kept.
+ * Har piece ke andar ka whitespace saaf ho jata hai (Batch 27);
+ * empties are counted, not kept.
  * @param {string} text
  * @returns {{ candidates: string[], emptyCount: number }}
  */
@@ -176,7 +197,7 @@ export function parseBulkGeminiKeys(text) {
   const candidates = [];
   let emptyCount = 0;
   for (const piece of pieces) {
-    const value = piece.trim();
+    const value = normalizeGeminiKeyInput(piece);
     if (!value) {
       emptyCount += 1;
     } else {
@@ -573,7 +594,10 @@ async function geminiFetch(fetchFn, url, { method, key, body, timeoutMs }) {
  *   never move a key's status.
  * - On success the serving key is adopted as active (markKeyActive) and
  *   its id is returned, so the settings list shows which key is running.
- * - Returns { ok: true, text, raw, model, keyId } or
+ *   Batch 27: finishReason (STOP / MAX_TOKENS / SAFETY / ...) aur
+ *   promptFeedback blockReason bhi aagay jatay hain jab provider de,
+ *   taake caller adhoora/blocked jawab save na karay.
+ * - Returns { ok: true, text, raw, model, keyId, finishReason?, blockReason? } or
  *   { ok: false, error, reason?, cooldownUntil?, httpStatus? } where
  *   error is one of:
  *     'no-keys'      — no keys stored at all
@@ -612,7 +636,15 @@ export async function callGemini({ model = 'gemini-2.5-flash', contents, generat
     if (response && response.ok) {
       const json = await response.json().catch(() => null);
       markKeyActive(entry.id, storage);
-      return { ok: true, text: extractGeminiText(json), raw: json, model, keyId: entry.id };
+      const finishReason = typeof json?.candidates?.[0]?.finishReason === 'string'
+        ? json.candidates[0].finishReason : null;
+      const blockReason = typeof json?.promptFeedback?.blockReason === 'string'
+        ? json.promptFeedback.blockReason : null;
+      return {
+        ok: true, text: extractGeminiText(json), raw: json, model, keyId: entry.id,
+        ...(finishReason ? { finishReason } : {}),
+        ...(blockReason ? { blockReason } : {})
+      };
     }
     const classified = await classifyGeminiHttpFailure(response);
     return { ok: false, ...classified };
@@ -666,28 +698,50 @@ export async function callGemini({ model = 'gemini-2.5-flash', contents, generat
 }
 
 /**
- * Tests one key against Gemini with a tiny models-list request — no user
- * data is ever sent, only the key itself, and only in the
- * x-goog-api-key header (URL mein kabhi nahi). Classifies the outcome
- * sach ke saath so the caller can show words and move the status.
+ * Tests one key against Gemini — no user data is ever sent, only the
+ * key itself, and only in the x-goog-api-key header (URL mein kabhi
+ * nahi). Classifies the outcome sach ke saath so the caller can show
+ * words and move the status.
+ * Batch 27 mehfooz tareeqa: options.model diya jaye to test asal
+ * model par ek chhoti "ping" request se hota hai — models-list test
+ * key ki pehchan to kar deta hai magar us model ka quota khatam ho
+ * to bhi "key theek hai" keh deta tha, jo Khooji ke liye jhooti
+ * tasalli hai. Asal model test mein koi customer data nahi jata,
+ * sirf ek lafz aur ek token ki hadd hai. Model na diya jaye to
+ * purana models-list test waisa hi chalta hai (settings card).
  * @param {string} key
  * @param {Function|null} [fetchFn] — injected fetch (tests); defaults to global fetch
- * @param {Object} [options] — { timeoutMs }
- * @returns {Promise<{ ok: boolean, status: string, httpStatus?: number, cooldownUntil?: number }>}
+ * @param {Object} [options] — { timeoutMs, model }
+ * @returns {Promise<{ ok: boolean, status: string, httpStatus?: number, cooldownUntil?: number, model?: string }>}
  *   status: 'ok' | 'invalid' | 'quota' | 'network' | 'timeout' | 'error'
  */
 export async function testGeminiKey(key, fetchFn = defaultFetch(), options = {}) {
-  const value = String(key ?? '').trim();
+  const value = normalizeGeminiKeyInput(key);
   if (!value) return { ok: false, status: 'invalid' };
   if (typeof fetchFn !== 'function') return { ok: false, status: 'network' };
   const timeoutMs = Number.isFinite(options?.timeoutMs) ? options.timeoutMs : 15000;
-  const { response, failure } = await geminiFetch(fetchFn, GEMINI_MODELS_URL, {
-    method: 'GET', key: value, timeoutMs
-  });
-  if (failure) return { ok: false, status: failure };
-  if (response && response.ok) return { ok: true, status: 'ok' };
+  const model = typeof options?.model === 'string' && options.model.trim()
+    ? options.model.trim() : null;
+  const { response, failure } = model
+    ? await geminiFetch(fetchFn,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST', key: value, timeoutMs,
+        body: {
+          contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+          generationConfig: { maxOutputTokens: 1, temperature: 0 }
+        }
+      })
+    : await geminiFetch(fetchFn, GEMINI_MODELS_URL, {
+      method: 'GET', key: value, timeoutMs
+    });
+  if (failure) return { ok: false, status: failure, ...(model ? { model } : {}) };
+  if (response && response.ok) return { ok: true, status: 'ok', ...(model ? { model } : {}) };
   const classified = await classifyGeminiHttpFailure(response);
-  const result = { ok: false, status: classified.error, httpStatus: classified.httpStatus };
+  const result = {
+    ok: false, status: classified.error, httpStatus: classified.httpStatus,
+    ...(model ? { model } : {})
+  };
   if (Number.isFinite(classified.cooldownUntil)) result.cooldownUntil = classified.cooldownUntil;
   if (Number.isFinite(classified.retryAfterMs)) result.retryAfterMs = classified.retryAfterMs;
   return result;

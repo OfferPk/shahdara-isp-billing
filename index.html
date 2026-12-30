@@ -392,16 +392,22 @@
              there). This slot is Active Subscribers — ids moved here
              from the deleted summary-grid card; the guarded KPI writes
              in renderDashboard land here now. -->
-        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#1e3a8a,#1d4ed8);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(29 78 216/.35);grid-column:auto;flex-direction:column;align-items:stretch;justify-content:flex-start">
+        <!-- Batch27 (Chief 2026-12-30): blue card phone par poori
+             chauraai leta hai (module-inject style, dashboard.css
+             achhoota) — title ek satar, number ek satar, detail
+             saaf, unchaai Cash in Hand jaisi. Inline grid-column
+             hata diya gaya hai jo card ko aadhi chauraai mein rok
+             kar title/number tor raha tha. -->
+        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#1e3a8a,#1d4ed8);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(29 78 216/.35);flex-direction:column;align-items:stretch;justify-content:center">
           <div class="home-kpi-strip-left">
             <span class="ds-icon-tile" data-ds-icon="CheckCircle" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
             <span class="home-kpi-label" data-i18n="dash_card_active" style="color:#dbeafe">Active subscribers</span>
           </div>
           <div class="home-kpi-strip-right">
-            <strong id="dashboardActiveCustomers" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">0</strong>
+            <strong id="dashboardActiveCustomers" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:nowrap;overflow:visible">0</strong>
             <span class="home-kpi-sub" id="dashboardActiveCustomersPeriod" style="color:#dbeafe;white-space:normal;overflow:visible;text-overflow:clip">Manual active status · active subscriptions</span>
           </div>
-          <span class="home-kpi-progress" aria-hidden="true" style="height:8px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" id="kpiActiveBarFill" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#bae6fd,#38bdf8);background-size:200% 100%"></span></span>
+          <span class="home-kpi-progress" aria-hidden="true" style="height:8px;display:block;margin-top:4px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" id="kpiActiveBarFill" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#bae6fd,#38bdf8);background-size:200% 100%"></span></span>
         </div>
       </div>
       <!-- Standalone Wada section: one compact Home card (headline % +
@@ -813,10 +819,10 @@
                 <p class="chart-subtitle" data-i18n="dash_chart_07_sub">Account standing, watchlist, and overdue risk segments</p>
               </div>
               <div id="dashboardHealthActions" class="health-filter-group" role="group" aria-label="Quick filter customers by health">
-                <button type="button" class="health-filter-btn health-btn-good" data-filter-health="goodStanding" title="Filter roster: Good Standing">Good</button>
-                <button type="button" class="health-filter-btn health-btn-watch" data-filter-health="watchlist" title="Filter roster: Watchlist">Watch</button>
-                <button type="button" class="health-filter-btn health-btn-delinquent" data-filter-health="delinquent" title="Filter roster: Delinquent">Overdue</button>
-                <button type="button" class="health-filter-btn health-btn-offline" data-filter-health="offline" title="Filter roster: Offline">Offline</button>
+                <button type="button" class="health-filter-btn health-btn-good" data-filter-health="goodStanding" title="Filter roster: Good Standing" data-i18n="b27_health_good" data-i18n-title="b27_health_good_title">Good</button>
+                <button type="button" class="health-filter-btn health-btn-watch" data-filter-health="watchlist" title="Filter roster: Watchlist" data-i18n="b27_health_watch" data-i18n-title="b27_health_watch_title">Watch</button>
+                <button type="button" class="health-filter-btn health-btn-delinquent" data-filter-health="delinquent" title="Filter roster: Delinquent" data-i18n="b27_health_overdue" data-i18n-title="b27_health_overdue_title">Overdue</button>
+                <button type="button" class="health-filter-btn health-btn-offline" data-filter-health="offline" title="Filter roster: Offline" data-i18n="b27_health_offline" data-i18n-title="b27_health_offline_title">Offline</button>
               </div>
             </div>
             <div id="dashboardHealthChart" class="chart-svg-container" role="img" aria-label="Customer account health and delinquency chart"></div>

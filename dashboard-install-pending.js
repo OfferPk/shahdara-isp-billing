@@ -45,7 +45,35 @@ try {
 #wadaHomeCard.wada-home-card{padding:var(--space-2) var(--space-3);gap:var(--space-0-5);min-height:0;box-sizing:border-box}
 #wadaHomeCard .home-kpi-head{gap:var(--space-2)}
 .b21-user.b24-install-over .b21-status{font-weight:700}
-.b21-user.b24-install-over{outline:1px solid currentColor;outline-offset:-1px}`;
+.b21-user.b24-install-over{outline:1px solid currentColor;outline-offset:-1px}
+#kpiDuesBreakdownSub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.45}`;
+    document.head.appendChild(style);
+  }
+} catch {}
+
+// Batch27 Dashboard (Chief, 2026-12-30 screenshot): blue Active
+// Subscribers card phone par aadhi chauraai mein tang tha — title
+// harf harf toot raha tha, number do satron mein, detail tang aur
+// khaali jagah zyada. Ab card phone par poori chauraai leta hai,
+// title aur number ek ek satar (nowrap, lafz kabhi nahi tootta),
+// detail poori chauraai mein saaf, padding Cash in Hand wali
+// (10px 12px) taake unchaai us ke barabar rahe. Style yahin
+// module-inject hai, dashboard.css achhoota hai. Batch21 wala
+// padding-inline-end reserve is card par ab nahi lagta — wohi
+// tangi ki ek wajah tha, is liye ye rule us ke baad aata hai.
+try {
+  if (typeof document !== 'undefined' && !document.getElementById('batch27-active-card')) {
+    const style = document.createElement('style');
+    style.id = 'batch27-active-card';
+    style.textContent = `
+@media (max-width:899px){
+#kpiCardActive.home-kpi-card.kpi-card-active{grid-column:1/-1;padding:10px 12px;padding-inline-end:12px;box-sizing:border-box;gap:4px;justify-content:center;overflow-wrap:normal}
+#kpiCardActive .home-kpi-strip-left{min-width:0;overflow-wrap:normal}
+#kpiCardActive .home-kpi-label{white-space:nowrap;overflow:visible;text-overflow:clip;overflow-wrap:normal;word-break:normal;letter-spacing:.02em}
+#kpiCardActive .home-kpi-strip-right{align-items:flex-start;text-align:start;min-width:0;overflow-wrap:normal}
+#kpiCardActive .home-kpi-val{white-space:nowrap;overflow:visible;text-overflow:clip;overflow-wrap:normal;word-break:normal}
+#kpiCardActive .home-kpi-sub{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:break-word;word-break:normal;line-height:1.35}
+}`;
     document.head.appendChild(style);
   }
 } catch {}
@@ -400,7 +428,12 @@ const B24_FALLBACK = {
   b24_install_pending_aria: { en: '{subject} ka installation baqaya', ur: '{subject} کا انسٹالیشن بقایا' },
   b24_install_paid_aria: { en: '{subject} ke diye hue installation paisay', ur: '{subject} کے دیے ہوئے انسٹالیشن پیسے' },
   // Batch26 naya key (integrator nav-language EN+UR joday ga):
-  b26_closing_future: { en: 'Future month — not in cumulative', ur: 'آنے والا مہینہ — مجموعے میں شامل نہیں' }
+  b26_closing_future: { en: 'Future month — not in cumulative', ur: 'آنے والا مہینہ — مجموعے میں شامل نہیں' },
+  // Batch27 naya key (integrator nav-language EN+UR joday ga):
+  b27_install_unknown_card: {
+    en: '{count} installation record missing — not in total',
+    ur: '{count} انسٹالیشن کا ریکارڈ نہیں — کل میں شامل نہیں'
+  }
 };
 function b24Text(key, lang, params = {}) {
   const translated = t(key, lang, params);
@@ -410,6 +443,19 @@ function b24Text(key, lang, params = {}) {
     text = text.replaceAll(`{${name}}`, String(value ?? ''));
   }
   return text;
+}
+
+/**
+ * Batch27 Dashboard (Chief, 2026-12-30): Total Dues card ki
+ * installation-unknown wazahat — fee likhi hai magar wasooli ka
+ * record nahi, is liye woh kul rakam mein shamil nahi aur card
+ * par wazeh likha hai. Unknown 0 ho to khaali — card satar
+ * pehle jaisi rehti hai. Kul rakam kabhi nahi badalti.
+ */
+export function installationUnknownCardText(count, lang) {
+  const n = Number(count);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return b24Text('b27_install_unknown_card', lang, { count: Math.trunc(n) });
 }
 
 function rowStatusText(row, lang) {

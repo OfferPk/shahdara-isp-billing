@@ -364,7 +364,8 @@ test('plan 544 wiring: sync runs from the tap, the input listeners, and every da
   const openBlock = wiringSrc.slice(openIdx, wiringSrc.indexOf("showStep('form')", openIdx));
   assert.ok(openBlock.includes('syncDateChips();'), 'form open re-lights after the prefill');
   const oneScreenIdx = wiringSrc.indexOf('function submitOneScreenPayment()');
-  const oneScreenBlock = wiringSrc.slice(oneScreenIdx, oneScreenIdx + 2500);
+  // Batch27 one-screen method-error block barha — slice 4000.
+  const oneScreenBlock = wiringSrc.slice(oneScreenIdx, oneScreenIdx + 4000);
   assert.ok(oneScreenBlock.includes('syncDateChips();'), 'one-screen submit re-lights the hidden form');
   // No focus moves anywhere in the sync path (Plan 540 untouched).
   const syncIdx = wiringSrc.indexOf('function syncDateChips()');

@@ -397,13 +397,13 @@ test('wiring: the clear lives in the two render functions and the call-site coun
   // the concession Apply path. The clears themselves still live
   // only in the two render functions above, so the count moves by
   // exactly two and nothing else changes.
-  assert.equal((src.match(/renderCashChange\(\)/g) || []).length, 16,
-    'renderCashChange call sites (15 sites + definition, batch3 draft restore, batch18 stale reset)');
+  assert.equal((src.match(/renderCashChange\(\)/g) || []).length, 15,
+    'renderCashChange call sites (14 sites + definition, batch27 refresh helper)');
   // QC Modal Overhaul 2: same −1 as above — the deleted dues-buttons
   // handler also refreshed the overpayment choice on a fill, and the
   // chip handler covers it now.
-  assert.equal((src.match(/renderOverpaymentChoice\(\)/g) || []).length, 12,
-    'renderOverpaymentChoice call sites (11 sites + definition, batch3 draft restore)');
+  assert.equal((src.match(/renderOverpaymentChoice\(\)/g) || []).length, 13,
+    'renderOverpaymentChoice call sites (12 sites + definition, batch27 refresh helper)');
   // The submit handler still reads the checked radio the same way —
   // the clear only changes what is checked, never how it is read.
   assert.ok(src.includes("overpaymentChoiceBox?.querySelector('input[name=\"quickCollectOverpaymentChoice\"]:checked')"),

@@ -283,8 +283,8 @@ test('C1 (source): the leg-2 line host sits in the split block, after the total 
   // Wiring: 10 call sites — 7 statements (month refresh, visibility,
   // draft restore, open, chip, keypad, loose change) + 3 listener
   // arrows (amount input, Advance change, leg-2 input).
-  assert.equal((qc.match(/renderSplitLeg2Remaining\(\);/g) || []).length, 8,
-    'eight statement calls (batch3 draft restore)');
+  assert.equal((qc.match(/renderSplitLeg2Remaining\(\);/g) || []).length, 9,
+    'nine statement calls (batch3 draft restore, batch27 refresh helper)');
   assert.equal((qc.match(/=> renderSplitLeg2Remaining\(\)\)/g) || []).length, 3,
     'three listener arrows');
 });

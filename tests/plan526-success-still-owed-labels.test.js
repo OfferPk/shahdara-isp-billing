@@ -240,7 +240,7 @@ test('wiring: the controller still renders both lines from the same modules', ()
   assert.ok(!wiringSrc.includes('function renderSuccessNextSteps()'), 'the panel render must be gone');
   assert.ok(wiringSrc.includes('successNextStepsNextDueDate(postSaveCustomer, calculatePaymentAllocations(postSaveState), fallbackDueDate)'), 'card must compute the next due date from the post-save record');
   assert.ok(wiringSrc.includes('successNextStepsChargesPending(receipt)'), 'card must read the pending-charges signal');
-  assert.ok(wiringSrc.includes('stillOwesLine(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents)'), 'line must read the post-save record');
+  assert.ok(wiringSrc.includes('stillOwesLine(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents, monthsForHistory()[0])'), 'line must read the post-save record');
 });
 
 test('wiring: the receipt card still reads the payable remainder — the merged row carries the owed figure, the still-owes pill the settled state', () => {
@@ -273,8 +273,8 @@ test('wiring: the receipt card still reads the payable remainder — the merged 
   // (editingCustomerName, customerNameEditValue,
   // customerNameEditError) — the builder and its canonical remaining
   // figure still did not change.
-  assert.ok(wiringSrc.includes('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodTxnValue = \'\', dateMethodOverrideValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\', editingCustomerName = false, customerNameEditValue = \'\', customerNameEditError = \'\' } = {})'), 'missing receipt card');
-  const start = wiringSrc.indexOf('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodTxnValue = \'\', dateMethodOverrideValue = \'\', dateMethodError = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\', editingCustomerName = false, customerNameEditValue = \'\', customerNameEditError = \'\' } = {})');
+  assert.ok(wiringSrc.includes('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodTxnValue = \'\', dateMethodOverrideValue = \'\', dateMethodError = \'\', dateMethodDupMessage = \'\', dateMethodDupReasonValue = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\', editingCustomerName = false, customerNameEditValue = \'\', customerNameEditError = \'\' } = {})'), 'missing receipt card');
+  const start = wiringSrc.indexOf('function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = \'\', phoneEditError = \'\', editingDateMethod = false, dateMethodDateValue = \'\', dateMethodMethodValue = \'\', dateMethodTxnValue = \'\', dateMethodOverrideValue = \'\', dateMethodError = \'\', dateMethodDupMessage = \'\', dateMethodDupReasonValue = \'\', editingNextDue = false, nextDueDateValue = \'\', nextDueError = \'\', editingCustomerName = false, customerNameEditValue = \'\', customerNameEditError = \'\' } = {})');
   // The builder is a top-level export function — slice to the next
   // top-level function, not a fixed length (the merged row sits near
   // the builder's end).

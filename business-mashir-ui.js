@@ -39,6 +39,13 @@
  *   pichhla mahina labelled); ek shakhs ki raqam wala roadmap
  *   step amount wajah ke saath rukta hai; mukammal English
  *   mashwara validation-language wajah + retry ke saath rukta hai.
+ * - Batch 29 chart sachai: kul baqaya par previous/delta nahi,
+ *   hisse satar hai; mahina jaari X/Y din; collection/munafa
+ *   farq pichhle mahine ke pehle utnay hi dinon se, poora
+ *   previous note + track marker/legend ke saath; farq raqam
+ *   hamesha grouped, percent sirf saaf bunyaad par warna lafz;
+ *   negative collection par bhi lafz; customer 115/130 naye/
+ *   chhoray note ke saath; chart role=group, aria-label khulasa.
  *
  * Injected { document, storage, fetchFn, getState, isBlocked } for tests.
  */
@@ -167,6 +174,66 @@ const B27K_FALLBACK = {
   bm_error_validation_language: {
     en: 'The reply came in English instead of salees Urdu, so it was not saved. Please try again.',
     ur: 'جواب سلیس اردو کی جگہ انگریزی میں آیا، اس لیے محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔'
+  },
+  // Batch 29 naye keys (integrator nav-language EN+UR joday ga;
+  // tab tak yahi fallback hai). Gintee report mein hai.
+  bm_preview_as_of: {
+    en: 'Month so far: day {day} of {days}',
+    ur: 'مہینہ اب تک: {days} دنوں میں سے دن {day}'
+  },
+  bm_chart_month_progress: {
+    en: 'Month {month} in progress — day {day} of {days}',
+    ur: 'مہینہ {month} جاری ہے — {days} دنوں میں سے دن {day}'
+  },
+  bm_chart_baqaya_parts: {
+    en: 'This month {current} · previous month {previous} · older + manual + future {residual}',
+    ur: 'اس مہینے {current} · پچھلے مہینے {previous} · پرانا + دستی + آنے والا {residual}'
+  },
+  bm_chart_customers_note: {
+    en: 'New this month {newCount} · left this month {leftCount}',
+    ur: 'اس مہینے نئے {newCount} · اس مہینے چھوڑ گئے {leftCount}'
+  },
+  bm_chart_previous_full: {
+    en: 'previous full month {value}',
+    ur: 'پچھلا پورا مہینہ {value}'
+  },
+  bm_chart_same_days: {
+    en: 'previous month first {days} days {value}',
+    ur: 'پچھلے مہینے کے پہلے {days} دن {value}'
+  },
+  bm_chart_delta_amount: { en: 'difference {delta}', ur: 'فرق {delta}' },
+  bm_chart_delta_percent: { en: '{delta}%', ur: '{delta}٪' },
+  bm_chart_delta_loss_to_profit: {
+    en: 'from loss to profit — percent not shown',
+    ur: 'نقصان سے منافع — فیصد نہیں دکھایا'
+  },
+  bm_chart_delta_profit_to_loss: {
+    en: 'from profit to loss — percent not shown',
+    ur: 'منافع سے نقصان — فیصد نہیں دکھایا'
+  },
+  bm_chart_delta_previous_zero: {
+    en: 'previous was zero — percent not shown',
+    ur: 'پچھلا صفر تھا — فیصد نہیں دکھایا'
+  },
+  bm_chart_delta_previous_negative: {
+    en: 'previous was negative — percent not shown',
+    ur: 'پچھلا منفی تھا — فیصد نہیں دکھایا'
+  },
+  bm_chart_delta_negative_current: {
+    en: 'this month is negative — percent not shown',
+    ur: 'اس مہینے منفی ہے — فیصد نہیں دکھایا'
+  },
+  bm_chart_delta_small_base: {
+    en: 'previous base too small — percent not shown',
+    ur: 'پچھلی بنیاد بہت چھوٹی ہے — فیصد نہیں دکھایا'
+  },
+  bm_chart_negative_collection: {
+    en: 'negative collection',
+    ur: 'منفی وصولی'
+  },
+  bm_chart_marker_legend: {
+    en: 'The mark on the bar shows the previous full month.',
+    ur: 'بار پر نشان پچھلا پورا مہینہ دکھاتا ہے۔'
   }
 };
 export function mashirUiText(key, params = {}, lang = null) {
@@ -236,38 +303,125 @@ export const MASHIR_SUSPECT_ACK_DELAY_MS = 800;
 /** Pure chart renderer: CSS bars from the aggregate, values in words too. */
 export function renderMashirChartHtml(payload, translate = t) {
   const bars = mashirChartBars(payload);
+  // Batch 29 grouping: har raqam comma ke saath (100,000), farq
+  // raqam par nishan bhi saaf (+PKR 1,500 / -PKR 200).
+  const money = (value) => `PKR ${Number(value).toLocaleString('en-PK', {
+    maximumFractionDigits: 2
+  })}`;
+  const signedMoney = (value) => (value < 0
+    ? `-PKR ${Math.abs(Number(value)).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`
+    : value > 0 ? `+${money(value)}` : money(value));
+  const grouped = (value) => Number(value).toLocaleString('en-PK', {
+    maximumFractionDigits: 1
+  });
+  const DELTA_NOTE_KEYS = {
+    lossToProfit: 'bm_chart_delta_loss_to_profit',
+    profitToLoss: 'bm_chart_delta_profit_to_loss',
+    previousZero: 'bm_chart_delta_previous_zero',
+    previousNegative: 'bm_chart_delta_previous_negative',
+    negativeCurrent: 'bm_chart_delta_negative_current',
+    smallBase: 'bm_chart_delta_small_base'
+  };
+  const asOfDay = Number.isInteger(payload?.asOfDay) ? payload.asOfDay : null;
+  const daysInMonth = Number.isInteger(payload?.daysInMonth)
+    ? payload.daysInMonth : null;
+  let hasMarker = false;
+  const summaryParts = [];
   const rows = bars.map((bar) => {
     const label = translate(CHART_LABEL_KEYS[bar.id] ?? bar.id);
-    // Batch 24 K5: negative munafa faiday jaisa nahi — minus nishan,
-    // "nuqsan" lafz aur alag rang (bm-bar-fill--negative). Rang akela
-    // nahi, lafz bhi saath hai.
+    // Batch 24 K5 + Batch 29: negative munafa par nuqsan lafz,
+    // negative collection par bhi saaf lafz — rang akela nahi.
     const value = bar.value === null
       ? translate('bm_suppressed_small')
       : bar.id === 'customers'
-        ? String(bar.value)
-        : `PKR ${bar.value.toLocaleString('en-PK')}`
-          + (bar.negative && bar.id === 'munafa' ? ` (${translate('bm_chart_nuqsan')})` : '');
-    // Chief hukm 2026-12-30: mahina muqabla — pichhla mahina aur
-    // farq percent bar ke neeche saaf satar mein.
-    const compare = bar.id !== 'customers' && bar.previous !== null && bar.previous !== undefined
-      ? `<div class="bm-note">${escapeHtml(bmText('bm_chart_previous', {
-          value: `PKR ${bar.previous.toLocaleString('en-PK')}`
-        }))}${bar.deltaPercent !== null && bar.deltaPercent !== undefined
-          ? ` · ${escapeHtml(bmText('bm_chart_delta', {
-            delta: `${bar.deltaPercent > 0 ? '+' : ''}${bar.deltaPercent}`
-          }))}` : ''}</div>`
+        ? `${grouped(bar.value)}/${grouped(bar.total > 0 ? bar.total : bar.value)}`
+        : money(bar.value)
+          + (bar.negative && bar.id === 'munafa'
+            ? ` (${translate('bm_chart_nuqsan')})` : '')
+          + (bar.negative && bar.id === 'collection'
+            ? ` (${bmText('bm_chart_negative_collection')})` : '');
+    summaryParts.push(`${label}: ${value}`);
+    let compare = '';
+    if (bar.id === 'baqaya' && bar.components) {
+      // Batch 29: kul baqaya ke hisse, previous/delta nahi.
+      compare = `<div class="bm-note">${escapeHtml(bmText('bm_chart_baqaya_parts', {
+        current: money(bar.components.current),
+        previous: money(bar.components.previous),
+        residual: money(bar.components.residual)
+      }))}</div>`;
+    } else if (bar.id === 'customers'
+        && (bar.newThisMonth !== null && bar.newThisMonth !== undefined
+          || bar.leftThisMonth !== null && bar.leftThisMonth !== undefined)) {
+      compare = `<div class="bm-note">${escapeHtml(bmText('bm_chart_customers_note', {
+        newCount: grouped(bar.newThisMonth ?? 0),
+        leftCount: grouped(bar.leftThisMonth ?? 0)
+      }))}</div>`;
+    } else if (bar.id === 'collection' || bar.id === 'munafa') {
+      const notes = [];
+      if (bar.deltaAmount !== null && bar.deltaAmount !== undefined) {
+        // Farq raqam hamesha; percent sirf saaf bunyaad par,
+        // warna wajah ka lafz (Batch 29).
+        const basisLabel = bar.deltaBasis === 'sameDays'
+          ? bmText('bm_chart_same_days', {
+            days: asOfDay ?? '',
+            value: money(bar.deltaBasisValue)
+          })
+          : bmText('bm_chart_previous', { value: money(bar.deltaBasisValue) });
+        let deltaText = `${basisLabel} · ${bmText('bm_chart_delta_amount', {
+          delta: signedMoney(bar.deltaAmount)
+        })}`;
+        if (bar.deltaPercent !== null && bar.deltaPercent !== undefined) {
+          deltaText += ` (${bmText('bm_chart_delta_percent', {
+            delta: `${bar.deltaPercent > 0 ? '+' : ''}${grouped(bar.deltaPercent)}`
+          })})`;
+        } else if (bar.deltaNote && DELTA_NOTE_KEYS[bar.deltaNote]) {
+          deltaText += ` · ${bmText(DELTA_NOTE_KEYS[bar.deltaNote])}`;
+        }
+        notes.push(deltaText);
+      }
+      // Poora pichhla mahina note rehta hai (same-days farq ke
+      // saath bhi), taake kul tasveer ghayab na ho.
+      if (bar.deltaBasis === 'sameDays'
+          && bar.previous !== null && bar.previous !== undefined) {
+        notes.push(bmText('bm_chart_previous_full', { value: money(bar.previous) }));
+      }
+      compare = notes.map((note) =>
+        `<div class="bm-note">${escapeHtml(note)}</div>`).join('');
+    }
+    const marker = bar.previousPercent !== null
+      && bar.previousPercent !== undefined
+      && bar.previous !== null && bar.previous !== undefined
+      ? `<span class="bm-bar-marker" style="inset-inline-start:max(0px,min(calc(${bar.previousPercent}% - 1.5px),calc(100% - 3px)))"></span>`
       : '';
+    if (marker) hasMarker = true;
+    // Nonzero bar kam az kam 3px dikhe (CSS class), zero bar
+    // sach mein zero rahe.
+    const nonzero = bar.value !== null && bar.value !== 0
+      ? ' bm-bar-fill--nonzero' : '';
     return `<div class="bm-bar-row">`
       + `<span class="bm-bar-label">${escapeHtml(label)}</span>`
-      + `<span class="bm-bar-track" aria-hidden="true"><span class="bm-bar-fill bm-bar-fill--${bar.id}${bar.negative ? ' bm-bar-fill--negative' : ''}" style="width:${bar.percent}%"></span></span>`
+      + `<span class="bm-bar-track" aria-hidden="true"><span class="bm-bar-fill bm-bar-fill--${bar.id}${bar.negative ? ' bm-bar-fill--negative' : ''}${nonzero}" style="width:${bar.percent}%"></span>${marker}</span>`
       + `<span class="bm-bar-value">${escapeHtml(value)}</span>`
       + `</div>${compare}`;
   }).join('');
-  // Chart kis mahinay ka hai, saaf likha hai (Batch 24 K5).
-  const month = typeof payload?.currentMonth === 'string' && payload.currentMonth
-    ? `<p class="bm-note">${escapeHtml(translate('bm_chart_month', null, { month: payload.currentMonth }))}</p>`
+  // Chart kis mahinay ka hai aur mahina kitna guzra, saaf likha
+  // hai (Batch 24 K5 + Batch 29 jaari X/Y din).
+  const monthText = typeof payload?.currentMonth === 'string' && payload.currentMonth
+    ? (asOfDay !== null && daysInMonth !== null
+      ? bmText('bm_chart_month_progress', {
+        month: payload.currentMonth, day: asOfDay, days: daysInMonth
+      })
+      : translate('bm_chart_month', null, { month: payload.currentMonth }))
     : '';
-  return `<div class="bm-chart" role="img" aria-label="${escapeHtml(translate('bm_chart_title'))}">${month}${rows}</div>`;
+  const month = monthText
+    ? `<p class="bm-note">${escapeHtml(monthText)}</p>` : '';
+  const legend = hasMarker
+    ? `<p class="bm-note">${escapeHtml(bmText('bm_chart_marker_legend'))}</p>` : '';
+  // Batch 29: role=group (andar ka text parha ja sakay, img nahi)
+  // aur aria-label mein poora khulasa.
+  const ariaLabel = [translate('bm_chart_title'), monthText, ...summaryParts]
+    .filter(Boolean).join('. ');
+  return `<div class="bm-chart" role="group" aria-label="${escapeHtml(ariaLabel)}">${month}${rows}${legend}</div>`;
 }
 
 const PREVIEW_LINE_KEYS = {
@@ -315,6 +469,10 @@ export function renderMashirPreviewLinesHtml(payload) {
     let text = '';
     if (line.id === 'months') {
       text = bmText('bm_preview_months', { month: line.value ?? '', previous: line.previous ?? '' });
+    } else if (line.id === 'asOf') {
+      text = bmText('bm_preview_as_of', {
+        day: line.value.asOfDay ?? '', days: line.value.daysInMonth ?? ''
+      });
     } else if (line.id === 'payloadKind') {
       text = bmText('bm_preview_payload_kind', { value: line.value ?? '' });
     } else if (line.id === 'currency') {
@@ -384,7 +542,7 @@ export function renderMashirPreviewLinesHtml(payload) {
       text = bmText('bm_preview_previous_mashwara', { text: line.value ?? '' });
     } else if (line.id === 'previousAdviceQadam') {
       text = bmText('bm_preview_previous_qadam', { text: line.value ?? '' });
-    } else if (line.id === 'localOnlyChart') {
+    } else if (line.id === 'localOnlyChart' || line.id === 'localChart') {
       text = line.value ? bmText('bm_preview_local_only') : '';
     } else if (line.id === 'heldBack') {
       text = line.value > 0

@@ -47,7 +47,7 @@ test('Customers table: canonical area, not-set balance is dash not PKR 0', () =>
 });
 
 test('Dashboard: Wada sub-line shows today/upcoming, not none', () => {
-  assert.match(app, /summary\.today\?\.length/);
+  assert.match(app, /const todayCount = followup\.today\.length;/); // Batch29 stats=bucket
   assert.match(app, /wada_upcoming/);
 });
 

@@ -25,7 +25,7 @@ s=calculateMohallaBars({customers:[
  cust({id:'a',archived:'false',bills:[{month:'2026-12',dueAmount:1000,payments:[{id:'pay11',date:'2026-12-02',amount:500,voided:'true'}]}]}),
  cust({id:'b',isFreeConnection:'false',bills:[{month:'2026-12',dueAmount:700,payments:[]}]})
 ]},REF);
-check('4 flag strings', s.totalCollectedCents===0 && s.totalDueCents===120000, `${s.totalCollectedCents}/${s.totalDueCents}`);
+check('4 flag strings', s.totalCollectedCents===0 && s.totalDueCents===170000 /* Batch29 integrator: allocation engine voided-'true' bhi bahar, due 1000+700 */, `${s.totalCollectedCents}/${s.totalDueCents}`);
 // 5 bill month invalid/Urdu
 s=calculateMohallaBars({customers:[cust({bills:[{month:'2026-13',dueAmount:1000,payments:[]},{month:'۲۰۲۶-۱۲',dueAmount:500,payments:[]}]})]},REF);
 check('5 bill month valid+urdu', s.totalDueCents===50000, s.totalDueCents);

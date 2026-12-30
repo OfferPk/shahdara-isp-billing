@@ -272,7 +272,7 @@ test('wiring: the controller imports the module and fills the amount from the de
   assert.ok(quickCollectSrc.includes("from './dues-amount-default.js'"));
   assert.ok(quickCollectSrc.includes('duesAmountDefault('));
   assert.ok(quickCollectSrc.includes('amountInput.value = activeDefaults.suggestedAmount'));
-  assert.ok(quickCollectSrc.includes('amountInputOne.value = activeDefaults.suggestedAmount'));
+  assert.ok(quickCollectSrc.includes('amountInputOne.value = activeDefaults?.suggestedAmount > 0')); // Batch29 discard par suggested wapas
 });
 
 test('wiring: the offered amount stays editable', () => {

@@ -88,6 +88,7 @@
 // health object.
 import { test } from 'node:test';
 import { customerBillForMonth, customerReceiptSummary } from '../form-validation.js'; // batch28 lifetime ek universe // batch23 card canonical bill finder
+import { customerAreaDisplayText, resolveAreaFilter } from '../area-operations.js'; // batch29 card mohalla shared helper
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -159,7 +160,7 @@ const factory = new Function('R', `
     summarizeCustomerReceipts, customerReceiptSummary, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
     manualBaqayaCardBadgeMarkup, buildCustomerHealthScore, calculatePaymentAllocations, formatAmount, formatPKR, plural,
     customerIdPillClass, healthScoreBandClass, knownAsNameFor, canonicalMohalla, dsIcon, contactActionTargets,
-    PAKISTAN_TIME_ZONE, customerBillForMonth } = R;
+    PAKISTAN_TIME_ZONE, customerBillForMonth, customerAreaDisplayText, resolveAreaFilter } = R;
   let state = R.state;
   let selectedBillingMonth = R.selectedBillingMonth;
   let selectedCustomerId = R.selectedCustomerId;
@@ -185,7 +186,7 @@ function renderCard(customer, state, langCode = 'en', archived = false) {
     customerIdPillClass: cardStyle.customerIdPillClass,
     healthScoreBandClass: cardStyle.healthScoreBandClass,
     knownAsNameFor: knownAs.knownAsNameFor,
-    canonicalMohalla: phase3.canonicalMohalla, customerBillForMonth,
+    canonicalMohalla: phase3.canonicalMohalla, customerBillForMonth, customerAreaDisplayText, resolveAreaFilter,
     dsIcon: dsIcons.dsIcon,
     contactActionTargets,
     plural, PAKISTAN_TIME_ZONE: core.PAKISTAN_TIME_ZONE,

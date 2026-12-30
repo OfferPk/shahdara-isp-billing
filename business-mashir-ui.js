@@ -46,6 +46,14 @@
  *   hamesha grouped, percent sirf saaf bunyaad par warna lafz;
  *   negative collection par bhi lafz; customer 115/130 naye/
  *   chhoray note ke saath; chart role=group, aria-label khulasa.
+ * - Batch 30: chart mein kharcha bar (same-days farq, poora
+ *   previous note/marker) aur us ke neeche category satrein —
+ *   delta sirf dono taraf named/shown category par, folded
+ *   category baghair delta ke "alag nahi dikhaya gaya" ke saath;
+ *   preview mein pichhle mahine ki categories har leaf ke saath,
+ *   roka gaya breakdown labelled. Satrein bm-note hain
+ *   (overflow-wrap anywhere, dir auto) taake 360px Urdu RTL par
+ *   lafz kata/chhupa/overlap na ho.
  *
  * Injected { document, storage, fetchFn, getState, isBlocked } for tests.
  */
@@ -234,6 +242,37 @@ const B27K_FALLBACK = {
   bm_chart_marker_legend: {
     en: 'The mark on the bar shows the previous full month.',
     ur: 'بار پر نشان پچھلا پورا مہینہ دکھاتا ہے۔'
+  },
+  // Batch 30 naye keys (integrator nav-language EN+UR joday ga;
+  // tab tak yahi fallback hai). Gintee report mein hai.
+  bm_chart_expenses: { en: 'Expenses this month', ur: 'اس مہینے خرچہ' },
+  bm_chart_negative_expenses: {
+    en: 'negative expenses',
+    ur: 'منفی خرچہ'
+  },
+  bm_chart_category: {
+    en: '{category}: {value}',
+    ur: 'خرچہ قسم {category}: {value}'
+  },
+  bm_chart_category_not_shown: {
+    en: 'not shown separately',
+    ur: 'الگ نہیں دکھایا گیا'
+  },
+  bm_chart_category_previous_not_shown: {
+    en: 'previous not shown separately',
+    ur: 'پچھلا الگ نہیں دکھایا گیا'
+  },
+  bm_preview_expense_category_previous: {
+    en: 'Expense category previous month {category}: {value}',
+    ur: 'پچھلے مہینے خرچہ قسم {category}: {value}'
+  },
+  bm_preview_expense_category_previous_empty: {
+    en: 'Expense categories previous month: none',
+    ur: 'پچھلے مہینے خرچہ قسمیں: کوئی نہیں'
+  },
+  bm_preview_expense_category_previous_suppressed: {
+    en: 'Previous month expense category breakdown held back (small count).',
+    ur: 'پچھلے مہینے خرچہ قسموں کی تفصیل روک لی گئی (چھوٹی تعداد)۔'
   }
 };
 export function mashirUiText(key, params = {}, lang = null) {
@@ -273,6 +312,7 @@ const CHART_LABEL_KEYS = {
   collection: 'bm_chart_collection',
   baqaya: 'bm_chart_baqaya',
   customers: 'bm_chart_customers',
+  expenses: 'bm_chart_expenses',
   munafa: 'bm_chart_munafa'
 };
 // Batch 24 K3: warning ki qism alag satar mein — naam, pata ya
@@ -328,7 +368,12 @@ export function renderMashirChartHtml(payload, translate = t) {
   let hasMarker = false;
   const summaryParts = [];
   const rows = bars.map((bar) => {
-    const label = translate(CHART_LABEL_KEYS[bar.id] ?? bar.id);
+    const labelKey = CHART_LABEL_KEYS[bar.id] ?? bar.id;
+    const translatedLabel = translate(labelKey);
+    // Batch 30: naya kharcha label nav-language mein aanay tak
+    // fallback se aata hai — khaam key screen par kabhi nahi.
+    const label = translatedLabel !== labelKey
+      ? translatedLabel : bmText(labelKey);
     // Batch 24 K5 + Batch 29: negative munafa par nuqsan lafz,
     // negative collection par bhi saaf lafz — rang akela nahi.
     const value = bar.value === null
@@ -339,7 +384,9 @@ export function renderMashirChartHtml(payload, translate = t) {
           + (bar.negative && bar.id === 'munafa'
             ? ` (${translate('bm_chart_nuqsan')})` : '')
           + (bar.negative && bar.id === 'collection'
-            ? ` (${bmText('bm_chart_negative_collection')})` : '');
+            ? ` (${bmText('bm_chart_negative_collection')})` : '')
+          + (bar.negative && bar.id === 'expenses'
+            ? ` (${bmText('bm_chart_negative_expenses')})` : '');
     summaryParts.push(`${label}: ${value}`);
     let compare = '';
     if (bar.id === 'baqaya' && bar.components) {
@@ -356,7 +403,8 @@ export function renderMashirChartHtml(payload, translate = t) {
         newCount: grouped(bar.newThisMonth ?? 0),
         leftCount: grouped(bar.leftThisMonth ?? 0)
       }))}</div>`;
-    } else if (bar.id === 'collection' || bar.id === 'munafa') {
+    } else if (bar.id === 'collection' || bar.id === 'munafa'
+        || bar.id === 'expenses') {
       const notes = [];
       if (bar.deltaAmount !== null && bar.deltaAmount !== undefined) {
         // Farq raqam hamesha; percent sirf saaf bunyaad par,
@@ -387,6 +435,52 @@ export function renderMashirChartHtml(payload, translate = t) {
       }
       compare = notes.map((note) =>
         `<div class="bm-note">${escapeHtml(note)}</div>`).join('');
+      // Batch 30 category satrein kharcha bar ke neeche: har
+      // category alag bm-note satar (overflow-wrap anywhere,
+      // dir auto) taake 360px Urdu RTL par lafz kata/chhupa/
+      // overlap na ho. Delta sirf dono taraf named/shown par
+      // hai (mashirChartBars qaida); folded category baghair
+      // delta ke "alag nahi dikhaya gaya" ke saath aati hai.
+      if (bar.id === 'expenses' && Array.isArray(bar.categories)) {
+        compare += bar.categories.map((row) => {
+          const parts = [bmText('bm_chart_category', {
+            category: row.category,
+            value: row.currentShown
+              ? money(row.value) : bmText('bm_chart_category_not_shown')
+          })];
+          if (row.deltaAmount !== null && row.deltaAmount !== undefined) {
+            const basisLabel = row.deltaBasis === 'sameDays'
+              ? bmText('bm_chart_same_days', {
+                days: asOfDay ?? '',
+                value: money(row.deltaBasisValue)
+              })
+              : bmText('bm_chart_previous', { value: money(row.deltaBasisValue) });
+            let deltaText = `${basisLabel} · ${bmText('bm_chart_delta_amount', {
+              delta: signedMoney(row.deltaAmount)
+            })}`;
+            if (row.deltaPercent !== null && row.deltaPercent !== undefined) {
+              deltaText += ` (${bmText('bm_chart_delta_percent', {
+                delta: `${row.deltaPercent > 0 ? '+' : ''}${grouped(row.deltaPercent)}`
+              })})`;
+            } else if (row.deltaNote && DELTA_NOTE_KEYS[row.deltaNote]) {
+              deltaText += ` · ${bmText(DELTA_NOTE_KEYS[row.deltaNote])}`;
+            }
+            parts.push(deltaText);
+          }
+          // Poora pichhla mahina note rehta hai — same-days
+          // delta ke saath bhi, aur delta na banay tab bhi.
+          if (row.previousShown
+              && row.deltaBasis !== 'previousMonth') {
+            parts.push(bmText('bm_chart_previous_full', {
+              value: money(row.previous)
+            }));
+          } else if (!row.previousShown
+              && (row.deltaAmount === null || row.deltaAmount === undefined)) {
+            parts.push(bmText('bm_chart_category_previous_not_shown'));
+          }
+          return `<div class="bm-note" dir="auto">${escapeHtml(parts.join(' · '))}</div>`;
+        }).join('');
+      }
     }
     const marker = bar.previousPercent !== null
       && bar.previousPercent !== undefined
@@ -493,6 +587,15 @@ export function renderMashirPreviewLinesHtml(payload) {
       text = bmText('bm_preview_expense_category_empty');
     } else if (line.id === 'expenseCategorySuppressed') {
       text = line.value ? bmText('bm_preview_expense_category_suppressed') : '';
+    } else if (line.id.startsWith('expenseCategoryPrevious:')) {
+      text = bmText('bm_preview_expense_category_previous', {
+        category: line.category, value: moneyText(line.value, line.held)
+      });
+    } else if (line.id === 'expenseByCategoryPrevious') {
+      text = bmText('bm_preview_expense_category_previous_empty');
+    } else if (line.id === 'expenseCategoryPrevious'
+        || line.id === 'expenseCategoryPreviousSuppressed') {
+      text = bmText('bm_preview_expense_category_previous_suppressed');
     } else if (line.kind === 'money' && PREVIEW_LINE_KEYS[line.id]) {
       text = bmText(PREVIEW_LINE_KEYS[line.id], {
         value: moneyText(line.value, line.held !== false)

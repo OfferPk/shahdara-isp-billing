@@ -39,6 +39,7 @@ const {
   recoveryRowMatches,
 } = await import('../owner-ui.js');
 const { latestReceiptFor } = await import('../profile-ui.js');
+const { calculatePaymentAllocations } = await import('../core.js');
 
 const read = (n) => readFileSync(new URL(`../${n}`, import.meta.url), 'utf8');
 const REF = new Date('2026-12-30T12:00:00+05:00');
@@ -442,6 +443,13 @@ test('B29 Due5: voided adaigi behavior receipts/late/partial mein nahi gintii', 
   ]);
   assert.equal(behaviorOf(yesShape).totalPayments, 1);
   assert.equal(behaviorOf(yesShape).latePaymentCount, 0);
+  // Integrator residual: allocation engine bhi 'yes' voided ko
+  // balance mein nahi gintaa — 2000 bill, 1000 asal, 500 voided
+  // 'yes' => baqaya 1000 (pehle 500), receipts 1000.
+  const alloc = calculatePaymentAllocations({ customers: [yesShape] })
+    .forMonth(yesShape.id, '2026-12');
+  assert.equal(alloc.actualReceiptsCents, 100000, 'engine receipts voided-yes bahar');
+  assert.equal(alloc.balanceDueCents, 100000, 'engine baqaya voided-yes se kam nahi');
 });
 
 test('B29 Due edge: unpriced pehle priced slash baad mein, aaj ka waada, numeric copy, rankings', () => {

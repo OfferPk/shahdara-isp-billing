@@ -4710,7 +4710,14 @@ function calculatePaymentAllocationsCompute(state) {
       // copy once. A reused id with different amount/date is a distinct
       // record (legacy fixtures/imports) and still counts.
       const payments = [...(bill.payments ?? [])].filter((p) => {
-        if (p?.voided === true) return false;
+        // Batch29 integrator (Due residual): voided ki har shakl
+        // (true/1/'true'/'yes'/'y'/'1'/'void') engine se bahar —
+        // pehle sirf === true rukta tha aur 'yes' wali voided
+        // adaigi balance kam kar deti thi, jabke receipts/behavior
+        // usay voided gintay thay. Canonical isVoidedPayment wohi
+        // hai jo baqi surfaces istemal karti hain; 'false'/'0'
+        // zinda rehtay hain.
+        if (isVoidedPayment(p)) return false;
         // Batch29 Due: copy pehchan paymentCopyKey (id|rakam|
         // canonical tareekh) — '2026/11/03' wali copy dugni
         // credit nahi banati; alag rakam/tareekh wali asal

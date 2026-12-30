@@ -132,7 +132,7 @@ test('Batch22 CUST2: no engine figure means an empty Balance Due cell, never a w
 });
 
 // ---------- 3. Collections / Receipts Count: canonical dedupe ----------
-test('Batch22 CUST3: duplicate month shapes count once in Collections and Receipts, impossible months skipped', () => {
+test('Batch22 CUST3 (Batch28 superseded): duplicate month shapes har receipt ginti hai, impossible months skipped', () => {
   const pay = (amount, extra = {}) => ({ amount, date: '2026-01-10', method: 'Cash', ...extra });
   const customer = {
     id: 'c1', customerNumber: 7, name: 'Pattern Shapes', serviceStatus: 'active',
@@ -151,8 +151,10 @@ test('Batch22 CUST3: duplicate month shapes count once in Collections and Receip
       null,
     ],
   };
-  // January once (1000) + February once (500, voided excluded).
-  assert.equal(getCustomerTotalCollections(customer), 1500);
+  // Batch28 lifetime ek universe: January ki paanch shaklein
+  // paanch asal receipts hain (5 x 1000) + February 500
+  // (voided bahar) = 5500; impossible mahina phir bhi bahar.
+  assert.equal(getCustomerTotalCollections(customer), 5500);
   const calls = [];
   const allocations = {
     forMonth: (id, month) => {
@@ -162,8 +164,8 @@ test('Batch22 CUST3: duplicate month shapes count once in Collections and Receip
   };
   const csv = generateCustomerRosterCsv([customer], { billingMonth: '2026-02', allocations });
   const cells = csvRows(csv)[1];
-  assert.equal(cells[12], '1500', 'Total Collections counts January once');
-  assert.equal(cells[20], '2', 'Receipts Count: one January + one February, voided excluded');
+  assert.equal(cells[12], '5500', 'Total Collections har canonical-month receipt ginta hai');
+  assert.equal(cells[20], '6', 'Receipts Count: paanch January + ek February, voided excluded');
   assert.equal(cells[18], '1500', 'Outstanding agrees on the same bill universe (500 + 1000)');
   // Engine lookups are canonical only — never a shape, never 2026-13.
   assert.deepEqual([...new Set(calls)].sort(), ['2026-01', '2026-02']);
@@ -171,15 +173,15 @@ test('Batch22 CUST3: duplicate month shapes count once in Collections and Receip
   assert.doesNotMatch(csv.split('\r\n')[0].toLowerCase(), /password/);
 });
 
-test('Batch22 CUST3: first shape wins, normal roster unchanged, received sort inherits the rule', () => {
+test('Batch22 CUST3 (Batch28 superseded): duplicate shapes dono receipts, normal roster unchanged, received sort inherits the rule', () => {
   const pay = (amount) => ({ amount, date: '2026-01-10', method: 'Cash' });
-  // Same first-wins dedupe as Outstanding/retention: the first row
-  // for a canonical month is the month; later shapes are duplicates.
+  // Batch28: status/balance first-wins barqarar, magar lifetime
+  // receipts ek universe hai — dono shaklon ki receipts gintii hain.
   const firstWins = { id: 'f1', customerNumber: 1, bills: [
     { month: '2026-1', payments: [pay(300)] },
     { month: '2026-01', payments: [pay(1000)] },
   ] };
-  assert.equal(getCustomerTotalCollections(firstWins), 300);
+  assert.equal(getCustomerTotalCollections(firstWins), 1300);
   // A normal unique-YYYY-MM customer reads exactly as before.
   const normal = { id: 'n1', customerNumber: 2, name: 'Pattern Normal', serviceStatus: 'active', bills: [
     { month: '2026-01', dueAmount: 1500, payments: [pay(1500)] },

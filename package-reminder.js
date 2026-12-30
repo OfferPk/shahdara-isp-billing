@@ -12,6 +12,7 @@
 // Easypaisa / JazzCash marks are canvas vector drawing — no emoji,
 // no internet asset, so colours are identical on every phone.
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
+import { canonicalMoneyCents, isArchivedCustomer } from './core.js';
 import { packageReminderCount, packageReminderMonthlyCount, packageReminderMonthKey, packageReminderCountBadgeHtml, recordPackageReminderSent, setPackageReminderCount } from './package-reminder-counter.js';
 export { sanitizePackageReminders, sanitizePackageReminderMonths, packageReminderCount, packageReminderMonthlyCount, packageReminderMonthKey, recordPackageReminderSent, setPackageReminderCount, packageReminderCountBadgeHtml } from './package-reminder-counter.js';
 
@@ -64,7 +65,7 @@ const escapeHtml = (v) => String(v ?? '')
 
 /** 1-tap entry button markup (wired by setupPackageReminder). */
 export function packageReminderButtonMarkup(customer, className = 'secondary-button package-reminder-btn') {
-  if (!customer || customer.archived) return '';
+  if (!customer || isArchivedCustomer(customer)) return '';
   const id = customer.id == null ? '' : String(customer.id).trim();
   if (!id) return '';
   // The 44px/full-row rule lives on .package-reminder-btn: guarantee
@@ -96,13 +97,16 @@ export function buildPackageReminderModel(customer, { settings = null, amount = 
   const fallback = getDigitalPaymentsSettings(null);
   const accountName = text(resolved.packageReminderAccountName) || fallback.packageReminderAccountName;
   const accountNumber = text(resolved.packageReminderAccountNumber) || fallback.packageReminderAccountNumber;
-  const dueRaw = Number(amount);
-  const due = Number.isFinite(dueRaw) ? Math.max(0, Math.round(dueRaw)) : 0;
+  // Batch28 Due: rakam ek sach — paisa exact rehta hai
+  // (1,500.50 tasveer par 1,501 nahi banta), canonical reader
+  // comma/Urdu-digit shaklein bhi wohi parhta hai jo Due card.
+  const dueCents = Math.max(0, canonicalMoneyCents(amount) ?? 0);
+  const due = dueCents / 100;
   const customerLine = [
     idText(customer?.customerNumber) ? `#${idText(customer.customerNumber)}` : '',
     text(customer?.name),
     (text(customer?.packageSpeed) || text(customer?.package) || text(customer?.packageName)).replace(/(\b\d+(?:\.\d+)? ?Mbps\b)(?:\s+\1)+/gi, '$1'),
-    due > 0 ? `Due PKR ${due.toLocaleString('en-PK')}` : ''
+    due > 0 ? `Due PKR ${due.toLocaleString('en-PK', { minimumFractionDigits: Number.isInteger(due) ? 0 : 2, maximumFractionDigits: 2 })}` : ''
   ].filter(Boolean).join(' · ');
   return {
     accountName,
@@ -470,7 +474,7 @@ export function setupPackageReminder({ getState, onToast, dueAmount, onPersist, 
       const state = typeof getState === 'function' ? getState() : null;
       const customer = Array.isArray(state?.customers)
         ? state.customers.find((c) => String(c.id) === key) : null;
-      if (!customer || customer.archived) { toast('Customer not found.'); return 'missing'; }
+      if (!customer || isArchivedCustomer(customer)) { toast('Customer not found.'); return 'missing'; }
       const amount = typeof dueAmount === 'function' ? dueAmount(state, customer) : 0;
       const model = buildPackageReminderModel(customer, { amount });
       const png = await generatePackageReminderPNG(model);
@@ -507,7 +511,7 @@ export function setupPackageReminder({ getState, onToast, dueAmount, onPersist, 
     const state = typeof getState === 'function' ? getState() : null;
     const customer = Array.isArray(state?.customers)
       ? state.customers.find((c) => String(c.id) === String(customerId ?? '')) : null;
-    if (!customer || customer.archived) { toast('Customer not found.'); return 'missing'; }
+    if (!customer || isArchivedCustomer(customer)) { toast('Customer not found.'); return 'missing'; }
     const current = packageReminderCount(customer);
     const typed = typeof window !== 'undefined' && typeof window.prompt === 'function'
       ? window.prompt(`Package Reminder kitni baar bheja gaya? / How many times sent? (0 = reset)`, String(current))

@@ -16,7 +16,7 @@
  */
 
 import { calculateDailyClosingSummary, formatDateYmd } from './dashboard-daily-closing.js';
-import { calculatePaymentAllocations, formatPKR, canonicalBillMonth } from './core.js';
+import { calculatePaymentAllocations, formatPKR, canonicalBillMonth, paymentCopyKey } from './core.js';
 import { t } from './nav-language.js';
 
 
@@ -87,7 +87,10 @@ function cleanState(state) {
       const payments = [];
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
-        const payKey = payment.id === null || payment.id === undefined ? '' : String(payment.id);
+        // Batch28: copy pehchan core paymentCopyKey hai
+        // (id|rakam|tareekh) — wahi id alag rakam/tareekh wali
+        // asal adaigi Today se ghayab nahi hoti, copy ek dafa.
+        const payKey = paymentCopyKey(payment);
         if (payKey && seenPayments.has(payKey)) continue;
         if (payKey) seenPayments.add(payKey);
         payments.push(payment);

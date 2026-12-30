@@ -142,7 +142,7 @@ test('per-pill PKR totals equal the engine figures', () => {
   assert.equal(summary.pills.unpaid.count, 4);
   assert.equal(summary.pills.unpaid.totalCents, 4 * 300000);
   assert.equal(summary.pills.paid.count, 5);
-  assert.equal(summary.pills.paid.totalCents, 5 * 300000);
+  assert.equal(summary.pills.paid.totalCents, 1200000, 'Batch28: Paid pill asal applied rakam, bill rakam nahi');
   assert.equal(summary.pills.arrears.count, 1);
   assert.equal(summary.pills.arrears.totalCents, 600000, 'Sep 3,000 + Oct 3,000 outstanding');
   assert.equal(summary.pills.waada.count, 1);

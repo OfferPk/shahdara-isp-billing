@@ -379,9 +379,11 @@ test('QC-7 fix 4: the host id uses the existing qos family (no new element-id pr
 });
 
 test('QC-7 fix 4: keypad digits enter the amount, exactly like typing', () => {
-  // From the prefilled whole-rupee figure (Plan 442 semantics: the
-  // paisa tail is dropped, never rounded, and a digit appends).
-  assert.equal(amountKeypadApplyKey('3000.00', '5'), '30005');
+  // Batch28 QC1 superseded: prefilled decimal tail par pehla
+  // press sirf tail saaf karta hai (3000.00 + 5 = 3000, 10x
+  // 30005 kabhi nahi); doosra press aam digit append hai.
+  assert.equal(amountKeypadApplyKey('3000.00', '5'), '3000');
+  assert.equal(amountKeypadApplyKey('3000', '5'), '30005');
   let entered = '';
   for (const key of ['1', '5', '0', '0']) entered = amountKeypadApplyKey(entered, key);
   assert.equal(entered, '1500');

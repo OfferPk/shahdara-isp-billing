@@ -4,7 +4,7 @@ import {
   deletePayment, deleteBill, setPaymentWalletVerified, recordedAmount, customerPackageProfit, calculateDashboard, searchCustomers, filterCustomersByStatus, derivedBillStatus,
   listTransactions, buildMonthlyReport, effectiveBillStatus, calculatePaymentAllocations, buildPayrollSummary, addIncident, updateIncident,
   deleteIncident, countCustomerIncidentsLast30Days, exportAllPayments, exportCustomerHistory, formatPKR, createJsonBackup, previewJsonBackupMerge, PAKISTAN_TIME_ZONE, autoClosePreviousMonth, buildMonthlyClosingSnapshot, isCashPaymentMethod, deriveDashboardBillRows, todayCollectionBreakdown, isArchivedCustomer,
-  summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill,
+  summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill,
   calculateMethodTotalsForRows, findDuplicatePaymentReference, findIdentityConflicts, findPhoneConflicts, paymentSenderLabel, normalizePhoneKey,
   buildNewCustomerReport, filterNewCustomerMonths, newCustomerQuickRanges,
   autoPackageFromPayment,
@@ -146,6 +146,7 @@ import {
   sortTransactionsList,
   renderCustomerTableRowMarkup,
   customerBillForMonth,
+  customerReceiptSummary,
   generateCustomerRosterCsv,
   renderCustomerTableEmptyMarkup,
   saveFormDraft,
@@ -5988,7 +5989,11 @@ function profileAvgPaymentBasis(customer) {
   return pricedMonths === 1 ? t('prof_stat_avg_basis_1', null, { months: pricedMonths }) : t('prof_stat_avg_basis_n', null, { months: pricedMonths });
 }
 function profileReceiptSummaryMarkup(customer) {
-  const receipts = summarizeCustomerReceipts(customer);
+  // Batch28 Customers: lifetime receipts EK universe se — card,
+  // profile, CSV aur received sort sab customerReceiptSummary
+  // parhtay hain (duplicate sataron ki alag adaigiyan shamil,
+  // payment-id dedupe, namumkin mahina har jagah bahar).
+  const receipts = customerReceiptSummary(customer);
   const tenure = tenurePresentation(customer);
   const allocations = calculatePaymentAllocations(state);
   const behavior = buildCustomerPaymentBehavior(state, customer, new Date(), allocations);
@@ -6041,11 +6046,15 @@ function knownAsInlineHtml(customer, className) {
 }
 
 function customerCardMarkup(customer, archived = false, allocations = calculatePaymentAllocations(state), sameNameIndex = null) {
-  const receipts = summarizeCustomerReceipts(customer);
+  // Batch28 Customers: card ka Lifetime pill bhi wohi shared
+  // receipt universe jo profile/CSV/sort parhtay hain.
+  const receipts = customerReceiptSummary(customer);
   const cardIsUr = currentAppLanguage() === 'ur';
   const tenure = cardIsUr ? buildUrduTenure(customer) : tenurePresentation(customer);
-  // Batch23 Customers: canonical bill finder — a raw-shape bill
-  // month ('2026-1') is the selected month, not "Not set".
+  // Batch23/28 Customers: shared canonical bill finder — a
+  // raw-shape bill month ('2026-1') is the selected month, not
+  // "Not set", aur duplicate sataron mein pehli priced satar
+  // jeet-ti hai (profile/table/CSV/filter wala hi bill).
   const monthBill = customerBillForMonth(customer, selectedBillingMonth);
   const billing = statusPresentation(customer, monthBill, allocations);
   // Cards redesign (variant B): the payment pill says "Due" for the
@@ -6434,7 +6443,16 @@ function renderRosterPillBar(summary) {
   const pillHtml = (def) => {
     const pill = summary?.pills?.[def.id] ?? { count: 0, totalCents: null };
     const label = t(def.labelKey);
-    const totalText = def.hasTotal && pill.totalCents > 0 ? formatAmount(pill.totalCents / 100) : '';
+    // Batch28 Customers: Paid pill ka total asal applied rakam hai
+    // (cash + carried credit, maafi/concession stamp nahi) — label
+    // wazeh kehta hai taake rakam bill ka jama na samjhi jaye.
+    // Nayi key integrator joray ga; tab tak English lafz fallback hai.
+    const paidAppliedWord = t('cust_pill_paid_applied');
+    const totalText = def.hasTotal && pill.totalCents > 0
+      ? (def.id === 'paid'
+        ? `${formatAmount(pill.totalCents / 100)} ${paidAppliedWord === 'cust_pill_paid_applied' ? 'applied' : paidAppliedWord}`
+        : formatAmount(pill.totalCents / 100))
+      : '';
     // Polish #27: the unpaid signal is a designed CSS dot, not the
     // red-circle emoji — first child of the button, decorative only.
     // Customers Directory Polish: paid gets the same treatment in green.
@@ -9519,7 +9537,7 @@ function renderNotebook() {
       <table class="notebook-table" style="width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums"><thead><tr><th scope="col">${escapeHtml(t('notebook_col_no'))}</th><th scope="col">${escapeHtml(t('notebook_col_customer'))}</th><th scope="col" class="notebook-amount-col">${escapeHtml(t('notebook_col_amount'))}</th></tr></thead>
       <tbody>${day.entries.map((entry) => {
         const pkg = [entry.packageSpeed, entry.packagePriceCents !== null && entry.packagePriceCents > 0 ? formatPKR(entry.packagePriceCents / 100) : ''].filter(Boolean).join(' · ');
-        const tags = [entry.isAdvance ? t('notebook_advance') : '', entry.voided ? t('notebook_voided') : '', entry.archived ? t('notebook_archived') : ''].filter(Boolean);
+        const tags = [entry.isAdvance ? t('notebook_advance') : '', entry.isReversal ? t('notebook_reversal') : '', entry.voided ? t('notebook_voided') : '', entry.archived ? t('notebook_archived') : ''].filter(Boolean);
         return `<tr style="${entry.voided ? 'opacity:.55;text-decoration:line-through' : ''}"><td class="notebook-no" style="width:34px;padding:5px 4px;font-weight:600">${entry.number}</td><td><span class="notebook-name" dir="auto">${escapeHtml(entry.customerName)}</span>${entry.customerNumber !== null ? ` <span class="notebook-id">#${entry.customerNumber}</span>` : ''}${pkg ? `<span class="notebook-pkg" style="display:block;opacity:.75;font-size:.85em">${escapeHtml(pkg)}</span>` : ''}${entry.method ? `<span class="notebook-method" style="display:block;opacity:.75;font-size:.85em">${escapeHtml(entry.method)}</span>` : ''}${tags.map((tag) => `<span class="notebook-tag" style="display:inline-block;margin-inline-start:6px;padding:0 7px;background:var(--ds-success-bg);color:var(--ds-success);font-size:.75em;font-weight:600">${escapeHtml(tag)}</span>`).join('')}</td><td class="notebook-amount-col" style="text-align:end;white-space:nowrap;padding:5px 4px"><strong>${escapeHtml(formatPKR(entry.amountCents / 100))}</strong></td></tr>`;
       }).join('')}</tbody></table>
     </div>`).join('');
@@ -52573,12 +52591,13 @@ if (typeof document !== 'undefined') {
   });
   setupPackageReminder({
     getState: () => state,
-    dueAmount: (ledger, customer) => {
-      const allocations = calculatePaymentAllocations(ledger);
-      const figures = totalOutstandingFigures(customer, allocations);
-      const missing = missingCurrentMonthBillDue(customer, billReminderMonthKey(), allocations);
-      return Math.round((figures.totalCents + (missing?.amountCents ?? 0)) / 100);
-    },
+    // Batch28 Due: Package Reminder wohi recoveryReminderBreakdown
+    // total parhta hai jo Bill Reminder parhta hai — Due card kul
+    // charges + installation + upcoming samait, paisa exact,
+    // rounding kabhi nahi. Pehle sirf bill+manual+missing-current
+    // round hota tha (card 6,500, Package 3,000).
+    dueAmount: (ledger, customer) =>
+      recoveryReminderBreakdown(ledger, customer.id, loadTickets(), new Date()).total,
     onToast: (msg, opts) => toast(msg, opts),
     onPersist: (updated) => {
       const idx = state.customers.findIndex((c) => c.id === updated.id);

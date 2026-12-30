@@ -198,9 +198,9 @@ test('Batch27 CUST2: voided, dateless, zero, plain-negative aur junk rows receip
   assert.equal(customerReceiptSummary(null).receiptCount, 0);
 });
 
-test('Batch27 CUST2: duplicate-month first row + impossible month skip barqarar (Batch22/23)', () => {
-  // Bill universe unchanged: first row per canonical month wins,
-  // impossible month skipped — only the receipt qaida is shared.
+test('Batch27 CUST2 (Batch28 superseded): duplicate-month dono receipts + impossible month skip', () => {
+  // Batch28 lifetime ek universe: duplicate shaklon ki dono
+  // receipts gintii hain, impossible mahina phir bhi bahar.
   const shapes = cust('s1', 1, [
     { id: 'sb1', month: '2026-01', dueAmount: 1500, payments: [pay('sp1', 1000, '2026-01-10')] },
     { id: 'sb2', month: '2026-1', dueAmount: 1500, payments: [pay('sp2', 1000, '2026-01-10')] },
@@ -208,8 +208,8 @@ test('Batch27 CUST2: duplicate-month first row + impossible month skip barqarar 
       pay('sp3', 500, '2026-02-10'), pay('sp4', 700, '2026-02-11', { voided: true })] },
     { id: 'sb4', month: '2026-13', dueAmount: 1500, payments: [pay('sp5', 9999, '2026-02-10')] },
   ]);
-  assert.equal(getCustomerTotalCollections(shapes), 1500);
-  assert.equal(customerReceiptSummary(shapes).receiptCount, 2);
+  assert.equal(getCustomerTotalCollections(shapes), 2500);
+  assert.equal(customerReceiptSummary(shapes).receiptCount, 3);
 });
 
 test('Batch27 CUST2: aam roster CSV byte-identical; received sort shared summary par', () => {

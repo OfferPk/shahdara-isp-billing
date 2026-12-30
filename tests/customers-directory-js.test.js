@@ -136,7 +136,7 @@ test('12 engine cents guards keep totals numeric', () => {
   assert.equal(summary.pills.paid.count, 0);
 });
 
-test('13 zero-priced bill is not Paid; applied-string partial is not Unpaid', () => {
+test('13 zero-priced bill canonical priced Paid hai (Batch28); applied-string partial is not Unpaid', () => {
   const summary = buildRosterPillSummary(
     [{ id: 'a', bills: [{ month: '2026-10' }] }, { id: 'b', bills: [{ month: '2026-10' }] }],
     {
@@ -145,7 +145,7 @@ test('13 zero-priced bill is not Paid; applied-string partial is not Unpaid', ()
         : { balanceDueCents: 100000, billAmountCents: 300000, sameMonthAppliedCents: '200000' },
       byPaymentId: new Map()
     }, { month: '2026-10', todayStr: '2026-10-29' });
-  assert.equal(summary.pills.paid.count, 0);
+  assert.equal(summary.pills.paid.count, 1, 'zero-priced priced bill balance 0 = Paid');
   assert.equal(summary.pills.unpaid.count, 0);
 });
 

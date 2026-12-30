@@ -27,10 +27,14 @@
  *             engine applied NOTHING toward it (same-month receipts +
  *             carried credit + discounts == 0). A partial payer is NOT
  *             unpaid. Total = Σ the month's balanceDue.
- *   paid    — the month's bill is priced and balanceDue == 0 (settled by
- *             cash, credit, discounts or bill waiver/offset stamps,
- *             exactly as the engine derives). Total = Σ settled amount
- *             (billAmount − balanceDue = the full bill for members).
+ *   paid    — the month's bill is priced (flagged zero-priced too)
+ *             and balanceDue == 0 (settled by cash, credit, discounts
+ *             or bill waiver/offset stamps, exactly as the engine
+ *             derives). Batch28: Total = Σ asal applied rakam —
+ *             same-month cash + carried credit hi, waiver /
+ *             concession / deposit / discount stamp kabhi paid rakam
+ *             nahi (3,000 maafi cash 0 + 500 concession cash 2,500
+ *             ka total 2,500 hai, 6,000 nahi).
  *   arrears — balanceDue > 0 on bills from ≥ 2 distinct billed months
  *             (manual baqaya alone never makes a member). Total = Σ
  *             bill outstanding + unpaid manual baqaya, the same kul
@@ -309,16 +313,27 @@ export function buildRosterPillSummary(customers, allocations, options = {}) {
     const monthSummary = monthKey ? safeForMonth(allocations, rawId, monthKey) : null;
     const billAmountCents = monthSummary ? validCents(safeGet(monthSummary, 'billAmountCents')) : null;
     const balanceDueCents = monthSummary ? validCents(safeGet(monthSummary, 'balanceDueCents')) : null;
-    if (billAmountCents !== null && billAmountCents > 0 && balanceDueCents !== null) {
-      const appliedCents = Math.max(0, validCents(safeGet(monthSummary, 'sameMonthAppliedCents')) ?? 0)
-        + Math.max(0, validCents(safeGet(monthSummary, 'creditAppliedCents')) ?? 0)
+    // Batch28 Customers: membership balance-zero hai, flagged
+    // zero-priced bill samet (billAmountCents 0, balance 0) — pehle
+    // billAmountCents > 0 ki shart usay pill se bahar rakhti thi
+    // jabke billing filter usay Paid gintaa tha. Unpriced summary
+    // (billAmount/balance null) phir bhi bahar hai.
+    if (billAmountCents !== null && billAmountCents >= 0 && balanceDueCents !== null) {
+      const cashAppliedCents = Math.max(0, validCents(safeGet(monthSummary, 'sameMonthAppliedCents')) ?? 0)
+        + Math.max(0, validCents(safeGet(monthSummary, 'creditAppliedCents')) ?? 0);
+      const appliedCents = cashAppliedCents
         + Math.max(0, validCents(safeGet(monthSummary, 'discountAppliedCents')) ?? 0);
-      if (balanceDueCents > 0 && appliedCents === 0) {
+      if (billAmountCents > 0 && balanceDueCents > 0 && appliedCents === 0) {
         add('unpaid', id, balanceDueCents);
       }
       // Overpaid months (negative balance due) are settled too.
+      // Batch28: total asal applied hai (cash + carried credit);
+      // waiver/concession/deposit/discount stamp bill band kar
+      // saktay hain magar paid rakam kabhi nahi bantay. Applied
+      // bill rakam par capped hai — excess credit pill ka hai,
+      // paid total ka nahi (engine bhi capacity par rokta hai).
       if (balanceDueCents <= 0) {
-        add('paid', id, billAmountCents);
+        add('paid', id, Math.min(cashAppliedCents, billAmountCents));
       }
     }
 

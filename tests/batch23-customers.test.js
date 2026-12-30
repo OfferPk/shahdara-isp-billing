@@ -66,11 +66,12 @@ test('Batch23 CUST1: 2026-1 bill due 1500 paid 500 reads Partial 1000 everywhere
     'card bill lookup is canonical-aware');
 });
 
-test('Batch23 CUST1: duplicate shapes keep first-duplicate-wins in both orders', () => {
+test('Batch23 CUST1 (Batch28 superseded): status first-duplicate-wins, collections dono shapes dono orders', () => {
   // Reader contract against raw-keyed summaries (one per stored
   // shape): the FIRST bill for a canonical month is the month, so
-  // its summary answers — a later duplicate shape's summary must
-  // never replace it. Collections/Receipts read the same rule.
+  // its summary answers status/balance — a later duplicate shape's
+  // summary must never replace it. Batch28: Collections/Receipts
+  // lifetime ek universe hai, dono shaklon ki receipts gintii hain.
   const rawKeyed = (map) => ({ forMonth: (id, month) => map[month] });
   const rawFirst = rawShapeCustomer([
     { id: 'b1', month: '2026-1', dueAmount: 1500, status: 'pending', payments: [pay('p1', 500)] },
@@ -84,12 +85,12 @@ test('Batch23 CUST1: duplicate shapes keep first-duplicate-wins in both orders',
   // duplicate's settled summary must not replace it.
   assert.deepEqual(customerMonthBilling(rawFirst, '2026-01', allocA),
     { status: 'partial', balance: 1000 });
-  assert.equal(getCustomerTotalCollections(rawFirst), 500);
+  assert.equal(getCustomerTotalCollections(rawFirst), 2000);
   const rowsA = csvRows(generateCustomerRosterCsv([rawFirst],
     { billingMonth: '2026-01', allocations: allocA }));
   assert.equal(rowsA[1][10], 'PARTIAL');
   assert.equal(rowsA[1][18], '1000');
-  assert.equal(rowsA[1][20], '1', 'duplicate shape receipts never double-count');
+  assert.equal(rowsA[1][20], '2', 'dono duplicate-shape receipts lifetime mein gintii hain');
   assert.equal(csvRows(retentionYearCsv([rawFirst], '2026', allocA))[1][8], '1000');
 
   const canonicalFirst = rawShapeCustomer([
@@ -102,7 +103,7 @@ test('Batch23 CUST1: duplicate shapes keep first-duplicate-wins in both orders',
   });
   assert.deepEqual(customerMonthBilling(canonicalFirst, '2026-01', allocB),
     { status: 'paid', balance: 0 });
-  assert.equal(getCustomerTotalCollections(canonicalFirst), 1500);
+  assert.equal(getCustomerTotalCollections(canonicalFirst), 2000);
   const rowsB = csvRows(generateCustomerRosterCsv([canonicalFirst],
     { billingMonth: '2026-01', allocations: allocB }));
   assert.equal(rowsB[1][10], 'PAID');

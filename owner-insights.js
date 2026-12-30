@@ -1,4 +1,5 @@
-import { calculatePaymentAllocations, canonicalBillMonth, getLedgerVersion, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, summarizeCustomerReceipts, summarizeCustomerTenure } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, getLedgerVersion, isArchivedCustomer, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, summarizeCustomerTenure } from './core.js';
+import { customerReceiptSummary } from './form-validation.js';
 import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './phase3.js';
 // The numbered mohalla order lives in phase3.js (see its note there —
 // the import-cycle ratchet); it is re-exported here so the recovery
@@ -14,6 +15,15 @@ import { installationFeeQueueRows } from './installation-dashboard.js';
 
 const cents = value => Math.round(Number(value || 0) * 100);
 const amount = value => Number((value / 100).toFixed(2));
+// Batch28 Due: flag ki EK shared pehchan — core
+// isArchivedCustomer wala set (true/1/'true'/'1'/'yes').
+// Archived ke liye wohi shared helper, free ke liye yehi
+// flagTrue qaida: 'false' likha customer zinda hai (Due se
+// ghayab nahi, Dashboard bridge jaisa), aur 'true'/1/'yes'
+// free kabhi Due mein nahi aata. Truthiness / sakht ===true
+// dono khatam.
+const flagTrue = value => value === true || value === 1
+  || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
 const validPrice = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
 // Batch6 Due speed: cached formatters — a fresh Intl construction
 // per call was the scorer's biggest cost (~28x a cached format).
@@ -130,7 +140,10 @@ export function buildCustomerLifetimeValue(state,customerOrId,referenceDate=new 
     if(id)seenPaymentIds.add(id);
     return true;
   })}))};
-  const receipts=summarizeCustomerReceipts(historyCustomer);
+  // Batch28 Customers: lifetime receipts EK universe —
+  // profile/CSV/sort wala customerReceiptSummary (canonical
+  // mahina bills), raw summarizeCustomerReceipts nahi.
+  const receipts=customerReceiptSummary(historyCustomer);
   const receiptMonths=receipts.monthly.filter(row=>row.month<=currentMonth).length;
   const firstReceiptMonth=receipts.monthly.filter(row=>row.month<=currentMonth).at(-1)?.month??null;
   const monthNumber=month=>Number(month.slice(0,4))*12+Number(month.slice(5,7))-1;
@@ -659,6 +672,9 @@ export function recoveryHealthTag(row) {
   // of reading as manual baqaya or "1st Month Due".
   if(row?.openBillCount===0&&(row?.installationPendingCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Installation Baqaya',tone:'info',key:'due_health_installation'};
   if(row?.openBillCount===0&&(row?.futureBillCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Next Month Bill',tone:'info',key:'due_health_next_month'};
+  // Batch28 Due: upcoming-boost-only row apnay naam se hai,
+  // manual baqaya kabhi nahi kehlata.
+  if(row?.openBillCount===0&&(row?.upcomingBoostCents??0)>0&&!(row?.manualBaqayaCents>0))return{tag:'Upcoming Boost',tone:'info',key:'due_health_upcoming_boost'};
   if(row?.openBillCount===0)return{tag:'Manual Bakaya',tone:'info',key:'due_health_manual'};
   if(openBills>=2)return{tag:`${openBills} Months Unpaid`,tone:'overdue',key:'due_health_months_unpaid',params:{count:openBills}};
   if(overdue!==null&&overdue>30)return{tag:'Overdue Arrears',tone:'overdue',key:'due_health_overdue_arrears'};
@@ -668,15 +684,35 @@ export function recoveryHealthTag(row) {
 
 // Batch14 Due: charges map values are normalized defensively —
 // damaged entries (NaN/string/negative) read as zero, never throw.
+// Batch28 Due: upcoming boost fee chargesCents se alag hai —
+// ticket/boost/arrears/current/oldest sirf due-now hain,
+// upcomingBoostCents + upcomingBoosts (start tareekh samait)
+// apna named hissa hai. List ki rakam jama se milti hai:
+// ghalat calendar tareekh / kharab rakam wali entry bahar,
+// aur upcomingBoostCents list ke jama par capped hai taake
+// named hisay ka jama kul se kabhi na barhay.
 function normalizeChargesEntry(entry) {
   const num = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.round(n) : 0; };
-  if (!entry || typeof entry !== 'object') return { ticketCents:0, boostCents:0, chargesCents:0, arrearsCents:0, currentCents:0, oldestChargeDate:null };
+  const empty = { ticketCents:0, boostCents:0, chargesCents:0, arrearsCents:0, currentCents:0, oldestChargeDate:null, upcomingBoostCents:0, upcomingBoosts:[] };
+  if (!entry || typeof entry !== 'object') return empty;
   const ticketCents=num(entry.ticketCents), boostCents=num(entry.boostCents);
   const chargesCents=ticketCents+boostCents;
   let arrearsCents=num(entry.arrearsCents), currentCents=num(entry.currentCents);
   if (arrearsCents+currentCents!==chargesCents) { arrearsCents=chargesCents-currentCents; if (arrearsCents<0) { arrearsCents=chargesCents; currentCents=0; } }
   const oldestChargeDate=/^\d{4}-\d{2}-\d{2}$/.test(entry.oldestChargeDate??'')?entry.oldestChargeDate:null;
-  return { ticketCents, boostCents, chargesCents, arrearsCents, currentCents, oldestChargeDate };
+  const upcomingBoosts=(Array.isArray(entry.upcomingBoosts)?entry.upcomingBoosts:[])
+    .filter(item=>item&&typeof item==='object'
+      &&/^\d{4}-\d{2}-\d{2}$/.test(item.startDate??'')
+      &&new Date(`${item.startDate}T00:00:00Z`).toISOString().slice(0,10)===item.startDate
+      &&num(item.amountCents)>0)
+    .map(item=>({boostId:typeof item.boostId==='string'?item.boostId:'',amountCents:num(item.amountCents),amount:num(item.amountCents)/100,startDate:item.startDate}))
+    .sort((a,b)=>a.startDate.localeCompare(b.startDate)||a.boostId.localeCompare(b.boostId));
+  const upcomingListCents=upcomingBoosts.reduce((sum,item)=>sum+item.amountCents,0);
+  // List maujood ho to wohi sach hai (har boost apni tareekh
+  // ke saath); sirf kul diya ho to wohi kul, tareekh andazay
+  // se kabhi nahi banti.
+  const upcomingBoostCents=upcomingBoosts.length?upcomingListCents:num(entry.upcomingBoostCents);
+  return { ticketCents, boostCents, chargesCents, arrearsCents, currentCents, oldestChargeDate, upcomingBoostCents, upcomingBoosts };
 }
 function chargesFingerprint(chargesByCustomerId) {
   if (!chargesByCustomerId || typeof chargesByCustomerId.get !== 'function' || typeof chargesByCustomerId.entries !== 'function') return '';
@@ -687,7 +723,7 @@ function chargesFingerprint(chargesByCustomerId) {
   const parts=[];
   for (const [id,entry] of chargesByCustomerId.entries()) {
     const n=normalizeChargesEntry(entry);
-    if (n.chargesCents>0) parts.push(`${id}:${n.ticketCents}:${n.boostCents}:${n.arrearsCents}:${n.currentCents}:${n.oldestChargeDate??''}`);
+    if (n.chargesCents>0||n.upcomingBoostCents>0) parts.push(`${id}:${n.ticketCents}:${n.boostCents}:${n.arrearsCents}:${n.currentCents}:${n.oldestChargeDate??''}:${n.upcomingBoostCents}:${n.upcomingBoosts.map(item=>`${item.boostId}@${item.startDate}=${item.amountCents}`).join(',')}`);
   }
   return prefix+parts.sort().join('|');
 }
@@ -775,7 +811,10 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const manualBaqayaOnlyCents=baqayaEntries.reduce((sum,entry)=>sum+entry.remainingCents,0);
     const oldestManualBaqayaDate=baqayaEntries.length&&/^\d{4}-\d{2}-\d{2}$/.test(baqayaEntries[0].date??'')?baqayaEntries[0].date:null;
     const manualBaqayaAgeDays=oldestManualBaqayaDate?Math.max(0,daysBetween(today,oldestManualBaqayaDate)??0):null;
-    if(customer.archived||customer.isFreeConnection===true)continue;
+    // Batch28 Due: archived shared isArchivedCustomer se
+    // (Dashboard bridge wala qaida — 'false' zinda hai), free
+    // flagTrue se ('true'/1/'yes' free Due mein nahi aata).
+    if(isArchivedCustomer(customer)||flagTrue(customer.isFreeConnection))continue;
     // Batch14 Due: a charges-only customer (pending ticket/boost
     // charges, no open bill, no manual baqaya) lists too — the
     // collectable total the card already showed must not hide the row.
@@ -794,7 +833,10 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
       :installationCollected===null?'unknown'
       :installationPendingCents===0?(installationCollected>installationFee?'over':'clear')
       :installationCollected>0?'partial':'pending';
-    if(!open.length&&manualBaqayaOnlyCents<=0&&charges.chargesCents<=0&&installationPendingCents<=0)continue;
+    // Batch28 Due: upcoming-boost-only customer bhi list mein
+    // hai (future bill / installation ki tarah named hissa),
+    // magar due-now mein nahi.
+    if(!open.length&&manualBaqayaOnlyCents<=0&&charges.chargesCents<=0&&installationPendingCents<=0&&charges.upcomingBoostCents<=0)continue;
     // Batch22 Due: future bills (next month onward) are their own
     // labelled hissa. They stay in the kul (card = draft =
     // summary = Dashboard kul) but score, tag and the High floor
@@ -815,7 +857,11 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const dueBillDuesCents=dueOpen.reduce((sum,row)=>sum+row.balance,0);
     const futureBillCents=futureOpen.reduce((sum,row)=>sum+row.balance,0);
     const manualBaqayaCents=manualBaqayaOnlyCents;
-    const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents+installationPendingCents;
+    // Batch28 Due: kul mein upcoming boost named hissa samait
+    // hai (card = draft = reminder kul), magar arrears/current
+    // bucket, score aur due-now usay nahi gintay.
+    const upcomingBoostCents=charges.upcomingBoostCents;
+    const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents+installationPendingCents+upcomingBoostCents;
     const overdueRows=dueOpen.map(row=>({date:row.bill.dueDate,days:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),row.bill.dueDate)??0):null}));
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
     const longestOverdueDays=knownOverdue.length?Math.max(...knownOverdue):null;
@@ -831,6 +877,8 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // Batch22 Due: amount points read due bills (+ scored charges)
     // only — future bills, installation baqaya and manual baqaya
     // add no score points, so QC-2 tiers move only on real dues.
+    // Batch28 Due: upcoming boost bhi score/charge-age se bahar
+    // hai (chargesCents/oldestChargeDate due-now hi hain).
     const amountBasisCents=dueBillDuesCents+(chargesScored?charges.chargesCents:0);
     const overdueBasisDays=chargesScored
       ?(longestOverdueDays===null&&chargeAgeDays===null?null:Math.max(longestOverdueDays??-1,chargeAgeDays??-1))
@@ -883,10 +931,23 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // month) floor to High like bill arrears; an undated charge
     // never floors — its age is not inferred.
     if(chargesScored&&charges.chargesCents>0&&charges.oldestChargeDate&&charges.oldestChargeDate.slice(0,7)<currentMonth)pushSignal(`ticket/boost charges arrears from ${charges.oldestChargeDate.slice(0,7)}`,'due_signal_charges_arrears_from',{month:charges.oldestChargeDate.slice(0,7)});
-    if(waadaOverdue)pushSignal(`Waada overdue since ${promiseDate}`,'due_signal_waada_overdue',{date:promiseDate});
+    // Batch28 Due: waada-overdue floor sirf jab due-now hisa
+    // ho (due bill / manual baqaya / due-now charges /
+    // installation baqaya). Sirf future bill ya upcoming boost
+    // ho to waada chip/pill sach rehta hai magar 75 High floor
+    // nahi lagta — aanay wali rakam par aaj ki High nahi.
+    const dueNowHisaCents=dueBillDuesCents+manualBaqayaCents+charges.chargesCents+installationPendingCents;
+    if(waadaOverdue&&dueNowHisaCents>0)pushSignal(`Waada overdue since ${promiseDate}`,'due_signal_waada_overdue',{date:promiseDate});
     const highPriorityFloor=signalText.length>0;
     const priorityScore=highPriorityFloor?Math.max(rawScore,75):rawScore;
     const group=priorityScore>=75?'High Priority':priorityScore>=35?'Medium Priority':'Low Priority';
+    // Batch28 Due: har future mahina apni satar (Jan 1,500 +
+    // Feb 2,000 kabhi "Jan: 3,500" nahi), har upcoming boost
+    // apni start tareekh ke saath — jama future/upcoming kul.
+    const futureReasonItems=futureOpen.map(row=>({text:`Next month bill ${pkr(row.balance)} (${row.bill.month}) — not due yet, no score points.`,key:'due_reason_next_month',params:{amount:pkr(row.balance),month:row.bill.month}}));
+    const upcomingReasonItems=charges.upcomingBoosts.length
+      ?charges.upcomingBoosts.map(item=>({text:`Upcoming boost ${pkr(item.amountCents)} starts ${item.startDate} — not due yet, no score points.`,key:'due_reason_upcoming_boost',params:{amount:pkr(item.amountCents),date:item.startDate}}))
+      :(upcomingBoostCents>0?[{text:`Upcoming boost ${pkr(upcomingBoostCents)} — not due yet, no score points.`,key:'due_reason_upcoming_boost_no_date',params:{amount:pkr(upcomingBoostCents)}}]:[]);
     const reasonItems=[
       dueOpen.length
         ?(chargesScored&&charges.chargesCents>0
@@ -898,7 +959,9 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
           ?{text:`Ticket/boost charges ${pkr(charges.chargesCents)} pending — no open bill.`,key:'due_reason_charges',params:{amount:pkr(charges.chargesCents)}}
           :installationPendingCents>0
           ?{text:`Installation baqaya ${pkr(installationPendingCents)} pending — collected separately, never as a bill payment.`,key:'due_reason_installation',params:{amount:pkr(installationPendingCents)}}
-          :{text:`Next month bill ${pkr(futureBillCents)} (${futureOpen[0]?.bill.month??''}) — not due yet, no score points.`,key:'due_reason_next_month',params:{amount:pkr(futureBillCents),month:futureOpen[0]?.bill.month??''}},
+          :upcomingReasonItems.length&&!futureReasonItems.length
+          ?upcomingReasonItems[0]
+          :(futureReasonItems[0]??{text:`Next month bill ${pkr(futureBillCents)} (${futureOpen[0]?.bill.month??''}) — not due yet, no score points.`,key:'due_reason_next_month',params:{amount:pkr(futureBillCents),month:futureOpen[0]?.bill.month??''}}),
       // Batch15 Due: when the charge age is what the overdue
       // points read (charges-only, or charges older than the
       // bill), the reason names the charge age instead of a
@@ -927,14 +990,21 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // outstanding figure, and unknown collected is named, not added.
     if(installationPendingCents>0&&(dueOpen.length||manualBaqayaCents>0||charges.chargesCents>0))reasonItems.push({text:`Installation baqaya ${pkr(installationPendingCents)} pending — collected separately, never as a bill payment.`,key:'due_reason_installation',params:{amount:pkr(installationPendingCents)}});
     if(installationStatus==='unknown')reasonItems.push({text:`Installation fee ${pkr(cents(installationFee??0))} written — collected record not saved, so it is not in the total.`,key:'due_reason_install_unknown',params:{amount:pkr(cents(installationFee??0))}});
-    if(futureBillCents>0&&dueOpen.length)reasonItems.push({text:`Next month bill ${pkr(futureBillCents)} (${futureOpen[0].bill.month}) — not due yet, no score points.`,key:'due_reason_next_month',params:{amount:pkr(futureBillCents),month:futureOpen[0].bill.month}});
+    // Batch28 Due: pehli satar mein jo future/upcoming aa gaya
+    // woh dobara nahi; baqi har mahina/boost apni satar par.
+    const firstIsFuture=!dueOpen.length&&!(manualBaqayaCents>0)&&!(charges.chargesCents>0)&&!(installationPendingCents>0)&&futureReasonItems.length>0;
+    const firstIsUpcoming=!dueOpen.length&&!(manualBaqayaCents>0)&&!(charges.chargesCents>0)&&!(installationPendingCents>0)&&!futureReasonItems.length&&upcomingReasonItems.length>0;
+    reasonItems.push(...(firstIsFuture?futureReasonItems.slice(1):futureReasonItems));
+    reasonItems.push(...(firstIsUpcoming?upcomingReasonItems.slice(1):upcomingReasonItems));
     const reasons=reasonItems.map(item=>item.text);
     // Arrears vs current-month split for the summary bar: due bills
     // from before this month are arrears; the manual baqaya is old by
     // nature, so it joins arrears; THIS month's bill alone is the
     // current-month figure. Batch22: future bills and installation
     // baqaya are their own hisay, so arrears + current + next month
-    // + installation === the kul, exactly.
+    // + installation === the kul, exactly. Batch28: upcoming boost
+    // bhi apna hissa hai — arrears + current + next month +
+    // installation + upcoming boost === kul.
     const arrearsCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0)+manualBaqayaCents+charges.arrearsCents;
     const currentMonthCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month===currentMonth?row.balance:0),0)+charges.currentCents;
     // Batch19 DUE2: the honest split behind arrears/current — old
@@ -943,13 +1013,13 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const billArrearsCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0);
     const currentBillCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month===currentMonth?row.balance:0),0);
     const futureBills=futureOpen.map(row=>({month:row.bill.month,balanceCents:row.balance,balance:amount(row.balance),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?row.bill.dueDate:`${row.bill.month}-05`}));
-    const healthTag=recoveryHealthTag({openBillCount:dueOpen.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents,installationPendingCents,futureBillCents});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.area==='string'?customer.area.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:customer.archived===true,phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:dueOpen.length,totalOpenBillCount:open.length,dueBillDuesCents,dueBillDues:amount(dueBillDuesCents),futureBillCents,futureBill:amount(futureBillCents),futureBillCount:futureOpen.length,futureBills,futureMonth:futureBills[0]?.month??null,futureDueDate:futureBills[0]?.dueDate??null,installationPendingCents,installationPending:amount(installationPendingCents),installationFee,installationCollected,installationStatus,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),missingCurrentMonthCents,billArrearsCents,currentBillCents,chargesArrearsCents:charges.arrearsCents,chargesCurrentCents:charges.currentCents,waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
+    const healthTag=recoveryHealthTag({openBillCount:dueOpen.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents,installationPendingCents,futureBillCents,upcomingBoostCents});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.area==='string'?customer.area.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:isArchivedCustomer(customer),phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:dueOpen.length,totalOpenBillCount:open.length,dueBillDuesCents,dueBillDues:amount(dueBillDuesCents),futureBillCents,futureBill:amount(futureBillCents),futureBillCount:futureOpen.length,futureBills,futureMonth:futureBills[0]?.month??null,futureDueDate:futureBills[0]?.dueDate??null,upcomingBoostCents,upcomingBoost:amount(upcomingBoostCents),upcomingBoosts:charges.upcomingBoosts,upcomingBoostStartDate:charges.upcomingBoosts[0]?.startDate??null,collectDueNowCents:dueBillDuesCents+manualBaqayaCents+charges.chargesCents,installationPendingCents,installationPending:amount(installationPendingCents),installationFee,installationCollected,installationStatus,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),missingCurrentMonthCents,billArrearsCents,currentBillCents,chargesArrearsCents:charges.arrearsCents,chargesCurrentCents:charges.currentCents,waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
-  return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),totalNextMonth:amount(rows.reduce((sum,row)=>sum+row.futureBillCents,0)),totalNextMonthCents:rows.reduce((sum,row)=>sum+row.futureBillCents,0),totalInstallation:amount(rows.reduce((sum,row)=>sum+row.installationPendingCents,0)),totalInstallationCents:rows.reduce((sum,row)=>sum+row.installationPendingCents,0),totalInstallationUnknownCount:rows.filter(row=>row.installationStatus==='unknown').length,totalDueNowCents:rows.reduce((sum,row)=>sum+row.outstandingCents-row.futureBillCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')
-    ?'Outstanding amount incl. ticket/boost charges (6–30 points) + overdue days incl. charge age (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, dated ticket/boost charge arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Next-month bills and installation baqaya are shown separately and add no score points. Due dates and profile value are never inferred.'
-    :'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada raise the score to the 75-point High floor. Next-month bills and installation baqaya are shown separately and add no score points. Due dates and profile value are never inferred.'};
+  return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),totalNextMonth:amount(rows.reduce((sum,row)=>sum+row.futureBillCents,0)),totalNextMonthCents:rows.reduce((sum,row)=>sum+row.futureBillCents,0),totalInstallation:amount(rows.reduce((sum,row)=>sum+row.installationPendingCents,0)),totalInstallationCents:rows.reduce((sum,row)=>sum+row.installationPendingCents,0),totalInstallationUnknownCount:rows.filter(row=>row.installationStatus==='unknown').length,totalUpcomingBoost:amount(rows.reduce((sum,row)=>sum+row.upcomingBoostCents,0)),totalUpcomingBoostCents:rows.reduce((sum,row)=>sum+row.upcomingBoostCents,0),totalDueNowCents:rows.reduce((sum,row)=>sum+row.outstandingCents-row.futureBillCents-row.upcomingBoostCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')
+    ?'Outstanding amount incl. ticket/boost charges (6–30 points) + overdue days incl. charge age (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, dated ticket/boost charge arrears, 2+ unpaid bills, or an overdue Waada with a due-now amount raise the score to the 75-point High floor. Next-month bills, upcoming boost fees and installation baqaya are shown separately and add no score points. Due dates and profile value are never inferred.'
+    :'Outstanding amount (6–30 points) + overdue days (0–25) + payment history (0–20; neutral if insufficient) + late receipts (0–15) + saved monthly value (0–10). High ≥75; Medium 35–74; Low <35. Previous-month arrears, 2+ unpaid bills, or an overdue Waada with a due-now amount raise the score to the 75-point High floor. Next-month bills, upcoming boost fees and installation baqaya are shown separately and add no score points. Due dates and profile value are never inferred.'};
 }
 
 

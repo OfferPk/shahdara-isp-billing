@@ -83,7 +83,7 @@ import * as cardStyle from '../customer-card-style.js';
 import * as knownAs from '../known-as-name.js';
 import * as phase3 from '../phase3.js';
 import * as dsIcons from '../ds-icons.js';
-import { customerBillForMonth } from '../form-validation.js'; // batch23 card canonical bill finder
+import { customerBillForMonth, customerReceiptSummary } from '../form-validation.js'; // batch28 lifetime ek universe // batch23 card canonical bill finder
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (file) => readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -128,7 +128,7 @@ const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one :
 const factory = new Function('R', `
   const { t, escapeHtml, humanDate, displayCustomerName, knownAsInlineHtml, taggedFirstMonths, formatReceiptMonth,
     prepaidUntilBadgeHtml, suspensionShieldBadgeHtml, loyaltyBadgeHtml, sameNameBadgeHtml, localDate,
-    summarizeCustomerReceipts, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
+    summarizeCustomerReceipts, customerReceiptSummary, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
     manualBaqayaCardBadgeMarkup, buildCustomerHealthScore, calculatePaymentAllocations, formatAmount, formatPKR, plural,
     customerIdPillClass, healthScoreBandClass, knownAsNameFor, canonicalMohalla, dsIcon, contactActionTargets,
     PAKISTAN_TIME_ZONE, customerBillForMonth } = R;
@@ -146,7 +146,7 @@ function renderCard(customer, state, langCode = 'en', archived = false) {
     t: tFn, escapeHtml, humanDate, displayCustomerName, knownAsInlineHtml, taggedFirstMonths,
     formatReceiptMonth, prepaidUntilBadgeHtml: empty, suspensionShieldBadgeHtml: empty,
     loyaltyBadgeHtml: empty, sameNameBadgeHtml: empty, localDate,
-    summarizeCustomerReceipts: core.summarizeCustomerReceipts,
+    summarizeCustomerReceipts: core.summarizeCustomerReceipts, customerReceiptSummary,
     summarizeCustomerTenure: core.summarizeCustomerTenure,
     derivedBillStatus: core.derivedBillStatus,
     totalOutstandingFigures: mbq.totalOutstandingFigures,
@@ -450,5 +450,5 @@ test('list-cards guards: hex ratchet, dark coverage, parity (no new keys)', () =
   // Re-pin (Due-list block menu 2026-12-15): parity 5,473 → 5,482 — the item adds nine i18n keys, due_block_*, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
   // Re-pin (Due manual-add 2026-12-16): fourteen due_manual_* keys added EN + UR, parity moves by fourteen.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('62' + '33') /* batch23 +13 keys */, 'EN parity');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('62' + '33') /* batch23 +13 keys */, 'UR parity');});
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('62' + '83') /* batch23 +13 keys */, 'EN parity');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('62' + '83') /* batch23 +13 keys */, 'UR parity');});

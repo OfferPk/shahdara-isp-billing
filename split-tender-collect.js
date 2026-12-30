@@ -89,6 +89,11 @@ import { normalizeTransactionCategoryTag, categoryTagLineText } from './transact
 import { promisePaymentLinkOf, promisePaymentLinkLineText } from './promise-payment-link.js';
 import { overpaymentChoiceOf, overpaymentChoiceLineText } from './overpayment-choice.js';
 import { excessCashNoteOf, excessCashNoteLineText } from './excess-cash-note.js';
+// Batch28 QC2: cross-payer note + contributor stamp readers — both
+// modules are import-free, already in the bundle through core.js /
+// nav-quick-collect.js, so the perf budget is untouched.
+import { crossPaymentNoteOf, crossPaymentNoteLineText } from './cross-payment-note.js';
+import { contributorSnapshotFor, paidByContributorOf } from './shared-router-contributors.js';
 import { brandHeaderContentHtml, documentFooterHtml } from './document-branding.js';
 import { receiptCodeForReceipt, verificationStampText } from './receipt-verifier.js';
 // Sharafat 2: the pending-charge readers for the combined status —
@@ -317,10 +322,18 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
   // single-payment submit hands them to the recorder, so the
   // recorder stays the single sanitization point for every one of
   // them; this module only decides WHICH leg each field lands on.
-  // (The cross-payment note, contributor pick and
-  // second-connection tag are NOT threaded here — those stay
-  // single-path fields. Batch19 QC4: the large-cash approval IS
+  // (The second-connection tag is NOT threaded here — it stays a
+  // single-path field. Batch19 QC4: the large-cash approval IS
   // threaded now, per leg, like every other guard.)
+  // Batch28 QC2: the cross-payment note and the contributor pick
+  // thread here too — they name who paid the WHOLE tender, so they
+  // ride BOTH legs exactly like the collection note: each leg's
+  // record says who paid it, the contributor's paid total sums
+  // both legs, and voiding one leg never erases who paid the other.
+  // The contributor id resolves to its snapshot HERE only so the
+  // pre-validation below mirrors the recorder's stamp; the id
+  // itself rides to the recorder, which re-resolves it at record
+  // time exactly as the single submit does.
   const shared = {
     collectedBy: String(spec?.collectedBy ?? '').trim(),
     collectionPlace: String(spec?.collectionPlace ?? '').trim(),
@@ -328,6 +341,9 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
     urduNote: String(spec?.urduNote ?? '').trim(),
     categoryTag: String(spec?.categoryTag ?? '').trim(),
     promiseLink: spec?.promiseLink,
+    crossPayment: spec?.crossPayment || undefined,
+    paidByContributorId: spec?.paidByContributorId || undefined,
+    paidByContributor: contributorSnapshotFor(customer, spec?.paidByContributorId) ?? undefined,
     waiveLateFee: spec?.waiveLateFee === true
   };
   // The waiver rides the leg that settles the target bill (see
@@ -374,6 +390,10 @@ export function validateSplitTender(state, spec, referenceDate = new Date()) {
       urduNote: shared.urduNote || undefined,
       categoryTag: shared.categoryTag || undefined,
       promiseLink: shared.promiseLink || undefined,
+      // Batch28 QC2: cross-payer note + contributor stamp mirror
+      // the recording call per leg (both legs, see shared above).
+      crossPayment: shared.crossPayment,
+      paidByContributor: shared.paidByContributor,
       transactionId: leg.transactionId || undefined,
       senderTitle: leg.senderTitle || undefined,
       senderDigits: leg.senderDigits || undefined,
@@ -481,7 +501,12 @@ export function executeSplitTenderCollection(state, spec, { execute, referenceDa
     collectionMohalla: clean.shared.collectionMohalla || undefined,
     urduNote: clean.shared.urduNote || undefined,
     categoryTag: clean.shared.categoryTag || undefined,
-    promiseLink: clean.shared.promiseLink || undefined
+    promiseLink: clean.shared.promiseLink || undefined,
+    // Batch28 QC2: who paid the whole tender rides BOTH legs —
+    // the cross-payer note and the contributor pick, exactly as
+    // the single submit hands them to the recorder.
+    crossPayment: clean.shared.crossPayment,
+    paidByContributorId: clean.shared.paidByContributorId
   };
   const legFields = (leg, index) => {
     const legNo = index + 1;
@@ -753,6 +778,11 @@ export function buildSplitTenderReceipt(state, customerId, groupId, tickets = nu
   const choiceEntry = entries.find(({ payment }) => overpaymentChoiceOf(payment) !== null);
   const excessEntry = entries.find(({ payment }) => excessCashNoteOf(payment) !== null);
   const remainderWaadaEntry = entries.find(({ payment }) => remainderWaadaOf(payment) !== null);
+  // Batch28 QC2: who paid the whole tender — identical on both
+  // legs by construction; read off whichever leg carries each one
+  // so a voided leg 1 never hides the payer of the leg that stands.
+  const crossEntry = entries.find(({ payment }) => crossPaymentNoteOf(payment) !== null);
+  const contributorEntry = entries.find(({ payment }) => paidByContributorOf(payment) !== null);
 
   return {
     splitGroupId: groupId,
@@ -790,6 +820,10 @@ export function buildSplitTenderReceipt(state, customerId, groupId, tickets = nu
     urduNote: String(firstLegPayment.urduNote ?? '').trim(),
     categoryTag: normalizeTransactionCategoryTag(firstLegPayment.categoryTag) || '',
     promiseLink: promisePaymentLinkOf(firstLegPayment),
+    // Batch28 QC2: the cross-payer note + contributor stamp the
+    // legs recorded — null when the split carries neither.
+    crossPayment: crossEntry ? crossPaymentNoteOf(crossEntry.payment) : null,
+    paidByContributor: contributorEntry ? paidByContributorOf(contributorEntry.payment) : null,
     lateFeeWaived: waiver !== null,
     waivedAmount: waiver ? waiver.waivedAmount : 0,
     overpaymentChoice: choiceEntry ? overpaymentChoiceOf(choiceEntry.payment) : null,
@@ -876,7 +910,7 @@ function splitSalesTaxCents(combined) {
 // callers that put them in HTML must escape them.
 function splitCollectionFields(combined) {
   if (!combined || typeof combined !== 'object') {
-    return { collectionNote: '', urduNote: '', category: '', promise: '', choice: '', excess: '', waivedAmount: 0, remainderWaada: null };
+    return { collectionNote: '', urduNote: '', category: '', promise: '', choice: '', excess: '', crossPayer: '', contributor: '', waivedAmount: 0, remainderWaada: null };
   }
   const remainderWaada = remainderWaadaOf(combined);
   return {
@@ -888,6 +922,11 @@ function splitCollectionFields(combined) {
       : '',
     choice: overpaymentChoiceLineText(combined.overpaymentChoice),
     excess: excessCashNoteLineText(combined.excessCashNote),
+    // Batch28 QC2: who paid — the cross-payer in the note's own
+    // plain words, the contributor by snapshot name; '' when the
+    // split carries neither, so old combined objects render as before.
+    crossPayer: crossPaymentNoteLineText(crossPaymentNoteOf(combined)),
+    contributor: paidByContributorOf(combined)?.name || '',
     waivedAmount: Number(combined.waivedAmount) > 0 ? Number(combined.waivedAmount) : 0,
     remainderWaada
   };
@@ -956,6 +995,8 @@ export function formatSplitTenderWhatsAppText(combined) {
     ...(fields.urduNote ? [`📝 *Note / نوٹ:* ${fields.urduNote}`] : []),
     ...(fields.category ? [`🏷️ *Category / زمرہ:* ${fields.category}`] : []),
     ...(fields.promise ? [`🤝 *${fields.promise}*`] : []),
+    ...(fields.crossPayer ? [`👤 *${fields.crossPayer}*`] : []),
+    ...(fields.contributor ? [`👥 *Contributor / حصہ دار:* ${fields.contributor}`] : []),
     ...(fields.waivedAmount > 0 ? [`🎟️ *${t('lfw_whatsapp', null, { amount: formatAmount(fields.waivedAmount) })}*`] : []),
     ...(fields.choice ? [`🪙 *${fields.choice}*`] : []),
     ...(fields.excess ? [`🪙 *${fields.excess}*`] : []),
@@ -1034,6 +1075,8 @@ export function generateSplitTenderReceiptHtml(combined, {
     ...(fields.urduNote ? [`<div class="receipt-field"><dt>Note / نوٹ:</dt><dd dir="rtl" lang="ur">${escapeHtml(fields.urduNote)}</dd></div>`] : []),
     ...(fields.category ? [`<div class="receipt-field"><dt>Category / زمرہ:</dt><dd>${escapeHtml(fields.category)}</dd></div>`] : []),
     ...(fields.promise ? [`<div class="receipt-field"><dt>Promise / وعدہ:</dt><dd>${escapeHtml(fields.promise)}</dd></div>`] : []),
+    ...(fields.crossPayer ? [`<div class="receipt-field"><dt>Paid by / ادا کنندہ:</dt><dd>${escapeHtml(fields.crossPayer.replace(/^Paid by /, ''))}</dd></div>`] : []),
+    ...(fields.contributor ? [`<div class="receipt-field"><dt>Contributor / حصہ دار:</dt><dd>${escapeHtml(fields.contributor)}</dd></div>`] : []),
     ...(fields.waivedAmount > 0 ? [`<div class="receipt-field"><dt>Late Fee Waived / لیٹ فیس معاف:</dt><dd>-${escapeHtml(formatAmount(fields.waivedAmount))}</dd></div>`] : []),
     ...(fields.choice ? [`<div class="receipt-field"><dt>Extra / اضافی:</dt><dd>${escapeHtml(fields.choice)}</dd></div>`] : []),
     ...(fields.excess ? [`<div class="receipt-field"><dt>Extra / اضافی:</dt><dd>${escapeHtml(fields.excess)}</dd></div>`] : []),

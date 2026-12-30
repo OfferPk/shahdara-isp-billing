@@ -9,7 +9,12 @@
 // ordinary form submit records it, exactly like a typed amount.
 // A figure is read as its whole-rupee digit string: a paisa tail
 // is dropped, never rounded up and never guessed, and a missing or
-// unusable figure reads as no digits at all.
+// unusable figure reads as no digits at all. Batch28 QC1: a figure
+// that still CARRIES its paisa tail (a chip / prefill wrote
+// 2000.00) is never edited in one blind step — the first keypress
+// only clears the tail (2000.00 + backspace = 2000, never 200;
+// 1500.50 + 0 = 1500, never 15000), and the next keypress edits
+// the whole-rupee figure the operator now sees.
 export const AMOUNT_KEYPAD_KEYS = Object.freeze([
   '1', '2', '3',
   '4', '5', '6',
@@ -154,21 +159,52 @@ export function amountKeypadDigitsOf(value) {
 }
 
 /**
+ * Batch28 QC1: true only when the field still carries a plain
+ * figure's paisa tail — 2000.00, 1500.50, 1,500.50, the Arabic
+ * decimal separator spelling — so the first keypress can clear
+ * exactly that tail and nothing else. A word figure (1.5 lakh), an
+ * exponent spelling, or a figure the digit reader refuses carries
+ * no tail here: those keep their pinned reading, never a guess.
+ */
+export function amountKeypadHasDecimalTail(value) {
+  if (!amountKeypadDigitsOf(value)) return false;
+  const ascii = foldKeypadDigits(String(value).normalize('NFKC'))
+    .replace(/\u066C/g, ',').replace(/\u066B/g, '.');
+  const trimmed = ascii.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+    .replace(/[\u00AD\u061C\u0640\u200B-\u200F\u202A-\u202E\u2060\u20E3\uFE0F\uFEFF]/g, '').trim()
+    .replace(/^(?:pkr|rs\.?|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*:?\s*/i, '')
+    .replace(/\s*(?:pkr|rs\.?|rupees?|روپے|روپیہ|روپيہ|روپيه)\s*(?:\/-)?\s*[:۔.]?\s*$/i, '')
+    .replace(/\s*\/-\s*[:۔.]?\s*$/, '');
+  return /^[-+]?(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})*,\d{3}|\d{1,3}(?: \d{3})+|\d{1,2}(?: \d{2})* \d{3}|\d+)\.\d*$/.test(trimmed);
+}
+
+/**
  * The digit string with one digit appended. A key that is not a
  * digit leaves the figure as it is (normalised to its digit
- * string); it never invents a digit.
+ * string); it never invents a digit. Batch28 QC1: on a figure
+ * still carrying its paisa tail the press only clears the tail —
+ * the digit is NOT glued onto the rupees (1500.50 + 0 = 1500,
+ * never 15000); the next press appends as usual.
  */
 export function amountKeypadAppendDigit(current, digit) {
   const digits = amountKeypadDigitsOf(current);
+  if (amountKeypadHasDecimalTail(current)) return digits;
   const canonical = canonicalDigitKey(digit);
   if (!canonical) return digits;
   if (digits.length >= AMOUNT_KEYPAD_MAX_DIGITS) return digits;
   return digits + canonical;
 }
 
-/** The digit string with its last digit dropped; empty stays empty. */
+/**
+ * The digit string with its last digit dropped; empty stays empty.
+ * Batch28 QC1: on a figure still carrying its paisa tail the press
+ * only clears the tail — 2000.00 + backspace = 2000, never 200;
+ * the next press drops a rupee digit as usual.
+ */
 export function amountKeypadBackspace(current) {
-  return amountKeypadDigitsOf(current).slice(0, -1);
+  const digits = amountKeypadDigitsOf(current);
+  if (amountKeypadHasDecimalTail(current)) return digits;
+  return digits.slice(0, -1);
 }
 
 /** The digit string cleared: no figure at all. */
@@ -179,7 +215,9 @@ export function amountKeypadClear() {
 /**
  * One key press applied to the current figure: a digit appends,
  * backspace drops the last digit, clear empties the field, and any
- * other key leaves the figure exactly as it is.
+ * other key leaves the figure exactly as it is. On a figure still
+ * carrying its paisa tail, a digit or backspace press only clears
+ * the tail first (Batch28 QC1 — both keypads share this seam).
  */
 export function amountKeypadApplyKey(current, key) {
   const control = canonicalControlKey(key);

@@ -18,9 +18,14 @@
  * — never re-implemented here):
  * - An explicit ID — a leading "#" (the way the app itself writes a
  *   connection ID, "#102") or a dashed id with a digit in it (a UUID,
- *   "seed-001") — matches exactly that record only, case-insensitively
- *   for the record id. No exact hit means no results at all; the
- *   operator said "ID" and the box does not guess a phone instead.
+ *   "seed-001") — matches exactly that record first, case-insensitively
+ *   for the record id. Batch28: with no exact hit the same dashed
+ *   shape may be a PPPoE username or router serial, so the identity
+ *   branch answers; the box still never guesses a phone instead.
+ * - CNIC digits (full or a fragment of 4+ digits, dashes/spaces
+ *   ignored) and the network identity — PPPoE username, static IP,
+ *   MAC address, router serial, via the existing identitySearchMatches
+ *   (Batch28; label "Any identifier" ab sach hai).
  * - A bare query is tried as an ID first: a full ID ("102", "#102",
  *   "seed-001") returns that one customer alone, never look-alikes.
  *   With no exact hit it falls through to the other branches, exactly
@@ -150,11 +155,51 @@ export function unifiedIdentifierIsExplicitId(query) {
 }
 
 /**
+ * Batch28 Customers: CNIC + network identity bhi "Any identifier"
+ * hai — pehle CNIC fragment/full, PPPoE, MAC aur static IP sab 0
+ * result detay thay jabke label "Any identifier" tha. CNIC
+ * digit-match core ke customerMatchesQuery jaisa hai (digit-shaped
+ * query, kam az kam 4 digit, stored CNIC ke digits mein shamil;
+ * all-zero placeholder CNIC kabhi nahi milta). Identity maujooda
+ * identitySearchMatches hi hai (customer-search-filter ke Identity
+ * field se: PPPoE username, static IP, MAC, router serial,
+ * separator-free MAC samet) — naya qaida nahi. Identifier ek token
+ * hota hai, is liye identity sirf single-token query par chalti
+ * hai; mixed name+digits ka dono-hisa qaida (Batch6) barqarar hai.
+ * Typed query yahan se kahin bahar nahi jati — preview/filename/
+ * toast mein sirf search-on boolean jata hai (app.js).
+ */
+const unifiedIdentityOrCnicMatches = (customer, needle) => {
+  if (/^[+#()\d\s-]+$/.test(needle)) {
+    const digits = needle.replace(/\D/g, '');
+    if (digits.length >= 4 && !/^0+$/.test(digits)) {
+      for (const key of ['cnic', 'customerCnic']) {
+        const stored = normalizedQuery(unifiedSafeGet(customer, key));
+        if (!stored || unifiedIsPlaceholder(stored)) continue;
+        const storedDigits = stored.replace(/\D/g, '');
+        if (storedDigits.length >= digits.length
+          && !/^0+$/.test(storedDigits)
+          && storedDigits.includes(digits)) return true;
+      }
+    }
+  }
+  if (!/\s/.test(needle)) {
+    try {
+      if (customerMatchesSearchField(customer, 'identity', needle)) return true;
+    } catch { /* damaged identity field: no match, never a crash */ }
+  }
+  return false;
+};
+
+/**
  * Does one customer match the query in the unified box? An explicit
  * ID ("#102", a UUID, "seed-001") matches exactly that record only
- * (Plan 451); a bare query matches its exact-ID customer first, then
- * falls through to any digits of the phone number (Plan 352) or the
- * name branch (SISP-165). A blank query matches everyone.
+ * (Plan 451) — Batch28: exact hit na ho to wahi shakl PPPoE/serial
+ * bhi ho sakti hai, is liye identity/CNIC match bhi jawab hai,
+ * phone/name ka andaza phir bhi kabhi nahi. A bare query matches
+ * its exact-ID customer first, then falls through to CNIC/identity,
+ * any digits of the phone number (Plan 352) or the name branch
+ * (SISP-165). A blank query matches everyone.
  */
 export function unifiedIdentifierMatches(customer, query) {
   const rawNeedle = normalizedQuery(query);
@@ -168,17 +213,26 @@ export function unifiedIdentifierMatches(customer, query) {
   // A placeholder query ('unknown', 'tbd') was never typed text for
   // a real customer; it matches nobody, not the placeholder row.
   if (unifiedIsPlaceholder(needle)) return false;
-  // An explicit ID is answered by the exact match alone — the box
+  // An explicit ID is answered by the exact match first — the box
   // never guesses a phone number for a query the operator marked
-  // as an ID.
+  // as an ID. Batch28: wahi dashed shakl PPPoE username ya router
+  // serial bhi hoti hai ("pattern-user-7"), is liye exact hit ke
+  // baghair identity/CNIC match jawab hai; phone/name phir bhi nahi.
   const idForm = needle.replace(/^\+(?=\d)/, '');
-  if (unifiedIdentifierIsExplicitId(needle)) return customerIdLookupMatches(customer, idForm);
+  if (unifiedIdentifierIsExplicitId(needle)) {
+    return customerIdLookupMatches(customer, idForm)
+      || unifiedIdentityOrCnicMatches(customer, needle);
+  }
   // A bare query is checked against the exact ID first, so #102
   // matches "102" even when its phone does not contain 102. (The
   // list filter returns an exact hit alone; this predicate only
   // answers for one customer at a time.)
   if ((customerIdLookupIsIdQuery(needle) || customerIdLookupIsIdQuery(idForm))
     && customerIdLookupMatches(customer, idForm)) return true;
+  // Batch28: CNIC digit-match + network identity (PPPoE / static
+  // IP / MAC / serial) — exact-ID tarjeeh ke baad, phone/name se
+  // pehle; mixed name+digits par ye helper khud ruk jata hai.
+  if (unifiedIdentityOrCnicMatches(customer, needle)) return true;
   // Plan 352: digit-normalized partial phone — the typed digits
   // match any substring of the stored number, whatever the stored
   // or typed formatting. The landlord/guarantor phone is not
@@ -219,12 +273,16 @@ export function filterCustomersByUnifiedIdentifier(customers, query) {
   if (needle === null) return [];
   if (!needle) return list.slice();
   if (unifiedIsPlaceholder(needle)) return [];
-  // An explicit ID answers exactly or not at all — the box never
-  // guesses a phone number for a query the operator marked as an ID.
+  // An explicit ID answers exactly first — the box never guesses a
+  // phone number for a query the operator marked as an ID.
+  // Batch28: exact hit na ho to predicate ka explicit branch sirf
+  // identity/CNIC (PPPoE/serial wali dashed shakl) talaash karta
+  // hai, is liye neechay wala filter hi jawab hai; deleted exact
+  // hit phir bhi khaali hai, kisi aur ko nahi uthata.
   const idForm = needle.replace(/^\+(?=\d)/, '');
   if (unifiedIdentifierIsExplicitId(needle)) {
     const hit = findCustomerById(list, idForm);
-    return hit && !unifiedIsDeleted(hit) ? [hit] : [];
+    if (hit) return unifiedIsDeleted(hit) ? [] : [hit];
   }
   // A bare query is tried as a full ID first (Plan 451): "102"
   // returns #102 alone and never drags in #1021. With no exact hit

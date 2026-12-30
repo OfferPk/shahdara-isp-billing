@@ -74,6 +74,29 @@ export const METHOD_COLORS = {
   'Other': '#64748b'
 };
 
+// Batch28 Dashboard (Chief, 2026-12-30): chart TEXT rang theme
+// hisaab — bar/dot ke chamkeelay rang (#10b981/#f59e0b/#ef4444/
+// #64748b) light surface par 1.95-4.32 contrast thay, gintee
+// parhna mushkil. Text ke liye gehra light rang aur halka dark
+// rang, dono theme mein >= 4.5:1 (light #f0f5f2 sunken / safed,
+// dark #14241f dk-bg / #182d27 dk-surface par naapa gaya).
+// dashboard.css achhoota hai (census) — style yahi module SVG
+// ke andar inject karta hai, [data-theme="dark"] par badal jata
+// hai. Bar/dot rang waisay ke waisay hain.
+export const CHART_TEXT_COLORS = Object.freeze({
+  good: Object.freeze({ light: '#047857', dark: '#34d399' }),
+  watch: Object.freeze({ light: '#92400e', dark: '#fbbf24' }),
+  danger: Object.freeze({ light: '#b91c1c', dark: '#f87171' }),
+  neutral: Object.freeze({ light: '#475569', dark: '#94a3b8' })
+});
+export const CHART_TEXT_STYLE = `<style>${Object.entries(CHART_TEXT_COLORS)
+  .map(([key, color]) => `.b28-chart-text-${key}{fill:${color.light}}`)
+  .join('')}${Object.entries(CHART_TEXT_COLORS)
+  .map(([key, color]) => `[data-theme="dark"] .b28-chart-text-${key}{fill:${color.dark}}`)
+  .join('')}</style>`;
+const chartTextClass = (key) => `b28-chart-text-${key}`;
+const chartTextFill = (key) => CHART_TEXT_COLORS[key].light;
+
 export function getMethodColor(methodName, index = 0) {
   if (typeof methodName === 'string' && Object.hasOwn(METHOD_COLORS, methodName)) {
     return METHOD_COLORS[methodName];
@@ -646,7 +669,7 @@ export function renderMonthlyTrendSvg(trends, { targetRevenue = null } = {}) {
     const targetY = plotY + plotH - (targetVal / yCeil) * plotH;
     targetSvg = `
       <line class="chart-target-line" x1="${plotX}" y1="${targetY}" x2="${plotX + plotW}" y2="${targetY}" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="5 3" />
-      <text class="chart-target-label" x="${plotX + plotW}" y="${targetY - 5}" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="#6366f1">Target: ${formatPKR(targetVal)}</text>
+      <text class="chart-target-label" x="${plotX + plotW}" y="${targetY - 5}" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="var(--ink, #182e2a)">Target: ${formatPKR(targetVal)}</text>
     `;
   }
 
@@ -911,20 +934,27 @@ export function renderCustomerHealthSvg(healthData) {
   const barH = 22;
 
   const categories = [
-    { key: 'goodStanding', label: 'Good Standing', count: goodStanding.count || 0, percent: goodStanding.percent || 0, totalDue: 0, color: '#10b981' },
-    { key: 'watchlist', label: 'Watchlist', count: watchlist.count || 0, percent: watchlist.percent || 0, totalDue: watchlist.totalDue || 0, color: '#f59e0b' },
-    { key: 'delinquent', label: 'Delinquent', count: delinquent.count || 0, percent: delinquent.percent || 0, totalDue: delinquent.totalDue || 0, color: '#ef4444' },
-    { key: 'offline', label: 'Offline', count: offline.count || 0, percent: offline.percent || 0, totalDue: offline.totalDue || 0, color: '#64748b' }
+    { key: 'goodStanding', label: 'Good Standing', count: goodStanding.count || 0, percent: goodStanding.percent || 0, totalDue: 0, color: '#10b981', textKey: 'good' },
+    { key: 'watchlist', label: 'Watchlist', count: watchlist.count || 0, percent: watchlist.percent || 0, totalDue: watchlist.totalDue || 0, color: '#f59e0b', textKey: 'watch' },
+    { key: 'delinquent', label: 'Delinquent', count: delinquent.count || 0, percent: delinquent.percent || 0, totalDue: delinquent.totalDue || 0, color: '#ef4444', textKey: 'danger' },
+    { key: 'offline', label: 'Offline', count: offline.count || 0, percent: offline.percent || 0, totalDue: offline.totalDue || 0, color: '#64748b', textKey: 'neutral' }
   ];
 
   let currentX = plotX;
   let segmentsSvg = '';
 
+  const nonzeroAfter = categories.map((cat, idx) =>
+    categories.slice(idx + 1).filter((row) => row.count > 0).length);
   categories.forEach((cat, idx) => {
     if (cat.count === 0) return;
     const isFirst = idx === 0 || currentX === plotX;
     const isLast = idx === categories.length - 1 || (currentX + (cat.count / totalTracked) * barW >= plotX + barW - 1);
-    const segW = Math.max(6, (cat.count / totalTracked) * barW);
+    // Batch28: min width 6 kul bar se bahar nahi — 97/1/1/1 par
+    // purana max(6, share) 388+6+6+6=406 bana kar track se bahar
+    // nikal jata tha. Ab har segment baqi jagah mein se aagay
+    // walon ke min (6 har ek) bacha kar bandhta hai, jama = barW.
+    const roomLeft = plotX + barW - currentX - nonzeroAfter[idx] * 6;
+    const segW = Math.max(0, Math.min(Math.max(6, (cat.count / totalTracked) * barW), roomLeft));
 
     segmentsSvg += `
       <rect x="${currentX}" y="${plotY}" width="${segW}" height="${barH}" fill="${cat.color}" rx="${isFirst || isLast ? 4 : 0}">
@@ -956,13 +986,14 @@ export function renderCustomerHealthSvg(healthData) {
         <rect width="${colW}" height="${rowH - 6}" rx="6" fill="var(--surface-sunken, #f0f5f2)" stroke="var(--line, #e2ece7)" stroke-width="1" />
         <circle cx="16" cy="18" r="6" fill="${cat.color}" />
         <text x="30" y="21" font-family="'DM Sans', system-ui, sans-serif" font-size="11.5" font-weight="700" fill="var(--ink, #182e2a)">${cat.label}</text>
-        <text x="${colW - 12}" y="22" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="13" font-weight="800" fill="${cat.color}">${cat.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${cat.percent}%)</tspan></text>
+        <text class="health-count-text ${chartTextClass(cat.textKey)}" x="${colW - 12}" y="22" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="13" font-weight="800" fill="${chartTextFill(cat.textKey)}">${cat.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #586e65)">(${cat.percent}%)</tspan></text>
         <text x="30" y="38" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">${subText}</text>
       </g>
     `;
   }).join('');
 
   return `<svg class="chart-svg chart-health-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Customer Health and Delinquency Distribution Chart: ${goodStanding.count || 0} in good standing, ${watchlist.count || 0} in watchlist, ${delinquent.count || 0} delinquent, ${offline.count || 0} offline out of ${totalTracked} total subscribers">
+    ${CHART_TEXT_STYLE}
     <g class="health-bar-container">
       <rect x="${plotX}" y="${plotY}" width="${barW}" height="${barH}" rx="4" fill="var(--line, #e2ece7)" />
       ${segmentsSvg}
@@ -1082,7 +1113,7 @@ export function renderPaymentMethodSvg(data, { width = 480, height = 240 } = {})
         <text x="18" y="9" font-family="'DM Sans', system-ui, sans-serif" font-size="11.5" font-weight="600" fill="var(--ink, #182e2a)">${escapeXml(truncateMethodLegendLabel(m.method))}</text>
         <text x="18" y="22" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">${m.count} tx${m.count === 1 ? '' : 's'} · avg ${formatPKR(m.avgAmount)}</text>
         <text x="${width - legendX - 12}" y="10" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="11.5" font-weight="700" fill="var(--ink, #182e2a)">${formatPKR(m.amount)}</text>
-        <text x="${width - legendX - 12}" y="22" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="10" font-weight="600" fill="${color}">${m.percent}%</text>
+        <text x="${width - legendX - 12}" y="22" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="10" font-weight="700" fill="var(--muted, #586e65)">${m.percent}%</text>
       </g>
     `;
   }).join('');
@@ -1157,13 +1188,15 @@ export function renderChurnRiskGaugeSvg(riskData, { width = 480, height = 240 } 
   const pointerY = cy - (R - 6) * Math.sin(pointerAngle);
 
   let riskColor = '#10b981';
-  if (riskData.riskTier === 'high') riskColor = '#ef4444';
-  else if (riskData.riskTier === 'moderate') riskColor = '#f59e0b';
+  let riskTextKey = 'good';
+  if (riskData.riskTier === 'high') { riskColor = '#ef4444'; riskTextKey = 'danger'; }
+  else if (riskData.riskTier === 'moderate') { riskColor = '#f59e0b'; riskTextKey = 'watch'; }
 
   const cardW = 224;
   const cardX = 236;
 
   return `<svg class="chart-svg chart-churn-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Customer Retention and Churn Risk Gauge: Score ${score}%, ${escapeXml(riskData.riskTierLabel)}. ${riskData.highRisk.count} high-risk accounts (${formatPKR(riskData.highRisk.totalDue)} dues), ${riskData.moderateRisk.count} moderate-risk accounts (${formatPKR(riskData.moderateRisk.totalDue)} dues)">
+    ${CHART_TEXT_STYLE}
     <!-- Semicircle track zones -->
     <g class="gauge-zones">
       <path d="${greenArc}" fill="#10b981" opacity="0.85">
@@ -1186,8 +1219,8 @@ export function renderChurnRiskGaugeSvg(riskData, { width = 480, height = 240 } 
 
     <!-- Center readout -->
     <g class="gauge-center-text" text-anchor="middle">
-      <text x="${cx}" y="${cy + 29}" font-family="Manrope, system-ui, sans-serif" font-size="22" font-weight="800" fill="${riskColor}">${score}%</text>
-      <text x="${cx}" y="${cy + 61}" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="${riskColor}">${escapeXml(riskData.riskTierLabel)}</text>
+      <text x="${cx}" y="${cy + 29}" class="churn-score-text ${chartTextClass(riskTextKey)}" font-family="Manrope, system-ui, sans-serif" font-size="22" font-weight="800" fill="${chartTextFill(riskTextKey)}">${score}%</text>
+      <text x="${cx}" y="${cy + 61}" class="${chartTextClass(riskTextKey)}" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="700" fill="${chartTextFill(riskTextKey)}">${escapeXml(riskData.riskTierLabel)}</text>
       <text x="${cx}" y="${cy + 77}" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">Weighted Risk Score</text>
     </g>
 
@@ -1197,33 +1230,33 @@ export function renderChurnRiskGaugeSvg(riskData, { width = 480, height = 240 } 
       <g class="cohort-card cohort-high" tabindex="0" role="graphics-symbol" aria-label="High Risk: ${riskData.highRisk.count} accounts (${riskData.highRisk.percent}%), ${formatPKR(riskData.highRisk.totalDue)} overdue">
         <rect width="${cardW}" height="42" rx="6" fill="rgba(239, 68, 68, 0.08)" stroke="rgba(239, 68, 68, 0.25)" stroke-width="1" />
         <circle cx="14" cy="21" r="5" fill="#ef4444" />
-        <text x="26" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="700" fill="#b91c1c">High Risk</text>
+        <text class="${chartTextClass('danger')}" x="26" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="700" fill="#b91c1c">High Risk</text>
         <text x="26" y="32" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">Dues: ${formatPKR(riskData.highRisk.totalDue)}</text>
-        <text x="${cardW - 10}" y="24" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="#b91c1c">${riskData.highRisk.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${riskData.highRisk.percent}%)</tspan></text>
+        <text class="churn-count-text ${chartTextClass('danger')}" x="${cardW - 10}" y="24" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="${chartTextFill('danger')}">${riskData.highRisk.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${riskData.highRisk.percent}%)</tspan></text>
       </g>
 
       <!-- Moderate Risk -->
       <g class="cohort-card cohort-mod" transform="translate(0, 48)" tabindex="0" role="graphics-symbol" aria-label="Moderate Risk: ${riskData.moderateRisk.count} accounts (${riskData.moderateRisk.percent}%), ${formatPKR(riskData.moderateRisk.totalDue)} dues">
         <rect width="${cardW}" height="42" rx="6" fill="rgba(245, 158, 11, 0.08)" stroke="rgba(245, 158, 11, 0.25)" stroke-width="1" />
         <circle cx="14" cy="21" r="5" fill="#f59e0b" />
-        <text x="26" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="700" fill="#b45309">Moderate Risk</text>
+        <text class="${chartTextClass('watch')}" x="26" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="700" fill="#92400e">Moderate Risk</text>
         <text x="26" y="32" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">Dues: ${formatPKR(riskData.moderateRisk.totalDue)}</text>
-        <text x="${cardW - 10}" y="24" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="#b45309">${riskData.moderateRisk.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${riskData.moderateRisk.percent}%)</tspan></text>
+        <text class="churn-count-text ${chartTextClass('watch')}" x="${cardW - 10}" y="24" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="${chartTextFill('watch')}">${riskData.moderateRisk.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${riskData.moderateRisk.percent}%)</tspan></text>
       </g>
 
       <!-- Healthy -->
       <g class="cohort-card cohort-low" transform="translate(0, 96)" tabindex="0" role="graphics-symbol" aria-label="Healthy Accounts: ${riskData.lowRisk.count} (${riskData.lowRisk.percent}%)">
         <rect width="${cardW}" height="42" rx="6" fill="rgba(16, 185, 129, 0.08)" stroke="rgba(16, 185, 129, 0.25)" stroke-width="1" />
         <circle cx="14" cy="21" r="5" fill="#10b981" />
-        <text x="26" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="700" fill="#047857">Healthy Retained</text>
+        <text class="${chartTextClass('good')}" x="26" y="18" font-family="'DM Sans', system-ui, sans-serif" font-size="11" font-weight="700" fill="#047857">Healthy Retained</text>
         <text x="26" y="32" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">Zero overdue balance</text>
-        <text x="${cardW - 10}" y="24" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="#047857">${riskData.lowRisk.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${riskData.lowRisk.percent}%)</tspan></text>
+        <text class="churn-count-text ${chartTextClass('good')}" x="${cardW - 10}" y="24" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12" font-weight="800" fill="${chartTextFill('good')}">${riskData.lowRisk.count} <tspan font-size="10" font-weight="600" fill="var(--muted, #71817c)">(${riskData.lowRisk.percent}%)</tspan></text>
       </g>
 
       <!-- At-Risk Revenue Callout -->
       <g transform="translate(0, 146)">
         <text x="0" y="14" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="600" fill="var(--muted, #71817c)">Total Revenue at Risk:</text>
-        <text x="${cardW}" y="14" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="11.5" font-weight="800" fill="#b91c1c">${formatPKR(riskData.atRiskRevenue)}</text>
+        <text class="${chartTextClass('danger')}" x="${cardW}" y="14" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="11.5" font-weight="800" fill="${chartTextFill('danger')}">${formatPKR(riskData.atRiskRevenue)}</text>
       </g>
     </g>
 
@@ -1290,7 +1323,10 @@ export function renderAreaCollectionHeatmapSvg(heatmapData, { filter = 'all', wi
   const rowsMarkup = displayAreas.map((item, idx) => {
     const y = rowStartY + idx * rowHeight;
     const ratePercent = Math.min(100, Math.max(0, item.recoveryRate));
-    const fillW = Math.round((ratePercent / 100) * barWidth);
+    const fillW = Math.min(barWidth, Math.round((ratePercent / 100) * barWidth));
+    const tierTextKey = item.tier === 'high' ? 'good'
+      : item.tier === 'moderate' ? 'watch'
+      : item.tier === 'lagging' ? 'danger' : 'neutral';
 
     return `
       <g class="heatmap-area-row" transform="translate(10, ${y})" tabindex="0" role="graphics-symbol" aria-label="${escapeXml(item.area)}: Recovery ${item.recoveryRate}%, Collected ${formatPKR(item.collected)} of ${formatPKR(item.billed)}, Total Due ${formatPKR(item.totalDue)}">
@@ -1303,13 +1339,13 @@ export function renderAreaCollectionHeatmapSvg(heatmapData, { filter = 'all', wi
           <rect width="${barWidth}" height="10" rx="5" fill="var(--surface-sunken, #e2ece7)" opacity="0.8"/>
           ${fillW > 0 ? `<rect width="${fillW}" height="10" rx="5" fill="${item.heatColor}"/>` : ''}
           <text x="0" y="21" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">Coll: ${formatPKR(item.collected)} / ${formatPKR(item.billed)}</text>
-          ${item.totalDue > 0 ? `<text x="${barWidth}" y="21" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="600" fill="#b91c1c">Due: ${formatPKR(item.totalDue)}</text>` : ''}
+          ${item.totalDue > 0 ? `<text class="${chartTextClass('danger')}" x="${barWidth}" y="21" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="600" fill="${chartTextFill('danger')}">Due: ${formatPKR(item.totalDue)}</text>` : ''}
         </g>
 
         <!-- Recovery Rate & Tier Badge -->
         <g transform="translate(${width - 20}, 14)">
-          <text x="0" y="0" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12.5" font-weight="800" fill="${item.heatColor}">${item.recoveryRate}%</text>
-          <text x="0" y="13" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="600" fill="${item.heatColor}">${escapeXml(item.tierLabel.split(' ')[0])}</text>
+          <text class="heatmap-rate-text ${chartTextClass(tierTextKey)}" x="0" y="0" text-anchor="end" font-family="Manrope, system-ui, sans-serif" font-size="12.5" font-weight="800" fill="${chartTextFill(tierTextKey)}">${item.recoveryRate}%</text>
+          <text class="${chartTextClass(tierTextKey)}" x="0" y="13" text-anchor="end" font-family="'DM Sans', system-ui, sans-serif" font-size="10" font-weight="600" fill="${chartTextFill(tierTextKey)}">${escapeXml(item.tierLabel.split(' ')[0])}</text>
         </g>
       </g>
     `;
@@ -1319,6 +1355,7 @@ export function renderAreaCollectionHeatmapSvg(heatmapData, { filter = 'all', wi
   const footerText = `Overall Collection Efficiency: ${summary.overallRecoveryRate}% · ${summary.totalAreas} Operational Zones`;
 
   return `<svg class="chart-svg chart-heatmap-svg" viewBox="0 0 ${width} ${height}" width="100%" role="img" aria-label="Geographic Collection Heatmap: Overall recovery ${summary.overallRecoveryRate}%, ${summary.highRecoveryCount} optimal, ${summary.moderateRecoveryCount} moderate, ${summary.laggingCount} lagging zones">
+    ${CHART_TEXT_STYLE}
     ${headerMarkup}
     ${rowsMarkup}
     <text x="${width / 2}" y="${footerY}" text-anchor="middle" font-family="'DM Sans', system-ui, sans-serif" font-size="10" fill="var(--muted, #71817c)">${escapeXml(footerText)}</text>

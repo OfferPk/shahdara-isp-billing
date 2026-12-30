@@ -56,8 +56,9 @@ function receiptCents(amount) {
 }
 const asArray = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+// Batch28: voided flag shared set (true/1/'true'/'1'/'yes').
 const trueMark = (value) => value === true || value === 1
-  || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+  || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
 function foldAllDigits(value) {
   return String(value)
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
@@ -120,18 +121,29 @@ function oracleCashInHand(state, referenceDate, storage = null) {
       shopName: resolveShopLocation(method, paidBy),
     });
   };
-  for (const customer of asArray(safe.customers)) {
-    if (!isRecord(customer)) continue; // archived cash bhi shamil
+  // Batch28: copy dedupe paymentCopyKey (id|rakam|tareekh) per
+  // customer satar — wahi id alag rakam/doosra customer asal hai.
+  const copyKeyOf = (payment, idOverride) => {
+    const rawId = idOverride ?? payment.id;
+    const id = typeof rawId === 'string' ? rawId.trim()
+      : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : '');
+    if (!id) return '';
+    const cents = strictMoney(payment.amount);
+    return `${id}|${cents === null ? 0 : Math.round(cents * 100)}|${payment.date}`;
+  };
+  asArray(safe.customers).forEach((customer, customerIndex) => {
+    if (!isRecord(customer)) return; // archived cash bhi shamil
     for (const bill of asArray(customer.bills)) {
       if (!isRecord(bill)) continue;
       for (const payment of asArray(bill.payments)) {
         if (!isRecord(payment) || trueMark(payment.voided) || !payment.date) continue;
         const amount = strictMoney(payment.amount);
         if (amount === null || amount <= 0) continue;
-        add(payment.date, recordKey(payment.id), amount, cleanLabel(payment.method) || 'Cash', payment.paidBy);
+        const key = copyKeyOf(payment);
+        add(payment.date, key ? `row:${customerIndex}|${key}` : '', amount, cleanLabel(payment.method) || 'Cash', payment.paidBy);
       }
     }
-  }
+  });
   const customerDates = new Set([...byDate.entries()].filter(([, b]) => b.receipts.length).map(([d]) => d));
   for (const entry of asArray(safe.billing)) {
     if (!isRecord(entry)) continue;
@@ -145,7 +157,7 @@ function oracleCashInHand(state, referenceDate, storage = null) {
         || cleanLabel(entry.paymentMethod) || 'Cash';
       const paidBy = cleanLabel(payment.paidBy) || cleanLabel(payment.collector)
         || cleanLabel(payment.collectorName) || cleanLabel(entry.collectorName);
-      add(payment.date, recordKey(payment.id || entry.id), amount, method, paidBy);
+      add(payment.date, copyKeyOf(payment, payment.id || entry.id), amount, method, paidBy);
     }
   }
   const allNames = new Set(['', 'all', 'all physical cash / general till', 'all physical cash', 'general till']);
@@ -333,7 +345,7 @@ test('Due health tag carries i18n key, English tag unchanged', () => {
   assert.equal(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 45 }).key, 'due_health_overdue_arrears');
   assert.equal(recoveryHealthTag({ openBillCount: 1, longestOverdueDays: 5, health: { score: 90 }, latePaymentCount: 0 }).key, 'due_health_regular');
   assert.equal(recoveryHealthTag({ openBillCount: 1 }).key, 'due_health_first_month');
-  assert.match(ownerUi, /row\.healthTag\.key\?t\(row\.healthTag\.key/);
+  assert.match(ownerUi, /row\.healthTag\.key\?dueLabel\(row\.healthTag\.key,row\.healthTag\.params,row\.healthTag\.tag\)/); // Batch28 upcoming-boost fallback label
 });
 
 test('Due escalation badge i18n key, print label stays English', () => {

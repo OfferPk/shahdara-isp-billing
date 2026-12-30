@@ -16,8 +16,10 @@
  */
 
 import {
-  formatPKR, canonicalBillMonth, dedupedCustomerMonthBills
+  formatPKR, canonicalBillMonth, dedupedCustomerMonthBills,
+  canonicalPaymentDate, paymentCopyKey, isArchivedCustomer
 } from './core.js';
+import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { t } from './nav-language.js';
 // Plan 4 (Plan 1-100): denomination count is an audit note only —
@@ -25,6 +27,20 @@ import { t } from './nav-language.js';
 import { buildDenominationCount, denominationCountSummaryText } from './denomination-count.js';
 
 export const DAILY_CASH_HANDOVERS_KEY = 'shahdara_daily_cash_handovers_v1';
+
+// Batch28 Dashboard (Chief, 2026-12-30): archived policy EK jagah
+// labelled hai, har surface apna andaza nahi lagata. Haath ki
+// physical cash (Cash in Hand) archived customer ki bhi handover
+// tak shamil hai — paisa haath mein hai, ghayab nahi hota. Daily
+// Closing aur Today card archived collections nahi gintay (purana
+// qaida, print summary bhi yahi kehta hai). Archived ki pehchan
+// har jagah core isArchivedCustomer hai (true/1/'true'/'1'/'yes';
+// 'false' zinda customer hai).
+export const ARCHIVED_CASH_POLICY = Object.freeze({
+  cashInHand: 'included',
+  dailyClosing: 'excluded',
+  todayCard: 'excluded'
+});
 
 // Damaged-record guards (QC hisaab batch): strict money, flag spelling,
 // placeholder-as-empty and CSV formula safety, kept local per module.
@@ -42,9 +58,11 @@ function strictMoneyValue(value) {
   const n = Number(folded);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
-function isTrueMarkValue(value) {
-  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
-}
+// Batch28: purani isTrueMarkValue (sirf true/1/'true') khatam —
+// voided:'yes' wali receipt Closing/Today mein gin jaati thi
+// jabke KPI usay bahar rakhta tha (3500 banam 3000). Ab voided
+// payment-void-audit isVoidedPayment aur archived core
+// isArchivedCustomer se parha jata hai, KPI wala ek sach.
 function cleanLabelValue(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
@@ -52,9 +70,13 @@ function cleanLabelValue(value) {
   if (['', 'n/a', 'na', 'not set', 'not-set', 'notset', '-', '--', 'none', 'null', 'undefined'].includes(key)) return '';
   return cleaned;
 }
+// Batch28: tareekh core canonicalPaymentDate se — '2026/12/30',
+// '2026.12.30', datetime stamp aur Urdu/fullwidth digits wahi din
+// hain jo KPI gintaa hai; slash tareekh pehle khaali parh kar
+// Closing/Today se ghayab ho jaati thi. Namumkin din (2026-02-31)
+// '' hai, kisi din mein andazay se nahi dalta.
 function cleanDateValue(value) {
-  if (typeof value !== 'string') return '';
-  return foldDigitText(value.trim()).slice(0, 10);
+  return canonicalPaymentDate(value) ?? '';
 }
 function validYmdValue(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -242,7 +264,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   let monthBilledCents = 0;
   const billedCustomerIds = new Set();
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
+    if (!isRecordValue(customer) || isArchivedCustomer(customer)) continue; // ARCHIVED_CASH_POLICY.dailyClosing
     const custKey = recordIdKey(customer.id);
     if (custKey) {
       if (billedCustomerIds.has(custKey)) continue;
@@ -268,24 +290,30 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   const collectorMap = new Map();
   const receipts = [];
 
-  const seenPaymentIds = new Set();
+  // Batch28: copy receipt ki pehchan core paymentCopyKey hai
+  // (id|rakam|canonical tareekh, per customer) — purana sirf-id
+  // dedupe wahi id alag rakam wali asal adaigi kha jata tha
+  // (1000+500: KPI 1500, Closing 1000), aur doosray customer ki
+  // wahi id wali receipt bhi ghayab kar deta tha.
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
+    if (!isRecordValue(customer) || isArchivedCustomer(customer)) continue; // ARCHIVED_CASH_POLICY.dailyClosing
+    const seenCopyKeys = new Set();
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
       if (!isRecordValue(bill)) continue;
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
         if (!isRecordValue(p)) continue;
-        // FU4: SISP-34 voided receipts are history, not collected cash —
-        // they stay out of the day's totals, method/shop/collector splits
-        // and receipt list alike.
-        if (isTrueMarkValue(p.voided)) continue;
+        // FU4 + Batch28: voided receipts (har shakal — 'yes'/'void'
+        // bhi, isVoidedPayment) are history, not collected cash —
+        // they stay out of the day's totals, method/shop/collector
+        // splits and receipt list alike, KPI wala ek sach.
+        if (isVoidedPayment(p)) continue;
         if (cleanDateValue(p.date) === todayStr) {
           const amt = receiptAmountValue(p);
-          const payKey = recordIdKey(p.id);
-          if (amt !== null && !(payKey && seenPaymentIds.has(payKey))) {
-            if (payKey) seenPaymentIds.add(payKey);
+          const payKey = paymentCopyKey(p);
+          if (amt !== null && !(payKey && seenCopyKeys.has(payKey))) {
+            if (payKey) seenCopyKeys.add(payKey);
             const amtCents = Math.round(amt * 100);
             todayCollectedCents += amtCents;
             if (amt > 0) todayCount++; // reversal nayi receipt nahi
@@ -326,11 +354,11 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               customerNumber: customer.customerNumber,
               customerName: cleanLabelValue(customer.name) || 'Subscriber',
               mohalla: cleanLabelValue(customer.mohalla) || cleanLabelValue(customer.zone) || 'Shahdara',
-              billMonth: bill.month,
+              billMonth: canonicalBillMonth(bill.month) ?? bill.month,
               amount: amt,
               method,
               paidBy: cleanLabelValue(p.paidBy),
-              date: p.date,
+              date: cleanDateValue(p.date),
               isCash,
               ...(amt < 0 ? { isReversal: true } : {}),
               shopName,
@@ -344,16 +372,18 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
 
   // Fallback to state.billing if state.customers has no receipts for today
   if (!receipts.some((receipt) => receipt.amount > 0) && Array.isArray(state?.billing) && state.billing.length > 0) {
+    const seenBillingCopyKeys = new Set();
     for (const b of state.billing) {
       if (!isRecordValue(b)) continue;
       const bPayments = Array.isArray(b.payments) ? b.payments : (b.amount && cleanDateValue(b.date) === todayStr ? [b] : []);
       for (const p of bPayments) {
-        if (!isRecordValue(p) || isTrueMarkValue(p.voided)) continue;
+        if (!isRecordValue(p) || isVoidedPayment(p)) continue;
         if (cleanDateValue(p.date) === todayStr) {
           const amt = receiptAmountValue(p);
-          const payKey = recordIdKey(p.id || b.id);
-          if (amt !== null && !(payKey && seenPaymentIds.has(payKey))) {
-            if (payKey) seenPaymentIds.add(payKey);
+          const copyKey = paymentCopyKey({ ...p, id: p.id || b.id });
+          const payKey = copyKey ? `${b.customerId || b.id || ''}|${copyKey}` : null;
+          if (amt !== null && !(payKey && seenBillingCopyKeys.has(payKey))) {
+            if (payKey) seenBillingCopyKeys.add(payKey);
             const amtCents = Math.round(amt * 100);
             todayCollectedCents += amtCents;
             if (amt > 0) todayCount++; // reversal nayi receipt nahi
@@ -395,11 +425,11 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               customerNumber: b.customerNumber || p.customerNumber || '',
               customerName: cleanLabelValue(b.customerName) || cleanLabelValue(p.customerName) || 'Subscriber',
               mohalla: cleanLabelValue(b.mohalla) || 'Shahdara',
-              billMonth: b.month || currentMonth,
+              billMonth: canonicalBillMonth(b.month) ?? b.month ?? currentMonth,
               amount: amt,
               method,
               paidBy,
-              date: p.date,
+              date: cleanDateValue(p.date),
               isCash,
               ...(amt < 0 ? { isReversal: true } : {}),
               shopName,

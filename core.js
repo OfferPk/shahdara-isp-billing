@@ -139,7 +139,37 @@ export function isArchivedCustomer(customer) {
 export const MONTH_LIMIT = 24;
 export const STORAGE_KEY = 'shahdara-isp-billing-v1';
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const moneyCents = value => Math.round(Number(value || 0) * 100);
+// Batch28 Dashboard (Chief, 2026-12-30): rakam ki EK canonical
+// pehchan har hisaab ke liye — allocation, KPI Today/Month/rate,
+// closing snapshot, Today breakdown, bridge/method/Cash sab yahi
+// parhein. Haath se badli backup mein '1,000', '۱۰۰۰' (Urdu),
+// '١٠٠٠' (Arabic-Indic) ya '１０００' (fullwidth) wahi 1000 hai jo
+// closing/Cash gintay thay; purana Number(value) in par NaN de kar
+// Today/Month/rate NaN aur dues poora 2,000 bolta tha. Strict
+// shakal: sirf nishan + digits + ek decimal hissa; comma/Arabic
+// hazar nishan saaf hota hai, magar 'abc', '12abc', '1e3', '0x10',
+// boolean/array/object rakam nahi hain. Na parhi jaye to
+// canonicalMoneyCents null hai (wazeh record-nahi raasta) aur
+// moneyCents 0 hai — NaN kabhi kisi jama mein nahi ghusta.
+// Asal record kabhi badla nahi jata; ye sirf parhna hai.
+export function canonicalMoneyCents(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? Math.round(value * 100) : null;
+  }
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+    .replace(/\uff0d/g, '-')
+    .replace(/[\u066b\uff0e]/g, '.')
+    .replace(/[,\u066c\uff0c]/g, '');
+  if (!/^[+-]?\d+(?:\.\d+)?$/.test(folded)) return null;
+  const cents = Math.round(Number(folded) * 100);
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+const moneyCents = value => canonicalMoneyCents(value) ?? 0;
 const moneyValue = cents => Number((cents / 100).toFixed(2));
 export function formatPKR(value) {
   if (value === null || value === undefined || value === '') return 'Not set';
@@ -615,7 +645,13 @@ export function nextCycleDueDateFromBillMonth(month) {
  * covers the month returns amountCents 0 — paid, correctly.
  */
 export function missingCurrentMonthBillDue(customer, month, allocations = null) {
-  if (!customer || customer.archived || customer.isFreeConnection) return null;
+  // Batch28 Due: archived/free shared flag qaida (true/1/
+  // 'true'/'1'/'yes') — 'false' likha customer zinda hai,
+  // missing-current due us ke liye bhi banta hai.
+  if (!customer || isArchivedCustomer(customer)
+    || customer.isFreeConnection === true || customer.isFreeConnection === 1
+    || (typeof customer.isFreeConnection === 'string'
+      && ['true', '1', 'yes'].includes(customer.isFreeConnection.trim().toLowerCase()))) return null;
   // Batch27 Due: har mahina muqabla canonical shakl par hai —
   // '2026/11', '2026.11' aur '2026-11' ek hi mahina hain, jaisay
   // allocation engine aur profile total gintay hain. Pehle raw
@@ -4512,17 +4548,15 @@ export function filterNewCustomerMonths(months, startMonth, endMonth) {
  * unused credit remains attached to its original receipt until a later bill exists.
  */
 function calculatePaymentAllocationsCompute(state) {
-  // Sharafat 11: one corrupt amount ("abc", imported via backup/CSV)
-  // makes moneyCents return NaN, and a single NaN poisons every sum it
-  // touches (actualReceiptsCents, balanceDueCents, credit generation).
-  // Every amount read inside this function is therefore treated as 0
-  // when it is not finite, so the row stays but its amount can never
-  // propagate NaN. moneyCents itself is NOT hardened — ~50 callers rely
-  // on its current behaviour — and the charge helpers are NOT changed
-  // either (exported, used outside this function); their line
-  // sanitizers already throw on a non-finite amount and the *LinesOf
-  // wrappers catch that and return [], so a corrupt charge line reads
-  // as a 0 charge without any change here.
+  // Sharafat 11 + Batch28: one corrupt amount ("abc", imported via
+  // backup/CSV) must never poison a sum with NaN. moneyCents is now
+  // the canonical reader (canonicalMoneyCents): '1,000'/'۱۰۰۰' parse
+  // as 1000, unreadable figures read as 0, NaN never enters a total.
+  // safeCents stays as a belt-and-braces finite guard. The charge
+  // helpers are NOT changed (exported, used outside this function);
+  // their line sanitizers already throw on a non-finite amount and
+  // the *LinesOf wrappers catch that and return [], so a corrupt
+  // charge line reads as a 0 charge without any change here.
   const safeCents = (value) => {
     const cents = moneyCents(value);
     return Number.isFinite(cents) ? cents : 0;
@@ -5202,7 +5236,7 @@ function monthlyClosingMetrics(state, month, allocations = calculatePaymentAlloc
       if (isVoidedPayment(payment) || canonicalPaymentDate(payment?.date)?.slice(0, 7) !== month) return false;
       // Batch24: baghair reversal link negative kharab satar hai —
       // collection nahi ghatati; asal reversal apnay mahinay net hai.
-      if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) return false;
+      if (moneyCents(payment.amount) < 0 && reversalLinkOf(payment) === null) return false;
       const copyKey = paymentCopyKey(payment);
       if (copyKey) {
         if (seenCopies.has(copyKey)) return false;
@@ -5392,7 +5426,7 @@ function calculateDashboardCompute(state, referenceDate) {
     for (const bill of bills) for (const payment of bill.payments ?? []) {
       // FU4: SISP-34 voided receipts are history, not collected cash.
       if (isVoidedPayment(payment)) continue;
-      if (Number(payment?.amount) < 0 && reversalLinkOf(payment) === null) continue;
+      if (moneyCents(payment?.amount) < 0 && reversalLinkOf(payment) === null) continue;
       const copyKey = paymentCopyKey(payment);
       if (copyKey) {
         if (seenCopyReceipts.has(copyKey)) continue;
@@ -5501,7 +5535,7 @@ export function todayCollectionBreakdown(state, today) {
       for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object' || canonicalPaymentDate(payment.date) !== todayKey) continue;
         if (isVoidedPayment(payment)) continue;
-        if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
+        if (moneyCents(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
         const copyKey = paymentCopyKey(payment);
         if (copyKey) {
           if (seenCopies.has(copyKey)) continue;

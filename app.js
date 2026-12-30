@@ -55,7 +55,7 @@ import {
 import { LOAN_KEY, loadLoans, saveLoans, addLoanEntry, deleteLoanEntry, loanPersonSummaries, loanGrandTotals, filterLoanPersons } from './loan-ledger.js?v=1.11.0';
 import { OVERHEAD_KEY, loadOverheads, saveOverheads, resolveOverheadTemplates, updateOverheadDefault, postOverhead, overheadPostingFor, bandwidthDueStatus, UPSTREAM_TEMPLATE_ID } from './fixed-overheads.js?v=1.11.0';
 import { UPSTREAM_PROVIDERS_KEY, UPSTREAM_PROVIDER_NAMES, loadUpstreamProviders, saveUpstreamProviders, summarizeProvider, addUpstreamProvider, addProviderBillMirror, editProviderBillMirror, deleteProviderBillMirror, setProviderPendingBill } from './upstream-providers.js';
-import { manualServiceStatusBareLabel, manualServiceStatusLabel, profileArchiveLabel } from './profile-labels.js?v=1.11.0';
+import { manualServiceStatusBareLabel, manualServiceStatusLabel, profileArchiveLabel, canonicalServiceStatus } from './profile-labels.js?v=1.11.0';
 import { PROFILE_EMPTY_DASH, profileEmptyText, profileEmptyMoney, profileEmptyTax, profileProfitDisplay, formatReceiptMonth, profileServiceState, profileServiceStatusPillHtml, profileIdentityLine, currentBillPresentation, contactActionTargets, contactShortcutActions, buildGlobalLedgerSearch, resolveReceiptWhatsAppAction, createWhatsAppFollowupDraft, pauseBillingSummary, seasonalBillingSummary, suspensionShieldSummary, suspensionShieldBadgeHtml, vacationHoldRouterPresentation, kistSettlementPresentation, referralBillingSummary, depositSettlementPresentation, activeDepositOffsetPresentation, occupancyPresentation, creditTransferPresentation, feederHostCreditPresentation, badDebtPresentation, upsellProfileHintHtml, bottleneckProfileHintHtml, prepaidUntilBadgeHtml, starTimelyPayerBadgeHtml, macAddressDisplaySuffix, macOuiHintHtml, loyaltyBadgeHtml, commercialVipBadgeHtml, paymentHabitPresentation, speakDueButtonMarkup, gpsPinPresentation, waadaScoreBadgeHtml, disconnectProfileHtml, welcomeSlipButtonMarkup, contributorSplitSectionHtml, contributorEditorHtml, contributorEditorRowHtml, contributorSharesWarningText, pngReceiptButtonMarkup } from './profile-ui.js?v=1.11.0';
 // Profile Billing tab M3 (Specs P+Q+R, 2026-11-22) — the
 // nextBillProjectionSectionHtml import is gone with its call: the
@@ -254,7 +254,7 @@ import { loadAchievements, saveAchievements } from './achievements.js';
 import { setupMomGrowthModal } from './dashboard-mom-growth.js';
 import { setupDailyClosingModal, calculateCollectorCashExpected, getDailyCashHandovers, DAILY_CASH_HANDOVERS_KEY } from './dashboard-daily-closing.js';
 import { buildFieldDayFlow, preserveFieldDayView, restoreFieldDayView, fieldDayFlowStripHtml } from './field-day-flow.js';
-import { buildAreaOperationsView, areaOperationsViewHtml, customerAreaText, customerAreaDisplayText, resolveAreaFilter } from './area-operations.js';
+import { buildAreaOperationsView, areaOperationsViewHtml, customerAreaText, customerAreaDisplayText, resolveAreaFilter, areaDisplayLabel } from './area-operations.js';
 import { buildLifecycleJourney, lifecycleJourneyHtml } from './lifecycle-journey.js';
 import { businessSetupChecklist, isFreshBusiness, firstRunBannerHtml } from './first-run.js';
 import { buildWalletReconView, walletReconViewHtml } from './wallet-recon-view.js';
@@ -1814,7 +1814,9 @@ function profilePaymentMethodDetailMarkup(payment) {
   return paymentMethodReferenceMarkup(payment, { reference: t('prof_pmd_ref') });
 }
 function profileVoidBadgeMarkup(payment) {
-  if (!payment || typeof payment !== 'object' || payment.voided !== true) return '';
+  // Batch30 Customers: voided:'yes'/'1' is voided — the shared
+  // isVoidedPayment reader, never a bare === true.
+  if (!isVoidedPayment(payment)) return '';
   const reason = typeof payment.voidReason === 'string' && payment.voidReason.trim() ? payment.voidReason.trim() : t('prof_hist_void_no_reason');
   return `<span class="void-badge">${t('prof_hist_void_badge')}</span><span class="payment-meta">${escapeHtml(t('prof_hist_voided', null, { reason }))}</span>`;
 }
@@ -6089,7 +6091,10 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // Read-only service badge: the STORED serviceStatus only, never the
   // derived profile state and never a live reading. The set control
   // lives in the profile edit form (#serviceStatusInput).
-  const serviceStatus = ['active', 'offline', 'not-set'].includes(customer.serviceStatus) ? customer.serviceStatus : 'not-set';
+  // Batch30 Customers: shared canonical reader — ' Active ' is
+  // Active on the card exactly as on the profile; an unknown
+  // word ('online') still reads Not set, no invented synonym.
+  const serviceStatus = canonicalServiceStatus(customer.serviceStatus) ?? 'not-set';
   const serviceLabel = t(CUST_SERVICE_WORDS[serviceStatus]);
   const serviceAria = t('cust_service_status_chip', null, { status: serviceLabel });
   // TOP sub-line: mohalla (fallback zone) omitted when unrecorded;
@@ -6102,7 +6107,9 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // (or crashes the card), and an Urdu-stored area reads its
   // canonical label.
   const mohallaRaw = customerAreaDisplayText(customer);
-  const mohallaPart = mohallaRaw ? (resolveAreaFilter(mohallaRaw)?.label ?? mohallaRaw) : '';
+  // Batch30 Customers: Urdu mode labels the mohalla in its
+  // existing Urdu spelling (بنی); English byte-identical.
+  const mohallaPart = areaDisplayLabel(mohallaRaw, currentAppLanguage());
   const packagePart = customer.packageSpeed || t('cust_card_package_not_set');
   // Outstanding (bills + manual baqaya, the same figure the profile
   // shows) — the row renders only when something is owed (D7).
@@ -6392,13 +6399,14 @@ function renderNewCustomersPanel() {
     // mohalla || area || zone through the canonical label (a zone-only
     // or area-only customer no longer reads 'area not set').
     const newCustAreaRaw = customerAreaDisplayText(customer);
-    const newCustArea = newCustAreaRaw ? (resolveAreaFilter(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
+    const newCustArea = newCustAreaRaw ? areaDisplayLabel(newCustAreaRaw, currentAppLanguage()) : t('cust_newcust_area_not_set');
     // Batch22 Customers: an archived join is labelled on its row
     // (existing cust_card_archived EN/UR, no new key) so the count
     // the note promises never reads as a live customer.
-    const archivedBadge = customer.archived
+    // Batch30 Customers: archived:'false' is a live join, no badge.
+    const archivedBadge = isArchivedCustomer(customer)
       ? `<span class="new-customer-archived-badge">${escapeHtml(t('cust_card_archived'))}</span>` : '';
-    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}${customer.archived ? ' new-customer-row--archived' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${archivedBadge}${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
+    return `<li><button class="new-customer-row${onboarding.length ? ' new-customer-row--recorded' : ''}${isArchivedCustomer(customer) ? ' new-customer-row--archived' : ''}" type="button" data-customer-id="${escapeHtml(customer.id)}"><span class="new-customer-head-row"><span class="new-customer-id">#${escapeHtml(customer.customerNumber)}</span><span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span><span class="new-customer-date">${escapeHtml(joinLabel)}</span></span><span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>${archivedBadge}${onboarding.length ? `<span class="new-customer-chips">${chips}</span>` : `<span class="new-customer-onb-badge">${t('cust_newcust_onboarding_none')}</span>`}</button></li>`;
   })).join('');
   const panelIsUr = currentAppLanguage() === 'ur';
   mount.innerHTML = `<div class="new-customers-head"><div><p class="eyebrow">${t('cust_new_customers_eyebrow')}</p><h3>${t('cust_new_customers_by_month')}</h3></div><p class="new-customers-heading">${escapeHtml(heading)}</p></div>`
@@ -6601,8 +6609,11 @@ function filteredCustomerRoster(healthAllocations) {
   if (customerAreaFilter !== 'all') {
     filtered = filterCustomersByArea(filtered, customerAreaFilter);
   }
-  let active = filtered.filter(customer => !customer.archived);
-  let archived = filtered.filter(customer => customer.archived);
+  // Batch30 Customers: partition on the canonical archived
+  // reader — archived:'false'/'no'/'0' stays in the live roster,
+  // 'yes'/'1' archives; truthiness never decides.
+  let active = filtered.filter(customer => !isArchivedCustomer(customer));
+  let archived = filtered.filter(customer => isArchivedCustomer(customer));
   const rosterPillSummary = buildRosterPillSummary(active, healthAllocations, { month: selectedBillingMonth });
   active = applyRosterPillFilter(active, rosterPillSummary, customerRosterPill);
   active = sortCustomerRoster(active, { sortBy: customerSortBy, billingMonth: selectedBillingMonth, allocations: healthAllocations });
@@ -6630,7 +6641,7 @@ function customerFiltersActiveSummaryParts() {
   if (selectedServiceFilter !== 'all') parts.push(`${t('cust_service_label')}: ${t(selectedServiceFilter === 'active' ? 'cust_service_active' : selectedServiceFilter === 'offline' ? 'cust_service_offline' : 'cust_not_set')}`);
   if (selectedBillingFilter !== 'all') parts.push(`${t('cust_bill_status_label')}: ${t(selectedBillingFilter === 'paid' ? 'cust_bill_paid' : selectedBillingFilter === 'pending' ? 'cust_bill_pending' : selectedBillingFilter === 'partial' ? 'cust_bill_partial' : 'cust_not_set')}`);
   if (customerSearchField !== UNIFIED_IDENTIFIER_FIELD_ID) parts.push(`${t('cust_search_field_label')}: ${t('cust_search_field_' + customerSearchField)}`);
-  if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : customerAreaFilter}`);
+  if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : areaDisplayLabel(customerAreaFilter, currentAppLanguage())}`);
   if (customerSortBy !== 'mohalla-asc') parts.push(`${t('cust_sort_label')}: ${t('cust_sort_' + customerSortBy.replace(/-/g, '_'))}`);
   return parts;
 }
@@ -6648,7 +6659,7 @@ function customerFiltersActiveSummaryParts() {
 function customerExportScopeParts(kind, searchOn) {
   const parts = [];
   if (searchOn) parts.push(t('cust_export_preview_search_on'));
-  if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : customerAreaFilter}`);
+  if (customerAreaFilter !== 'all') parts.push(`${t('cust_area_label')}: ${customerAreaFilter === NO_AREA_FILTER_VALUE ? t('cust_area_filter_no_area') : areaDisplayLabel(customerAreaFilter, currentAppLanguage())}`);
   if (kind === 'active' && customerRosterPill !== 'all') parts.push(t('cust_export_preview_scope_pill', null, { pill: customerRosterPillLabel() }));
   if (selectedServiceFilter !== 'all') parts.push(`${t('cust_service_label')}: ${t(selectedServiceFilter === 'active' ? 'cust_service_active' : selectedServiceFilter === 'offline' ? 'cust_service_offline' : 'cust_not_set')}`);
   if (selectedBillingFilter !== 'all') parts.push(`${t('cust_bill_status_label')}: ${t(selectedBillingFilter === 'paid' ? 'cust_bill_paid' : selectedBillingFilter === 'pending' ? 'cust_bill_pending' : selectedBillingFilter === 'partial' ? 'cust_bill_partial' : 'cust_not_set')}`);
@@ -6755,7 +6766,9 @@ function renderCustomers() {
     // Urdu-stored area lists under its canonical label, a non-string
     // mohalla cannot crash the render, and zone never becomes a
     // dropdown mohalla.
-    const areaOptions = groupAreasWithCounts(state.customers, c => customerAreaText(c), raw => resolveAreaFilter(raw)?.key ?? raw.toLowerCase(), raw => resolveAreaFilter(raw)?.label ?? raw);
+    // Batch30: option VALUE stays Roman canonical; the label
+    // follows the app language (Urdu: بنی (N)).
+    const areaOptions = groupAreasWithCounts(state.customers, c => customerAreaText(c), raw => resolveAreaFilter(raw)?.key ?? raw.toLowerCase(), raw => resolveAreaFilter(raw)?.label ?? raw, currentAppLanguage());
     // Plan L + Batch29: a counted "No area set" option, built when at
     // least one customer on the FULL roster has no area on the card's
     // display chain (mohalla / area / zone, placeholder-aware) — the
@@ -6838,7 +6851,7 @@ function renderCustomers() {
   // welcome count below already uses (countActiveCustomers on the
   // whole roster — the SCTI source of truth).
   const activeTotal = countActiveCustomers(state.customers);
-  const archivedTotal = state.customers.filter(customer => customer.archived).length;
+  const archivedTotal = state.customers.filter(customer => isArchivedCustomer(customer)).length;
 
   // Pagination for Active Roster
   const paged = paginateRows(active, customerCurrentPage, customerPageSize);
@@ -7463,7 +7476,7 @@ function profileShareDraftReceiptInput(customer, bill, payment, receiptData, aut
     // a voided payment on an already-covered bill read CREDIT RECEIVED
     // without them (Plan 561's known limitation).
     status: receiptData.status,
-    voided: payment.voided === true,
+    voided: isVoidedPayment(payment),
     billAmount: receiptData.nominalPrice,
     balanceDueCents: receiptData.balanceDueCents,
     billDueDate: bill?.dueDate ?? null,
@@ -8854,7 +8867,7 @@ function renderHistory(customer) {
     const payments = (bill?.payments ?? []).map(payment => {
       // SISP-34: voided rows are frozen history — VOID badge + reason, no
       // Edit/Delete/receipt actions (core guards refuse those too).
-      if (payment.voided === true) {
+      if (isVoidedPayment(payment)) {
         return `<li class="payment-row payment-row-voided" data-payment-row="${escapeHtml(payment.id)}"><span class="payment-main"><span class="payment-amount">${escapeHtml(t('prof_hist_receipt_amount', null, { amount: formatAmount(payment.amount) }))}</span><span class="payment-meta">${escapeHtml(humanDate(payment.date))} · ${escapeHtml(payment.method)}${profilePaymentMethodDetailMarkup(payment)}${profilePaymentPayerMarkup(payment)}${profilePaymentSenderMarkup(payment)}${profilePaymentCollectionMarkup(payment)}${profileSameDayCorrectionMarkup(payment)}${profileReversalLinkMarkup(payment, customer)}${profileOverpaymentChoiceMarkup(payment)}${profileExcessCashNoteMarkup(payment)}${profileLargeCashApprovalMarkup(payment)}${profileCategoryTagMarkup(payment)}${profilePromisePaymentLinkMarkup(payment)}${payment.note ? ` · ${escapeHtml(payment.note)}` : ''}${profileUrduNoteMarkup(payment)}${profileCrossPaymentMarkup(payment)}</span>${payment.kind === 'advance' ? `<span class="advance-badge">${advanceBadgeLabel(payment)}</span>` : ''}${profileVoidBadgeMarkup(payment)}${splitBadgeMarkup(payment)}${Array.isArray(payment.correctionHistory) && payment.correctionHistory.length > 0 ? `<span class="correction-badge">Corrected ×${payment.correctionHistory.length}</span>` : ''}${paymentProofButtonMarkup(customer.id, month, payment)}</span></li>`;      }
       const allocation = profilePaymentAllocationMarkup(allocations.byPaymentId.get(payment.id));
       const receiptData = buildPaymentReceipt(customer, bill, payment);
@@ -8866,7 +8879,7 @@ function renderHistory(customer) {
       // the count only; the previous values live on the payment record
       // (correctionHistory) and travel in backups.
       const correctionMarkup = Array.isArray(payment.correctionHistory) && payment.correctionHistory.length > 0 ? ` <span class="correction-badge">Corrected ×${payment.correctionHistory.length}</span>` : '';
-      return `<li class="payment-row" data-payment-row="${escapeHtml(payment.id)}"><span class="payment-main"><span class="payment-amount">${escapeHtml(t('prof_hist_receipt_amount', null, { amount: formatAmount(payment.amount) }))}${discountMarkup}${waiverMarkup}${advanceMarkup}${splitMarkup}${correctionMarkup}</span><span class="payment-meta">${escapeHtml(humanDate(payment.date))} · ${escapeHtml(payment.method)}${profilePaymentMethodDetailMarkup(payment)}${profilePaymentPayerMarkup(payment)}${profilePaymentSenderMarkup(payment)}${profilePaymentCollectionMarkup(payment)}${profileSameDayCorrectionMarkup(payment)}${profileReversalLinkMarkup(payment, customer)}${profileOverpaymentChoiceMarkup(payment)}${profileExcessCashNoteMarkup(payment)}${profileLargeCashApprovalMarkup(payment)}${profileCategoryTagMarkup(payment)}${profilePromisePaymentLinkMarkup(payment)}${payment.note ? ` · ${escapeHtml(payment.note)}` : ''}${profileUrduNoteMarkup(payment)}${profileCrossPaymentMarkup(payment)}</span>${allocation}</span><span class="payment-actions"><span class="receipt-primary">${paymentProofButtonMarkup(customer.id, month, payment)}${receiptWhatsAppActionMarkup(customer, { customerId:customer.id, date:payment.date, amount:payment.amount, method:payment.method, paidBy:payment.paidBy, month, paymentId:payment.id, billStatus:receiptData.status === 'PAID' ? 'paid' : receiptData.status === 'PARTIAL' ? 'partial' : null, status:receiptData.status, voided:payment.voided === true, billAmount:receiptData.nominalPrice, balanceDueCents:receiptData.balanceDueCents, billDueDate:bill?.dueDate ?? null, arrearsBreakdown:buildArrearsBreakdown(customer, bill), fifoAllocation:receiptData.fifoAllocation, fifoRemaining:receiptData.fifoRemaining, fifoShow:receiptData.fifoShow, ticketCharges:receiptData.ticketCharges, salesTaxCents:receiptData.salesTaxCents, area:receiptData.area, advanceCredit:receiptData.advanceCredit, contributorSplit:receiptData.contributorSplit, waivedAmount:receiptData.waivedAmount, previousPayments:receiptData.previousPayments, ...autoPackageFieldForDraft(payment) })}<button class="print-receipt-button" type="button" data-print-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${t('prof_hist_print_receipt_aria', null, { number: customer.customerNumber, date: payment.date })}">${t('prof_hist_print_receipt')}</button></span><details class="receipt-more-actions"><summary>${t('nav_more')}</summary><span class="receipt-more-body"><button class="print-receipt-button thermal-receipt-button" type="button" data-print-thermal-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${t('prof_hist_slip80_aria', null, { number: customer.customerNumber })}">${t('prof_hist_slip80')}</button><button class="print-receipt-button thermal58-receipt-button" type="button" data-print-thermal58-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${t('prof_hist_slip58_aria', null, { number: customer.customerNumber })}">${t('prof_hist_slip58')}</button>${pngReceiptButtonMarkup(customer.id, month, payment.id, customer.customerNumber)}${profileBluetoothReceiptButtonMarkup(customer.id, month, payment.id, customer.customerNumber)}<button class="edit-payment" type="button" data-edit-payment="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customer.id)}" data-month="${month}" aria-label="${t('prof_hist_edit_pay_aria', null, { number: customer.customerNumber })}">${t('prof_hist_edit_pay')}</button><button class="delete-payment" type="button" data-delete-payment="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customer.id)}" data-month="${month}" aria-label="${t('prof_hist_delete_pay_aria', null, { number: customer.customerNumber })}"><span class="del-emoji" aria-hidden="true">🗑️</span>${t('prof_hist_delete_pay')}</button>${channelActionMarkup(payment, { customerId: customer.id, month })}<button class="void-payment" type="button" data-void-payment="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customer.id)}" data-month="${month}" aria-label="${t('prof_hist_void_pay_aria', null, { number: customer.customerNumber })}">${t('prof_hist_void_pay')}</button></span></details></span></li>`;    }).join('');
+      return `<li class="payment-row" data-payment-row="${escapeHtml(payment.id)}"><span class="payment-main"><span class="payment-amount">${escapeHtml(t('prof_hist_receipt_amount', null, { amount: formatAmount(payment.amount) }))}${discountMarkup}${waiverMarkup}${advanceMarkup}${splitMarkup}${correctionMarkup}</span><span class="payment-meta">${escapeHtml(humanDate(payment.date))} · ${escapeHtml(payment.method)}${profilePaymentMethodDetailMarkup(payment)}${profilePaymentPayerMarkup(payment)}${profilePaymentSenderMarkup(payment)}${profilePaymentCollectionMarkup(payment)}${profileSameDayCorrectionMarkup(payment)}${profileReversalLinkMarkup(payment, customer)}${profileOverpaymentChoiceMarkup(payment)}${profileExcessCashNoteMarkup(payment)}${profileLargeCashApprovalMarkup(payment)}${profileCategoryTagMarkup(payment)}${profilePromisePaymentLinkMarkup(payment)}${payment.note ? ` · ${escapeHtml(payment.note)}` : ''}${profileUrduNoteMarkup(payment)}${profileCrossPaymentMarkup(payment)}</span>${allocation}</span><span class="payment-actions"><span class="receipt-primary">${paymentProofButtonMarkup(customer.id, month, payment)}${receiptWhatsAppActionMarkup(customer, { customerId:customer.id, date:payment.date, amount:payment.amount, method:payment.method, paidBy:payment.paidBy, month, paymentId:payment.id, billStatus:receiptData.status === 'PAID' ? 'paid' : receiptData.status === 'PARTIAL' ? 'partial' : null, status:receiptData.status, voided:isVoidedPayment(payment), billAmount:receiptData.nominalPrice, balanceDueCents:receiptData.balanceDueCents, billDueDate:bill?.dueDate ?? null, arrearsBreakdown:buildArrearsBreakdown(customer, bill), fifoAllocation:receiptData.fifoAllocation, fifoRemaining:receiptData.fifoRemaining, fifoShow:receiptData.fifoShow, ticketCharges:receiptData.ticketCharges, salesTaxCents:receiptData.salesTaxCents, area:receiptData.area, advanceCredit:receiptData.advanceCredit, contributorSplit:receiptData.contributorSplit, waivedAmount:receiptData.waivedAmount, previousPayments:receiptData.previousPayments, ...autoPackageFieldForDraft(payment) })}<button class="print-receipt-button" type="button" data-print-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${t('prof_hist_print_receipt_aria', null, { number: customer.customerNumber, date: payment.date })}">${t('prof_hist_print_receipt')}</button></span><details class="receipt-more-actions"><summary>${t('nav_more')}</summary><span class="receipt-more-body"><button class="print-receipt-button thermal-receipt-button" type="button" data-print-thermal-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${t('prof_hist_slip80_aria', null, { number: customer.customerNumber })}">${t('prof_hist_slip80')}</button><button class="print-receipt-button thermal58-receipt-button" type="button" data-print-thermal58-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${t('prof_hist_slip58_aria', null, { number: customer.customerNumber })}">${t('prof_hist_slip58')}</button>${pngReceiptButtonMarkup(customer.id, month, payment.id, customer.customerNumber)}${profileBluetoothReceiptButtonMarkup(customer.id, month, payment.id, customer.customerNumber)}<button class="edit-payment" type="button" data-edit-payment="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customer.id)}" data-month="${month}" aria-label="${t('prof_hist_edit_pay_aria', null, { number: customer.customerNumber })}">${t('prof_hist_edit_pay')}</button><button class="delete-payment" type="button" data-delete-payment="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customer.id)}" data-month="${month}" aria-label="${t('prof_hist_delete_pay_aria', null, { number: customer.customerNumber })}"><span class="del-emoji" aria-hidden="true">🗑️</span>${t('prof_hist_delete_pay')}</button>${channelActionMarkup(payment, { customerId: customer.id, month })}<button class="void-payment" type="button" data-void-payment="${escapeHtml(payment.id)}" data-customer-id="${escapeHtml(customer.id)}" data-month="${month}" aria-label="${t('prof_hist_void_pay_aria', null, { number: customer.customerNumber })}">${t('prof_hist_void_pay')}</button></span></details></span></li>`;    }).join('');
     const statusValue = status.value;
     const due = bill?.dueAmount ?? '';
     // Sharafat 18: a flagged zero bill renders with the free-bill box
@@ -11060,7 +11073,7 @@ function renderCustomerProfileView(customer) {
   const installSheetVisibleRows = installSheetRows.filter(([label, value]) => installSheetMoneyLabels.includes(label) || !(typeof value === 'string' && value.startsWith(PROFILE_EMPTY_DASH)));
   const installSheetHiddenCount = installSheetRows.length - installSheetVisibleRows.length;
   const installSheetPromptHtml = installSheetHiddenCount > 0 ? `<p class="profile-install-prompt">${escapeHtml(t('inst_tap_edit'))}</p>` : '';
-const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_group_contact'), [[t('prof_field_phone'), profileEmptyText(phone)], [t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH], ...(customer.fatherOrReferenceName?.trim() ? [[t('fas_field_father'), customer.fatherOrReferenceName.trim()]] : []), ...((customer.searchAliases ?? []).length ? [[t('fas_field_aliases'), (customer.searchAliases ?? []).join(', ')]] : [])], contactActionsHtml, 'profile-info-group--contact'), location: profileInfoGroupMarkup(t('prof_group_location'), [[t('prof_field_area'), profileEmptyText(customer.mohalla)], [t('prof_field_zone'), profileEmptyText(customer.zone)], [t('prof_field_address'), profileEmptyText(customer.address), true], [t('prof_field_notes'), profileEmptyText(customer.notes), true]], '', 'profile-info-group--location'), service: profileInfoGroupMarkup(t('prof_group_service'), [[t('prof_field_isp'), profileEmptyText(customer.ispProvider), false, '', 'ispProviderInput'], [t('prof_field_service_status'), manualServiceStatusBareLabel(customer.serviceStatus), false, '', 'serviceStatusInput', serviceStatusDotClass(customer.serviceStatus)], [t('prof_field_hold'), pauseSummary.detail, false, '', 'pauseBillingCheckbox'], [t('prof_field_shield'), shieldSummary.detail, false, '', 'doNotSuspendUntilInput'], ...(seasonalSummary.active ? [[t('prof_field_seasonal'), seasonalSummary.detail, false, '', 'seasonalRateInput']] : []), [t('prof_field_package'), profileEmptyText(customer.packageSpeed), false, '', 'packageSpeedInput'], [t('prof_field_payday'), paydaySummary.label]], '', 'profile-info-group--service'), money: profileInfoGroupMarkup(t('prof_group_service'), [[`${t('prof_field_sales_tax')} — ${t('prof_field_tax_passthrough')}`, profileEmptyTax(customerSalesTaxCents(customer))], [t('prof_field_purchase_cost'), profileEmptyMoney(customer.monthlyPurchaseCost)], [t('prof_field_selling_stored'), profileEmptyMoney(customer.monthlySellingAmount)], [t('prof_field_profit'), profileProfitDisplay(customer, profit)], [t('prof_field_concession_month'), concessionDisplay], [t('prof_field_discounts_month'), discountsDisplay], [t('prof_field_net_profit'), netDisplay]], '', 'profile-info-group--money'), lifecycle: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput'], [t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']], '', 'profile-info-group--service'), install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetRows, '', 'profile-info-group--install'), network: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_pppoe'), profileEmptyText(customer.pppoeUsername), false, 'pppoeUsername'], [t('prof_field_static_ip'), profileEmptyText(customer.staticIp), false, 'staticIp'], [t('prof_field_mac'), customer.macAddress ? customer.macAddress + macAddressDisplaySuffix(customer.macAddress) : PROFILE_EMPTY_DASH, false, 'macAddress']], '', 'profile-info-group--network'), hardware: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_router'), profileEmptyText(customer.routerModel)], [t('prof_field_router_price'), profileEmptyMoney(customer.routerPrice)], [t('prof_field_mc_cost'), profileEmptyMoney(customer.mediaConverterCost)]], '', 'profile-info-group--hardware') };
+const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_group_contact'), [[t('prof_field_phone'), profileEmptyText(phone)], [t('prof_field_cnic'), cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH], ...(customer.fatherOrReferenceName?.trim() ? [[t('fas_field_father'), customer.fatherOrReferenceName.trim()]] : []), ...((customer.searchAliases ?? []).length ? [[t('fas_field_aliases'), (customer.searchAliases ?? []).join(', ')]] : [])], contactActionsHtml, 'profile-info-group--contact'), location: profileInfoGroupMarkup(t('prof_group_location'), [[t('prof_field_area'), profileEmptyText(areaDisplayLabel(customerAreaText(customer), currentAppLanguage()))], [t('prof_field_zone'), profileEmptyText(customer.zone)], [t('prof_field_address'), profileEmptyText(customer.address), true], [t('prof_field_notes'), profileEmptyText(customer.notes), true]], '', 'profile-info-group--location'), service: profileInfoGroupMarkup(t('prof_group_service'), [[t('prof_field_isp'), profileEmptyText(customer.ispProvider), false, '', 'ispProviderInput'], [t('prof_field_service_status'), manualServiceStatusBareLabel(customer.serviceStatus), false, '', 'serviceStatusInput', serviceStatusDotClass(customer.serviceStatus)], [t('prof_field_hold'), pauseSummary.detail, false, '', 'pauseBillingCheckbox'], [t('prof_field_shield'), shieldSummary.detail, false, '', 'doNotSuspendUntilInput'], ...(seasonalSummary.active ? [[t('prof_field_seasonal'), seasonalSummary.detail, false, '', 'seasonalRateInput']] : []), [t('prof_field_package'), profileEmptyText(customer.packageSpeed), false, '', 'packageSpeedInput'], [t('prof_field_payday'), paydaySummary.label]], '', 'profile-info-group--service'), money: profileInfoGroupMarkup(t('prof_group_service'), [[`${t('prof_field_sales_tax')} — ${t('prof_field_tax_passthrough')}`, profileEmptyTax(customerSalesTaxCents(customer))], [t('prof_field_purchase_cost'), profileEmptyMoney(customer.monthlyPurchaseCost)], [t('prof_field_selling_stored'), profileEmptyMoney(customer.monthlySellingAmount)], [t('prof_field_profit'), profileProfitDisplay(customer, profit)], [t('prof_field_concession_month'), concessionDisplay], [t('prof_field_discounts_month'), discountsDisplay], [t('prof_field_net_profit'), netDisplay]], '', 'profile-info-group--money'), lifecycle: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_expiry'), customer.expiryDate ? humanDate(customer.expiryDate) : PROFILE_EMPTY_DASH, false, '', 'expiryDateInput'], [t('prof_field_cancel_date'), customer.cancellationDate ? humanDate(customer.cancellationDate) : PROFILE_EMPTY_DASH, false, '', 'cancellationDateInput']], '', 'profile-info-group--service'), install: profileInfoGroupMarkup(t('prof_group_connection'), installSheetRows, '', 'profile-info-group--install'), network: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_pppoe'), profileEmptyText(customer.pppoeUsername), false, 'pppoeUsername'], [t('prof_field_static_ip'), profileEmptyText(customer.staticIp), false, 'staticIp'], [t('prof_field_mac'), customer.macAddress ? customer.macAddress + macAddressDisplaySuffix(customer.macAddress) : PROFILE_EMPTY_DASH, false, 'macAddress']], '', 'profile-info-group--network'), hardware: profileInfoGroupMarkup(t('prof_group_connection'), [[t('prof_field_router'), profileEmptyText(customer.routerModel)], [t('prof_field_router_price'), profileEmptyMoney(customer.routerPrice)], [t('prof_field_mc_cost'), profileEmptyMoney(customer.mediaConverterCost)]], '', 'profile-info-group--hardware') };
   // SISP-19: profile hardware custody — ownership fields on the record,
   // plus the disconnection recovery checklist once archived (archive is
   // the app's disconnect action). Fiber drop length reuses fiberMeters.
@@ -14124,7 +14137,10 @@ function renderDetail() {
   // Pucho + Profile Header Polish (D3) — the top row reads
   // 'CUSTOMER #N · {mohalla}'; the mohalla leaves the identity line under
   // the name (profileIdentityLine is phone-only now) so it never appears twice.
-  const detailMohalla = typeof customer.mohalla === 'string' ? customer.mohalla.trim() : '';
+  // Batch30 Customers: header mohalla is the shared display
+  // chain (placeholder/non-string mohalla falls through to the
+  // real area/zone), labelled in the app language.
+  const detailMohalla = areaDisplayLabel(customerAreaDisplayText(customer), currentAppLanguage());
   $('#detailCustomerNumber').textContent = t('prof_customer_number', null, { n: customer.customerNumber }) + (detailMohalla ? ` · ${detailMohalla}` : '');
   const shownName = displayCustomerName(customer, currentAppLanguage());
   const detailNameEl = $('#detailName');
@@ -14248,19 +14264,21 @@ function renderDetail() {
   // information. Pucho + Profile Header Polish deliberately reverses
   // the Facebook-style blue verified tick the merge used to carry — the
   // pill reads cleanly as '● Active' now; the merge itself stays.
-  const isSingleActivePill = !customer.archived && derivedServiceState.state === 'active';
+  const isSingleActivePill = !isArchivedCustomer(customer) && derivedServiceState.state === 'active';
   serviceStatusBadge.className = `profile-service-status profile-service-status-${derivedServiceState.modifier}`;
   serviceStatusBadge.textContent = derivedServiceState.label;
   serviceStatusBadge.setAttribute('aria-label', t('prof_service_badge_derived_aria', null, { label: derivedServiceState.label }));
   const archiveStateBadge = $('#archiveStateBadge');
   archiveStateBadge.hidden = isSingleActivePill;
-  archiveStateBadge.textContent = profileArchiveLabel(customer.archived, customer.archived ? (customer.archivedAt ? humanLocalDateTime(customer.archivedAt) : t('prof_archive_date_norec')) : '');
-  $('#archiveCustomerButton').hidden = customer.archived;
-  $('#unarchiveCustomerButton').hidden = !customer.archived;
+  // Batch30 Customers: badge and buttons read the canonical
+  // archived identity — 'false' shows Archive, 'yes' Unarchive.
+  archiveStateBadge.textContent = profileArchiveLabel(customer.archived, isArchivedCustomer(customer) ? (customer.archivedAt ? humanLocalDateTime(customer.archivedAt) : t('prof_archive_date_norec')) : '');
+  $('#archiveCustomerButton').hidden = isArchivedCustomer(customer);
+  $('#unarchiveCustomerButton').hidden = !isArchivedCustomer(customer);
   // Profile "Clear dues" (2026-11-10): archived customers cannot
   // receive payments (getCustomerPaymentDefaults throws), so the
   // button hides with the Archive button instead of failing on tap.
-  $('#clearDuesButton').hidden = customer.archived;
+  $('#clearDuesButton').hidden = isArchivedCustomer(customer);
   // Profile View Polish — smart Clear dues state (parent decision
   // (a)): when the FULL payable total is 0 the button reads
   // '✓ Dues Cleared' and is disabled, instead of opening a
@@ -17017,7 +17035,7 @@ function openVoidPaymentDialogUnlocked(customerId, month, paymentId) {
   const customer = state.customers.find(item => item.id === customerId);
   const payment = customer?.bills.find(bill => bill.month === month)?.payments.find(item => item.id === paymentId);
   if (!customer || !payment) { toast('Payment not found.'); return; }
-  if (payment.voided === true) { toast('This payment is already voided.'); return; }
+  if (isVoidedPayment(payment)) { toast('This payment is already voided.'); return; }
   const dialog = document.getElementById('voidPaymentDialog');
   if (!dialog) { toast('Void dialog is not available.'); return; }
   pendingVoidTarget = { customerId, month, paymentId };
@@ -17204,7 +17222,7 @@ function setupPrepaySection(customer) {
 function openAdvancePaymentDialog() {
   const customer = selectedCustomer();
   if (!customer) { toast('Search for a customer, then record their advance payment.'); return; }
-  if (customer.archived) { toast('Archived customers cannot receive payments. Unarchive the customer first.'); return; }
+  if (isArchivedCustomer(customer)) { toast('Archived customers cannot receive payments. Unarchive the customer first.'); return; }
   const dialog = document.getElementById('advancePaymentDialog');
   if (!dialog) { toast('Advance payment dialog is not available.'); return; }
   advanceDialogCustomerId = customer.id;

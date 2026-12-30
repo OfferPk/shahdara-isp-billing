@@ -4339,6 +4339,7 @@ html, body {
 .bm-bar-fill--baqaya { background: var(--ds-danger); }
 .bm-bar-fill--customers { background: var(--ds-brand); }
 .bm-bar-fill--munafa { background: var(--ds-warning); }
+.bm-bar-fill--negative { background: var(--ds-danger); }
 .bm-bar-value { font-weight: 700; white-space: nowrap; }
 .bm-step { display: flex; gap: var(--space-2); align-items: flex-start; min-height: 44px; padding: var(--space-1) 0; overflow-wrap: anywhere; }
 .bm-step input { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 2px; }

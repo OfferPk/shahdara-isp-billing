@@ -75,8 +75,16 @@ export function normalizeCustomerNameKey(value) {
     .replace(/[\u00ad\u061c]/g, '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
     // Invisible / bidi forge marks are a word boundary, not glue:
-    // "Ali\u200BKhan" is Ali Khan, never "alikhan".
-    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    // "Ali\u200BKhan" is Ali Khan, never "alikhan". ZWNJ/ZWJ are
+    // the opposite: intra-word join control, so they are glue and
+    // drop out — "علی\u200Cرضا" and "علیرضا" are one namesake
+    // (Batch24 Customers: the ZWNJ spelling used to read as a
+    // spaced name and never badged against the joined spelling,
+    // a wrong-customer money risk). nameKeysOf also keys the
+    // spaced variant, so the ZWNJ spelling still collides with
+    // "علی رضا" exactly as before.
+    .replace(/[\u200c\u200d]/g, '')
+    .replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
     .replace(/[\u064A\u06CC\u0649]/g, '\u06CC')
     .replace(/[\u0643\u06A9]/g, '\u06A9')
     // Arabic-keyboard spellings of the same Urdu name: alef
@@ -165,8 +173,20 @@ function canonicalCustomerId(customer) {
 /** Every normalized name form a customer answers to (Roman + Urdu). */
 function nameKeysOf(customer) {
   if (!customer || typeof customer !== 'object') return [];
-  return [...new Set(['name', 'customerName', 'nameUrdu']
-    .map((key) => normalizeCustomerNameKey(safeNameGet(customer, key))).filter(Boolean))];
+  const keys = [];
+  for (const field of ['name', 'customerName', 'nameUrdu']) {
+    const raw = safeNameGet(customer, field);
+    keys.push(normalizeCustomerNameKey(raw));
+    // Batch24 Customers: a ZWNJ/ZWJ name answers to BOTH its
+    // joined form (the primary key above) and its spaced form,
+    // so it badges against either spelling of the same name.
+    // A plain spaced or plain joined name keys only itself, so
+    // no new collision appears between those two spellings.
+    if (typeof raw === 'string' && /[\u200c\u200d]/.test(raw)) {
+      keys.push(normalizeCustomerNameKey(raw.replace(/[\u200c\u200d]/g, ' ')));
+    }
+  }
+  return [...new Set(keys.filter(Boolean))];
 }
 
 /**

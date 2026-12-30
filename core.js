@@ -4504,12 +4504,17 @@ function calculatePaymentAllocationsCompute(state) {
       for (const group of byMonth.values()) {
         if (group.length < 2) continue;
         const candidates = group.filter(pricedEntry);
-        const unpriced = group.filter((entry) => !pricedEntry(entry));
-        if (!candidates.length || !unpriced.length) continue;
-        const target = candidates[candidates.length - 1];
+        // Batch24 Dashboard: duplicate priced satar bhi ek summary
+        // hai — copy receipt pehli satar par gin kar doosri satar
+        // summary overwrite kar deti thi aur adaigi baqaya se
+        // ghayab ho jati thi (2000 bill, 500 copy receipt, baqaya
+        // 2000). Ab tamam duplicate sataron ki payments aakhri
+        // priced satar mein milti hain; copy receipt exact-copy
+        // qaiday se ek dafa, alag adaigiyan sab gintii hain.
+        const target = candidates.length ? candidates[candidates.length - 1] : group[group.length - 1];
         const mergedPayments = [...(Array.isArray(target.bill.payments) ? target.bill.payments : [])];
         const mergedStamps = [...(Array.isArray(target.bill.creditTransferOut) ? target.bill.creditTransferOut : [])];
-        for (const entry of unpriced) {
+        for (const entry of group.filter((row) => row !== target)) {
           dropped.add(entry);
           if (Array.isArray(entry.bill.payments)) mergedPayments.push(...entry.bill.payments);
           if (Array.isArray(entry.bill.creditTransferOut)) mergedStamps.push(...entry.bill.creditTransferOut);
@@ -5100,6 +5105,9 @@ function monthlyClosingMetrics(state, month, allocations = calculatePaymentAlloc
     const seenCopies = new Set();
     return (customer.bills ?? []).flatMap(bill => (bill.payments ?? []).filter(payment => {
       if (isVoidedPayment(payment) || typeof payment.date !== 'string' || payment.date.slice(0, 7) !== month) return false;
+      // Batch24: baghair reversal link negative kharab satar hai —
+      // collection nahi ghatati; asal reversal apnay mahinay net hai.
+      if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) return false;
       if (typeof payment.id === 'string' && payment.id) {
         const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
         if (seenCopies.has(copyKey)) return false;
@@ -5280,9 +5288,21 @@ function calculateDashboardCompute(state, referenceDate) {
     // hai taake '2026-1' ki receipt retained window se bahar na ho.
     const retainedBills = dedupedCustomerMonthBills(customer)
       .filter(({ month }) => retainedMonths.has(month));
+    // Batch24 Dashboard: copy receipt (wahi id, rakam, tareekh)
+    // duplicate bill satar par dugna nahi gintii — Today/total/
+    // pichhla mahina wahi ek sach jo closing snapshot (Batch23)
+    // aur allocation engine gintay hain. Alag id, ya wahi id
+    // alag rakam/tareekh wali asal adaigi sab gintii hai.
+    const seenCopyReceipts = new Set();
     for (const bill of bills) for (const payment of bill.payments ?? []) {
       // FU4: SISP-34 voided receipts are history, not collected cash.
       if (isVoidedPayment(payment)) continue;
+      if (Number(payment?.amount) < 0 && reversalLinkOf(payment) === null) continue;
+      if (typeof payment?.id === 'string' && payment.id) {
+        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        if (seenCopyReceipts.has(copyKey)) continue;
+        seenCopyReceipts.add(copyKey);
+      }
       const paymentCents = moneyCents(payment.amount);
       if (retainedMonths.has(canonicalBillMonth(bill.month))) totalCollectionCents += paymentCents;
       if (payment.date === today) todayCollectionCents += paymentCents;

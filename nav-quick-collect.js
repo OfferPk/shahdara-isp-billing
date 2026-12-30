@@ -322,8 +322,17 @@ export function excessCashDisposition({ purpose, purposeDisabled, overpaymentCho
 export const QUICK_COLLECT_LAST_COLLECTOR_KEY = 'shahdara_quick_collect_last_collector_v1';
 // Batch2 QC: device-local payment-form draft (24h). Device key only —
 // never in the ledger backup, cleared on save/discard/expiry.
+// Batch24 QC4: drafts are a per-customer map (max 5) under the same
+// device key — typing for one customer no longer wipes another
+// customer's unsaved draft; past the cap the oldest draft falls.
+// The pre-Batch24 single-draft object still parses (migration).
+// Batch24 QC1: proof screenshots live under a SEPARATE device key,
+// never inside the draft record and never in backup/export — the
+// draft only carries proofAttached booleans for the banner line.
 export const QUICK_COLLECT_DRAFT_KEY = 'shahdara_quick_collect_draft_v1';
+export const QUICK_COLLECT_DRAFT_PROOF_KEY = 'shahdara_quick_collect_draft_proof_v1';
 export const QUICK_COLLECT_DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+export const QUICK_COLLECT_DRAFT_MAX = 5;
 export function parseQuickCollectDraft(raw, now = Date.now()) {
   try {
     const draft = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -331,6 +340,89 @@ export function parseQuickCollectDraft(raw, now = Date.now()) {
     if (!Number.isFinite(draft.savedAt) || now - draft.savedAt > QUICK_COLLECT_DRAFT_TTL_MS || draft.savedAt > now) return null;
     return draft;
   } catch { return null; }
+}
+
+/** Batch24 QC4 pure: stored value -> { customerId: draft } map.
+ * Accepts the legacy single draft and the map shape; expired,
+ * future-dated and corrupt entries drop one by one, never whole. */
+export function parseQuickCollectDraftMap(raw, now = Date.now()) {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const legacy = parseQuickCollectDraft(parsed, now);
+    if (legacy) return { [legacy.customerId]: legacy };
+    const map = {};
+    for (const value of Object.values(parsed)) {
+      const draft = parseQuickCollectDraft(value, now);
+      if (draft) map[draft.customerId] = draft;
+    }
+    return map;
+  } catch { return {}; }
+}
+
+/** Batch24 QC4 pure: insert/replace one draft, evict oldest past cap. */
+export function upsertQuickCollectDraft(map, draft, max = QUICK_COLLECT_DRAFT_MAX) {
+  const next = { ...(map && typeof map === 'object' ? map : {}) };
+  if (!draft || !draft.customerId) return next;
+  next[draft.customerId] = draft;
+  const entries = Object.values(next)
+    .sort((a, b) => (Number(a?.savedAt) || 0) - (Number(b?.savedAt) || 0));
+  while (entries.length > Math.max(1, max)) {
+    const oldest = entries.shift();
+    if (oldest.customerId !== draft.customerId) delete next[oldest.customerId];
+    else break;
+  }
+  return next;
+}
+
+/** Batch24 QC1 pure: stored value -> { customerId: {leg1, leg2, savedAt} }.
+ * Only storable proof data URLs survive; same 24h TTL as the draft. */
+export function parseQuickCollectDraftProofMap(raw, now = Date.now()) {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const map = {};
+    for (const [customerId, entry] of Object.entries(parsed)) {
+      if (!customerId || !entry || typeof entry !== 'object') continue;
+      if (!Number.isFinite(entry.savedAt) || now - entry.savedAt > QUICK_COLLECT_DRAFT_TTL_MS || entry.savedAt > now) continue;
+      const leg1 = isPaymentProofDataUrl(entry.leg1) ? entry.leg1 : '';
+      const leg2 = isPaymentProofDataUrl(entry.leg2) ? entry.leg2 : '';
+      if (leg1 || leg2) map[customerId] = { leg1, leg2, savedAt: entry.savedAt };
+    }
+    return map;
+  } catch { return {}; }
+}
+
+/** Batch24 QC1/QC4 pure: insert/replace/remove one customer's proof
+ * entry, evict oldest past the same cap as the draft map. */
+export function upsertQuickCollectDraftProof(map, customerId, entry, max = QUICK_COLLECT_DRAFT_MAX) {
+  const next = { ...(map && typeof map === 'object' ? map : {}) };
+  if (!customerId) return next;
+  const leg1 = isPaymentProofDataUrl(entry?.leg1) ? entry.leg1 : '';
+  const leg2 = isPaymentProofDataUrl(entry?.leg2) ? entry.leg2 : '';
+  if (!leg1 && !leg2) { delete next[customerId]; return next; }
+  next[customerId] = { leg1, leg2, savedAt: Number.isFinite(entry?.savedAt) ? entry.savedAt : Date.now() };
+  const entries = Object.entries(next)
+    .sort((a, b) => (Number(a[1]?.savedAt) || 0) - (Number(b[1]?.savedAt) || 0));
+  while (entries.length > Math.max(1, max)) {
+    const [oldestId] = entries.shift();
+    if (oldestId !== customerId) delete next[oldestId];
+    else break;
+  }
+  return next;
+}
+
+/** Batch24 QC2 pure: async proof-compression race guard. Every new
+ * pick (or remove/reset) takes a fresh token; a compression that
+ * finishes late only lands while its token is still current, so a
+ * slow first pick can never overwrite a newer proof. */
+export function createQuickCollectProofRaceGuard() {
+  let current = 0;
+  return {
+    next() { current += 1; return current; },
+    invalidate() { current += 1; },
+    isCurrent(token) { return token === current; }
+  };
 }
 
 // Batch13 QC: draft banner detail — amount (split total included)
@@ -344,14 +436,22 @@ export function quickCollectDraftDetail(draft) {
   const validAmount = Number.isFinite(amount) && amount > 0;
   const validSplit = Number.isFinite(splitAmount) && splitAmount > 0;
   const time = Number.isFinite(draft?.savedAt) ? formatHumanDateTime(draft.savedAt) : '';
+  // Batch24 QC1: the banner says when a proof screenshot rides the
+  // draft (boolean flag only — the image itself is in the separate
+  // device proof key, never in this record).
+  const proofText = (fields.proofAttached || fields.splitProofAttached)
+    ? t('qc_draft_proof_attached') : '';
+  let detail = '';
   if (validAmount) {
     const total = amount + (validSplit ? splitAmount : 0);
     const amountText = validSplit
       ? `${formatPKR(total)} (${formatPKR(amount)} + ${formatPKR(splitAmount)})`
       : formatPKR(total);
-    return time ? t('qc_draft_detail', null, { amount: amountText, time }) : amountText;
+    detail = time ? t('qc_draft_detail', null, { amount: amountText, time }) : amountText;
+  } else {
+    detail = time ? t('qc_draft_detail_time', null, { time }) : '';
   }
-  return time ? t('qc_draft_detail_time', null, { time }) : '';
+  return proofText ? (detail ? `${detail} · ${proofText}` : proofText) : detail;
 }
 
 // Plan 632: read the remembered operator — '' when nothing was ever
@@ -1276,7 +1376,7 @@ export function remainderWaadaChipBaseDate(paymentDate, today) {
  * summary is byte-identical to before. Pure: figures are the
  * caller's own form reads, nothing is priced here.
  */
-export function quickCollectConfirmExtraLines({ waadaDate, waadaAmount, waivedAmount, manualDueDate } = {}) {
+export function quickCollectConfirmExtraLines({ waadaDate, waadaAmount, waivedAmount, manualDueDate, proofAttached, splitProofAttached } = {}) {
   const lines = [];
   const waada = strictQcDate(waadaDate);
   const waadaAmt = Number(waadaAmount);
@@ -1289,7 +1389,23 @@ export function quickCollectConfirmExtraLines({ waadaDate, waadaAmount, waivedAm
   }
   const due = strictQcDate(manualDueDate);
   if (due) lines.push({ label: 'Next due date (manual)', value: due });
+  // Batch24 QC1/QC3: the confirm step states the attached proof —
+  // leg 1 and split leg 2 separately, only while actually attached,
+  // so the armed confirm key changes when a proof is added/removed.
+  if (proofAttached) lines.push({ label: t('qc_confirm_proof_label'), value: t('qc_confirm_proof_attached') });
+  if (splitProofAttached) lines.push({ label: t('qc_confirm_split_proof_label'), value: t('qc_confirm_proof_attached') });
   return lines;
+}
+
+/** Batch24 QC3 pure: confirm-card proof thumbnails — one thumb per
+ * attached leg proof, validated data URLs only, escaped. Empty
+ * string when no proof is attached (ordinary confirm unchanged). */
+export function quickCollectConfirmProofHtml({ leg1Proof, leg2Proof } = {}) {
+  const thumb = (proof, labelKey) => isPaymentProofDataUrl(proof)
+    ? `<figure class="qc-confirm-proof-thumb" style="margin:8px 8px 0 0;display:inline-block;text-align:center;"><img src="${escapeHtml(proof)}" alt="${escapeHtml(t(labelKey))}" class="qc-screenshot-thumb"><figcaption class="field-help">${escapeHtml(t(labelKey))}</figcaption></figure>`
+    : '';
+  const html = thumb(leg1Proof, 'qc_confirm_proof_label') + thumb(leg2Proof, 'qc_confirm_split_proof_label');
+  return html ? `<div class="qc-confirm-proof-thumbs">${html}</div>` : '';
 }
 
 export function quickCollectConfirmExtraLinesHtml(lines) {
@@ -5147,7 +5263,10 @@ export function setupQuickCollectModal({
       waivedAmount,
       manualDueDate: autoDueManual && !manualNextDueDateError({ manual: true, value: autoDueDateInput?.value ?? '', today: getPakistanLocalDate() })
         ? (autoDueDateInput?.value ?? '')
-        : ''
+        : '',
+      // Batch24 QC1/QC3: attached proof stated on the confirm step.
+      proofAttached: isPaymentProofDataUrl(currentScreenshotDataUrl),
+      splitProofAttached: !!splitToggle?.checked && isPaymentProofDataUrl(splitScreenshotDataUrl)
     });
     return summary;
   }
@@ -5295,6 +5414,32 @@ export function setupQuickCollectModal({
   const splitAmountInput = document.getElementById('quickCollectSplitAmountInput');
   const splitMethodSelect = document.getElementById('quickCollectSplitMethodSelect');
   const splitDigitalFields = document.getElementById('quickCollectSplitDigitalFields');
+  // Batch24 QC3: split leg-2 proof picker, built here inside the
+  // leg-2 digital fields (shown only while leg 2 is digital, exactly
+  // like its TID/sender fields) — leg 1 cash + leg 2 wallet finally
+  // has somewhere to attach the wallet screenshot. Same classes as
+  // the leg-1 picker; null-safe on stub documents.
+  let splitScreenshotInput = null;
+  let splitScreenshotPreviewWrap = null;
+  let splitScreenshotPreview = null;
+  let splitRemoveScreenshotBtn = null;
+  try {
+    if (splitDigitalFields && typeof document.createElement === 'function'
+      && !document.getElementById('quickCollectSplitScreenshotInput')) {
+      const group = document.createElement('div');
+      group.className = 'qc-field-group qc-screenshot-group';
+      group.innerHTML = `<label id="quickCollectSplitScreenshotLabel" for="quickCollectSplitScreenshotInput" class="qc-label">${escapeHtml(t('qc_split_proof_label'))}</label>`
+        + '<input id="quickCollectSplitScreenshotInput" type="file" accept="image/*" class="qc-file-input">'
+        + '<div id="quickCollectSplitScreenshotPreviewWrap" class="qc-screenshot-preview-wrap" hidden>'
+        + `<img id="quickCollectSplitScreenshotPreview" alt="${escapeHtml(t('qc_split_proof_label'))}" class="qc-screenshot-thumb">`
+        + `<button type="button" id="quickCollectSplitRemoveScreenshotBtn" class="qc-remove-img-btn">${escapeHtml(t('qc_proof_remove'))}</button></div>`;
+      splitDigitalFields.appendChild(group);
+    }
+    splitScreenshotInput = document.getElementById('quickCollectSplitScreenshotInput');
+    splitScreenshotPreviewWrap = document.getElementById('quickCollectSplitScreenshotPreviewWrap');
+    splitScreenshotPreview = document.getElementById('quickCollectSplitScreenshotPreview');
+    splitRemoveScreenshotBtn = document.getElementById('quickCollectSplitRemoveScreenshotBtn');
+  } catch { /* split proof picker unavailable — leg-1 flow unchanged */ }
   // Plan 533: the live split-total line (null when the host page
   // predates it) — "Split total: PKR X (leg 1 + leg 2)" under the
   // leg-2 fields, refreshed as either leg is typed. The line carries
@@ -5553,6 +5698,37 @@ export function setupQuickCollectModal({
   let saveGuardHeldForDialog = false;
 
   let currentScreenshotDataUrl = '';
+  // Batch24 QC3: split leg-2's own proof ('' = none attached).
+  let splitScreenshotDataUrl = '';
+  // Batch24 QC2: one race guard per leg — see the pick handlers.
+  const proofRaceGuardLeg1 = createQuickCollectProofRaceGuard();
+  const proofRaceGuardLeg2 = createQuickCollectProofRaceGuard();
+  // Batch24 QC2: every proof reset invalidates in-flight
+  // compressions, so a late finish can never resurrect a cleared
+  // proof onto this or the next customer's form.
+  function clearProofPreviews() {
+    proofRaceGuardLeg1.invalidate();
+    proofRaceGuardLeg2.invalidate();
+    currentScreenshotDataUrl = '';
+    splitScreenshotDataUrl = '';
+    if (screenshotInput) screenshotInput.value = '';
+    if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
+    if (screenshotPreview) screenshotPreview.src = '';
+    if (splitScreenshotInput) splitScreenshotInput.value = '';
+    if (splitScreenshotPreviewWrap) splitScreenshotPreviewWrap.hidden = true;
+    if (splitScreenshotPreview) splitScreenshotPreview.src = '';
+  }
+  function showProofPreview(leg, dataUrl) {
+    if (leg === 2) {
+      splitScreenshotDataUrl = dataUrl || '';
+      if (splitScreenshotPreview) splitScreenshotPreview.src = splitScreenshotDataUrl;
+      if (splitScreenshotPreviewWrap) splitScreenshotPreviewWrap.hidden = !splitScreenshotDataUrl;
+    } else {
+      currentScreenshotDataUrl = dataUrl || '';
+      if (screenshotPreview) screenshotPreview.src = currentScreenshotDataUrl;
+      if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = !currentScreenshotDataUrl;
+    }
+  }
 
   // Success Elements
   const receiptCardContainer = document.getElementById('quickCollectReceiptCard');
@@ -5749,28 +5925,40 @@ export function setupQuickCollectModal({
   // cannot be shrunk enough is refused with a message and nothing is
   // stored (the old flat 1 MB pick rejection is gone: big originals
   // are welcome, only the stored copy is small).
-  screenshotInput?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      currentScreenshotDataUrl = await compressPaymentProofImage(file);
-      if (screenshotPreview) screenshotPreview.src = currentScreenshotDataUrl;
-      if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = false;
-    } catch {
-      currentScreenshotDataUrl = '';
-      screenshotInput.value = '';
-      if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
-      if (screenshotPreview) screenshotPreview.src = '';
-      if (typeof onToast === 'function') onToast(t('proof_too_large'));
-    }
-  });
-
-  removeScreenshotBtn?.addEventListener('click', () => {
-    currentScreenshotDataUrl = '';
-    if (screenshotInput) screenshotInput.value = '';
-    if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
-    if (screenshotPreview) screenshotPreview.src = '';
-  });
+  // Batch24 QC2/QC3: one pick handler per leg, each behind its race
+  // guard — pick A (slow) then pick B (fast) and A's late finish is
+  // dropped, never overwriting B; Remove/reset/customer-switch
+  // invalidate the token the same way. A landed proof saves the
+  // draft at once (Batch24 QC1: proof rides the separate device
+  // proof key), so closing the sheet keeps it with the draft.
+  function wireProofPicker(leg, input, removeBtn, guard) {
+    input?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const token = guard.next();
+      const customerAtPick = activeCustomerId;
+      try {
+        const compressed = await compressPaymentProofImage(file);
+        if (!guard.isCurrent(token) || activeCustomerId !== customerAtPick) return;
+        showProofPreview(leg, compressed);
+        saveQuickCollectDraft();
+      } catch {
+        if (!guard.isCurrent(token) || activeCustomerId !== customerAtPick) return;
+        showProofPreview(leg, '');
+        if (input) input.value = '';
+        saveQuickCollectDraft();
+        if (typeof onToast === 'function') onToast(t('proof_too_large'));
+      }
+    });
+    removeBtn?.addEventListener('click', () => {
+      guard.invalidate();
+      showProofPreview(leg, '');
+      if (input) input.value = '';
+      saveQuickCollectDraft();
+    });
+  }
+  wireProofPicker(1, screenshotInput, removeScreenshotBtn, proofRaceGuardLeg1);
+  wireProofPicker(2, splitScreenshotInput, splitRemoveScreenshotBtn, proofRaceGuardLeg2);
 
   function syncMethodChips(val) {
     quickMethodChips.forEach(chip => {
@@ -6292,6 +6480,11 @@ export function setupQuickCollectModal({
       if (splitSenderNameInput) splitSenderNameInput.value = '';
       if (splitSenderDigitsInput) splitSenderDigitsInput.value = '';
       if (splitOverrideReasonInput) splitOverrideReasonInput.value = '';
+      // Batch24 QC3: leg-2 proof follows the same Plan 625 clear —
+      // a wallet screenshot never rides a cash leg 2 invisibly.
+      proofRaceGuardLeg2.invalidate();
+      showProofPreview(2, '');
+      if (splitScreenshotInput) splitScreenshotInput.value = '';
     }
     // TID prefix auto-fill (D1–D3, leg 2): the split block is on and
     // leg 2 is digital — fill the leg-2 prefix when the field is
@@ -6910,7 +7103,9 @@ export function setupQuickCollectModal({
       splitOverrideReason: splitOverrideReasonInput ? String(splitOverrideReasonInput.value || '') : '',
       splitSenderName: splitSenderNameInput ? String(splitSenderNameInput.value || '') : '',
       splitSenderDigits: splitSenderDigitsInput ? String(splitSenderDigitsInput.value || '') : '',
-      screenshotDataUrl: currentScreenshotDataUrl || ''
+      screenshotDataUrl: currentScreenshotDataUrl || '',
+      // Batch24 QC3: leg-2 proof rides the capture too.
+      splitScreenshotDataUrl: splitScreenshotDataUrl || ''
     };
   }
 
@@ -6964,6 +7159,10 @@ export function setupQuickCollectModal({
       if (screenshotPreview) screenshotPreview.src = entries.screenshotDataUrl;
       if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = false;
     }
+    // Batch24 QC3: leg-2 proof restores the same way. (No draft
+    // re-save here: the caller sets the amount after this restore,
+    // and the proof already sits in the device proof key.)
+    if (entries.splitScreenshotDataUrl) showProofPreview(2, entries.splitScreenshotDataUrl);
   }
 
   // Photo se Hisaab advanced (2026-12-01): fills the payment form
@@ -7018,9 +7217,12 @@ export function setupQuickCollectModal({
     if (paidByInput) paidByInput.value = prefill.senderName || '';
     if (overrideReasonInput) overrideReasonInput.value = '';
     if (prefill.screenshot) {
+      proofRaceGuardLeg1.invalidate();
       currentScreenshotDataUrl = prefill.screenshot;
       if (screenshotPreview) screenshotPreview.src = prefill.screenshot;
       if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = false;
+      // Batch24 QC1: scanned proof joins the draft at once.
+      saveQuickCollectDraft();
     }
     if (prefillLine) {
       prefillLine.textContent = 'Scanned from photo — check and Save.';
@@ -7571,29 +7773,92 @@ export function setupQuickCollectModal({
     remainderWaadaDate: selectedRemainderWaadaDate ?? '',
     remainderWaadaSkipped: !!remainderWaadaSkipped,
     waiverTicked: !!waiverTicked,
-    cashReceived: cashReceivedInput?.value ?? ''
+    cashReceived: cashReceivedInput?.value ?? '',
+    // Batch24 QC1: proof presence flags only — the images live in
+    // the separate device proof key, never in this record, so the
+    // banner can say "proof attached" without the draft (or any
+    // backup/export of it) ever carrying a screenshot.
+    proofAttached: isPaymentProofDataUrl(currentScreenshotDataUrl),
+    splitProofAttached: isPaymentProofDataUrl(splitScreenshotDataUrl)
   });
   const qcDraftDetailEl = qcDraftBanner?.querySelector('.qc-draft-detail') ?? null;
+  // Batch24 QC4/QC1: read/write the per-customer draft map and the
+  // separate proof map. Both device keys only — neither is part of
+  // the ledger state, so backup/export never carries a draft or a
+  // proof screenshot.
+  const readQuickCollectDraftMap = () => {
+    try { return parseQuickCollectDraftMap(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch { return {}; }
+  };
+  const readQuickCollectDraftProofMap = () => {
+    try { return parseQuickCollectDraftProofMap(localStorage.getItem(QUICK_COLLECT_DRAFT_PROOF_KEY)); } catch { return {}; }
+  };
+  const writeQuickCollectDraftMaps = (draftMap, proofMap) => {
+    try {
+      if (Object.keys(draftMap).length) localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify(draftMap));
+      else localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY);
+    } catch {}
+    try {
+      if (Object.keys(proofMap).length) localStorage.setItem(QUICK_COLLECT_DRAFT_PROOF_KEY, JSON.stringify(proofMap));
+      else localStorage.removeItem(QUICK_COLLECT_DRAFT_PROOF_KEY);
+    } catch {}
+  };
   // Batch18 QC: a saved payment only drops ITS OWN draft — another
-  // customer's unsaved draft must survive a save here. Expired or
-  // corrupt drafts (parse returns null) still clear as before.
+  // customer's unsaved draft must survive a save here. Batch24 QC4:
+  // with the per-customer map that is now structural — clearing one
+  // customer removes only their entry (and their proof entry).
   const clearQuickCollectDraft = (expectedCustomerId = null) => {
     if (expectedCustomerId) {
-      let draft = null;
-      try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
+      const draft = readQuickCollectDraftMap()[expectedCustomerId] ?? null;
       if (draft && draft.customerId !== expectedCustomerId) return;
+      const draftMap = readQuickCollectDraftMap();
+      const proofMap = readQuickCollectDraftProofMap();
+      delete draftMap[expectedCustomerId];
+      delete proofMap[expectedCustomerId];
+      writeQuickCollectDraftMaps(draftMap, proofMap);
+    } else {
+      try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
+      try { localStorage.removeItem(QUICK_COLLECT_DRAFT_PROOF_KEY); } catch {}
     }
-    try { localStorage.removeItem(QUICK_COLLECT_DRAFT_KEY); } catch {}
     if (qcDraftDetailEl) qcDraftDetailEl.textContent = '';
     if (qcDraftBanner) qcDraftBanner.hidden = true;
   };
   const saveQuickCollectDraft = () => {
     if (!activeCustomerId) return;
     try {
+      const fields = qcDraftFields();
       const draftRecord = {
-        customerId: activeCustomerId, savedAt: Date.now(), fields: qcDraftFields()
+        customerId: activeCustomerId, savedAt: Date.now(), fields
       };
-      localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify(draftRecord));
+      const draftMap = upsertQuickCollectDraft(readQuickCollectDraftMap(), draftRecord);
+      // Batch24 QC1: proof images go to the separate proof key,
+      // pruned to customers who still hold a draft (cap eviction
+      // drops the evicted customer's proof with their draft). The
+      // proof map is only rewritten when a proof actually changed,
+      // so ordinary typing never re-serialises screenshots.
+      const proofMap = readQuickCollectDraftProofMap();
+      const storedProof = proofMap[activeCustomerId] ?? { leg1: '', leg2: '' };
+      const leg1Proof = fields.proofAttached ? currentScreenshotDataUrl : '';
+      const leg2Proof = fields.splitProofAttached ? splitScreenshotDataUrl : '';
+      let nextProofMap = proofMap;
+      const proofOrphaned = Object.keys(proofMap).some((id) => !draftMap[id]);
+      if (storedProof.leg1 !== leg1Proof || storedProof.leg2 !== leg2Proof || proofOrphaned) {
+        nextProofMap = upsertQuickCollectDraftProof(proofMap, activeCustomerId, {
+          leg1: leg1Proof, leg2: leg2Proof, savedAt: draftRecord.savedAt
+        });
+        for (const id of Object.keys(nextProofMap)) {
+          if (!draftMap[id]) delete nextProofMap[id];
+        }
+        try {
+          if (Object.keys(nextProofMap).length) localStorage.setItem(QUICK_COLLECT_DRAFT_PROOF_KEY, JSON.stringify(nextProofMap));
+          else localStorage.removeItem(QUICK_COLLECT_DRAFT_PROOF_KEY);
+        } catch {
+          // Proof could not be stored (quota) — the flags must not
+          // claim an attached proof the restore cannot bring back.
+          fields.proofAttached = false;
+          fields.splitProofAttached = false;
+        }
+      }
+      localStorage.setItem(QUICK_COLLECT_DRAFT_KEY, JSON.stringify(draftMap));
       // Batch13 QC: banner detail never goes stale — an edit after
       // restore refreshes amount/time in place.
       if (qcDraftBanner && !qcDraftBanner.hidden && qcDraftDetailEl) {
@@ -7607,12 +7872,17 @@ export function setupQuickCollectModal({
   // already flip via updateDocumentTranslations; these did not.
   const refreshQcLanguageLines = () => {
     if (qcDraftBanner && !qcDraftBanner.hidden && qcDraftDetailEl) {
-      let draft = null;
-      try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
-      if (!draft) clearQuickCollectDraft();
-      else if (draft.customerId !== activeCustomerId) qcDraftBanner.hidden = true;
+      // Batch24 QC4: this customer's own draft from the map — a
+      // missing/expired entry hides the banner, other customers'
+      // drafts are never touched by a language toggle.
+      const draft = activeCustomerId ? (readQuickCollectDraftMap()[activeCustomerId] ?? null) : null;
+      if (!draft) qcDraftBanner.hidden = true;
       else qcDraftDetailEl.textContent = quickCollectDraftDetail(draft);
     }
+    // Batch24 QC3: split proof picker label/remove follow language.
+    const splitProofLabel = document.getElementById('quickCollectSplitScreenshotLabel');
+    if (splitProofLabel) splitProofLabel.textContent = t('qc_split_proof_label');
+    if (splitRemoveScreenshotBtn) splitRemoveScreenshotBtn.textContent = t('qc_proof_remove');
     renderAutoMonthLine();
     renderBillMonthLine();
     if (autoDueLine) { autoDueLine.hidden = !autoDueManual; autoDueLine.textContent = autoDueManual ? t('qc_auto_due_manual') : ''; }
@@ -7623,11 +7893,22 @@ export function setupQuickCollectModal({
     // repeat payment (emptyAmount) own the amount — the saved draft
     // never overrides them, same carve-out as the Back-to-pick draft.
     if (options && (options.emptyAmount === true || (options.amountOverride !== undefined && options.amountOverride !== null))) return;
-    let draft = null;
-    try { draft = parseQuickCollectDraft(localStorage.getItem(QUICK_COLLECT_DRAFT_KEY)); } catch {}
-    if (!draft) { clearQuickCollectDraft(); return; }
-    if (draft.customerId !== customerId) { if (qcDraftBanner) qcDraftBanner.hidden = true; return; }
+    // Batch24 QC4: only THIS customer's draft restores; another
+    // customer's draft stays saved for their own reopen.
+    const draft = readQuickCollectDraftMap()[customerId] ?? null;
+    if (!draft) { if (qcDraftBanner) qcDraftBanner.hidden = true; return; }
     const f = draft.fields ?? {};
+    // Batch24 QC1: the proof screenshots restore from the separate
+    // device proof key, previews included. Flags reconcile with
+    // what actually came back — an evicted/expired proof never
+    // leaves the banner claiming an attachment that is gone.
+    const proofEntry = readQuickCollectDraftProofMap()[customerId] ?? null;
+    proofRaceGuardLeg1.invalidate();
+    proofRaceGuardLeg2.invalidate();
+    showProofPreview(1, proofEntry?.leg1 ?? '');
+    showProofPreview(2, proofEntry?.leg2 ?? '');
+    f.proofAttached = isPaymentProofDataUrl(currentScreenshotDataUrl);
+    f.splitProofAttached = isPaymentProofDataUrl(splitScreenshotDataUrl);
     // Batch3 QC: an empty saved value restores as empty — the draft
     // is what the operator left, blank fields included.
     const setVal = (el, v) => { if (el && v !== undefined && v !== null) el.value = v; };
@@ -8081,10 +8362,9 @@ export function setupQuickCollectModal({
       renderFormSubtitle(options);
       // Plan 628: re-state the bill month for the fresh sheet too.
       renderBillMonthLine();
-      currentScreenshotDataUrl = '';
-      if (screenshotInput) screenshotInput.value = '';
-      if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
-      if (screenshotPreview) screenshotPreview.src = '';
+      // Batch24 QC2/QC3: fresh sheet, no proof on either leg, and
+      // any in-flight compression from the last sheet is invalidated.
+      clearProofPreviews();
       updateDigitalVisibility(activeDefaults.defaultMethod ?? '');
 
       // Sender autofill: the last payment's sender name + last 4
@@ -8706,6 +8986,14 @@ export function setupQuickCollectModal({
     if (screenshotInput) screenshotInput.value = '';
     if (screenshotPreviewWrap) screenshotPreviewWrap.hidden = true;
     if (screenshotPreview) screenshotPreview.src = '';
+    // Batch24 QC2/QC3: leg-2 proof clears with leg 1, in-flight
+    // compressions on both legs are invalidated.
+    proofRaceGuardLeg1.invalidate();
+    proofRaceGuardLeg2.invalidate();
+    splitScreenshotDataUrl = '';
+    if (splitScreenshotInput) splitScreenshotInput.value = '';
+    if (splitScreenshotPreviewWrap) splitScreenshotPreviewWrap.hidden = true;
+    if (splitScreenshotPreview) splitScreenshotPreview.src = '';
     if (urduNoteInput) urduNoteInput.value = '';
     if (paidByInput) paidByInput.value = activeDefaults?.lastPaidBy || '';
     if (collectedByInput) collectedByInput.value = readLastCollector();
@@ -9020,6 +9308,11 @@ export function setupQuickCollectModal({
     // Plan 539: closing drops the Back draft with the rest of the
     // form — the next opening starts fresh.
     backToPickDraft = null;
+    // Batch24 QC2: closing invalidates in-flight proof compressions
+    // — a late finish never lands on the next opening. (The saved
+    // draft + proof stay in their device keys for the reopen.)
+    proofRaceGuardLeg1.invalidate();
+    proofRaceGuardLeg2.invalidate();
     // Plan 449: closing drops the second-connection step with the
     // rest of the save — the next opening offers it afresh.
     secondConnectionRecorded = false;
@@ -11541,7 +11834,13 @@ export function setupQuickCollectModal({
       const skipConfirm = directSaveRequested && isDirectSaveStandard();
       if (pendingSummary && saveConfirmationSummaryKey(pendingSummary) !== saveConfirmationArmedKey && !skipConfirm) {
         if (confirmSummaryBox) confirmSummaryBox.innerHTML = saveConfirmationSummaryHtml(pendingSummary)
-          + quickCollectConfirmExtraLinesHtml(pendingSummary.confirmExtraLines);
+          + quickCollectConfirmExtraLinesHtml(pendingSummary.confirmExtraLines)
+          // Batch24 QC3: proof thumbnail(s) on the confirm card —
+          // the operator sees the exact screenshot(s) about to save.
+          + quickCollectConfirmProofHtml({
+            leg1Proof: currentScreenshotDataUrl,
+            leg2Proof: splitToggle?.checked ? splitScreenshotDataUrl : ''
+          });
         // Plan 433: the receipt preview beside the summary, on the
         // same confirm step — the receipt exactly as it will print.
         // Hidden when there is nothing to preview (a split entry has
@@ -11630,7 +11929,9 @@ export function setupQuickCollectModal({
               // method is digital); core keeps them for digital methods
               // only, exactly as in the single-payment submit below.
               { amount: amountVal, method: methodVal, transactionId: txnIdVal, senderTitle: (senderNameInput?.value || '').trim(), senderDigits: (senderDigitsInput?.value || '').trim(), referenceOverrideReason: leg1Reference, screenshot: currentScreenshotDataUrl },
-              { amount: leg2Amount, method: leg2Method, transactionId: leg2Txn, senderTitle: (splitSenderNameInput?.value || '').trim(), senderDigits: (splitSenderDigitsInput?.value || '').trim(), referenceOverrideReason: leg2Reference }
+              // Batch24 QC3: leg 2's own proof rides leg 2 — the
+              // digital leg's screenshot records on that leg.
+              { amount: leg2Amount, method: leg2Method, transactionId: leg2Txn, senderTitle: (splitSenderNameInput?.value || '').trim(), senderDigits: (splitSenderDigitsInput?.value || '').trim(), referenceOverrideReason: leg2Reference, screenshot: splitScreenshotDataUrl }
             ],
             tickets: loadTickets()
           }, { execute: executeQuickCollection });

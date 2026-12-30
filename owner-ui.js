@@ -22,7 +22,7 @@ import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-rem
 // Batch22 Due: installation wasooli reuses the Dashboard edit —
 // connectionFeeCollected moves, a bill payment is never created.
 import { applyInstallationPendingEdit } from './dashboard-install-pending.js';
-import { searchFieldsMatchQuery, phoneDigitsMatch } from './customer-search-filter.js';
+import { searchFieldsMatchQuery, phoneDigitsMatch, parseCanonicalCustomerNumber } from './customer-search-filter.js';
 import { displayCustomerName, currentAppLanguage } from './urdu-names.js';
 import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
 
@@ -300,6 +300,97 @@ export function recoveryMohallaMatches(area, filter) {
   return true;
 }
 
+// Batch24 Due: priority-pill match for the exact-ID-outside-
+// filter banner — wohi qanoon jo row match/render inline rakhtay hain.
+export function recoveryPriorityMatches(row, priority) {
+  if (!priority || priority === 'all') return true;
+  if (priority === 'waada') return !!row?.waadaDue;
+  // Batch16 Due: Charges pill — every row with pending ticket/boost
+  // charges (charges-only AND bill+charges), Waada-style cross-cut.
+  if (priority === 'charges') return row?.chargesCents > 0;
+  // Batch23 Due: Installation pill — every row with installation
+  // baqaya pending (install-only AND bill+install), Charges-style
+  // cross-cut. Unknown collected (pending 0) never lists here:
+  // no guessed pending, the Dashboard rule. Score/group untouched.
+  if (priority === 'installation') return row?.installationPendingCents > 0;
+  return row?.group === priority;
+}
+
+// Batch23 Due: the search word "installation" (or انسٹالیشن /
+// install) names the installation-baqaya rows. Batch24: extracted
+// so the exact-ID helpers read the same remaining query the row
+// match does ("installation #102" is install-pending AND #102).
+const RECOVERY_INSTALL_WORDS = new Set(['installation', 'install', 'انسٹالیشن', 'انسٹال']);
+export function recoveryQueryWithoutInstallWords(query) {
+  const words = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const hasInstallWord = words.some(word => RECOVERY_INSTALL_WORDS.has(word));
+  return {
+    hasInstallWord,
+    query: hasInstallWord ? words.filter(word => !RECOVERY_INSTALL_WORDS.has(word)).join(' ') : words.join(' ')
+  };
+}
+
+// Batch24 Due: the exact customer number a query names, through
+// the shared canonical parser (receipt shapes included), or null
+// when the query names no exact customer.
+export function recoveryExactIdForQuery(query) {
+  return parseCanonicalCustomerNumber(recoveryQueryWithoutInstallWords(query).query);
+}
+const isExactRecoveryIdRow = (row, exactId) => exactId !== null
+  && parseCanonicalCustomerNumber(row?.customerNumber) === exactId;
+
+// Batch24 Due: mohalla/priority filter exact customer ko khamoshi
+// se rokta tha — banner ke liye wohi exact number wapas, jab
+// exact row list mein hai magar filter se bahar hai. Filter khud
+// kabhi auto-clear nahi hota; banner ka Clear button Chief ke
+// tap par sirf mohalla/priority saaf karta hai, query rehti hai.
+export function recoveryExactIdOutsideFilter(resultOrGroups, filter = {}) {
+  const exactId = recoveryExactIdForQuery(filter?.query ?? '');
+  if (!exactId) return null;
+  const mohalla = filter?.mohalla ?? 'all';
+  const priority = filter?.priority ?? 'all';
+  if (mohalla === 'all' && priority === 'all') return null;
+  const groups = Array.isArray(resultOrGroups) ? resultOrGroups
+    : (Array.isArray(resultOrGroups?.groups) ? resultOrGroups.groups : []);
+  for (const group of groups) {
+    const rows = Array.isArray(group) ? group : (Array.isArray(group?.customers) ? group.customers : []);
+    for (const row of rows) {
+      if (!isExactRecoveryIdRow(row, exactId)) continue;
+      if (!recoveryMohallaMatches(row.area, mohalla)
+        || !recoveryPriorityMatches(row, priority)) return exactId;
+    }
+  }
+  return null;
+}
+
+// Batch24 Due: installation rakam ka sakht parser. Urdu/Arabic/
+// fullwidth digits fold, hazaar wala comma (٬ bhi) hat-ta hai,
+// phir sirf ^\d+(\.\d{1,2})?$ — '1e3' exponent aur '0.004'
+// sub-paisa reject, 0 bhi reject, taake jhoota success toast
+// kabhi na aaye. Cents BigInt se gintay hain, float rounding nahi.
+export function parseRecoveryInstallAmount(value) {
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) {
+    return { ok: false };
+  }
+  let text = String(value).normalize('NFKC').trim()
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF))
+    .replace(/\u066B/g, '.')
+    .replace(/\u066C/g, ',');
+  if (text.includes(',')) {
+    const [intPart, ...rest] = text.split('.');
+    if (rest.length > 1 || rest[0]?.includes(',') || !/^\d+(,\d+)+$/.test(intPart)) {
+      return { ok: false };
+    }
+    text = text.replace(/,/g, '');
+  }
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return { ok: false };
+  const [rupees, paisa = ''] = text.split('.');
+  const centsBig = BigInt(rupees) * 100n + BigInt(paisa.padEnd(2, '0'));
+  if (centsBig <= 0n || centsBig > BigInt(Number.MAX_SAFE_INTEGER)) return { ok: false };
+  const cents = Number(centsBig);
+  return { ok: true, cents, amount: cents / 100 };
+}
+
 // Batch20 Due: search match, extracted pure (row + customer +
 // filter) so parity with Quick Collect is testable without the
 // DOM. Fields now include the customer's own area / mohalla /
@@ -313,14 +404,9 @@ export function recoveryRowMatches(row, customer, filter = {}) {
   if (!row || typeof row !== 'object') return false;
   const recoveryFilter = { query: '', mohalla: 'all', priority: 'all', ...(filter ?? {}) };
   const priority = recoveryFilter.priority ?? 'all';
+  // recoveryPriorityMatches ka wohi qanoon (banner helper), yahan inline.
   if (!recoveryFilter.ignorePriority && priority === 'waada' && !row.waadaDue) return false;
-  // Batch16 Due: Charges pill — every row with pending ticket/boost
-  // charges (charges-only AND bill+charges), Waada-style cross-cut.
   if (!recoveryFilter.ignorePriority && recoveryFilter.priority==='charges'&&!(row.chargesCents>0)) return false;
-  // Batch23 Due: Installation pill — every row with installation
-  // baqaya pending (install-only AND bill+install), Charges-style
-  // cross-cut. Unknown collected (pending 0) never lists here:
-  // no guessed pending, the Dashboard rule. Score/group untouched.
   if (!recoveryFilter.ignorePriority && priority==='installation'&&!(row.installationPendingCents>0)) return false;
   if (!recoveryFilter.ignorePriority && priority !== 'all' && priority !== 'waada' && priority !== 'charges' && priority !== 'installation' && row.group !== priority) return false;
   // Batch19 DUE4: one match helper — k:unassigned matches the
@@ -334,21 +420,35 @@ export function recoveryRowMatches(row, customer, filter = {}) {
   // the very word on their card. The token is an AND condition:
   // "ali installation" is Ali AND installation pending; the word
   // alone lists every installation-pending row.
-  const installWords = new Set(['installation', 'install', 'انسٹالیشن', 'انسٹال']);
-  const queryWords = query.split(/\s+/).filter(Boolean);
-  if (queryWords.some(word => installWords.has(word))) {
+  const installSplit = recoveryQueryWithoutInstallWords(query);
+  if (installSplit.hasInstallWord) {
     if (!(row.installationPendingCents > 0)) return false;
-    query = queryWords.filter(word => !installWords.has(word)).join(' ');
+    query = installSplit.query;
     if (!query) return true;
   }
-  // Batch10 Due: #ID canonical — Urdu digits fold, leading zeros
-  // and "# 102" name the same customer; exact ID matches here and
-  // the render lifts that row first (below).
-  const foldedIdQuery = query.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF));
-  const idMatch = /^#?\s*0*(\d+)$/.exec(foldedIdQuery);
-  if (idMatch && String(row?.customerNumber ?? '') === idMatch[1]) return true;
-  const bareQuery = foldedIdQuery.replace(/^#/, '');
-  if (bareQuery && String(row?.customerNumber ?? '').includes(bareQuery)) return true;
+  // Batch24 Due: exact-ID qanoon, shared canonical parser se —
+  // receipt shaklein ('#102.', 'ID 102', 'ID:102', 'No.102',
+  // '102.0', fullwidth) aur stored shaklein ('102.0', '#0102')
+  // ek hi customer. '#' se shuru ya label wali query SIRF exact
+  // ID hai: '#102' par phone mein 102 wala #777 ab nahi aata,
+  // '#102a' kisi se match nahi hota. Baghair '#' ke bare digits
+  // ('102') ka purana partial qanoon barqarar hai — customer
+  // number ka hissa aur phone substring dono chaltay hain.
+  const exactId = parseCanonicalCustomerNumber(query);
+  const storedId = parseCanonicalCustomerNumber(row?.customerNumber);
+  const foldedIdQuery = query.normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF));
+  const isBareDigits = /^\d+$/.test(foldedIdQuery);
+  const hashOrLabelShape = /^(?:#|(?:customer\s*(?:id|number)|connection\s*id|id|no\.?|number)(?=$|[\s:#.\d]))/
+    .test(foldedIdQuery);
+  if (hashOrLabelShape || (exactId !== null && !isBareDigits)) {
+    return exactId !== null && storedId === exactId;
+  }
+  if (exactId !== null && storedId === exactId) return true;
+  if (isBareDigits) {
+    const partialTarget = storedId ?? String(row?.customerNumber ?? '').normalize('NFKC').toLowerCase();
+    if (partialTarget.includes(foldedIdQuery)) return true;
+  }
   // Batch4 Due: Urdu-script name + multi-word free text through
   // the shared Customers matcher, same as Quick Collect.
   // Batch20 Due: customer.area/mohalla/zone/address join the
@@ -365,8 +465,9 @@ export function recoveryRowMatches(row, customer, filter = {}) {
     || (String(text).replace(/\s/g, '').length >= 4 && fuzzyCustomerNameMatches(fuzzyCustomer, text));
   if (textMatch(query)) return true;
   // Batch5 Due: phone match only for a phone-like query — "abc123"
-  // is a name being typed, not a phone search. Urdu digits fold.
-  const foldedQuery = query.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF));
+  // is a name being typed, not a phone search. Urdu/fullwidth
+  // digits already folded into foldedIdQuery above (Batch24).
+  const foldedQuery = foldedIdQuery;
   const digits = foldedQuery.replace(/\D/g, '');
   // Batch 9 Due phone parity with Quick Collect: +92/0092 forms
   // match the stored local number, alternate/landlord numbers are
@@ -395,13 +496,22 @@ export function recoveryRowMatches(row, customer, filter = {}) {
 // stays first whatever the sort. Callers still sort inside each
 // group only — group order is never reordered across groups.
 export function compareRecoveryRows(a, b, options = {}) {
-  const exactIdQuery = /^#?\s*0*(\d+)$/.exec(String(options?.query ?? '').trim().toLowerCase().replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF)));
-  if (exactIdQuery) {
-    const lift = (String(b?.customerNumber ?? '') === exactIdQuery[1] ? 1 : 0)
-      - (String(a?.customerNumber ?? '') === exactIdQuery[1] ? 1 : 0);
+  // Batch24 Due: lift bhi shared canonical parser se — receipt
+  // shaklein ('ID:102', '#102.', '102.0') aur stored shaklein
+  // ('102.0', '#0102') exact row ko group mein sab se pehle
+  // rakhti hain, har sort mein.
+  const exactIdQuery = recoveryExactIdForQuery(options?.query ?? '');
+  if (exactIdQuery !== null) {
+    const lift = (isExactRecoveryIdRow(b, exactIdQuery) ? 1 : 0)
+      - (isExactRecoveryIdRow(a, exactIdQuery) ? 1 : 0);
     if (lift) return lift;
   }
   const numberTie = () => {
+    const ac = parseCanonicalCustomerNumber(a?.customerNumber);
+    const bc = parseCanonicalCustomerNumber(b?.customerNumber);
+    if (ac !== null && bc !== null && ac !== bc) {
+      return (ac.length - bc.length) || ac.localeCompare(bc);
+    }
     const an = Number(a?.customerNumber), bn = Number(b?.customerNumber);
     if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return an - bn;
     return String(a?.customerNumber ?? '').localeCompare(String(b?.customerNumber ?? ''), 'en', { numeric: true });
@@ -430,6 +540,45 @@ export function compareRecoveryRows(a, b, options = {}) {
 }
 export function sortRecoveryRows(rows, options = {}) {
   return [...(Array.isArray(rows) ? rows : [])].sort((a, b) => compareRecoveryRows(a, b, options));
+}
+
+// Batch24 Due: render-cap budget mein exact row ki jagah pehle
+// reserve — pehle lift sirf group ke andar tha aur cap budget
+// High→Medium→Low kharch hota tha, is liye Low exact customer
+// 100 High phone-match ke peeche chhup jata tha aur Show More
+// ke baad hi aata tha. Ab ghair-exact rows ko limit minus
+// exact-count jagah milti hai (duplicate number par utni hi
+// jagah reserve), exact row har haal render hoti hai — exact
+// count limit se zyada ho tab bhi — aur renderedCount asal
+// render shuda tadaad hai, taake showing hisaab sach rahe.
+export function selectRecoveryGroupRows(groupRows, recoveryFilter = {}) {
+  const limit = Number.isFinite(recoveryFilter?.limit)
+    ? Math.max(0, Math.floor(recoveryFilter.limit)) : 100;
+  const exactId = recoveryExactIdForQuery(recoveryFilter?.query ?? '');
+  const groups = (Array.isArray(groupRows) ? groupRows : [])
+    .map(rows => (Array.isArray(rows) ? rows : []));
+  const exactCount = groups.flat()
+    .filter(row => isExactRecoveryIdRow(row, exactId)).length;
+  let nonExactBudget = Math.max(0, limit - exactCount);
+  const visibleByGroup = groups.map(visibleAll => {
+    const groupExactCount = visibleAll
+      .filter(row => isExactRecoveryIdRow(row, exactId)).length;
+    // Batch8 Due speed barqarar: budget khatam aur group mein
+    // exact bhi nahi, to sort bhi nahi. Sort har group ke andar
+    // hi hota hai — group order kabhi nahi badalta (Batch20).
+    if (!visibleAll.length || (nonExactBudget <= 0 && groupExactCount === 0)) return [];
+    const visible = [];
+    for (const row of sortRecoveryRows(visibleAll,{sort:recoveryFilter.sort,query:recoveryFilter.query,lang:recoveryFilter.lang,customerById:recoveryFilter.customerById})) {
+      if (isExactRecoveryIdRow(row, exactId)) visible.push(row);
+      else if (nonExactBudget > 0) { visible.push(row); nonExactBudget -= 1; }
+    }
+    return visible;
+  });
+  return {
+    visibleByGroup,
+    renderedCount: visibleByGroup.flat().length,
+    exactCount
+  };
 }
 
 export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHistory, openCustomer, switchView, renderMonthlyReport, renderAnalytics, renderInventory, renderInstallations, renderExpenses, renderLoans, puchoData, openCollect, openWaadaDialog, onSaveState, onToast}) {
@@ -807,6 +956,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   // recoveryPhoneEditing above.
   let recoveryWhatsappOpen=new Set();
   let recoveryInstallSaving=false;
+  // Batch24 Due: typed installation rakam re-render par mehfooz —
+  // phone editor wala qanoon, har customer ki apni draft value;
+  // kamyaab wasooli par hi saaf hoti hai.
+  let recoveryInstallDraftByCustomer=new Map();
   // Batch8 Due: chosen draft template per customer survives
   // re-renders, like the open state — it used to reset silently.
   let recoveryTemplateByCustomer=new Map();
@@ -868,7 +1021,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Batch4 Due: cap rendered cards at recoveryShownLimit across
     // groups; counts/totals above stay over the full filtered set,
     // the showing line names rendered vs filtered honestly.
-    let recoveryRenderBudget=recoveryShownLimit,recoveryRenderedCount=0;
+    // Batch24 Due: exact row ki jagah budget mein pehle reserve
+    // (selectRecoveryGroupRows) — Low exact ab 100 High ke peeche
+    // nahi chhupta, renderedCount asal tadaad hai.
     const waadaToday=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
     // Batch8 Due single-pass: each row is match-checked once;
     // pill counts, group sets and all totals come from that pass.
@@ -882,6 +1037,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         if(!recoveryRowMatches(row,customerById.get(row.customerId)??null,{...recoveryFilter,ignorePriority:true}))continue;
         pillCounts.all++;if(row.waadaDue)pillCounts.waada++;if(row.chargesCents>0)pillCounts.charges++;if(row.installationPendingCents>0)pillCounts.installation++;
         pillCounts[row.group]=(pillCounts[row.group]??0)+1;
+        // recoveryPriorityMatches ka wohi qanoon, render pass mein inline.
         const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:recoveryFilter.priority==='installation'?row.installationPendingCents>0:row.group===recoveryFilter.priority);
         if(!priorityOk)continue;
         filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);recoveryShownFutureCents+=(row.futureBillCents||0);recoveryShownInstallCents+=(row.installationPendingCents||0);
@@ -890,9 +1046,11 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
       return {group,filtered,cents};
     });
-    const groupsHtml=groupData.map(({group,filtered:visibleAll,cents:groupCents})=>{
-      const visible=recoveryRenderBudget>0?sortRecoveryRows(visibleAll,{sort:recoveryFilter.sort,query:recoveryFilter.query,lang:currentAppLanguage(),customerById}).slice(0,recoveryRenderBudget):[];
-      recoveryRenderBudget-=visible.length;recoveryRenderedCount+=visible.length;
+    const recoverySelection=selectRecoveryGroupRows(groupData.map(({filtered})=>filtered),
+      {limit:recoveryShownLimit,query:recoveryFilter.query,sort:recoveryFilter.sort,lang:currentAppLanguage(),customerById});
+    const recoveryRenderedCount=recoverySelection.renderedCount;
+    const groupsHtml=groupData.map(({group,filtered:visibleAll,cents:groupCents},groupIndex)=>{
+      const visible=recoverySelection.visibleByGroup[groupIndex]??[];
       if(!visible.length){
         // Batch8 Due: a filtered group past the cap keeps its
         // heading + count — it must not look vanished.
@@ -920,7 +1078,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch23 Due: editor amount wale tang column se nikal
         // kar card ki poori chaudi satar par hai (head ke neechay)
         // — 360px par input+button ab sikudte nahi.
-        const installEditor=row.installationPendingCents>0?`<div class="recovery-install-editor"><input type="number" inputmode="decimal" min="0" step="0.01" placeholder="${escapeHtml(String(row.installationPending))}" aria-label="${escapeHtml(t('due_install_amount_aria',null,{name:row.name}))}" data-recovery-install-input="${escapeHtml(row.customerId)}"><button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_install_collect_aria',null,{name:row.name}))}" data-recovery-install-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('due_install_collect'))}</button></div>`:'';
+        // Batch24 Due: type=text (type=number Urdu ۵۰۰ aur
+        // 1,500 reject karta tha, 1e3 qabool) + sakht parser
+        // neechay; typed rakam draft map se wapas aati hai.
+        const installEditor=row.installationPendingCents>0?`<div class="recovery-install-editor"><input type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeHtml(String(row.installationPending))}" aria-label="${escapeHtml(t('due_install_amount_aria',null,{name:row.name}))}" data-recovery-install-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryInstallDraftByCustomer.get(String(row.customerId))??'')}"><button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_install_collect_aria',null,{name:row.name}))}" data-recovery-install-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('due_install_collect'))}</button></div>`:'';
         // Batch19 DUE4: blocked / vacation-hold / shield badges on
         // the card (display-only, from the customer record — the
         // scorer row and due figure are untouched), same words
@@ -983,7 +1144,20 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       :recoveryFilter.query.trim()
         ?`<p class="empty-state">${escapeHtml(t((recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?'due_empty_search_filtered':'due_empty_search',null,{query:recoveryFilter.query.trim()}))}</p>`
         :`<p class="empty-state">${escapeHtml(t('due_empty_no_match'))}</p>`;
-    host.innerHTML=(groupsHtml||emptyHtml)+recoveryCapFooter;
+    // Batch24 Due: exact customer mohalla/priority filter se
+    // bahar ho to khamoshi nahi — banner naam leta hai aur Clear
+    // button deta hai; filter khud auto-clear kabhi nahi hota.
+    // Key integrator nav-language mein jodta hai; tab tak English
+    // fallback (dueItemText wala qanoon), key khud kabhi nahi dikhta.
+    const exactOutsideFilter=recoveryExactIdOutsideFilter(result,recoveryFilter);
+    const exactBannerTranslated=exactOutsideFilter
+      ?t('due_exact_id_outside_filter',null,{number:exactOutsideFilter}):'';
+    const exactBannerText=exactBannerTranslated==='due_exact_id_outside_filter'
+      ?`Exact customer #${exactOutsideFilter} is outside the mohalla/priority filter.`
+      :exactBannerTranslated;
+    const exactBannerHtml=exactOutsideFilter
+      ?`<div class="recovery-exact-filter-banner" role="status" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between"><p style="margin:0">${escapeHtml(exactBannerText)}</p><button type="button" class="secondary-button" style="min-height:44px" data-recovery-clear-exact-filters>${escapeHtml(t('ledger_filter_clear'))}</button></div>`:'';
+    host.innerHTML=exactBannerHtml+(groupsHtml||emptyHtml)+recoveryCapFooter;
     const showingEl=$('#recoveryShowingLine');
     // Batch3 Due: the showing line splits the FILTERED total into
     // arrears vs current month; the summary grand total above is
@@ -1058,6 +1232,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     recoveryGroupsWired=true;
     host.addEventListener('input',event=>{
       if(event.target?.closest?.('[data-recovery-phone-input]')&&recoveryPhoneEditing){recoveryPhoneEditing.value=event.target.value??'';recoveryPhoneEditing.duplicateArmedFor=null;}
+      // Batch24 Due: typed installation rakam draft map mein —
+      // koi bhi re-render use mitata nahi.
+      const installDraftInput=event.target?.closest?.('[data-recovery-install-input]');
+      if(installDraftInput)recoveryInstallDraftByCustomer.set(String(installDraftInput.dataset.recoveryInstallInput),installDraftInput.value??'');
     });
     // Batch20 Due: Enter in the phone input saves (duplicate
     // two-tap included — Enter does not clear the arm, typing
@@ -1095,6 +1273,19 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     });
     host.addEventListener('click',event=>{
       const target=event.target;
+      // Batch24 Due: banner Clear — sirf mohalla/priority saaf,
+      // query aur sort barqarar, taake exact customer wahin
+      // nazar aaye jisay dhoonda tha. Auto-clear kabhi nahi.
+      if(target?.closest?.('[data-recovery-clear-exact-filters]')){
+        recoveryShownLimit=100;
+        recoveryFilter={...recoveryFilter,mohalla:'all',priority:'all'};
+        const mohallaSelect=$('#recoveryMohallaFilter');if(mohallaSelect)mohallaSelect.value='all';
+        document.querySelectorAll('[data-recovery-priority]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.recoveryPriority==='all')));
+        if(lastRecoveryResult)renderRecoveryGroups(lastRecoveryResult);
+        const firstCard=host.querySelector('.recovery-customer-card');
+        if(firstCard)firstCard.focus();
+        return;
+      }
       if(target?.closest?.('[data-recovery-show-more]')){
         // Batch20 Due: focus follows the reveal — the new Show
         // More button while more remain, else the first newly
@@ -1124,13 +1315,20 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const input=card?.querySelector('[data-recovery-install-input]');
         const row=lastRecoveryResult?.groups.flatMap(group=>group.customers)
           .find(item=>String(item.customerId)===String(customerId));
-        const amount=Number(String(input?.value??'').trim());
-        if(!row||!Number.isFinite(amount)||amount<=0){
+        // Batch24 Due: sakht parser — Urdu/comma qabool, '1e3'
+        // aur '0.004' reject (pehle Number() 1e3 qabool karta
+        // tha aur 0.004 round ho kar 0 par jhoota success toast
+        // aata tha). Ghalat rakam par kuch save nahi, typed
+        // rakam draft mein mehfooz rehti hai.
+        const rawAmount=input?.value??'';
+        recoveryInstallDraftByCustomer.set(String(customerId),rawAmount);
+        const parsedAmount=parseRecoveryInstallAmount(rawAmount);
+        if(!row||!parsedAmount.ok){
           if(typeof onToast==='function')onToast(t('due_install_collect_error'));
           input?.focus();
           return;
         }
-        if(Math.round(amount*100)>row.installationPendingCents){
+        if(parsedAmount.cents>row.installationPendingCents){
           if(typeof onToast==='function')onToast(t('due_install_collect_over',null,{amount:formatAmount(row.installationPending)}));
           input?.focus();
           return;
@@ -1138,14 +1336,15 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         recoveryInstallSaving=true;
         installBtn.disabled=true;
         try{
-          const collected=Math.round(((row.installationCollected??0)+amount)*100)/100;
+          const collected=(Math.round((row.installationCollected??0)*100)+parsedAmount.cents)/100;
           const result=applyInstallationPendingEdit(getState().customers,customerId,{paid:String(collected)});
           if(!result.ok)throw new Error(result.code);
           const next=updateCustomerProfile(getState(),result.savedId,{
             connectionFee:result.fee,connectionFeeCollected:result.collected
           });
           if(typeof onSaveState==='function')onSaveState(next);
-          if(typeof onToast==='function')onToast(t('due_install_collected_toast',null,{amount:formatAmount(amount),pending:formatAmount(result.pending)}),{type:'success'});
+          recoveryInstallDraftByCustomer.delete(String(customerId));
+          if(typeof onToast==='function')onToast(t('due_install_collected_toast',null,{amount:formatAmount(parsedAmount.amount),pending:formatAmount(result.pending)}),{type:'success'});
           renderRecovery();
         }catch{
           if(typeof onToast==='function')onToast(t('due_install_collect_error'));

@@ -92,12 +92,16 @@ test('Dashboard month billed bridge exact partition', () => {
     { id: 'c', name: 'C Fake', bills: [bill('2026-12', 1500)] },
   ] };
   const bridge = calculateMonthBridge(state, '2026-12');
-  assert.equal(bridge.kpiBilledCents, 400000);
+  // Batch24 Dashboard: copy receipt dedupe — dohra bill ek dafa
+  // ginna jata hai, is liye KPI billed 400000 nahi deduped sach
+  // 300000 hai (1000 + 500 archived + 1500); duplicate hissa
+  // 100000 alag satar mein saaf dikhta hai, chhupta nahi.
+  assert.equal(bridge.kpiBilledCents, 300000);
   assert.equal(bridge.archivedBilledCents, 50000);
   assert.equal(bridge.duplicateBilledCents, 100000);
   assert.equal(bridge.reportsBilledCents, 250000);
   assert.equal(bridge.reportsBilledCents,
-    bridge.kpiBilledCents - bridge.archivedBilledCents - bridge.duplicateBilledCents);
+    bridge.kpiBilledCents - bridge.archivedBilledCents);
 });
 
 test('Dashboard KPI aria labels, i18n keys EN+UR parity', () => {

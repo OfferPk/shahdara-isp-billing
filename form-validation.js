@@ -506,7 +506,7 @@ export function getCustomerTotalCollections(customer) {
  * @param {Object} [options.allocations=null]
  * @returns {Array<Object>} sorted copy
  */
-export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMonth = '', allocations = null } = {}) {
+export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMonth = '', allocations = null, lang = null } = {}) {
   // Batch17 Customers: equal values tie-break on customer number
   // ascending in every sort (mohalla already did), so hum-naam /
   // equal-balance rows and the CSV export read in number order.
@@ -533,6 +533,31 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
     if (speedB === null) return -1;
     return direction * (speedA - speedB) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
   };
+  // Batch24 Customers: name sort reads the DISPLAY name — the
+  // name the card actually shows (Urdu mode: nameUrdu override,
+  // else transliteration) — compared with an explicit ur-PK
+  // collator in Urdu mode, never the Roman `name` in the
+  // device-default locale. The old sort ordered Urdu-mode cards
+  // by a Roman name the operator could not see. Display names
+  // are computed once per row, not per comparison.
+  const nameSort = sortBy === 'name-asc' || sortBy === 'name-desc';
+  const sortLang = lang ?? currentAppLanguage();
+  const urduSort = (typeof sortLang === 'string'
+    && /^(?:ur(?:[-_].*)?|urdu(?:[-_].*)?|nastaliq)$/i.test(sortLang.trim()))
+    || sortLang === 'اردو';
+  const nameCollator = nameSort
+    ? new Intl.Collator(urduSort ? 'ur-PK' : 'en', { numeric: true })
+    : null;
+  const displayNames = nameSort
+    ? new Map(list.map((customer) => {
+      let shown = '';
+      try { shown = displayCustomerName(customer, sortLang); } catch { shown = ''; }
+      return [customer, typeof shown === 'string' ? shown : ''];
+    }))
+    : null;
+  const compareDisplayName = (a, b, direction) => direction
+    * nameCollator.compare(displayNames.get(a) ?? '', displayNames.get(b) ?? '')
+    || (Number(a?.customerNumber) || 0) - (Number(b?.customerNumber) || 0);
   return list.sort((a, b) => {
     switch (sortBy) {
       case 'number-asc':
@@ -540,9 +565,12 @@ export function sortCustomerRoster(customers, { sortBy = 'number-asc', billingMo
       case 'number-desc':
         return (Number(b.customerNumber) || 0) - (Number(a.customerNumber) || 0);
       case 'name-asc':
-        return String(a.name || '').localeCompare(String(b.name || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+        return compareDisplayName(a, b, 1);
       case 'name-desc':
-        return String(b.name || '').localeCompare(String(a.name || '')) || (Number(a.customerNumber) || 0) - (Number(b.customerNumber) || 0);
+        // Direction flips the name only; the number tie-break
+        // stays ascending (Batch17), so hum-naam rows read in
+        // number order in both directions.
+        return compareDisplayName(a, b, -1);
       // Mohalla Numbering: the mohalla sort is the user's fixed numbered
       // order (1 CHARYAA … 12 HAWELI OR END POINT), not A–Z — a mohalla
       // not in the list sorts after #12; ties inside one mohalla keep

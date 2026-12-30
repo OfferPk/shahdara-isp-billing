@@ -62,7 +62,12 @@ test('Due: shared matcher with nameUrdu, cap across groups, resets', () => {
   assert.match(owner, /searchFieldsMatchQuery\(textFields, text\)/);
   assert.match(owner, /customer\?\.area, customer\?\.mohalla, customer\?\.zone, customer\?\.address/);
   assert.match(owner, /let recoveryShownLimit=100;/);
-  assert.match(owner, /recoveryRenderBudget=recoveryShownLimit/);
+  // Batch24 Due: budget ab selectRecoveryGroupRows ko limit ban
+  // kar jata hai aur exact-ID row ki jagah pehle reserve hoti hai
+  // — pin usi asal sach par hai, kamzor nahi.
+  assert.match(owner, /selectRecoveryGroupRows\(groupData\.map/);
+  assert.match(owner, /\{limit:recoveryShownLimit,query:recoveryFilter\.query/);
+  assert.match(owner, /recoverySelection\.renderedCount/);
   assert.match(owner, /data-recovery-show-more/);
   assert.match(owner, /recoveryShownLimit\+=100/);
   // totals over full filtered set, not the capped slice

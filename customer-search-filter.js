@@ -106,8 +106,16 @@ const normalizedText = (value) => asciiDigits(stripInvisible(value))
   // Urdu/Arabic spelling variants typed on different keyboards are
   // one name: Arabic yeh/kaf, teh marbuta, tatweel and harakat fold
   // to the Urdu forms before comparing.
-  .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
-  .replace(/\u0629/g, '\u06c1').replace(/[\u0640\u064b-\u0652\u0670]/g, '')
+  // Batch24 Customers: the shared fold now matches the same-name
+  // badge fold (name-disambiguator.js) — alef variants (آ أ إ),
+  // alef maksura (ى) and Arabic heh (ه) fold too, so "اصف الله"
+  // finds "آصف اللہ" on Customers, Quick Collect and Due alike.
+  // One definition: every screen reading this helper folds the
+  // same way; the stored name is never rewritten.
+  .replace(/[\u064a\u0649]/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+  .replace(/[\u0622\u0623\u0625]/g, '\u0627')
+  .replace(/\u0629/g, '\u06c1').replace(/\u0647/g, '\u06c1')
+  .replace(/[\u0640\u064b-\u0652\u0670]/g, '')
   .trim().toLocaleLowerCase();
 
 // Multiword name match that tolerates word order and repeated
@@ -156,6 +164,34 @@ export function searchFieldsMatchQuery(fields, query) {
 }
 
 /**
+ * Batch24 Due: the shared canonical customer-number parser — one
+ * definition for the Customers User ID field and the Due List
+ * exact-ID match/lift, applied to BOTH the typed query and the
+ * stored customerNumber, so a receipt shape and a stored shape
+ * name the same customer: '#102', '#102.', '# 102', 'ID 102',
+ * 'ID:102', 'No.102', '102.0', leading zeros, Urdu/Arabic digits
+ * and fullwidth digits/labels all canonicalise to '102'.
+ * Anything else ('#102a', '102.5', a name, a phone fragment) is
+ * null, never a guessed number; zero is no customer number.
+ * Digit strings compare as strings, never as Number, so a long
+ * customer number past 2^53 cannot match its neighbour.
+ */
+export function parseCanonicalCustomerNumber(value) {
+  if (typeof value !== 'string' && !(typeof value === 'number' && Number.isFinite(value))) {
+    return null;
+  }
+  let text = asciiDigits(stripInvisible(scalarText(value))).trim();
+  if (!text) return null;
+  // 'ID: 102' / 'No. 102' quoted off a bill is customer 102.
+  text = text.replace(/^(?:customer\s*(?:id|number)|connection\s*id|id|no\.?|number)\s*[:#]?\s*/i, '');
+  text = text.replace(/^#+\s*/, '').trim();
+  const match = /^(\d+)(?:\.0*)?$/.exec(text);
+  if (!match) return null;
+  const canonical = match[1].replace(/^0+(?=\d)/, '');
+  return canonical === '0' ? null : canonical;
+}
+
+/**
  * Does one customer match the query under the chosen field only?
  * An empty query matches everyone (the unfiltered list).
  */
@@ -176,23 +212,20 @@ export function customerMatchesSearchField(customer, field, query) {
       // "#102", "102" and "102" all mean customer number 102 — an exact
       // numeric match, so #3 never drags in #13 or #30. Anything else is
       // matched against the record id (e.g. the full displayed id).
-      // '#102.' quoted off a receipt and a number stored as the
-      // float-string '102.0' are still customer number 102.
+      // Batch24 Due: the shared canonical parser above, on the typed
+      // query AND the stored number alike ('#102.' off a receipt, a
+      // stored '102.0' / '#0102' / fullwidth number — one customer).
+      const canonicalQuery = parseCanonicalCustomerNumber(rawQuery);
+      if (canonicalQuery !== null) {
+        return parseCanonicalCustomerNumber(safeGet(customer, 'customerNumber')) === canonicalQuery;
+      }
+      // Zero is no customer number; 036 stays customer 36.
+      if (/^(?:(?:customer\s*(?:id|number)|connection\s*id|id|no\.?|number)\s*[:#]?\s*)?#*\s*0+(?:\.0*)?$/i
+        .test(asciiDigits(stripInvisible(rawQuery)).trim())) return false;
       const numericText = (text) => text.replace(/^#+\s*/, '').trim()
         .replace(/\.0+$/, '').replace(/\.$/, '');
-      // 'ID: 102' / 'No. 102' quoted off a bill is customer 102.
       const unlabelled = rawQuery.replace(/^(?:customer\s*(?:id|number)|connection\s*id|id|no\.?|number)\s*[:#]?\s*/i, '');
       const noHash = numericText(asciiDigits(stripInvisible(unlabelled)));
-      if (/^\d+$/.test(noHash)) {
-        const stored = numericText(asciiDigits(stripInvisible(scalarText(safeGet(customer, 'customerNumber')))));
-        // Compare as digit strings (leading zeros aside), never as
-        // Number: a long customer number past 2^53 must not match
-        // its neighbour through float rounding.
-        const canon = (digits) => digits.replace(/^0+(?=\d)/, '');
-        // Zero is no customer number; 036 stays customer 36.
-        if (canon(noHash) === '0') return false;
-        return /^\d+$/.test(stored) && canon(stored) === canon(noHash);
-      }
       const needle = normalizedText(rawQuery);
       if (isPlaceholderText(needle)) return false;
       const storedId = safeGet(customer, 'id');
@@ -227,6 +260,22 @@ export function customerMatchesSearchField(customer, field, query) {
       // name recorded on the tenant's record.
       if (['name', 'nameUrdu', 'landlordOrGuarantorName']
         .some((key) => nameWordsMatch(safeGet(customer, key), needle))) return true;
+      // Batch24 Customers: the shared Urdu-fold matcher Quick
+      // Collect / Due already use (searchFieldsMatchQuery) also
+      // answers here, so transliteration parity holds on the
+      // Customers list too — an Urdu query finds a Roman-only
+      // record ("فاطمہ" finds "Fatima") and a Roman query finds
+      // an Urdu-only record, exactly as on QC/Due. Placeholder
+      // stored names are withheld from the shared matcher, so
+      // this branch adds no placeholder match of its own. This only
+      // widens the name branch; Mobile/User ID/Area/Identity
+      // are untouched.
+      const sharedFields = ['name', 'nameUrdu', 'landlordOrGuarantorName']
+        .map((key) => safeGet(customer, key))
+        .filter((value) => scalarText(value) && !isPlaceholderText(value));
+      try {
+        if (sharedFields.length && searchFieldsMatchQuery(sharedFields, rawQuery)) return true;
+      } catch { /* fall through to the fuzzy matcher */ }
       // SISP-165: the father's/reference name and the search aliases are
       // part of Name search, and Roman-Urdu spelling variants match
       // phonetically ("Fesal" finds "Faisal", "M. Aslam" finds

@@ -316,7 +316,8 @@ test('wiring: pickers in all three flows, badge + holders display, no new build 
   assert.ok(app.includes('advanceBadgeLabel'), 'badge label helper wired');
   assert.ok(app.includes('row.targets'), 'holders dialog shows targets');
   const qc = readFileSync(new URL('../nav-quick-collect.js', import.meta.url), 'utf8');
-  assert.ok(qc.includes("targetMonth: kind === 'advance' ? advanceTargetMonth : undefined"), 'quick collect stores the target only for advances');
+  // Batch27: excess reserve bhi target rakhta hai, advance waisa hi.
+  assert.ok(qc.includes("targetMonth: kind === 'advance' ? advanceTargetMonth : (excessReserveTargetMonth || undefined)"), 'quick collect stores the target for advances and excess reserve');
   assert.ok(qc.includes('quickCollectAdvanceTargetMonth'), 'quick collect picker wired');
   const fm = readFileSync(new URL('../field-mode.js', import.meta.url), 'utf8');
   assert.ok(fm.includes('id="fieldModeAdvanceTargetMonth"'), 'field mode target picker');

@@ -192,9 +192,14 @@ export function formatStillOwesAmount(amount) {
  * @param {Object} allocations - the allocation engine result for the
  *   post-save state, with a forMonth(customerId, month) lookup.
  * @param {number} manualBaqayaCents - unpaid manual baqaya, in cents.
+ * @param {string} [currentMonth] - Batch27: the current YYYY-MM.
+ *   When given, bills after it are future bills, not dues owed
+ *   today, and stay out of the line (due-now ek qaida har satah).
+ *   Omitted keeps the old all-open-bills figure exactly.
  * @returns {number|null} whole cents of dues left, or null.
  */
-export function stillOwesCents(customer, allocations, manualBaqayaCents) {
+export function stillOwesCents(customer, allocations, manualBaqayaCents, currentMonth) {
+  const dueNowThrough = canonicalStillOwesMonth(currentMonth);
   if (!customer || typeof customer !== 'object' || Array.isArray(customer)) return null;
   try {
     if (stillOwesArchived(customer)) return null;
@@ -231,7 +236,9 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
         try { month = canonicalStillOwesMonth(bill[monthKey]); } catch { month = ''; }
         if (month) break;
       }
-      if (month) months.push(month);
+      // Batch27: a future bill is named on its own receipt line,
+      // never counted as still owed today.
+      if (month && (!dueNowThrough || month <= dueNowThrough)) months.push(month);
     } catch { /* skip this bill row only */ }
   }
   months.sort((a, b) => a.localeCompare(b));
@@ -304,8 +311,8 @@ export function stillOwesCents(customer, allocations, manualBaqayaCents) {
  * or less reads fully paid: the next bill has not been issued yet,
  * and this line never invents one.
  */
-export function stillOwesLine(customer, allocations, manualBaqayaCents) {
-  const cents = stillOwesCents(customer, allocations, manualBaqayaCents);
+export function stillOwesLine(customer, allocations, manualBaqayaCents, currentMonth) {
+  const cents = stillOwesCents(customer, allocations, manualBaqayaCents, currentMonth);
   if (cents === null) return null;
   return {
     stillOwedCents: cents,

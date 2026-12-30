@@ -174,6 +174,46 @@ export function canonicalBillMonth(value) {
   if (!match || Number(match[1]) < 1 || Number(match[2]) < 1 || Number(match[2]) > 12) return null;
   return `${match[1]}-${String(Number(match[2])).padStart(2, '0')}`;
 }
+// Batch27 Dashboard (Chief, 2026-12-30): payment tareekh ki EK
+// canonical shakal har Dashboard hisaab ke liye — KPI Month,
+// bridge, closing, Today, method breakdown aur Recent sab yahi
+// parhein. Haath se badli backup mein '2026/12/30', '2026.12.30',
+// '2026-12-30T...' ya Urdu/fullwidth digits wali tareekh wahi din
+// hai; namumkin din (2026-02-31) null hai, andazay se kabhi kisi
+// din mein nahi dalta. Asal record kabhi badla nahi jata.
+export function canonicalPaymentDate(value) {
+  if (typeof value !== 'string') return null;
+  const folded = value.trim()
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
+    .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10));
+  const match = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/.exec(folded);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1
+    || probe.getUTCDate() !== day) return null;
+  return `${match[1]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+// Batch27: copy receipt ki EK pehchan — id|rakam|canonical
+// tareekh, per customer. Duplicate bill satar par copy shuda
+// receipt (tareekh '2026/12/30' likhi ho tab bhi) ek dafa gintii
+// hai; alag id, ya wahi id alag rakam/tareekh wali asal adaigi
+// sab gintii hai. Id na ho to null — baghair id wali satar copy
+// nahi maani jati.
+export function paymentCopyKey(payment) {
+  const rawId = payment?.id;
+  const id = typeof rawId === 'string' ? rawId.trim()
+    : (typeof rawId === 'number' && Number.isFinite(rawId) ? String(rawId) : '');
+  if (!id) return null;
+  const date = canonicalPaymentDate(payment?.date)
+    ?? (typeof payment?.date === 'string' ? payment.date.trim() : '');
+  return `${id}|${moneyCents(payment?.amount)}|${date}`;
+}
 // Batch23: ek customer ke bill, har canonical mahina SIRF EK dafa.
 // Duplicate satar (ek hi mahina do dafa, ya '2026-12' + '2026-12'
 // ki do shaklein) allocation engine ki aakhri summary deti hai, is
@@ -576,16 +616,36 @@ export function nextCycleDueDateFromBillMonth(month) {
  */
 export function missingCurrentMonthBillDue(customer, month, allocations = null) {
   if (!customer || customer.archived || customer.isFreeConnection) return null;
-  if (!validMonthString(month)) return null;
-  if (validMonthString(customer.billingStartMonth) && customer.billingStartMonth > month) return null;
+  // Batch27 Due: har mahina muqabla canonical shakl par hai —
+  // '2026/11', '2026.11' aur '2026-11' ek hi mahina hain, jaisay
+  // allocation engine aur profile total gintay hain. Pehle raw
+  // string muqabla slash wala pichla mahina current se pehle
+  // nahi maanta tha ('/' > '-'), is liye slash-Nov paid +
+  // Dec missing customer Due List se ghayab ho jata tha, aur
+  // slash/dot current bill priced hotay huay bhi missing-current
+  // due dugna khara ho sakta tha. Stored shakl kabhi rewrite
+  // nahi hoti; namumkin mahina (2026/13) canonical null hai.
+  const canonicalMonth = canonicalBillMonth(month);
+  if (!canonicalMonth) return null;
+  month = canonicalMonth;
+  const billingStartMonth = canonicalBillMonth(customer.billingStartMonth);
+  if (billingStartMonth && billingStartMonth > month) return null;
   if (isBillingPaused(customer, month)) return null;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
   const priced = (bill) => isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0);
-  if (bills.some((bill) => bill?.month === month && priced(bill))) return null;
-  const priorPricedMonths = bills.filter((bill) => priced(bill) && bill.month < month).map((bill) => bill.month).sort();
+  if (bills.some((bill) => canonicalBillMonth(bill?.month) === month && priced(bill))) return null;
+  const priorPricedMonths = bills
+    .filter((bill) => priced(bill))
+    .map((bill) => canonicalBillMonth(bill.month))
+    .filter((billMonth) => billMonth && billMonth < month)
+    .sort();
   if (priorPricedMonths.at(-1) !== shiftMonth(month, -1)) return null;
   const schedule = Array.isArray(customer.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
-  const applicable = schedule.filter((entry) => typeof entry?.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
+  const applicable = schedule
+    .map((entry) => ({ entry, effectiveMonth: canonicalBillMonth(entry?.effectiveMonth) }))
+    .filter(({ effectiveMonth }) => effectiveMonth && effectiveMonth <= month)
+    .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth))
+    .at(-1)?.entry;
   const price = [applicable?.amount, customer.monthlySellingAmount].map(Number).find((value) => Number.isFinite(value) && value > 0) ?? null;
   if (price === null) return null;
   let advanceCents = 0;
@@ -593,7 +653,8 @@ export function missingCurrentMonthBillDue(customer, month, allocations = null) 
     for (const ledger of allocations.byPaymentId.values()) {
       if (ledger.customerId !== customer.id) continue;
       if (!(ledger.unappliedCreditCents > 0)) continue;
-      if (ledger.targetMonth && ledger.targetMonth > month) continue;
+      const targetMonth = canonicalBillMonth(ledger.targetMonth);
+      if (targetMonth && targetMonth > month) continue;
       advanceCents += ledger.unappliedCreditCents;
     }
   }
@@ -1241,7 +1302,18 @@ function filterCustomersByStatusCompute(state, { serviceStatus, billingStatus, m
     if (!customerMatchesQuery(customer, customerQuery, allocations)) return false;
     if (serviceStatus !== 'all' && (customer.serviceStatus ?? 'not-set') !== serviceStatus) return false;
     if (billingStatus === 'all') return true;
-    const bill = (customer.bills ?? []).find(item => item.month === month);
+    // Batch27 Customers: bill talaash canonical mahinay par hai —
+    // '2026/12', '2026-1' ya Urdu/fullwidth digit wala bill wahi
+    // mahina hai jo card (customerBillForMonth) dikhata hai; purani
+    // raw barabari unhein hamesha 'not-set' mein dhakel deti thi.
+    // Duplicate sataron mein pehli PRICED satar jeet-ti hai (koi
+    // priced na ho to pehli satar) — engine summary aur table/CSV
+    // bhi priced satar gintay hain, is liye unpriced pehli satar ke
+    // peechay chhupa priced bill pending/paid hi rehta hai, card ke
+    // summary jaisa. Aam ek-satar roster bilkul waisa hi hai.
+    const monthBills = (Array.isArray(customer.bills) ? customer.bills : [])
+      .filter(item => item && canonicalBillMonth(item.month) === month);
+    const bill = monthBills.find(item => isPricedBill(item)) ?? monthBills[0];
     return derivedBillStatus(customer, bill, allocations) === billingStatus;
   });
 }
@@ -4609,7 +4681,16 @@ function calculatePaymentAllocationsCompute(state) {
           seenPaymentIds.add(copyKey);
         }
         return true;
-      }).sort((a,b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+      // Batch27 QC1: same-date ordinary money settles this bill
+      // BEFORE a targeted-advance reservation (the excess held back
+      // from a future bill). Sorting by random id alone let the
+      // reservation eat the origin bill first, freeing the ordinary
+      // leg to flow into the future bill — the exact leak the
+      // reservation exists to stop, and flaky by id. A lone targeted
+      // advance still settles its origin bill as before (PR #488).
+      }).sort((a,b) => a.date.localeCompare(b.date)
+        || ((advancePaymentTargetMonth(a) ? 1 : 0) - (advancePaymentTargetMonth(b) ? 1 : 0))
+        || a.id.localeCompare(b.id));
       summary.actualReceiptsCents = payments.reduce((sum,payment) => sum + effectiveCentsOf(payment), 0);
       const amount = bill.dueAmount;
       // Sharafat 18: a flagged zero bill takes the priced path below
@@ -5115,12 +5196,15 @@ function monthlyClosingMetrics(state, month, allocations = calculatePaymentAlloc
   const payments = state.customers.flatMap(customer => {
     const seenCopies = new Set();
     return (customer.bills ?? []).flatMap(bill => (bill.payments ?? []).filter(payment => {
-      if (isVoidedPayment(payment) || typeof payment.date !== 'string' || payment.date.slice(0, 7) !== month) return false;
+      // Batch27: KPI Month/closing tareekh canonical parhta hai —
+      // '2026/12/30' wali receipt is mahinay ki hai, ghayab nahi;
+      // copy pehchan bhi canonical tareekh par hai.
+      if (isVoidedPayment(payment) || canonicalPaymentDate(payment?.date)?.slice(0, 7) !== month) return false;
       // Batch24: baghair reversal link negative kharab satar hai —
       // collection nahi ghatati; asal reversal apnay mahinay net hai.
       if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) return false;
-      if (typeof payment.id === 'string' && payment.id) {
-        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+      const copyKey = paymentCopyKey(payment);
+      if (copyKey) {
         if (seenCopies.has(copyKey)) return false;
         seenCopies.add(copyKey);
       }
@@ -5309,15 +5393,18 @@ function calculateDashboardCompute(state, referenceDate) {
       // FU4: SISP-34 voided receipts are history, not collected cash.
       if (isVoidedPayment(payment)) continue;
       if (Number(payment?.amount) < 0 && reversalLinkOf(payment) === null) continue;
-      if (typeof payment?.id === 'string' && payment.id) {
-        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+      const copyKey = paymentCopyKey(payment);
+      if (copyKey) {
         if (seenCopyReceipts.has(copyKey)) continue;
         seenCopyReceipts.add(copyKey);
       }
       const paymentCents = moneyCents(payment.amount);
       if (retainedMonths.has(canonicalBillMonth(bill.month))) totalCollectionCents += paymentCents;
-      if (payment.date === today) todayCollectionCents += paymentCents;
-      if (typeof payment.date === 'string' && payment.date.slice(0, 7) === previousMonth) previousMonthCollectionCents += paymentCents;
+      // Batch27: Today/pichhla mahina canonical tareekh par —
+      // '2026/12/30' aaj hai, KPI Month/closing wala ek sach.
+      const paymentDate = canonicalPaymentDate(payment?.date);
+      if (paymentDate === today) todayCollectionCents += paymentCents;
+      if (paymentDate?.slice(0, 7) === previousMonth) previousMonthCollectionCents += paymentCents;
     }
     // Dashboard TOTAL DUES uses the app's shared outstanding figure
     // (manual-baqaya.js header rule: every surface reads its dues
@@ -5404,16 +5491,19 @@ export function calculateDashboard(state, referenceDate = new Date()) {
 // dugna nahi bolti. Archived shamil hai (headline ki tarah).
 export function todayCollectionBreakdown(state, today) {
   let count = 0, cashCents = 0, digitalCents = 0;
+  // Batch27: aaj ki tareekh bhi canonical — '2026/12/30' wali
+  // receipt Today mein gintii hai, headline wala ek sach.
+  const todayKey = canonicalPaymentDate(today) ?? today;
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object') continue;
     const seenCopies = new Set();
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
-        if (!payment || typeof payment !== 'object' || payment.date !== today) continue;
+        if (!payment || typeof payment !== 'object' || canonicalPaymentDate(payment.date) !== todayKey) continue;
         if (isVoidedPayment(payment)) continue;
         if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
-        if (typeof payment.id === 'string' && payment.id) {
-          const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
           if (seenCopies.has(copyKey)) continue;
           seenCopies.add(copyKey);
         }

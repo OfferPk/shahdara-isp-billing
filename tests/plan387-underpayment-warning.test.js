@@ -302,7 +302,7 @@ test('Plan 387: the warning refreshes on every keystroke, month, Advance, split,
   // restored amount re-shows the warning like every other
   // programmatic amount set. The count moves from 9 to 10 for that
   // one new call site only; the intent is unchanged.
-  assert.equal(calls.length, 11, `expected 11 renderUnderpaymentWarning() sites (batch3 draft restore), found ${calls.length}`);
+  assert.equal(calls.length, 12, `expected 12 renderUnderpaymentWarning() sites (batch3 draft restore, batch27 refreshAmountDerivedLines), found ${calls.length}`);
 });
 
 test('Plan 387: the warning hides while Advance is ticked and on a split payment', () => {

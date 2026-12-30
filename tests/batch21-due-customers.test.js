@@ -11,7 +11,7 @@ test('batch21 secret guard wider, verdict safe',()=>{
  assert.ok(!csv.includes('passcode')); assert.ok(csv.includes('Conditional Pass'));
 });
 test('batch21 duplicate month collections once',()=>{
- const c={bills:[{month:'2026-12',payments:[{amount:1000}]},{month:'2026-12',payments:[{amount:1000}]},{month:'2026-11',payments:[{amount:500}]}]};
+ const c={bills:[{month:'2026-12',payments:[{id:'p-dec',amount:1000,date:'2026-12-05',method:'Cash'}]},{month:'2026-12',payments:[{id:'p-dec',amount:1000,date:'2026-12-05',method:'Cash'}]},{month:'2026-11',payments:[{id:'p-nov',amount:500,date:'2026-11-05',method:'Cash'}]}]};
  assert.equal(getCustomerTotalCollections(c),1500);
 });
 test('batch21 customerPhone fallback line',()=>{

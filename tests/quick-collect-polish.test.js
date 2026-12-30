@@ -349,7 +349,7 @@ test('G7 amount: whole numbers print without decimals, decimals keep two', () =>
   // fills the amount as a whole number too, so the field reads '1000'
   // whether the amount came from the prefill, a tap, or a concession.
   const uses = wiring.match(/wholeNumberAmountText\(/g) || [];
-  assert.equal(uses.length, 10, `helper + 3 prefill + 4 chip-fill + 1 concession + 1 scan-prefill uses, found ${uses.length}`);
+  assert.equal(uses.length, 11, `helper + 3 prefill + 4 chip-fill + 2 concession snap (batch27 apply/remove) + 1 scan-prefill uses, found ${uses.length}`);
 });
 
 test('G7 amount: the words line hides for whole numbers and stays for decimals', () => {

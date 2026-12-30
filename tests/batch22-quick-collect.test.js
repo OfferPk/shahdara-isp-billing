@@ -190,7 +190,11 @@ test('QC4: waiver, waada or manual-due each block direct save', () => {
 
 test('QC4: waiver tick, waada chip and manual-due all re-sync direct save', () => {
   const waiver = nav.slice(nav.indexOf("checkbox?.addEventListener('change'"));
-  assert.ok(waiver.slice(0, 1600).includes('syncDirectSaveButton();'));
+  // Batch27 QC2: waiver tick refreshAmountDerivedLines() chalata hai,
+  // jis ke andar syncDirectSaveButton() hai — dono pin.
+  assert.ok(waiver.slice(0, 2600).includes('refreshAmountDerivedLines();'));
+  const refresh = nav.slice(nav.indexOf('function refreshAmountDerivedLines()'));
+  assert.ok(refresh.slice(0, 600).includes('syncDirectSaveButton();'));
   const chip = nav.slice(nav.indexOf("remainderWaadaRow?.addEventListener('click'"));
   assert.equal(chip.slice(0, 1400).split('syncDirectSaveButton();').length - 1, 2);
   const due = nav.slice(nav.indexOf("autoDueDateInput?.addEventListener('change'"));

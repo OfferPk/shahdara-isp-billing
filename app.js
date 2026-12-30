@@ -5365,8 +5365,18 @@ function renderDashboard() {
       if (bd.olderManualCents > 0) parts.push(`${t('b21_older_manual')} ${formatAmount(bd.olderManualCents / 100)}`);
       if (bd.futureCents > 0) parts.push(`${t('b23_future_months')} ${formatAmount(bd.futureCents / 100)}`);
       parts.push(`${t('b21_install_pending')} ${formatAmount(bd.installationPendingCents / 100)}`);
+      // Batch27: installation record nahi walay card par wazeh —
+      // kul rakam nahi badalti, unknown 0 par satar pehle jaisi.
+      if (bd.installationUnknownCount > 0) {
+        const unknownText = t('b27_install_unknown_card', null, { count: bd.installationUnknownCount });
+        parts.push(unknownText === 'b27_install_unknown_card'
+          ? (currentAppLanguage() === 'ur'
+            ? `${bd.installationUnknownCount} انسٹالیشن کا ریکارڈ نہیں — کل میں شامل نہیں`
+            : `${bd.installationUnknownCount} installation record missing — not in total`)
+          : unknownText);
+      }
       duesBreakEl.textContent = `${parts.join(' + ')} ${t('b21_grand_total')} ${formatAmount(bd.grandTotalCents / 100)}`;
-      duesBreakEl.hidden = bd.grandTotalCents <= 0;
+      duesBreakEl.hidden = bd.grandTotalCents <= 0 && !(bd.installationUnknownCount > 0);
     }
   // Home Dashboard overhaul: the Total Dues card's sub-line is the
   // ENGINE-based accounts-with-dues count (a bill counts only when
@@ -5659,20 +5669,77 @@ function renderDashboard() {
   });
   setupCustomerHealthActions(state, referenceDate, {
     onFilterHealth: (category, healthData) => {
+      // Batch27 Dashboard (Chief, 2026-12-30): health drill-down
+      // ka EK raasta chaaron category ke liye — bucket ke
+      // customerIds hi roster id-set hain, list bucket ke barabar.
+      // Purana search/area/service/billing/month/pill filter
+      // pehle reset hota hai taake stale filter bucket ko kaat
+      // na sakay; naam search ya pill andaza ab nahi chalta.
+      const bucketIds = Array.isArray(healthData?.[category]?.customerIds)
+        ? [...new Set(healthData[category].customerIds.map(String))] : [];
+      const idSet = new Set(bucketIds);
+      if ($('#customerListSearch')) $('#customerListSearch').value = '';
+      if ($('#globalCustomerSearch')) $('#globalCustomerSearch').value = '';
+      lastRenderedGlobalQuery = '';
+      lastRenderedListQuery = '';
+      customerSearchField = UNIFIED_IDENTIFIER_FIELD_ID;
+      if ($('#customerSearchField')) $('#customerSearchField').value = UNIFIED_IDENTIFIER_FIELD_ID;
+      customerRosterPill = 'all';
+      customerAreaFilter = 'all';
+      if ($('#customerFilterArea')) $('#customerFilterArea').value = 'all';
+      selectedServiceFilter = 'all';
+      selectedBillingFilter = 'all';
+      selectedBillingMonth = monthsForHistory()[0];
+      if ($('#customerFilterMonth')) $('#customerFilterMonth').value = selectedBillingMonth;
+      customerCurrentPage = 1;
+      archivedCurrentPage = 1;
+      customerRosterShown = Math.max(100, bucketIds.length);
+      archivedRosterShown = 100;
+      const clearBtn = document.getElementById('clearCustomerListSearch');
+      if (clearBtn) clearBtn.hidden = true;
       switchView('customers');
-      if (category === 'offline') {
-        const offlineBtn = document.querySelector('[data-customer-service-filter="offline"]');
-        if (offlineBtn) offlineBtn.click();
-      } else if (category === 'goodStanding') {
-        const paidBtn = document.querySelector('[data-customer-billing-filter="paid"]');
-        if (paidBtn) paidBtn.click();
-      } else if (category === 'watchlist') {
-        const pendingBtn = document.querySelector('[data-customer-billing-filter="pending"]');
-        if (pendingBtn) pendingBtn.click();
-      } else if (category === 'delinquent') {
-        if (healthData.delinquent?.customerIds?.length) {
-          const cust = state.customers.find(c => c.id === healthData.delinquent.customerIds[0]);
-          if (cust) openCustomerListSearch(cust.name);
+      // Bucket ka har customer ek hi landing par nazar aaye —
+      // page size sirf is render ke liye 'all' hai, operator ki
+      // pasand wapas wahi rehti hai.
+      const savedPageSize = customerPageSize;
+      customerPageSize = 'all';
+      renderCustomers();
+      customerPageSize = savedPageSize;
+      for (const selector of ['#customerList', '#archivedCustomerList', '#customerRosterTableBody', '#archivedCustomerTableBody']) {
+        const container = $(selector);
+        if (!container) continue;
+        for (const row of container.children) {
+          const holder = row.dataset?.customerId ? row : row.querySelector?.('[data-customer-id]');
+          const rowId = holder?.dataset?.customerId;
+          row.hidden = !(rowId !== undefined && idSet.has(String(rowId)));
+        }
+      }
+      const activeTotal = state.customers.filter((c) => !isArchivedCustomer(c)).length;
+      const archivedTotal = state.customers.length - activeTotal;
+      if ($('#customerCount')) $('#customerCount').textContent = `${bucketIds.length}/${activeTotal}`;
+      if ($('#archivedCustomerCount')) $('#archivedCustomerCount').textContent = `0/${archivedTotal}`;
+      for (const selector of ['#customerPagination', '#archivedPagination', '#customerRosterShowing', '#customerRosterShowMore', '#archivedRosterShowing', '#archivedRosterShowMore']) {
+        const el = $(selector);
+        if (el) el.hidden = true;
+      }
+      const summaryEl = $('#customerFiltersActiveSummary');
+      if (summaryEl) {
+        const labelKey = { goodStanding: 'b27_health_good', watchlist: 'b27_health_watch', delinquent: 'b27_health_overdue', offline: 'b27_health_offline' }[category];
+        const label = labelKey ? t(labelKey) : category;
+        const text = t('b27_health_roster_filter', null, { category: label === labelKey ? category : label, count: bucketIds.length });
+        summaryEl.textContent = text === 'b27_health_roster_filter'
+          ? (currentAppLanguage() === 'ur'
+            ? `صحت فلٹر: ${bucketIds.length} صارف`
+            : `Health filter: ${bucketIds.length} customers`)
+          : text;
+        summaryEl.title = summaryEl.textContent;
+        summaryEl.hidden = false;
+      }
+      if (bucketIds.length === 0) {
+        const emptyEl = $('#noSearchResults');
+        if (emptyEl) {
+          emptyEl.textContent = t('cust_no_matching_filters');
+          emptyEl.hidden = false;
         }
       }
     }
@@ -6045,16 +6112,20 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
     ? `<button type="button" class="customer-card-delete-btn" data-card-delete-customer="${escapeHtml(customer.id)}" aria-label="${escapeHtml(t('prof_action_delete'))} — ${escapeHtml(customer.name)}"><span class="del-emoji" aria-hidden="true">🗑️</span></button>`
     : '';
   const health = buildCustomerHealthScore(state, customer, new Date(), allocations);
-  const CUST_HEALTH_CATS = { 'Insufficient history': 'cust_health_cat_insufficient', 'Insufficient recorded metrics': 'cust_health_cat_insufficient_metrics', 'Strong recorded indicators': 'cust_health_cat_strong', 'Mixed recorded indicators': 'cust_health_cat_mixed', 'Needs attention': 'cust_health_cat_attention' };
+  // Batch27 Customers: asal categories Good/Risk/Critical hain —
+  // woh prof_health_cat_* keys par map hoti hain (English lafz
+  // bilkul wahi, Urdu mein اچھی/خطرہ/نازک, chhota lafz 360px pill
+  // mein kat-ta nahi). Insufficient wali shaklein waisi hi hain.
+  const CUST_HEALTH_CATS = { 'Good': 'prof_health_cat_good', 'Risk': 'prof_health_cat_risk', 'Critical': 'prof_health_cat_critical', 'Insufficient history': 'cust_health_cat_insufficient', 'Insufficient recorded metrics': 'cust_health_cat_insufficient_metrics', 'Strong recorded indicators': 'cust_health_cat_strong', 'Mixed recorded indicators': 'cust_health_cat_mixed', 'Needs attention': 'cust_health_cat_attention' };
   const healthLabel = health?.score === null || !health ? `${t('cust_card_health')} · ${t('cust_health_cat_insufficient')}` : `${t('cust_card_health')} · ${health.score}/100 · ${CUST_HEALTH_CATS[health.category] ? t(CUST_HEALTH_CATS[health.category]) : health.category}`;
   // Health row value (the row label carries "Health score", so the value
   // is just score + category); coloured with the same health-* classes
   // as the old badge pill.
   const healthValue = health?.score === null || !health ? t('cust_health_cat_insufficient') : `${health.score}/100 · ${CUST_HEALTH_CATS[health.category] ? t(CUST_HEALTH_CATS[health.category]) : health.category}`;
   // Customers Cards Compact: the health pill reuses healthValue
-  // verbatim — the CUST_HEALTH_CATS map above never matches the real
-  // categories (Good/Risk/Critical), so the raw category word is what
-  // the live card already showed; do NOT "fix" the map in this item.
+  // verbatim. Batch27: Good/Risk/Critical now map through
+  // CUST_HEALTH_CATS above, so Urdu mode shows the Urdu word and
+  // English mode is byte-identical to the raw category.
   // Customers List Cards polish: the pill drops the "Health: " prefix —
   // the row label already carries "Health score", and the category word
   // stays (it drives the pill colour). A null score still reads

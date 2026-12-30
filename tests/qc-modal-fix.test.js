@@ -387,17 +387,17 @@ test('(12) the method pills group the shops and keep NayaPay, Raast and Bank dis
   assert.equal(screen.includes('<select'), false, 'no native select may remain on the one screen');
 });
 
-test('(12) Cash is pre-selected when nothing was picked', () => {
-  assert.equal(quickCollectOneScreenResolveMethod('', METHODS), 'Cash');
+test('(12) Batch27: khaali method khaali rehta hai, khamosh Cash nahi', () => {
+  assert.equal(quickCollectOneScreenResolveMethod('', METHODS), '');
   assert.equal(quickCollectOneScreenResolveMethod('JazzCash', METHODS), 'JazzCash');
   // QC Modal Overhaul 2 (addendum A4): a remembered legacy shop
   // method resolves to the unified shop — it IS that shop — instead
   // of falling back to Cash.
   assert.equal(quickCollectOneScreenResolveMethod('Cash at Balla shop', METHODS), 'Cash at Hassan Balla shop');
   assert.equal(quickCollectOneScreenResolveMethod('Cash at Hassan shop', METHODS), 'Cash at Hassan Balla shop');
-  assert.equal(quickCollectOneScreenResolveMethod('Not a method', METHODS), 'Cash');
+  assert.equal(quickCollectOneScreenResolveMethod('Not a method', METHODS), '');
   const screen = quickCollectOneScreenHtml({ customers: [], methods: METHODS });
-  assert.ok(screen.includes('id="qosOneScreenMethod" type="hidden" value="Cash"'), 'hidden method must carry the pre-selected Cash');
+  assert.ok(screen.includes('id="qosOneScreenMethod" type="hidden" value=""'), 'hidden method khaali — koi pill checked nahi (Batch27)');
 });
 
 // --- (13) Truly one screen --------------------------------------------

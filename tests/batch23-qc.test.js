@@ -163,8 +163,10 @@ test('QC2: submit reads the shared payable total; render clears the disabled pur
   const start = nav.indexOf('let selectedExcessCashPurpose');
   const block = nav.slice(start, nav.indexOf('if (splitToggle?.checked) {', start));
   assert.ok(block.includes('excessCashDisposition({'), 'submit goes through the one-disposition helper');
-  assert.ok(block.includes('payableCents: Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100)'),
-    'dues base is the shared payable total, charges + missing included');
+  // Batch27 QC2: dues base effectivePayableCents() hai — shared payable
+  // total (charges + missing samet) minus waiver forgiven.
+  assert.ok(block.includes('payableCents: effectivePayableCents(),'),
+    'dues base is the shared payable total, charges + missing included, waiver forgiven out');
   assert.ok(!block.includes('submitAllocations.forMonth'), 'bill-only re-sum is gone');
   assert.ok(nav.includes("if (excessCashPurposeSelect && !overpaymentChoiceBox.hidden) excessCashPurposeSelect.value = '';"),
     'disabling the select clears its stale value');

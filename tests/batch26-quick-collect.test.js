@@ -190,8 +190,9 @@ test('Batch26 QC1: editor wiring — TID fields shown for digital, save blocks +
     dateMethodMethodValue: 'Cash', dateMethodTxnValue: 'EP-1', dateMethodOverrideValue: '',
   });
   assert.ok(!cash.includes('data-qc-datemethod-txn'), 'Cash pick hides the TID field');
-  assert.ok(src.includes('strictDigitalReference: channelChange && isDigitalPaymentMethod(method)'),
-    'editor passes strictDigitalReference on a channel change to digital');
+  // Batch27 QC3: same-method digital editor par bhi strict TID.
+  assert.ok(src.includes('strictDigitalReference: isDigitalPaymentMethod(method)'),
+    'editor passes strictDigitalReference for any digital method, same-method too');
   assert.ok(src.includes("qcText('qc_receipt_tid_required'"), 'editor blocks inline with the i18n line');
   assert.ok(src.includes("focusEditorInput('[data-qc-datemethod-txn]')"), 'block focuses the TID field');
 });

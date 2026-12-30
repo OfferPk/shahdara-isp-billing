@@ -31,7 +31,7 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
         {
           month: '2026-10',
           dueAmount: 2000,
-          payments: [{ amount: 2000 }]
+          payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash' }]
         }
       ]
     },
@@ -51,7 +51,7 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
         {
           month: '2026-10',
           dueAmount: 1500,
-          payments: [{ amount: 500 }]
+          payments: [{ amount: 500, date: '2026-10-05', method: 'Cash' }]
         }
       ]
     }
@@ -106,7 +106,7 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
       monthlySellingAmount: 2000,
       serviceStatus: 'active',
       bills: [
-        { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, voided: true }] }
+        { month: '2026-10', dueAmount: 2000, payments: [{ amount: 2000, date: '2026-10-05', method: 'Cash', voided: true }] }
       ]
     };
     const csv = generateCustomerRosterCsv([voidedOnly], { billingMonth: '2026-10' });
@@ -123,7 +123,7 @@ test('Customer Roster Table Polish & CSV Export Suite', async t => {
       customerNumber: 202,
       name: 'Mixed Payment Customer',
       bills: [
-        { month: '2026-10', dueAmount: 2000, payments: [{ amount: 500 }, { amount: 1500, voided: true }] }
+        { month: '2026-10', dueAmount: 2000, payments: [{ amount: 500, date: '2026-10-05', method: 'Cash' }, { amount: 1500, date: '2026-10-05', method: 'Cash', voided: true }] }
       ]
     };
     const mixedCsv = generateCustomerRosterCsv([mixed], { billingMonth: '2026-10' });

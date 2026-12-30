@@ -239,7 +239,7 @@ function fnSlice(name, endMarker) {
 
 test('wiring: the overpayment choice reads the shared payable figure', () => {
   const fn = fnSlice('renderOverpaymentChoice', 'function renderUnderpaymentWarning()');
-  assert.ok(fn.includes('activeDefaults.payableTotal'), 'choice reads the shared payable figure');
+  assert.ok(fn.includes('const payableCents = effectivePayableCents();'), 'choice reads the shared payable figure (Batch27 effective, waiver forgiven out)');
   assert.ok(fn.includes('overpaymentExtraCents(payableCents, amountCents)'), 'choice passes the payable figure to the pure helper');
   assert.ok(!fn.includes('calculatePaymentAllocations(state)'), 'choice no longer re-sums bill balances');
   assert.ok(!fn.includes('allocations.forMonth(customer.id, bill.month)?.balanceDueCents'), 'choice no longer reads bill-only balances');
@@ -247,7 +247,7 @@ test('wiring: the overpayment choice reads the shared payable figure', () => {
 
 test('wiring: the underpayment warning reads the shared payable figure', () => {
   const fn = fnSlice('renderUnderpaymentWarning', 'function renderSuspendedWarning()');
-  assert.ok(fn.includes('activeDefaults.payableTotal'), 'warning reads the shared payable figure');
+  assert.ok(fn.includes('effectivePayableCents()'), 'warning reads the shared payable figure (Batch27 effective, waiver forgiven out)');
   assert.ok(fn.includes('underpaymentWarning(payableCents, amountCents)'), 'warning passes the payable figure to the pure helper');
   assert.ok(!fn.includes('calculatePaymentAllocations(state)'), 'warning no longer re-sums bill balances');
   assert.ok(!fn.includes('allocations.forMonth(customer.id, bill.month)?.balanceDueCents'), 'warning no longer reads bill-only balances');
@@ -255,7 +255,7 @@ test('wiring: the underpayment warning reads the shared payable figure', () => {
 
 test('wiring: the waada remainder is always the shared payable figure', () => {
   const fn = fnSlice('renderRemainderWaadaRow', '// Chip taps are the ONLY way');
-  assert.ok(fn.includes('const payable = activeDefaults.payableTotal;'), 'remainder is the shared payable figure, unconditionally');
+  assert.ok(fn.includes('const payable = effectivePayableCents() / 100;'), 'remainder is the shared payable figure, unconditionally (Batch27 effective)');
   assert.ok(!fn.includes('ticketChargesPending > 0'), 'remainder no longer gates on a ticket charge');
   assert.ok(fn.includes('computeRemainderWaada(payable, quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked) / 100)'), 'remainder still goes through the shared helper, over the combined tender (Batch23 QC4)');
 });
@@ -268,7 +268,7 @@ test('wiring: the submit-time re-read records the shared payable figure', () => 
   const end = navSrc.indexOf('// Plan 395: the excess cash note', start);
   assert.ok(end > start, 'submit overpayment block must end at the excess-cash block');
   const block = navSrc.slice(start, end);
-  assert.ok(block.includes('overpaymentDuesCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);'), 'submit re-read uses the shared payable figure');
+  assert.ok(block.includes('overpaymentDuesCents = effectivePayableCents();'), 'submit re-read uses the shared payable figure (Batch27 effective)');
   assert.ok(!block.includes('submitAllocations.forMonth'), 'submit re-read no longer re-sums bill balances');
   assert.ok(navSrc.includes('overpaymentDuesCents: selectedOverpaymentChoice ? overpaymentDuesCents : undefined,'), 'the recorded dues still ride the choice');
 });

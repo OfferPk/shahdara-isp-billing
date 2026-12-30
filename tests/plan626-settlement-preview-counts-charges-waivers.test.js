@@ -341,8 +341,12 @@ test('C6 (source): the preview feeds charges and the waiver, and the waiver tick
   const handler = src.slice(waiverAt, src.indexOf('function renderWaiverBox', waiverAt) === -1
     ? src.indexOf('// Owner feature: Change Package row', waiverAt)
     : src.indexOf('function renderWaiverBox', waiverAt));
-  assert.ok(handler.includes('renderSettlementPreview();'),
+  // Batch27 QC2: waiver tick refreshAmountDerivedLines() chalata hai,
+  // jis ke andar renderSettlementPreview() hai — dono pin.
+  assert.ok(handler.includes('refreshAmountDerivedLines();'),
     'the waiver tick refreshes the settlement preview');
+  const refresh = src.slice(src.indexOf('function refreshAmountDerivedLines()'));
+  assert.ok(refresh.slice(0, 600).includes('renderSettlementPreview();'));
 
   // Plan 385 pins the preview import line byte-identical — the fix
   // reuses the existing settlementPreview / settlementPreviewMarkup

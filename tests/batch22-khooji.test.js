@@ -315,7 +315,8 @@ test('batch22 khooji: provider JSON mode + output hadd bhejta hai', async () => 
   const result = await provider.ask('prompt-text');
   assert.equal(result.ok, true);
   assert.equal(captured.generationConfig.responseMimeType, 'application/json');
-  assert.equal(captured.generationConfig.maxOutputTokens, 1024);
+  // Batch27: adhoora jawab rokne ke saath output hadd 1024 se 2048.
+  assert.equal(captured.generationConfig.maxOutputTokens, 2048);
   assert.equal(captured.contents[0].parts[0].text, 'prompt-text');
 });
 

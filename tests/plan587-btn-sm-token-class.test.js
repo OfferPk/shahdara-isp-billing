@@ -167,7 +167,7 @@ test('G1: app.js carries 33 btn-sm occurrences; JS total is 90 (and zero exact-s
       if (m[1].split(/\s+/).includes('btn-sm')) jsTotal += 1;
     }
   }
-  assert.equal(jsTotal, 90 /* Batch24 Khooji clear-done +1 */ /* Batch21 install edit +1 */ /* Business Khooji UI +8 btn-sm 2026-12-29 */,  'standalone btn-sm class tokens across root *.js');
+  assert.equal(jsTotal, 92 /* Batch27 Khooji retry/get-advice +2 */ /* Batch24 Khooji clear-done +1 */ /* Batch21 install edit +1 */ /* Business Khooji UI +8 btn-sm 2026-12-29 */,  'standalone btn-sm class tokens across root *.js');
   // Zero exact-style carriers among btn-sm buttons, per the D5/D6/D7
   // scope: 0 in index.html btn-sm tags, 0 in the 3 JS templates. The
   // one remaining exact-style string in the repo is the D7(a)
@@ -358,8 +358,8 @@ test('G5: ratchet baselines hold and parity is 5,234/5,234 (Reports Closing adds
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 6211 /* batch24 +36 keys */, 'EN keys');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6211 /* batch24 +36 keys */, 'UR keys');  assert.deepEqual(
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 6233 /* batch24 +36 keys */, 'EN keys');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6233 /* batch24 +36 keys */, 'UR keys');  assert.deepEqual(
     Object.keys(TRANSLATIONS.en).sort(),
     Object.keys(TRANSLATIONS.ur).sort(),
     'no key is missing from either dict',

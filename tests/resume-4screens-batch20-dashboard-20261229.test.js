@@ -180,12 +180,15 @@ test('Batch20 D2: no callback writes the non-existent #customerSearch; one share
   assert.ok(!app.includes("$('#customerSearch')"), 'dead id gone from app.js');
   assert.ok(!index.includes('id="customerSearch"'), 'dead id never existed in index.html');
   assert.ok(index.includes('id="customerListSearch"'), 'real list search exists');
-  // 1 definition + 6 drill-down call sites (area, delinquent, churn,
-  // heatmap, dashboard charts, telecom charts).
-  assert.equal(app.split('openCustomerListSearch(').length - 1, 7);
+  // 1 definition + 5 drill-down call sites (area, delinquent, churn,
+  // heatmap, charts). Batch27 health drill id-set landing hai, naam
+  // search nahi — ek call site gaya.
+  assert.equal(app.split('openCustomerListSearch(').length - 1, 6);
   assert.ok(app.includes("onFilterRoster: (areaName) => openCustomerListSearch(areaName, 'area')"));
   assert.ok(app.includes("onFilterArea: (areaName) => openCustomerListSearch(areaName, 'area')"));
-  assert.ok(app.includes('if (cust) openCustomerListSearch(cust.name);'));
+  // Batch27: health drill naam search nahi, id-set landing.
+  assert.ok(!app.includes('openCustomerListSearch(cust.name)'));
+  assert.ok(app.includes('idSet.has(String(rowId))'));
   assert.equal(app.split('onFilterCustomer: (customerName) => openCustomerListSearch(customerName)').length - 1, 3,
     'churn + charts + telecom name landings');
   const helper = app.slice(app.indexOf('function openCustomerListSearch('),

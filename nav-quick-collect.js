@@ -277,6 +277,73 @@ export function directSaveBlockedByExtras({ waiverTicked, waadaDate, manualDue }
   return waiverTicked === true || Boolean(waadaDate) || manualDue === true;
 }
 
+// Batch27 QC1: the month after a strict YYYY-MM month ('' when the
+// input is not one) — the reservation month that holds excess credit
+// past every already-generated future bill until the operator's
+// overpayment/advance choice sends it there.
+export function quickCollectNextMonthKey(month) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(month ?? ''));
+  if (!match) return '';
+  const year = Number(match[1]) + (match[2] === '12' ? 1 : 0);
+  const next = match[2] === '12' ? 1 : Number(match[2]) + 1;
+  return `${year}-${String(next).padStart(2, '0')}`;
+}
+
+// Batch27 QC2: waiver/concession amount snap. Ticking a waiver or
+// applying a concession forgives ONLY that rakam: Nov 2,000 + Dec
+// 2,000 + fee 200 + baqaya 500 = payable 4,700 snaps to 4,500 on the
+// Dec waiver tick, never to the Dec principal alone (2,000). The
+// snap never drops the tender below what is still payable after
+// the forgiveness, and never below a partial tender the operator
+// typed on purpose — a principal-only tender (3,000 against a
+// 3,300 payable with a 300 fee) stands at 3,000 on the tick, it is
+// not forgiven twice. Unticking/removing adds the rakam back only
+// when the tender covers the net payable (payableCents is then the
+// NET payable standing before removal); a partial tender stands.
+// A single bill keeps its old behaviour exactly (tender = balance,
+// tick = principal, untick = balance).
+export function quickCollectSnapAmountCents({ tenderCents, payableCents, forgivenCents, applied } = {}) {
+  const cents = (v) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const tender = cents(tenderCents);
+  const payable = cents(payableCents);
+  const forgiven = cents(forgivenCents);
+  if (applied) {
+    const base = tender > 0 ? tender : payable;
+    const netPayable = Math.max(0, payable - forgiven);
+    return Math.max(0, base - forgiven, Math.min(base, netPayable));
+  }
+  if (tender <= 0) return payable + forgiven;
+  return tender < payable ? tender : tender + forgiven;
+}
+
+// Batch27 QC3: the receipt editor's duplicate-TID lookup — the same
+// finder the submit guard uses, excluding the payment being edited
+// so its own stored TID never warns against itself.
+export function receiptEditorDuplicateTid(state, transactionId, paymentId) {
+  const txn = String(transactionId ?? '').trim();
+  if (!txn) return null;
+  return findDuplicatePaymentReference(state, txn, paymentId || null);
+}
+
+// Batch27 QC3: the receipt editor's save guard, one rule for every
+// channel: a digital method always needs a TID or an override
+// reason (same-method edits and legacy TID-less records included —
+// the inline error asks for the override, it never strands the
+// operator), and a TID already recorded on ANOTHER payment needs
+// the duplicate card's confirm + reason bypass first. Returns
+// 'tid-required', 'duplicate' or null.
+export function receiptEditorSaveGuard({ method, transactionId, overrideReason, duplicate, duplicateBypassed } = {}) {
+  if (!isDigitalPaymentMethod(String(method ?? ''))) return null;
+  const txn = String(transactionId ?? '').trim();
+  const override = String(overrideReason ?? '').trim();
+  if (!txn && !override) return 'tid-required';
+  if (txn && duplicate && duplicateBypassed !== true) return 'duplicate';
+  return null;
+}
+
 // Batch23 QC4: the tendered amount is ONE figure — leg 1 plus leg 2
 // while the split is on, leg 1 alone otherwise. The remainder waada
 // and the settlement preview read this, exactly like the remaining
@@ -816,16 +883,30 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     let totalBilledCents = 0;
     let earliestUnpaidMonth = null;
     let currentMonthBalanceCents = 0;
+    // Batch27 QC1: due-now ek qaida har satah — a future bill (next
+    // month already generated) is NOT today's collection: it stays
+    // out of the picker total, the earliest month, the DUE-badge
+    // denominator and the Paid pool, exactly as the form defaults
+    // already kept it out of payable/suggested. It rides the entry
+    // as its own named figure, collectable only on the advance tick.
+    // Dec 2,000 + Jan 2,000 + baqaya 500 lists as 2,500, like the form.
+    let futureBillCents = 0;
+    const futureBills = [];
     const bills = [...(customer.bills ?? [])].filter(b => b && typeof b === 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(b.month ?? '')).sort((a, b) => a.month.localeCompare(b.month));
 
     for (const bill of bills) {
       const summary = allocations.forMonth(customer.id, bill.month);
       const balance = summary?.balanceDueCents;
       if (typeof balance === 'number' && balance > 0) {
-        totalDuesCents += balance;
-        totalBilledCents += summary?.billAmountCents ?? 0;
-        if (!earliestUnpaidMonth) {
-          earliestUnpaidMonth = bill.month;
+        if (bill.month > currentMonth) {
+          futureBillCents += balance;
+          futureBills.push({ month: bill.month, balanceCents: balance, balance: balance / 100 });
+        } else {
+          totalDuesCents += balance;
+          totalBilledCents += summary?.billAmountCents ?? 0;
+          if (!earliestUnpaidMonth) {
+            earliestUnpaidMonth = bill.month;
+          }
         }
       }
       if (bill.month === currentMonth && typeof balance === 'number') {
@@ -987,6 +1068,13 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       totalBilled: totalBilledCents / 100,
       billDues: Math.max(0, totalDuesCents / 100),
       manualBaqayaDue: manualBaqayaDueCents / 100,
+      // Batch27 QC1: the future bill as its own named figure — never
+      // inside totalDues above; the advance tick is its only route.
+      dueNowCents: Math.round(totalDues * 100),
+      futureBillCents,
+      futureBill: futureBillCents / 100,
+      futureBills,
+      futureMonth: futureBills[0]?.month ?? null,
       // Batch15 QC: charges split in rupees, present only when the
       // caller supplied a charges map (no-map entries unchanged).
       ...(chargesByCustomerId && typeof chargesByCustomerId.get === 'function'
@@ -1127,7 +1215,7 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // (Plan 429 / Plan 522: the offered starting amount itself is the
   // customer's full dues, read below — the pre-fill is the reference,
   // not the amount.)
-  const prefill = oldestOpenBillPrefill(customer, allocations);
+  let prefill = oldestOpenBillPrefill(customer, allocations);
   let earliestUnpaidMonth = prefill ? prefill.month : null;
   let targetDue = prefill ? prefill.amount : 0;
 
@@ -1176,6 +1264,16 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     }
   }
 
+  // Batch27 QC1: a future-only customer has NO due-now earliest
+  // month — the prefill/earliest/target read due-now only, so the
+  // form opens on the current month with the Advance box ticked
+  // (totalDues 0) and the future bill named on its own line, never
+  // as today's oldest due.
+  if (earliestUnpaidMonth && earliestUnpaidMonth > currentMonth) {
+    earliestUnpaidMonth = null;
+    prefill = null;
+    targetDue = 0;
+  }
   const targetMonth = earliestUnpaidMonth || currentMonth;
   const totalDues = Math.max(0, totalDuesCents / 100);
   // Polish #11: the target bill's package + tax, read-only — the
@@ -1757,6 +1855,15 @@ export function executeQuickCollection(state, {
   let settledTicketLines = [];
   let settledBaqayaLines = [];
   let settledAddonLines = [];
+  // Batch27 QC1/QC2: the waiver plan and the future-bill list are
+  // settled BEFORE the baqaya/charge remainder is planned — the
+  // remainder must read due-now only (future out) minus the fee the
+  // waiver is about to forgive, or baqaya/charges settle short and
+  // the future bill eats money that was never offered to it.
+  let waiverPlan = null;
+  let waiverStamp = null;
+  let futureBillsPre = [];
+  let excessReserveTargetMonth = '';
   // Batch23 QC1: a known-price missing current month is a priced due
   // in every figure this collection computes. The defaults already
   // add it to the payable (Batch19 QC1), but the save read existing
@@ -1780,10 +1887,46 @@ export function executeQuickCollection(state, {
     let preDuesCents = 0;
     for (const b of (customer.bills ?? [])) {
       const s = preAllocations.forMonth(customerId, b.month);
-      if (s?.balanceDueCents && s.balanceDueCents > 0) preDuesCents += s.balanceDueCents;
+      if (s?.balanceDueCents && s.balanceDueCents > 0) {
+        // Batch27 QC1: future bills never join preDues — baqaya and
+        // charges settle from the remainder exactly as if January
+        // did not exist (differential: Jan ho ya na ho, baqaya
+        // settlement ek jaisa), and without the advance tick the
+        // future bill is never part-paid by this collection.
+        if (typeof b.month === 'string' && b.month > currentMonthKey) {
+          futureBillsPre.push({ month: b.month, balanceCents: s.balanceDueCents, balance: s.balanceDueCents / 100 });
+        } else {
+          preDuesCents += s.balanceDueCents;
+        }
+      }
     }
+    futureBillsPre.sort((a, b) => a.month.localeCompare(b.month));
     missingCurrent = missingCurrentMonthBillDue(customer, currentMonthKey, preAllocations);
     if (missingCurrent?.amountCents > 0) preDuesCents += missingCurrent.amountCents;
+    // SISP-101 + Batch27 QC2: plan the waiver HERE, before the
+    // remainder — a ticked waiver forgives the outstanding fee, so
+    // the baqaya/charge remainder is amount minus (due-now minus
+    // forgiven fee). Nov 2,000 + Dec 2,000 + fee 200 + baqaya 500,
+    // amount 4,500 with the waiver: baqaya settles its full 500,
+    // never 300 with 200 stranded as credit. The gate/refusal and
+    // the stamp are exactly as before; only the planning point moved.
+    if (waiveLateFee) {
+      if (kind === 'advance') {
+        throw new Error('A late fee cannot be waived on an advance collection. Collect against the bill it settles instead.');
+      }
+      const waiverBill = customer.bills?.find(b => b.month === targetMonth);
+      const waiverSummary = preAllocations.forMonth(customerId, targetMonth);
+      waiverPlan = planLateFeeWaiver({
+        bill: waiverBill,
+        balanceDueCents: waiverSummary?.balanceDueCents,
+        lateFeeCents: waiverSummary?.lateFeeCents,
+        paymentAmountCents: Math.round(numAmount * 100)
+      });
+      if (!waiverPlan.eligible) throw new Error(lateFeeWaiverRefusal(waiverPlan));
+      waiverStamp = waivedLateFeeStampFor(waiverBill);
+      if (!waiverStamp) throw new Error('This bill has no late fee to waive.');
+      preDuesCents = Math.max(0, preDuesCents - (waiverPlan.outstandingFeeCents ?? 0));
+    }
     preDuesCentsTotal = preDuesCents;
     if (missingCurrent?.amountCents > 0 && kind !== 'advance' && targetMonth === currentMonthKey) {
       pricedBaseState = saveBillMonth(state, customerId, { month: currentMonthKey, dueAmount: missingCurrent.price, status: 'pending' }, referenceDate);
@@ -1805,6 +1948,26 @@ export function executeQuickCollection(state, {
       // left of the remainder — whole fees, oldest first, same rule.
       const ticketSettledCents = settledTicketLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
       settledAddonLines = planAddonChargeSettlement(customer, Math.max(0, remainderCents - ticketSettledCents)).lines;
+    }
+    // Batch27 QC1: excess beyond due-now + baqaya + charges reaches
+    // a future bill ONLY through the operator's overpayment
+    // 'advance' choice (the advance tick is kind:'advance' above).
+    // Without that choice the excess stays held credit: the payment
+    // carries a reservation past the last generated future bill, so
+    // the allocation engine holds it as unapplied credit instead of
+    // part-paying January. Choosing 'advance' lets it flow forward
+    // exactly as before, after baqaya/charges have taken theirs.
+    if (kind !== 'advance' && futureBillsPre.length > 0) {
+      const settledCents = settledBaqayaLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0)
+        + settledTicketLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0)
+        + settledAddonLines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+      const excessCents = Math.round(numAmount * 100) - preDuesCents - settledCents;
+      const choiceWord = String(
+        (overpaymentChoice && typeof overpaymentChoice === 'object' ? overpaymentChoice.choice : overpaymentChoice) ?? ''
+      ).trim().toLowerCase();
+      if (excessCents > 0 && choiceWord !== 'advance') {
+        excessReserveTargetMonth = quickCollectNextMonthKey(futureBillsPre[futureBillsPre.length - 1].month);
+      }
     }
 
   }
@@ -1829,24 +1992,8 @@ export function executeQuickCollection(state, {
   // pre-waiver fee fields — voiding or undoing the payment restores
   // exactly that fee. An advance collection can never carry a waiver:
   // its money is tagged for a future month, not for this bill.
-  let waiverPlan = null;
-  let waiverStamp = null;
-  if (waiveLateFee) {
-    if (kind === 'advance') {
-      throw new Error('A late fee cannot be waived on an advance collection. Collect against the bill it settles instead.');
-    }
-    const waiverBill = customer.bills?.find(b => b.month === targetMonth);
-    const waiverSummary = calculatePaymentAllocations(state).forMonth(customerId, targetMonth);
-    waiverPlan = planLateFeeWaiver({
-      bill: waiverBill,
-      balanceDueCents: waiverSummary?.balanceDueCents,
-      lateFeeCents: waiverSummary?.lateFeeCents,
-      paymentAmountCents: Math.round(numAmount * 100)
-    });
-    if (!waiverPlan.eligible) throw new Error(lateFeeWaiverRefusal(waiverPlan));
-    waiverStamp = waivedLateFeeStampFor(waiverBill);
-    if (!waiverStamp) throw new Error('This bill has no late fee to waive.');
-  }
+  // (Batch27 QC2: the plan itself is made above, before the
+  // baqaya/charge remainder — see the preDues block.)
   const collectBaseState = waiverPlan
     ? waiveLateFeeFromBill(pricedBaseState, customerId, targetMonth, { reason: 'Late fee waived on full payment (Quick Collect)' }, referenceDate)
     : pricedBaseState;
@@ -1860,11 +2007,16 @@ export function executeQuickCollection(state, {
     date: pDate,
     amount: numAmount,
     method: pMethod,
-    kind: kind === 'advance' ? 'advance' : undefined,
+    // Batch27 QC1: an excess held back from a future bill (no
+    // overpayment 'advance' choice) rides the same advance
+    // reservation, targeted past the last future bill — the due-now
+    // part still settles its bills first in the engine, and only
+    // the excess waits as credit.
+    kind: (kind === 'advance' || excessReserveTargetMonth) ? 'advance' : undefined,
     // Advance month targeting: the month the money is FOR, chosen on
     // the sheet. Only an advance collection carries it; core's
     // validatePayment sanitizes it (strict 'YYYY-MM', advance-only).
-    targetMonth: kind === 'advance' ? advanceTargetMonth : undefined,
+    targetMonth: kind === 'advance' ? advanceTargetMonth : (excessReserveTargetMonth || undefined),
     paidBy: paidBy ? String(paidBy).trim() : undefined,
     // Plan 379: the collection note rides the payment — who collected
     // it, where it was taken, and in which mohalla. Core's
@@ -1970,13 +2122,25 @@ export function executeQuickCollection(state, {
   const updatedMonthSummary = newAllocations.forMonth(customerId, targetMonth);
   const newBalanceDue = updatedMonthSummary?.balanceDueCents ? Math.max(0, updatedMonthSummary.balanceDueCents / 100) : 0;
 
+  // Batch27 QC1: the receipt's remaining dues are due-now only —
+  // a future bill still standing after this collection is its own
+  // named line (futureBillCents below), never inside newTotalDues /
+  // payableRemaining / isSettled / the remainder waada.
   let newTotalDuesCents = 0;
+  let futureBillCentsAfter = 0;
+  const futureBillsAfter = [];
   for (const b of (updatedCustomer?.bills ?? [])) {
     const s = newAllocations.forMonth(customerId, b.month);
     if (s?.balanceDueCents && s.balanceDueCents > 0) {
-      newTotalDuesCents += s.balanceDueCents;
+      if (typeof b.month === 'string' && b.month > currentMonthKey) {
+        futureBillCentsAfter += s.balanceDueCents;
+        futureBillsAfter.push({ month: b.month, balanceCents: s.balanceDueCents, balance: s.balanceDueCents / 100 });
+      } else {
+        newTotalDuesCents += s.balanceDueCents;
+      }
     }
   }
+  futureBillsAfter.sort((a, b) => a.month.localeCompare(b.month));
   // Batch23 QC1: a missing current month that still stands after
   // this collection (collected against another month, or an advance
   // that only partly covers it) is still owed — it joins the total
@@ -2181,6 +2345,12 @@ export function executeQuickCollection(state, {
     isDigital,
     newBalanceDue,
     newTotalDues,
+    // Batch27 QC1: the future bill still standing, named on its own
+    // — outside every remaining/settled figure above and below.
+    futureBillCents: futureBillCentsAfter,
+    futureBill: futureBillCentsAfter / 100,
+    futureBills: futureBillsAfter,
+    futureMonth: futureBillsAfter[0]?.month ?? null,
     // Polish #11: the sales tax recorded on the target month's bill,
     // in integer cents (null when untaxed) — the WhatsApp draft and
     // the share-draft match check read it from here.
@@ -2450,6 +2620,9 @@ export function formatQuickCollectWhatsAppReceipt(receipt, options = {}) {
     // already states zero balance). Same rule as the sales-tax line
     // above and the success card — never PKR 0.
     remainingPayable > 0 ? `⚖️ *${L.remaining}:* PKR ${balanceStr}` : null,
+    // Batch27 QC1: the future bill is named on its own line, never
+    // folded into the remaining balance above.
+    Number(receipt.futureBill) > 0 ? `📅 *${t('qc_head_future_bill', null, { month: receipt.futureMonth ? monthLabel(receipt.futureMonth) : '', amount: `PKR ${formatReceiptMoneyFigure(receipt.futureBill)}` })}*` : null,
     remainderWaadaLine ? `🤝 *${remainderWaadaLine}*` : null,
     `📌 *${L.status}:* ${statusText}`,
     ``,
@@ -4036,7 +4209,7 @@ export function qcPhoneTelHref(phone) {
   return callable ? `tel:+${callable}` : '';
 }
 
-export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodTxnValue = '', dateMethodOverrideValue = '', dateMethodError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
+export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodTxnValue = '', dateMethodOverrideValue = '', dateMethodError = '', dateMethodDupMessage = '', dateMethodDupReasonValue = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
   // Plan 565: the card reads the same canonical remaining figure as
   // the WhatsApp draft (payableRemaining ?? newTotalDues ??
   // newBalanceDue ?? 0) — payableRemaining is the most complete
@@ -4153,6 +4326,15 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
             ${isDigitalPaymentMethod(dateMethodMethodValue) ? `<input class="qc-input" data-qc-datemethod-txn type="text" maxlength="64" value="${escapeHtml(dateMethodTxnValue)}" placeholder="${escapeHtml(t('qc_tid_placeholder'))}" aria-label="${escapeHtml(t('reassign_tid_label'))}" />
             <input class="qc-input" data-qc-datemethod-override type="text" maxlength="100" value="${escapeHtml(dateMethodOverrideValue)}" placeholder="${escapeHtml(t('reassign_override_label'))}" aria-label="${escapeHtml(t('reassign_override_label'))}" />` : ''}
             ${dateMethodError ? `<span class="qc-phone-error" data-qc-datemethod-error role="alert">${escapeHtml(dateMethodError)}</span>` : ''}
+            ${dateMethodDupMessage ? `<span class="qc-dup-warning" data-qc-datemethod-dup role="alert">
+              <strong>${escapeHtml(t('qc_dup_confirm_title'))}</strong>
+              <span data-qc-datemethod-dup-message>${escapeHtml(dateMethodDupMessage)}</span>
+              <input class="qc-input" data-qc-datemethod-dup-reason type="text" maxlength="100" value="${escapeHtml(dateMethodDupReasonValue)}" placeholder="${escapeHtml(t('qc_dup_reason_title'))}" aria-label="${escapeHtml(t('qc_dup_reason_title'))}" />
+              <span class="qc-phone-actions">
+                <button type="button" class="secondary-button" data-qc-datemethod-dup-proceed${dateMethodDupReasonValue.trim() ? '' : ' disabled'}>${escapeHtml(t('qc_dup_save_anyway'))}</button>
+                <button type="button" class="text-button" data-qc-datemethod-dup-cancel>Cancel</button>
+              </span>
+            </span>` : ''}
             <span class="qc-phone-actions">
               <button type="button" class="secondary-button" data-qc-datemethod-save>Save</button>
               <button type="button" class="text-button" data-qc-datemethod-cancel>Cancel</button>
@@ -4336,6 +4518,10 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">${escapeHtml(mergedOwedLabel)}</span>
           <strong class="qc-meta-val has-balance">PKR ${formatReceiptMoneyFigure(remainingPayable)}</strong>
+        </div>` : ''}
+        ${Number(receipt.futureBill) > 0 ? `
+        <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-future-bill>
+          <span class="qc-receipt-label">📅 ${escapeHtml(t('qc_head_future_bill', null, { month: receipt.futureMonth ? monthLabel(receipt.futureMonth) : '', amount: `PKR ${formatReceiptMoneyFigure(receipt.futureBill)}` }))}</span>
         </div>` : ''}
         ${receipt.referenceOverrideReason ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
@@ -4958,11 +5144,41 @@ export function setupQuickCollectModal({
   // together (D3). It reads "PKR 0 remaining" ONLY when the combined
   // tender covers the payable total exactly — a partial payment still
   // shows its remainder, never "settled in full" (R1, #1653).
+  // Batch27 QC2: the payable every amount-derived line reads — the
+  // form's payableTotal minus the fee a ticked waiver forgives.
+  // Concession needs no adjustment here: applying one stamps the
+  // bill and reopens the form, so payableTotal itself is already net.
+  function effectivePayableCents() {
+    const payable = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    return waiverTicked && !advanceCheckbox?.checked
+      ? Math.max(0, payable - waiverForgivenCents)
+      : payable;
+  }
+  // Batch27 QC2: one refresh for every line a programmatic amount
+  // snap (waiver tick/untick, concession apply/remove) can stale —
+  // remaining, under/over warnings, overpayment choice, waada,
+  // settlement preview, direct-save, words, cash change, loose
+  // change and the excess-purpose visibility all re-read the new
+  // amount + effective payable together, never one by one.
+  function refreshAmountDerivedLines() {
+    renderAmountWordsLine();
+    renderCashChange();
+    renderRemainingLine();
+    renderUnderpaymentWarning();
+    renderOverpaymentWarningLine();
+    renderOverpaymentChoice();
+    renderSplitLeg2Remaining();
+    renderSettlementPreview();
+    renderRemainderWaadaRow();
+    renderLooseChangeChips();
+    renderMonthNoteConditionals();
+    syncDirectSaveButton();
+  }
   function renderRemainingLine() {
     if (!remainingLine) return;
     let line = '';
     const month = monthSelect?.value || activeDefaults?.targetMonth;
-    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const payableCents = effectivePayableCents();
     const tenderCents = Math.round((Number(amountInput?.value || 0) + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
     if (activeCustomerId && activeDefaults && month && payableCents > 0 && tenderCents > 0 && !advanceCheckbox?.checked) {
       const remainingCents = underpaymentRemainingCents(payableCents, tenderCents);
@@ -4990,7 +5206,7 @@ export function setupQuickCollectModal({
   function renderOverpaymentWarningLine() {
     if (!overpaymentWarningLine) return;
     let line = '';
-    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const payableCents = effectivePayableCents();
     const tenderCents = Math.round((Number(amountInput?.value || 0) + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
     if (activeCustomerId && activeDefaults && tenderCents > 0 && !advanceCheckbox?.checked) {
       const extraCents = overpaymentExtraCents(payableCents, tenderCents);
@@ -5040,7 +5256,7 @@ export function setupQuickCollectModal({
   function renderSplitLeg2Remaining() {
     if (!splitLeg2RemainingLine) return;
     let line = '';
-    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const payableCents = effectivePayableCents();
     const leg1Cents = Math.round(Number(amountInput?.value || 0) * 100);
     if (activeCustomerId && activeDefaults && splitToggle?.checked && payableCents > 0 && !advanceCheckbox?.checked) {
       const remainingCents = leg1Cents > 0
@@ -5082,34 +5298,55 @@ export function setupQuickCollectModal({
             month: bill.month,
             balanceDueCents: allocations.forMonth(customer.id, bill.month)?.balanceDueCents ?? 0,
           }));
-        // Plan 626: the save's charge remainder — the typed amount
-        // minus EVERY open bill balance, fee included. The waiver
-        // has not landed yet at this point (the save plans charges
-        // before it waives), so these pre-waiver balances are the
-        // right base; the walk below uses the waived balances.
-        // Never the walk's leftover: the two differ when unpaid
-        // bills pre-date the target month, and the walk's leftover
-        // would preview charge settlement the record will not have.
+        // Plan 626 + Batch27: the save's charge remainder — the
+        // typed amount minus the DUE-NOW open bill balances, with a
+        // ticked waiver's forgiven fee already out (the save plans
+        // charges against exactly that base). Never the walk's
+        // leftover: the two differ when unpaid bills pre-date the
+        // target month, and the walk's leftover would preview
+        // charge settlement the record will not have.
         // Batch23 QC1: the known-price missing current month stands
         // in the preview exactly as the save prices it — its row
         // walks like a priced bill and its remainder joins preDues,
         // so charge settlement is previewed only beyond the whole
         // payable (the save's own remainder).
-        const missingPreview = missingCurrentMonthBillDue(customer, monthsForHistory(new Date())[0], allocations);
+        const currentMonth = monthsForHistory(new Date())[0];
+        const missingPreview = missingCurrentMonthBillDue(customer, currentMonth, allocations);
         if (missingPreview?.amountCents > 0 && !bills.some((bill) => bill.month === missingPreview.month && bill.balanceDueCents > 0)) {
           bills.push({ month: missingPreview.month, balanceDueCents: missingPreview.amountCents });
           bills.sort((a, b) => a.month.localeCompare(b.month));
         }
-        const preDuesCents = bills.reduce((sum, bill) => sum + Math.max(0, bill.balanceDueCents), 0);
-        let chargeBudgetCents = Math.max(0, amountCents - preDuesCents);
         const isAdvance = advanceCheckbox?.checked === true;
+        // Batch27 QC2: a ticked waiver drops the outstanding fee
+        // from the target bill BEFORE the charge remainder is
+        // planned — the save plans baqaya/charges against
+        // due-now-minus-forgiven-fee, so the preview must too, or
+        // baqaya previews part-settled with the fee stranded.
+        if (waiverTicked && !isAdvance) {
+          const targetBill = customer.bills?.find((b) => b.month === month);
+          const summary = allocations.forMonth(customer.id, month);
+          const waiverPlan = planLateFeeWaiver({
+            bill: targetBill,
+            balanceDueCents: summary?.balanceDueCents,
+            lateFeeCents: summary?.lateFeeCents,
+            paymentAmountCents: amountCents,
+          });
+          if (waiverPlan.eligible) {
+            const target = bills.find((b) => b.month === month);
+            if (target) target.balanceDueCents = Math.max(0, waiverPlan.principalDueCents);
+          }
+        }
+        // Batch27 QC1: the walk reads due-now only. A future bill
+        // joins the walk on the advance tick; on an overpayment
+        // 'advance' choice it joins AFTER baqaya/charges (below, as
+        // a planned line); otherwise it never appears as settled by
+        // money that was not offered to it.
+        const futureBills = bills.filter((bill) => bill.month > currentMonth && bill.balanceDueCents > 0);
+        const walkBills = isAdvance ? bills : bills.filter((bill) => bill.month <= currentMonth);
+        const preDuesCents = walkBills.reduce((sum, bill) => sum + Math.max(0, bill.balanceDueCents), 0);
+        let chargeBudgetCents = Math.max(0, amountCents - preDuesCents);
         const charges = [];
         if (!isAdvance) {
-          // Baqaya first, FIFO, part-settling the last entry the
-          // money reaches — the same planner the save uses. The
-          // planner's lines ride the entries with a remaining
-          // balance, in order, so the i-th line's full remaining
-          // balance is the i-th such entry's.
           const baqayaPlan = planManualBaqayaSettlement(customer, chargeBudgetCents);
           const baqayaEntries = manualBaqayaEntriesWithRemaining(customer)
             .filter((entry) => entry.remainingCents > 0);
@@ -5123,14 +5360,6 @@ export function setupQuickCollectModal({
           });
           chargeBudgetCents -= baqayaPlan.totalCents;
         }
-        // Ticket charges next, whole charges only, oldest first —
-        // the same planner the save uses, from the ticket list the
-        // save reads. Addon fees last, whole fees only, oldest
-        // first, from what the ticket plan left of the remainder.
-        // Batch23 QC4: advance money settles NO charges (Batch22
-        // QC2) — the preview must not promise a ticket/boost
-        // settlement the save will not record, so the whole charge
-        // plan is gated on !isAdvance, baqaya included above.
         const tickets = loadTickets();
         if (!isAdvance && Array.isArray(tickets)) {
           const ticketPlan = planTicketChargeSettlement(tickets, customer.id, chargeBudgetCents);
@@ -5145,30 +5374,29 @@ export function setupQuickCollectModal({
             charges.push({ label: `Speed boost (${line.boostId})`, amountCents: cents, balanceCents: cents });
           }
         }
-        // Plan 626: a ticked waiver drops the fee from the target
-        // bill's preview balance. The plan is the same one the
-        // waiver box computes (target bill + live summary + the
-        // combined tender) — no new waiver maths — and it only
-        // applies while the plan is eligible, exactly as the save
-        // refuses a waived payment that fails the gate. An advance
-        // collection can never carry a waiver, so the fee stays.
-        if (waiverTicked && !isAdvance) {
-          const targetBill = customer.bills?.find((b) => b.month === month);
-          const summary = allocations.forMonth(customer.id, month);
-          const paymentAmountCents = quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked);
-          const waiverPlan = planLateFeeWaiver({
-            bill: targetBill,
-            balanceDueCents: summary?.balanceDueCents,
-            lateFeeCents: summary?.lateFeeCents,
-            paymentAmountCents,
-          });
-          if (waiverPlan.eligible) {
-            const target = bills.find((b) => b.month === month);
-            if (target) target.balanceDueCents = Math.max(0, waiverPlan.principalDueCents);
+        // Batch27 QC1: overpayment 'advance' choice — the excess
+        // after due-now + baqaya + charges reaches the future bill,
+        // planned here in that order so the walk can never show
+        // January eating baqaya money.
+        if (!isAdvance && futureBills.length > 0) {
+          const pickedChoice = overpaymentChoiceBox?.querySelector?.('input[name="quickCollectOverpaymentChoice"]:checked')?.value || '';
+          if (pickedChoice === 'advance') {
+            const chargesSettledCents = charges.reduce((sum, line) => sum + line.amountCents, 0);
+            let excessCents = amountCents - preDuesCents - chargesSettledCents;
+            for (const future of futureBills) {
+              if (excessCents <= 0) break;
+              const appliedCents = Math.min(excessCents, future.balanceDueCents);
+              charges.push({
+                label: `${monthLabel(future.month)} bill (advance)`,
+                amountCents: appliedCents,
+                balanceCents: future.balanceDueCents,
+              });
+              excessCents -= appliedCents;
+            }
           }
         }
         const advanceTarget = advanceCheckbox?.checked ? (advanceTargetSelect?.value || '') : '';
-        const preview = settlementPreview({ bills, targetMonth: month, amountCents, advanceTargetMonth: advanceTarget, charges });
+        const preview = settlementPreview({ bills: walkBills, targetMonth: month, amountCents, advanceTargetMonth: advanceTarget, charges });
         html = settlementPreviewMarkup(preview, advanceTarget);
       }
     }
@@ -5203,7 +5431,7 @@ export function setupQuickCollectModal({
     // same figure the submit handler reads the choice over.
     const amountCents = Math.round((Number(amountInput?.value || 0) + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
     if (activeCustomerId && activeDefaults && amountCents > 0 && !advanceCheckbox?.checked) {
-      const payableCents = Math.round(Number(activeDefaults.payableTotal ?? 0) * 100);
+      const payableCents = effectivePayableCents();
       extraCents = overpaymentExtraCents(payableCents, amountCents);
     }
     if (overpaymentExtraLine) overpaymentExtraLine.textContent = formatPKR(extraCents / 100);
@@ -5258,7 +5486,7 @@ export function setupQuickCollectModal({
     const needsApproval = requiresLargeCashApproval(methodVal !== '' && isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS)
       || (splitToggle?.checked && requiresLargeCashApproval(isCashPaymentMethod(leg2MethodVal), leg2Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS));
     if (largeCashApproverField) largeCashApproverField.hidden = !needsApproval;
-    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const payableCents = effectivePayableCents();
     const excessPurposePicked = (excessCashPurposeSelect?.value || '') !== '';
     if (excessCashField) excessCashField.hidden = tenderCents > 0 && tenderCents <= payableCents && !excessPurposePicked;
   }
@@ -5283,7 +5511,7 @@ export function setupQuickCollectModal({
     let line = '';
     const amountCents = Math.round(Number(amountInput?.value || 0) * 100);
     if (activeCustomerId && activeDefaults && amountCents > 0 && !advanceCheckbox?.checked && !splitToggle?.checked) {
-      const payableCents = Math.round(Number(activeDefaults.payableTotal ?? 0) * 100);
+      const payableCents = effectivePayableCents();
       const warning = underpaymentWarning(payableCents, amountCents);
       if (warning) line = underpaymentWarningLineText(warning);
     }
@@ -5367,7 +5595,7 @@ export function setupQuickCollectModal({
     // checked radio through the box itself, the same read the submit
     // handler uses; '' when no radio is picked yet.
     const tenderCents = Math.round((amountVal + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0)) * 100);
-    const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+    const payableCents = effectivePayableCents();
     const extraCents = advanceCheckbox?.checked ? 0 : overpaymentExtraCents(payableCents, tenderCents);
     let overpaymentChoice = '';
     if (extraCents > 0) {
@@ -5397,7 +5625,7 @@ export function setupQuickCollectModal({
     const tender = amountVal + (splitToggle?.checked ? Number(splitAmountInput?.value || 0) : 0);
     const waadaRemainder = advanceCheckbox?.checked
       ? 0
-      : Math.max(0, Math.round((Number(activeDefaults?.payableTotal ?? 0) - tender) * 100) / 100);
+      : Math.max(0, Math.round(effectivePayableCents() - tender * 100) / 100);
     let waivedAmount = 0;
     if (waiverTicked && !advanceCheckbox?.checked) {
       try {
@@ -5453,7 +5681,7 @@ export function setupQuickCollectModal({
     // The caller's overall remaining after this payment (open bills
     // plus pending charges, minus this amount, never below zero) —
     // computed above the call so the wiring slice stays green.
-    const remainingBalanceCents = Math.max(0, Math.round((activeDefaults.payableTotal ?? 0) * 100) - Math.round(amountVal * 100));
+    const remainingBalanceCents = Math.max(0, effectivePayableCents() - Math.round(amountVal * 100));
     const area = [customer?.mohalla, customer?.zone].filter(Boolean).join(', ') || 'Not recorded';
     const taxCents = salesTaxReceiptLine(customer?.bills?.find(b => b.month === month))?.taxCents ?? null;
     return receiptPreviewFor({
@@ -5491,7 +5719,7 @@ export function setupQuickCollectModal({
   // stays untouched for Field Mode, which pins its exact text.
   function renderLooseChangeChips() {
     if (!looseChangeBox) return;
-    const owed = advanceCheckbox?.checked ? 0 : Number(activeDefaults?.payableTotal ?? 0);
+    const owed = advanceCheckbox?.checked ? 0 : effectivePayableCents() / 100;
     const markup = looseChangeChipsMarkup(owed, (tendered, change) => t('qc_loose_keep_chip', null, {
       change: formatPKR(change)
     }));
@@ -5782,7 +6010,7 @@ export function setupQuickCollectModal({
     // (a remembered method still pre-selects and flows as before).
     if (!String(methodSelect?.value || '').trim()) return false;
     const amountVal = Number(amountInput?.value);
-    const dues = Number(activeDefaults?.payableTotal ?? 0);
+    const dues = effectivePayableCents() / 100;
     if (!Number.isFinite(amountVal) || amountVal <= 0 || amountVal > dues) return false;
     if (buildSameNameIndex(getState()?.customers).has(activeCustomerId)) return false;
     if (dateInput?.value && dateInput.value !== getPakistanLocalDate()) return false;
@@ -5937,6 +6165,12 @@ export function setupQuickCollectModal({
   // executeQuickCollection re-plans the gate from live state at submit,
   // so this flag alone can never force a waiver through.
   let waiverTicked = false;
+  // Batch27 QC2: the outstanding fee the ticked waiver forgives, in
+  // cents — every payable-derived line (remaining, under/over
+  // warning, overpayment choice, waada, preview, direct-save) reads
+  // the payable MINUS this while the tick stands, so a snapped
+  // 4,500 against a 4,700 payable never reads 200 still owed.
+  let waiverForgivenCents = 0;
   // Owner feature: a package change applies synchronously; this flag only
   // guards against a double-tap while the click is being handled, so a
   // change can never be applied twice or land mid payment-save.
@@ -6002,6 +6236,11 @@ export function setupQuickCollectModal({
   let dateMethodTxnValue = '';
   let dateMethodOverrideValue = '';
   let dateMethodError = '';
+  // Batch27 QC3: the editor's duplicate-TID card state — message,
+  // bypass reason and the bypass key armed for THIS payment only.
+  let dateMethodDupMessage = '';
+  let dateMethodDupReasonValue = '';
+  let dateMethodDupBypassKey = '';
   let editingNextDue = false;
   let nextDueDateValue = '';
   let nextDueError = '';
@@ -6375,6 +6614,7 @@ export function setupQuickCollectModal({
     // SISP-101: the waiver tick belongs to one bill's fee — a month
     // switch resets it and re-plans against the newly picked bill.
     waiverTicked = false;
+    waiverForgivenCents = 0;
     if (activeCustomerId) renderWaiverBox(activeCustomerId, monthSelect.value);
     // QC Modal Overhaul 2: the subtitle belongs to the picked month
     // too — a month switch re-numbers it before anything is saved.
@@ -6500,6 +6740,9 @@ export function setupQuickCollectModal({
   // preview re-settles when it is ticked or cleared, and when its
   // target month moves.
   advanceCheckbox?.addEventListener('change', () => renderSettlementPreview());
+  // Batch27 QC1: picking the overpayment 'advance' choice is what
+  // sends the excess to a future bill — the preview re-walks at once.
+  overpaymentChoiceBox?.addEventListener?.('change', () => renderSettlementPreview());
   advanceTargetSelect?.addEventListener('change', () => renderSettlementPreview());
   // Plan 628: the bill-month line follows the Advance tag too —
   // ticking it names the advance target month instead of the bill
@@ -7176,7 +7419,7 @@ export function setupQuickCollectModal({
     };
     try {
       if (!activeCustomerId || !activeDefaults || advanceCheckbox?.checked) { hide(); return; }
-      const payable = activeDefaults.payableTotal;
+      const payable = effectivePayableCents() / 100;
       const partial = computeRemainderWaada(payable, quickCollectCombinedTenderCents(amountInput?.value, splitAmountInput?.value, splitToggle?.checked) / 100);
       if (!partial) { hide(); return; }
       // Batch21 QC6: chips count from max(paymentDate, today) — a
@@ -7263,6 +7506,10 @@ export function setupQuickCollectModal({
   // fresh prefill (full dues, concession gone).
   function captureConcessionFormEntries() {
     return {
+      // Batch27 QC2: the tender + payable standing in the form, so
+      // Apply/Remove can snap by ONLY the concession rakam.
+      amountText: amountInput ? String(amountInput.value || '') : '',
+      payableCents: Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100),
       method: methodSelect ? String(methodSelect.value || '') : '',
       date: dateInput ? String(dateInput.value || '') : '',
       transactionId: transactionIdInput ? String(transactionIdInput.value || '') : '',
@@ -7493,32 +7740,30 @@ export function setupQuickCollectModal({
           // above reset them; the amount is set separately below
           // to the post-concession net balance, not the old figure.
           restoreConcessionFormEntries(entriesBeforeConcession);
-          const netAllocations = calculatePaymentAllocations(getState());
-          const netBalanceCents = netAllocations.forMonth(customerId, month)?.balanceDueCents;
-          // Plan 538: the engine's balance is ALREADY net of the
-          // concession (core.js subtracts bill.concessionAmount
-          // before receipts apply), so the amount IS the balance —
-          // netDueAfterConcession would subtract the concession a
-          // second time (900 − 100 = 800 on a 1,000 bill with a 100
-          // concession) and the operator would under-collect by the
-          // concession. The helper's contract is a GROSS due minus
-          // the concession (pinned by tests/concession.test.js).
-          // Nothing due covers the whole bill: blank, like the
-          // prefill's own "nothing due" rule.
-          // Quick Collect polish (2026-11-17, D5): the net due
-          // fills as a whole number, like the prefill and the chip
-          // fills — the amount field reads '900', not '900.00'.
-          if (amountInput && typeof netBalanceCents === 'number') {
-            amountInput.value = netBalanceCents > 0 ? wholeNumberAmountText(netBalanceCents / 100) : '';
+          // Batch27 QC2: the snap moves the amount by ONLY the
+          // concession rakam from the tender/payable that stood in
+          // the form (4,700 -> 4,500) — never to the target bill's
+          // net balance alone, which dropped every other bill and
+          // the baqaya. Single-bill old behaviour is the same figure
+          // (tender = gross balance, minus concession = net). Split
+          // legs stand achhootay: the captured leg-1 amount returns
+          // verbatim. Nothing due reads blank, as before.
+          if (amountInput) {
+            if (entriesBeforeConcession.splitOn) {
+              amountInput.value = entriesBeforeConcession.amountText || '';
+            } else {
+              const snappedCents = quickCollectSnapAmountCents({
+                tenderCents: Math.round(Number(entriesBeforeConcession.amountText || 0) * 100),
+                payableCents: entriesBeforeConcession.payableCents,
+                forgivenCents: Math.round(Number(effective.suggestedAmount || 0) * 100),
+                applied: true,
+              });
+              amountInput.value = snappedCents > 0 ? wholeNumberAmountText(snappedCents / 100) : '';
+            }
           }
-          // Plan 377: the concession sets the amount after the form
-          // opened, so the words refresh explicitly.
-          renderAmountWordsLine();
-          // Plan 432: the concession sets the amount, so the change
-          // refreshes explicitly too.
-          renderCashChange();
-          // Batch22 QC4: programmatic amount — direct-save label follows.
-          syncDirectSaveButton();
+          // Batch27 QC2: remaining, under/over, choice, waada,
+          // preview and direct-save refresh with the snapped amount.
+          refreshAmountDerivedLines();
           if (typeof onToast === 'function') onToast(t('qc_toast_concession_applied', null, { amount: effective.suggestedAmount, month }));
         } catch (err) {
           if (typeof onToast === 'function') onToast(err.message);
@@ -7547,14 +7792,31 @@ export function setupQuickCollectModal({
           // Plan 538: capture first — the reopen below resets the
           // form, exactly like the Apply path above.
           const entriesBeforeConcession = captureConcessionFormEntries();
+          const removedCents = Math.round(Number(suggestion.existingAmount || 0) * 100);
           const next = removeConcessionFromBill(getState(), customerId, month, { reason: 'Outage concession removed by owner' });
           if (!commitSaveState(next)) { toastSaveFailedRetry(); return; }
           uptimeConcessionFill = null;
           openCustomerCollectionForm(customerId);
-          // Plan 538: restore the captured entries. The amount is
-          // NOT touched here: the fresh prefill is the full dues
-          // again, which is exactly right once the concession is gone.
           restoreConcessionFormEntries(entriesBeforeConcession);
+          // Batch27 QC2: removing adds ONLY the concession rakam
+          // back to the tender that stood in the form (4,500 ->
+          // 4,700); a blank tender reads the fresh full payable.
+          // Split legs stand achhootay, verbatim.
+          if (amountInput) {
+            if (entriesBeforeConcession.splitOn) {
+              amountInput.value = entriesBeforeConcession.amountText || '';
+            } else {
+              const snappedCents = quickCollectSnapAmountCents({
+                tenderCents: Math.round(Number(entriesBeforeConcession.amountText || 0) * 100),
+                // The net payable that stood before removal.
+                payableCents: entriesBeforeConcession.payableCents,
+                forgivenCents: removedCents,
+                applied: false,
+              });
+              amountInput.value = snappedCents > 0 ? wholeNumberAmountText(snappedCents / 100) : '';
+            }
+          }
+          refreshAmountDerivedLines();
           if (typeof onToast === 'function') onToast(t('qc_toast_concession_removed', null, { month }));
         } catch (err) {
           if (typeof onToast === 'function') onToast(err.message);
@@ -7597,7 +7859,10 @@ export function setupQuickCollectModal({
         lateFeeCents: summary?.lateFeeCents,
         paymentAmountCents
       });
-      if (!plan.eligible && plan.reason !== 'partial-principal') return;
+      if (!plan.eligible && plan.reason !== 'partial-principal') { waiverForgivenCents = 0; return; }
+      // Batch27 QC2: the outstanding fee is the rakam every
+      // payable-derived line subtracts while the tick stands.
+      waiverForgivenCents = plan.outstandingFeeCents ?? 0;
       const feeStr = `PKR ${(plan.waivedAmountCents / 100).toLocaleString('en-PK')}`;
       if (plan.eligible) {
         waiverBox.innerHTML = `
@@ -7609,27 +7874,29 @@ export function setupQuickCollectModal({
         const checkbox = waiverBox.querySelector('[data-qc-waive-late-fee]');
         checkbox?.addEventListener('change', () => {
           waiverTicked = checkbox.checked === true;
+          waiverForgivenCents = plan.outstandingFeeCents ?? 0;
           if (!amountInput) return;
           // Sharafat 1: on a split the two leg amounts ARE the
-          // tender — rewriting leg 1 to the principal (or the
-          // balance) would corrupt the split the operator typed.
-          // The waiver only forgives the fee; the amounts stand.
+          // tender — rewriting a leg would corrupt the split the
+          // operator typed. The waiver only forgives the fee; the
+          // leg amounts stand achhootay.
+          // Batch27 QC2: otherwise the snap moves the amount by
+          // ONLY the forgiven fee from the tender/payable standing
+          // in the field (4,700 payable -> 4,500 on tick, back to
+          // 4,700 on untick) — never to the target bill's principal
+          // alone, which dropped every other bill and the baqaya.
           if (!splitToggle?.checked) {
-            const targetCents = waiverTicked ? plan.principalDueCents : plan.balanceDueCents;
-            if (typeof targetCents === 'number' && targetCents > 0) {
-              amountInput.value = (targetCents / 100).toFixed(2);
-            }
+            const grossPayableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+            const targetCents = quickCollectSnapAmountCents({
+              tenderCents: Math.round(Number(amountInput.value || 0) * 100),
+              // Tick reads the gross payable; untick reads the net
+              // payable that stood while ticked.
+              payableCents: waiverTicked ? grossPayableCents : Math.max(0, grossPayableCents - (plan.outstandingFeeCents ?? 0)),
+              forgivenCents: plan.outstandingFeeCents ?? 0,
+              applied: waiverTicked,
+            });
+            amountInput.value = targetCents > 0 ? (targetCents / 100).toFixed(2) : '';
           }
-          // Plan 377: the waiver tick sets the amount programmatically
-          // (no input event), so the words refresh explicitly.
-          renderAmountWordsLine();
-          // Plan 432: the waiver tick sets the amount, so the change
-          // refreshes explicitly too.
-          renderCashChange();
-          // Batch22 QC4: the tick sets the amount programmatically
-          // and makes the collection non-standard — the direct-save
-          // CTA must hide/relabel now, not on the next keystroke.
-          syncDirectSaveButton();
           renderWaiverBox(customerId, month);
           // Plan 540: the re-render replaces the checkbox just
           // ticked — without this, focus falls back to the document
@@ -7637,13 +7904,10 @@ export function setupQuickCollectModal({
           // form. The replacement is the same control, re-created.
           const replacement = waiverBox.querySelector('[data-qc-waive-late-fee]');
           if (replacement && !replacement.disabled) replacement.focus();
-          // Plan 626: the tick sets the amount programmatically (no
-          // input event), so the settlement preview never re-renders
-          // on the tick — refresh it here, the same call the chip /
-          // keypad / loose-change handlers make after setting the
-          // amount. (Candidate 5 owns the overpayment choice /
-          // underpayment warning / waada refreshes on the same tick.)
-          renderSettlementPreview();
+          // Batch27 QC2: the snap is programmatic (no input event) —
+          // remaining, under/over warnings, overpayment choice,
+          // waada, preview and direct-save all refresh together.
+          refreshAmountDerivedLines();
           // Batch17 QC: waiver box sits outside the form, so its
           // tick saves the draft explicitly.
           saveQuickCollectDraft();
@@ -8506,6 +8770,7 @@ export function setupQuickCollectModal({
       // SISP-101: late-fee waiver toggle for the target month — the
       // tick never carries over between customers.
       waiverTicked = false;
+      waiverForgivenCents = 0;
       renderWaiverBox(customerId, activeDefaults.targetMonth);
 
       // Uptime tracking: month-end online/offline one-liner for the
@@ -8872,14 +9137,19 @@ export function setupQuickCollectModal({
       });
       if (shopRow) shopRow.hidden = !(isShop || shopRowOpen);
     };
-    // Pick a method (resolved: an empty or unknown pick falls back
-    // to the pre-selected Cash, never to a method nobody offered).
-    // Used when a customer is picked and for the pill taps below.
+    // Pick a method (Batch27 QC4: resolved — an empty or unknown
+    // pick stays EMPTY, no silent Cash; a remembered/shop method
+    // pre-selects exactly as before). Used when a customer is
+    // picked and for the pill taps below.
     const setOneScreenMethod = (value) => {
       const resolved = quickCollectOneScreenResolveMethod(value, PAYMENT_METHODS);
       shopRowOpen = shopMethods.includes(resolved);
       if (methodSelectOne) methodSelectOne.value = resolved;
       syncOneScreenMethodPills(resolved);
+      if (resolved) {
+        const methodError = stepOneScreen.querySelector('#qosOneScreenMethodError');
+        if (methodError) { methodError.textContent = ''; methodError.hidden = true; }
+      }
     };
     // QC Modal Fix: the combobox list, re-rendered from the typed
     // query — name, #ID or mohalla. The list stays hidden until the
@@ -9174,6 +9444,7 @@ export function setupQuickCollectModal({
     if (splitSenderNameInput) splitSenderNameInput.value = '';
     if (splitSenderDigitsInput) splitSenderDigitsInput.value = '';
     waiverTicked = false;
+    waiverForgivenCents = 0;
     selectedRemainderWaadaDate = null;
     remainderWaadaSkipped = false;
     if (cashReceivedInput) cashReceivedInput.value = '';
@@ -9236,7 +9507,16 @@ export function setupQuickCollectModal({
       methods: PAYMENT_METHODS
     });
     if (!result.ok) {
-      if (typeof onToast === 'function') onToast(result.reason, { type: 'error' });
+      // Batch27 QC4: no method chosen reads INLINE in the current
+      // language (EN/UR) beside the pills — never a silent Cash
+      // save, never only a vanishing toast.
+      if (result.field === 'method') {
+        const methodError = stepOneScreen.querySelector('#qosOneScreenMethodError');
+        if (methodError) {
+          methodError.textContent = t('qc_err_method_required');
+          methodError.hidden = false;
+        }
+      } else if (typeof onToast === 'function') onToast(result.reason, { type: 'error' });
       // QC Modal Fix: the customer and method fields are hidden
       // inputs now — a failed field focuses its VISIBLE control
       // (the search box, the amount field, the first method pill),
@@ -10102,6 +10382,9 @@ export function setupQuickCollectModal({
     dateMethodTxnValue = '';
     dateMethodOverrideValue = '';
     dateMethodError = '';
+    dateMethodDupMessage = '';
+    dateMethodDupReasonValue = '';
+    dateMethodDupBypassKey = '';
     editingNextDue = false;
     nextDueDateValue = '';
     nextDueError = '';
@@ -10157,7 +10440,7 @@ export function setupQuickCollectModal({
     const tomorrowStr = getPakistanLocalDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     receiptCardContainer.innerHTML = activeReceipt.splitTender
       ? renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError })
-      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
+      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodError, dateMethodDupMessage, dateMethodDupReasonValue, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
     // Plan 443: the card re-render refreshes the share draft too, so
     // an area change or a share never leaves a stale draft on screen.
     renderReceiptShareDraft();
@@ -10223,7 +10506,7 @@ export function setupQuickCollectModal({
     }
     const links = typeof loadBillingLinks === 'function' ? loadBillingLinks() : [];
     const baqayaCents = manualBaqayaOutstandingCents(postSaveCustomer);
-    const remainingCents = stillOwesCents(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents);
+    const remainingCents = stillOwesCents(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents, monthsForHistory()[0]);
     const step = secondConnectionStep({
       links,
       customerId: activeCustomerId,
@@ -10314,7 +10597,7 @@ export function setupQuickCollectModal({
     }
     const links = typeof loadBillingLinks === 'function' ? loadBillingLinks() : [];
     const baqayaCents = manualBaqayaOutstandingCents(postSaveCustomer);
-    const remainingCents = stillOwesCents(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents);
+    const remainingCents = stillOwesCents(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents, monthsForHistory()[0]);
     const step = secondConnectionStep({
       links,
       customerId: activeCustomerId,
@@ -10471,7 +10754,7 @@ export function setupQuickCollectModal({
     const postSaveCustomer = postSaveState?.customers?.find((c) => c.id === activeCustomerId) ?? null;
     const baqayaCents = postSaveCustomer ? manualBaqayaOutstandingCents(postSaveCustomer) : 0;
     const line = postSaveState
-      ? stillOwesLine(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents)
+      ? stillOwesLine(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents, monthsForHistory()[0])
       : null;
     const html = line ? stillOwesLineHtml(line) : '';
     stillOwesBox.innerHTML = html;
@@ -10749,6 +11032,16 @@ export function setupQuickCollectModal({
       // shows/hides those fields) never loses what was typed.
       if (event.target?.closest?.('[data-qc-datemethod-txn]')) {
         dateMethodTxnValue = event.target.value ?? '';
+        // Batch27 QC3: a changed TID is a new reference — any
+        // duplicate card/bypass armed for the old one drops.
+        dateMethodDupMessage = '';
+        dateMethodDupReasonValue = '';
+        dateMethodDupBypassKey = '';
+      }
+      if (event.target?.closest?.('[data-qc-datemethod-dup-reason]')) {
+        dateMethodDupReasonValue = event.target.value ?? '';
+        const proceedBtn = receiptCardContainer.querySelector?.('[data-qc-datemethod-dup-proceed]');
+        if (proceedBtn) proceedBtn.disabled = !String(dateMethodDupReasonValue).trim();
       }
       if (event.target?.closest?.('[data-qc-datemethod-override]')) {
         dateMethodOverrideValue = event.target.value ?? '';
@@ -10769,6 +11062,9 @@ export function setupQuickCollectModal({
     receiptCardContainer.addEventListener('change', (event) => {
       if (event.target?.closest?.('[data-qc-datemethod-method]')) {
         dateMethodMethodValue = event.target.value ?? '';
+        dateMethodDupMessage = '';
+        dateMethodDupReasonValue = '';
+        dateMethodDupBypassKey = '';
         // Batch26 QC: picking a digital method reveals the TID /
         // override fields at once (and picking Cash hides them) —
         // the save must never be the first place the operator
@@ -10943,6 +11239,9 @@ export function setupQuickCollectModal({
         dateMethodTxnValue = String(activeReceipt.transactionId ?? '');
         dateMethodOverrideValue = String(activeReceipt.referenceOverrideReason ?? '');
         dateMethodError = '';
+        dateMethodDupMessage = '';
+        dateMethodDupReasonValue = '';
+        dateMethodDupBypassKey = '';
         renderActiveReceiptCard();
         focusEditorInput('[data-qc-datemethod-date]');
         return;
@@ -10954,7 +11253,40 @@ export function setupQuickCollectModal({
         dateMethodTxnValue = '';
         dateMethodOverrideValue = '';
         dateMethodError = '';
+        dateMethodDupMessage = '';
+        dateMethodDupReasonValue = '';
+        dateMethodDupBypassKey = '';
         renderActiveReceiptCard();
+        return;
+      }
+      // Batch27 QC3: the duplicate card's own Cancel drops the card
+      // and the bypass; the editor stays open on the TID field.
+      if (event.target?.closest?.('[data-qc-datemethod-dup-cancel]')) {
+        dateMethodDupMessage = '';
+        dateMethodDupReasonValue = '';
+        dateMethodDupBypassKey = '';
+        renderActiveReceiptCard();
+        focusEditorInput('[data-qc-datemethod-txn]');
+        return;
+      }
+      // Batch27 QC3: Save anyway arms the bypass for THIS payment
+      // (customer + TID + amount + method) and records the reason
+      // as the reference override, exactly like the submit card,
+      // then re-runs the editor save.
+      if (event.target?.closest?.('[data-qc-datemethod-dup-proceed]')) {
+        const dupReason = String(dateMethodDupReasonValue ?? '').trim();
+        if (!dupReason) {
+          focusEditorInput('[data-qc-datemethod-dup-reason]');
+          return;
+        }
+        const liveAmount = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((pay) => pay.id === activeReceipt.paymentId)?.amount;
+        dateMethodDupBypassKey = duplicateTidBypassKey(activeReceipt.customerId, String(dateMethodTxnValue ?? '').trim(), liveAmount, String(dateMethodMethodValue ?? '').trim());
+        const typedOverride = String(dateMethodOverrideValue ?? '').trim();
+        dateMethodOverrideValue = dupReason + (typedOverride ? ` · ${typedOverride}` : '');
+        dateMethodDupMessage = '';
+        dateMethodDupReasonValue = '';
+        renderActiveReceiptCard();
+        receiptCardContainer.querySelector?.('[data-qc-datemethod-save]')?.click?.();
         return;
       }
       if (event.target?.closest?.('[data-qc-datemethod-save]')) {
@@ -10973,27 +11305,46 @@ export function setupQuickCollectModal({
           focusEditorInput('[data-qc-datemethod-method]');
           return;
         }
-        // Batch26 QC: moving TO a digital method faces the fresh-
-        // recording TID rule — the editor's TID / override fields
-        // are required here and strictDigitalReference is passed,
-        // so Cash-to-Easypaisa/JazzCash can never save TID-less.
-        // Moving to Cash keeps the old stamp on the record as
-        // arrival history (SISP-156); the card labels it "Previous".
+        // Batch26+27 QC: a digital method faces the fresh-recording
+        // TID rule on EVERY editor save — same-method included, so
+        // a legacy TID-less digital record edited only for its date
+        // asks inline for the TID (or an override reason) instead
+        // of saving TID-less or trapping the operator. Cash-to-
+        // digital is the same rule. Moving to Cash keeps the old
+        // stamp on the record as arrival history (SISP-156); the
+        // card labels it "Previous".
         const txnValue = String(dateMethodTxnValue ?? '').trim();
         const overrideValue = String(dateMethodOverrideValue ?? '').trim();
-        const channelChange = method !== storedMethod;
-        if (isDigitalPaymentMethod(method) && channelChange && !txnValue && !overrideValue) {
+        const livePayment = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((pay) => pay.id === activeReceipt.paymentId) ?? null;
+        // Batch27 QC3: duplicate TID guard, own payment excluded —
+        // the submit card's rule inside the editor: confirm card +
+        // reason bypass, armed for this payment only.
+        const duplicate = receiptEditorDuplicateTid(getState(), txnValue, activeReceipt.paymentId);
+        const duplicateBypassed = !!dateMethodDupBypassKey
+          && dateMethodDupBypassKey === duplicateTidBypassKey(activeReceipt.customerId, txnValue, livePayment?.amount, method);
+        const guard = receiptEditorSaveGuard({ method, transactionId: txnValue, overrideReason: overrideValue, duplicate, duplicateBypassed });
+        if (guard === 'tid-required') {
           dateMethodError = qcText('qc_receipt_tid_required', 'Enter the Transaction ID (or an override reason) for this digital method before saving.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-datemethod-txn]');
           return;
         }
+        if (guard === 'duplicate') {
+          const dupDate = duplicate.date || duplicate.paymentDate || qcText('qc_dup_date_fallback', 'recently');
+          const dupMonth = duplicate.month || duplicate.billMonth || qcText('qc_dup_month_fallback', 'unknown');
+          const dupAmt = Number(duplicate.amount || 0).toLocaleString('en-PK');
+          dateMethodError = '';
+          dateMethodDupMessage = qcText('qc_err_duplicate_tid', 'Transaction ID "{txn}" was already recorded on {date} for {name} (#{number}) in month {month} (PKR {amount}).', { txn: txnValue, date: dupDate, name: duplicate.customerName || qcText('qc_dup_name_fallback', 'customer'), number: duplicate.customerNumber || '?', month: dupMonth, amount: dupAmt });
+          dateMethodDupReasonValue = '';
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-datemethod-dup-reason]');
+          return;
+        }
         try {
-          const livePayment = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((p) => p.id === activeReceipt.paymentId) ?? null;
           const digitalFields = isDigitalPaymentMethod(method)
             ? { transactionId: txnValue, reference: txnValue, referenceOverrideReason: overrideValue }
             : {};
-          const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount, ...digitalFields }, undefined, { strictDigitalReference: channelChange && isDigitalPaymentMethod(method) });
+          const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount, ...digitalFields }, undefined, { strictDigitalReference: isDigitalPaymentMethod(method) });
           if (!commitSaveState(corrected)) {
             dateMethodError = t('qc_toast_save_failed_retry');
             renderActiveReceiptCard();
@@ -11009,6 +11360,9 @@ export function setupQuickCollectModal({
           dateMethodTxnValue = '';
           dateMethodOverrideValue = '';
           dateMethodError = '';
+          dateMethodDupMessage = '';
+          dateMethodDupReasonValue = '';
+          dateMethodDupBypassKey = '';
           renderActiveReceiptCard();
           onToast(qcText('qc_receipt_datemethod_updated', 'Payment date and method updated.'), { type: 'success' });
         } catch (err) {
@@ -12013,7 +12367,7 @@ export function setupQuickCollectModal({
         const picked = overpaymentChoiceBox?.querySelector('input[name="quickCollectOverpaymentChoice"]:checked') ?? null;
         selectedOverpaymentChoice = picked?.value || '';
         if (selectedOverpaymentChoice) {
-          overpaymentDuesCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
+          overpaymentDuesCents = effectivePayableCents();
         }
       }
       // Plan 395: the excess cash note for this payment — the purpose
@@ -12041,7 +12395,7 @@ export function setupQuickCollectModal({
           purposeDisabled: excessCashPurposeSelect?.disabled === true,
           overpaymentChoice: selectedOverpaymentChoice,
           tenderCents: quickCollectCombinedTenderCents(amountVal, splitToggle?.checked ? leg2Amount : 0, splitToggle?.checked),
-          payableCents: Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100),
+          payableCents: effectivePayableCents(),
         });
         selectedExcessCashPurpose = disposition.purpose;
         excessCashDuesCents = disposition.duesCents;

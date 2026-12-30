@@ -234,7 +234,7 @@ test('wiring: the still-owes host is read on the success step', () => {
 test('wiring: the render reads the post-save record through the allocation engine', () => {
   assert.ok(wiringSrc.includes('function renderStillOwesLine()'), 'missing render function');
   assert.ok(
-    wiringSrc.includes('stillOwesLine(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents)'),
+    wiringSrc.includes('stillOwesLine(postSaveCustomer, calculatePaymentAllocations(postSaveState), baqayaCents, monthsForHistory()[0])'),
     'render must read the post-save customer through the allocation engine',
   );
   assert.ok(

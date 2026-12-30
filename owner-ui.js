@@ -12,7 +12,7 @@ import { formatHisaabDate, formatSavedAt } from './dashboard-pnl.js';
 // catalogue questions through the same input, so the Pucho engine is
 // imported here too — one input, one answer area, two existing engines.
 import { PUCHO_QUESTIONS, matchPuchoQuestions, answerPucho, puchoHtml, puchoCatalogueHtml } from './pucho-box.js';
-import { createWhatsAppFollowupDraft } from './profile-ui.js';
+import { createWhatsAppFollowupDraft, latestReceiptFor as latestReceiptForCustomer } from './profile-ui.js';
 import { loadComplaints } from './complaint-register.js';
 import { billedTicketChargesPending, loadTickets, pendingTicketChargeTotalsByCustomer } from './complaint-tickets.js';
 import { addonChargesPending, pendingAddonChargeTotals } from './speed-addon.js';
@@ -143,14 +143,46 @@ export function recoveryCanonicalPhoneDigits(value) {
   return mobile ? `0${mobile[1]}` : digits;
 }
 
+// Batch27 Due: phone satar ki validity EK shared qaiday se —
+// validatePakistanPhone (form-validation, phone editor bhi
+// yehi parhta hai) batata hai number qabil-e-istemal hai ya
+// nahi, aur WhatsApp-qabil sirf woh hai jo Send draft asal
+// mein istemal kar sakta hai: canonical PK mobile
+// (03xxxxxxxxx har shakl mein) ya wohi international shakl
+// jo whatsappPhoneFor/contactActionTargets maantay hain.
+// Landline (051…) valid hai magar WhatsApp-qabil nahi — sirf
+// Call satar, WhatsApp label kabhi nahi. Naqabil number
+// (chhota/ghalat) warning satar hai: link nahi, edit maujood.
+export function recoveryPhoneValidity(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return { valid: false, whatsappCapable: false };
+  let valid = false;
+  try { valid = validatePakistanPhone(text).valid === true; } catch { valid = false; }
+  if (!valid) return { valid: false, whatsappCapable: false };
+  const canonical = recoveryCanonicalPhoneDigits(text);
+  const digits = text.normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF))
+    .replace(/\D/g, '');
+  const whatsappCapable = /^03\d{9}$/.test(canonical)
+    || (digits.length >= 10 && digits.length <= 15 && !digits.startsWith('0')
+      && !(digits.startsWith('92') && digits.length === 12 && !digits.startsWith('923')));
+  return { valid: true, whatsappCapable };
+}
+
 // Batch26 Due: satar ka amal wohi jo label kehta hai — WhatsApp
 // satar wa.me kholti hai (voice call nahi), Call/Alternate satar
 // tel: dial karti hai. Canonical mobile se +92 shakl banti hai;
 // ghair-mobile par purana saaf digits wala raasta barqarar hai.
+// Batch27 Due: naqabil satar ka koi href nahi (null) — warning
+// satar link baghair dikhti hai, chhota alternate tel: nahi
+// banta, aur landline WhatsApp satar wa.me nahi kholti kyunke
+// aisi satar ab banti hi nahi (landline = Call).
 export function recoveryPhoneHref(line) {
+  if (!line || line.kind === 'invalid' || !recoveryPhoneValidity(line.value).valid) return null;
   const canonical = recoveryCanonicalPhoneDigits(line?.value);
   const intl = /^03\d{9}$/.test(canonical) ? `92${canonical.slice(1)}` : null;
   if (line?.kind === 'whatsapp') {
+    if (!recoveryPhoneValidity(line.value).whatsappCapable) return null;
     return intl ? `https://wa.me/${intl}` : `https://wa.me/${canonical}`;
   }
   return intl ? `tel:+${intl}` : `tel:${String(line?.value ?? '').replace(/[^+\d]/g, '')}`;
@@ -169,16 +201,42 @@ export function recoveryPhoneLines(customer) {
   const whatsapp = clean(customer.whatsappPhone);
   const alternate = clean(customer.alternatePhone);
   const lines = [];
-  if (phone && whatsapp && digits(phone) !== digits(whatsapp)) {
-    lines.push({ kind: 'call', field: phoneField, value: phone });
-    lines.push({ kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
+  // Batch27 Due: har satar ka kind us ki validity se banta hai,
+  // field ke naam se nahi. WhatsApp/Call-WhatsApp label sirf
+  // WhatsApp-qabil number par hai, aur wohi number Send draft
+  // ka hai: whatsappPhone naqabil/landline ho aur primary
+  // mobile ho to draft primary par jata hai (whatsappPhoneFor
+  // fallback), is liye primary Call/WhatsApp satar hai aur
+  // whatsappPhone apni asal shakl (Call ya warning) mein alag
+  // dikhta hai — do mukhtalif number ek label ke peechay nahi.
+  // Batch26 dedupe/field mapping barqarar: ek number har shakl
+  // mein ek satar, edit field wohi jahan se number aaya.
+  const phoneState = recoveryPhoneValidity(phone);
+  const whatsappState = recoveryPhoneValidity(whatsapp);
+  const sameNumber = phone && whatsapp && digits(phone) === digits(whatsapp);
+  if (phone && whatsapp && !sameNumber) {
+    if (!phoneState.valid) lines.push({ kind: 'invalid', field: phoneField, value: phone });
+    else if (phoneState.whatsappCapable && !whatsappState.whatsappCapable) {
+      lines.push({ kind: 'call-whatsapp', field: phoneField, value: phone });
+    } else lines.push({ kind: 'call', field: phoneField, value: phone });
+    if (!whatsappState.valid) lines.push({ kind: 'invalid', field: 'whatsappPhone', value: whatsapp });
+    else if (whatsappState.whatsappCapable) lines.push({ kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
+    else lines.push({ kind: 'call', field: 'whatsappPhone', value: whatsapp });
   } else if (phone || whatsapp) {
-    lines.push(phone
-      ? { kind: 'call-whatsapp', field: phoneField, value: phone }
-      : { kind: 'whatsapp', field: 'whatsappPhone', value: whatsapp });
+    const value = phone || whatsapp;
+    const field = phone ? phoneField : 'whatsappPhone';
+    const state = phone ? phoneState : whatsappState;
+    if (!state.valid) lines.push({ kind: 'invalid', field, value });
+    else if (state.whatsappCapable) {
+      lines.push(phone
+        ? { kind: 'call-whatsapp', field, value }
+        : { kind: 'whatsapp', field, value });
+    } else lines.push({ kind: 'call', field, value });
   }
   if (alternate && digits(alternate) !== digits(phone) && digits(alternate) !== digits(whatsapp)) {
-    lines.push({ kind: 'alternate', field: 'alternatePhone', value: alternate });
+    lines.push(recoveryPhoneValidity(alternate).valid
+      ? { kind: 'alternate', field: 'alternatePhone', value: alternate }
+      : { kind: 'invalid', field: 'alternatePhone', value: alternate });
   }
   return lines;
 }
@@ -223,6 +281,61 @@ export function recoveryCollectSeam(row) {
     futureBills: Array.isArray(row?.futureBills) ? row.futureBills : [],
     installationPendingCents,
     installationStatus: row?.installationStatus ?? null,
+  };
+}
+
+// Batch27 Due: card breakdown ke named hisay, har hissa EK
+// dafa, jama = kul. Pehle Bill satar mein future bill chhupa
+// tha (billDues = due + next month) aur phir next-month satar
+// alag bhi aati thi, manual satar Bill ko dobara ginti thi,
+// aur "Total payable" kul ko kehta tha jis mein next month +
+// installation shamil thay — named satron ka jama kul se
+// kabhi nahi milta tha. Ab hisay sirf ye hain: due bill,
+// next month, manual baqaya, ticket, boost, installation.
+// Due-now alag naam se Collect seam ki rakam hai (aaj wasool
+// honay wali), aur kul saaf lafzon mein next month +
+// installation samait hai. Pure row -> hisay, taake jama
+// test mein exact pin ho.
+export function recoveryCardBreakdown(row) {
+  const cents = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  };
+  const rupeesCents = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+  };
+  const futureBillCents = cents(row?.futureBillCents) || rupeesCents(row?.futureBill);
+  const dueBillCents = row?.dueBillDuesCents !== undefined || row?.dueBillDues !== undefined
+    ? (cents(row?.dueBillDuesCents) || rupeesCents(row?.dueBillDues))
+    : Math.max(0, (cents(row?.billDuesCents) || rupeesCents(row?.billDues)) - futureBillCents);
+  const manualBaqayaCents = cents(row?.manualBaqayaCents) || rupeesCents(row?.manualBaqaya);
+  const ticketCents = cents(row?.ticketChargesCents) || rupeesCents(row?.ticketCharges);
+  const boostCents = cents(row?.boostChargesCents) || rupeesCents(row?.boostCharges);
+  const installationCents = cents(row?.installationPendingCents) || rupeesCents(row?.installationPending);
+  // Ticket/boost split na ho magar charges kul ho to baqi
+  // charges apnay naam se aata hai — jama phir bhi kul hai,
+  // koi hissa chhupta ya dugna nahi hota.
+  const chargesRemainderCents = Math.max(0, cents(row?.chargesCents) - ticketCents - boostCents);
+  const parts = [
+    { kind: 'dueBill', cents: dueBillCents },
+    { kind: 'nextMonth', cents: futureBillCents },
+    { kind: 'manualBaqaya', cents: manualBaqayaCents },
+    { kind: 'ticket', cents: ticketCents },
+    { kind: 'boost', cents: boostCents },
+    { kind: 'charges', cents: chargesRemainderCents },
+    { kind: 'installation', cents: installationCents },
+  ].filter((part) => part.cents > 0);
+  const partsCents = parts.reduce((sum, part) => sum + part.cents, 0);
+  const totalCents = cents(row?.outstandingCents) || rupeesCents(row?.outstanding) || partsCents;
+  return {
+    parts,
+    partsCents,
+    totalCents,
+    reconciles: partsCents === totalCents,
+    dueNowCents: recoveryCollectSeam(row).dueNowCents,
+    futureBillCents,
+    installationCents,
   };
 }
 
@@ -968,7 +1081,14 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   }
   // Batch5 Due: one latest-receipt hisaab per card, shared by the
   // last-paid line and the WhatsApp draft (was flatMap+sort twice).
-  const latestReceiptFor=customer=>{let latest=null;const stamp=p=>String(p.recordedAt||p.receiptSequence||'');for(const bill of (Array.isArray(customer?.bills)?customer.bills:[])){if(!bill||typeof bill!=='object')continue;for(const payment of (Array.isArray(bill.payments)?bill.payments:[])){if(!payment||typeof payment!=='object'||payment.voided===true||!(Number(payment.amount)>0))continue;const cmp=latest?String(payment.date).localeCompare(String(latest.date)):1;if(!latest||cmp>0||(cmp===0&&stamp(payment)>=stamp(latest)))latest={...payment,month:bill.month};}}return latest;};
+  // Batch27 Due: woh hisaab ab profile-ui ka shared
+  // latestReceiptFor hai — effective receipt (fully reversed
+  // skip, partial par effective rakam, ghalat calendar tareekh
+  // bahar, voided qaida barqarar). Card, template/WhatsApp
+  // toggle aur payment-confirmation draft teeno yehi ek helper
+  // parhtay hain, is liye teeno kabhi alag "aakhri adaigi"
+  // nahi dikha saktay.
+  const latestReceiptFor=customer=>latestReceiptForCustomer(customer);
   function followupFor(customerRow,template,allocations,referenceDate,knownCustomer,knownLatest) {
     const customer=knownCustomer??(Array.isArray(getState()?.customers)?getState().customers:[]).find(item=>item&&item.id===customerRow.customerId);if(!customer)return null;
     // Batch3 Due BUG fix: a voided payment is history, never the
@@ -1174,14 +1294,39 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
         const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}${row.promiseAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
-        const charges={ticket:row.ticketCharges??0,boost:row.boostCharges??0,total:row.charges??0};
-        const chargesLine=charges.total>0?`<span class="recovery-charges-line">${escapeHtml([charges.ticket>0?`${t('prof_current_ticket_charges')}: ${formatAmount(charges.ticket)}`:'',charges.boost>0?`${t('boost_current_charges')}: ${formatAmount(charges.boost)}`:'',t('due_total_payable',null,{total:formatAmount(row.outstanding)})].filter(Boolean).join(' · '))}</span>`:'';
-        // Batch22 Due: installation baqaya + next-month bill as
-        // their own labelled lines under the kul, charges-style.
-        // Unknown collected is named and NOT in the kul.
-        const installLine=row.installationPendingCents>0?`<span class="recovery-charges-line recovery-install-line">${escapeHtml(t('due_install_line',null,{amount:formatAmount(row.installationPending)}))}</span>`
-          :row.installationStatus==='unknown'?`<span class="recovery-charges-line recovery-install-line">${escapeHtml(t('due_install_unknown',null,{amount:formatAmount(row.installationFee??0)}))}</span>`:'';
-        const futureLine=row.futureBillCents>0?`<span class="recovery-charges-line recovery-next-month-line">${escapeHtml(t('due_next_month_line',null,{month:dueMonthLabel(row.futureMonth),amount:formatAmount(row.futureBill),date:dueDateLabel(row.futureDueDate)}))}</span>`:'';
+        // Batch27 Due: card breakdown ek poori chaudi satar
+        // (head ke neechay, tang amount column mein nahi) —
+        // named hisay har ek EK dafa (due bill / next month /
+        // manual baqaya / ticket / boost / installation), jama
+        // = kul. Bill satar mein future chhupa nahi, due-now
+        // Collect seam ki rakam apnay naam se, aur kul saaf
+        // lafzon mein next month + installation samait —
+        // "Total payable" kul ko ab nahi kehta. 360px Urdu RTL
+        // par satar kat-ti nahi: width 100%, wrap, text-align
+        // start. Naye keys integrator nav-language mein jodta
+        // hai; tab tak English fallback, key khud nahi dikhta.
+        // Unknown installation collected named hai aur kul
+        // mein nahi (Batch22 qaida barqarar).
+        const dueLabel=(key,params,fallback)=>{const text=t(key,null,params);return text===key?fallback:text;};
+        const breakdown=recoveryCardBreakdown(row);
+        const breakdownPartText=(part)=>{
+          const amount=formatAmount(part.cents/100);
+          if(part.kind==='dueBill')return dueLabel('due_breakdown_due_bill',{amount},`Due bill: ${amount}`);
+          if(part.kind==='nextMonth')return row.futureMonth
+            ?t('due_next_month_line',null,{month:dueMonthLabel(row.futureMonth),amount,date:dueDateLabel(row.futureDueDate)})
+            :dueLabel('due_breakdown_next_month',{amount},`Next month bill: ${amount}`);
+          if(part.kind==='manualBaqaya')return dueLabel('due_breakdown_manual_baqaya',{amount},`Manual baqaya: ${amount}`);
+          if(part.kind==='ticket')return `${t('prof_current_ticket_charges')}: ${amount}`;
+          if(part.kind==='boost')return `${t('boost_current_charges')}: ${amount}`;
+          if(part.kind==='charges')return dueLabel('due_breakdown_charges',{amount},`Ticket/boost charges: ${amount}`);
+          return t('due_install_line',null,{amount});
+        };
+        const breakdownLineStyle='display:block;width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal;text-align:start';
+        const showBreakdown=breakdown.parts.length>1||breakdown.dueNowCents!==breakdown.totalCents;
+        const breakdownHtml=(showBreakdown?`<div class="recovery-card-breakdown recovery-charges-line" style="width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;text-align:start;overflow-wrap:anywhere;white-space:normal">${breakdown.parts.map(part=>`<span class="recovery-breakdown-part" data-breakdown-part="${escapeHtml(part.kind)}" style="${breakdownLineStyle}">${escapeHtml(breakdownPartText(part))}</span>`).join('')}<span class="recovery-breakdown-due-now" style="${breakdownLineStyle}">${escapeHtml(dueLabel('due_breakdown_due_now',{amount:formatAmount(breakdown.dueNowCents/100)},`Collect now (due amount): ${formatAmount(breakdown.dueNowCents/100)}`))}</span><span class="recovery-breakdown-total" style="${breakdownLineStyle}">${escapeHtml((breakdown.futureBillCents>0||breakdown.installationCents>0)
+          ?dueLabel('due_breakdown_total_all',{amount:formatAmount(breakdown.totalCents/100)},`Grand total (including next month + installation): ${formatAmount(breakdown.totalCents/100)}`)
+          :dueLabel('due_breakdown_total',{amount:formatAmount(breakdown.totalCents/100)},`Grand total: ${formatAmount(breakdown.totalCents/100)}`))}</span></div>`:'')
+          +(row.installationStatus==='unknown'?`<span class="recovery-charges-line recovery-install-line" style="${breakdownLineStyle}">${escapeHtml(t('due_install_unknown',null,{amount:formatAmount(row.installationFee??0)}))}</span>`:'');
         // Batch22 Due: installation wasooli on the card — rakam
         // connectionFeeCollected mein jati hai, bill payment
         // kabhi nahi banta. Editor sirf pending par dikhta hai.
@@ -1217,7 +1362,8 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // the face, Add/Edit phone on the face too — nothing
         // phone-related hides inside the WhatsApp toggle any more.
         const cardName=customer?displayCustomerName(customer,currentAppLanguage()):row.name;
-        const phoneLineLabels={call:'due_phone_call',whatsapp:'due_phone_whatsapp',alternate:'due_phone_alternate','call-whatsapp':'due_phone_call_whatsapp'};
+        const phoneLineLabels={call:'due_phone_call',whatsapp:'due_phone_whatsapp',alternate:'due_phone_alternate','call-whatsapp':'due_phone_call_whatsapp',invalid:'due_phone_invalid'};
+        const phoneLineLabel=(kind)=>kind==='invalid'?dueLabel('due_phone_invalid',null,'Invalid number'):t(phoneLineLabels[kind]);
         // Batch20 Due: the error is wired to the input
         // (aria-describedby always, aria-invalid only for a real
         // validation error — the duplicate prompt is a confirm,
@@ -1228,7 +1374,18 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const phoneEditorHtml=`<div class="recovery-phone-editor" style="width:100%"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}"${phoneError?` aria-describedby="${phoneErrorId}"`:''}${phoneInvalid?' aria-invalid="true"':''} data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing?.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${phoneError?`<p class="form-error" id="${phoneErrorId}" role="alert">${escapeHtml(phoneError)}</p>`:''}</div>`;
         const addPhoneBtnHtml=`<button class="secondary-button recovery-add-phone" type="button" style="min-height:44px" aria-label="${escapeHtml(t('due_add_phone_aria',null,{name:cardName}))}" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
         const phoneLines=recoveryPhoneLines(customer);
-        const facePhoneHtml=editing?phoneEditorHtml:(phoneLines.map(line=>`<p class="recovery-phone-line" style="display:flex;align-items:center;gap:6px;min-height:44px;margin:0"><span aria-hidden="true">📱</span><span>${escapeHtml(t(phoneLineLabels[line.kind]))}</span><a href="${escapeHtml(recoveryPhoneHref(line))}"${line.kind==='whatsapp'?' target="_blank" rel="noopener noreferrer"':''} aria-label="${escapeHtml(line.kind==='whatsapp'?(t('due_whatsapp_aria',null,{name:cardName,number:line.value})==='due_whatsapp_aria'?`WhatsApp ${cardName} — ${line.value}`:t('due_whatsapp_aria',null,{name:cardName,number:line.value})):t('due_call_aria',null,{name:cardName,number:line.value}))}"><bdi>${escapeHtml(line.value)}</bdi></a><button class="secondary-button" type="button" style="min-width:44px;min-height:44px" aria-label="${escapeHtml(t('due_edit_phone_aria',null,{name:cardName,label:t(phoneLineLabels[line.kind])}))}" data-recovery-edit-phone="${escapeHtml(row.customerId)}" data-recovery-edit-field="${escapeHtml(line.field)}">✏️</button></p>`).join('')+(!savedPhone.trim()?addPhoneBtnHtml:''));
+        // Batch27 Due: naqabil number warning satar hai — link
+        // baghair (tel:/wa.me nahi), warning lafz EN/UR key se
+        // (integrator jodega, tab tak English fallback), aur
+        // edit button maujood taake number theek ho sakay.
+        // Valid satar ka amal wohi jo label kehta hai (Batch26
+        // wa.me/tel: pin barqarar); satar 360px RTL par wrap
+        // hoti hai, kat-ti nahi.
+        const facePhoneHtml=editing?phoneEditorHtml:(phoneLines.map(line=>{
+          const editBtn=`<button class="secondary-button" type="button" style="min-width:44px;min-height:44px" aria-label="${escapeHtml(t('due_edit_phone_aria',null,{name:cardName,label:phoneLineLabel(line.kind)}))}" data-recovery-edit-phone="${escapeHtml(row.customerId)}" data-recovery-edit-field="${escapeHtml(line.field)}">✏️</button>`;
+          if(line.kind==='invalid')return `<p class="recovery-phone-line recovery-phone-invalid" role="alert" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;margin:0;width:100%;box-sizing:border-box;overflow-wrap:anywhere"><span aria-hidden="true">⚠️</span><span>${escapeHtml(phoneLineLabel(line.kind))}</span><bdi>${escapeHtml(line.value)}</bdi><span>${escapeHtml(dueLabel('due_phone_invalid_warning',null,'This number cannot be called or messaged — please edit it.'))}</span>${editBtn}</p>`;
+          return `<p class="recovery-phone-line" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px;margin:0;width:100%;box-sizing:border-box;overflow-wrap:anywhere"><span aria-hidden="true">📱</span><span>${escapeHtml(phoneLineLabel(line.kind))}</span><a href="${escapeHtml(recoveryPhoneHref(line))}"${line.kind==='whatsapp'?' target="_blank" rel="noopener noreferrer"':''} aria-label="${escapeHtml(line.kind==='whatsapp'?(t('due_whatsapp_aria',null,{name:cardName,number:line.value})==='due_whatsapp_aria'?`WhatsApp ${cardName} — ${line.value}`:t('due_whatsapp_aria',null,{name:cardName,number:line.value})):t('due_call_aria',null,{name:cardName,number:line.value}))}"><bdi>${escapeHtml(line.value)}</bdi></a>${editBtn}</p>`;
+        }).join('')+(!savedPhone.trim()?addPhoneBtnHtml:''));
         // The WhatsApp row: a working draft gets the green Send button
         // (50%) beside the template selector (50%); no saved number
         // gets the inline Add Phone editor instead of a dead link; a
@@ -1244,7 +1401,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(savedPhone.trim())contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-disabled="true" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t(chosenTemplate==='payment-confirmation'&&!lastPaid?'due_no_saved_payment':'due_no_whatsapp_number'))}</a>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${row.manualBaqayaCents>0?`<span class="recovery-baqaya-line">${escapeHtml(t('addpend_breakdown',null,{bill:formatAmount(row.billDues),additional:formatAmount(row.manualBaqaya)}))}</span>`:''}${chargesLine}${installLine}${futureLine}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${installEditor}${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${installOnly?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId),undefined,null,`📩 ${t('due_bill_reminder')}`)}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${breakdownHtml}${installEditor}${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${installOnly?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId),undefined,null,`📩 ${t('due_bill_reminder')}`)}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount

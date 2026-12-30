@@ -85,7 +85,9 @@ test('recovery card carries the Collect button, the health tag and the breakdown
   assert.ok(ownerUi.includes("t('recovery_collect')"), 'Collect label is the new recovery_collect key');
   assert.ok(ownerUi.includes('openCollect'), 'collection opener is wired through setupOwnerCenter');
   assert.ok(!ownerUi.includes('data-additional-pending'), 'the recovery card no longer carries the Add-amount button');
-  assert.ok(ownerUi.includes("t('addpend_breakdown'"), 'breakdown line reuses the existing addpend_breakdown key');
+  // Batch27 Due2: breakdown ab due_breakdown_* satrein, jama = kul, due-now alag.
+  assert.ok(ownerUi.includes("dueLabel('due_breakdown_due_now'"), 'breakdown due-now line key');
+  assert.ok(ownerUi.includes("dueLabel('due_breakdown_total_all'"), 'breakdown grand total line key');
   assert.equal(TRANSLATIONS.en.recovery_add_amount, '＋ Add amount');
   assert.equal(TRANSLATIONS.ur.recovery_add_amount, '＋ رقم شامل کریں');
 });

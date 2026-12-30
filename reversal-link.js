@@ -82,10 +82,13 @@ function cleanReversalWords(value) {
 }
 const canonicalReversalWord = (value) => cleanReversalLinkText(value).toLowerCase().replace(/[^a-z]/g, '');
 // A voided reversing entry reverses nothing, however the void is spelled
-// (voided flag, status/state, deleted stamp); 'false'/'nahi' stay live.
+// (voided flag, status/state, deleted stamp); 'false'/'0'/'nahi' stay live.
+// Batch30 QC: 'void'/'voided' flag spellings join the canonical set
+// (payment-void-audit isVoidedPayment) — a 'voided'-spelled reversal
+// used to net its original away; 'haan'/'nahi' qaida barqarar.
 function reversalEntryVoided(payment) {
   if (payment.voided === true || payment.voided === 1) return true;
-  if (['true', 'yes', 'y', '1', 'haan'].includes(canonicalReversalWord(payment.voided) || String(payment.voided ?? '').trim())) return true;
+  if (['true', 'yes', 'y', '1', 'void', 'voided', 'haan'].includes(canonicalReversalWord(payment.voided) || String(payment.voided ?? '').trim().toLowerCase())) return true;
   if (['voided', 'deleted', 'archived', 'cancelled', 'canceled'].includes(canonicalReversalWord(payment.status ?? payment.state))) return true;
   const deletedAt = cleanReversalWords(payment.deletedAt ?? payment.voidedAt);
   return Boolean(deletedAt) && !['false', 'nahi', 'no'].includes(canonicalReversalWord(deletedAt));

@@ -1507,6 +1507,10 @@ function customerPaymentEntries(customer) {
   }
   return entries;
 }
+// Batch30 QC: voided ki EK sach har jagah canonical isVoidedPayment
+// (true/1/'true'/'yes'/'y'/'1'/'void'/'voided'; 'false'/'0' zinda) —
+// pehle kai jagah sirf === true tha, is liye 'yes'/'voided' wali
+// voided adaigi kahin zinda paisa ban jati thi.
 function reversalNettingForCustomer(customer) {
   const netting = new Map();
   const reversalInfo = new Map();
@@ -1517,7 +1521,7 @@ function reversalNettingForCustomer(customer) {
     .sort((a, b) => String(a?.month ?? '').localeCompare(String(b?.month ?? '')));
   for (const bill of bills) {
     for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
-      if (!payment || typeof payment !== 'object' || payment.voided === true) continue;
+      if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
       // The engine's exact-copy dedupe, mirrored: one receipt copied
       // onto two bills is one receipt, and its copy is not a second
       // original a reversal could net against. Batch29 Due: copy
@@ -1591,14 +1595,14 @@ function assertReversalRecordable(state, customer, payment, excludePaymentId = n
   }
   if (originals.length > 1) throw new Error('More than one payment carries that original payment id, so the reversal cannot be matched safely.');
   const original = originals[0].payment;
-  if (original.voided === true) throw new Error('That original payment is voided, so it cannot be reversed.');
+  if (isVoidedPayment(original)) throw new Error('That original payment is voided, so it cannot be reversed.');
   if (!(Number(original.amount) > 0) || reversalLinkOf(original)) throw new Error('That original payment is not a live receipt, so it cannot be reversed.');
   if (typeof original.date === 'string' && typeof payment.date === 'string' && payment.date < original.date) {
     throw new Error('A reversal cannot be dated before the original payment.');
   }
   const alreadyReversedCents = entries.reduce((sum, { payment: entry }) => {
     if (canonicalPaymentIdKey(entry.id) === canonicalPaymentIdKey(excludePaymentId)) return sum;
-    if (entry.voided === true) return sum;
+    if (isVoidedPayment(entry)) return sum;
     return reversalLinkOf(entry)?.reversesPaymentId === link.reversesPaymentId
       ? sum + Math.abs(moneyCents(entry.amount)) : sum;
   }, 0);
@@ -1614,7 +1618,7 @@ function assertReversalRecordable(state, customer, payment, excludePaymentId = n
 function assertPaymentNotReversed(customer, paymentId, verb) {
   const target = canonicalPaymentIdKey(paymentId);
   if (!target) return;
-  const reversed = customerPaymentEntries(customer).some(({ payment: entry }) => entry.voided !== true
+  const reversed = customerPaymentEntries(customer).some(({ payment: entry }) => !isVoidedPayment(entry)
     && canonicalPaymentIdKey(entry.id) !== target
     && reversalLinkOf(entry)?.reversesPaymentId === target);
   if (reversed) throw new Error(`This payment has a reversal recorded, so it cannot be ${verb}. Undo the reversal first.`);
@@ -2252,7 +2256,7 @@ export function monthFeeTakenCents(customer, month) {
   if (!bill) return 0;
   let takenCents = 0;
   for (const payment of bill.payments ?? []) {
-    if (!payment || payment.voided === true || isAdvancePayment(payment)) continue;
+    if (!payment || isVoidedPayment(payment) || isAdvancePayment(payment)) continue;
     takenCents += Math.max(0, moneyCents(payment.amount) - paymentTicketChargeCents(payment) - paymentAddonChargeCents(payment) - paymentManualBaqayaCents(payment));
 
   }
@@ -2307,7 +2311,7 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     // The triggering receipt must be a real, normal payment on this
     // month (advance-tagged money is prepay, never a fee decision).
     const payment = (bill.payments ?? []).find(p => p.id === paymentId);
-    if (!payment || payment.voided === true || isAdvancePayment(payment)) return noChange;
+    if (!payment || isVoidedPayment(payment) || isAdvancePayment(payment)) return noChange;
     // Only the customer's latest month can move the package — paying an
     // older month late never rewrites today's plan.
     const latestMonth = bills.reduce((max, b) => (typeof b?.month === 'string' && b.month > max ? b.month : max), '');
@@ -2721,7 +2725,7 @@ export function manualBaqayaSettledCentsByEntry(customer) {
   const { netting } = reversalNettingForCustomer(customer);
   for (const bill of customer?.bills ?? []) {
     for (const payment of bill?.payments ?? []) {
-      if (!payment || payment.voided === true) continue;
+      if (!payment || isVoidedPayment(payment)) continue;
       const lines = manualBaqayaSettlementLinesOf(payment);
       if (lines.length === 0) continue;
       const baqayaCents = lines.reduce((sum, line) => sum + moneyCents(line.amount), 0);
@@ -3415,7 +3419,7 @@ export function findDuplicatePaymentReference(state, transactionId, excludePayme
         // wallet-reconciliation.js findPaymentsByTid (which already
         // skips voided payments), the allocation engine, and the
         // 5-minute double-tap guard, all of which ignore voided rows.
-        if (payment?.voided === true) continue;
+        if (isVoidedPayment(payment)) continue;
         const pRef = normalizeTid(payment.transactionId ?? payment.reference ?? '');
         if (pRef && pRef === cleanRef) {
           return {
@@ -3451,7 +3455,7 @@ function totalsFromPayments(payments) {
   const byMethod = {};
 
   for (const payment of (payments ?? [])) {
-    if (payment?.voided === true) continue;
+    if (isVoidedPayment(payment)) continue;
     const amt = Number(payment.amount) || 0;
     const method = String(payment.method || 'Cash').trim();
     total += amt;
@@ -3669,7 +3673,7 @@ export function correctPayment(state, customerId, month, paymentId, fields, refe
   if (!existingPayment) throw new Error('Payment not found.');
   // SISP-34: a voided receipt is frozen history — correcting it would
   // silently drop the voided flag and un-void it.
-  if (existingPayment.voided === true) throw new Error('Cannot correct a voided payment. Voided receipts are kept as history.');
+  if (isVoidedPayment(existingPayment)) throw new Error('Cannot correct a voided payment. Voided receipts are kept as history.');
   // Batch 20: an original with a standing reversal is frozen.
   assertPaymentNotReversed(customer, paymentId, 'corrected');
   // SISP-156: a receipt whose cash was already handed over from a shop
@@ -3970,7 +3974,7 @@ export function deletePayment(state, customerId, month, paymentId, referenceDate
   const bill = customer.bills.find(b => b.month === month);
   if (!bill?.payments.some(payment => payment.id === paymentId)) throw new Error('Payment not found.');
   // SISP-34: deleting a voided row would erase the void audit trail.
-  if (bill.payments.find(payment => payment.id === paymentId)?.voided === true) throw new Error('Cannot delete a voided payment. Voided receipts are kept as history.');
+  if (isVoidedPayment(bill.payments.find(payment => payment.id === paymentId))) throw new Error('Cannot delete a voided payment. Voided receipts are kept as history.');
   // Batch 20: an original with a standing reversal is frozen.
   assertPaymentNotReversed(customer, paymentId, 'deleted');
   // Sharafat 61: deleting a payment whose cash was already handed over from
@@ -4325,7 +4329,7 @@ export function applyFirstMonthWaiverToBill(state, customerId, month, { reason =
   const gross = Number(bill.dueAmount) + Number(bill.lateFee || 0);
   if (!Number.isFinite(gross) || gross <= 0) throw new Error('Cannot apply the first-month tag to an unpriced bill.');
   if (Number(bill.firstMonthWaivedAmount) > 0) throw new Error('This month is already tagged as the first month free.');
-  const hasPayment = (bill.payments ?? []).some(payment => payment?.voided !== true);
+  const hasPayment = (bill.payments ?? []).some(payment => !isVoidedPayment(payment));
   if (hasPayment) throw new Error(`Cannot tag ${month} for customer #${customer.customerNumber}: the month already has a payment recorded.`);
   const cleanAmount = Math.round(gross * 100) / 100;
   const cleanReason = String(reason || FIRST_MONTH_WAIVER_REASON_DEFAULT).trim() || FIRST_MONTH_WAIVER_REASON_DEFAULT;
@@ -4386,7 +4390,7 @@ export function removeFirstMonthWaiverFromBill(state, customerId, month, { reaso
 
 export function recordedAmount(bill) {
   // SISP-34: voided payments are kept as history but are not receipts.
-  return (bill?.payments ?? []).filter((p) => p?.voided !== true).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  return (bill?.payments ?? []).filter((p) => !isVoidedPayment(p)).reduce((sum, p) => sum + Number(p.amount || 0), 0);
 }
 
 /**
@@ -4403,7 +4407,7 @@ export function summarizeCustomerReceipts(customer) {
     for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
       if (!payment || typeof payment !== 'object') continue;
       // SISP-34: voided receipts are history, not cash — never counted.
-      if (payment.voided === true) continue;
+      if (isVoidedPayment(payment)) continue;
       const paymentId = typeof payment.id === 'string' ? payment.id.trim() : '';
       if (paymentId && seenPaymentIds.has(paymentId)) continue;
       let date;
@@ -4994,7 +4998,7 @@ function listTransactionsCompute(state, { customerQuery, date, recencyDays }, re
     id: payment.id,
     paymentId: payment.id,
     // SISP-34: voided rows stay listed as history; totals skip them.
-    voided: payment.voided === true,
+    voided: isVoidedPayment(payment),
     // Advance tag (legacy payments carry no kind and read as normal).
     isAdvance: isAdvancePayment(payment),
     // Advance month target (sanitized; null when untargeted) so the

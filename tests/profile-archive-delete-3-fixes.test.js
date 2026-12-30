@@ -97,8 +97,8 @@ test('Archive | Delete: the pair shares one 50/50 row at ≤620px — neither bu
   const unarchiveAt = index.indexOf('id="unarchiveCustomerButton"', groupAt);
   const deleteAt = index.indexOf('id="deleteCustomerButton"', groupAt);
   assert.ok(archiveAt < unarchiveAt && unarchiveAt < deleteAt, 'DOM order is Archive, Unarchive, Delete — the hidden twin swaps in place');
-  assert.ok(app.includes("$('#archiveCustomerButton').hidden = customer.archived"), 'Archive still hides on an archived profile');
-  assert.ok(app.includes("$('#unarchiveCustomerButton').hidden = !customer.archived"), 'Unarchive still shows on an archived profile');
+  assert.ok(app.includes("$('#archiveCustomerButton').hidden = isArchivedCustomer(customer)"), 'Archive still hides on an archived profile');
+  assert.ok(app.includes("$('#unarchiveCustomerButton').hidden = !isArchivedCustomer(customer)"), 'Unarchive still shows on an archived profile');
 });
 
 test('All Dues Cleared clip (D3): the short label fits — value change on the existing key, no new key, no font-size change', () => {

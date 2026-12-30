@@ -194,8 +194,8 @@ test('groupAreasWithCounts still skips blank areas (dashboard cards unchanged by
   // Mohalla Numbering: BARRIAN is #3 and BANII is #9, so BARRIAN
   // reads first — the counts themselves are unchanged.
   assert.deepEqual(groups, [
-    { value: 'BARRIAN', count: 2, label: 'BARRIAN (2)' },
-    { value: 'BANII', count: 1, label: 'BANII (1)' },
+    { value: 'BARRIAN', count: 2, displayLabel: 'BARRIAN', label: 'BARRIAN (2)' },
+    { value: 'BANII', count: 1, displayLabel: 'BANII', label: 'BANII (1)' },
   ]);
 });
 
@@ -222,13 +222,13 @@ const sharafat34AreaOptions = (customers) => groupAreasWithCounts(
 test('Sharafat 34: an area present only on archived customers appears in the full-roster options', () => {
   const options = sharafat34AreaOptions(sharafat34Roster);
   assert.deepEqual(options, [
-    { value: 'Barrian', count: 3, label: 'Barrian (3)' },
-    { value: 'Thali', count: 1, label: 'Thali (1)' },
+    { value: 'Barrian', count: 3, displayLabel: 'Barrian', label: 'Barrian (3)' },
+    { value: 'Thali', count: 1, displayLabel: 'Thali', label: 'Thali (1)' },
   ]);
   // The pre-34 input (active customers only) had no Thali option at all
   // and counted Barrian as 2 — that is the gap this task closes.
   const activeOnly = sharafat34AreaOptions(sharafat34Roster.filter((c) => !c.archived));
-  assert.deepEqual(activeOnly, [{ value: 'Barrian', count: 2, label: 'Barrian (2)' }]);
+  assert.deepEqual(activeOnly, [{ value: 'Barrian', count: 2, displayLabel: 'Barrian', label: 'Barrian (2)' }]);
 });
 
 test('Sharafat 34: renderCustomers builds its area options from the full roster, not active only', () => {

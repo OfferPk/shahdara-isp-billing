@@ -57,7 +57,7 @@ test('Sharafat 30: activeTotal is the full active roster, not the search-only po
 
 test('Sharafat 30: archivedTotal is the full archived roster', () => {
   assert.ok(
-    renderCustomers.includes('const archivedTotal = state.customers.filter(customer => customer.archived).length;'),
+    renderCustomers.includes('const archivedTotal = state.customers.filter(customer => isArchivedCustomer(customer)).length;'),
     'archivedTotal must count the whole archived roster'
   );
   assert.ok(

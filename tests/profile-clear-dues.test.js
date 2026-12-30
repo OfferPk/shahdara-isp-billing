@@ -120,5 +120,5 @@ test('clear-dues controller reuses the shared record path with its guards', () =
   assert.ok(app.includes('requiresLargeCashApproval(true, Math.round(payableTotal * 100), LARGE_CASH_DEFAULT_THRESHOLD_CENTS)'), 'large-cash approval gate');
   assert.ok(app.includes('executeQuickCollection(state, {'), 'record path reuses executeQuickCollection');
   assert.ok(app.includes('if (result.nextTickets) saveTickets(result.nextTickets);'), 'settled tickets are persisted (SISP-43)');
-  assert.ok(app.includes("$('#clearDuesButton').hidden = customer.archived;"), 'button hides for archived customers');
+  assert.ok(app.includes("$('#clearDuesButton').hidden = isArchivedCustomer(customer);"), 'button hides for archived customers');
 });

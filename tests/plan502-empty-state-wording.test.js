@@ -116,7 +116,7 @@ test('Plan 502: Contact / Location / Service rows read the dash', () => {
   for (const fragment of [
     "profileEmptyText(phone)",
     "cnic ? formatCnicDisplay(cnic) : PROFILE_EMPTY_DASH",
-    "profileEmptyText(customer.mohalla)",
+    "profileEmptyText(areaDisplayLabel(customerAreaText(customer), currentAppLanguage()))",
     "profileEmptyText(customer.zone)",
     "profileEmptyText(customer.address)",
     "profileEmptyText(customer.notes)",

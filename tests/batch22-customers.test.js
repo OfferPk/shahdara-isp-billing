@@ -34,7 +34,7 @@ test('Batch22 CUST1: panel reads the whole ledger, archived row carries the badg
   assert.ok(!fn.includes('filter(customer => !customer.archived)'),
     'archived filter is gone from the panel');
   // Archived row badge, existing i18n key (EN + UR already shipped).
-  assert.ok(fn.includes("customer.archived\n      ? `<span class=\"new-customer-archived-badge\">${escapeHtml(t('cust_card_archived'))}</span>` : ''"),
+  assert.ok(fn.includes("isArchivedCustomer(customer)\n      ? `<span class=\"new-customer-archived-badge\">${escapeHtml(t('cust_card_archived'))}</span>` : ''"),
     'archived badge renders only on archived rows');
   assert.ok(fn.includes("' new-customer-row--archived'"), 'archived row modifier class');
   assert.ok(styles.includes('.new-customer-archived-badge{'), 'badge style exists');

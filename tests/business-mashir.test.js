@@ -214,14 +214,16 @@ test('business khooji: chart bars asal aggregate se, percent exact', () => {
   // bheja janay wala payload headline suppression ke saath alag hai.
   const payload = buildBusinessMashirAggregate(fixtureState(), { referenceDate: REF, forLocalChart: true });
   const bars = mashirChartBars(payload);
-  assert.deepEqual(bars.map((b) => b.id), ['collection', 'baqaya', 'customers', 'munafa']);
+  assert.deepEqual(bars.map((b) => b.id), ['collection', 'baqaya', 'customers', 'expenses', 'munafa']);
   assert.equal(bars[0].value, 6000);
   assert.equal(bars[0].percent, 80); // 6000 / 7500
   assert.equal(bars[1].percent, 100);
   assert.equal(bars[2].value, 3);
   assert.equal(bars[2].percent, 75); // 3 / 4
-  assert.equal(bars[3].value, 2700);
-  assert.equal(bars[3].percent, 36);
+  assert.equal(bars[3].value, 3300);
+  assert.equal(bars[3].percent, 44); // 3300 / 7500
+  assert.equal(bars[4].value, 2700);
+  assert.equal(bars[4].percent, 36);
   const html = renderMashirChartHtml(payload, (k) => TRANSLATIONS.en[k] ?? k);
   assert.ok(html.includes('PKR 6,000'));
   assert.ok(html.includes('width:80%'));

@@ -114,9 +114,9 @@ test('archive button visibility: wiring and hidden toggles are untouched — the
   assert.ok(app.includes("$('#currentBillPaymentShortcut').addEventListener('click'"), 'Record payment wiring still attaches once at startup');
   assert.ok(app.includes("$('#archiveCustomerButton').addEventListener('click'"), 'Archive wiring still attaches once at startup');
   assert.ok(app.includes("$('#deleteCustomerButton').addEventListener('click'"), 'Delete wiring attaches once at startup (direct load-time listener, like Archive)');
-  assert.ok(app.includes("$('#archiveCustomerButton').hidden = customer.archived"), 'Archive still hides on an archived profile');
-  assert.ok(app.includes("$('#unarchiveCustomerButton').hidden = !customer.archived"), 'Unarchive still shows on an archived profile');
-  assert.ok(app.includes("$('#clearDuesButton').hidden = customer.archived;"), 'Clear dues still hides on an archived profile');
+  assert.ok(app.includes("$('#archiveCustomerButton').hidden = isArchivedCustomer(customer)"), 'Archive still hides on an archived profile');
+  assert.ok(app.includes("$('#unarchiveCustomerButton').hidden = !isArchivedCustomer(customer)"), 'Unarchive still shows on an archived profile');
+  assert.ok(app.includes("$('#clearDuesButton').hidden = isArchivedCustomer(customer);"), 'Clear dues still hides on an archived profile');
 });
 
 test('archive button visibility: styles.css still 557 distinct hex (no new hard-coded colour)', () => {

@@ -16,7 +16,7 @@
  */
 
 import { calculateDailyClosingSummary, formatDateYmd } from './dashboard-daily-closing.js';
-import { calculatePaymentAllocations, formatPKR } from './core.js';
+import { calculatePaymentAllocations, formatPKR, canonicalBillMonth } from './core.js';
 import { t } from './nav-language.js';
 
 
@@ -72,16 +72,18 @@ function cleanState(state) {
     const idKey = customer.id === null || customer.id === undefined ? '' : String(customer.id);
     if (idKey && seenCustomers.has(idKey)) continue;
     if (idKey) seenCustomers.add(idKey);
-    const seenBills = new Set();
-    const bills = [];
+    // Batch24: copy receipt duplicate bill sataron par bhi ek dafa
+    // (payment id customer bhar mein ek), aur bill mahina canonical
+    // hai — '2026-12' + '2026/12' do satar ek hi mahina, dues due
+    // today dugna nahi. Priced satar unpriced duplicate se jeet-ti
+    // hai, warna aakhri satar (core dedupedCustomerMonthBills wala
+    // wahi qaida); namumkin mahina wali satar apni jagah rehti hai
+    // taake us ki aaj ki receipt Today se ghayab na ho.
+    const seenPayments = new Set();
+    const byMonth = new Map();
+    const looseBills = [];
     for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
       if (!bill || typeof bill !== 'object' || Array.isArray(bill)) continue;
-      const billKey = bill.id !== null && bill.id !== undefined && String(bill.id).trim() !== ''
-        ? 'id:' + String(bill.id)
-        : (bill.month ? 'month:' + foldDigits(bill.month).trim() : '');
-      if (billKey && seenBills.has(billKey)) continue;
-      if (billKey) seenBills.add(billKey);
-      const seenPayments = new Set();
       const payments = [];
       for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
         if (!payment || typeof payment !== 'object' || Array.isArray(payment)) continue;
@@ -90,14 +92,30 @@ function cleanState(state) {
         if (payKey) seenPayments.add(payKey);
         payments.push(payment);
       }
-      bills.push({
+      const cleaned = {
         ...bill,
         dueDate: typeof bill.dueDate === 'string' ? foldDigits(bill.dueDate).trim() : bill.dueDate,
         dueAmount: bill.dueAmount === null || bill.dueAmount === undefined ? bill.dueAmount : moneyNumber(bill.dueAmount),
         payments
-      });
+      };
+      const month = canonicalBillMonth(bill.month);
+      if (!month) { looseBills.push(cleaned); continue; }
+      const existing = byMonth.get(month);
+      const priced = (row) => row.dueAmount !== null && row.dueAmount !== undefined
+        && Number.isFinite(Number(row.dueAmount)) && Number(row.dueAmount) > 0;
+      if (existing && priced(existing) && !priced(cleaned)) {
+        // Priced satar rehti hai; duplicate ki receipts (copy
+        // dedupe ke baad bachi hui) usi mein mil jati hain.
+        existing.payments = [...existing.payments, ...payments];
+        continue;
+      }
+      if (existing) {
+        cleaned.payments = [...existing.payments, ...payments];
+        if (!cleaned.dueDate && existing.dueDate) cleaned.dueDate = existing.dueDate;
+      }
+      byMonth.set(month, cleaned);
     }
-    customers.push({ ...customer, archived: isArchived(customer.archived), bills });
+    customers.push({ ...customer, archived: isArchived(customer.archived), bills: [...byMonth.values(), ...looseBills] });
   }
   return { ...source, customers };
 }

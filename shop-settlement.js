@@ -351,6 +351,14 @@ export function canonicalShopName(name) {
   return /^(?:hassan shop|balla shop|hassan balla shop)$/i.test(raw) ? 'Hassan Balla Shop' : raw;
 }
 
+// Batch24 Dashboard: settlement count canonical — custom shop ki
+// case/space shaklein ('Cash at Ali shop' / 'Cash at ALI shop' /
+// settlement record 'ali shop') EK hi shop gintii hain. Display
+// naam pehla saaf naam rehta hai; stored record kabhi nahi badalta.
+export function canonicalShopKey(name) {
+  return canonicalShopName(name).toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 /**
  * OWNER-CASH-SHOP: the distinct canonical shop collectors behind a
  * payment-method list (core.js PAYMENT_METHODS), in first-appearance
@@ -488,9 +496,10 @@ export function buildShopSummaries(state, settlements, referenceDate = new Date(
   const month = pakistanMonth(referenceDate);
   const byShop = new Map();
   const ensure = (shop) => {
-    if (!byShop.has(shop)) {
-      byShop.set(shop, {
-        shop,
+    const key = canonicalShopKey(shop);
+    if (!byShop.has(key)) {
+      byShop.set(key, {
+        shop: canonicalShopName(shop),
         totalCollected: 0,
         collectedThisMonth: 0,
         unsettled: 0,
@@ -501,7 +510,7 @@ export function buildShopSummaries(state, settlements, referenceDate = new Date(
         receiptsSinceLastSettlement: 0
       });
     }
-    return byShop.get(shop);
+    return byShop.get(key);
   };
   for (const payment of collectShopPayments(state)) {
     const s = ensure(payment.shop);
@@ -525,7 +534,7 @@ export function buildShopSummaries(state, settlements, referenceDate = new Date(
     }
   }
   for (const payment of collectShopPayments(state)) {
-    const s = byShop.get(payment.shop);
+    const s = byShop.get(canonicalShopKey(payment.shop));
     if (!s) continue;
     if (!s.lastHandoverDate) {
       s.receiptsSinceLastSettlement = s.receiptCount;
@@ -538,8 +547,8 @@ export function buildShopSummaries(state, settlements, referenceDate = new Date(
 
 /** Pending (partly or fully unsettled) receipts for one shop, oldest first. */
 export function pendingShopReceipts(state, shop) {
-  const canonical = canonicalShopName(shop);
-  return collectShopPayments(state).filter((p) => p.shop === canonical && p.remaining > 0);
+  const canonicalKey = canonicalShopKey(shop);
+  return collectShopPayments(state).filter((p) => canonicalShopKey(p.shop) === canonicalKey && p.remaining > 0);
 }
 
 /** Whole days between two YYYY-MM-DD dates (date-only math, >= 0; null on bad input). */
@@ -969,13 +978,17 @@ function passbookMonthLabel(month) {
  * the list always comes from the data, never from a hardcoded list.
  */
 export function listShopPassbookShops(state, settlements) {
-  const names = new Set();
-  for (const payment of collectShopPayments(state)) names.add(payment.shop);
+  const names = new Map();
+  const addName = (name) => {
+    const key = canonicalShopKey(name);
+    if (key && !names.has(key)) names.set(key, canonicalShopName(name));
+  };
+  for (const payment of collectShopPayments(state)) addName(payment.shop);
   // OWNER-CASH-SHOP: legacy settlement records stored under a split name
   // ('Hassan Shop' / 'Balla Shop') join the unified shop at read time —
   // the same canonicalShopName seam buildShopSummaries uses.
-  for (const record of sanitizeShopSettlements(settlements)) names.add(canonicalShopName(record.shop));
-  return [...names].sort((a, b) => a.localeCompare(b));
+  for (const record of sanitizeShopSettlements(settlements)) addName(record.shop);
+  return [...names.values()].sort((a, b) => a.localeCompare(b));
 }
 
 /** Stored receipt refs (payment.receiptNumber) keyed like the ledger walk. */
@@ -1012,9 +1025,9 @@ export function buildShopPassbook(state, settlements, shop, month) {
   const targetMonth = PASSBOOK_MONTH_RE.test(String(month || '')) ? String(month) : pakistanMonth();
   const refs = receiptRefByPaymentKey(state);
   const payments = collectShopPayments(state)
-    .filter((p) => p.shop === targetShop && DATE_RE.test(p.date));
+    .filter((p) => canonicalShopKey(p.shop) === canonicalShopKey(targetShop) && DATE_RE.test(p.date));
   const handovers = sanitizeShopSettlements(settlements)
-    .filter((record) => canonicalShopName(record.shop) === targetShop)
+    .filter((record) => canonicalShopKey(record.shop) === canonicalShopKey(targetShop))
     .sort((a, b) => {
       if (a.date !== b.date) return a.date < b.date ? -1 : 1;
       const ca = String(a.createdAt || '');

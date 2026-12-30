@@ -33,6 +33,7 @@
 import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod, resolveCollectorName, resolveShopLocation } from './dashboard-daily-closing.js';
 import { formatPKR } from './core.js';
 import { t } from './nav-language.js';
+import { reversalLinkOf } from './reversal-link.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -97,6 +98,23 @@ function strictMoneyValue(value) {
   const n = Number(folded);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
+// Batch24: asal reversal ki negative rakam (link ke saath) —
+// baghair link negative kharab record hai, pool se kuch nahi ghatata.
+function signedMoneyValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigitText(value.trim()).replace(/[,٬]/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+function receiptSignedAmount(payment) {
+  const link = reversalLinkOf(payment);
+  const amount = link ? signedMoneyValue(payment?.amount) : strictMoneyValue(payment?.amount);
+  if (amount === null || amount === 0) return null;
+  if (amount < 0 && !link) return null;
+  return { amount, isReversal: amount < 0, reversesPaymentId: link?.reversesPaymentId ?? '' };
+}
 function isTrueMarkValue(value) {
   return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
 }
@@ -127,7 +145,7 @@ function cashBucketsByDate(safeState) {
     if (!bucket) { bucket = { seen: new Set(), receipts: [] }; buckets.set(date, bucket); }
     return bucket;
   };
-  const addReceipt = (date, payKey, amount, method, paidBy) => {
+  const addReceipt = (date, payKey, amount, method, paidBy, extra = {}) => {
     const bucket = bucketFor(date);
     if (payKey && bucket.seen.has(payKey)) return;
     if (payKey) bucket.seen.add(payKey);
@@ -136,6 +154,9 @@ function cashBucketsByDate(safeState) {
     // teen match jo calculateCollectorCashExpected istemal karta hai.
     bucket.receipts.push({
       amount,
+      paymentId: extra.paymentId ?? '',
+      isReversal: extra.isReversal === true,
+      reversesPaymentId: extra.reversesPaymentId ?? '',
       isCash: isPhysicalCashMethod(method),
       paidBy: cleanLabelValue(paidBy),
       collectorName: resolveCollectorName(method, paidBy),
@@ -152,15 +173,16 @@ function cashBucketsByDate(safeState) {
         if (!isRecordValue(payment) || isTrueMarkValue(payment.voided)) continue;
         const date = payment.date;
         if (!date) continue;
-        const amount = strictMoneyValue(payment.amount);
-        if (amount === null || amount <= 0) continue;
-        addReceipt(date, recordIdKey(payment.id), amount,
-          cleanLabelValue(payment.method) || 'Cash', payment.paidBy);
+        const signed = receiptSignedAmount(payment);
+        if (!signed) continue;
+        addReceipt(date, recordIdKey(payment.id), signed.amount,
+          cleanLabelValue(payment.method) || 'Cash', payment.paidBy,
+          { paymentId: String(payment.id ?? ''), isReversal: signed.isReversal, reversesPaymentId: signed.reversesPaymentId });
       }
     }
   }
   const customerReceiptDates = new Set(
-    [...buckets.entries()].filter(([, bucket]) => bucket.receipts.length).map(([date]) => date),
+    [...buckets.entries()].filter(([, bucket]) => bucket.receipts.some((r) => r.amount > 0)).map(([date]) => date),
   );
   for (const entry of asArray(safeState.billing)) {
     if (!isRecordValue(entry)) continue;
@@ -174,13 +196,15 @@ function cashBucketsByDate(safeState) {
       // The register reads billing only on a date with no valid
       // customer receipt; a digital receipt blocks it too.
       if (customerReceiptDates.has(date)) continue;
-      const amount = strictMoneyValue(payment.amount);
-      if (amount === null || amount <= 0) continue;
+      const signed = receiptSignedAmount(payment);
+      if (!signed) continue;
+      const amount = signed.amount;
       const method = cleanLabelValue(payment.method) || cleanLabelValue(payment.paymentMethod)
         || cleanLabelValue(entry.paymentMethod) || 'Cash';
       const paidBy = cleanLabelValue(payment.paidBy) || cleanLabelValue(payment.collector)
         || cleanLabelValue(payment.collectorName) || cleanLabelValue(entry.collectorName);
-      addReceipt(date, recordIdKey(payment.id || entry.id), amount, method, paidBy);
+      addReceipt(date, recordIdKey(payment.id || entry.id), amount, method, paidBy,
+        { paymentId: String(payment.id || entry.id || ''), isReversal: signed.isReversal, reversesPaymentId: signed.reversesPaymentId });
     }
   }
   return buckets;
@@ -311,15 +335,50 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
     });
   }
   const buckets = cashBucketsByDate(safeState);
+  // Batch24: reversal + archived ek pool — archived cash pehle se
+  // shamil hai; asal cash reversal usi collector/shop pool se net
+  // hota hai (asal receipt id pehle, warna collector pehchan),
+  // tareekh jo bhi ho, had asal baqaya rakam tak. Digital reversal
+  // cash pool ko nahi chhoota; baghair link negative bahar hai.
+  const receiptsByDate = new Map();
+  const allPositive = [];
+  const reversals = [];
   for (const date of [...buckets.keys()].sort()) {
     if (date > today) continue;
     const receipts = [];
     for (const receipt of buckets.get(date).receipts) {
       if (!receipt?.isCash) continue;
-      const cents = receiptCents(receipt.amount);
+      const cents = receiptCents(Math.abs(receipt.amount));
       if (cents === null) continue;
-      receipts.push({ ...receipt, remainingCents: cents });
+      const row = { ...receipt, date, remainingCents: receipt.isReversal ? 0 : cents, reversalCents: receipt.isReversal ? cents : 0 };
+      if (receipt.isReversal) reversals.push(row);
+      else { receipts.push(row); allPositive.push(row); }
     }
+    receiptsByDate.set(date, receipts);
+  }
+  const identityKeys = (row) => [row.paidBy, row.collectorName, row.shopName]
+    .map((value) => collectorKeyOf(value)).filter(Boolean);
+  for (const reversal of reversals) {
+    let left = reversal.reversalCents;
+    const reversalKeys = new Set(identityKeys(reversal));
+    // Asal receipt pool mein ho to reversal sirf usi tak had hai —
+    // zyada reversal doosray ki cash nahi khata. Asal na mile to
+    // collector pehchan wala pool net hota hai.
+    const originals = reversal.reversesPaymentId
+      ? allPositive.filter((row) => String(row.paymentId) === String(reversal.reversesPaymentId))
+      : [];
+    const candidates = originals.length ? originals
+      : allPositive.filter((row) => identityKeys(row).some((key) => reversalKeys.has(key)));
+    for (const row of candidates) {
+      if (left <= 0) break;
+      if (row.remainingCents <= 0) continue;
+      const applied = Math.min(row.remainingCents, left);
+      row.remainingCents -= applied;
+      left -= applied;
+    }
+  }
+  for (const date of [...receiptsByDate.keys()].sort()) {
+    const receipts = receiptsByDate.get(date);
     const records = [...(handoversByDate.get(date)?.values() ?? [])]
       // Named collector pehle, All Till aakhir mein — All Till
       // baqi bachi cash se ghata hai, named ka hissa do dafa nahi.

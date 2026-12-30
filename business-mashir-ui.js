@@ -18,6 +18,16 @@
  *   stays visible. Roadmap steps tick only by Chief's own hand.
  * - The chart is CSS bars drawn by the app from the real aggregate
  *   numbers — Gemini never makes a picture.
+ * - Batch 24 (K2-K7): tick / sawal edit / data refresh par purana
+ *   preview band ho jata hai aur naya preview mangta hai; shak walay
+ *   sawal ki warning qism alag satar mein, ack par button ka lafz
+ *   badalta hai aur foran double-tap nahi chalta; roadmap giray step
+ *   ki wajah + cap ki gintee saaf, ho gaye step Chief ke haath se
+ *   do-confirm par saaf; negative munafa alag rang + nuqsan lafz,
+ *   chart par mahina; busy mein Ask/chip band aur bheja payload
+ *   alag bandha variable; kamyab send par sawal khaali. Preview mein
+ *   prompt ka khulasa aur sawal ek dafa, JSON wohi jo prompt mein
+ *   jata hai (sawal JSON mein dobara nahi).
  *
  * Injected { document, storage, fetchFn, getState, isBlocked } for tests.
  */
@@ -30,10 +40,12 @@ import {
 import {
   buildBusinessMashirAggregate, buildMashirPrompt, parseMashirAdvice,
   guardMashirQuestion, guardMashirPayload, mashirQuestionWarnings,
+  mashirPromptPayload,
   createGeminiMashirProvider,
   loadMashirAdvice, saveMashirAdvice, mashirDailyAdviceDue,
-  loadMashirRoadmap, saveMashirRoadmap, mergeMashirRoadmapSteps,
-  toggleMashirRoadmapStep, mashirChartBars
+  loadMashirRoadmap, saveMashirRoadmap, mergeMashirRoadmapStepsDetailed,
+  clearMashirDoneRoadmapSteps,
+  toggleMashirRoadmapStep, mashirChartBars, MASHIR_MAX_ROADMAP_STEPS
 } from './business-mashir.js';
 
 function escapeHtml(str) {
@@ -62,24 +74,54 @@ const CHART_LABEL_KEYS = {
   customers: 'bm_chart_customers',
   munafa: 'bm_chart_munafa'
 };
+// Batch 24 K3: warning ki qism alag satar mein — naam, pata ya
+// ek shakhs ki raqam, teeno ka paighaam alag hai.
+const WARNING_KEYS = {
+  name: 'bm_warn_name',
+  address: 'bm_warn_address',
+  amount: 'bm_warn_amount'
+};
+// Batch 24 K4: giray roadmap step ki wajah, gintee ke saath.
+const ROADMAP_DROPPED_KEYS = {
+  name: 'bm_roadmap_dropped_name',
+  address: 'bm_roadmap_dropped_address',
+  phone: 'bm_roadmap_dropped_phone',
+  cnic: 'bm_roadmap_dropped_cnic'
+};
+/**
+ * Shak walay sawal par ack ke baad itni muddat ke andar doosra tap
+ * double-tap ginna jata hai aur nahi chalta (Batch 24 K3) — Chief
+ * warning parh kar, badla hua button dekh kar, phir bhejein. Asal
+ * browser click ka timeStamp istemal hota hai; baghair timestamp
+ * wala programmatic event is rok se bahar hai.
+ */
+export const MASHIR_SUSPECT_ACK_DELAY_MS = 800;
 
 /** Pure chart renderer: CSS bars from the aggregate, values in words too. */
 export function renderMashirChartHtml(payload, translate = t) {
   const bars = mashirChartBars(payload);
   const rows = bars.map((bar) => {
     const label = translate(CHART_LABEL_KEYS[bar.id] ?? bar.id);
+    // Batch 24 K5: negative munafa faiday jaisa nahi — minus nishan,
+    // "nuqsan" lafz aur alag rang (bm-bar-fill--negative). Rang akela
+    // nahi, lafz bhi saath hai.
     const value = bar.value === null
       ? translate('bm_suppressed_small')
       : bar.id === 'customers'
         ? String(bar.value)
-        : `PKR ${bar.value.toLocaleString('en-PK')}`;
+        : `PKR ${bar.value.toLocaleString('en-PK')}`
+          + (bar.negative && bar.id === 'munafa' ? ` (${translate('bm_chart_nuqsan')})` : '');
     return `<div class="bm-bar-row">`
       + `<span class="bm-bar-label">${escapeHtml(label)}</span>`
-      + `<span class="bm-bar-track" aria-hidden="true"><span class="bm-bar-fill bm-bar-fill--${bar.id}" style="width:${bar.percent}%"></span></span>`
+      + `<span class="bm-bar-track" aria-hidden="true"><span class="bm-bar-fill bm-bar-fill--${bar.id}${bar.negative ? ' bm-bar-fill--negative' : ''}" style="width:${bar.percent}%"></span></span>`
       + `<span class="bm-bar-value">${escapeHtml(value)}</span>`
       + `</div>`;
   }).join('');
-  return `<div class="bm-chart" role="img" aria-label="${escapeHtml(translate('bm_chart_title'))}">${rows}</div>`;
+  // Chart kis mahinay ka hai, saaf likha hai (Batch 24 K5).
+  const month = typeof payload?.currentMonth === 'string' && payload.currentMonth
+    ? `<p class="bm-note">${escapeHtml(translate('bm_chart_month', null, { month: payload.currentMonth }))}</p>`
+    : '';
+  return `<div class="bm-chart" role="img" aria-label="${escapeHtml(translate('bm_chart_title'))}">${month}${rows}</div>`;
 }
 
 export function initBusinessMashirCard(options = {}) {
@@ -103,6 +145,17 @@ export function initBusinessMashirCard(options = {}) {
   // Naam/pata/raqam shak wala sawal: warning ke baad pehla confirm
   // sirf tasdeeq hai, doosra confirm bhejta hai (dobara preview).
   let questionSuspectAck = false;
+  // Ack walay click ka timeStamp — foran double-tap rokne ke liye
+  // (Batch 24 K3). Baghair timestamp walay event par rok nahi lagti.
+  let questionSuspectAckAt = null;
+  // Ho gaye step saaf karna do-confirm hai (Batch 24 K4): pehla tap
+  // gintee dikhata hai, doosra saaf karta hai. Double-tap rok wohi.
+  let clearDoneArmed = false;
+  let clearDoneArmedAt = null;
+  // Bhejtay hue (busy) tick/edit/refresh ho jaye to bheja payload
+  // bandha rehta hai (K6), magar nakami par purana preview retry
+  // ke liye nahi bachta — naya preview mangta hai (K2).
+  let staleDuringSend = false;
   // Storage fail par aaya hua mashwara screen par rehta hai warning
   // ke saath — save honay ka jhoota daawa kabhi nahi.
   let unsavedAdvice = null;
@@ -137,6 +190,28 @@ export function initBusinessMashirCard(options = {}) {
     });
   }
 
+  /**
+   * Batch 24 K2: preview banay ke baad sawal edit, roadmap tick ya
+   * data refresh ho to purana preview band — purana sawal/number
+   * ghalti se nahi jata. Chief ko naya preview dekhna hoga.
+   * @returns {boolean} preview band hua ya nahi
+   */
+  function invalidatePreview() {
+    if (!pendingPayload) return false;
+    pendingPayload = null;
+    questionSuspectAck = false;
+    questionSuspectAckAt = null;
+    if (busy) staleDuringSend = true;
+    message = t('bm_preview_stale');
+    return true;
+  }
+
+  /** Sawaal input asal DOM mein bhi khaali (Batch 24 K7). */
+  function clearQuestionInput() {
+    const input = doc.getElementById('bmQuestionInput');
+    if (input) input.value = '';
+  }
+
   function render(preserve = {}) {
     const blocked = isBlocked();
     lastBlocked = blocked;
@@ -146,6 +221,9 @@ export function initBusinessMashirCard(options = {}) {
       // owner honay par purana preview confirm na ho sakay.
       pendingPayload = null;
       questionSuspectAck = false;
+      questionSuspectAckAt = null;
+      clearDoneArmed = false;
+      clearDoneArmedAt = null;
       unsavedAdvice = null;
       message = '';
       card.innerHTML = `<h3 class="bm-title">${escapeHtml(t('bm_title'))}</h3>`
@@ -185,7 +263,7 @@ export function initBusinessMashirCard(options = {}) {
         // Type ki hui key DOM value mein kabhi wapas nahi likhi jati —
         // render par input hamesha khaali (screenshot/log hifazat).
         + `<input id="bmKeyInput" class="bm-input" type="password" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false" value="">`
-        + `<button type="button" class="primary-button btn-sm" data-bm-action="save-key">${escapeHtml(t('bm_key_save'))}</button>`
+        + `<button type="button" class="primary-button btn-sm" data-bm-action="save-key" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_key_save'))}</button>`
         + `</div>`;
 
     const shownAdvice = unsavedAdvice || advice;
@@ -207,23 +285,56 @@ export function initBusinessMashirCard(options = {}) {
 
     const roadmapBlock = roadmap.length
       ? `<p class="bm-note">${escapeHtml(t('bm_roadmap_count', null, { done, pending: roadmap.length - done }))}</p>`
+        // Batch 24 K4: cap bhar jaye to saaf likha hai, aur ho gaye
+        // step saaf karnay ka raasta Chief ke haath mein hai
+        // (do-confirm, pending kabhi nahi hat-tay).
+        + (roadmap.length >= MASHIR_MAX_ROADMAP_STEPS
+          ? `<p class="bm-warn" role="alert">${escapeHtml(t('bm_roadmap_cap_note'))}</p>` : '')
         + roadmap.map((step, index) =>
           `<label class="bm-step"><input type="checkbox" data-bm-step="${index}" ${step.done ? 'checked' : ''}>`
           + `<span dir="auto">${escapeHtml(step.text)}</span></label>`).join('')
+        + (done > 0
+          ? `<div class="bm-row"><button type="button" class="secondary-button btn-sm" data-bm-action="clear-done-steps" ${busy ? 'disabled' : ''}>${escapeHtml(t(clearDoneArmed ? 'bm_roadmap_clear_done_confirm' : 'bm_roadmap_clear_done'))}</button></div>`
+          : '')
       : `<p class="bm-note">${escapeHtml(t('bm_roadmap_empty'))}</p>`;
 
+    const previewWarnings = pendingPayload && Array.isArray(pendingPayload.questionWarnings)
+      ? pendingPayload.questionWarnings.filter((kind) => WARNING_KEYS[kind])
+      : [];
+    const previewSuspect = previewWarnings.length > 0;
     const previewBlock = pendingPayload
       ? `<div class="bm-preview">`
         + `<p class="bm-preview-title">${escapeHtml(t('bm_preview_title'))}</p>`
-        + (Array.isArray(pendingPayload.questionWarnings) && pendingPayload.questionWarnings.length
-          ? `<p class="bm-warn" role="alert">${escapeHtml(t('bm_guard_suspect'))}</p>` : '')
+        // Batch 24 K3: warning ki qism alag satar mein — naam, pata
+        // ya ek shakhs ki raqam, jo bhi shak hai wohi likha hai.
+        + previewWarnings.map((kind) =>
+          `<p class="bm-warn" role="alert">${escapeHtml(t(WARNING_KEYS[kind]))}</p>`).join('')
+        // Batch 24 K4: giray roadmap step ki wajah + gintee card mein,
+        // step ka text kabhi nahi.
+        + Object.entries(pendingPayload.roadmapDropped ?? {})
+          .filter(([reason, count]) => ROADMAP_DROPPED_KEYS[reason] && count > 0)
+          .map(([reason, count]) =>
+            `<p class="bm-warn" role="alert">${escapeHtml(t(ROADMAP_DROPPED_KEYS[reason], null, { count }))}</p>`).join('')
         + ((Array.isArray(pendingPayload.privacyDropped) && pendingPayload.privacyDropped.length)
             || (Array.isArray(pendingPayload.headlineSuppressed) && pendingPayload.headlineSuppressed.length)
           ? `<p class="bm-note">${escapeHtml(t('bm_preview_privacy_note'))}</p>` : '')
-        + `<pre class="bm-preview-json">${escapeHtml(JSON.stringify(pendingPayload, null, 2))}</pre>`
+        // Batch 24: prompt ki hidayat ka khulasa preview mein hai, aur
+        // sawal ek hi dafa — JSON wohi hai jo prompt mein jata hai,
+        // us mein sawal dobara nahi hai.
+        + `<p class="bm-preview-title">${escapeHtml(t('bm_preview_prompt_title'))}</p>`
+        + `<p class="bm-note">${escapeHtml(t('bm_preview_prompt_summary'))}</p>`
+        + (typeof pendingPayload.question === 'string' && pendingPayload.question
+          ? `<p class="bm-note" dir="auto">${escapeHtml(t('bm_preview_question', null, { question: pendingPayload.question }))}</p>`
+          : '')
+        + `<pre class="bm-preview-json">${escapeHtml(JSON.stringify(mashirPromptPayload(pendingPayload), null, 2))}</pre>`
         + `<p class="bm-note">${escapeHtml(t('bm_preview_note'))}</p>`
         + `<div class="bm-row">`
-        + `<button type="button" class="primary-button btn-sm" data-bm-action="confirm-send" ${busy ? 'disabled' : ''}>${escapeHtml(busy ? t('bm_sending') : t('bm_send'))}</button>`
+        // Batch 24 K3: shak par pehla button tasdeeq ka hai, ack ke
+        // baad lafz badal jata hai — dono dafa wohi button nahi.
+        + `<button type="button" class="primary-button btn-sm" data-bm-action="confirm-send" ${busy ? 'disabled' : ''}>${escapeHtml(busy ? t('bm_sending')
+          : previewSuspect && !questionSuspectAck ? t('bm_send_check_warning')
+            : previewSuspect && questionSuspectAck ? t('bm_send_suspect_ack')
+              : t('bm_send'))}</button>`
         + `<button type="button" class="secondary-button btn-sm" data-bm-action="cancel-send" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_cancel'))}</button>`
         + `</div></div>`
       : '';
@@ -244,11 +355,13 @@ export function initBusinessMashirCard(options = {}) {
       + roadmapBlock
       + `<h4 class="bm-subtitle">${escapeHtml(t('bm_question_title'))}</h4>`
       + `<p class="bm-warn">${escapeHtml(t('bm_question_warn'))}</p>`
+      // Batch 24 K6: busy mein chip/Ask band — jawab aanay tak naya
+      // preview puranay bheje payload ki jagah nahi le sakta.
       + `<div class="bm-chips">${CHIP_KEYS.map((chipKey) =>
-          `<button type="button" class="secondary-button btn-sm bm-chip" data-bm-chip="${chipKey}">${escapeHtml(t(chipKey))}</button>`).join('')}</div>`
+          `<button type="button" class="secondary-button btn-sm bm-chip" data-bm-chip="${chipKey}" ${busy ? 'disabled' : ''}>${escapeHtml(t(chipKey))}</button>`).join('')}</div>`
       + `<div class="bm-row">`
       + `<input id="bmQuestionInput" class="bm-input" type="text" maxlength="500" placeholder="${escapeHtml(t('bm_question_placeholder'))}" value="${escapeHtml(preserve.questionInput ?? '')}">`
-      + `<button type="button" class="primary-button btn-sm" data-bm-action="ask">${escapeHtml(t('bm_question_ask'))}</button>`
+      + `<button type="button" class="primary-button btn-sm" data-bm-action="ask" ${busy ? 'disabled' : ''}>${escapeHtml(t('bm_question_ask'))}</button>`
       + `</div>`
       + `<p class="bm-disclaimer">${escapeHtml(t('bm_disclaimer'))}</p>`;
   }
@@ -263,12 +376,16 @@ export function initBusinessMashirCard(options = {}) {
 
   function startPreview(question) {
     if (isBlocked()) { render(); return; }
+    // Batch 24 K6: busy mein naya preview nahi banta.
+    if (busy) return;
     if (typeof question === 'string' && question.trim()) {
       const guard = guardMashirQuestion(question);
       if (!guard.ok) {
         pendingPayload = null;
         questionSuspectAck = false;
+        questionSuspectAckAt = null;
         message = guard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
+        clearQuestionInput();
         render({ questionInput: '' });
         return;
       }
@@ -280,6 +397,7 @@ export function initBusinessMashirCard(options = {}) {
     }
     pendingPayload = aggregate(question);
     questionSuspectAck = false;
+    questionSuspectAckAt = null;
     // Naam/pata/raqam shak: preview warning ke saath dobara dikhta
     // hai, pehla confirm sirf tasdeeq hoga (confirmSend mein).
     message = Array.isArray(pendingPayload.questionWarnings)
@@ -300,56 +418,91 @@ export function initBusinessMashirCard(options = {}) {
     return t('bm_error_generic');
   }
 
-  async function confirmSend() {
+  async function confirmSend(eventTime = null) {
     if (isBlocked()) { render(); return; }
     if (!pendingPayload || busy) return;
+    // Batch 24 K6: bheja payload alag bandha variable hai — busy ke
+    // dauraan tick/edit/refresh pendingPayload band kar de to bhi
+    // jawab isi bheje payload ke numberon par parkha jata hai.
+    const sentPayload = pendingPayload;
     // Bhejnay se pehle ek hi guard dobara: sawal/roadmap/purana
     // mashwara — preview ke baad kuch badla ho to number bahar na jaye.
-    const payloadGuard = guardMashirPayload(pendingPayload);
+    const payloadGuard = guardMashirPayload(sentPayload);
     if (!payloadGuard.ok) {
       pendingPayload = null;
       questionSuspectAck = false;
+      questionSuspectAckAt = null;
       message = payloadGuard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
       render(preserveInputs());
       return;
     }
     // Shak wala sawal dobara preview par hai: pehla confirm warning
     // ki tasdeeq hai, bhejna doosray confirm par hoga.
-    const suspect = (Array.isArray(pendingPayload.questionWarnings)
-      && pendingPayload.questionWarnings.length > 0)
-      || (typeof pendingPayload.question === 'string'
-        && mashirQuestionWarnings(pendingPayload.question).length > 0);
+    const suspect = (Array.isArray(sentPayload.questionWarnings)
+      && sentPayload.questionWarnings.length > 0)
+      || (typeof sentPayload.question === 'string'
+        && mashirQuestionWarnings(sentPayload.question).length > 0);
     if (suspect && !questionSuspectAck) {
       questionSuspectAck = true;
+      questionSuspectAckAt = Number.isFinite(eventTime) ? eventTime : null;
       message = t('bm_guard_suspect_confirm');
       render(preserveInputs());
       return;
     }
+    // Batch 24 K3: ack ke foran baad wala tap double-tap hai, nahi
+    // chalta — Chief badla hua button parh kar phir bhejein. Asal
+    // click ke timeStamp par rok hai; baghair timestamp wala
+    // programmatic event is se bahar hai.
+    if (suspect && questionSuspectAck
+        && Number.isFinite(eventTime) && Number.isFinite(questionSuspectAckAt)
+        && eventTime - questionSuspectAckAt < MASHIR_SUSPECT_ACK_DELAY_MS) {
+      message = t('bm_send_wait');
+      render(preserveInputs());
+      return;
+    }
     busy = true;
+    staleDuringSend = false;
+    let sentQuestionCleared = false;
     render(preserveInputs());
     try {
-      const result = await provider.ask(buildMashirPrompt(pendingPayload));
+      const result = await provider.ask(buildMashirPrompt(sentPayload));
       if (isBlocked()) {
         // Jawab aanay tak mode collector ho gaya: mashwara save nahi,
         // card owner-only render hoga (finally mein).
         pendingPayload = null;
         questionSuspectAck = false;
+        questionSuspectAckAt = null;
         message = '';
         return;
       }
       if (!result.ok) {
-        message = sendErrorMessage(result);
+        // Busy ke dauraan preview band ho chuka ho to purana preview
+        // retry ke liye nahi bachta — wajah saath likhi hai (K2).
+        message = staleDuringSend
+          ? `${sendErrorMessage(result)} ${t('bm_preview_stale')}`
+          : sendErrorMessage(result);
+        if (staleDuringSend) {
+          pendingPayload = null;
+          questionSuspectAck = false;
+          questionSuspectAckAt = null;
+        }
         return;
       }
-      // Jawab validation save se pehle, isi payload ke numberon par:
-      // ghara number/phone/naam/hukm wali satar save nahi hoti.
-      const advice = parseMashirAdvice(result.text, pendingPayload);
+      // Jawab validation save se pehle, bheje payload ke numberon par
+      // (bandha sentPayload, K6): ghara number/phone/naam/hukm wali
+      // satar save nahi hoti.
+      const advice = parseMashirAdvice(result.text, sentPayload);
       if (!advice.mashwara) {
         pendingPayload = null;
         questionSuspectAck = false;
+        questionSuspectAckAt = null;
         message = t('bm_advice_rejected');
         return;
       }
+      // Batch 24 K7: kamyab send par bheja sawal screen se khaali —
+      // purana sawal aglay preview mein ghalti se nahi jata.
+      clearQuestionInput();
+      sentQuestionCleared = true;
       const savedAdvice = saveMashirAdvice(advice, storage);
       const warnings = [];
       if (advice.dropped && advice.dropped.length) warnings.push(t('bm_advice_cleaned'));
@@ -362,24 +515,42 @@ export function initBusinessMashirCard(options = {}) {
       } else {
         unsavedAdvice = null;
       }
-      if (advice.steps.length) {
-        const roadmapResult = saveMashirRoadmap(
-          mergeMashirRoadmapSteps(loadMashirRoadmap(storage), advice.steps), storage);
+      if (advice.steps.length || advice.stepsDropped > 0) {
+        // Batch 24 K4: cap par reh gaye ya hifazat par rokay gaye
+        // naye step ki gintee saaf dikhti hai, khamoshi se ghayab nahi.
+        // Rokay gaye step parse par bhi girtay hain (stepsDropped) aur
+        // merge par bhi (droppedUnsafe) — dono gintee judti hai.
+        const merged = mergeMashirRoadmapStepsDetailed(
+          loadMashirRoadmap(storage), advice.steps);
+        const roadmapResult = saveMashirRoadmap(merged.steps, storage);
         if (!roadmapResult.saved) warnings.push(t('bm_storage_roadmap_not_saved'));
+        if (merged.droppedCap > 0) {
+          warnings.push(t('bm_roadmap_cap_full', null, { count: merged.droppedCap }));
+        }
+        const heldSteps = merged.droppedUnsafe + (advice.stepsDropped ?? 0);
+        if (heldSteps > 0) {
+          warnings.push(t('bm_roadmap_steps_held', null, { count: heldSteps }));
+        }
       }
       pendingPayload = null;
       questionSuspectAck = false;
+      questionSuspectAckAt = null;
       message = warnings.join(' ');
     } finally {
       busy = false;
-      render(preserveInputs());
+      staleDuringSend = false;
+      render(sentQuestionCleared ? { questionInput: '' } : preserveInputs());
     }
   }
 
-  async function onAction(action) {
+  async function onAction(action, eventTime = null) {
     // Collector guard har action par — DOM mein purana button reh bhi
     // jaye to save/test/delete/send kuch nahi chalta, card saaf hota hai.
     if (isBlocked()) { render(); return; }
+    // Batch 24 K6: busy mein Ask/get-advice/key/cancel/clear kuch
+    // nahi chalta (button band bhi hain, ye doosri hifazat hai) —
+    // sirf confirm-send apna busy guard khud dekhta hai.
+    if (busy && action !== 'confirm-send') return;
     if (action === 'save-key') {
       const input = doc.getElementById('bmKeyInput');
       const value = String(input?.value ?? '').trim();
@@ -434,6 +605,8 @@ export function initBusinessMashirCard(options = {}) {
         return;
       }
       pendingPayload = null;
+      questionSuspectAck = false;
+      questionSuspectAckAt = null;
       message = t('bm_key_deleted');
       render();
     } else if (action === 'delete-all-keys') {
@@ -443,6 +616,8 @@ export function initBusinessMashirCard(options = {}) {
         return;
       }
       pendingPayload = null;
+      questionSuspectAck = false;
+      questionSuspectAckAt = null;
       message = t('bm_keys_deleted_all');
       render();
     } else if (action === 'get-advice') {
@@ -452,17 +627,56 @@ export function initBusinessMashirCard(options = {}) {
       if (!question) return;
       const guard = guardMashirQuestion(question);
       if (!guard.ok) {
+        pendingPayload = null;
+        questionSuspectAck = false;
+        questionSuspectAckAt = null;
         message = guard.reason === 'cnic' ? t('bm_guard_cnic') : t('bm_guard_phone');
+        clearQuestionInput();
         render({ questionInput: '' });
         return;
       }
       startPreview(question);
     } else if (action === 'confirm-send') {
-      await confirmSend();
+      await confirmSend(eventTime);
     } else if (action === 'cancel-send') {
       pendingPayload = null;
       questionSuspectAck = false;
+      questionSuspectAckAt = null;
       message = '';
+      render(preserveInputs());
+    } else if (action === 'clear-done-steps') {
+      // Batch 24 K4: ho gaye step sirf Chief ke haath se, do-confirm
+      // par saaf hotay hain — pehla tap gintee dikhata hai, foran
+      // double-tap nahi chalta, pending kabhi nahi hat-tay.
+      const roadmap = loadMashirRoadmap(storage);
+      const doneCount = roadmap.filter((step) => step.done).length;
+      if (doneCount === 0) { clearDoneArmed = false; clearDoneArmedAt = null; return; }
+      if (!clearDoneArmed) {
+        clearDoneArmed = true;
+        clearDoneArmedAt = Number.isFinite(eventTime) ? eventTime : null;
+        message = t('bm_roadmap_clear_done_warn', null, { count: doneCount });
+        render(preserveInputs());
+        return;
+      }
+      if (Number.isFinite(eventTime) && Number.isFinite(clearDoneArmedAt)
+          && eventTime - clearDoneArmedAt < MASHIR_SUSPECT_ACK_DELAY_MS) {
+        message = t('bm_send_wait');
+        render(preserveInputs());
+        return;
+      }
+      const cleared = clearMashirDoneRoadmapSteps(roadmap);
+      const saved = saveMashirRoadmap(cleared.steps, storage);
+      clearDoneArmed = false;
+      clearDoneArmedAt = null;
+      if (!saved.saved) {
+        message = t('bm_storage_roadmap_not_saved');
+        render(preserveInputs());
+        return;
+      }
+      // Roadmap badal gaya: purana preview bhi band (K2).
+      const stale = invalidatePreview();
+      message = t('bm_roadmap_done_cleared', null, { count: cleared.cleared })
+        + (stale ? ` ${t('bm_preview_stale')}` : '');
       render(preserveInputs());
     }
   }
@@ -473,6 +687,8 @@ export function initBusinessMashirCard(options = {}) {
     if (!target) return;
     const chip = target.closest('[data-bm-chip]');
     if (chip) {
+      // Batch 24 K6: busy mein chip band hai.
+      if (busy) return;
       const question = t(chip.getAttribute('data-bm-chip'));
       const input = doc.getElementById('bmQuestionInput');
       if (input) input.value = question;
@@ -481,7 +697,8 @@ export function initBusinessMashirCard(options = {}) {
     }
     const button = target.closest('[data-bm-action]');
     if (!button) return;
-    void onAction(button.getAttribute('data-bm-action'));
+    void onAction(button.getAttribute('data-bm-action'),
+      Number.isFinite(e.timeStamp) ? e.timeStamp : null);
   });
 
   card.addEventListener('change', (e) => {
@@ -493,8 +710,38 @@ export function initBusinessMashirCard(options = {}) {
     // Tick Chief khud karta hai; agli dafa payload mein done/pending jata hai.
     const roadmapResult = saveMashirRoadmap(
       toggleMashirRoadmapStep(loadMashirRoadmap(storage), Number(index)), storage);
-    message = roadmapResult.saved ? '' : t('bm_storage_roadmap_not_saved');
+    clearDoneArmed = false;
+    clearDoneArmedAt = null;
+    // Batch 24 K2: tick ke baad purana preview band — roadmap badal
+    // gaya hai, purana done/pending bhejna ghalat hoga. Naya preview
+    // mangta hai; storage fail ho to woh warning bhi saath hai.
+    const stale = invalidatePreview();
+    message = roadmapResult.saved
+      ? (stale ? t('bm_preview_stale') : '')
+      : t('bm_storage_roadmap_not_saved') + (stale ? ` ${t('bm_preview_stale')}` : '');
     render(preserveInputs());
+  });
+
+  // Batch 24 K2: preview banay ke baad sawal edit ho to purana
+  // preview band — edit kiya sawal nahi, purana sawal ja raha hota.
+  // Sirf pehli edit par re-render hota hai (preview band hotay hi),
+  // focus aur caret wapas wahin rakha jata hai.
+  card.addEventListener('input', (e) => {
+    if (isBlocked()) { render(); return; }
+    const target = e.target;
+    if (!target || target.id !== 'bmQuestionInput') return;
+    if (!pendingPayload) return;
+    const typed = String(target.value ?? '');
+    const caret = Number.isInteger(target.selectionStart) ? target.selectionStart : null;
+    invalidatePreview();
+    render({ questionInput: typed });
+    const input = doc.getElementById('bmQuestionInput');
+    if (input && typeof input.focus === 'function') {
+      input.focus();
+      if (caret !== null && typeof input.setSelectionRange === 'function') {
+        try { input.setSelectionRange(caret, caret); } catch { /* caret na lage to bhi theek */ }
+      }
+    }
   });
 
   if (typeof globalThis !== 'undefined' && typeof globalThis.addEventListener === 'function'
@@ -539,13 +786,19 @@ export function initBusinessMashirCard(options = {}) {
   return {
     render: () => render(preserveInputs()),
     // Dashboard har save par totals deta hai; sirf chart taaza hota hai,
-    // likha hua sawal/key kabhi nahi urta.
+    // likha hua sawal/key kabhi nahi urta. Batch 24 K2: preview khula
+    // ho to refresh par woh band ho jata hai — number badal gaye hain,
+    // purana preview bhejna ghalat hoga; naya preview mangta hai.
     refreshData(totals) {
       if (totals && typeof totals === 'object') dashboardTotals = totals;
       const blocked = isBlocked();
       if (blocked || blocked !== lastBlocked) {
         // Collector mein chart/preview saaf; owner wapas aaye to poora
         // card dobara — purana chart collector ko kabhi nahi dikhta.
+        render(preserveInputs());
+        return;
+      }
+      if (invalidatePreview()) {
         render(preserveInputs());
         return;
       }

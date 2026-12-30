@@ -200,9 +200,12 @@ function cleanLeg(rawLeg, index) {
     senderTitle: cleanText(leg.senderTitle),
     senderDigits: cleanText(foldDigits(leg.senderDigits)),
     referenceOverrideReason: cleanText(leg.referenceOverrideReason).slice(0, 100),
-    // A proof screenshot may ride ONE leg only (the caller puts it on
-    // leg 1); validatePayment applies its own data-URL rules later.
-    screenshot: index === 0 && typeof leg.screenshot === 'string' ? leg.screenshot : undefined
+    // Batch24 QC3: each leg carries its OWN proof screenshot — the
+    // digital leg's wallet screenshot rides that leg (leg 1 cash +
+    // leg 2 digital used to have nowhere to put the proof, and a
+    // leg-2 screenshot was silently dropped here). validatePayment
+    // applies its own data-URL rules later.
+    screenshot: typeof leg.screenshot === 'string' && leg.screenshot ? leg.screenshot : undefined
   };
 }
 

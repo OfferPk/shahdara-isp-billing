@@ -16,8 +16,9 @@
  */
 
 import {
-  formatPKR
+  formatPKR, canonicalBillMonth, dedupedCustomerMonthBills
 } from './core.js';
+import { reversalLinkOf } from './reversal-link.js';
 import { t } from './nav-language.js';
 // Plan 4 (Plan 1-100): denomination count is an audit note only —
 // it never recomputes a handover total, variance, or status.
@@ -79,6 +80,33 @@ function isRecordValue(value) {
 }
 
 
+// Batch24 Dashboard: cash reversal + archived closing ek pool.
+// Asal reversal (negative rakam + reversal link) apni tareekh par
+// net hota hai — wahi qaida jo core cash-by-date surfaces gintay
+// hain; baghair link wali negative satar kharab record hai, woh
+// kuch nahi ghatati. Archived customer ki cash bhi usi pool mein
+// hai (cash-in-hand pool); Today collections archived nahi gintay.
+function signedMoneyValue(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+  if (typeof value !== 'string') return null;
+  const folded = foldDigitText(value.trim()).replace(/[,٬]/g, '');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(folded)) return null;
+  const n = Number(folded);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+function receiptAmountValue(payment) {
+  const isReversal = reversalLinkOf(payment) !== null;
+  const amt = isReversal ? signedMoneyValue(payment?.amount) : strictMoneyValue(payment?.amount);
+  if (amt === null || amt === 0) return null;
+  if (amt < 0 && !isReversal) return null;
+  return amt;
+}
+// Batch24: settlement count canonical — collector/method naam ki
+// case/space shaklein ek hi satar gintii hain ('Saad'/' saad '/
+// 'SAAD' ek collector), display pehla saaf naam rehta hai.
+function canonicalNameKey(value) {
+  return cleanLabelValue(value).toLowerCase().replace(/\s+/g, ' ');
+}
 
 export function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -205,7 +233,12 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   const monthNum = parseInt(monthNumStr, 10) || 10;
   const daysInMonth = new Date(year, monthNum, 0).getDate() || 30;
 
-  // Calculate month billed revenue to derive daily target benchmark
+  // Calculate month billed revenue to derive daily target benchmark.
+  // Batch24: billed deduped canonical satar par — duplicate/
+  // '2026/12' satar dugna nahi. Archived customer Today/closing
+  // collections mein nahi gintaa (purana qaida, print summary bhi
+  // yahi kehta hai); archived ki physical cash sirf cash-in-hand
+  // pool mein hai jahan haath ki rakam ka hisaab hota hai.
   let monthBilledCents = 0;
   const billedCustomerIds = new Set();
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
@@ -215,13 +248,10 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
       if (billedCustomerIds.has(custKey)) continue;
       billedCustomerIds.add(custKey);
     }
-    const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    for (const bill of bills) {
-      if (!isRecordValue(bill)) continue;
+    for (const { month: billMonth, bill } of dedupedCustomerMonthBills(customer)) {
+      if (billMonth !== currentMonth) continue;
       const due = strictMoneyValue(bill.dueAmount);
-      if (cleanDateValue(bill.month).slice(0, 7) === currentMonth && due !== null && due > 0) {
-        monthBilledCents += Math.round(due * 100);
-      }
+      if (due !== null && due > 0) monthBilledCents += Math.round(due * 100);
     }
   }
   const monthBilled = Math.round(monthBilledCents / 100);
@@ -252,17 +282,19 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
         // and receipt list alike.
         if (isTrueMarkValue(p.voided)) continue;
         if (cleanDateValue(p.date) === todayStr) {
-          const amt = strictMoneyValue(p.amount);
+          const amt = receiptAmountValue(p);
           const payKey = recordIdKey(p.id);
-          if (amt !== null && amt > 0 && !(payKey && seenPaymentIds.has(payKey))) {
+          if (amt !== null && !(payKey && seenPaymentIds.has(payKey))) {
             if (payKey) seenPaymentIds.add(payKey);
             const amtCents = Math.round(amt * 100);
             todayCollectedCents += amtCents;
-            todayCount++;
+            if (amt > 0) todayCount++; // reversal nayi receipt nahi
 
             const method = cleanLabelValue(p.method) || 'Cash';
-            methodMap.set(method, (methodMap.get(method) || 0) + amt);
-            methodCountMap.set(method, (methodCountMap.get(method) || 0) + 1);
+            const methodKey = canonicalNameKey(method);
+            const prevMethod = methodMap.get(methodKey) || { name: method, amount: 0 };
+            methodMap.set(methodKey, { name: prevMethod.name, amount: prevMethod.amount + amt });
+            if (amt > 0) methodCountMap.set(methodKey, (methodCountMap.get(methodKey) || 0) + 1);
 
             const isCash = isPhysicalCashMethod(method);
             if (isCash) {
@@ -275,15 +307,17 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
             const prevShop = shopMap.get(shopName) || { amount: 0, count: 0, isCash };
             shopMap.set(shopName, {
               amount: prevShop.amount + amt,
-              count: prevShop.count + 1,
+              count: prevShop.count + (amt > 0 ? 1 : 0),
               isCash
             });
 
             const collectorName = resolveCollectorName(method, p.paidBy);
-            const prevCollector = collectorMap.get(collectorName) || { amount: 0, count: 0 };
-            collectorMap.set(collectorName, {
+            const collectorKey = canonicalNameKey(collectorName);
+            const prevCollector = collectorMap.get(collectorKey) || { name: collectorName, amount: 0, count: 0 };
+            collectorMap.set(collectorKey, {
+              name: prevCollector.name,
               amount: prevCollector.amount + amt,
-              count: prevCollector.count + 1
+              count: prevCollector.count + (amt > 0 ? 1 : 0)
             });
 
             receipts.push({
@@ -298,6 +332,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               paidBy: cleanLabelValue(p.paidBy),
               date: p.date,
               isCash,
+              ...(amt < 0 ? { isReversal: true } : {}),
               shopName,
               collectorName
             });
@@ -308,24 +343,26 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   }
 
   // Fallback to state.billing if state.customers has no receipts for today
-  if (receipts.length === 0 && Array.isArray(state?.billing) && state.billing.length > 0) {
+  if (!receipts.some((receipt) => receipt.amount > 0) && Array.isArray(state?.billing) && state.billing.length > 0) {
     for (const b of state.billing) {
       if (!isRecordValue(b)) continue;
       const bPayments = Array.isArray(b.payments) ? b.payments : (b.amount && cleanDateValue(b.date) === todayStr ? [b] : []);
       for (const p of bPayments) {
         if (!isRecordValue(p) || isTrueMarkValue(p.voided)) continue;
         if (cleanDateValue(p.date) === todayStr) {
-          const amt = strictMoneyValue(p.amount);
+          const amt = receiptAmountValue(p);
           const payKey = recordIdKey(p.id || b.id);
-          if (amt !== null && amt > 0 && !(payKey && seenPaymentIds.has(payKey))) {
+          if (amt !== null && !(payKey && seenPaymentIds.has(payKey))) {
             if (payKey) seenPaymentIds.add(payKey);
             const amtCents = Math.round(amt * 100);
             todayCollectedCents += amtCents;
-            todayCount++;
+            if (amt > 0) todayCount++; // reversal nayi receipt nahi
 
             const method = cleanLabelValue(p.method) || cleanLabelValue(p.paymentMethod) || cleanLabelValue(b.paymentMethod) || 'Cash';
-            methodMap.set(method, (methodMap.get(method) || 0) + amt);
-            methodCountMap.set(method, (methodCountMap.get(method) || 0) + 1);
+            const methodKey = canonicalNameKey(method);
+            const prevMethod = methodMap.get(methodKey) || { name: method, amount: 0 };
+            methodMap.set(methodKey, { name: prevMethod.name, amount: prevMethod.amount + amt });
+            if (amt > 0) methodCountMap.set(methodKey, (methodCountMap.get(methodKey) || 0) + 1);
 
             const isCash = isPhysicalCashMethod(method);
             if (isCash) {
@@ -339,15 +376,17 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
             const prevShop = shopMap.get(shopName) || { amount: 0, count: 0, isCash };
             shopMap.set(shopName, {
               amount: prevShop.amount + amt,
-              count: prevShop.count + 1,
+              count: prevShop.count + (amt > 0 ? 1 : 0),
               isCash
             });
 
             const collectorName = resolveCollectorName(method, paidBy);
-            const prevCollector = collectorMap.get(collectorName) || { amount: 0, count: 0 };
-            collectorMap.set(collectorName, {
+            const collectorKey = canonicalNameKey(collectorName);
+            const prevCollector = collectorMap.get(collectorKey) || { name: collectorName, amount: 0, count: 0 };
+            collectorMap.set(collectorKey, {
+              name: prevCollector.name,
               amount: prevCollector.amount + amt,
-              count: prevCollector.count + 1
+              count: prevCollector.count + (amt > 0 ? 1 : 0)
             });
 
             receipts.push({
@@ -362,6 +401,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
               paidBy,
               date: p.date,
               isCash,
+              ...(amt < 0 ? { isReversal: true } : {}),
               shopName,
               collectorName
             });
@@ -381,12 +421,12 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
 
   const averageTicket = todayCount > 0 ? Math.round(todayCollected / todayCount) : 0;
 
-  const methods = [...methodMap.entries()].map(([method, amount]) => ({
-    method,
-    amount,
-    count: methodCountMap.get(method) || 1,
-    percent: todayCollected > 0 ? Math.round((amount / todayCollected) * 100) : 0,
-    isCash: isPhysicalCashMethod(method)
+  const methods = [...methodMap.entries()].map(([methodKey, entry]) => ({
+    method: entry.name,
+    amount: entry.amount,
+    count: methodCountMap.get(methodKey) || 0,
+    percent: todayCollected > 0 ? Math.round((entry.amount / todayCollected) * 100) : 0,
+    isCash: isPhysicalCashMethod(entry.name)
   })).sort((a, b) => b.amount - a.amount);
 
   const shops = [...shopMap.entries()].map(([name, data]) => ({
@@ -397,8 +437,8 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
     isCash: data.isCash
   })).sort((a, b) => b.amount - a.amount);
 
-  const collectors = [...collectorMap.entries()].map(([name, data]) => ({
-    name,
+  const collectors = [...collectorMap.values()].map((data) => ({
+    name: data.name,
     amount: data.amount,
     count: data.count,
     percent: todayCollected > 0 ? Math.round((data.amount / todayCollected) * 100) : 0
@@ -448,8 +488,8 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   const cashSharePct = todayCollected > 0 ? Math.round((cashCollected / todayCollected) * 100) : 0;
   const digitalSharePct = todayCollected > 0 ? Math.round((digitalCollected / todayCollected) * 100) : 0;
 
-  let closingStatus = 'no-activity';
-  let statusLabel = 'No Activity Today';
+  let closingStatus = receipts.length ? 'reversal-only' : 'no-activity';
+  let statusLabel = receipts.length ? 'Reversal Only Today' : 'No Activity Today';
   if (todayCount > 0) {
     if (targetAttainment >= 100) {
       closingStatus = 'exceeded';
@@ -1265,24 +1305,29 @@ export function calculateCollectorCashExpected(state = {}, dateStr, collectorNam
   const targetDate = dateStr || formatDateYmd(new Date());
   const summary = calculateDailyClosingSummary(state, new Date(), { selectedDate: targetDate });
 
-  // Get physical cash receipts
+  // Get physical cash receipts (reversal negative net samait)
   const cashReceipts = (summary.receipts || []).filter(r => r.isCash);
 
-  // Collect available unique collector options
-  const collectorSet = new Set();
-  collectorSet.add('All Physical Cash / General Till');
-  (summary.collectors || []).forEach(c => {
-    if (c.name) collectorSet.add(c.name);
-  });
-  (summary.shops || []).forEach(s => {
-    if (s.isCash && s.name) collectorSet.add(s.name);
-  });
+  // Batch24: available collectors canonical — case/space shaklein
+  // ek hi naam, settlement count dugna nahi.
+  const collectorSet = new Map();
+  const addCollectorOption = (name) => {
+    const key = canonicalNameKey(name);
+    if (key && !collectorSet.has(key)) collectorSet.set(key, cleanLabelValue(name));
+  };
+  addCollectorOption('All Physical Cash / General Till');
+  (summary.collectors || []).forEach(c => addCollectorOption(c.name));
+  (summary.shops || []).forEach(s => { if (s.isCash) addCollectorOption(s.name); });
 
-  const isAll = !collectorName || collectorName === 'all' || collectorName === 'All Physical Cash / General Till';
+  const wantedKey = canonicalNameKey(collectorName);
+  const isAll = !collectorName || wantedKey === 'all'
+    || wantedKey === canonicalNameKey('All Physical Cash / General Till');
 
   const matchingReceipts = cashReceipts.filter(r => {
     if (isAll) return true;
-    return r.collectorName === collectorName || r.shopName === collectorName || r.paidBy === collectorName;
+    return canonicalNameKey(r.collectorName) === wantedKey
+      || canonicalNameKey(r.shopName) === wantedKey
+      || canonicalNameKey(r.paidBy) === wantedKey;
   });
 
   let totalCents = 0;
@@ -1294,9 +1339,10 @@ export function calculateCollectorCashExpected(state = {}, dateStr, collectorNam
     date: targetDate,
     collectorName: isAll ? 'All Physical Cash / General Till' : collectorName,
     expectedCash: Math.round(totalCents / 100),
-    receiptCount: matchingReceipts.length,
+    // Reversal nayi receipt nahi — count sirf positive receipts ka.
+    receiptCount: matchingReceipts.filter(r => Number(r.amount) > 0).length,
     receipts: matchingReceipts,
-    availableCollectors: Array.from(collectorSet)
+    availableCollectors: Array.from(collectorSet.values())
   };
 }
 
@@ -1341,7 +1387,7 @@ export function recordCashHandover(params = {}, storage = (typeof localStorage !
   const allHandovers = getDailyCashHandovers(store);
 
   // Look for existing handover for this date and collector
-  const existingIdx = allHandovers.findIndex(h => h.date === params.date && h.collectorName === collector);
+  const existingIdx = allHandovers.findIndex(h => cleanDateValue(h?.date) === cleanDateValue(params.date) && canonicalNameKey(h?.collectorName) === canonicalNameKey(collector)); // Batch24 canonical settlement pehchan
   const nowIso = new Date().toISOString();
 
   if (existingIdx >= 0) {

@@ -35,7 +35,7 @@ check('6 mohalla placeholder->area', !unassigned(s) && s.totalDueCents===100000,
 // 7 duplicate customer id + duplicate bill month due once
 const dup=cust({bills:[{month:'2026-12',dueAmount:1000,payments:[{id:'p1',date:'2026-12-02',amount:300}]},{month:'2026-12',dueAmount:1000,payments:[{id:'p1',date:'2026-12-02',amount:300}]}]});
 s=calculateMohallaBars({customers:[dup,JSON.parse(JSON.stringify(dup))]},REF);
-check('7 duplicate id/bill/payment once', s.totalCollectedCents===30000 && s.totalDueCents===100000, `${s.totalCollectedCents}/${s.totalDueCents}`);
+check('7 duplicate id/bill/payment once', s.totalCollectedCents===30000 && s.totalDueCents===70000 /* Batch24: duplicate priced bill ek summary, 1000-300=700 baqaya */, `${s.totalCollectedCents}/${s.totalDueCents}`);
 // 8 html/render guard null row NaN pct cents
 let html=''; try{ html=mohallaBarsSectionHtml({rows:[null,{key:'x',label:'Fake',collectedCents:NaN,dueCents:'abc',collectedPercent:Infinity}]}); }catch(e){ html='CRASH '+e.message }
 check('8 mohalla html guard', !/NaN|Infinity|CRASH|undefined/.test(html) && html.includes('width: 0%'), html.slice(0,200));

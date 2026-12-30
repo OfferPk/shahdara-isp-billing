@@ -26,6 +26,13 @@
  * collectionBreakdown mein alag labelled hai, manual baqaya aur
  * installation pending otherDues mein alag — ek customer wali raqam
  * har jagah roki jati hai (headlineSuppressed).
+ *
+ * Batch 24 (researcher K1-K7): chhota-harf naam + ka/ki/ko/se, Urdu
+ * script naam + کا/کی/کو/سے aur customer/baqaya/wala ke saath 3-4
+ * digit raqam par warning; roadmap step giray to wajah ki gintee
+ * (roadmapDropped, step ka text kabhi nahi); prompt mein sawal ek
+ * dafa (JSON mein dobara nahi); roadmap cap par naye step ki gintee
+ * saaf; chart mein negative munafa alag nishan ke saath.
  */
 
 import {
@@ -539,6 +546,10 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   // jata hi nahi, aur privacyDropped preview mein saaf dikhta hai ke
   // kuch roka gaya (bina woh text dikhaye).
   const privacyDropped = [];
+  // Batch 24 K4: giray step ki wajah ki gintee preview mein dikhti
+  // hai (naam/pata/phone/CNIC), magar step ka text payload mein
+  // kabhi nahi aata — sirf gintee, woh bhi majmooi.
+  const roadmapDropped = {};
   const roadmapSteps = (Array.isArray(options.roadmap) ? options.roadmap : [])
     .slice(0, MASHIR_MAX_ROADMAP_STEPS)
     .map((step) => ({ text: String(step?.text ?? '').slice(0, 200), done: step?.done === true }))
@@ -547,10 +558,10 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       // Roadmap par structured rok: phone/CNIC ke saath naam/pata
       // shak wala step bhi nahi jata (Chief ne usay abhi preview
       // mein dekha nahi hota). Majmooi raqam wala step chal sakta hai.
-      const warnings = mashirQuestionWarnings(step.text);
-      if (!guardMashirQuestion(step.text).ok
-          || warnings.includes('name') || warnings.includes('address')) {
+      const reason = mashirRoadmapDropReason(step.text);
+      if (reason) {
         if (!privacyDropped.includes('roadmapStep')) privacyDropped.push('roadmapStep');
+        roadmapDropped[reason] = (roadmapDropped[reason] ?? 0) + 1;
         return false;
       }
       return true;
@@ -710,6 +721,7 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     currentMonthBills: billCounts,
     baqayaAge,
     roadmap,
+    ...(Object.keys(roadmapDropped).length ? { roadmapDropped } : {}),
     ...(headlineSuppressed.length ? { headlineSuppressed } : {}),
     ...(localChart ? { localOnlyChart: true } : {})
   };
@@ -798,7 +810,43 @@ const MASHIR_KNOWN_WORDS = new Set([
   'baqaya', 'collection', 'kharcha', 'kharchon', 'munafa', 'wasooli',
   'customer', 'qeemat', 'bill', 'mahina', 'mahinay', 'aaj', 'udhaar',
   'stock', 'cash', 'roadmap', 'step', 'number', 'sawal', 'mashwara',
-  'qadam', 'naye', 'purana', 'puranay', 'ghar', 'dukaan'
+  'qadam', 'naye', 'purana', 'puranay', 'ghar', 'dukaan',
+  // Batch 24 K1: aam business lafz jo ka/ki/ko/se se pehle aatay hain
+  // — ye naam nahi hain, in par warning aam sawal ko rok degi.
+  'customers', 'bills', 'payment', 'payments', 'adayegi', 'kharchay',
+  'munafay', 'bachat', 'nuqsan', 'faida', 'faiday', 'raqam', 'paisa',
+  'paisay', 'hisaab', 'wajah', 'tareeqa', 'jawab', 'karobar', 'aamdani',
+  'bijli', 'pani', 'kiraya', 'tankhwah', 'mulazim', 'worker', 'workers',
+  'team', 'service', 'network', 'speed', 'area', 'package', 'packages',
+  'connection', 'connections', 'router', 'fiber', 'internet', 'shahdara',
+  'rate', 'discount', 'offer', 'complaint', 'complaints', 'fault',
+  'repair', 'maintenance', 'petrol', 'diesel', 'generator', 'battery',
+  'solar', 'bank', 'account', 'loan', 'qarz', 'investment', 'sarmaya',
+  'khareed', 'farokht', 'sale', 'sales', 'saal', 'hafta', 'haftay',
+  'roz', 'rozana', 'din', 'kal', 'waqt', 'naya', 'nayi', 'purani',
+  'pehla', 'pehle', 'agla', 'zyada', 'kam', 'behtar', 'sab', 'kul',
+  'total', 'mere', 'meri', 'apna', 'apne', 'apni', 'aap', 'hum',
+  'kisi', 'koi', 'wala', 'walay', 'wali', 'walon', 'wale', 'logon',
+  'karna', 'karnay', 'karne', 'karke', 'barhana', 'barhanay', 'barhane',
+  'ghatana', 'ghatanay', 'rakhna', 'rakhnay', 'bhejna', 'bhejnay',
+  'lena', 'lenay', 'dena', 'denay', 'dekhna', 'dekhnay', 'steps'
+]);
+
+// Urdu script ke aam business lafz (Batch 24 K1): ye کا/کی/کو/سے se
+// pehle aayein to naam nahi hain.
+const MASHIR_KNOWN_WORDS_URDU = new Set([
+  'بقایا', 'وصولی', 'خرچہ', 'خرچے', 'خرچوں', 'منافع', 'گاہک', 'گاہکوں',
+  'کسٹمر', 'بل', 'مہینہ', 'مہینے', 'سال', 'ہفتہ', 'ہفتے', 'روز', 'آج',
+  'کل', 'کاروبار', 'آمدنی', 'ادھار', 'قیمت', 'گھر', 'دکان', 'بجلی',
+  'پانی', 'کرایہ', 'تنخواہ', 'ملازم', 'ٹیم', 'سروس', 'نیٹ', 'انٹرنیٹ',
+  'فائبر', 'کیبل', 'پیکیج', 'کنکشن', 'اس', 'ان', 'آپ', 'ہم', 'میرے',
+  'میری', 'اپنے', 'اپنی', 'اپنا', 'ہر', 'سب', 'والا', 'والے', 'والی',
+  'والوں', 'لوگوں', 'کسی', 'کوئی', 'نیا', 'نئے', 'نئی', 'پرانا',
+  'پرانے', 'پہلا', 'پہلے', 'اگلا', 'زیادہ', 'کم', 'بہتر', 'بچت',
+  'نقصان', 'فائدہ', 'فائدے', 'رقم', 'پیسے', 'پیسہ', 'حساب', 'قدم',
+  'مشورہ', 'سوال', 'جواب', 'وجہ', 'طریقہ', 'وقت', 'دن', 'علاقہ',
+  'محلے', 'شاہدرہ', 'آباد', 'پاکستان', 'بینک', 'بڑھانے', 'کرنے',
+  'گھٹانے', 'رکھنے', 'بھیجنے', 'لینے', 'دینے', 'دیکھنے', 'سمجھنے'
 ]);
 
 /**
@@ -816,6 +864,13 @@ const MASHIR_KNOWN_WORDS = new Set([
  * makan lafz, aur raqam (currency nishan, lakh/hazar, comma wali ya
  * 5+ digit raqam). Ye warning hai, guarantee nahi — preview hadd
  * asal hifazat hai.
+ * Batch 24 K1 (researcher saboot): chhota-harf naam bhi pakra jata
+ * hai — "patternfake ka baqaya" jaisa lafz + ka/ki/ko/se (known
+ * business lafz chhor kar), Urdu script lafz + کا/کی/کو/سے (known
+ * Urdu lafz chhor kar), aur customer/baqaya/wala ke saath 3-4 digit
+ * raqam ("ek customer par 1500 baqaya", "1500 wala customer").
+ * Aam sawal ("baqaya kyun barh raha hai", "300 customer hain",
+ * "2026 mein naye customer") baghair warning chalta hai.
  * @returns {string[]} subset of ['name','address','amount']
  */
 export function mashirQuestionWarnings(text) {
@@ -828,6 +883,49 @@ export function mashirQuestionWarnings(text) {
       || /\b\d{1,3}(?:,\d{3})+\b/.test(raw)
       || /\b\d{5,}\b/.test(raw)) {
     warnings.add('amount');
+  }
+  // Lafz-bala-faz token: punctuation hata kar, taake neeche wali
+  // padosi jaanch (naam + ka/ki/ko/se, raqam + customer/baqaya/wala)
+  // saaf lafzon par chale. Urdu digit pehle hi fold ho chuke hain.
+  const tokens = raw.split(/\s+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean);
+  if (!warnings.has('amount')) {
+    // Batch 24 K1: 3-4 digit raqam customer/baqaya/wala ke pados
+    // mein ek shakhs ki raqam ho sakti hai. "300 customer hain"
+    // gintee hai (raqam ke foran baad customer) — woh nahi phansti;
+    // "2026 mein naye customer" saal hai — woh bhi nahi.
+    const beforeTriggers = new Set([
+      'customer', 'customers', 'baqaya', 'wala', 'walay', 'wali', 'walon',
+      'گاہک', 'گاہکوں', 'کسٹمر', 'بقایا', 'والا', 'والے', 'والی', 'والوں'
+    ]);
+    const afterTriggers = new Set([
+      'baqaya', 'wala', 'walay', 'wali', 'walon',
+      'بقایا', 'والا', 'والے', 'والی', 'والوں'
+    ]);
+    for (let i = 0; i < tokens.length && !warnings.has('amount'); i += 1) {
+      if (!/^\d{3,4}$/.test(tokens[i])) continue;
+      const value = Number(tokens[i]);
+      const next = (tokens[i + 1] ?? '').toLocaleLowerCase();
+      for (let j = Math.max(0, i - 3); j <= Math.min(tokens.length - 1, i + 3); j += 1) {
+        if (j === i) continue;
+        const neighbour = tokens[j].toLocaleLowerCase();
+        // "1500 ka customer" bhi ek shakhs ki raqam hai; sirf
+        // "1500 customer" gintee hai, woh nahi phansti.
+        const hit = j < i ? beforeTriggers.has(neighbour)
+          : afterTriggers.has(neighbour)
+            || (j === i + 2 && (neighbour === 'customer' || neighbour === 'گاہک')
+              && ['ka', 'ki', 'کا', 'کی'].includes(next));
+        if (!hit) continue;
+        // Saal wali shakl: "2026 mein ..." raqam nahi hai, jab tak
+        // raqam ke foran baad wala/baqaya na ho ("2026 wala customer"
+        // raqam hi hai).
+        if (value >= 2000 && value <= 2099 && (next === 'mein' || next === 'میں')
+            && !(j === i + 1 && afterTriggers.has(neighbour))) continue;
+        warnings.add('amount');
+        break;
+      }
+    }
   }
   // --- pata ---
   if (/\b(?:gali|mohalla|block|sector|house|plot|street|road|colony|town)\s*(?:no\.?|number|#)?\s*(?:\d+|[A-Z][a-z]+)/i.test(raw)
@@ -869,8 +967,51 @@ export function mashirQuestionWarnings(text) {
         }
       }
     }
+    // Batch 24 K1: chhota-harf naam — "patternfake ka baqaya kitna
+    // hai?", "patternfake ko call karoon?", "patternfake se baqaya
+    // lena hai". Known business lafz ("baqaya ka", "wasooli se",
+    // "customer ko", "karnay ka") naam nahi hain.
+    if (!warnings.has('name')) {
+      for (let i = 0; i + 1 < tokens.length; i += 1) {
+        if (/^[a-z]{3,}$/.test(tokens[i])
+            && !MASHIR_KNOWN_WORDS.has(tokens[i])
+            && ['ka', 'ki', 'ko', 'se'].includes(tokens[i + 1].toLocaleLowerCase())) {
+          warnings.add('name');
+          break;
+        }
+      }
+    }
+    // Batch 24 K1: Urdu script naam — "احمد کا بقایا کتنا ہے؟",
+    // "احمد کو کال کروں؟". Known Urdu lafz ("وصولی کا", "بقایا والوں
+    // کو", "مہینے کا منافع") naam nahi hain.
+    if (!warnings.has('name')) {
+      for (let i = 0; i + 1 < tokens.length; i += 1) {
+        if (/^[\u0600-\u06FF]{2,}$/.test(tokens[i])
+            && !MASHIR_KNOWN_WORDS_URDU.has(tokens[i])
+            && ['کا', 'کی', 'کو', 'سے'].includes(tokens[i + 1])) {
+          warnings.add('name');
+          break;
+        }
+      }
+    }
   }
   return [...warnings];
+}
+
+/**
+ * Roadmap step bhejnay se kyun roka gaya (Batch 24 K4): ek wajah
+ * har step ki — phone/CNIC pehle, phir naam, phir pata. Sirf wajah
+ * ka naam wapas aata hai, step ka text kabhi nahi, taake preview
+ * mein gintee + wajah dikh sakay baghair text bahar bheje.
+ * @returns {'phone'|'cnic'|'name'|'address'|null}
+ */
+export function mashirRoadmapDropReason(text) {
+  const guard = guardMashirQuestion(text);
+  if (!guard.ok) return guard.reason;
+  const warnings = mashirQuestionWarnings(text);
+  if (warnings.includes('name')) return 'name';
+  if (warnings.includes('address')) return 'address';
+  return null;
 }
 
 /**
@@ -952,13 +1093,16 @@ export function sanitizeMashirPayloadForSend(payload) {
     }
   }
   if (Array.isArray(clean.roadmap?.steps)) {
-    const steps = clean.roadmap.steps.filter((step) => {
-      const warnings = mashirQuestionWarnings(step?.text);
-      return guardMashirQuestion(step?.text).ok
-        && !warnings.includes('name') && !warnings.includes('address');
-    });
+    const steps = [];
+    const droppedCounts = { ...(clean.roadmapDropped ?? {}) };
+    for (const step of clean.roadmap.steps) {
+      const reason = mashirRoadmapDropReason(step?.text);
+      if (reason) {
+        dropped.add('roadmapStep');
+        droppedCounts[reason] = (droppedCounts[reason] ?? 0) + 1;
+      } else steps.push(step);
+    }
     if (steps.length !== clean.roadmap.steps.length) {
-      dropped.add('roadmapStep');
       clean.roadmap = {
         ...clean.roadmap,
         steps,
@@ -966,6 +1110,7 @@ export function sanitizeMashirPayloadForSend(payload) {
         pendingCount: steps.filter((step) => step?.done !== true).length
       };
     }
+    if (Object.keys(droppedCounts).length) clean.roadmapDropped = droppedCounts;
   }
   if (dropped.size) clean.privacyDropped = [...dropped];
   return clean;
@@ -978,8 +1123,25 @@ export function sanitizeMashirPayloadForSend(payload) {
  * the app can show mashwara + one qadam + the number it rests on, and
  * save roadmap steps.
  */
+/**
+ * Woh JSON jo prompt ke andar jata hai (Batch 24): sanitized payload
+ * baghair sawal ke — sawal prompt mein apni alag satar par ek hi
+ * dafa jata hai, JSON mein dobara nahi. Preview bhi yehi JSON
+ * dikhata hai aur sawal us ke oopar ek dafa, taake Chief ko exact
+ * pata ho kya ja raha hai.
+ */
+export function mashirPromptPayload(rawPayload) {
+  const clean = sanitizeMashirPayloadForSend(rawPayload);
+  if (!clean || typeof clean !== 'object') return clean;
+  const payload = { ...clean };
+  delete payload.question;
+  delete payload.questionWarnings;
+  return payload;
+}
+
 export function buildMashirPrompt(rawPayload) {
-  const payload = sanitizeMashirPayloadForSend(rawPayload);
+  const sanitized = sanitizeMashirPayloadForSend(rawPayload);
+  const payload = mashirPromptPayload(rawPayload);
   const lines = [
     'Aap ek tajurbakaar chhotay ISP ke business khooji hain. Neeche sirf majmooi number diye gaye hain (PKR), kisi ek customer ka naam, number ya raqam nahi hai.',
     'Usool: puranay tajir usool par mashwara dein — udhaar ki hadd, wasooli pehle, kharcha aamdani se bandha, stock aur cash ka farq — dukaan aur stock ki saada misal se samjhayein. Kisi qaum ya giroh ke baaray mein aam daawa na karein. Ghari hui kahani na sunayein. Jo number neeche nahi, woh daawa na karein.',
@@ -990,8 +1152,10 @@ export function buildMashirPrompt(rawPayload) {
     '{"mashwara":"salees Urdu script mein 3 se 5 satar","qadam":"ek saaf agla qadam, ek satar","number":"woh majmooi number jis par mashwara bana","steps":["roadmap step 1","step 2","step 3"]}',
     'steps zyada se zyada 3, har step chhota aur amal ke qabil. Mashwara sirf mashwara hai, faisla malik ka hai — qeemat ya customer badalnay ka hukm na dein, sirf soch dein.'
   ];
-  if (payload?.question) {
-    lines.push(`Malik ka sawal: ${payload.question}`);
+  if (sanitized?.question) {
+    // Sawal ek hi dafa: ye satar. JSON mein sawal nahi hai
+    // (mashirPromptPayload), is liye do dafa nahi jata.
+    lines.push(`Malik ka sawal: ${sanitized.question}`);
     lines.push('Sawal ka jawab bhi inhi majmooi numberon ki roshni mein dein.');
   }
   lines.push('Majmooi number (JSON):');
@@ -1099,15 +1263,20 @@ export function validateMashirAdvice(advice, payload) {
     return text;
   };
   const steps = [];
+  let stepsDropped = 0;
   for (const step of Array.isArray(advice?.steps) ? advice.steps : []) {
     const cleaned = cleanField(step, 'step');
     if (cleaned) steps.push(cleaned);
+    // Batch 24 K4: rokay gaye step ki gintee saaf hai, taake UI
+    // "kitne step nahi juday" bata sakay, khamoshi se ghayab nahi.
+    else if (String(step ?? '').trim()) stepsDropped += 1;
   }
   return {
     mashwara: keptLines.join(' ').slice(0, 1200),
     qadam: cleanField(advice?.qadam, 'qadam').slice(0, 400),
     number: cleanField(advice?.number, 'number').slice(0, 300),
     steps: steps.slice(0, 3),
+    stepsDropped,
     dropped
   };
 }
@@ -1121,7 +1290,7 @@ export function validateMashirAdvice(advice, payload) {
  */
 export function parseMashirAdvice(text, payload) {
   const raw = String(text ?? '').trim();
-  if (!raw) return { mashwara: '', qadam: '', number: '', steps: [], dropped: [] };
+  if (!raw) return { mashwara: '', qadam: '', number: '', steps: [], stepsDropped: 0, dropped: [] };
   const unfenced = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   try {
     const parsed = JSON.parse(unfenced);
@@ -1290,24 +1459,62 @@ export function saveMashirRoadmap(steps, storage = defaultStorage()) {
   return { steps: cleaned, saved };
 }
 
-/** Adds new advisor steps; a step already on the list (done or pending) is never duplicated. */
-export function mergeMashirRoadmapSteps(existing, newSteps) {
+/**
+ * Adds new advisor steps with an exact account (Batch 24 K4): kitne
+ * juday, kitne cap (20) ki wajah se reh gaye, kitne hifazat ki wajah
+ * se rokay gaye, kitne pehle se thay. Pehle cap par naye step
+ * khamoshi se ghayab ho jatay thay — ab gintee UI mein saaf dikhti
+ * hai aur Chief ho gaye step saaf karke jagah bana saktay hain.
+ * A step already on the list (done or pending) is never duplicated.
+ */
+export function mergeMashirRoadmapStepsDetailed(existing, newSteps) {
   const steps = loadMashirRoadmapShape(existing);
   const seen = new Set(steps.map((step) => step.text.toLocaleLowerCase()));
+  let added = 0;
+  let droppedCap = 0;
+  let droppedUnsafe = 0;
+  let duplicate = 0;
   for (const text of Array.isArray(newSteps) ? newSteps : []) {
     const cleaned = String(text ?? '').trim().slice(0, 200);
-    if (!cleaned || seen.has(cleaned.toLocaleLowerCase())) continue;
+    if (!cleaned) continue;
+    if (seen.has(cleaned.toLocaleLowerCase())) { duplicate += 1; continue; }
     // Naya step save se pehle bhi parkha jata hai: phone/CNIC,
     // naam/pata shak ya hukm wala step roadmap mein nahi jata.
     // Mojooda steps ko haath nahi lagta (zero deletion).
     const warnings = mashirQuestionWarnings(cleaned);
     if (!guardMashirQuestion(cleaned).ok || mashirHukmLanguage(cleaned)
-        || warnings.includes('name') || warnings.includes('address')) continue;
-    if (steps.length >= MASHIR_MAX_ROADMAP_STEPS) break;
+        || warnings.includes('name') || warnings.includes('address')) {
+      droppedUnsafe += 1;
+      seen.add(cleaned.toLocaleLowerCase());
+      continue;
+    }
+    if (steps.length >= MASHIR_MAX_ROADMAP_STEPS) {
+      droppedCap += 1;
+      seen.add(cleaned.toLocaleLowerCase());
+      continue;
+    }
     steps.push({ text: cleaned, done: false });
     seen.add(cleaned.toLocaleLowerCase());
+    added += 1;
   }
-  return steps;
+  return { steps, added, droppedCap, droppedUnsafe, duplicate };
+}
+
+/** Adds new advisor steps; a step already on the list (done or pending) is never duplicated. */
+export function mergeMashirRoadmapSteps(existing, newSteps) {
+  return mergeMashirRoadmapStepsDetailed(existing, newSteps).steps;
+}
+
+/**
+ * Ho gaye step saaf karna sirf Chief ke haath se (Batch 24 K4):
+ * pending step waisay ke waisay rehtay hain, sirf done hat-tay hain
+ * aur gintee wapas aati hai taake UI sach bata sakay. App khud kabhi
+ * nahi saaf karti — UI ka button do dafa confirm mangta hai.
+ */
+export function clearMashirDoneRoadmapSteps(steps) {
+  const cleaned = loadMashirRoadmapShape(steps);
+  const pending = cleaned.filter((step) => !step.done);
+  return { steps: pending, cleared: cleaned.length - pending.length };
 }
 
 function loadMashirRoadmapShape(steps) {
@@ -1347,7 +1554,12 @@ export function mashirChartBars(payload) {
   const bar = (id, value, percent) => ({
     id,
     value: value === null ? null : round2(value),
-    percent: value === null ? 0 : Math.max(0, Math.min(100, Math.round(percent * 10) / 10))
+    percent: value === null ? 0 : Math.max(0, Math.min(100, Math.round(percent * 10) / 10)),
+    // Batch 24 K5: negative munafa faiday jaisa na lage — nishan
+    // alag hai taake UI alag rang aur "nuqsan" lafz laga sakay.
+    // Width magnitude hi rehti hai (-1000 aur 1000 dono poori
+    // chauraai), rang + lafz + minus nishan farq batatay hain.
+    negative: value !== null && value < 0
   });
   return [
     bar('collection', collection, (Math.abs(collection ?? 0) / moneyMax) * 100),

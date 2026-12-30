@@ -1,5 +1,6 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
+import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
 import { calculateDuesAgingBreakdown } from './dashboard-dues-aging.js';
 import { canonicalMohalla } from './phase3.js';
@@ -46,52 +47,99 @@ export function pktDateStr(date) {
  * Calculates extended dashboard KPIs including active subscriber breakdown,
  * bill payment status for the current month, new connections, and collection rates.
  */
+// Batch24 Dashboard: archived ki ek canonical pehchan har bridge
+// mein — 'false' likha customer zinda hai, true/1/'true' archived.
+function isArchivedCustomer(customer) {
+  const value = customer?.archived;
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
+}
+function bridgeCentsOf(value) {
+  if (typeof value === 'string') {
+    const folded = value.trim()
+      .replace(/[\u06f0-\u06f9]/g, (ch) => String(ch.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660))
+      .replace(/[\uff10-\uff19]/g, (ch) => String(ch.charCodeAt(0) - 0xff10))
+      .replace(/,/g, '');
+    const number = Number(folded);
+    return Number.isFinite(number) ? Math.round(number * 100) : 0;
+  }
+  const number = Number(value || 0);
+  return Number.isFinite(number) ? Math.round(number * 100) : 0;
+}
+function paymentMonthOf(payment) {
+  if (typeof payment?.date !== 'string') return null;
+  return canonicalBillMonth(payment.date.trim().slice(0, 7));
+}
+
 // Batch6 Dashboard: Month bridge — why the Month KPI (cash by
 // payment date, archived included) and Reports Collected (this
 // month's bills, archived excluded, any payment date) differ.
 // Exact partition in cents: Reports = KPI - otherBillMonth
 // - archivedCurrent + otherDate. Voided never counts either side.
+// Batch24: copy receipt (wahi id/rakam/tareekh duplicate satar par)
+// ek dafa — bridge KPI wahi sach jo Today card, closing snapshot
+// aur core todayCollection gintay hain; mahina canonical shaklon
+// ('2026/12', Urdu digits) mein bhi wahi mahina hai. Billed taraf
+// KPI billed snapshot wala deduped canonical jama hai (archived
+// shamil); duplicateBilled woh rakam hai jo dedupe ne bahar rakhi,
+// partition: Reports billed = KPI billed - archived billed.
 export function calculateMonthBridge(state, month) {
-  const centsOf = (value) => Math.round(Number(value || 0) * 100);
+  const canonicalMonth = canonicalBillMonth(month) ?? month;
   let kpiCents = 0, otherBillMonthCents = 0, archivedCents = 0, otherDateCents = 0;
   for (const customer of state?.customers ?? []) {
-    const bills = Array.isArray(customer?.bills) ? customer.bills : [];
-    const firstCurrent = bills.find((bill) => bill?.month === month);
+    if (!customer || typeof customer !== 'object') continue;
+    const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    // Reports pehli current-month satar gintaa hai — copy receipt
+    // ki pehli satar wahi hai, duplicate satar ki alag adaigi
+    // otherBillMonth mein sachay label ke saath rehti hai.
+    const retainedCurrent = bills.find((bill) => bill && canonicalBillMonth(bill.month) === canonicalMonth) ?? null;
+    const seenCopies = new Set();
     for (const bill of bills) {
-      for (const payment of bill?.payments ?? []) {
+      for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
         if (!payment || isVoidedPayment(payment)) continue;
-        const cents = centsOf(payment.amount);
-        const paidThisMonth = typeof payment.date === 'string' && payment.date.slice(0, 7) === month;
+        if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
+        if (typeof payment.id === 'string' && payment.id) {
+          const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+          if (seenCopies.has(copyKey)) continue;
+          seenCopies.add(copyKey);
+        }
+        const cents = bridgeCentsOf(payment.amount);
+        const paidThisMonth = paymentMonthOf(payment) === canonicalMonth;
         if (paidThisMonth) {
           kpiCents += cents;
-          if (bill !== firstCurrent) otherBillMonthCents += cents;
-          else if (customer.archived === true) archivedCents += cents;
-        } else if (bill === firstCurrent && customer.archived !== true) {
+          if (bill !== retainedCurrent) otherBillMonthCents += cents;
+          else if (isArchivedCustomer(customer)) archivedCents += cents;
+        } else if (bill === retainedCurrent && !isArchivedCustomer(customer)) {
           otherDateCents += cents;
         }
       }
     }
   }
   const reportsCents = kpiCents - otherBillMonthCents - archivedCents + otherDateCents;
-  // Batch8 Dashboard: billed denominator partition — KPI billed
-  // counts every priced current bill (archived + duplicates);
-  // Reports billed is first bill per non-archived customer.
   let kpiBilledCents = 0, archivedBilledCents = 0, duplicateBilledCents = 0;
+  const pricedCentsOf = (bill) => {
+    const amount = Number(bill?.dueAmount);
+    const priced = isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(amount) && amount > 0);
+    return priced ? bridgeCentsOf(bill.dueAmount) : null;
+  };
   for (const customer of state?.customers ?? []) {
-    let seenCurrent = false;
-    for (const bill of (Array.isArray(customer?.bills) ? customer.bills : [])) {
-      if (!bill || bill.month !== month) continue;
-      const amount = Number(bill.dueAmount);
-      const priced = isZeroPricedBill(bill) || (bill.dueAmount !== null && bill.dueAmount !== undefined && bill.dueAmount !== '' && Number.isFinite(amount) && amount > 0);
-      if (!priced) continue;
-      const cents = centsOf(bill.dueAmount);
-      kpiBilledCents += cents;
-      if (customer.archived === true) archivedBilledCents += cents;
-      else if (seenCurrent) duplicateBilledCents += cents;
-      seenCurrent = true;
+    if (!customer || typeof customer !== 'object') continue;
+    const retained = dedupedCustomerMonthBills(customer)
+      .find(({ month: billMonth }) => billMonth === canonicalMonth)?.bill ?? null;
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      if (!bill || canonicalBillMonth(bill.month) !== canonicalMonth) continue;
+      const cents = pricedCentsOf(bill);
+      if (cents === null) continue;
+      if (bill === retained) {
+        kpiBilledCents += cents;
+        if (isArchivedCustomer(customer)) archivedBilledCents += cents;
+      } else {
+        duplicateBilledCents += cents;
+      }
     }
   }
-  const reportsBilledCents = kpiBilledCents - archivedBilledCents - duplicateBilledCents;
+  const reportsBilledCents = kpiBilledCents - archivedBilledCents;
   return { kpiCents, reportsCents, otherBillMonthCents, archivedCents, otherDateCents,
     differenceCents: reportsCents - kpiCents,
     kpiBilledCents, reportsBilledCents, archivedBilledCents, duplicateBilledCents,
@@ -103,22 +151,24 @@ export function calculateMonthBridge(state, month) {
 // cents exact) and the Due List header it opens (FREE excluded,
 // missing current bill included, whole-PKR rounded per customer)
 // differ. Exact partition: list = KPI - free + missing + rounding.
+// Batch24: har canonical mahina ek dafa (duplicate satar par wahi
+// allocation summary dugna nahi judti) — bridge KPI Total Dues
+// wali ek sach par hai.
 export function calculateDuesBridge(state, referenceDate = new Date()) {
   const allocations = calculatePaymentAllocations(state || { customers: [] });
   const currentMonth = monthsForHistory(referenceDate)[0];
   let kpiCents = 0, freeCents = 0, missingCents = 0, listCents = 0;
   let kpiCount = 0, listCount = 0, freeCount = 0, missingOnlyCount = 0, roundingOnlyCount = 0;
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
     let billCents = 0, listBillCents = 0;
-    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
-      if (!bill || typeof bill !== 'object') continue;
-      const summary = allocations.forMonth?.(customer.id, bill.month);
+    for (const { month: billMonth, bill } of dedupedCustomerMonthBills(customer)) {
+      const summary = allocations.forMonth?.(customer.id, billMonth);
       const balance = summary?.balanceDueCents;
       if (typeof balance === 'number' && balance > 0) billCents += balance;
       const listBalance = balance !== null && balance !== undefined
         ? balance
-        : Math.round(Number(bill.dueAmount || bill.amount || 0) * 100);
+        : bridgeCentsOf(bill.dueAmount || bill.amount || 0);
       if (listBalance > 0) listBillCents += listBalance;
     }
     const manualCents = manualBaqayaOutstandingCents(customer);
@@ -162,30 +212,36 @@ export function calculateDashboardKpis(state, referenceDate = new Date(), snapsh
   let newConnectionsCount = 0;
 
   for (const customer of state.customers) {
-    if (customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
 
     // Check new connection this month: explicit connectionDate first, then addedOn
-    const connMonth = typeof customer.connectionDate === 'string' ? customer.connectionDate.slice(0, 7) : null;
-    const addedMonth = typeof customer.addedOn === 'string' ? customer.addedOn.slice(0, 7) : null;
-    if (connMonth === currentMonth || (!connMonth && addedMonth === currentMonth)) {
+    const monthOfDate = (value) => (typeof value === 'string'
+      ? canonicalBillMonth(value.trim().slice(0, 7)) : null);
+    const connMonth = monthOfDate(customer.connectionDate);
+    const addedMonth = monthOfDate(customer.addedOn);
+    const connPresent = typeof customer.connectionDate === 'string'
+      && customer.connectionDate.trim() !== '';
+    if (connMonth === currentMonth || (!connPresent && addedMonth === currentMonth)) {
       newConnectionsCount++;
     }
 
-    const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    for (const bill of bills) {
-      if (bill.month === currentMonth) {
-        totalCurrentMonthBills++;
-        // Sharafat 18: a flagged zero bill is priced — it flows to
-        // derivedBillStatus below (Paid) instead of the unpriced count.
-        if (!isZeroPricedBill(bill) && (bill.dueAmount === null || bill.dueAmount === undefined || bill.dueAmount === '' || Number(bill.dueAmount) <= 0)) {
-          unpricedBillsCount++;
-          continue;
-        }
-        const status = derivedBillStatus(customer, bill, allocations);
-        if (status === 'paid') paidBillsCount++;
-        else if (status === 'partial') partialBillsCount++;
-        else unpaidBillsCount++;
+    // Batch24 Dashboard: settlement count canonical — paid/partial/
+    // unpaid/unpriced ginti har customer ke deduped canonical
+    // current-month bill par ek dafa; duplicate satar ya '2026/12'
+    // shakl ginti dugna/ghayab nahi karti.
+    for (const { month: billMonth, bill } of dedupedCustomerMonthBills(customer)) {
+      if (billMonth !== currentMonth) continue;
+      totalCurrentMonthBills++;
+      // Sharafat 18: a flagged zero bill is priced — it flows to
+      // derivedBillStatus below (Paid) instead of the unpriced count.
+      if (!isZeroPricedBill(bill) && (bill.dueAmount === null || bill.dueAmount === undefined || bill.dueAmount === '' || Number(bill.dueAmount) <= 0)) {
+        unpricedBillsCount++;
+        continue;
       }
+      const status = derivedBillStatus(customer, bill, allocations);
+      if (status === 'paid') paidBillsCount++;
+      else if (status === 'partial') partialBillsCount++;
+      else unpaidBillsCount++;
     }
   }
 

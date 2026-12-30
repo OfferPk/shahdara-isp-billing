@@ -43,7 +43,9 @@ try {
 @media (max-width:620px){#quickActionRecordExpense .quick-action-sub{display:block}#quickActionRecordExpense .quick-action-icon{width:var(--space-8);height:var(--space-8)}}
 @media (max-width:899px){#kpiCardActive.home-kpi-card.kpi-card-active{padding-inline-end:calc(var(--space-8) + var(--space-8) + var(--space-2));box-sizing:border-box}#kpiCardActive .home-kpi-strip-right{text-align:end}}
 #wadaHomeCard.wada-home-card{padding:var(--space-2) var(--space-3);gap:var(--space-0-5);min-height:0;box-sizing:border-box}
-#wadaHomeCard .home-kpi-head{gap:var(--space-2)}`;
+#wadaHomeCard .home-kpi-head{gap:var(--space-2)}
+.b21-user.b24-install-over .b21-status{font-weight:700}
+.b21-user.b24-install-over{outline:1px solid currentColor;outline-offset:-1px}`;
     document.head.appendChild(style);
   }
 } catch {}
@@ -95,7 +97,11 @@ export function installationPendingSummary(customers) {
     unknownTotal: sum((row) => (row.status === 'unknown' ? row.fee : 0)),
     notWrittenCount: rows.filter((row) => row.status === 'not-written').length,
     collectedTotal: sum((row) => row.collected ?? 0),
-    writtenTotal: sum((row) => row.fee ?? 0)
+    writtenTotal: sum((row) => row.fee ?? 0),
+    // Batch24: over satar ki zyada rakam kul mein bhi sach — pending
+    // 0 ke peechay fee se zyada wasooli ghayab nahi hoti.
+    overCount: rows.filter((row) => row.status === 'over').length,
+    overTotal: sum((row) => (row.status === 'over' ? roundMoney(row.collected - row.fee) : 0))
   };
 }
 
@@ -374,6 +380,33 @@ function monthLabel(month, lang) {
   }
 }
 
+// Batch24 naye i18n keys (integrator nav-language mein EN+UR
+// joday ga; tab tak wahi jumla yahan fallback hai taake satar
+// kabhi khaali key na dikhaye). Keys: b24_install_over,
+// b24_install_edit_aria, b24_install_save_aria,
+// b24_install_clear_aria, b24_install_pending_aria,
+// b24_install_paid_aria.
+const B24_FALLBACK = {
+  b24_install_over: {
+    en: 'Fee {fee} · Diye hue {paid} · Fee se zyada {over}',
+    ur: 'فیس {fee} · دیے ہوئے {paid} · فیس سے زیادہ {over}'
+  },
+  b24_install_edit_aria: { en: '{subject} ki installation edit karein', ur: '{subject} کی انسٹالیشن تبدیل کریں' },
+  b24_install_save_aria: { en: '{subject} ki installation save karein', ur: '{subject} کی انسٹالیشن محفوظ کریں' },
+  b24_install_clear_aria: { en: '{subject} ki installation clear karein', ur: '{subject} کی انسٹالیشن صاف کریں' },
+  b24_install_pending_aria: { en: '{subject} ka installation baqaya', ur: '{subject} کا انسٹالیشن بقایا' },
+  b24_install_paid_aria: { en: '{subject} ke diye hue installation paisay', ur: '{subject} کے دیے ہوئے انسٹالیشن پیسے' }
+};
+function b24Text(key, lang, params = {}) {
+  const translated = t(key, lang, params);
+  if (translated !== key) return translated;
+  let text = (B24_FALLBACK[key]?.[lang === 'ur' ? 'ur' : 'en']) ?? key;
+  for (const [name, value] of Object.entries(params)) {
+    text = text.replaceAll(`{${name}}`, String(value ?? ''));
+  }
+  return text;
+}
+
 function rowStatusText(row, lang) {
   if (row.status === 'clear') {
     return t('b21_clear_done', lang, { paid: formatPKR(row.collected ?? 0) });
@@ -384,8 +417,13 @@ function rowStatusText(row, lang) {
     });
   }
   if (row.status === 'over') {
-    return t('b21_paid_baqaya', lang, {
-      paid: formatPKR(row.collected ?? 0), pending: formatPKR(0)
+    // Batch24: over satar fee + diye hue + zyada rakam teeno
+    // dikhati hai — 'Baqaya 0' ke peechay zyada wasooli chhupi
+    // nahi rehti.
+    return b24Text('b24_install_over', lang, {
+      fee: formatPKR(row.fee ?? 0),
+      paid: formatPKR(row.collected ?? 0),
+      over: formatPKR(roundMoney((row.collected ?? 0) - (row.fee ?? 0)))
     });
   }
   if (row.status === 'unknown') {
@@ -429,18 +467,19 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
     const numberText = row.customerNumber ? `#${row.customerNumber} ${row.customerNumber}` : '';
     const searchText = escapeHtml(`${numberText} ${row.name} ${row.nameUrdu || ''} ${row.mohalla}`.toLowerCase());
     const subject = installPendingRowSubject(row);
-    return `<div class="b21-user" data-b21-search="${searchText}">`
+    const aria = (key) => escapeHtml(b24Text(key, lang, { subject }));
+    return `<div class="b21-user${row.status === 'over' ? ' b24-install-over' : ''}" data-b21-search="${searchText}">`
       + `<div class="b21-user-head"><span><strong>${escapeHtml(subject)}</strong>`
       + `${row.mohalla ? ` · ${escapeHtml(row.mohalla)}` : ''}<br>`
       + `<span class="b21-status">${escapeHtml(rowStatusText(row, lang))}</span></span></div>`
-      + `<details class="b21-edit"><summary>${escapeHtml(t('b21_edit', lang))}</summary>`
+      + `<details class="b21-edit"><summary aria-label="${aria('b24_install_edit_aria')}">${escapeHtml(t('b21_edit', lang))}</summary>`
       + `<label class="b21-label"${dir}>${escapeHtml(t('b21_pending_label', lang))}`
-      + `<input class="b21-input" data-b21-pending="${escapeHtml(row.id)}" type="text" inputmode="decimal" autocomplete="off" value="${row.pending === null ? '' : escapeHtml(String(row.pending))}" placeholder="0"></label>`
+      + `<input class="b21-input" data-b21-pending="${escapeHtml(row.id)}" aria-label="${aria('b24_install_pending_aria')}" type="text" inputmode="decimal" autocomplete="off" value="${row.pending === null ? '' : escapeHtml(String(row.pending))}" placeholder="0"></label>`
       + `<label class="b21-label"${dir}>${escapeHtml(t('b21_paid_label', lang))}`
-      + `<input class="b21-input" data-b21-paid="${escapeHtml(row.id)}" type="text" inputmode="decimal" autocomplete="off" value="${row.collected === null ? '' : escapeHtml(String(row.collected))}" placeholder="0"></label>`
+      + `<input class="b21-input" data-b21-paid="${escapeHtml(row.id)}" aria-label="${aria('b24_install_paid_aria')}" type="text" inputmode="decimal" autocomplete="off" value="${row.collected === null ? '' : escapeHtml(String(row.collected))}" placeholder="0"></label>`
       + `<div class="b21-actions">`
-      + `<button type="button" class="primary-button b21-save" data-b21-action="save" data-b21-id="${escapeHtml(row.id)}">${escapeHtml(t('b21_save', lang))}</button>`
-      + `<button type="button" class="secondary-button b21-clear" data-b21-action="clear" data-b21-id="${escapeHtml(row.id)}">${escapeHtml(t('b21_clear', lang))}</button>`
+      + `<button type="button" class="primary-button b21-save" data-b21-action="save" data-b21-id="${escapeHtml(row.id)}" aria-label="${aria('b24_install_save_aria')}">${escapeHtml(t('b21_save', lang))}</button>`
+      + `<button type="button" class="secondary-button b21-clear" data-b21-action="clear" data-b21-id="${escapeHtml(row.id)}" aria-label="${aria('b24_install_clear_aria')}">${escapeHtml(t('b21_clear', lang))}</button>`
       + '</div></details></div>';
   }).join('');
   const installHtml = `<details class="b21-install"${dir}>`

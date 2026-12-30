@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, updateCustomerProfile, whatsappPhoneFor, receiptPhoneSaveField, findPhoneConflicts, sanitizeCustomerBlock } from './core.js';
+import { calculatePaymentAllocations, canonicalPaymentDate, updateCustomerProfile, whatsappPhoneFor, receiptPhoneSaveField, findPhoneConflicts, sanitizeCustomerBlock } from './core.js';
 import { vacationHoldState, sanitizePauseFields } from './pause-billing.js';
 import { isShielded, sanitizeShieldFields } from './suspension-shield.js';
 import { canonicalMohalla } from './phase3.js';
@@ -440,6 +440,30 @@ export function recoveryCardBreakdown(row) {
   };
 }
 
+// Batch29 Due: waada guard EK hai har owner-ui satah par —
+// slash/dot/Urdu waada canonicalPaymentDate se wahi waada hai
+// jo scorer ne row mein rakha; Feb31 waada kabhi nahi (row par
+// waadaDue=true likha ho tab bhi), aur haath ki bani row par
+// slash waada baghair waadaDue ke bhi pill/search mein sach hai.
+const recoveryWaadaDate = (row) => canonicalPaymentDate(row?.promiseDate);
+let waadaTodayCache = { at: 0, day: '' };
+const recoveryWaadaToday = () => {
+  const now = Date.now();
+  if (now - waadaTodayCache.at > 60000) {
+    waadaTodayCache = {
+      at: now,
+      day: new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }),
+    };
+  }
+  return waadaTodayCache.day;
+};
+const recoveryWaadaDue = (row, today = recoveryWaadaToday()) => {
+  const date = recoveryWaadaDate(row);
+  if (date) return date <= today;
+  if (typeof row?.promiseDate === 'string' && row.promiseDate.trim()) return false;
+  return !!row?.waadaDue;
+};
+
 // Batch19 DUE2: the draft details from one scorer row — the real
 // split (bill dues / manual baqaya / ticket / boost), old bill
 // arrears alone as Previous balance, arrears/current cents and
@@ -460,10 +484,10 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
   // Batch26 Due: ghalat calendar waada tareekh (2026-02-31) draft
   // mein nahi jati — scorer bhi yehi sakht jaanch rakhta hai, is
   // liye chip, High floor aur draft satar teeno ek saath ghayab
-  // hotay hain, aadha sach kabhi nahi dikhta.
-  const promiseDateText = typeof row?.promiseDate === 'string' ? row.promiseDate.trim() : '';
-  const promiseDateValid = /^\d{4}-\d{2}-\d{2}$/.test(promiseDateText)
-    && new Date(`${promiseDateText}T00:00:00Z`).toISOString().slice(0, 10) === promiseDateText;
+  // hotay hain, aadha sach kabhi nahi dikhta. Batch29 Due:
+  // slash/dot/Urdu waada canonical shakal mein draft mein jata hai.
+  const promiseDateText = recoveryWaadaDate(row) ?? '';
+  const promiseDateValid = promiseDateText !== '';
   const promiseAsOf = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
     ? referenceDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
     : (/^\d{4}-\d{2}-\d{2}$/.test(String(referenceDate ?? '').slice(0, 10)) ? String(referenceDate).slice(0, 10) : null);
@@ -474,7 +498,7 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
     outstanding: row?.outstanding ?? 0,
     // Previous balance is old bill arrears only now.
     previousBalance: centsPart(row?.billArrearsCents) / 100,
-    dueDate: row?.oldestDueDate ?? null,
+    dueDate: canonicalPaymentDate(row?.oldestDueDate),
     packageName: row?.package,
     paymentAmount: latest?.amount,
     paymentDate: latest?.date,
@@ -610,7 +634,7 @@ export function recoveryMohallaMatches(area, filter) {
 // filter banner — wohi qanoon jo row match/render inline rakhtay hain.
 export function recoveryPriorityMatches(row, priority) {
   if (!priority || priority === 'all') return true;
-  if (priority === 'waada') return !!row?.waadaDue;
+  if (priority === 'waada') return recoveryWaadaDue(row);
   // Batch16 Due: Charges pill — every row with pending ticket/boost
   // charges (charges-only AND bill+charges), Waada-style cross-cut.
   if (priority === 'charges') return row?.chargesCents > 0;
@@ -660,7 +684,7 @@ export function recoveryQueryWithoutInstallWords(query) {
 // aanay wala — pill ka waadaDue is se tang hai, woh achhoota).
 export function recoveryCardWordMatches(row, condition) {
   if (condition === 'installation') return row?.installationPendingCents > 0;
-  if (condition === 'waada') return !!row?.waadaDue || !!row?.promiseDate;
+  if (condition === 'waada') return recoveryWaadaDue(row) || !!recoveryWaadaDate(row);
   if (condition === 'charges') return row?.chargesCents > 0;
   if (condition === 'baqaya') return row?.manualBaqayaCents > 0;
   if (condition === 'arrears') return row?.arrearsCents > 0 || row?.billArrearsCents > 0;
@@ -743,7 +767,7 @@ export function recoveryRowMatches(row, customer, filter = {}) {
   const recoveryFilter = { query: '', mohalla: 'all', priority: 'all', ...(filter ?? {}) };
   const priority = recoveryFilter.priority ?? 'all';
   // recoveryPriorityMatches ka wohi qanoon (banner helper), yahan inline.
-  if (!recoveryFilter.ignorePriority && priority === 'waada' && !row.waadaDue) return false;
+  if (!recoveryFilter.ignorePriority && priority === 'waada' && !recoveryWaadaDue(row)) return false;
   if (!recoveryFilter.ignorePriority && recoveryFilter.priority==='charges'&&!(row.chargesCents>0)) return false;
   if (!recoveryFilter.ignorePriority && priority==='installation'&&!(row.installationPendingCents>0)) return false;
   if (!recoveryFilter.ignorePriority && priority !== 'all' && priority !== 'waada' && priority !== 'charges' && priority !== 'installation' && row.group !== priority) return false;
@@ -1374,10 +1398,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       const filtered=[];let cents=0,arrears=0,current=0;
       for(const row of group.customers){
         if(!recoveryRowMatches(row,customerById.get(row.customerId)??null,{...recoveryFilter,ignorePriority:true}))continue;
-        pillCounts.all++;if(row.waadaDue)pillCounts.waada++;if(row.chargesCents>0)pillCounts.charges++;if(row.installationPendingCents>0)pillCounts.installation++;
+        pillCounts.all++;if(recoveryWaadaDue(row,waadaToday))pillCounts.waada++;if(row.chargesCents>0)pillCounts.charges++;if(row.installationPendingCents>0)pillCounts.installation++;
         pillCounts[row.group]=(pillCounts[row.group]??0)+1;
         // recoveryPriorityMatches ka wohi qanoon, render pass mein inline.
-        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:recoveryFilter.priority==='installation'?row.installationPendingCents>0:row.group===recoveryFilter.priority);
+        const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?recoveryWaadaDue(row,waadaToday):recoveryFilter.priority==='charges'?row.chargesCents>0:recoveryFilter.priority==='installation'?row.installationPendingCents>0:row.group===recoveryFilter.priority);
         if(!priorityOk)continue;
         filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);recoveryShownFutureCents+=(row.futureBillCents||0);recoveryShownInstallCents+=(row.installationPendingCents||0);recoveryShownUpcomingCents+=(row.upcomingBoostCents||0);
       }
@@ -1402,7 +1426,9 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const lastPaidLine=lastPaid?t('due_last_payment',null,{date:dueDateLabel(lastPaid.date),amount:Number(lastPaid.amount||0).toLocaleString('en-PK')}):t('due_never_paid');
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
-        const waadaChip=row.promiseDate?` <span class="ds-chip ${row.promiseDate<waadaToday?'ds-chip--overdue':row.promiseDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(row.promiseDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(row.promiseDate)}):row.promiseDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(row.promiseDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}${row.promiseAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
+        // Batch29 Due: chip canonical waada parhta hai — slash waada ghayab nahi, Feb31 chip nahi.
+        const waadaDate=canonicalPaymentDate(row.promiseDate);
+        const waadaChip=waadaDate?` <span class="ds-chip ${waadaDate<waadaToday?'ds-chip--overdue':waadaDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(waadaDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(waadaDate)}):waadaDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(waadaDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}${row.promiseAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
         // Batch27 Due: card breakdown ek poori chaudi satar
         // (head ke neechay, tang amount column mein nahi) —
         // named hisay har ek EK dafa (due bill / next month /

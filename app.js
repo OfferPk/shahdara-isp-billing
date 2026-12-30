@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary
+  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -5984,7 +5984,10 @@ function renderUptimePanel(customer) {
 // the profile re-derives the count with the engine's exact rule (valid
 // price + month <= current Pakistan month). No engine module changes.
 function profileAvgPaymentBasis(customer) {
-  const pricedMonths = new Set((customer.bills ?? []).filter(bill => bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0 && bill.month <= pakistanMonthNow()).map(bill => bill.month)).size;
+  // Batch29 Due: basis mirror bhi canonical mahina parhta hai —
+  // slash/dot/Urdu mahina wahi mahina hai jo behavior gintaa
+  // hai, namumkin mahina bahar, duplicate shaklein ek dafa.
+  const pricedMonths = new Set((customer.bills ?? []).map(bill => ({ bill, month: canonicalBillMonth(bill?.month) })).filter(({ bill, month }) => month !== null && bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0 && month <= pakistanMonthNow()).map(({ month }) => month)).size;
   if (pricedMonths === 0) return t('prof_stat_avg_basis_none');
   return pricedMonths === 1 ? t('prof_stat_avg_basis_1', null, { months: pricedMonths }) : t('prof_stat_avg_basis_n', null, { months: pricedMonths });
 }

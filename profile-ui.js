@@ -1,4 +1,4 @@
-import { PAYMENT_METHODS, calculatePaymentAllocations, derivedBillStatus, formatPKR, listTransactions, nextCycleDueDateFromBillMonth, searchCustomers, whatsappPhoneFor } from './core.js';
+import { PAYMENT_METHODS, calculatePaymentAllocations, canonicalBillMonth, canonicalPaymentDate, derivedBillStatus, formatPKR, listTransactions, nextCycleDueDateFromBillMonth, paymentCopyKey, searchCustomers, whatsappPhoneFor } from './core.js';
 import { arrearsBreakdownTextLines, fifoRemainingForBill, fifoTextLines } from './billing-cycle.js';
 import { billClarityBreakdown } from './billing-clarity.js';
 import { sanitizePauseFields, vacationHoldState } from './pause-billing.js';
@@ -90,6 +90,12 @@ const safeLine = (value, limit = 120) => String(value ?? '').replace(/[\r\n\u202
 //   - ghalat calendar tareekh (2026-02-31) wali adaigi bahar
 //     hai — woh string-sort mein sab se aagay aa kar asal
 //     aakhri adaigi ko chhupa deti thi.
+// Batch29 Due: slash/dot/Urdu adaigi bhi wahi adaigi hai —
+// tareekh canonicalPaymentDate se, mahina canonicalBillMonth
+// se, aur copy pehchan core paymentCopyKey hai (id|rakam|
+// canonical tareekh), taake '2026/12/10' wali aakhri adaigi
+// last-payment se ghayab na ho aur copy shaklein ek receipt
+// rahen. Feb31 phir bhi bahar hai.
 // Reversal netting allocation engine (core reversalNetting)
 // jaisi hai: reversal sirf tab kat-ta hai jab woh asal
 // negative linked entry ho (reversalLinkOf — voided reversal
@@ -114,8 +120,8 @@ export function latestReceiptFor(customer) {
     if (!bill || typeof bill !== 'object') continue;
     for (const payment of (Array.isArray(bill.payments) ? bill.payments : [])) {
       if (!payment || typeof payment !== 'object') continue;
-      if (typeof payment.id === 'string' && payment.id) {
-        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+      const copyKey = paymentCopyKey(payment);
+      if (copyKey) {
         if (seenCopyKeys.has(copyKey)) continue;
         seenCopyKeys.add(copyKey);
       }
@@ -152,14 +158,20 @@ export function latestReceiptFor(customer) {
     if (reversalLinkOf(payment)) continue;
     const amount = Number(payment.amount);
     if (!Number.isFinite(amount) || !(amount > 0)) continue;
-    if (!validCalendarDate(payment.date)) continue;
+    // ISO tareekh validCalendarDate se, slash/dot/Urdu tareekh
+    // canonicalPaymentDate se — dono ka matlab ek asal din hai;
+    // Feb31 dono se bahar hai.
+    if (!validCalendarDate(payment.date) && !canonicalPaymentDate(payment.date)) continue;
+    const canonicalDate = canonicalPaymentDate(payment.date);
+    if (!canonicalDate) continue;
     const originalCents = Math.round(amount * 100);
     const reversedCents = reversedCentsByPayment.get(payment) ?? 0;
     const effectiveCents = originalCents - reversedCents;
     if (effectiveCents <= 0) continue;
     const candidate = {
       ...payment,
-      month: bill.month,
+      date: canonicalDate,
+      month: canonicalBillMonth(bill.month) ?? bill.month,
       amount: effectiveCents / 100,
       originalAmount: originalCents / 100,
       reversedAmount: reversedCents / 100,

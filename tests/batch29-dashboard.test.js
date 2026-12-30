@@ -321,7 +321,7 @@ test('B29 fix4 i18n: 6 naye keys EN+UR dono, interpolation saaf', () => {
     }
   }
   assert.equal(t('wada_home_basis', 'en', params), '9/10 kept');
-  assert.equal(t('wada_home_amounts', 'en', params), 'Due today Rs 1,500 · Broken Rs 20,000');
+  assert.equal(t('wada_home_amounts', 'en', params), 'Due today PKR 1,500 · Broken PKR 20,000');
   assert.ok(t('wada_home_cancelled_only', 'ur').includes('منسوخ'));
   assert.ok(t('wada_rescheduled_line', 'ur', params).includes('2'));
   const nav = read('nav-language.js');

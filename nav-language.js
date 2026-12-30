@@ -6370,7 +6370,7 @@ export const TRANSLATIONS = {
     wada_home_none: 'No promises recorded yet',
     wada_home_cancelled_only: 'Only cancelled promises — none kept or broken yet',
     wada_home_basis: '{kept}/{decided} kept',
-    wada_home_amounts: 'Due today Rs {today} · Broken Rs {broken}',
+    wada_home_amounts: 'Due today PKR {today} · Broken PKR {broken}',
     wada_rescheduled_line: 'Rescheduled {count}× · first promised {date}',
     wada_rescheduled_at_least: 'Rescheduled at least {count}× · first promised {date}',
     wada_no_date: 'No promised date',

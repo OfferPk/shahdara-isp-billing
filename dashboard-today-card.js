@@ -7,8 +7,7 @@
  * keeps — nothing here edits a bill, a payment, or a customer.
  * Today's collections and payment count come from the daily closing
  * summary for the dashboard's own day (voided receipts are history,
- * never collected cash; archived customer ki aaj ki cash bhi ek
- * hi pool mein hai, Batch24), and
+ * never collected cash, and archived customers never appear), and
  * the dues due today are the positive remaining balances of the
  * bills whose due date is today, read through the allocation
  * engine, so a bill already paid in full counts for nothing. A day

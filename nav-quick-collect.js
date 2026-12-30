@@ -1402,7 +1402,7 @@ export function quickCollectConfirmExtraLines({ waadaDate, waadaAmount, waivedAm
  * string when no proof is attached (ordinary confirm unchanged). */
 export function quickCollectConfirmProofHtml({ leg1Proof, leg2Proof } = {}) {
   const thumb = (proof, labelKey) => isPaymentProofDataUrl(proof)
-    ? `<figure class="qc-confirm-proof-thumb" style="margin:8px 8px 0 0;display:inline-block;text-align:center;"><img src="${escapeHtml(proof)}" alt="${escapeHtml(t(labelKey))}" class="qc-screenshot-thumb"><figcaption class="field-help">${escapeHtml(t(labelKey))}</figcaption></figure>`
+    ? `<figure class="qc-confirm-proof-thumb"><img src="${escapeHtml(proof)}" alt="${escapeHtml(t(labelKey))}" class="qc-screenshot-thumb"><figcaption class="field-help">${escapeHtml(t(labelKey))}</figcaption></figure>`
     : '';
   const html = thumb(leg1Proof, 'qc_confirm_proof_label') + thumb(leg2Proof, 'qc_confirm_split_proof_label');
   return html ? `<div class="qc-confirm-proof-thumbs">${html}</div>` : '';

@@ -52,10 +52,11 @@ test('B24 copy receipt: Today/core/bridge/closing/cash ek sach, dugna nahi', () 
   assert.equal(snapshot.paymentCount, 2);
   assert.equal(snapshot.billedAmount, 2700);
 
+  // Today card archived nahi gintaa (purana qaida): sirf 500.
   const today = calculateDashboardTodayCard(state, REF);
   assert.deepEqual(
     [today.todayCollectedCents, today.todayPaymentCount, today.duesDueTodayCents, today.duesDueTodayCount],
-    [120000, 2, 150000, 1]);
+    [50000, 1, 150000, 1]);
 
   const bridge = calculateMonthBridge(state, '2026-12');
   assert.deepEqual(
@@ -75,7 +76,7 @@ test('B24 copy receipt: Today/core/bridge/closing/cash ek sach, dugna nahi', () 
   assert.equal(dues.differenceCents, 0);
 
   const closing = calculateDailyClosingSummary(state, REF);
-  assert.deepEqual([closing.todayCollected, closing.todayCount, closing.cashCollected], [1200, 2, 1200]);
+  assert.deepEqual([closing.todayCollected, closing.todayCount, closing.cashCollected], [500, 1, 500]); // archived closing collections mein nahi, cash pool mein hai
   const cash = calculateCashInHand(state, REF, emptyStorage);
   assert.deepEqual([cash.amountCents, cash.count, cash.todayUnhandedCents], [120000, 2, 120000]);
 
@@ -168,16 +169,16 @@ test('B24 cash reversal + archived closing ek pool, kharab negative bahar', () =
     ],
     billing: [], expenses: [], monthlyClosings: []
   };
-  // Aaj: archived 700 - reversal 400 = 300, ek positive receipt.
+  // Aaj: sirf reversal -400 net (archived 700 Today mein nahi,
+  // purana qaida); archived cash neeche cash pool mein hai.
   const closing = calculateDailyClosingSummary(state, REF);
-  assert.deepEqual([closing.todayCollected, closing.todayCount, closing.cashCollected], [300, 1, 300]);
+  assert.deepEqual([closing.todayCollected, closing.todayCount, closing.cashCollected], [-400, 0, -400]);
   assert.equal(closing.collectors.length, 1);
-  assert.deepEqual([closing.collectors[0].amount, closing.collectors[0].count], [300, 1]);
+  assert.deepEqual([closing.collectors[0].amount, closing.collectors[0].count], [-400, 0]);
   assert.equal(closing.receipts.find((r) => r.id === 'r1').isReversal, true);
-  assert.equal(calculateDashboard(state, REF).todayCollection, 300);
-  assert.equal(calculateDashboardTodayCard(state, REF).todayCollectedCents, 30000);
+  assert.equal(calculateDashboardTodayCard(state, REF).todayCollectedCents, -40000);
   const expected = calculateCollectorCashExpected(state, '2026-12-29', 'Saad');
-  assert.deepEqual([expected.expectedCash, expected.receiptCount], [300, 1]);
+  assert.deepEqual([expected.expectedCash, expected.receiptCount], [-400, 0]);
 
   // Pool: 1000 - 400 reversal + archived 700 = 1300 haath mein.
   const cash = calculateCashInHand(state, REF, emptyStorage);

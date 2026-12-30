@@ -85,7 +85,7 @@ function isRecordValue(value) {
 // net hota hai — wahi qaida jo core cash-by-date surfaces gintay
 // hain; baghair link wali negative satar kharab record hai, woh
 // kuch nahi ghatati. Archived customer ki cash bhi usi pool mein
-// hai jis mein cash-in-hand (Batch23) aur Today KPI gintay hain.
+// hai (cash-in-hand pool); Today collections archived nahi gintay.
 function signedMoneyValue(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
   if (typeof value !== 'string') return null;
@@ -234,13 +234,15 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
   const daysInMonth = new Date(year, monthNum, 0).getDate() || 30;
 
   // Calculate month billed revenue to derive daily target benchmark.
-  // Batch24: billed wahi deduped canonical pool jo closing snapshot
-  // gintaa hai — duplicate/'2026/12' satar dugna nahi, archived
-  // shamil (receipt pool bhi archived shamil hai, ek sach).
+  // Batch24: billed deduped canonical satar par — duplicate/
+  // '2026/12' satar dugna nahi. Archived customer Today/closing
+  // collections mein nahi gintaa (purana qaida, print summary bhi
+  // yahi kehta hai); archived ki physical cash sirf cash-in-hand
+  // pool mein hai jahan haath ki rakam ka hisaab hota hai.
   let monthBilledCents = 0;
   const billedCustomerIds = new Set();
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!isRecordValue(customer)) continue;
+    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
     const custKey = recordIdKey(customer.id);
     if (custKey) {
       if (billedCustomerIds.has(custKey)) continue;
@@ -268,9 +270,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
 
   const seenPaymentIds = new Set();
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    // Batch24: archived customer ki receipt bhi closing pool mein
-    // hai — cash haath mein hai to register se ghayab nahi hogi.
-    if (!isRecordValue(customer)) continue;
+    if (!isRecordValue(customer) || isTrueMarkValue(customer.archived)) continue;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
     for (const bill of bills) {
       if (!isRecordValue(bill)) continue;

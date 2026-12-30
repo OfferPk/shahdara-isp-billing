@@ -219,7 +219,9 @@ export function calculateDashboardKpis(state, referenceDate = new Date(), snapsh
       ? canonicalBillMonth(value.trim().slice(0, 7)) : null);
     const connMonth = monthOfDate(customer.connectionDate);
     const addedMonth = monthOfDate(customer.addedOn);
-    if (connMonth === currentMonth || (!connMonth && addedMonth === currentMonth)) {
+    const connPresent = typeof customer.connectionDate === 'string'
+      && customer.connectionDate.trim() !== '';
+    if (connMonth === currentMonth || (!connPresent && addedMonth === currentMonth)) {
       newConnectionsCount++;
     }
 

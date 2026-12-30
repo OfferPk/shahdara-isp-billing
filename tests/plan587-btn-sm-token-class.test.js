@@ -147,7 +147,7 @@ test('G1: the token counter itself is token-exact (btn-sm vs action-btn-sm)', ()
   assert.equal(countClassToken(sample, 'action-btn-sm'), 1, 'action-btn-sm counts only as itself');
 });
 
-test('G1: app.js carries 33 btn-sm occurrences; JS total is 89 (and zero exact-style carriers remain)', () => {
+test('G1: app.js carries 33 btn-sm occurrences; JS total is 90 (and zero exact-style carriers remain)', () => {
   // Spec correction: "23 times in app.js" is neither lines (25) nor
   // occurrences (33) (repro B2/S2).
   assert.equal((appJs.match(/btn-sm/g) || []).length, 33, 'substring btn-sm occurrences in app.js');
@@ -167,7 +167,7 @@ test('G1: app.js carries 33 btn-sm occurrences; JS total is 89 (and zero exact-s
       if (m[1].split(/\s+/).includes('btn-sm')) jsTotal += 1;
     }
   }
-  assert.equal(jsTotal, 89 /* Batch21 install edit +1 */ /* Business Khooji UI +8 btn-sm 2026-12-29 */,  'standalone btn-sm class tokens across root *.js');
+  assert.equal(jsTotal, 90 /* Batch24 Khooji clear-done +1 */ /* Batch21 install edit +1 */ /* Business Khooji UI +8 btn-sm 2026-12-29 */,  'standalone btn-sm class tokens across root *.js');
   // Zero exact-style carriers among btn-sm buttons, per the D5/D6/D7
   // scope: 0 in index.html btn-sm tags, 0 in the 3 JS templates. The
   // one remaining exact-style string in the repo is the D7(a)

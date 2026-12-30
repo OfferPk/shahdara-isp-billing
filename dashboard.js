@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, PAYMENT_METHODS } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
@@ -109,7 +109,7 @@ export function readLedgerPayments(state) {
         if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
         const date = canonicalPaymentDate(payment.date);
         if (!date) continue;
-        if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
+        if ((canonicalMoneyCents(payment.amount) ?? 0) < 0 && reversalLinkOf(payment) === null) continue;
         const copyKey = paymentCopyKey(payment);
         if (copyKey) {
           if (seenCopies.has(copyKey)) continue;
@@ -153,7 +153,7 @@ export function calculateMonthBridge(state, month) {
     for (const bill of bills) {
       for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
         if (!payment || isVoidedPayment(payment)) continue;
-        if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
+        if ((canonicalMoneyCents(payment.amount) ?? 0) < 0 && reversalLinkOf(payment) === null) continue;
         // Batch27: copy pehchan canonical tareekh par — copy par
         // '2026/12/30' likha ho tab bhi ek dafa.
         const copyKey = paymentCopyKey(payment);
@@ -384,12 +384,38 @@ export function calculateCollectionVelocity(state, referenceDate = new Date()) {
  * labelled hai, billDue alag hai — totalDue = billDue + manualDue.
  * Archived canonical pehchan se bahar ('false' zinda hai).
  */
+// Batch28 Dashboard (Chief, 2026-12-30): percent largest-remainder
+// par — har bucket alag round karne se 50+17+17+17=101 bolta tha.
+// Ab jama hamesha 100 hai (kul > 0 ho to); barabar remainder par
+// bari gintee, phir tartib jeet-ti hai, taake nateeja har dafa
+// wahi ho. Health aur Churn dono yahi istemal kartay hain.
+export function largestRemainderPercents(counts) {
+  const total = counts.reduce((sum, count) => sum + (count > 0 ? count : 0), 0);
+  if (!(total > 0)) return counts.map(() => 0);
+  const exact = counts.map((count) => (count > 0 ? (count / total) * 100 : 0));
+  const percents = exact.map((value) => Math.floor(value));
+  let remainder = 100 - percents.reduce((sum, value) => sum + value, 0);
+  const order = exact
+    .map((value, index) => ({ index, frac: value - percents[index], count: counts[index] }))
+    .sort((a, b) => b.frac - a.frac || b.count - a.count || a.index - b.index);
+  for (const { index } of order) {
+    if (remainder <= 0) break;
+    percents[index] += 1;
+    remainder -= 1;
+  }
+  return percents;
+}
+
 export function calculateCustomerHealthBreakdown(state, referenceDate = new Date()) {
   const allocations = calculatePaymentAllocations(state || { customers: [] });
   const retainedMonths = new Set(monthsForHistory(referenceDate));
 
   let totalTracked = 0;
-  const bucket = (category, label) => ({ category, label, count: 0, percent: 0, totalDue: 0, billDue: 0, manualDue: 0, customerIds: [] });
+  // Batch28: dues cents mein jama, aakhir mein ek dafa rupees —
+  // har customer alag round karne se 0.50x3 health mein 3 bolta
+  // tha jabke KPI dues 1.50 thay. billDue/manualDue/totalDue ab
+  // paisa-exact hain, *Cents satar asal jama hai.
+  const bucket = (category, label) => ({ category, label, count: 0, percent: 0, totalDue: 0, billDue: 0, manualDue: 0, totalDueCents: 0, billDueCents: 0, manualDueCents: 0, customerIds: [] });
   const goodStanding = bucket('goodStanding', 'Good Standing');
   const watchlist = bucket('watchlist', 'Watchlist (1 Due)');
   const delinquent = bucket('delinquent', 'Delinquent (2+ Dues)');
@@ -419,18 +445,21 @@ export function calculateCustomerHealthBreakdown(state, referenceDate = new Date
     else target = delinquent;
     target.count++;
     target.customerIds.push(customer.id);
-    target.billDue += Math.round(billDueCents / 100);
-    target.manualDue += Math.round(manualDueCents / 100);
-    target.totalDue = target.billDue + target.manualDue;
+    target.billDueCents += billDueCents;
+    target.manualDueCents += manualDueCents;
   }
 
-  if (totalTracked > 0) {
-    for (const b of [goodStanding, watchlist, delinquent, offline]) {
-      b.percent = Math.round((b.count / totalTracked) * 100);
-    }
-  }
-  const manualDueTotal = [goodStanding, watchlist, delinquent, offline]
-    .reduce((sum, b) => sum + b.manualDue, 0);
+  const buckets = [goodStanding, watchlist, delinquent, offline];
+  const percents = largestRemainderPercents(buckets.map((b) => b.count));
+  buckets.forEach((b, index) => {
+    b.percent = percents[index];
+    b.totalDueCents = b.billDueCents + b.manualDueCents;
+    b.billDue = b.billDueCents / 100;
+    b.manualDue = b.manualDueCents / 100;
+    b.totalDue = b.totalDueCents / 100;
+  });
+  const manualDueTotal = buckets
+    .reduce((sum, b) => sum + b.manualDueCents, 0) / 100;
 
   return {
     totalTracked,
@@ -592,8 +621,11 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
   const moderateRiskCustomers = [];
   const lowRiskCustomers = [];
 
-  let highRiskTotalDue = 0;
-  let moderateRiskTotalDue = 0;
+  // Batch28: dues cents mein jama, aakhir ek dafa rupees —
+  // har customer round karne se 0.50x3 churn mein 3 bolta tha,
+  // KPI dues 1.50. Percent largest-remainder, jama 100.
+  let highRiskTotalDueCents = 0;
+  let moderateRiskTotalDueCents = 0;
 
   const todayKey = pktDateStr(referenceDate);
   for (const customer of (state.customers ?? [])) {
@@ -632,7 +664,7 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
         if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
         const date = canonicalPaymentDate(payment.date);
         if (!date || date > todayKey) continue;
-        if (!(Number(payment.amount) > 0)) continue;
+        if (!((canonicalMoneyCents(payment.amount) ?? 0) > 0)) continue; // '1,000'/'۱۰۰۰' bhi asal adaigi hai
         const copyKey = paymentCopyKey(payment);
         if (copyKey) {
           if (seenCopies.has(copyKey)) continue;
@@ -642,7 +674,7 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       }
     }
 
-    const totalDue = Math.round(totalDueCents / 100);
+    const totalDue = totalDueCents / 100;
     const riskFactors = [];
 
     let daysSinceLastPayment = null;
@@ -677,8 +709,9 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       phone: customer.phone || '',
       serviceStatus: customer.serviceStatus || 'not-set',
       totalDue,
-      billDue: Math.round(billDueCents / 100),
-      manualDue: Math.round(manualDueCents / 100),
+      totalDueCents,
+      billDue: billDueCents / 100,
+      manualDue: manualDueCents / 100,
       unpaidBillsCount,
       latestPaymentDate,
       daysSinceLastPayment,
@@ -689,7 +722,7 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       customerSummary.riskLevel = 'high';
       customerSummary.riskBadge = 'High Risk';
       highRiskCustomers.push(customerSummary);
-      highRiskTotalDue += totalDue;
+      highRiskTotalDueCents += totalDueCents;
     } else if (unpaidBillsCount === 1 || isOffline || isUnset || !customer.packageSpeed) {
       customerSummary.riskLevel = 'moderate';
       customerSummary.riskBadge = 'Moderate Risk';
@@ -698,7 +731,7 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
         if (!customer.packageSpeed) riskFactors.push('Package speed not set');
       }
       moderateRiskCustomers.push(customerSummary);
-      moderateRiskTotalDue += totalDue;
+      moderateRiskTotalDueCents += totalDueCents;
     } else {
       customerSummary.riskLevel = 'low';
       customerSummary.riskBadge = 'Healthy';
@@ -713,15 +746,16 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
   const moderateRiskCount = moderateRiskCustomers.length;
   const lowRiskCount = lowRiskCustomers.length;
 
-  const highPercent = totalCustomers > 0 ? Math.round((highRiskCount / totalCustomers) * 100) : 0;
-  const moderatePercent = totalCustomers > 0 ? Math.round((moderateRiskCount / totalCustomers) * 100) : 0;
-  const lowPercent = totalCustomers > 0 ? Math.round((lowRiskCount / totalCustomers) * 100) : 0;
+  const [highPercent, moderatePercent, lowPercent] =
+    largestRemainderPercents([highRiskCount, moderateRiskCount, lowRiskCount]);
 
   const churnRiskScore = totalCustomers > 0
     ? Math.min(100, Math.round(((highRiskCount * 1.0 + moderateRiskCount * 0.5) / totalCustomers) * 100))
     : 0;
 
-  const atRiskRevenue = highRiskTotalDue + moderateRiskTotalDue;
+  const highRiskTotalDue = highRiskTotalDueCents / 100;
+  const moderateRiskTotalDue = moderateRiskTotalDueCents / 100;
+  const atRiskRevenue = (highRiskTotalDueCents + moderateRiskTotalDueCents) / 100;
 
   let riskTier = 'low';
   let riskTierLabel = 'Low Churn Risk';
@@ -743,12 +777,14 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       count: highRiskCount,
       percent: highPercent,
       totalDue: highRiskTotalDue,
+      totalDueCents: highRiskTotalDueCents,
       customers: highRiskCustomers
     },
     moderateRisk: {
       count: moderateRiskCount,
       percent: moderatePercent,
       totalDue: moderateRiskTotalDue,
+      totalDueCents: moderateRiskTotalDueCents,
       customers: moderateRiskCustomers
     },
     lowRisk: {

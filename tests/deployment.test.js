@@ -286,7 +286,7 @@ test('production build includes required imported feature modules and the packag
 test('customer cards and profile summaries expose cumulative actual receipts and date-based tenure', () => {
   assert.match(core, /export function summarizeCustomerReceipts/);
   assert.match(core, /export function summarizeCustomerTenure/);
-  assert.match(app, /summarizeCustomerReceipts/);
+  assert.match(app, /customerReceiptSummary/); // Batch28 lifetime ek universe
   assert.match(app, /summarizeCustomerTenure/);
   assert.match(app, /t\('prof_receipts_total'\)/); // phase 3: receipts total label renders via t()
   assert.match(app, /const shellTop = appShell\.getBoundingClientRect\(\)\.top \+ window\.scrollY/);

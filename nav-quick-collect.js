@@ -207,7 +207,7 @@ import { QUICK_COLLECT_REVERSAL_UNDO_WINDOW_MS, QUICK_COLLECT_REVERSAL_UNDO_REAS
 import { offlineSavedBadge, offlineSavedBadgeHtml, offlineSavedBadgeLatestTime } from './offline-saved-badge.js';
 import { settlementPreview, settlementPreviewMarkup } from './partial-settlement-preview.js';
 import { overpaymentExtraCents } from './overpayment-choice.js';
-import { requiresLargeCashApproval, LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from './large-cash-approval.js';
+import { requiresLargeCashApproval, normalizeLargeCashApproval, LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from './large-cash-approval.js';
 import { underpaymentWarning, underpaymentWarningLineText, underpaymentRemainingCents } from './underpayment-warning.js';
 import { openSuspensionFor, suspendedWarningLineText } from './suspended-warning.js';
 import { formatWhatsAppUrl, normalizePakistaniWhatsAppPhone, paymentSaveErrorMessage, validatePakistanPhone, wirePaymentFieldGuidance } from './form-validation.js';
@@ -335,13 +335,39 @@ export function receiptEditorDuplicateTid(state, transactionId, paymentId) {
 // operator), and a TID already recorded on ANOTHER payment needs
 // the duplicate card's confirm + reason bypass first. Returns
 // 'tid-required', 'duplicate' or null.
-export function receiptEditorSaveGuard({ method, transactionId, overrideReason, duplicate, duplicateBypassed } = {}) {
-  if (!isDigitalPaymentMethod(String(method ?? ''))) return null;
+// Batch28 QC4: a cash-family method over the large-cash threshold
+// needs the approver recorded too — the editor used to move a
+// 15,000 Easypaisa receipt to Cash with no approver at all, while
+// a fresh recording of the same money demands one. The approver
+// is read through the same normalizer core stamps with, so a
+// placeholder name never passes here only to fail there. Callers
+// that pass no amount keep the Batch27 behaviour exactly.
+export function receiptEditorSaveGuard({ method, amount, approver, thresholdCents = LARGE_CASH_DEFAULT_THRESHOLD_CENTS, transactionId, overrideReason, duplicate, duplicateBypassed } = {}) {
+  const methodText = String(method ?? '').trim();
+  if (methodText && isCashPaymentMethod(methodText)) {
+    const amountCents = Math.round(Number(amount) * 100);
+    if (requiresLargeCashApproval(true, amountCents, thresholdCents)
+      && !normalizeLargeCashApproval(approver, { isCash: true, amountCents, thresholdCents })) {
+      return 'large-cash';
+    }
+    return null;
+  }
+  if (!isDigitalPaymentMethod(methodText)) return null;
   const txn = String(transactionId ?? '').trim();
   const override = String(overrideReason ?? '').trim();
   if (!txn && !override) return 'tid-required';
   if (txn && duplicate && duplicateBypassed !== true) return 'duplicate';
   return null;
+}
+
+// Batch28 QC3: a failed re-pick never erases the proof already
+// attached — the toast says plainly which of the two happened:
+// the old proof is still there, or (no old proof) the pick simply
+// could not be stored. One key decision for both legs.
+export function quickCollectProofPickFailureKey(existingProof) {
+  return String(existingProof ?? '').trim()
+    ? 'qc_proof_pick_failed_kept_old'
+    : 'proof_too_large';
 }
 
 // Batch23 QC4: the tendered amount is ONE figure — leg 1 plus leg 2
@@ -2329,6 +2355,10 @@ export function executeQuickCollection(state, {
     method: pMethod,
     paidBy: paidBy ? String(paidBy).trim() : '',
     paidByContributor: contributorStamp,
+    // Batch28 QC4: the approver stamp read back off the STORED
+    // payment, so the receipt editor pre-fills exactly what core
+    // kept (null on a payment that needed no approval).
+    largeCashApproval: newPayment?.largeCashApproval ?? null,
     transactionId: cleanTxnId,
     // SISP-63: read back from the STORED payment so the receipt shows
     // exactly what validatePayment kept (sanitized, digital-only).
@@ -4209,7 +4239,7 @@ export function qcPhoneTelHref(phone) {
   return callable ? `tel:+${callable}` : '';
 }
 
-export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodTxnValue = '', dateMethodOverrideValue = '', dateMethodError = '', dateMethodDupMessage = '', dateMethodDupReasonValue = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
+export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodTxnValue = '', dateMethodOverrideValue = '', dateMethodApproverValue = '', dateMethodError = '', dateMethodDupMessage = '', dateMethodDupReasonValue = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
   // Plan 565: the card reads the same canonical remaining figure as
   // the WhatsApp draft (payableRemaining ?? newTotalDues ??
   // newBalanceDue ?? 0) — payableRemaining is the most complete
@@ -4325,6 +4355,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
             <select class="qc-input" data-qc-datemethod-method aria-label="Payment method">${PAYMENT_METHODS.map(method => `<option value="${escapeHtml(method)}" ${method === dateMethodMethodValue ? 'selected' : ''}>${escapeHtml(method)}</option>`).join('')}${receipt.method && !PAYMENT_METHODS.includes(receipt.method) ? `<option value="${escapeHtml(receipt.method)}" ${receipt.method === dateMethodMethodValue ? 'selected' : ''}>${escapeHtml(receipt.method)}</option>` : ''}</select>
             ${isDigitalPaymentMethod(dateMethodMethodValue) ? `<input class="qc-input" data-qc-datemethod-txn type="text" maxlength="64" value="${escapeHtml(dateMethodTxnValue)}" placeholder="${escapeHtml(t('qc_tid_placeholder'))}" aria-label="${escapeHtml(t('reassign_tid_label'))}" />
             <input class="qc-input" data-qc-datemethod-override type="text" maxlength="100" value="${escapeHtml(dateMethodOverrideValue)}" placeholder="${escapeHtml(t('reassign_override_label'))}" aria-label="${escapeHtml(t('reassign_override_label'))}" />` : ''}
+            ${dateMethodMethodValue && requiresLargeCashApproval(isCashPaymentMethod(dateMethodMethodValue), Math.round(Number(receipt.amount) * 100), LARGE_CASH_DEFAULT_THRESHOLD_CENTS) ? `<input class="qc-input" data-qc-datemethod-approver type="text" maxlength="100" value="${escapeHtml(dateMethodApproverValue)}" placeholder="${escapeHtml(qcText('qc_receipt_large_cash_approver_label', 'Approved by (owner)'))}" aria-label="${escapeHtml(qcText('qc_receipt_large_cash_approver_label', 'Approved by (owner)'))}" />` : ''}
             ${dateMethodError ? `<span class="qc-phone-error" data-qc-datemethod-error role="alert">${escapeHtml(dateMethodError)}</span>` : ''}
             ${dateMethodDupMessage ? `<span class="qc-dup-warning" data-qc-datemethod-dup role="alert">
               <strong>${escapeHtml(t('qc_dup_confirm_title'))}</strong>
@@ -6235,6 +6266,11 @@ export function setupQuickCollectModal({
   // name its TID (or override reason) before it can save.
   let dateMethodTxnValue = '';
   let dateMethodOverrideValue = '';
+  // Batch28 QC4: the editor's large-cash approver value, shown
+  // while the picked method is cash-family over the threshold —
+  // a digital-to-Cash correction of a large receipt must name its
+  // approver before it can save, exactly like a fresh recording.
+  let dateMethodApproverValue = '';
   let dateMethodError = '';
   // Batch27 QC3: the editor's duplicate-TID card state — message,
   // bypass reason and the bypass key armed for THIS payment only.
@@ -6350,10 +6386,19 @@ export function setupQuickCollectModal({
         saveQuickCollectDraft();
       } catch {
         if (!guard.isCurrent(token) || activeCustomerId !== customerAtPick) return;
-        showProofPreview(leg, '');
+        // Batch28 QC3: a failed re-pick keeps the proof already
+        // attached (preview, record-to-be and draft all untouched)
+        // — only the file input clears, so the same file can be
+        // picked again. The toast says the old proof is still
+        // there; with no old proof it is the plain refusal.
         if (input) input.value = '';
-        saveQuickCollectDraft();
-        if (typeof onToast === 'function') onToast(t('proof_too_large'));
+        if (typeof onToast === 'function') {
+          const existingProof = leg === 2 ? splitScreenshotDataUrl : currentScreenshotDataUrl;
+          const failureKey = quickCollectProofPickFailureKey(existingProof);
+          onToast(failureKey === 'proof_too_large'
+            ? t('proof_too_large')
+            : qcText(failureKey, 'That image could not be stored as proof. Your previous proof is still attached.'));
+        }
       }
     });
     removeBtn?.addEventListener('click', () => {
@@ -10381,6 +10426,7 @@ export function setupQuickCollectModal({
     dateMethodMethodValue = '';
     dateMethodTxnValue = '';
     dateMethodOverrideValue = '';
+    dateMethodApproverValue = '';
     dateMethodError = '';
     dateMethodDupMessage = '';
     dateMethodDupReasonValue = '';
@@ -10440,7 +10486,7 @@ export function setupQuickCollectModal({
     const tomorrowStr = getPakistanLocalDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     receiptCardContainer.innerHTML = activeReceipt.splitTender
       ? renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError })
-      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodError, dateMethodDupMessage, dateMethodDupReasonValue, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
+      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodApproverValue, dateMethodError, dateMethodDupMessage, dateMethodDupReasonValue, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
     // Plan 443: the card re-render refreshes the share draft too, so
     // an area change or a share never leaves a stale draft on screen.
     renderReceiptShareDraft();
@@ -11046,6 +11092,12 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-datemethod-override]')) {
         dateMethodOverrideValue = event.target.value ?? '';
       }
+      // Batch28 QC4: the approver value rides in closure state
+      // the same way, so the method-change re-render below (which
+      // shows/hides that field) never loses what was typed.
+      if (event.target?.closest?.('[data-qc-datemethod-approver]')) {
+        dateMethodApproverValue = event.target.value ?? '';
+      }
       if (event.target?.closest?.('[data-qc-split-date-input]')) {
         splitDateValue = event.target.value ?? '';
       }
@@ -11068,10 +11120,14 @@ export function setupQuickCollectModal({
         // Batch26 QC: picking a digital method reveals the TID /
         // override fields at once (and picking Cash hides them) —
         // the save must never be the first place the operator
-        // learns a TID is required.
+        // learns a TID is required. Batch28 QC4: picking a
+        // cash-family method on a large receipt reveals the
+        // approver field the same way, focused at once.
         if (editingDateMethod) {
           renderActiveReceiptCard();
-          focusEditorInput(isDigitalPaymentMethod(dateMethodMethodValue) ? '[data-qc-datemethod-txn]' : '[data-qc-datemethod-method]');
+          const needsApprover = dateMethodMethodValue
+            && requiresLargeCashApproval(isCashPaymentMethod(dateMethodMethodValue), Math.round(Number(activeReceipt?.amount) * 100), LARGE_CASH_DEFAULT_THRESHOLD_CENTS);
+          focusEditorInput(isDigitalPaymentMethod(dateMethodMethodValue) ? '[data-qc-datemethod-txn]' : needsApprover ? '[data-qc-datemethod-approver]' : '[data-qc-datemethod-method]');
         }
       }
     });
@@ -11238,6 +11294,12 @@ export function setupQuickCollectModal({
         // receipt starts blank and must name one to go digital.
         dateMethodTxnValue = String(activeReceipt.transactionId ?? '');
         dateMethodOverrideValue = String(activeReceipt.referenceOverrideReason ?? '');
+        // Batch28 QC4: prefill the stored approver (live record
+        // first, receipt stamp as fallback) so a large-cash
+        // receipt's editor shows exactly what will save; a digital
+        // receipt starts blank and must name one to go Cash.
+        const storedPayment = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((pay) => pay.id === activeReceipt.paymentId) ?? null;
+        dateMethodApproverValue = String(storedPayment?.largeCashApproval?.by ?? activeReceipt.largeCashApproval?.by ?? '');
         dateMethodError = '';
         dateMethodDupMessage = '';
         dateMethodDupReasonValue = '';
@@ -11252,6 +11314,7 @@ export function setupQuickCollectModal({
         dateMethodMethodValue = '';
         dateMethodTxnValue = '';
         dateMethodOverrideValue = '';
+        dateMethodApproverValue = '';
         dateMethodError = '';
         dateMethodDupMessage = '';
         dateMethodDupReasonValue = '';
@@ -11315,6 +11378,7 @@ export function setupQuickCollectModal({
         // card labels it "Previous".
         const txnValue = String(dateMethodTxnValue ?? '').trim();
         const overrideValue = String(dateMethodOverrideValue ?? '').trim();
+        const approverValue = String(dateMethodApproverValue ?? '').trim();
         const livePayment = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((pay) => pay.id === activeReceipt.paymentId) ?? null;
         // Batch27 QC3: duplicate TID guard, own payment excluded —
         // the submit card's rule inside the editor: confirm card +
@@ -11322,7 +11386,19 @@ export function setupQuickCollectModal({
         const duplicate = receiptEditorDuplicateTid(getState(), txnValue, activeReceipt.paymentId);
         const duplicateBypassed = !!dateMethodDupBypassKey
           && dateMethodDupBypassKey === duplicateTidBypassKey(activeReceipt.customerId, txnValue, livePayment?.amount, method);
-        const guard = receiptEditorSaveGuard({ method, transactionId: txnValue, overrideReason: overrideValue, duplicate, duplicateBypassed });
+        // Batch28 QC4: a cash-family method over the threshold
+        // faces the fresh-recording approver rule on EVERY editor
+        // save — same-method included, so a legacy approver-less
+        // large Cash record edited only for its date asks inline
+        // instead of saving approver-less. The amount is the LIVE
+        // stored figure, never the card snapshot alone.
+        const guard = receiptEditorSaveGuard({ method, amount: livePayment?.amount, approver: approverValue, thresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS, transactionId: txnValue, overrideReason: overrideValue, duplicate, duplicateBypassed });
+        if (guard === 'large-cash') {
+          dateMethodError = qcText('qc_receipt_large_cash_approver_required', "Enter the approver's name for this large cash payment before saving.");
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-datemethod-approver]');
+          return;
+        }
         if (guard === 'tid-required') {
           dateMethodError = qcText('qc_receipt_tid_required', 'Enter the Transaction ID (or an override reason) for this digital method before saving.');
           renderActiveReceiptCard();
@@ -11344,7 +11420,17 @@ export function setupQuickCollectModal({
           const digitalFields = isDigitalPaymentMethod(method)
             ? { transactionId: txnValue, reference: txnValue, referenceOverrideReason: overrideValue }
             : {};
-          const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount, ...digitalFields }, undefined, { strictDigitalReference: isDigitalPaymentMethod(method) });
+          // Batch28 QC4: the approver + threshold thread into the
+          // correction exactly as a fresh recording hands them to
+          // core — but ONLY while the picked method actually needs
+          // approval. Any other save omits both, so correctPayment
+          // carries a stored approval over verbatim as before
+          // (moving to digital keeps it as arrival history).
+          const needsApproval = requiresLargeCashApproval(isCashPaymentMethod(method), Math.round(Number(livePayment?.amount) * 100), LARGE_CASH_DEFAULT_THRESHOLD_CENTS);
+          const largeCashFields = needsApproval
+            ? { largeCashApproval: approverValue, largeCashThresholdCents: LARGE_CASH_DEFAULT_THRESHOLD_CENTS }
+            : {};
+          const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount, ...digitalFields, ...largeCashFields }, undefined, { strictDigitalReference: isDigitalPaymentMethod(method) });
           if (!commitSaveState(corrected)) {
             dateMethodError = t('qc_toast_save_failed_retry');
             renderActiveReceiptCard();
@@ -11353,12 +11439,13 @@ export function setupQuickCollectModal({
           }
           activeReceipt = isDigitalPaymentMethod(method)
             ? { ...activeReceipt, date, method, transactionId: txnValue, referenceOverrideReason: overrideValue }
-            : { ...activeReceipt, date, method };
+            : { ...activeReceipt, date, method, ...(needsApproval ? { largeCashApproval: { by: approverValue } } : {}) };
           editingDateMethod = false;
           dateMethodDateValue = '';
           dateMethodMethodValue = '';
           dateMethodTxnValue = '';
           dateMethodOverrideValue = '';
+          dateMethodApproverValue = '';
           dateMethodError = '';
           dateMethodDupMessage = '';
           dateMethodDupReasonValue = '';
@@ -12563,6 +12650,12 @@ export function setupQuickCollectModal({
             urduNote: urduNoteVal || undefined,
             categoryTag: categoryTagVal || undefined,
             promiseLink: promiseLinkVal ? { promiseId: promiseLinkVal } : undefined,
+            // Batch28 QC2: who paid the whole tender — the
+            // cross-payer note and the contributor pick read
+            // exactly as the single submit below reads them; the
+            // split module stamps both legs.
+            crossPayment: crossPaymentVal || undefined,
+            paidByContributorId: contributorSelect && contributorField && !contributorField.hidden ? (contributorSelect.value || undefined) : undefined,
             waiveLateFee: waiverTicked && !advanceCheckbox?.checked,
             overpaymentChoice: selectedOverpaymentChoice || undefined,
             overpaymentDuesCents: selectedOverpaymentChoice ? overpaymentDuesCents : undefined,

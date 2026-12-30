@@ -13,7 +13,9 @@
 //
 // Money: the add-on fee is a ONE-TIME charge settled exactly like a
 // SISP-43 billed ticket charge. The pending fee joins the Quick
-// Collect payable; when a collection covers it, the settled lines ride
+// Collect payable once its start date has arrived (Batch28 Due:
+// an upcoming-start fee is a named future hissa, never due-now);
+// when a collection covers it, the settled lines ride
 // the payment as `addonCharges: [{ boostId, amount }]` and core's
 // allocation engine keeps that portion out of bill money, advance
 // credit and the auto-package fee follow — the fee is add-on revenue,
@@ -52,10 +54,14 @@ function strictFigure(value) {
     .replace(/,/g, '');
   return /^-?\d+(\.\d+)?$/.test(folded) ? Number(folded) : null;
 }
-// Stored flag spellings: 'false'/'no'/'0' stay live, 'true'/'yes'/'1' block.
+// Batch28 Due: stored flag spellings EK shared qaida hai —
+// core isArchivedCustomer wala set (true/1/'true'/'1'/'yes'),
+// taake Due List, Dashboard bridge aur boost guard ek hi
+// customer ko ek hi tarah parhein. 'false'/'no'/'0'/'on'
+// live/not-free hai, truthiness kabhi nahi.
 function flagOn(value) {
   if (value === true || value === 1) return true;
-  return typeof value === 'string' && ['true', 'yes', '1', 'on'].includes(value.trim().toLowerCase());
+  return typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase());
 }
 
 /** Strict YYYY-MM-DD calendar validation (leap-aware), no Date parsing. */
@@ -183,34 +189,98 @@ export function isSpeedBoostExpired(boost, todayStr) {
   return speedBoostStatus(boost, todayStr) === 'expired';
 }
 
-/** Unpaid add-on fee lines for one customer, oldest boost first. */
-export function pendingAddonChargeLines(customer) {
-  return speedBoostsOf(customer)
-    .filter((boost) => !boost.chargePaid && boost.addonFeePKR > 0)
-    .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))
-      || (Number(String(a.boostId).slice(4)) - Number(String(b.boostId).slice(4))))
+// Batch28 Due: boost fee due-now sirf jab start aaj ya past
+// ho. Aanay walay start (upcoming) ki fee future bill ki
+// tarah alag named hissa hai — Due kul mein start tareekh ke
+// saath, magar due-now / Collect seam / QC payable /
+// settlement se bahar, jab tak start ka din na aa jaye.
+// Reference din PKT hai (scorer wala din), Date ya
+// 'YYYY-MM-DD' dono qabool; na diya jaye to aaj PKT.
+function boostReferenceDay(referenceDate = null) {
+  if (typeof referenceDate === 'string' && isValidBoostDate(referenceDate.trim())) {
+    return referenceDate.trim();
+  }
+  const date = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
+    ? referenceDate : new Date();
+  try {
+    return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+  } catch { return boostDateKey(date); }
+}
+const unpaidBoosts = (customer) => speedBoostsOf(customer)
+  .filter((boost) => !boost.chargePaid && boost.addonFeePKR > 0)
+  .sort((a, b) => String(a.startDate).localeCompare(String(b.startDate))
+    || (Number(String(a.boostId).slice(4)) - Number(String(b.boostId).slice(4))));
+const isUpcomingBoost = (boost, today) =>
+  isValidBoostDate(boost.startDate) && boost.startDate > today;
+
+/**
+ * Due-now unpaid add-on fee lines for one customer, oldest
+ * boost first. Upcoming-start fees are NOT due-now lines, so
+ * the QC payable (which reads these lines, not the charges
+ * map) and the settlement planner exclude them too.
+ */
+export function pendingAddonChargeLines(customer, referenceDate = null) {
+  const today = boostReferenceDay(referenceDate);
+  return unpaidBoosts(customer)
+    .filter((boost) => !isUpcomingBoost(boost, today))
     .map((boost) => ({ boostId: boost.boostId, amount: round2(boost.addonFeePKR) }));
+}
+
+/** Upcoming-start unpaid boost fees, named with start date. */
+export function upcomingAddonChargeLines(customer, referenceDate = null) {
+  const today = boostReferenceDay(referenceDate);
+  return unpaidBoosts(customer)
+    .filter((boost) => isUpcomingBoost(boost, today))
+    .map((boost) => ({
+      boostId: boost.boostId,
+      amount: round2(boost.addonFeePKR),
+      amountCents: Math.round(boost.addonFeePKR * 100),
+      startDate: boost.startDate,
+    }));
 }
 
 // Batch14 Due: pending boost totals bucketed arrears/current by
 // start month (undated reads as arrears), for the Due row model.
-export function pendingAddonChargeTotals(customer, currentMonth) {
+// Batch28 Due: boostCents/arrears/current/oldestChargeDate
+// sirf due-now (start aaj/past) hain; upcoming fee alag
+// upcomingBoostCents + upcomingBoosts (start tareekh samait)
+// hai, taake Due kul mein named rahay magar current bucket,
+// score aur Collect due-now mein kabhi na ghusay.
+export function pendingAddonChargeTotals(customer, currentMonth, referenceDate = null) {
+  const today = boostReferenceDay(referenceDate);
   let boostCents = 0, arrearsCents = 0, currentCents = 0, oldestChargeDate = '';
-  for (const boost of speedBoostsOf(customer)) {
-    if (boost.chargePaid || !(boost.addonFeePKR > 0)) continue;
+  let upcomingBoostCents = 0;
+  const upcomingBoosts = [];
+  for (const boost of unpaidBoosts(customer)) {
     const cents = Math.round(boost.addonFeePKR * 100);
-    boostCents += cents;
     const date = isValidBoostDate(boost.startDate) ? boost.startDate : '';
+    if (date && date > today) {
+      upcomingBoostCents += cents;
+      upcomingBoosts.push({ boostId: boost.boostId, amountCents: cents, amount: cents / 100, startDate: date });
+      continue;
+    }
+    boostCents += cents;
     if (date && date.slice(0, 7) >= String(currentMonth ?? '')) currentCents += cents;
     else arrearsCents += cents;
     if (date && (!oldestChargeDate || date < oldestChargeDate)) oldestChargeDate = date;
   }
-  return { boostCents, arrearsCents, currentCents, oldestChargeDate };
+  return {
+    boostCents, arrearsCents, currentCents, oldestChargeDate,
+    upcomingBoostCents, upcomingBoosts,
+    totalBoostCents: boostCents + upcomingBoostCents,
+  };
 }
 
-/** Total unpaid add-on fees for one customer (PKR rupees). */
-export function addonChargesPending(customer) {
-  return round2(pendingAddonChargeLines(customer).reduce((sum, line) => sum + line.amount, 0));
+/** Due-now unpaid add-on fees for one customer (PKR rupees). */
+export function addonChargesPending(customer, referenceDate = null) {
+  return round2(pendingAddonChargeLines(customer, referenceDate)
+    .reduce((sum, line) => sum + line.amount, 0));
+}
+
+/** Upcoming-start unpaid add-on fees (PKR rupees, not due now). */
+export function upcomingAddonChargesPending(customer, referenceDate = null) {
+  return round2(upcomingAddonChargeLines(customer, referenceDate)
+    .reduce((sum, line) => sum + line.amount, 0));
 }
 
 /**
@@ -218,12 +288,14 @@ export function addonChargesPending(customer) {
  * Whole charges only, oldest first — a boost fee is never split across
  * receipts (the SISP-43 planner rule for ticket charges).
  */
-export function planAddonChargeSettlement(customer, availableCents) {
+export function planAddonChargeSettlement(customer, availableCents, referenceDate = null) {
   const budgetFigure = strictFigure(availableCents);
   const budget = budgetFigure === null ? 0 : Math.max(0, Math.floor(budgetFigure));
   const lines = [];
   let totalCents = 0;
-  for (const line of pendingAddonChargeLines(customer)) {
+  // Batch28 Due: upcoming-start fee settle nahi hoti — woh
+  // due-now hi nahi hai, start ke din se pehle wasooli nahi.
+  for (const line of pendingAddonChargeLines(customer, referenceDate)) {
     const lineCents = Math.round(line.amount * 100);
     if (totalCents + lineCents > budget) break;
     lines.push(line);

@@ -33,6 +33,12 @@
  *   purana mashwara waisa hi rehta hai. Key test asal model
  *   (gemini-2.5-flash) par hota hai taake quota ka farq saaf rahe,
  *   aur paste ki hui key ke andar ka whitespace saaf ho jata hai.
+ * - Batch 28: preview satrein payload ka har bheja field dikhati
+ *   hain (breakdown/category/age/settlement/unpriced/expected/
+ *   kul-archived, roadmap/purana/sawal asal text, roka gaya
+ *   pichhla mahina labelled); ek shakhs ki raqam wala roadmap
+ *   step amount wajah ke saath rukta hai; mukammal English
+ *   mashwara validation-language wajah + retry ke saath rukta hai.
  *
  * Injected { document, storage, fetchFn, getState, isBlocked } for tests.
  */
@@ -120,7 +126,48 @@ const B27K_FALLBACK = {
     en: 'Advice came but no safe step could be made. Take advice again and steps will fill.',
     ur: 'مشورہ آیا مگر محفوظ قدم نہ بن سکا۔ دوبارہ مشورہ لیں، قدم بھریں گے۔'
   },
-  bm_advice_more: { en: 'Read the rest', ur: 'باقی پڑھیں' }
+  bm_advice_more: { en: 'Read the rest', ur: 'باقی پڑھیں' },
+  // Batch 28 naye keys (integrator nav-language EN+UR joday ga;
+  // tab tak yahi fallback hai). Preview har bheja field dikhata
+  // hai, is liye har nayi satar ka saaf jumla yahan hai.
+  bm_preview_customers_total: { en: 'Total customers: {count}', ur: 'کل گاہک: {count}' },
+  bm_preview_customers_archived: { en: 'Archived customers: {count}', ur: 'بند گاہک: {count}' },
+  bm_preview_settlement: { en: 'This month settlement: {value}%', ur: 'اس مہینے کی ادائیگی شرح: {value}٪' },
+  bm_preview_expected_profit: { en: 'Expected package profit: {value}', ur: 'متوقع پیکیج منافع: {value}' },
+  bm_preview_unpriced: { en: 'Bills without price this month: {count}', ur: 'اس مہینے بغیر قیمت بل: {count}' },
+  bm_preview_currency: { en: 'Currency: {value}', ur: 'کرنسی: {value}' },
+  bm_preview_payload_kind: { en: 'Data kind: {value}', ur: 'ڈیٹا کی قسم: {value}' },
+  bm_preview_breakdown_current: { en: 'Collection breakdown this month — {part}: {value}', ur: 'اس مہینے وصولی کی تفصیل — {part}: {value}' },
+  bm_preview_breakdown_previous: { en: 'Collection breakdown previous month — {part}: {value}', ur: 'پچھلے مہینے وصولی کی تفصیل — {part}: {value}' },
+  bm_preview_breakdown_bill_cash: { en: 'bill cash', ur: 'بل نقد' },
+  bm_preview_breakdown_ticket: { en: 'ticket charges', ur: 'ٹکٹ چارج' },
+  bm_preview_breakdown_addon: { en: 'addon charges', ur: 'اضافی چارج' },
+  bm_preview_breakdown_manual: { en: 'manual baqaya settled', ur: 'دستی بقایا ادا' },
+  bm_preview_expense_category: { en: 'Expense category {category}: {value}', ur: 'خرچہ قسم {category}: {value}' },
+  bm_preview_expense_category_empty: { en: 'Expense categories this month: none', ur: 'اس مہینے خرچہ قسمیں: کوئی نہیں' },
+  bm_preview_expense_category_suppressed: { en: 'Some expense category amount held back (small count).', ur: 'کچھ خرچہ قسم کی رقم روک لی گئی (چھوٹی تعداد)۔' },
+  bm_preview_age: { en: 'Baqaya age {bucket}: {bills} bill(s), {value}', ur: 'بقایا عمر {bucket}: {bills} بل، {value}' },
+  bm_preview_age_future: { en: 'future month', ur: 'آنے والا مہینہ' },
+  bm_preview_age_current: { en: 'this month', ur: 'اس مہینے' },
+  bm_preview_age_one: { en: 'one month old', ur: 'ایک مہینہ پرانا' },
+  bm_preview_age_two: { en: 'two months old', ur: 'دو مہینے پرانا' },
+  bm_preview_age_three_plus: { en: 'three plus months old', ur: 'تین یا زیادہ مہینے پرانا' },
+  bm_preview_age_other: { en: 'other age (held together)', ur: 'دیگر عمر (اکٹھا روکا گیا)' },
+  bm_preview_roadmap_step_done: { en: 'Roadmap step (done): {text}', ur: 'روڈ میپ قدم (ہو گیا): {text}' },
+  bm_preview_roadmap_step_pending: { en: 'Roadmap step (pending): {text}', ur: 'روڈ میپ قدم (باقی): {text}' },
+  bm_preview_previous_date: { en: 'Previous advice date: {value}', ur: 'پچھلے مشورے کی تاریخ: {value}' },
+  bm_preview_previous_mashwara: { en: 'Previous advice: {text}', ur: 'پچھلا مشورہ: {text}' },
+  bm_preview_previous_qadam: { en: 'Previous step: {text}', ur: 'پچھلا قدم: {text}' },
+  bm_preview_not_available: { en: 'not available', ur: 'معلوم نہیں' },
+  bm_preview_local_only: { en: 'Local chart only — this will not be sent.', ur: 'صرف فون کا چارٹ — یہ نہیں بھیجا جائے گا۔' },
+  bm_roadmap_dropped_amount: {
+    en: '{count} roadmap step(s) held back: one customer\u2019s amount.',
+    ur: '{count} روڈ میپ قدم روک لیے گئے: ایک گاہک کی رقم۔'
+  },
+  bm_error_validation_language: {
+    en: 'The reply came in English instead of salees Urdu, so it was not saved. Please try again.',
+    ur: 'جواب سلیس اردو کی جگہ انگریزی میں آیا، اس لیے محفوظ نہیں ہوا۔ دوبارہ کوشش کریں۔'
+  }
 };
 export function mashirUiText(key, params = {}, lang = null) {
   const translated = t(key, lang, params);
@@ -173,7 +220,9 @@ const ROADMAP_DROPPED_KEYS = {
   name: 'bm_roadmap_dropped_name',
   address: 'bm_roadmap_dropped_address',
   phone: 'bm_roadmap_dropped_phone',
-  cnic: 'bm_roadmap_dropped_cnic'
+  cnic: 'bm_roadmap_dropped_cnic',
+  // Batch 28: ek shakhs ki raqam wala step amount wajah se girta hai.
+  amount: 'bm_roadmap_dropped_amount'
 };
 /**
  * Shak walay sawal par ack ke baad itni muddat ke andar doosra tap
@@ -222,48 +271,124 @@ export function renderMashirChartHtml(payload, translate = t) {
 }
 
 const PREVIEW_LINE_KEYS = {
+  customersTotal: 'bm_preview_customers_total',
   customersActive: 'bm_preview_customers_active',
+  customersArchived: 'bm_preview_customers_archived',
   customersNew: 'bm_preview_customers_new',
   customersLeft: 'bm_preview_customers_left',
+  unpricedBills: 'bm_preview_unpriced',
   billed: 'bm_preview_billed',
   collection: 'bm_preview_collection',
   baqiTotal: 'bm_preview_baqi_total',
   baqiCurrent: 'bm_preview_baqi_current',
   expenses: 'bm_preview_expenses',
   munafa: 'bm_preview_munafa',
+  expectedPackageProfit: 'bm_preview_expected_profit',
   manualBaqaya: 'bm_preview_manual',
   installationPending: 'bm_preview_install'
 };
-/** Preview saaf satron mein — khaam JSON code fold mein rehta hai. */
+const PREVIEW_BREAKDOWN_PART_KEYS = {
+  billCash: 'bm_preview_breakdown_bill_cash',
+  ticketCharges: 'bm_preview_breakdown_ticket',
+  addonCharges: 'bm_preview_breakdown_addon',
+  manualBaqayaSettled: 'bm_preview_breakdown_manual'
+};
+const PREVIEW_AGE_KEYS = {
+  futureMonth: 'bm_preview_age_future',
+  currentMonth: 'bm_preview_age_current',
+  oneMonthOld: 'bm_preview_age_one',
+  twoMonthsOld: 'bm_preview_age_two',
+  threePlusMonthsOld: 'bm_preview_age_three_plus',
+  otherAge: 'bm_preview_age_other'
+};
+/**
+ * Preview saaf satron mein — khaam JSON code fold mein rehta hai.
+ * Batch 28: har bheja field satar mein hai; roadmap step aur
+ * purana mashwara asal text ke saath, roka gaya pichhla mahina
+ * "roka gaya" labelled (ghayab nahi), held gintee har qism ki.
+ */
 export function renderMashirPreviewLinesHtml(payload) {
-  const moneyText = (value) => (value === null || value === undefined
-    ? bmText('bm_preview_held_value')
+  const moneyText = (value, held = true) => (value === null || value === undefined
+    ? bmText(held ? 'bm_preview_held_value' : 'bm_preview_not_available')
     : `PKR ${Number(value).toLocaleString('en-PK')}`);
   const rows = mashirPreviewLines(payload).map((line) => {
     let text = '';
     if (line.id === 'months') {
       text = bmText('bm_preview_months', { month: line.value ?? '', previous: line.previous ?? '' });
-    } else if (line.kind === 'money') {
-      text = bmText(PREVIEW_LINE_KEYS[line.id], { value: moneyText(line.value) });
-      if (line.previous !== null && line.previous !== undefined) {
-        text += ` · ${bmText('bm_preview_previous_month', { value: moneyText(line.previous) })}`;
+    } else if (line.id === 'payloadKind') {
+      text = bmText('bm_preview_payload_kind', { value: line.value ?? '' });
+    } else if (line.id === 'currency') {
+      text = bmText('bm_preview_currency', { value: line.value ?? '' });
+    } else if (line.id.startsWith('collectionBreakdown:')) {
+      text = bmText(
+        line.which === 'previous'
+          ? 'bm_preview_breakdown_previous' : 'bm_preview_breakdown_current',
+        {
+          part: bmText(PREVIEW_BREAKDOWN_PART_KEYS[line.part] ?? line.part),
+          value: moneyText(line.value, line.held)
+        });
+    } else if (line.id.startsWith('expenseCategory:')) {
+      text = bmText('bm_preview_expense_category', {
+        category: line.category, value: moneyText(line.value, line.held)
+      });
+    } else if (line.id === 'expenseByCategory') {
+      text = bmText('bm_preview_expense_category_empty');
+    } else if (line.id === 'expenseCategorySuppressed') {
+      text = line.value ? bmText('bm_preview_expense_category_suppressed') : '';
+    } else if (line.kind === 'money' && PREVIEW_LINE_KEYS[line.id]) {
+      text = bmText(PREVIEW_LINE_KEYS[line.id], {
+        value: moneyText(line.value, line.held !== false)
+      });
+      // Roka gaya pichhla mahina ghayab nahi: hasPrevious ho to
+      // previous satar hamesha aati hai, null par "roka gaya".
+      if (line.hasPrevious) {
+        text += ` · ${bmText('bm_preview_previous_month', {
+          value: moneyText(line.previous, line.previousHeld !== false)
+        })}`;
       }
     } else if (line.kind === 'count' && PREVIEW_LINE_KEYS[line.id]) {
       text = bmText(PREVIEW_LINE_KEYS[line.id], { count: line.value ?? 0 });
-    } else if (line.id === 'collectionRate') {
+    } else if (line.id === 'collectionRate' || line.id === 'settlementPercent') {
+      const key = line.id === 'collectionRate'
+        ? 'bm_preview_rate' : 'bm_preview_settlement';
       text = line.value === null
-        ? `${bmText('bm_preview_rate', { value: '' })} ${bmText('bm_preview_held_value')}`
-        : bmText('bm_preview_rate', { value: line.value });
+        ? `${bmText(key, { value: '' })} ${bmText(line.held
+          ? 'bm_preview_held_value' : 'bm_preview_not_available')}`
+        : bmText(key, { value: line.value });
     } else if (line.id === 'bills') {
       text = bmText('bm_preview_bills', line.value);
+    } else if (line.kind === 'age') {
+      text = bmText('bm_preview_age', {
+        bucket: bmText(PREVIEW_AGE_KEYS[line.bucket] ?? line.bucket),
+        bills: line.value.bills,
+        value: moneyText(line.value.amount, line.held)
+      });
     } else if (line.id === 'roadmap') {
       text = bmText('bm_preview_roadmap', line.value);
+    } else if (line.kind === 'roadmapStep') {
+      text = bmText(line.value.done
+        ? 'bm_preview_roadmap_step_done' : 'bm_preview_roadmap_step_pending',
+      { text: line.value.text });
+    } else if (line.id.startsWith('roadmapDropped:')) {
+      const key = ROADMAP_DROPPED_KEYS[line.reason];
+      text = key ? bmText(key, { count: line.value }) : '';
     } else if (line.id === 'question') {
-      text = bmText(line.value ? 'bm_preview_question_yes' : 'bm_preview_question_no');
+      text = typeof line.value === 'string' && line.value
+        ? bmText('bm_preview_question', { question: line.value })
+        : bmText('bm_preview_question_no');
     } else if (line.id === 'previousAdvice') {
       text = bmText(line.value ? 'bm_preview_previous_yes' : 'bm_preview_previous_no');
+    } else if (line.id === 'previousAdviceDate') {
+      text = bmText('bm_preview_previous_date', { value: line.value ?? '' });
+    } else if (line.id === 'previousAdviceMashwara') {
+      text = bmText('bm_preview_previous_mashwara', { text: line.value ?? '' });
+    } else if (line.id === 'previousAdviceQadam') {
+      text = bmText('bm_preview_previous_qadam', { text: line.value ?? '' });
+    } else if (line.id === 'localOnlyChart') {
+      text = line.value ? bmText('bm_preview_local_only') : '';
     } else if (line.id === 'heldBack') {
-      text = bmText('bm_preview_held', { count: line.value });
+      text = line.value > 0
+        ? bmText('bm_preview_held', { count: line.value }) : '';
     }
     return text ? `<p class="bm-note" dir="auto">${escapeHtml(text)}</p>` : '';
   }).join('');
@@ -474,18 +599,17 @@ export function initBusinessMashirCard(options = {}) {
         + Object.entries(pendingPayload.roadmapDropped ?? {})
           .filter(([reason, count]) => ROADMAP_DROPPED_KEYS[reason] && count > 0)
           .map(([reason, count]) =>
-            `<p class="bm-warn" role="alert">${escapeHtml(t(ROADMAP_DROPPED_KEYS[reason], null, { count }))}</p>`).join('')
+            `<p class="bm-warn" role="alert">${escapeHtml(bmText(ROADMAP_DROPPED_KEYS[reason], { count }))}</p>`).join('')
         + ((Array.isArray(pendingPayload.privacyDropped) && pendingPayload.privacyDropped.length)
             || (Array.isArray(pendingPayload.headlineSuppressed) && pendingPayload.headlineSuppressed.length)
           ? `<p class="bm-note">${escapeHtml(t('bm_preview_privacy_note'))}</p>` : '')
         // Batch 24: prompt ki hidayat ka khulasa preview mein hai, aur
         // sawal ek hi dafa — JSON wohi hai jo prompt mein jata hai,
-        // us mein sawal dobara nahi hai.
+        // us mein sawal dobara nahi hai. Batch 28: sawal asal text
+        // preview satron mein aata hai (bm_preview_question), alag
+        // note dobara nahi dikhata.
         + `<p class="bm-preview-title">${escapeHtml(t('bm_preview_prompt_title'))}</p>`
         + `<p class="bm-note">${escapeHtml(t('bm_preview_prompt_summary'))}</p>`
-        + (typeof pendingPayload.question === 'string' && pendingPayload.question
-          ? `<p class="bm-note" dir="auto">${escapeHtml(t('bm_preview_question', null, { question: pendingPayload.question }))}</p>`
-          : '')
         + renderMashirPreviewLinesHtml(pendingPayload)
         + `<details><summary>${escapeHtml(bmText('bm_preview_code_toggle'))}</summary>`
         + `<pre class="bm-preview-json">${escapeHtml(JSON.stringify(mashirPromptPayload(pendingPayload), null, 2))}</pre></details>`
@@ -584,6 +708,7 @@ export function initBusinessMashirCard(options = {}) {
     if (result.error === 'validation-number') return bmText('bm_error_validation_number');
     if (result.error === 'validation-privacy') return bmText('bm_error_validation_privacy');
     if (result.error === 'validation-hukm') return bmText('bm_error_validation_hukm');
+    if (result.error === 'validation-language') return bmText('bm_error_validation_language');
     if (result.error === 'no-keys') return t('bm_error_no_key');
     if (result.error === 'network') return t('bm_error_network');
     if (result.error === 'timeout') return t('bm_error_timeout');

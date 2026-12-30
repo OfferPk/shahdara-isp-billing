@@ -326,7 +326,7 @@ test('wiring: the merged row renders on both success paths, single and split', (
   // QC success modal 6 fixes (2026-12-05, item 6): both calls grow
   // the Customer name editor opts too — the merged-row inputs the pin
   // watches still ride the same calls, unchanged.
-  assert.match(wiringSrc, /renderQuickCollectReceiptCardHtml\(activeReceipt, \{ whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodError, dateMethodDupMessage, dateMethodDupReasonValue, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError \}\)/);
+  assert.match(wiringSrc, /renderQuickCollectReceiptCardHtml\(activeReceipt, \{ whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodApproverValue, dateMethodError, dateMethodDupMessage, dateMethodDupReasonValue, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError \}\)/);
 });
 
 test('wiring: collect again reopens the form for the same customer and posts nothing', () => {

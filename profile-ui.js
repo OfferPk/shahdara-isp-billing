@@ -36,6 +36,11 @@ import { helpButtonMarkup } from './help-guide.js';
 // baqi surfaces parhtay hain (dono import-free, cycle nahi).
 import { reversalLinkOf } from './reversal-link.js';
 import { isVoidedPayment } from './payment-void-audit.js';
+// Batch28 Customers: profile bhi wohi shared canonical bill finder
+// parhta hai jo card/table/CSV parhtay hain (pehli priced satar) —
+// raw month barabari '2026/12' bill ko profile par Not set aur
+// received 0 dikhati thi jabke table Partial 2,000 kehta tha.
+import { customerBillForMonth, customerMonthPayments } from './form-validation.js';
 
 const BILL_STATUS = Object.freeze({
   paid: { label:'Paid', className:'status-received' },
@@ -168,13 +173,30 @@ export function latestReceiptFor(customer) {
 
 /** Present only a saved bill and the balance computed from existing payment allocations. */
 export function currentBillPresentation(customer, month, allocations) {
-  const bill = (customer?.bills ?? []).find(item => item.month === month) ?? null;
+  // Batch28: shared canonical finder (pehli priced satar) — card,
+  // table, CSV aur filter wala hi bill, raw-shape mahina bhi.
+  const bill = customerBillForMonth(customer, month);
   const amount = bill?.dueAmount;
   const hasBillAmount = amount !== null && amount !== undefined && amount !== '' && Number.isFinite(Number(amount)) && Number(amount) > 0;
   const status = derivedBillStatus(customer, bill, allocations);
   const summary = allocations?.forMonth?.(customer?.id, month);
   const balanceDueCents = summary?.balanceDueCents ?? null;
-  const receivedAmount = bill ? (bill.payments ?? []).filter((payment) => payment?.voided !== true).reduce((sum, payment) => sum + Number(payment.amount || 0), 0) : 0;
+  // Batch28: received duplicate sataron ki merged adaigiyon se hai.
+  // Summary ho to engine ka actualReceiptsCents hi sach hai (merged
+  // satarayn, copy ek dafa, voided bahar, reversal net — wohi
+  // qaida jo balance banata hai); summary na ho to merged list par
+  // wohi voided qaida (isVoidedPayment) aur reversal net lagta hai.
+  const mergedPayments = bill ? customerMonthPayments(customer, month) : [];
+  const receivedAmount = typeof summary?.actualReceiptsCents === 'number'
+    && Number.isFinite(summary.actualReceiptsCents)
+    ? summary.actualReceiptsCents / 100
+    : mergedPayments.filter((payment) => !isVoidedPayment(payment))
+      .reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+  // Receipt count bhi merged hai: voided satar receipt nahi, aur
+  // reversal satar nayi receipt nahi (asal adaigi gintii hai).
+  const receiptCount = mergedPayments.filter((payment) =>
+    !isVoidedPayment(payment) && !reversalLinkOf(payment)
+    && Number(payment.amount) > 0).length;
   const statusPresentation = BILL_STATUS[status] ?? BILL_STATUS['not-set'];
 
   return {
@@ -185,8 +207,8 @@ export function currentBillPresentation(customer, month, allocations) {
     statusLabel: statusPresentation.label,
     statusClassName: statusPresentation.className,
     receivedAmount,
-    receivedAmountLabel: bill?.payments?.length ? formatPKR(receivedAmount) : 'No receipts',
-    receiptCount: bill?.payments?.length ?? 0,
+    receivedAmountLabel: receiptCount ? formatPKR(receivedAmount) : 'No receipts',
+    receiptCount,
     balanceDueCents,
     balanceDueLabel: balanceDueCents === null ? 'Not set' : formatPKR(balanceDueCents / 100),
     // SISP-33: remaining FIFO split (arrears / package / kist) for this

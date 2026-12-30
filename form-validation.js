@@ -364,19 +364,65 @@ function sumReceivedExcludingVoided(payments) {
 // (summaries keyed canonically), then the requested shape itself.
 // Only a missing summary (null/undefined) falls through; a found
 // summary — even unpriced, balanceDueCents null — is the answer.
+// Batch28 Customers: EK shared canonical bill finder card, profile,
+// table, CSV aur filter sab ke liye — duplicate sataron mein pehli
+// PRICED satar jeet-ti hai (flagged zero-priced bhi priced hai, core
+// isPricedBill jaisa), koi priced na ho to pehli satar. Pehle pehli
+// canonical satar milti thi: unpriced duplicate pehle ho to card
+// Not set kehta tha jabke table/CSV/filter priced satar par Pending
+// 3,000 dikhatay thay. Engine summary duplicate payments merge
+// karta hai, is liye priced satar miltay hi status sab jagah ek hai.
+const isPricedBillRow = (bill) => {
+  const amount = bill?.dueAmount;
+  if (amount === null || amount === undefined || amount === ''
+    || !Number.isFinite(Number(amount))) return false;
+  return Number(amount) > 0
+    || (bill?.isZeroPriced === true && Number(amount) === 0);
+};
 export function customerBillForMonth(customer, month) {
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
   const canonical = canonicalBillMonthKey(month);
   if (canonical) {
-    // First bill whose month canonicalises to the asked month —
-    // the same first-duplicate-wins rule Collections/Receipts/
-    // Outstanding already read (Batch22).
-    const match = bills.find(b => canonicalBillMonthKey(b?.month) === canonical);
-    if (match) return match;
+    const matches = bills.filter(b => canonicalBillMonthKey(b?.month) === canonical);
+    if (matches.length) return matches.find(isPricedBillRow) ?? matches[0];
   }
   // No canonical form (or no canonical match): the exact stored
-  // shape still finds its bill, exactly as the old raw find did.
-  return bills.find(b => b?.month === month) ?? null;
+  // shape still finds its bill, exactly as the old raw find did —
+  // duplicate exact shapes bhi pehli priced satar hi deti hain.
+  const exact = bills.filter(b => b?.month === month);
+  return exact.find(isPricedBillRow) ?? exact[0] ?? null;
+}
+
+/**
+ * Batch28 Customers: ek canonical mahinay ki TAMAM duplicate
+ * sataron ki adaigiyan ek list mein — profile ka received aur
+ * bina-allocation fallback yahi parhtay hain, engine ke merged
+ * summary jaisa. Exact-copy receipt (wahi id + rakam + tareekh
+ * do sataron par copy) ek dafa hai, engine ka copy qaida; alag
+ * adaigiyan sab hain. Voided/reversal ka faisla parhnay walay ka
+ * hai (isVoidedPayment bahar, reversal net) — ye sirf jama karta
+ * hai, record kabhi nahi badalta.
+ */
+export function customerMonthPayments(customer, month) {
+  const bills = Array.isArray(customer?.bills) ? customer.bills : [];
+  const canonical = canonicalBillMonthKey(month);
+  const rows = canonical
+    ? bills.filter(b => canonicalBillMonthKey(b?.month) === canonical)
+    : bills.filter(b => b?.month === month);
+  const seenCopies = new Set();
+  const payments = [];
+  for (const bill of rows) {
+    for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
+      if (!payment || typeof payment !== 'object') continue;
+      if (typeof payment.id === 'string' && payment.id) {
+        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+        if (seenCopies.has(copyKey)) continue;
+        seenCopies.add(copyKey);
+      }
+      payments.push(payment);
+    }
+  }
+  return payments;
 }
 
 function customerMonthAllocation(customer, month, allocations, bill = null) {
@@ -438,7 +484,11 @@ export function customerMonthBilling(customer, month, allocations = null) {
     return { status: applied > 0 ? 'partial' : 'pending', balance };
   }
   const billed = Number(bill.dueAmount ?? bill.nominalPrice ?? 0);
-  const received = sumReceivedExcludingVoided(bill.payments);
+  // Batch28: bina summary ke bhi received duplicate sataron ki
+  // merged adaigiyon se hai (voided bahar, reversal net) — sirf
+  // pehli priced satar ki adaigiyan ginna duplicate par rakhi
+  // adaigi ko ghayb kar deta tha.
+  const received = sumReceivedExcludingVoided(customerMonthPayments(customer, month));
   const balance = Math.max(0, billed - received);
   if (bill.isZeroPriced === true && billed === 0) return { status: 'paid', balance: 0 };
   if (!(billed > 0)) return { status: 'not-set', balance: 0 };
@@ -495,12 +545,19 @@ export function getCustomerTotalCollections(customer) {
  * row as a receipt, and counted dateless/zero/negative rows, so
  * CSV and card disagreed (reversal pair: card 0 (1), CSV 0 (2);
  * duplicate id p1: card 3000 (1), CSV 6000 (2)).
- * The bill universe stays the Batch21/22 rule Outstanding reads:
- * the first row per canonical month (duplicate month SHAPES of one
- * month count once) and an impossible month (2026-13) skipped —
- * only the receipt qaida inside those rows is now shared. A
- * normal roster (unique YYYY-MM, unique ids, valid dates) reads
- * byte-identical figures.
+ * Batch28 Customers: EK receipt universe card, profile, CSV aur
+ * received sort sab ke liye (card/profile bhi ab yahi parhtay
+ * hain, core ka raw summarizeCustomerReceipts nahi). Canonical
+ * duplicate sataron ki ALAG adaigiyan sab shamil hain — pehle
+ * sirf pehli satar per canonical mahina gintii thi, is liye
+ * 2026-12 par 1,000 + 2026/12 par alag 2,000 ka CSV 1,000 (1)
+ * tha jabke bill band tha; ab 3,000 (2) hai, payment-id dedupe
+ * barqarar (copy receipt ek dafa). Namumkin mahina (2026-13)
+ * har jagah EK qaida: receipt universe se bahar — pehle card
+ * chup chaap us ki 4,000 gin leta tha aur CSV nahi, ab dono
+ * 3,000 (2) hain, allocation engine jaisa jo namumkin mahina
+ * ghusata hi nahi. Aam roster (unique YYYY-MM, unique ids,
+ * valid dates) byte-identical hai.
  * @param {Object} customer
  * @returns {{ total: number, receiptCount: number, monthly: Array }}
  */
@@ -508,14 +565,8 @@ export function customerReceiptSummary(customer) {
   if (!customer || !Array.isArray(customer.bills)) {
     return { total: 0, receiptCount: 0, monthly: [] };
   }
-  const seen = new Set();
-  const bills = [];
-  for (const b of customer.bills) {
-    const canonicalMonth = canonicalBillMonthKey(b?.month);
-    if (!canonicalMonth || seen.has(canonicalMonth)) continue;
-    seen.add(canonicalMonth);
-    bills.push(b);
-  }
+  const bills = customer.bills.filter(
+    b => canonicalBillMonthKey(b?.month) !== null);
   return summarizeCustomerReceipts({ bills });
 }
 
@@ -964,9 +1015,10 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
     // unique-YYYY-MM roster sums in the same order as before, so its
     // CSV stays byte-identical. Passwords still never export.
     // Batch22: that canonical rule now lives in canonicalBillMonthKey.
-    // Batch27: Total Collections / Receipts Count read the shared
-    // receipt summary above, whose bill universe is this same
-    // first-row-per-canonical-month rule.
+    // Batch28: Total Collections / Receipts Count read the shared
+    // receipt summary above — duplicate sataron ki alag adaigiyan
+    // shamil, namumkin mahina bahar; Outstanding ka balance phir
+    // bhi per canonical mahina ek dafa hai (engine summary ek hai).
     const seenOutstandingMonths = new Set();
     let outstandingBillCents = 0;
     const receiptsCount = receiptSummary.receiptCount;

@@ -43,6 +43,11 @@
  * is liye Khooji ka test asal model tak jata hai (koi customer
  * data nahi, sirf "ping"). Key sirf phone par, header mein, aur
  * backup/export/GitHub/log/screenshot mein kabhi nahi.
+ *
+ * Batch 28: callGemini rotation quota/invalid par har usable key
+ * ek dafa parkhta hai (3 keys, pehli do 429, teesri theek to
+ * jawab aata hai); network/timeout par wahin rukta hai aur woh
+ * key kharab nahi ginni jati.
  */
 
 export const GEMINI_KEYS_STORAGE_KEY = 'aiGeminiKeys';
@@ -588,10 +593,11 @@ async function geminiFetch(fetchFn, url, { method, key, body, timeoutMs }) {
  *   disabled keys) and POSTs to models/{model}:generateContent. The key
  *   travels ONLY in the x-goog-api-key header, never in the URL.
  * - On 429 (quota) it marks that key exhausted (with Google's cooldown
- *   tareekh when given) and retries ONCE with the next usable key. On an
- *   invalid key it marks it failed and retries ONCE the same way. A
- *   network error, a timeout and other HTTP errors are not retried and
- *   never move a key's status.
+ *   tareekh when given); on an invalid key it marks it failed. Batch
+ *   28: quota/invalid par har usable key ek dafa parkhi jati hai
+ *   (sirf do koshish nahi). A network error, a timeout and other
+ *   HTTP errors stop wahin — not retried on another key and never
+ *   move a key's status.
  * - On success the serving key is adopted as active (markKeyActive) and
  *   its id is returned, so the settings list shows which key is running.
  *   Batch 27: finishReason (STOP / MAX_TOKENS / SAFETY / ...) aur
@@ -601,8 +607,8 @@ async function geminiFetch(fetchFn, url, { method, key, body, timeoutMs }) {
  *   { ok: false, error, reason?, cooldownUntil?, httpStatus? } where
  *   error is one of:
  *     'no-keys'      — no keys stored at all
- *     'all-exhausted'— keys exist but none usable, or the retry also
- *                      failed at the key level; reason says sach kya hai:
+ *     'all-exhausted'— keys exist but none usable, or every usable
+ *                      key failed at the key level; reason says sach kya hai:
  *                      'quota' | 'invalid' | 'mixed' | 'disabled', and
  *                      cooldownUntil (epoch ms) jab Google ne diya ho
  *     'network'      — fetch itself failed (offline)
@@ -665,36 +671,43 @@ export async function callGemini({ model = 'gemini-2.5-flash', contents, generat
 
   const stored = getGeminiKeys(storage);
   if (stored.length === 0) return { ok: false, error: 'no-keys' };
-  const entry = getNextUsableKey(storage);
-  if (!entry) {
-    const reasons = stored
-      .filter((item) => item.enabled)
-      .map((item) => (item.status === 'exhausted' ? 'quota' : item.status === 'failed' ? 'invalid' : null))
-      .filter(Boolean);
-    return keyLevelFailure(reasons.length ? reasons : ['disabled'], undefined);
-  }
 
-  const first = await attempt(entry);
-  if (first.ok) return first;
-  if (first.error === 'quota' || first.error === 'invalid') {
-    if (first.error === 'quota') {
-      markKeyExhausted(entry.id, storage, { cooldownUntil: first.cooldownUntil });
-    } else markKeyFailed(entry.id, storage);
-    // One automatic retry on the next usable key (the failed key is now
-    // skipped by rotation, so this is a different key when one exists).
-    const next = getNextUsableKey(storage);
-    if (!next || next.id === entry.id) return keyLevelFailure([first.error], first.httpStatus);
-    const second = await attempt(next);
-    if (second.ok) return second;
-    if (second.error === 'quota') {
-      markKeyExhausted(next.id, storage, { cooldownUntil: second.cooldownUntil });
-    } else if (second.error === 'invalid') markKeyFailed(next.id, storage);
-    if (second.error === 'quota' || second.error === 'invalid') {
-      return keyLevelFailure([first.error, second.error], second.httpStatus);
+  // Batch 28 rotation: quota (429) ya invalid key par har usable
+  // key ek dafa parkhi jati hai — 3 keys mein pehli do 429 aur
+  // teesri theek ho to jawab teesri se aata hai, sirf do koshish
+  // par all-exhausted nahi hota. Network/timeout/generic error
+  // par wahin ruk jata hai: woh key kharab nahi ginni jati, us
+  // ka status nahi hilta, aur baqi keys bhi nahi parkhi jatin
+  // (net band ho to har key ko azmana bekaar hai). Tried set ek
+  // hi key ko dobara azmanay se rokta hai, chahe cooldown guzar
+  // chuka ho ya status save na hua ho.
+  const triedIds = new Set();
+  const keyReasons = [];
+  let lastHttpStatus;
+  for (;;) {
+    const entry = getNextUsableKey(storage);
+    if (!entry || triedIds.has(entry.id)) {
+      if (keyReasons.length) return keyLevelFailure(keyReasons, lastHttpStatus);
+      const reasons = getGeminiKeys(storage)
+        .filter((item) => item.enabled)
+        .map((item) => (item.status === 'exhausted' ? 'quota' : item.status === 'failed' ? 'invalid' : null))
+        .filter(Boolean);
+      return keyLevelFailure(reasons.length ? reasons : ['disabled'], undefined);
     }
-    return second;
+    triedIds.add(entry.id);
+    const result = await attempt(entry);
+    if (result.ok) return result;
+    if (result.error === 'quota' || result.error === 'invalid') {
+      if (result.error === 'quota') {
+        markKeyExhausted(entry.id, storage, { cooldownUntil: result.cooldownUntil });
+      } else markKeyFailed(entry.id, storage);
+      keyReasons.push(result.error);
+      lastHttpStatus = result.httpStatus;
+      continue;
+    }
+    // network / timeout / generic HTTP error: wahin rukain.
+    return result;
   }
-  return first;
 }
 
 /**

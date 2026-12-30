@@ -33,7 +33,7 @@ import * as cardStyle from '../customer-card-style.js';
 import * as knownAs from '../known-as-name.js';
 import * as phase3 from '../phase3.js';
 import * as dsIcons from '../ds-icons.js';
-import { customerBillForMonth } from '../form-validation.js'; // batch23 card canonical bill finder
+import { customerBillForMonth, customerReceiptSummary } from '../form-validation.js'; // batch28 lifetime ek universe // batch23 card canonical bill finder
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const read = (file) => readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -76,7 +76,7 @@ const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one :
 const factory = new Function('R', `
   const { t, escapeHtml, humanDate, displayCustomerName, knownAsInlineHtml, taggedFirstMonths, formatReceiptMonth,
     prepaidUntilBadgeHtml, suspensionShieldBadgeHtml, loyaltyBadgeHtml, sameNameBadgeHtml, localDate,
-    summarizeCustomerReceipts, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
+    summarizeCustomerReceipts, customerReceiptSummary, summarizeCustomerTenure, derivedBillStatus, totalOutstandingFigures,
     manualBaqayaCardBadgeMarkup, buildCustomerHealthScore, calculatePaymentAllocations, formatAmount, formatPKR, plural,
     customerIdPillClass, healthScoreBandClass, knownAsNameFor, canonicalMohalla, dsIcon, contactActionTargets,
     PAKISTAN_TIME_ZONE, customerBillForMonth } = R;
@@ -94,7 +94,7 @@ function renderCard(customer, state, langCode = 'en', archived = false) {
     t: tFn, escapeHtml, humanDate, displayCustomerName, knownAsInlineHtml, taggedFirstMonths,
     formatReceiptMonth, prepaidUntilBadgeHtml: empty, suspensionShieldBadgeHtml: empty,
     loyaltyBadgeHtml: empty, sameNameBadgeHtml: empty, localDate,
-    summarizeCustomerReceipts: core.summarizeCustomerReceipts,
+    summarizeCustomerReceipts: core.summarizeCustomerReceipts, customerReceiptSummary,
     summarizeCustomerTenure: core.summarizeCustomerTenure,
     derivedBillStatus: core.derivedBillStatus,
     totalOutstandingFigures: mbq.totalOutstandingFigures,

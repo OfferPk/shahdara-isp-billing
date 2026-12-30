@@ -67,7 +67,8 @@ test('every digit key appends exactly its digit', () => {
   assert.equal(amountKeypadAppendDigit('', '5'), '5');
   assert.equal(amountKeypadAppendDigit('1', '5'), '15');
   assert.equal(amountKeypadAppendDigit('1500', '5'), '15005');
-  assert.equal(amountKeypadAppendDigit('1500.00', '5'), '15005');
+  // Batch28 QC1: pehla press sirf paisa tail saaf karta hai.
+  assert.equal(amountKeypadAppendDigit('1500.00', '5'), '1500');
   assert.equal(amountKeypadAppendDigit('0', '5'), '05');
   assert.equal(amountKeypadAppendDigit(null, '5'), '5');
 });
@@ -84,7 +85,8 @@ test('backspace drops the last digit and empty stays empty', () => {
   assert.equal(amountKeypadBackspace('1505'), '150');
   assert.equal(amountKeypadBackspace('5'), '');
   assert.equal(amountKeypadBackspace(''), '');
-  assert.equal(amountKeypadBackspace('1500.00'), '150');
+  // Batch28 QC1: 1500.00 + backspace = 1500, kabhi 150 nahi.
+  assert.equal(amountKeypadBackspace('1500.00'), '1500');
   assert.equal(amountKeypadBackspace(null), '');
   assert.equal(amountKeypadBackspace('0'), '');
 });
@@ -107,7 +109,8 @@ test('applyKey dispatches digit, backspace and clear', () => {
   assert.equal(amountKeypadApplyKey('150', '5'), '1505');
   assert.equal(amountKeypadApplyKey('1505', 'backspace'), '150');
   assert.equal(amountKeypadApplyKey('1505', 'clear'), '');
-  assert.equal(amountKeypadApplyKey('1500.00', '3'), '15003');
+  // Batch28 QC1: pehla press sirf paisa tail saaf karta hai.
+  assert.equal(amountKeypadApplyKey('1500.00', '3'), '1500');
 });
 
 test('an unknown key leaves the figure exactly as it is', () => {

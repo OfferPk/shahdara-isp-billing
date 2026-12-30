@@ -30,31 +30,24 @@
  * itself.
  */
 
-import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod, resolveCollectorName, resolveShopLocation } from './dashboard-daily-closing.js';
-import { formatPKR } from './core.js';
+import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod, resolveCollectorName, resolveShopLocation, ARCHIVED_CASH_POLICY } from './dashboard-daily-closing.js';
+import { formatPKR, canonicalPaymentDate, paymentCopyKey, isArchivedCustomer } from './core.js';
+import { isVoidedPayment } from './payment-void-audit.js';
 import { t, getAppLanguage } from './nav-language.js';
 import { reversalLinkOf } from './reversal-link.js';
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
 function foldDigits(value) {
-  return value.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+  return value.replace(/[\u0660-\u0669\u06F0-\u06F9\uFF10-\uFF19]/g, (ch) => {
     const code = ch.charCodeAt(0);
-    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+    return String(code >= 0xFF10 ? code - 0xFF10 : code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
   });
 }
 
-// A real calendar date in YYYY-MM-DD, Urdu/Arabic-Indic digits
-// folded; month 00/13, day 45, Feb 30 and year zero are not dates.
+// Batch28: tareekh core canonicalPaymentDate se — '2026/12/30'
+// wali cash pehle khaali parh kar haath ki rakam se ghayab ho
+// jaati thi jabke KPI usay gintaa tha. Namumkin din '' hai.
 function validDateYmd(value) {
-  if (typeof value !== 'string') return '';
-  const date = foldDigits(value.trim()).slice(0, 10);
-  if (!DATE_RE.test(date)) return '';
-  const [year, month, day] = date.split('-').map(Number);
-  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return '';
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  return day <= daysInMonth ? date : '';
+  return canonicalPaymentDate(value) ?? '';
 }
 
 // Receipt amount (PKR) -> integer cents, or null when the figure
@@ -115,9 +108,9 @@ function receiptSignedAmount(payment) {
   if (amount < 0 && !link) return null;
   return { amount, isReversal: amount < 0, reversesPaymentId: link?.reversesPaymentId ?? '' };
 }
-function isTrueMarkValue(value) {
-  return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
-}
+// Batch28: purani isTrueMarkValue (sirf true/1/'true') khatam —
+// voided:'yes' wali cash haath mein gin jaati thi (3500 banam
+// KPI 3000). Ab isVoidedPayment tamam shaklein bahar rakhta hai.
 function cleanLabelValue(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
@@ -136,8 +129,12 @@ function isRecordValue(value) {
 
 // One bucket per payment date, receipts in ledger order. Customer
 // receipts first; the legacy billing list fills only a date with
-// no valid customer receipt at all (the register's fallback), and
-// duplicate payment ids dedupe per date, first valid receipt wins.
+// no valid customer receipt at all (the register's fallback).
+// Batch28: copy dedupe core paymentCopyKey par hai (id|rakam|
+// canonical tareekh, per customer) — sirf-id dedupe wahi id alag
+// rakam wali asal adaigi (1000+500) aur doosray customer ki wahi
+// id wali receipt kha jata tha; copy receipt ek dafa, asal
+// adaigiyan sab gintii hain, KPI wala ek sach.
 function cashBucketsByDate(safeState) {
   const buckets = new Map();
   const bucketFor = (date) => {
@@ -154,6 +151,7 @@ function cashBucketsByDate(safeState) {
     // teen match jo calculateCollectorCashExpected istemal karta hai.
     bucket.receipts.push({
       amount,
+      archived: extra.archived === true,
       paymentId: extra.paymentId ?? '',
       isReversal: extra.isReversal === true,
       reversesPaymentId: extra.reversesPaymentId ?? '',
@@ -163,24 +161,32 @@ function cashBucketsByDate(safeState) {
       shopName: resolveShopLocation(method, paidBy),
     });
   };
-  for (const customer of asArray(safeState.customers)) {
-    // Batch23: archived customer ki cash ghayab nahi hoti — woh
-    // handover tak collector ke haath mein hai.
-    if (!isRecordValue(customer)) continue;
+  asArray(safeState.customers).forEach((customer, customerIndex) => {
+    // ARCHIVED_CASH_POLICY.cashInHand = 'included': archived
+    // customer ki cash ghayab nahi hoti — woh handover tak
+    // collector ke haath mein hai (receipt par archived tag hai).
+    if (!isRecordValue(customer)) return;
+    const archived = ARCHIVED_CASH_POLICY.cashInHand === 'included'
+      && isArchivedCustomer(customer);
+    // Scope customer satar hai (KPI ki tarah per customer row):
+    // doosray customer ki wahi id/rakam/tareekh wali receipt
+    // asal adaigi hai, copy nahi.
+    const customerScope = `row:${customerIndex}`;
     for (const bill of asArray(customer.bills)) {
       if (!isRecordValue(bill)) continue;
       for (const payment of asArray(bill.payments)) {
-        if (!isRecordValue(payment) || isTrueMarkValue(payment.voided)) continue;
-        const date = payment.date;
+        if (!isRecordValue(payment) || isVoidedPayment(payment)) continue;
+        const date = validDateYmd(payment.date);
         if (!date) continue;
         const signed = receiptSignedAmount(payment);
         if (!signed) continue;
-        addReceipt(date, recordIdKey(payment.id), signed.amount,
+        const copyKey = paymentCopyKey(payment);
+        addReceipt(date, copyKey ? `${customerScope}|${copyKey}` : '', signed.amount,
           cleanLabelValue(payment.method) || 'Cash', payment.paidBy,
-          { paymentId: String(payment.id ?? ''), isReversal: signed.isReversal, reversesPaymentId: signed.reversesPaymentId });
+          { archived, paymentId: String(payment.id ?? ''), isReversal: signed.isReversal, reversesPaymentId: signed.reversesPaymentId });
       }
     }
-  }
+  });
   const customerReceiptDates = new Set(
     [...buckets.entries()].filter(([, bucket]) => bucket.receipts.some((r) => r.amount > 0)).map(([date]) => date),
   );
@@ -190,8 +196,8 @@ function cashBucketsByDate(safeState) {
       ? entry.payments
       : (entry.amount && entry.date ? [entry] : []);
     for (const payment of payments) {
-      if (!isRecordValue(payment) || isTrueMarkValue(payment.voided)) continue;
-      const date = payment.date;
+      if (!isRecordValue(payment) || isVoidedPayment(payment)) continue;
+      const date = validDateYmd(payment.date);
       if (!date) continue;
       // The register reads billing only on a date with no valid
       // customer receipt; a digital receipt blocks it too.
@@ -203,7 +209,8 @@ function cashBucketsByDate(safeState) {
         || cleanLabelValue(entry.paymentMethod) || 'Cash';
       const paidBy = cleanLabelValue(payment.paidBy) || cleanLabelValue(payment.collector)
         || cleanLabelValue(payment.collectorName) || cleanLabelValue(entry.collectorName);
-      addReceipt(date, recordIdKey(payment.id || entry.id), amount, method, paidBy,
+      const copyKey = paymentCopyKey({ ...payment, id: payment.id || entry.id });
+      addReceipt(date, copyKey ? `${entry.customerId || entry.id || ''}|${copyKey}` : '', amount, method, paidBy,
         { paymentId: String(payment.id || entry.id || ''), isReversal: signed.isReversal, reversesPaymentId: signed.reversesPaymentId });
     }
   }

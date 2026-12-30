@@ -76,13 +76,56 @@ export function dueDateLabel(date, lang = null) {
   return `${day} ${t(DUE_MONTH_KEYS[Number(num) - 1], 'ur')} ${year}`;
 }
 
+// Batch28 Due: card badge pure helper hai — future-only /
+// installation-only / upcoming-boost-only row par "Not
+// recorded" kabhi nahi, mahina/hisa apnay naam se dikhta
+// hai. Naye keys integrator nav-language mein jodta hai;
+// tab tak English fallback, key khud kabhi nahi dikhta.
+export function recoveryDueBadgeText(row, currentMonth = null) {
+  const month = /^\d{4}-\d{2}$/.test(currentMonth ?? '')
+    ? currentMonth
+    : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' }).slice(0, 7);
+  const label = (key, params, fallback) => {
+    const text = t(key, null, params);
+    return text === key ? fallback : text;
+  };
+  if (row?.oldestBillMonth && row.oldestBillMonth < month) {
+    return t('due_badge_arrears', null, { month: dueMonthLabel(row.oldestBillMonth) });
+  }
+  const dueMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(row?.oldestDueDate ?? '');
+  if (dueMatch) return t('due_badge_due', null, { month: dueMonthLabel(dueMatch[0].slice(0, 7)), day: Number(dueMatch[3]) });
+  // Batch14 Due: charges-only badge charge mahina naam leta hai.
+  const chargeMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(row?.oldestChargeDate ?? '');
+  if (chargeMatch) return t('due_badge_due', null, { month: dueMonthLabel(chargeMatch[0].slice(0, 7)), day: Number(chargeMatch[3]) });
+  // Batch17 Due: baqaya-only badge entry mahina, "Baqaya" lafz se.
+  const baqayaMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(row?.oldestManualBaqayaDate ?? '');
+  if (baqayaMatch) return t('due_badge_baqaya', null, { month: dueMonthLabel(baqayaMatch[0].slice(0, 7)) });
+  const futureMonth = (Array.isArray(row?.futureBills) ? row.futureBills[0]?.month : null) ?? row?.futureMonth ?? null;
+  if (/^\d{4}-\d{2}$/.test(futureMonth ?? '') && Number(row?.futureBillCents) > 0) {
+    return label('due_badge_next_month', { month: dueMonthLabel(futureMonth) },
+      `${dueMonthLabel(futureMonth)} bill`);
+  }
+  const upcomingStart = (Array.isArray(row?.upcomingBoosts) ? row.upcomingBoosts[0]?.startDate : null)
+    ?? row?.upcomingBoostStartDate ?? null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(upcomingStart ?? '') && Number(row?.upcomingBoostCents) > 0) {
+    return label('due_badge_upcoming_boost', { date: dueDateLabel(upcomingStart) },
+      `Boost starts ${dueDateLabel(upcomingStart)}`);
+  }
+  if (Number(row?.installationPendingCents) > 0) {
+    return label('due_badge_installation', null, 'Installation baqaya');
+  }
+  return t('prof_not_recorded');
+}
+
 // Batch13 Due: pending ticket/boost charges for one recovery row —
 // the same figures Quick Collect adds to the payable, so card,
 // draft and collect total agree. Damaged records read as zero.
-export function recoveryChargesFor(customer, tickets) {
+// Batch28 Due: boost sirf due-now (start aaj/past) hai —
+// upcoming fee payable mein nahi ghusti.
+export function recoveryChargesFor(customer, tickets, referenceDate = null) {
   let ticket = 0, boost = 0;
   try { ticket = Math.max(0, Number(billedTicketChargesPending(tickets, customer?.id)) || 0); } catch {}
-  try { boost = Math.max(0, Number(addonChargesPending(customer)) || 0); } catch {}
+  try { boost = Math.max(0, Number(addonChargesPending(customer, referenceDate)) || 0); } catch {}
   return { ticket, boost, total: ticket + boost };
 }
 
@@ -101,15 +144,25 @@ export function recoveryChargesByCustomer(state, tickets, referenceDate = new Da
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
     if (!customer || typeof customer !== 'object' || customer.id === undefined || customer.id === null) continue;
     const ticket = ticketTotals.get(canon(customer.id)) ?? { ticketCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
-    let boost = { boostCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '' };
-    try { boost = pendingAddonChargeTotals(customer, currentMonth); } catch {}
-    if (ticket.ticketCents + boost.boostCents <= 0) continue;
+    let boost = { boostCents: 0, arrearsCents: 0, currentCents: 0, oldestChargeDate: '', upcomingBoostCents: 0, upcomingBoosts: [] };
+    // Batch28 Due: reference din totals ko jata hai taake
+    // upcoming start due-now/current bucket se bahar rahay;
+    // upcoming-only customer bhi map mein hai (named hissa),
+    // oldestChargeDate sirf due-now charges ki hai.
+    try { boost = pendingAddonChargeTotals(customer, currentMonth, referenceDate); } catch {}
+    if (ticket.ticketCents + boost.boostCents + (boost.upcomingBoostCents ?? 0) <= 0) continue;
     const dates = [ticket.oldestChargeDate, boost.oldestChargeDate].filter(Boolean).sort();
     map.set(customer.id, {
       ticketCents: ticket.ticketCents, boostCents: boost.boostCents,
       arrearsCents: ticket.arrearsCents + boost.arrearsCents,
       currentCents: ticket.currentCents + boost.currentCents,
       oldestChargeDate: dates[0] ?? null,
+      // Upcoming fields sirf jab rakam ho — due-now-only map
+      // entry ki shakl QC snapshot jaisi barqarar rehti hai.
+      ...(boost.upcomingBoostCents > 0 ? {
+        upcomingBoostCents: boost.upcomingBoostCents,
+        upcomingBoosts: Array.isArray(boost.upcomingBoosts) ? boost.upcomingBoosts : [],
+      } : {}),
     });
   }
   return map;
@@ -259,13 +312,17 @@ export function recoveryCollectSeam(row) {
   };
   const futureBillCents = cents(row?.futureBillCents);
   const installationPendingCents = cents(row?.installationPendingCents);
+  // Batch28 Due: upcoming boost bhi seam mein alag named hai
+  // (start tareekh samait) magar due-now/suggested/payable
+  // se bahar — start ke din se pehle wasooli nahi.
+  const upcomingBoostCents = cents(row?.upcomingBoostCents);
   const partsCents = cents(row?.dueBillDuesCents) + cents(row?.manualBaqayaCents) + cents(row?.chargesCents);
-  // Row ke hisay na hon to kul se future/installation nikaal kar
-  // due-now banta hai — andaza kabhi nahi, sirf wohi ghatao jo
-  // card par named hai.
+  // Row ke hisay na hon to kul se future/installation/upcoming
+  // nikaal kar due-now banta hai — andaza kabhi nahi, sirf
+  // wohi ghatao jo card par named hai.
   const dueNowCents = partsCents > 0 || row?.dueBillDuesCents !== undefined
     ? partsCents
-    : Math.max(0, cents(row?.outstandingCents) - futureBillCents - installationPendingCents);
+    : Math.max(0, cents(row?.outstandingCents) - futureBillCents - installationPendingCents - upcomingBoostCents);
   return {
     source: 'due-list',
     customerId: row?.customerId ?? null,
@@ -279,6 +336,10 @@ export function recoveryCollectSeam(row) {
     futureMonth: row?.futureMonth ?? null,
     futureDueDate: row?.futureDueDate ?? null,
     futureBills: Array.isArray(row?.futureBills) ? row.futureBills : [],
+    upcomingBoostCents,
+    upcomingBoosts: Array.isArray(row?.upcomingBoosts) ? row.upcomingBoosts : [],
+    upcomingBoostStartDate: row?.upcomingBoostStartDate
+      ?? (Array.isArray(row?.upcomingBoosts) ? row.upcomingBoosts[0]?.startDate ?? null : null),
     installationPendingCents,
     installationStatus: row?.installationStatus ?? null,
   };
@@ -296,6 +357,12 @@ export function recoveryCollectSeam(row) {
 // honay wali), aur kul saaf lafzon mein next month +
 // installation samait hai. Pure row -> hisay, taake jama
 // test mein exact pin ho.
+// Batch28 Due: future kul ek satar pehle mahinay ke naam
+// nahi — har mahina apni satar (Jan 1,500 + Feb 2,000,
+// jama future kul), aur upcoming boost har ek apni start
+// tareekh ke saath alag satar, due-now se bahar. Parts ki
+// shakl {kind, cents} barqarar hai; mahina/tareekh
+// futureParts/upcomingParts mein tartib se miltay hain.
 export function recoveryCardBreakdown(row) {
   const cents = (value) => {
     const n = Number(value);
@@ -313,17 +380,48 @@ export function recoveryCardBreakdown(row) {
   const ticketCents = cents(row?.ticketChargesCents) || rupeesCents(row?.ticketCharges);
   const boostCents = cents(row?.boostChargesCents) || rupeesCents(row?.boostCharges);
   const installationCents = cents(row?.installationPendingCents) || rupeesCents(row?.installationPending);
+  const upcomingBoostCents = cents(row?.upcomingBoostCents) || rupeesCents(row?.upcomingBoost);
+  // Har future mahina alag: list ka jama future kul se milay
+  // to wohi satrein; na milay (kharab row) to ek satar kul
+  // ki — jama kabhi kul se alag nahi hota.
+  const futureList = (Array.isArray(row?.futureBills) ? row.futureBills : [])
+    .map((entry) => ({
+      month: /^\d{4}-\d{2}$/.test(entry?.month ?? '') ? entry.month : null,
+      dueDate: /^\d{4}-\d{2}-\d{2}$/.test(entry?.dueDate ?? '') ? entry.dueDate : null,
+      cents: cents(entry?.balanceCents) || rupeesCents(entry?.balance),
+    }))
+    .filter((entry) => entry.month && entry.cents > 0)
+    .sort((a, b) => a.month.localeCompare(b.month));
+  const futureParts = futureBillCents > 0
+    ? (futureList.length && futureList.reduce((sum, entry) => sum + entry.cents, 0) === futureBillCents
+      ? futureList
+      : [{ month: row?.futureMonth ?? null, dueDate: row?.futureDueDate ?? null, cents: futureBillCents }])
+    : [];
+  const upcomingList = (Array.isArray(row?.upcomingBoosts) ? row.upcomingBoosts : [])
+    .map((entry) => ({
+      boostId: typeof entry?.boostId === 'string' ? entry.boostId : '',
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(entry?.startDate ?? '') ? entry.startDate : null,
+      cents: cents(entry?.amountCents) || rupeesCents(entry?.amount),
+    }))
+    .filter((entry) => entry.startDate && entry.cents > 0)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const upcomingParts = upcomingBoostCents > 0
+    ? (upcomingList.length && upcomingList.reduce((sum, entry) => sum + entry.cents, 0) === upcomingBoostCents
+      ? upcomingList
+      : [{ boostId: '', startDate: row?.upcomingBoostStartDate ?? null, cents: upcomingBoostCents }])
+    : [];
   // Ticket/boost split na ho magar charges kul ho to baqi
   // charges apnay naam se aata hai — jama phir bhi kul hai,
   // koi hissa chhupta ya dugna nahi hota.
   const chargesRemainderCents = Math.max(0, cents(row?.chargesCents) - ticketCents - boostCents);
   const parts = [
     { kind: 'dueBill', cents: dueBillCents },
-    { kind: 'nextMonth', cents: futureBillCents },
+    ...futureParts.map((entry) => ({ kind: 'nextMonth', cents: entry.cents })),
     { kind: 'manualBaqaya', cents: manualBaqayaCents },
     { kind: 'ticket', cents: ticketCents },
     { kind: 'boost', cents: boostCents },
     { kind: 'charges', cents: chargesRemainderCents },
+    ...upcomingParts.map((entry) => ({ kind: 'upcomingBoost', cents: entry.cents })),
     { kind: 'installation', cents: installationCents },
   ].filter((part) => part.cents > 0);
   const partsCents = parts.reduce((sum, part) => sum + part.cents, 0);
@@ -335,6 +433,9 @@ export function recoveryCardBreakdown(row) {
     reconciles: partsCents === totalCents,
     dueNowCents: recoveryCollectSeam(row).dueNowCents,
     futureBillCents,
+    futureParts,
+    upcomingBoostCents,
+    upcomingParts,
     installationCents,
   };
 }
@@ -382,7 +483,12 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
     // Batch22 Due: installation baqaya + next-month bill ride the
     // draft as their own named lines — the kul still matches the
     // card, but January is never demanded in December.
+    // Batch28 Due: upcoming boost bhi named hissa hai (start
+    // tareekh samait), due-now boost charges se alag.
     installationPending: row?.installationPending ?? centsPart(row?.installationPendingCents) / 100,
+    upcomingBoost: row?.upcomingBoost ?? centsPart(row?.upcomingBoostCents) / 100,
+    upcomingBoosts: Array.isArray(row?.upcomingBoosts) ? row.upcomingBoosts : [],
+    upcomingBoostStartDate: row?.upcomingBoostStartDate ?? null,
     breakdown: {
       billDues: row?.billDues ?? centsPart(row?.billDuesCents) / 100,
       dueBillDues: row?.dueBillDues ?? centsPart(row?.dueBillDuesCents) / 100,
@@ -393,6 +499,9 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
       manualBaqaya: row?.manualBaqaya ?? centsPart(row?.manualBaqayaCents) / 100,
       ticketCharges: row?.ticketCharges ?? 0,
       boostCharges: row?.boostCharges ?? 0,
+      upcomingBoost: row?.upcomingBoost ?? centsPart(row?.upcomingBoostCents) / 100,
+      upcomingBoosts: Array.isArray(row?.upcomingBoosts) ? row.upcomingBoosts : [],
+      upcomingBoostStartDate: row?.upcomingBoostStartDate ?? null,
       installationPending: row?.installationPending ?? centsPart(row?.installationPendingCents) / 100,
       billArrears: centsPart(row?.billArrearsCents) / 100,
       arrearsCents: centsPart(row?.arrearsCents),
@@ -409,11 +518,15 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
 // installation baqaya. Card total = draft total = reminder
 // default, to the cent, no rounding. A customer the scorer does
 // not list (settled / free / archived) owes nothing here.
+// Batch28 Due: Package Reminder bhi yehi total parhta hai
+// (app.js dueAmount) — charges/installation/upcoming samait,
+// paisa exact, rounding kabhi nahi.
 export function recoveryReminderBreakdown(state, customerId, tickets, referenceDate = new Date()) {
   const zero = {
     total: 0, billDues: 0, dueBillDues: 0, futureBill: 0,
-    futureMonth: null, futureDueDate: null, manualBaqaya: 0,
-    ticketCharges: 0, boostCharges: 0, installationPending: 0
+    futureMonth: null, futureDueDate: null, futureBills: [], manualBaqaya: 0,
+    ticketCharges: 0, boostCharges: 0, upcomingBoost: 0, upcomingBoosts: [],
+    upcomingBoostStartDate: null, installationPending: 0
   };
   try {
     const result = buildSmartDuesRecovery(state, referenceDate, null,
@@ -432,6 +545,9 @@ export function recoveryReminderBreakdown(state, customerId, tickets, referenceD
       manualBaqaya: row.manualBaqaya,
       ticketCharges: row.ticketCharges,
       boostCharges: row.boostCharges,
+      upcomingBoost: row.upcomingBoost,
+      upcomingBoosts: row.upcomingBoosts,
+      upcomingBoostStartDate: row.upcomingBoostStartDate,
       installationPending: row.installationPending
     };
   } catch { return zero; }
@@ -516,12 +632,15 @@ export function recoveryPriorityMatches(row, priority) {
 // ("ali waada charges" = Ali AND waada AND charges), aur
 // exact-ID helpers bhi yehi token nikaal kar baqi query parhtay
 // hain ("waada #102" = waada AND #102, exact-ID achhoota).
+// Batch28 Due: boost/upcoming/بوسٹ bhi token hai — due-now
+// boost aur upcoming boost dono card par naam se hain.
 const RECOVERY_CARD_WORDS = new Map([
   ...['installation', 'install', 'انسٹالیشن', 'انسٹال'].map(word => [word, 'installation']),
   ...['waada', 'wada', 'promise', 'وعدہ'].map(word => [word, 'waada']),
   ...['charges', 'charge', 'چارجز', 'چارج'].map(word => [word, 'charges']),
   ...['baqaya', 'bakaya', 'بقایا', 'بقايا'].map(word => [word, 'baqaya']),
   ...['arrears', 'arrear'].map(word => [word, 'arrears']),
+  ...['boost', 'upcoming', 'بوسٹ'].map(word => [word, 'boost']),
 ]);
 export function recoveryQueryWithoutCardWords(query) {
   const words = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -545,6 +664,7 @@ export function recoveryCardWordMatches(row, condition) {
   if (condition === 'charges') return row?.chargesCents > 0;
   if (condition === 'baqaya') return row?.manualBaqayaCents > 0;
   if (condition === 'arrears') return row?.arrearsCents > 0 || row?.billArrearsCents > 0;
+  if (condition === 'boost') return row?.boostChargesCents > 0 || row?.upcomingBoostCents > 0;
   return true;
 }
 
@@ -1198,21 +1318,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   const flushRecoverySearch=()=>{if(recoverySearchTimer){clearTimeout(recoverySearchTimer);recoverySearchTimer=null;const s=$('#recoverySearchInput');recoveryFilter.query=s?.value??recoveryFilter.query;}};
   let lastRecoveryResult=null;
   let lastRecoveryShared=null;
-  const recoveryDueBadge=row=>{
-    const currentMonth=monthsForHistory(new Date())[0];
-    if(row.oldestBillMonth&&row.oldestBillMonth<currentMonth)return t('due_badge_arrears',null,{month:dueMonthLabel(row.oldestBillMonth)});
-    const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestDueDate??'');
-    if(match)return t('due_badge_due',null,{month:dueMonthLabel(match[0].slice(0,7)),day:Number(match[3])});
-    // Batch14 Due: charges-only row badge names the charge month,
-    // never "Not recorded".
-    const chargeMatch=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestChargeDate??'');
-    if(chargeMatch)return t('due_badge_due',null,{month:dueMonthLabel(chargeMatch[0].slice(0,7)),day:Number(chargeMatch[3])});
-    // Batch17 Due: baqaya-only badge names the entry month —
-    // "Baqaya", never "Due" (entry date is not a due date).
-    const baqayaMatch=/^(\d{4})-(\d{2})-(\d{2})$/.exec(row.oldestManualBaqayaDate??'');
-    if(baqayaMatch)return t('due_badge_baqaya',null,{month:dueMonthLabel(baqayaMatch[0].slice(0,7))});
-    return t('prof_not_recorded');
-  };
+  // Batch28 Due: badge pure recoveryDueBadgeText se hai —
+  // future/installation/upcoming-only par mahina/hisa naam
+  // se, "Not recorded" kabhi nahi.
+  const recoveryDueBadge=row=>recoveryDueBadgeText(row,monthsForHistory(new Date())[0]);
   // Batch11 Due i18n renderer: a sidecar item renders t(key) with
   // its params, falling back to the English-canonical text when the
   // key is absent (t returns the key itself then). Raw month/date
@@ -1260,7 +1369,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // Sort runs only for groups the render budget reaches.
     const pillCounts={all:0,waada:0,charges:0,installation:0};
     let recoveryShownChargesCents=0;
-    let recoveryShownFutureCents=0,recoveryShownInstallCents=0;
+    let recoveryShownFutureCents=0,recoveryShownInstallCents=0,recoveryShownUpcomingCents=0;
     const groupData=result.groups.map(group=>{
       const filtered=[];let cents=0,arrears=0,current=0;
       for(const row of group.customers){
@@ -1270,7 +1379,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // recoveryPriorityMatches ka wohi qanoon, render pass mein inline.
         const priorityOk=recoveryFilter.priority==='all'||(recoveryFilter.priority==='waada'?row.waadaDue:recoveryFilter.priority==='charges'?row.chargesCents>0:recoveryFilter.priority==='installation'?row.installationPendingCents>0:row.group===recoveryFilter.priority);
         if(!priorityOk)continue;
-        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);recoveryShownFutureCents+=(row.futureBillCents||0);recoveryShownInstallCents+=(row.installationPendingCents||0);
+        filtered.push(row);cents+=row.outstandingCents;arrears+=(row.arrearsCents||0);current+=(row.currentMonthCents||0);recoveryShownChargesCents+=(row.chargesCents||0);recoveryShownFutureCents+=(row.futureBillCents||0);recoveryShownInstallCents+=(row.installationPendingCents||0);recoveryShownUpcomingCents+=(row.upcomingBoostCents||0);
       }
       recoveryShownCount+=filtered.length;recoveryShownCents+=cents;
       recoveryShownArrearsCents+=arrears;recoveryShownCurrentCents+=current;
@@ -1309,23 +1418,42 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // mein nahi (Batch22 qaida barqarar).
         const dueLabel=(key,params,fallback)=>{const text=t(key,null,params);return text===key?fallback:text;};
         const breakdown=recoveryCardBreakdown(row);
+        // Batch28 Due: har future satar apnay mahinay ki hai
+        // (futureParts tartib se), har upcoming boost apni
+        // start tareekh ke saath — pehle mahinay ke naam kul
+        // kabhi nahi.
+        let futurePartIndex=0,upcomingPartIndex=0;
         const breakdownPartText=(part)=>{
           const amount=formatAmount(part.cents/100);
           if(part.kind==='dueBill')return dueLabel('due_breakdown_due_bill',{amount},`Due bill: ${amount}`);
-          if(part.kind==='nextMonth')return row.futureMonth
-            ?t('due_next_month_line',null,{month:dueMonthLabel(row.futureMonth),amount,date:dueDateLabel(row.futureDueDate)})
-            :dueLabel('due_breakdown_next_month',{amount},`Next month bill: ${amount}`);
+          if(part.kind==='nextMonth'){
+            const futurePart=breakdown.futureParts[futurePartIndex++]??null;
+            return futurePart?.month
+              ?t('due_next_month_line',null,{month:dueMonthLabel(futurePart.month),amount,date:dueDateLabel(futurePart.dueDate)})
+              :dueLabel('due_breakdown_next_month',{amount},`Next month bill: ${amount}`);
+          }
           if(part.kind==='manualBaqaya')return dueLabel('due_breakdown_manual_baqaya',{amount},`Manual baqaya: ${amount}`);
           if(part.kind==='ticket')return `${t('prof_current_ticket_charges')}: ${amount}`;
           if(part.kind==='boost')return `${t('boost_current_charges')}: ${amount}`;
           if(part.kind==='charges')return dueLabel('due_breakdown_charges',{amount},`Ticket/boost charges: ${amount}`);
+          if(part.kind==='upcomingBoost'){
+            const upcomingPart=breakdown.upcomingParts[upcomingPartIndex++]??null;
+            return upcomingPart?.startDate
+              ?dueLabel('due_breakdown_upcoming_boost',{amount,date:dueDateLabel(upcomingPart.startDate)},`Upcoming boost (starts ${dueDateLabel(upcomingPart.startDate)}): ${amount}`)
+              :dueLabel('due_breakdown_upcoming_boost_no_date',{amount},`Upcoming boost: ${amount}`);
+          }
           return t('due_install_line',null,{amount});
         };
         const breakdownLineStyle='display:block;width:100%;box-sizing:border-box;overflow-wrap:anywhere;white-space:normal;text-align:start';
         const showBreakdown=breakdown.parts.length>1||breakdown.dueNowCents!==breakdown.totalCents;
-        const breakdownHtml=(showBreakdown?`<div class="recovery-card-breakdown recovery-charges-line" style="width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;text-align:start;overflow-wrap:anywhere;white-space:normal">${breakdown.parts.map(part=>`<span class="recovery-breakdown-part" data-breakdown-part="${escapeHtml(part.kind)}" style="${breakdownLineStyle}">${escapeHtml(breakdownPartText(part))}</span>`).join('')}<span class="recovery-breakdown-due-now" style="${breakdownLineStyle}">${escapeHtml(dueLabel('due_breakdown_due_now',{amount:formatAmount(breakdown.dueNowCents/100)},`Collect now (due amount): ${formatAmount(breakdown.dueNowCents/100)}`))}</span><span class="recovery-breakdown-total" style="${breakdownLineStyle}">${escapeHtml((breakdown.futureBillCents>0||breakdown.installationCents>0)
+        const breakdownTotalText=breakdown.upcomingBoostCents>0&&(breakdown.futureBillCents>0||breakdown.installationCents>0)
+          ?dueLabel('due_breakdown_total_all_upcoming',{amount:formatAmount(breakdown.totalCents/100)},`Grand total (including next month + installation + upcoming boost): ${formatAmount(breakdown.totalCents/100)}`)
+          :breakdown.upcomingBoostCents>0
+          ?dueLabel('due_breakdown_total_upcoming',{amount:formatAmount(breakdown.totalCents/100)},`Grand total (including upcoming boost): ${formatAmount(breakdown.totalCents/100)}`)
+          :(breakdown.futureBillCents>0||breakdown.installationCents>0)
           ?dueLabel('due_breakdown_total_all',{amount:formatAmount(breakdown.totalCents/100)},`Grand total (including next month + installation): ${formatAmount(breakdown.totalCents/100)}`)
-          :dueLabel('due_breakdown_total',{amount:formatAmount(breakdown.totalCents/100)},`Grand total: ${formatAmount(breakdown.totalCents/100)}`))}</span></div>`:'')
+          :dueLabel('due_breakdown_total',{amount:formatAmount(breakdown.totalCents/100)},`Grand total: ${formatAmount(breakdown.totalCents/100)}`);
+        const breakdownHtml=(showBreakdown?`<div class="recovery-card-breakdown recovery-charges-line" style="width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;text-align:start;overflow-wrap:anywhere;white-space:normal">${breakdown.parts.map(part=>`<span class="recovery-breakdown-part" data-breakdown-part="${escapeHtml(part.kind)}" style="${breakdownLineStyle}">${escapeHtml(breakdownPartText(part))}</span>`).join('')}<span class="recovery-breakdown-due-now" style="${breakdownLineStyle}">${escapeHtml(dueLabel('due_breakdown_due_now',{amount:formatAmount(breakdown.dueNowCents/100)},`Collect now (due amount): ${formatAmount(breakdown.dueNowCents/100)}`))}</span><span class="recovery-breakdown-total" style="${breakdownLineStyle}">${escapeHtml(breakdownTotalText)}</span></div>`:'')
           +(row.installationStatus==='unknown'?`<span class="recovery-charges-line recovery-install-line" style="${breakdownLineStyle}">${escapeHtml(t('due_install_unknown',null,{amount:formatAmount(row.installationFee??0)}))}</span>`:'');
         // Batch22 Due: installation wasooli on the card — rakam
         // connectionFeeCollected mein jati hai, bill payment
@@ -1348,8 +1476,12 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         }).join('');
         // Batch22 Due: installation-only card par Collect (bill
         // payment) nahi — wasooli editor hi sahi raasta hai.
-        const installOnly=row.installationPendingCents>0&&row.openBillCount===0
-          &&!(row.manualBaqayaCents>0)&&!(row.chargesCents>0)&&!(row.futureBillCents>0);
+        // Batch28 Due: upcoming-boost-only par bhi Collect nahi
+        // (due-now 0, advance raasta bhi nahi); future bill ho
+        // to Collect advance tick ke liye rehta hai.
+        const collectHidden=!(row.dueBillDuesCents>0)&&!(row.manualBaqayaCents>0)
+          &&!(row.chargesCents>0)&&!(row.futureBillCents>0)
+          &&(row.installationPendingCents>0||row.upcomingBoostCents>0);
         const chosenTemplate=recoveryTemplateByCustomer.get(row.customerId)??'friendly';
         const templateOptions=sharedTemplateOptions.replace(`value="${chosenTemplate}"`,`value="${chosenTemplate}" selected`);
         // Batch8 Due: draft text is built only when the WhatsApp
@@ -1401,7 +1533,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         else if(savedPhone.trim()&&!recoveryWhatsappOpen.has(row.customerId))contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_send_whatsapp'))}</a>`;
         else if(savedPhone.trim())contact=`<a class="secondary-button whatsapp-button recovery-whatsapp" target="_blank" rel="noopener noreferrer" aria-disabled="true" aria-label="${escapeHtml(t('due_send_whatsapp_aria',null,{name:cardName}))}" data-recovery-draft="${escapeHtml(row.customerId)}">${escapeHtml(t(chosenTemplate==='payment-confirmation'&&!lastPaid?'due_no_saved_payment':'due_no_whatsapp_number'))}</a>`;
         else contact=`<span class="recovery-no-contact">${escapeHtml(t('due_no_whatsapp_number'))}</span>`;
-        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?t(row.healthTag.key,null,row.healthTag.params):row.healthTag.tag)}</span>`:''}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${breakdownHtml}${installEditor}${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${installOnly?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId),undefined,null,`📩 ${t('due_bill_reminder')}`)}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
+        return `<article class="recovery-customer-card" tabindex="-1" data-recovery-customer="${escapeHtml(row.customerId)}"><div class="recovery-customer-head"><div class="recovery-customer-identity"><strong>#${row.customerNumber} <span dir="auto">${escapeHtml(cardName)}</span>${row.archived?` · ${escapeHtml(t('cust_card_archived'))}`:''}</strong><span>${escapeHtml(row.package)} · ${escapeHtml(row.area)}</span></div><div class="recovery-amount"><strong>${escapeHtml(formatAmount(row.outstanding))}</strong><span class="recovery-age-badge">${escapeHtml(recoveryDueBadge(row))}</span>${row.healthTag?`<span class="ds-chip ${tagTone}">${escapeHtml(row.healthTag.key?dueLabel(row.healthTag.key,row.healthTag.params,row.healthTag.tag):row.healthTag.tag)}</span>`:''}${statusBadgesHtml}${billReminderStatusPillHtml(customerById.get(row.customerId))}</div></div>${breakdownHtml}${installEditor}${facePhoneHtml}<p class="recovery-last-paid-line">${escapeHtml(lastPaidLine)}${waadaChip}</p><div class="recovery-customer-actions">${collectHidden?'':`<button class="primary-button recovery-collect-btn" type="button" aria-label="${escapeHtml(t('due_collect_aria',null,{name:cardName}))}" data-recovery-collect="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_collect'))}</button>`}${row.archived?'':`<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_waada_aria',null,{name:cardName}))}" data-recovery-waada="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_waada'))}</button>`}<button class="secondary-button" type="button" aria-label="${escapeHtml(t('due_history_aria',null,{name:cardName}))}" data-open-recovery-customer="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_history'))}</button>${billReminderButtonMarkup(customerById.get(row.customerId),undefined,null,`📩 ${t('due_bill_reminder')}`)}</div><details class="recovery-whatsapp-toggle"${recoveryWhatsappOpen.has(row.customerId) ? ' open' : ''}><summary>${escapeHtml(t('due_whatsapp_fallback'))}</summary><div class="recovery-whatsapp-row"><label>${escapeHtml(t('due_draft_template'))}<select data-recovery-template="${escapeHtml(row.customerId)}">${templateOptions}</select></label>${contact}</div></details><details class="recovery-reasons"><summary>${escapeHtml(t('due_why_priority'))}</summary><ul>${(Array.isArray(row.reasonItems)&&row.reasonItems.length?row.reasonItems:row.reasons).map(item=>`<li>${escapeHtml(typeof item==='string'?item:recoveryReasonText(row,item))}</li>`).join('')}</ul></details></article>`;
       }).join('')}</div></section>`;
     }).join('');
     const recoveryCapFooter=recoveryShownCount>recoveryRenderedCount
@@ -1438,7 +1570,11 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // the full payable whenever installation baqaya is in the
     // filtered set, so the pill total is never read as
     // installation alone.
-    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}${recoveryFilter.priority==='charges'?` · ${t('due_showing_charges',null,{charges:formatAmount(recoveryShownChargesCents/100)})}`:''}${recoveryShownFutureCents>0?` · ${t('due_showing_next',null,{amount:formatAmount(recoveryShownFutureCents/100)})}`:''}${recoveryShownInstallCents>0?` · ${t('due_showing_install',null,{amount:formatAmount(recoveryShownInstallCents/100)})}`:''}`;
+    // Batch28 Due: upcoming boost subtotal bhi named hai,
+    // arrears/current split mein chhupa nahi.
+    const showingUpcomingText=recoveryShownUpcomingCents>0
+      ?(()=>{const text=t('due_showing_upcoming_boost',null,{amount:formatAmount(recoveryShownUpcomingCents/100)});return ` · ${text==='due_showing_upcoming_boost'?`upcoming boost ${formatAmount(recoveryShownUpcomingCents/100)}`:text}`;})():'';
+    if(showingEl)showingEl.textContent=recoveryShownCount===0?'':`${(recoveryFilter.query.trim()||recoveryFilter.mohalla!=='all'||recoveryFilter.priority!=='all')?t('due_filtered_prefix'):''}${t('cust_roster_showing',null,{shown:recoveryRenderedCount,total:recoveryShownCount})} · ${formatAmount(recoveryShownCents/100)} · ${t('due_showing_split',null,{arrears:formatAmount(recoveryShownArrearsCents/100),current:formatAmount(recoveryShownCurrentCents/100),month:dueMonthLabel(result.asOf.slice(0,7))})}${recoveryFilter.priority==='charges'?` · ${t('due_showing_charges',null,{charges:formatAmount(recoveryShownChargesCents/100)})}`:''}${recoveryShownFutureCents>0?` · ${t('due_showing_next',null,{amount:formatAmount(recoveryShownFutureCents/100)})}`:''}${recoveryShownInstallCents>0?` · ${t('due_showing_install',null,{amount:formatAmount(recoveryShownInstallCents/100)})}`:''}${showingUpcomingText}`;
     // Batch3 Due: count badges on the priority pills — counts follow
     // the search/mohalla filter, priority itself ignored so every
     // pill stays honest; data values untouched.
@@ -1731,7 +1867,10 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     // + installation === pending kul. Next/install stats sirf
     // jab rakam ho (empty hidden); unknown collected ginna jata
     // hai, kul mein kabhi nahi.
-    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all',null,{month:dueMonthLabel(result.asOf.slice(0,7))}))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>${result.totalNextMonthCents>0?`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_next_all'))}</span><strong>${escapeHtml(formatAmount(result.totalNextMonth))}</strong></div>`:''}${result.totalInstallationCents>0||result.totalInstallationUnknownCount>0?`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_install_all'))}</span><strong>${escapeHtml(formatAmount(result.totalInstallation))}</strong>${result.totalInstallationUnknownCount>0?`<span class="recovery-summary-customers">${escapeHtml(t('due_summary_install_unknown',null,{count:result.totalInstallationUnknownCount}))}</span>`:''}</div>`:''}`;
+    // Batch28 Due: upcoming boost bhi apna summary hissa hai —
+    // arrears + current + next + installation + upcoming === kul.
+    const summaryUpcomingLabel=(()=>{const text=t('due_summary_upcoming_boost_all');return text==='due_summary_upcoming_boost_all'?'Upcoming boost (all)':text;})();
+    if(summary)summary.innerHTML=`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_pending_all'))}</span><strong>${escapeHtml(formatAmount(result.totalRecoverable))}</strong><span class="recovery-summary-customers">${escapeHtml(t('due_summary_customers',null,{count:result.totalCustomers}))}</span></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_arrears_all'))}</span><strong>${escapeHtml(formatAmount(result.totalArrears))}</strong></div><div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_current_all',null,{month:dueMonthLabel(result.asOf.slice(0,7))}))}</span><strong>${escapeHtml(formatAmount(result.totalCurrentMonth))}</strong></div>${result.totalNextMonthCents>0?`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_next_all'))}</span><strong>${escapeHtml(formatAmount(result.totalNextMonth))}</strong></div>`:''}${result.totalUpcomingBoostCents>0?`<div class="recovery-summary-stat"><span>${escapeHtml(summaryUpcomingLabel)}</span><strong>${escapeHtml(formatAmount(result.totalUpcomingBoost))}</strong></div>`:''}${result.totalInstallationCents>0||result.totalInstallationUnknownCount>0?`<div class="recovery-summary-stat"><span>${escapeHtml(t('due_summary_install_all'))}</span><strong>${escapeHtml(formatAmount(result.totalInstallation))}</strong>${result.totalInstallationUnknownCount>0?`<span class="recovery-summary-customers">${escapeHtml(t('due_summary_install_unknown',null,{count:result.totalInstallationUnknownCount}))}</span>`:''}</div>`:''}`;
     wireRecoveryFilterOnce();
     wireRecoverySortClearOnce();
     renderRecoveryMohallaOptions(result);

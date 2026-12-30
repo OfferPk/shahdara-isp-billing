@@ -330,7 +330,7 @@
            both unconfigured); hidden otherwise. Carries no customer data. -->
       <section id="firstRunBanner" class="first-run-banner-host" hidden aria-label="First-run business setup"></section>
       <div class="home-kpi-strip" id="homeKpiStrip" role="region" aria-label="Key performance indicators" data-i18n-aria-label="dash_kpi_region_aria">
-        <div class="home-kpi-card kpi-card-today ds-stat ds-stat--paid" id="kpiCardToday" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#065f46,#059669);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(5 150 105/.35)">
+        <div class="home-kpi-card kpi-card-today ds-stat ds-stat--paid" id="kpiCardToday" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#065f46,#047857);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(5 150 105/.35)">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="HandCoins" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
             <span class="home-kpi-label" data-i18n="dash_kpi_today" style="color:#d1fae5">Today Collected</span>
@@ -353,7 +353,7 @@
                inside this card, so no new element id is needed. -->
           <span class="home-kpi-progress" aria-hidden="true" style="height:10px;display:block;margin-top:8px;background:rgb(255 255 255/.25);overflow:hidden"><span class="home-kpi-progress-fill" style="display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b);background-size:200% 100%"></span></span>
         </div>
-        <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#881337,#e11d48);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(225 29 72/.35)">
+        <div class="home-kpi-card kpi-card-dues ds-stat ds-stat--overdue" id="kpiCardDues" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#881337,#be123c);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(190 18 60/.35)">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="AlertTriangle" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
             <span class="home-kpi-label" data-i18n="dash_kpi_dues" style="color:#ffe4e6">Total Dues</span>
@@ -378,21 +378,21 @@
              slot is Cash in Hand (Plan 481 figure, ids moved here
              from the deleted #cashInHandSection; renderDashboardCashInHand
              writes them by id, guarded, so the move is safe). -->
-        <div class="home-kpi-card kpi-card-cashinhand ds-stat ds-stat--paid" id="kpiCardCash" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.30),transparent 55%),linear-gradient(135deg,#92400e,#d97706);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(217 119 6/.40)">
+        <div class="home-kpi-card kpi-card-cashinhand ds-stat ds-stat--paid" id="kpiCardCash" style="padding:10px 12px;background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.16),transparent 55%),linear-gradient(135deg,#134e4a,#115e59);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(17 94 89/.40)">
           <div class="home-kpi-head">
             <span class="ds-icon-tile" data-ds-icon="Landmark" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
-            <span class="home-kpi-label" data-i18n="dash_cashinhand_title" style="color:#fef3c7">Cash in hand now</span>
+            <span class="home-kpi-label" data-i18n="dash_cashinhand_title" style="color:#ccfbf1;font-weight:700">Cash in hand now</span>
           </div>
           <strong id="cihCashTotal" class="home-kpi-val" style="color:#fff;font-size:1.05rem;white-space:normal;overflow:visible">PKR 0</strong>
-          <span class="home-kpi-sub" id="cihCashLine" style="color:#fef3c7;white-space:normal;overflow:visible;text-overflow:clip"></span>
-          <span class="home-kpi-sub" id="cihCashOldest" style="color:#fef3c7;white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
+          <span class="home-kpi-sub" id="cihCashLine" style="color:#ccfbf1;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip"></span>
+          <span class="home-kpi-sub" id="cihCashOldest" style="color:#ccfbf1;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip" hidden></span>
         </div>
         <!-- Home Dashboard overhaul: the "Advance Held" card moved to
              the Collect tab (its holders dialog still opens from
              there). This slot is Active Subscribers — ids moved here
              from the deleted summary-grid card; the guarded KPI writes
              in renderDashboard land here now. -->
-        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#1e3a8a,#2563eb);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(37 99 235/.35);grid-column:auto;flex-direction:column;align-items:stretch;justify-content:flex-start">
+        <div class="home-kpi-card kpi-card-active ds-stat ds-stat--whatsapp" id="kpiCardActive" style="background:radial-gradient(120% 140% at 100% 0%,rgb(255 255 255/.28),transparent 55%),linear-gradient(135deg,#1e3a8a,#1d4ed8);border-color:transparent;color:#fff;box-shadow:0 6px 16px rgb(29 78 216/.35);grid-column:auto;flex-direction:column;align-items:stretch;justify-content:flex-start">
           <div class="home-kpi-strip-left">
             <span class="ds-icon-tile" data-ds-icon="CheckCircle" aria-hidden="true" style="background:rgb(255 255 255/.22);color:#fff"></span>
             <span class="home-kpi-label" data-i18n="dash_card_active" style="color:#dbeafe">Active subscribers</span>

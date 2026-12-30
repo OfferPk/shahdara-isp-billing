@@ -5053,7 +5053,7 @@ function renderDashboard() {
       cashBridgeEl = document.createElement('span');
       cashBridgeEl.id = 'cihCashBridge';
       cashBridgeEl.className = 'home-kpi-sub';
-      cashBridgeEl.style.cssText = 'white-space:normal;overflow:visible;text-overflow:clip';
+      cashBridgeEl.style.cssText = 'color:#ccfbf1;font-weight:600;white-space:normal;overflow:visible;text-overflow:clip'; // Batch25 deep teal card par saaf parha jaye
       anchorEl.after(cashBridgeEl);
     }
   }

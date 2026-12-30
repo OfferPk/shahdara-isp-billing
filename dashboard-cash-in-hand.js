@@ -449,16 +449,18 @@ export function renderDashboardCashInHand(doc, summary) {
   // baghair adapter ke purana foran-write behaviour byte-identical hai.
   if (totalEl && cashValueAnimator) cashValueAnimator(totalEl, safeAmountCents(summary.amountCents) / 100);
   else if (totalEl) { totalEl.textContent = formatPKR(safeAmountCents(summary.amountCents) / 100); totalEl._kpiTargetText = totalEl.textContent; }
+  // Batch25 Dashboard (Chief 2026-12-30): card chhota, dohra
+  // detail khatam — gintee + sab se purani cash ek hi satar mein,
+  // bridge doosri satar. Oldest element id barqarar magar hamesha
+  // chhupa, taake wiring/ids na tootein.
+  const showOldest = safeCount(summary.count) > 0 && summary.oldestDate && summary.oldestAgeDays > 0;
   const lineEl = doc.getElementById('cihCashLine');
-  if (lineEl) lineEl.textContent = cashInHandCountText(summary);
+  if (lineEl) {
+    lineEl.textContent = cashInHandCountText(summary)
+      + (showOldest ? ` · ${t('dash_cash_oldest', null, { date: summary.oldestDate, days: summary.oldestAgeDays })}` : '');
+  }
   const emptyEl = doc.getElementById('cihCashEmpty');
   if (emptyEl) emptyEl.hidden = safeCount(summary.count) > 0;
-  // Batch7 Dashboard: oldest un-handed cash date + age, hidden when
-  // nothing is in hand or the oldest cash is today's.
   const oldestEl = doc.getElementById('cihCashOldest');
-  if (oldestEl) {
-    const show = safeCount(summary.count) > 0 && summary.oldestDate && summary.oldestAgeDays > 0;
-    oldestEl.hidden = !show;
-    oldestEl.textContent = show ? t('dash_cash_oldest', null, { date: summary.oldestDate, days: summary.oldestAgeDays }) : '';
-  }
+  if (oldestEl) { oldestEl.hidden = true; oldestEl.textContent = ''; }
 }

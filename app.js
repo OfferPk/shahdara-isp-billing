@@ -254,7 +254,7 @@ import { loadAchievements, saveAchievements } from './achievements.js';
 import { setupMomGrowthModal } from './dashboard-mom-growth.js';
 import { setupDailyClosingModal, calculateCollectorCashExpected, getDailyCashHandovers, DAILY_CASH_HANDOVERS_KEY } from './dashboard-daily-closing.js';
 import { buildFieldDayFlow, preserveFieldDayView, restoreFieldDayView, fieldDayFlowStripHtml } from './field-day-flow.js';
-import { buildAreaOperationsView, areaOperationsViewHtml } from './area-operations.js';
+import { buildAreaOperationsView, areaOperationsViewHtml, customerAreaText, customerAreaDisplayText, resolveAreaFilter } from './area-operations.js';
 import { buildLifecycleJourney, lifecycleJourneyHtml } from './lifecycle-journey.js';
 import { businessSetupChecklist, isFreshBusiness, firstRunBannerHtml } from './first-run.js';
 import { buildWalletReconView, walletReconViewHtml } from './wallet-recon-view.js';
@@ -6087,8 +6087,12 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // §4: one normalized casing on every card — the canonical label
   // (Title Case, e.g. Charyaa), never the raw stored value (CHARYAA
   // vs Charyaa rendered side by side before this).
-  const mohallaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
-  const mohallaPart = mohallaRaw ? (canonicalMohalla(mohallaRaw)?.label ?? mohallaRaw) : '';
+  // Batch29 Customers: shared placeholder-aware display chain — a
+  // placeholder / non-string mohalla no longer hides the real area
+  // (or crashes the card), and an Urdu-stored area reads its
+  // canonical label.
+  const mohallaRaw = customerAreaDisplayText(customer);
+  const mohallaPart = mohallaRaw ? (resolveAreaFilter(mohallaRaw)?.label ?? mohallaRaw) : '';
   const packagePart = customer.packageSpeed || t('cust_card_package_not_set');
   // Outstanding (bills + manual baqaya, the same figure the profile
   // shows) — the row renders only when something is owed (D7).
@@ -6377,8 +6381,8 @@ function renderNewCustomersPanel() {
     // Urdu display name in Urdu mode, and the area falls back
     // mohalla || area || zone through the canonical label (a zone-only
     // or area-only customer no longer reads 'area not set').
-    const newCustAreaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
-    const newCustArea = newCustAreaRaw ? (canonicalMohalla(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
+    const newCustAreaRaw = customerAreaDisplayText(customer);
+    const newCustArea = newCustAreaRaw ? (resolveAreaFilter(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
     // Batch22 Customers: an archived join is labelled on its row
     // (existing cust_card_archived EN/UR, no new key) so the count
     // the note promises never reads as a live customer.
@@ -6735,15 +6739,20 @@ function renderCustomers() {
   // Sync unique areas into dropdown
   const areaSelect = $('#customerFilterArea');
   if (areaSelect) {
-    const activeCustomers = state.customers.filter(c => !c.archived);
-    const areaOptions = groupAreasWithCounts(state.customers, c => (c.mohalla || c.area || '').trim(), raw => canonicalMohalla(raw)?.key ?? raw.toLowerCase(), raw => canonicalMohalla(raw)?.label ?? raw);
-    // Plan L: a counted "No area set" option, built only when at least
-    // one ACTIVE customer has no mohalla/area — so it always lists
-    // exactly those customers and is never a dead end. The count is
-    // the active count. The named-area counts above are the FULL roster
-    // (Sharafat 34: active + archived), so an area that exists only
-    // among archived customers still appears and stays selectable.
-    const noAreaCount = activeCustomers.filter(c => !(c.mohalla || c.area || '').trim()).length;
+    // Batch29 Customers: the dropdown reads the shared
+    // placeholder-aware area text — a placeholder mohalla over a real
+    // area lists under that area (never an "Unknown" option), an
+    // Urdu-stored area lists under its canonical label, a non-string
+    // mohalla cannot crash the render, and zone never becomes a
+    // dropdown mohalla.
+    const areaOptions = groupAreasWithCounts(state.customers, c => customerAreaText(c), raw => resolveAreaFilter(raw)?.key ?? raw.toLowerCase(), raw => resolveAreaFilter(raw)?.label ?? raw);
+    // Plan L + Batch29: a counted "No area set" option, built when at
+    // least one customer on the FULL roster has no area on the card's
+    // display chain (mohalla / area / zone, placeholder-aware) — the
+    // same full-roster rule as the named-area counts above (Sharafat
+    // 34), so an archived-only no-area group is reachable too instead
+    // of the option silently never being built.
+    const noAreaCount = state.customers.filter(c => !customerAreaDisplayText(c)).length;
     const noAreaOption = noAreaCount > 0 ? [{ value: NO_AREA_FILTER_VALUE, label: `${t('cust_area_filter_no_area')} (${noAreaCount})` }] : [];
     const allAreaOptions = [...areaOptions, ...noAreaOption];
     const currentVal = customerAreaFilter;

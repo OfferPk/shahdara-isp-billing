@@ -2,7 +2,7 @@ import { canonicalMohalla, DEFAULT_MOHALLAS } from './phase3.js';
 import { recoveryMohallaRank } from './owner-insights.js';
 import { fuzzyCustomerNameMatches } from './fuzzy-alias-search.js';
 import { identitySearchMatches } from './core.js';
-import { customerMatchesAreaFilter } from './area-operations.js';
+import { customerMatchesAreaFilter, customerAreaText, resolveAreaFilter } from './area-operations.js';
 import { transliterateRomanToUrdu } from './urdu-names.js';
 
 /**
@@ -348,23 +348,18 @@ const isArchivedRecord = (customer) => ['archived', 'deleted', 'isDeleted', 'opt
   || ['deleted', 'cancelled', 'canceled', 'archived']
     .includes(stripInvisible(safeGet(customer, 'status')).normalize('NFKC')
       .trim().toLowerCase().replace(/[\s.!]+$/, ''));
-// The mohalla field first, legacy area as fallback — a whitespace-only
-// mohalla is blank, so the area still places the customer.
-const customerMohallaValue = (customer) => {
-  const rawMohalla = safeGet(customer, 'mohalla');
-  const mohalla = typeof rawMohalla === 'string' ? rawMohalla.trim() : '';
-  if (mohalla && !isPlaceholderText(mohalla)) return mohalla;
-  const rawArea = safeGet(customer, 'area');
-  const area = typeof rawArea === 'string' ? rawArea.trim() : '';
-  return isPlaceholderText(area) ? '' : area;
-};
+// The mohalla field first, legacy area as fallback — Batch29: the
+// shared placeholder-aware rule from area-operations.js, so the
+// headcounts, the dropdown, search and the card all read one area
+// truth (zone never joins the grouping identity).
+const customerMohallaValue = customerAreaText;
 
 export function buildMohallaUserCounts(customers) {
   const list = Array.isArray(customers) ? customers : [];
   const groups = new Map();
   for (const customer of dedupeCustomers(list.filter(isRecord))) {
     if (isArchivedRecord(customer)) continue;
-    const canon = canonicalMohalla(customerMohallaValue(customer));
+    const canon = resolveAreaFilter(customerMohallaValue(customer));
     if (!canon) continue;
     const existing = groups.get(canon.key);
     if (existing) existing.count += 1;
@@ -445,7 +440,7 @@ export function buildMohallaCardStats(customers, allocations, currentMonth) {
   const list = Array.isArray(customers) ? customers : [];
   for (const customer of dedupeCustomers(list.filter(isRecord))) {
     if (isArchivedRecord(customer)) continue;
-    const canon = canonicalMohalla(customerMohallaValue(customer));
+    const canon = resolveAreaFilter(customerMohallaValue(customer));
     if (!canon) continue;
     const bucket = buckets.get(canon.key);
     if (!bucket) continue;

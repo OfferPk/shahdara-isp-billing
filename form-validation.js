@@ -4,7 +4,7 @@
  */
 import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
-import { areaFilterKey, customerInArea } from './area-operations.js';
+import { areaFilterKey, customerInArea, customerAreaText, customerAreaDisplayText, resolveAreaFilter } from './area-operations.js';
 import { t } from './nav-language.js';
 import { documentFooterHtml } from './document-branding.js';
 import { isVoidedPayment } from './payment-void-audit.js';
@@ -714,7 +714,11 @@ export function filterCustomersByArea(customers, selectedArea = 'all') {
   const list = Array.isArray(customers) ? customers : [];
   if (!selectedArea || selectedArea === 'all') return list;
   if (selectedArea === NO_AREA_FILTER_VALUE) {
-    return list.filter(c => !(c.mohalla || c.area || '').trim());
+    // Batch29: No-area is the card's display chain (mohalla / area /
+    // zone) under the shared placeholder rule — a placeholder-only
+    // customer is no-area, a zone-only customer is not, and a
+    // non-string mohalla never crashes the filter.
+    return list.filter(c => !customerAreaDisplayText(c));
   }
   // Plan T: the canonical-key rule now lives in area-operations.js and
   // is shared with the Area search field and Top Defaulters.
@@ -730,36 +734,54 @@ export function filterCustomersByArea(customers, selectedArea = 'all') {
  */
 export function getUniqueCustomerAreas(customers) {
   const list = Array.isArray(customers) ? customers : [];
-  const set = new Set();
+  // Batch29: canonical dedupe — BANI / BANII / MOHALLA BANI / بنی are
+  // one area (first recorded spelling kept, so existing lists read
+  // unchanged), placeholder and non-string values are skipped, and
+  // zone never joins the mohalla list.
+  const byKey = new Map();
   for (const c of list) {
-    const a = (c.mohalla || c.area || '').trim();
-    if (a) set.add(a);
+    const a = customerAreaText(c);
+    if (!a) continue;
+    const key = resolveAreaFilter(a)?.key ?? a.replace(/\s+/g, ' ').toLowerCase();
+    if (!byKey.has(key)) byKey.set(key, a);
   }
-  return [...set].sort(compareMohallaAreas);
+  return [...byKey.values()].sort(compareMohallaAreas);
 }
 
 /**
  * Groups customers by area with a headcount per area, for filter dropdowns
  * that show "Mohalla (N)" next to each name. By default grouping is by
- * normalized spelling (trimmed, collapsed spaces, lowercased) so "Bani"
- * and "bani" count together, and the option value is the first recorded
- * spelling. Callers may pass keyOf/displayOf to group by canonical identity
+ * canonical identity (Batch29: "Bani", "BANII" and "بنی" count
+ * together, placeholder / non-string / zone-only records group
+ * nowhere), and the option value is the first recorded spelling.
+ * Callers may pass keyOf/displayOf to group by another identity
  * instead (the mohalla canonicalizer), in which case the option value is
  * the canonical label. Customers without an area value are skipped.
  * Returns [{value,label,count}] in the numbered mohalla order
  * (1 CHARYAA … 12 HAWELI OR END POINT; unlisted areas after #12),
  * where label is "Name (N)".
  */
-export function groupAreasWithCounts(customers, areaOf = c => (c.mohalla || c.area || '').trim(), keyOf = value => value.replace(/\s+/g, ' ').toLowerCase(), displayOf = value => value) {
+export function groupAreasWithCounts(customers, areaOf = customerAreaText, keyOf = value => resolveAreaFilter(value)?.key ?? value.replace(/\s+/g, ' ').toLowerCase(), displayOf = value => value) {
   const list = Array.isArray(customers) ? customers : [];
   const groups = new Map();
   for (const customer of list) {
-    const raw = String(areaOf(customer) ?? '').trim();
+    // Batch29: a damaged record (non-string mohalla, throwing getter
+    // or accessor) is skipped, never a screen crash; only a real
+    // string area groups.
+    let rawValue;
+    try { rawValue = areaOf(customer); } catch { continue; }
+    const raw = typeof rawValue === 'string' ? rawValue.trim() : '';
     if (!raw) continue;
-    const key = keyOf(raw);
+    let key;
+    try { key = keyOf(raw); } catch { key = raw.toLowerCase(); }
+    if (typeof key !== 'string' || !key) key = raw.toLowerCase();
     const group = groups.get(key);
     if (group) group.count += 1;
-    else groups.set(key, { value: displayOf(raw), count: 1 });
+    else {
+      let value;
+      try { value = displayOf(raw); } catch { value = raw; }
+      groups.set(key, { value: typeof value === 'string' && value ? value : raw, count: 1 });
+    }
   }
   return [...groups.values()].map(group => ({ ...group, label: `${group.value} (${group.count})` })).sort((a, b) => compareMohallaAreas(a.value, b.value));
 }

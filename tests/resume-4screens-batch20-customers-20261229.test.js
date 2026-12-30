@@ -136,11 +136,13 @@ test('Batch20 CUST4: New Customers rows use Urdu display name + canonical area f
   assert.ok(fn.includes(
     '<span class="new-customer-name" dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</span>',
   ), 'name is the language-aware display name, dir=auto');
+  // Batch29 Customers: shared customerAreaDisplayText (mohalla ->
+  // area -> zone, placeholder/non-string bahar) + resolveAreaFilter.
   assert.ok(fn.includes(
-    "const newCustAreaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();",
-  ), 'area falls back mohalla || area || zone');
+    "const newCustAreaRaw = customerAreaDisplayText(customer);",
+  ), 'area falls back mohalla || area || zone via shared helper');
   assert.ok(fn.includes(
-    "const newCustArea = newCustAreaRaw ? (canonicalMohalla(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');",
+    "const newCustArea = newCustAreaRaw ? (resolveAreaFilter(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');",
   ), 'area shows the canonical label, not-set only when all three are blank');
   assert.ok(fn.includes('<span class="new-customer-area" dir="auto">${escapeHtml(newCustArea)}</span>'));
   assert.ok(!fn.includes('escapeHtml(customer.name)'), 'raw English name is gone from the panel');

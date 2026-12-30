@@ -97,7 +97,7 @@ test('Customers: archived page reset, table number escaped', () => {
     { selectedBillingMonth: '2026-12' });
   assert.ok(!html.includes('#<img'));
   assert.match(html, /#&lt;img/);
-  assert.match(app, /customer\.mohalla \|\| customer\.area \|\| customer\.zone/);
+  assert.match(app, /customerAreaDisplayText\(customer\)/); // Batch29 shared area helper
   assert.match(app, /statusPresentation\(customer, monthBill, allocations\)/);
   assert.match(app, /cardSameNameIndex = buildSameNameIndex\(state\.customers\)/);
 });

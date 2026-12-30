@@ -49,7 +49,7 @@ test('Batch13 wiring pins + i18n parity',()=>{
   const app=read('app.js'),qc=read('nav-quick-collect.js'),due=read('owner-ui.js'),index=read('index.html'),css=read('styles.css');
   assert.ok(index.includes('class="qc-draft-detail"'));
   assert.ok(css.includes('.qc-draft-banner[hidden]{display:none}'));
-  assert.ok(qc.includes('qcDraftDetailEl.textContent = quickCollectDraftDetail(draft)'));
+  assert.ok(qc.includes('qcDraftDetailEl.textContent = quickCollectDraftDetail(draft, qcDraftPayableContext())')); // Batch29 payable context
   assert.ok(due.includes('recovery-charges-line'));
   // Batch14: charges ride the row model snapshot, no second load.
   assert.ok(due.includes('recoveryChargesByCustomer(state,loadTickets(),referenceDate)'));

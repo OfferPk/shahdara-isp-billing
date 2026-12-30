@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, canonicalBillMonth, getLedgerVersion, isArchivedCustomer, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, summarizeCustomerTenure } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, canonicalPaymentDate, getLedgerVersion, isArchivedCustomer, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, paymentCopyKey, summarizeCustomerTenure } from './core.js';
 import { customerReceiptSummary } from './form-validation.js';
 import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './phase3.js';
 // The numbered mohalla order lives in phase3.js (see its note there —
@@ -37,31 +37,60 @@ const daysBetween = (later, earlier) => /^\d{4}-\d{2}-\d{2}$/.test(later ?? '') 
 const pkrFormat = new Intl.NumberFormat('en-PK');
 const pkr = value => `PKR ${pkrFormat.format(amount(value))}`;
 
+// Batch29 Due: history/health bhi wohi canonical mahina aur
+// tareekh parhtay hain jo allocation engine/Due scorer parhtay
+// hain (core canonicalBillMonth/canonicalPaymentDate) —
+// '2026/10', '2026.10' ya Urdu digits wala mahina wahi mahina
+// hai, namumkin mahina (2026/13) bahar hai, aur slash
+// dueDate/payment/credit tareekh late/delay/settlement mein
+// gintii hai jabke Feb31 kabhi nahi. Allocation pehle canonical
+// mahinay se, phir khaam shakl se (Due scorer wala qaida).
+// Voided adaigi receipt/partial/settlement kahin nahi gintii
+// (isVoidedPayment — pehle import tha, istemal nahi tha).
+// Asal record kabhi badla nahi jata; ISO shakl byte-identical.
 function pricedBill(customer, bill, allocations) {
-  if (!validPrice(bill?.dueAmount)) return null;
-  const dueCents=cents(bill.dueAmount), allocation=allocations.forMonth(customer.id,bill.month);
+  const month=canonicalBillMonth(bill?.month);
+  if (!month||!validPrice(bill?.dueAmount)) return null;
+  const dueCents=cents(bill.dueAmount);
+  const allocation=allocations.forMonth(customer.id,month)
+    ??allocations.forMonth(customer.id,bill.month);
   const balanceCents=Math.max(0,allocation?.balanceDueCents ?? dueCents);
-  const payments=(Array.isArray(bill.payments)?bill.payments:[]).filter(payment=>payment&&typeof payment==='object'&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0);
-  const events=[...(allocation?.creditSources ?? []).map(source=>({date:source.paymentDate,cents:Number(source.amountCents)||0})),...payments.map(payment=>({date:payment.date,cents:cents(payment.amount)}))]
-    .filter(event=>/^\d{4}-\d{2}-\d{2}$/.test(event.date ?? '')&&event.cents>0).sort((a,b)=>a.date.localeCompare(b.date));
+  const seenCopyKeys=new Set();
+  const payments=(Array.isArray(bill.payments)?bill.payments:[])
+    .filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0)
+    .filter(payment=>{const key=paymentCopyKey(payment);if(!key)return true;if(seenCopyKeys.has(key))return false;seenCopyKeys.add(key);return true;});
+  const events=[...(allocation?.creditSources ?? []).map(source=>({date:canonicalPaymentDate(source.paymentDate),cents:Number(source.amountCents)||0})),...payments.map(payment=>({date:canonicalPaymentDate(payment.date),cents:cents(payment.amount)}))]
+    .filter(event=>event.date&&event.cents>0).sort((a,b)=>a.date.localeCompare(b.date));
   let funded=0,settlementDate=null;
   for(const event of events){funded+=event.cents;if(funded>=dueCents){settlementDate=event.date;break;}}
-  return {customerId:customer.id,month:bill.month,bill,dueCents,balanceCents,payments,settlementDate,dueDate:/^\d{4}-\d{2}-\d{2}$/.test(bill.dueDate ?? '')?bill.dueDate:null};
+  return {customerId:customer.id,month,bill,dueCents,balanceCents,payments,settlementDate,dueDate:canonicalPaymentDate(bill.dueDate)};
 }
 
 export function buildCustomerPaymentBehavior(state, customerOrId, referenceDate=new Date(), allocations=calculatePaymentAllocations(state)) {
   const customer=typeof customerOrId==='string'?(Array.isArray(state?.customers)?state.customers:[]).find(item=>item&&item.id===customerOrId):customerOrId;
   if(!customer)return null;
   const currentMonth=monthFor(referenceDate);
-  const safeBills=(Array.isArray(customer.bills)?customer.bills:[]).filter(bill=>bill&&typeof bill==='object'&&typeof bill.month==='string');
-  const bills=safeBills.map(bill=>pricedBill(customer,bill,allocations)).filter(Boolean).sort((a,b)=>b.month.localeCompare(a.month));
-  const receipts=safeBills.flatMap(bill=>(Array.isArray(bill.payments)?bill.payments:[]).filter(payment=>payment&&typeof payment==='object'&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0).map(payment=>({...payment,month:bill.month,dueDate:/^\d{4}-\d{2}-\d{2}$/.test(bill.dueDate ?? '')?bill.dueDate:null})));
+  const safeBills=(Array.isArray(customer.bills)?customer.bills:[]).filter(bill=>bill&&typeof bill==='object'&&canonicalBillMonth(bill.month)!==null);
+  // Batch29 Due: har canonical mahina SIRF EK dafa — pehli
+  // priced satar jeet-ti hai (Due scorer wala qaida), duplicate
+  // shaklein kul/health dugna nahi karteen. Receipts har satar
+  // se aati hain magar copy receipt (paymentCopyKey) ek dafa,
+  // voided kabhi nahi, namumkin mahinay ki receipt bahar.
+  const seenMonths=new Set();
+  const bills=safeBills.map(bill=>pricedBill(customer,bill,allocations)).filter(Boolean)
+    .filter(row=>{if(seenMonths.has(row.month))return false;seenMonths.add(row.month);return true;})
+    .sort((a,b)=>b.month.localeCompare(a.month));
+  const seenReceiptKeys=new Set();
+  const receipts=safeBills.flatMap(bill=>(Array.isArray(bill.payments)?bill.payments:[])
+    .filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0)
+    .filter(payment=>{const key=paymentCopyKey(payment);if(!key)return true;if(seenReceiptKeys.has(key))return false;seenReceiptKeys.add(key);return true;})
+    .map(payment=>({...payment,date:canonicalPaymentDate(payment.date)??payment.date,month:canonicalBillMonth(bill.month),dueDate:canonicalPaymentDate(bill.dueDate)})));
   const receiptCents=receipts.map(row=>cents(row.amount)),totalCents=receiptCents.reduce((sum,x)=>sum+x,0);
   const billedMonths=bills.filter(row=>row.month<=currentMonth),completedBills=billedMonths.filter(row=>row.month<currentMonth).slice(0,6);
   const settledDated=billedMonths.filter(row=>row.dueDate&&row.settlementDate);
   const delays=settledDated.map(row=>Math.max(0,daysBetween(row.settlementDate,row.dueDate)??0));
   const averagePaymentDelayDays=delays.length?Number((delays.reduce((sum,x)=>sum+x,0)/delays.length).toFixed(1)):null;
-  const latePaymentCount=receipts.filter(row=>row.dueDate&&row.date>row.dueDate).length;
+  const latePaymentCount=receipts.filter(row=>row.dueDate&&canonicalPaymentDate(row.date)&&canonicalPaymentDate(row.date)>row.dueDate).length;
   const partialPaymentCount=bills.reduce((sum,row)=>sum+row.payments.filter(payment=>cents(payment.amount)<row.dueCents).length,0);
   const lateBillCount=billedMonths.filter(row=>row.dueDate&&(row.settlementDate?row.settlementDate>row.dueDate:row.balanceCents>0&&dateFor(referenceDate)>row.dueDate)).length;
   const monthsWithBills=new Set(billedMonths.map(row=>row.month)).size;
@@ -80,7 +109,7 @@ export function buildCustomerPaymentBehavior(state, customerOrId, referenceDate=
     paymentConsistency,consistencySettledMonths:consistencySettled,consistencyBillMonths:completedBills.length,
     totalOutstanding:amount(outstandingCents),totalOutstandingCents:outstandingCents,
     currentBill:currentBill?{month:currentBill.month,dueAmount:amount(currentBill.dueCents),balanceDue:amount(currentBill.balanceCents),dueDate:currentBill.dueDate,status:currentBill.balanceCents===0?'Paid':currentBill.balanceCents<currentBill.dueCents?'Partial':'Pending'}:null,
-    longestOverdueDays,receipts:receipts.sort((a,b)=>b.date.localeCompare(a.date)),bills,health
+    longestOverdueDays,receipts:receipts.sort((a,b)=>(canonicalPaymentDate(b.date)??'').localeCompare(canonicalPaymentDate(a.date)??'')),bills,health
   };
 }
 
@@ -184,15 +213,18 @@ export function buildCustomerRankings(state,{type='highest-paying',month=monthFo
     const areaValue=customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded',packageValue=customer.packageSpeed?.trim()||'Package not set';
     if(area!=='all'){const targetKey=canonicalMohalla(area)?.key??area.trim().toLowerCase();const valueKey=canonicalMohalla(customer.mohalla?.trim()||'')?.key??(customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded').toLowerCase();if(valueKey!==targetKey)continue;}if(packageName!=='all'&&canonicalPackageLabel(packageValue)!==canonicalPackageLabel(packageName))continue;
     if(status==='archived'?!customer.archived:status!=='all'&&(customer.archived||(customer.serviceStatus??'not-set')!==status))continue;
-    const behavior=buildCustomerPaymentBehavior(state,customer,referenceDate,allocations),bill=(customer.bills??[]).find(row=>row.month===selected);
+    const behavior=buildCustomerPaymentBehavior(state,customer,referenceDate,allocations),bill=(customer.bills??[]).find(row=>canonicalBillMonth(row?.month)===selected&&validPrice(row?.dueAmount))??(customer.bills??[]).find(row=>canonicalBillMonth(row?.month)===selected);
     const lifetime=type==='lifetime-value'?buildCustomerLifetimeValue(state,customer,referenceDate):null;
     const balance=bill&&validPrice(bill.dueAmount)?allocations.forMonth(customer.id,selected)?.balanceDueCents??cents(bill.dueAmount):null;
-    const selectedReceipts=behavior.receipts.filter(payment=>payment.date.slice(0,7)===selected&&(!startDate||payment.date>=startDate)&&(!endDate||payment.date<=endDate));
-    const overdueDays=balance>0&&/^\d{4}-\d{2}-\d{2}$/.test(bill?.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),bill.dueDate)??0):null;
+    // Batch29 Due: receipt tareekh behavior se canonical aati
+    // hai; namumkin tareekh (Feb31) ranking mein bhi bahar.
+    const selectedReceipts=behavior.receipts.filter(payment=>canonicalPaymentDate(payment.date)?.slice(0,7)===selected&&(!startDate||payment.date>=startDate)&&(!endDate||payment.date<=endDate));
+    const billDueDate=canonicalPaymentDate(bill?.dueDate);
+    const overdueDays=balance>0&&billDueDate?Math.max(0,daysBetween(dateFor(referenceDate),billDueDate)??0):null;
     // Early/late lists rank on the receipt's own day-of-month across all saved
     // history: 1st–3rd counts as early, after the 5th counts as late; the 4th
     // and 5th are neither. Complaints arrive separately (their own ledger key).
-    const datedReceipts=behavior.receipts.filter(payment=>/^\d{4}-\d{2}-\d{2}$/.test(payment.date??''));
+    const datedReceipts=behavior.receipts.filter(payment=>canonicalPaymentDate(payment.date)!==null);
     const earlyCount=datedReceipts.filter(payment=>Number(payment.date.slice(8,10))<=3).length;
     const lateCount=datedReceipts.filter(payment=>Number(payment.date.slice(8,10))>5).length;
     let value=null,displayValue='',troubleLate=0;
@@ -781,7 +813,10 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
         allocations.forMonth(customer.id,month)?.balanceDueCents
         ??allocations.forMonth(customer.id,bill.month)?.balanceDueCents
         ??cents(bill.dueAmount));
-      if (balance>0) openAll.push({bill:{...bill,month},balance});
+      // Batch29 Due: dueDate bhi canonical — slash dueDate
+      // overdue/oldest/future mein gintii hai, Feb31 null hai
+      // (302 din kabhi nahi). Asal record achhoota hai.
+      if (balance>0) openAll.push({bill:{...bill,month,dueDate:canonicalPaymentDate(bill.dueDate)},balance});
     }
     const open=openAll;
     // Batch19 DUE1: missing current-month bill joins the scorer as
@@ -862,7 +897,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // bucket, score aur due-now usay nahi gintay.
     const upcomingBoostCents=charges.upcomingBoostCents;
     const totalOutstandingCents=billDuesCents+manualBaqayaCents+charges.chargesCents+installationPendingCents+upcomingBoostCents;
-    const overdueRows=dueOpen.map(row=>({date:row.bill.dueDate,days:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?Math.max(0,daysBetween(dateFor(referenceDate),row.bill.dueDate)??0):null}));
+    const overdueRows=dueOpen.map(row=>({date:canonicalPaymentDate(row.bill.dueDate),days:canonicalPaymentDate(row.bill.dueDate)?Math.max(0,daysBetween(dateFor(referenceDate),canonicalPaymentDate(row.bill.dueDate))??0):null}));
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
     const longestOverdueDays=knownOverdue.length?Math.max(...knownOverdue):null;
     const monthlyValue=validPrice(customer.monthlySellingAmount)?Number(customer.monthlySellingAmount):null;
@@ -891,7 +926,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
       customerValue:monthlyValue===null?0:monthlyValue>=5000?10:monthlyValue>=2500?7:monthlyValue>=1000?4:1
     };
     const rawScore=Object.values(components).reduce((sum,value)=>sum+value,0);
-    const oldestBill=dueOpen.length?[...dueOpen].sort((a,b)=>(a.bill.dueDate??a.bill.month).localeCompare(b.bill.dueDate??b.bill.month))[0].bill:null;
+    const oldestBill=dueOpen.length?[...dueOpen].sort((a,b)=>(canonicalPaymentDate(a.bill.dueDate)??a.bill.month).localeCompare(canonicalPaymentDate(b.bill.dueDate)??b.bill.month))[0].bill:null;
     const oldestBillMonth=oldestBill?oldestBill.month:null;
     // Dues Recovery Overhaul — High-priority floor: previous-month
     // arrears (the oldest open bill is from before this month, or the
@@ -905,13 +940,16 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // is spelled out in the reasons. The group bar moves with it:
     // High ≥75 (was ≥65); Medium 35–74; Low <35. QC-2 tiers read the
     // same shared group, so QC-2 cards move with the scorer.
-    const promiseDate=typeof customer.promiseDate==='string'?customer.promiseDate.trim():'';
     // Batch26 Due: ghalat calendar tareekh (2026-02-31) waada
     // nahi hai — pehle regex-only jaanch usay High floor deti
     // thi, chip khaali tareekh dikhata tha aur draft satar
     // ghayab hoti thi. Ab teeno ek saath sach ya ek saath ghayab.
-    const waadaValid=/^\d{4}-\d{2}-\d{2}$/.test(promiseDate)
-      &&new Date(`${promiseDate}T00:00:00Z`).toISOString().slice(0,10)===promiseDate;
+    // Batch29 Due: slash/dot/Urdu waada bhi wahi waada hai —
+    // canonicalPaymentDate se canonical shakal row/chip/filter/
+    // floor/draft sab par ek hai; Feb31 phir bhi band hai aur
+    // floor sirf due-now hisay par hai (Batch28 qaida barqarar).
+    const promiseDate=canonicalPaymentDate(customer.promiseDate)??'';
+    const waadaValid=promiseDate!=='';
     const waadaDue=waadaValid&&promiseDate<=today;
     const waadaOverdue=waadaValid&&promiseDate<today;
     // Batch11 Due i18n sidecar: reasons / signalText / formula stay
@@ -1012,9 +1050,11 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // bill dues alone, and the charges arrears/current halves.
     const billArrearsCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month<currentMonth?row.balance:0),0);
     const currentBillCents=dueOpen.reduce((sum,row)=>sum+(row.bill.month===currentMonth?row.balance:0),0);
-    const futureBills=futureOpen.map(row=>({month:row.bill.month,balanceCents:row.balance,balance:amount(row.balance),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(row.bill.dueDate??'')?row.bill.dueDate:`${row.bill.month}-05`}));
+    // Batch29 Due: future dueDate canonical; month-05 fallback
+    // sirf canonical null par (dueDate na ho ya Feb31 ho).
+    const futureBills=futureOpen.map(row=>({month:row.bill.month,balanceCents:row.balance,balance:amount(row.balance),dueDate:canonicalPaymentDate(row.bill.dueDate)??`${row.bill.month}-05`}));
     const healthTag=recoveryHealthTag({openBillCount:dueOpen.length,longestOverdueDays,health:behavior.health,latePaymentCount:behavior.latePaymentCount,chargesCents:charges.chargesCents,manualBaqayaCents,installationPendingCents,futureBillCents,upcomingBoostCents});
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.area==='string'?customer.area.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:isArchivedCustomer(customer),phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:dueOpen.length,totalOpenBillCount:open.length,dueBillDuesCents,dueBillDues:amount(dueBillDuesCents),futureBillCents,futureBill:amount(futureBillCents),futureBillCount:futureOpen.length,futureBills,futureMonth:futureBills[0]?.month??null,futureDueDate:futureBills[0]?.dueDate??null,upcomingBoostCents,upcomingBoost:amount(upcomingBoostCents),upcomingBoosts:charges.upcomingBoosts,upcomingBoostStartDate:charges.upcomingBoosts[0]?.startDate??null,collectDueNowCents:dueBillDuesCents+manualBaqayaCents+charges.chargesCents,installationPendingCents,installationPending:amount(installationPendingCents),installationFee,installationCollected,installationStatus,oldestDueDate:oldestBill?oldestBill.dueDate??null:null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),missingCurrentMonthCents,billArrearsCents,currentBillCents,chargesArrearsCents:charges.arrearsCents,chargesCurrentCents:charges.currentCents,waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,package:customer.packageSpeed||'Not recorded',area:(typeof customer.mohalla==='string'?customer.mohalla.trim():'')||(typeof customer.area==='string'?customer.area.trim():'')||(typeof customer.zone==='string'?customer.zone.trim():'')||'Area not recorded',archived:isArchivedCustomer(customer),phone:customer.phone||'',outstanding:amount(totalOutstandingCents),outstandingCents:totalOutstandingCents,billDuesCents,manualBaqayaCents,ticketChargesCents:charges.ticketCents,boostChargesCents:charges.boostCents,chargesCents:charges.chargesCents,ticketCharges:amount(charges.ticketCents),boostCharges:amount(charges.boostCents),charges:amount(charges.chargesCents),oldestChargeDate:charges.oldestChargeDate,chargeAgeDays,billDues:amount(billDuesCents),manualBaqaya:amount(manualBaqayaCents),openBillCount:dueOpen.length,totalOpenBillCount:open.length,dueBillDuesCents,dueBillDues:amount(dueBillDuesCents),futureBillCents,futureBill:amount(futureBillCents),futureBillCount:futureOpen.length,futureBills,futureMonth:futureBills[0]?.month??null,futureDueDate:futureBills[0]?.dueDate??null,upcomingBoostCents,upcomingBoost:amount(upcomingBoostCents),upcomingBoosts:charges.upcomingBoosts,upcomingBoostStartDate:charges.upcomingBoosts[0]?.startDate??null,collectDueNowCents:dueBillDuesCents+manualBaqayaCents+charges.chargesCents,installationPendingCents,installationPending:amount(installationPendingCents),installationFee,installationCollected,installationStatus,oldestDueDate:oldestBill?canonicalPaymentDate(oldestBill.dueDate):null,oldestBillMonth,longestOverdueDays,latePaymentCount:behavior.latePaymentCount,health:behavior.health,healthTag,monthlyValue,priorityScore,group,components,reasons,reasonItems,arrearsCents,currentMonthCents,arrears:amount(arrearsCents),currentMonthDue:amount(currentMonthCents),missingCurrentMonthCents,billArrearsCents,currentBillCents,chargesArrearsCents:charges.arrearsCents,chargesCurrentCents:charges.currentCents,waadaDue,waadaOverdue,promiseDate:waadaValid?promiseDate:null,promiseAmount:waadaValid&&Number.isFinite(Number(customer.promiseAmount))&&Number(customer.promiseAmount)>0?Number(customer.promiseAmount):null,oldestManualBaqayaDate,manualBaqayaAgeDays,highPriorityFloor,highPrioritySignals:signalText,highPrioritySignalItems});
   }
   const groups=['High Priority','Medium Priority','Low Priority'].map(name=>{const customers=rows.filter(row=>row.group===name).sort((a,b)=>b.priorityScore-a.priorityScore||b.outstandingCents-a.outstandingCents);return{name,customers,count:customers.length,recoverableAmount:amount(customers.reduce((sum,row)=>sum+row.outstandingCents,0))};});
   return{asOf:dateFor(referenceDate),groups,totalCustomers:rows.length,totalRecoverable:amount(rows.reduce((sum,row)=>sum+row.outstandingCents,0)),totalArrears:amount(rows.reduce((sum,row)=>sum+row.arrearsCents,0)),totalArrearsCents:rows.reduce((sum,row)=>sum+row.arrearsCents,0),totalCurrentMonth:amount(rows.reduce((sum,row)=>sum+row.currentMonthCents,0)),totalCurrentMonthCents:rows.reduce((sum,row)=>sum+row.currentMonthCents,0),totalNextMonth:amount(rows.reduce((sum,row)=>sum+row.futureBillCents,0)),totalNextMonthCents:rows.reduce((sum,row)=>sum+row.futureBillCents,0),totalInstallation:amount(rows.reduce((sum,row)=>sum+row.installationPendingCents,0)),totalInstallationCents:rows.reduce((sum,row)=>sum+row.installationPendingCents,0),totalInstallationUnknownCount:rows.filter(row=>row.installationStatus==='unknown').length,totalUpcomingBoost:amount(rows.reduce((sum,row)=>sum+row.upcomingBoostCents,0)),totalUpcomingBoostCents:rows.reduce((sum,row)=>sum+row.upcomingBoostCents,0),totalDueNowCents:rows.reduce((sum,row)=>sum+row.outstandingCents-row.futureBillCents-row.upcomingBoostCents,0),formula:(chargesByCustomerId&&typeof chargesByCustomerId.get==='function')

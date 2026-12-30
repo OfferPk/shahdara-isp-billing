@@ -1520,9 +1520,11 @@ function reversalNettingForCustomer(customer) {
       if (!payment || typeof payment !== 'object' || payment.voided === true) continue;
       // The engine's exact-copy dedupe, mirrored: one receipt copied
       // onto two bills is one receipt, and its copy is not a second
-      // original a reversal could net against.
-      if (typeof payment.id === 'string' && payment.id) {
-        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+      // original a reversal could net against. Batch29 Due: copy
+      // pehchan core paymentCopyKey hai — slash tareekh wali copy
+      // bhi wahi receipt hai, doosri asal adaigi nahi.
+      const copyKey = paymentCopyKey(payment);
+      if (copyKey) {
         if (seenCopyKeys.has(copyKey)) continue;
         seenCopyKeys.add(copyKey);
       }
@@ -4708,9 +4710,20 @@ function calculatePaymentAllocationsCompute(state) {
       // copy once. A reused id with different amount/date is a distinct
       // record (legacy fixtures/imports) and still counts.
       const payments = [...(bill.payments ?? [])].filter((p) => {
-        if (p?.voided === true) return false;
-        if (typeof p?.id === 'string' && p.id) {
-          const copyKey = `${p.id}|${p.amount}|${p.date}`;
+        // Batch29 integrator (Due residual): voided ki har shakl
+        // (true/1/'true'/'yes'/'y'/'1'/'void') engine se bahar —
+        // pehle sirf === true rukta tha aur 'yes' wali voided
+        // adaigi balance kam kar deti thi, jabke receipts/behavior
+        // usay voided gintay thay. Canonical isVoidedPayment wohi
+        // hai jo baqi surfaces istemal karti hain; 'false'/'0'
+        // zinda rehtay hain.
+        if (isVoidedPayment(p)) return false;
+        // Batch29 Due: copy pehchan paymentCopyKey (id|rakam|
+        // canonical tareekh) — '2026/11/03' wali copy dugni
+        // credit nahi banati; alag rakam/tareekh wali asal
+        // adaigi phir bhi gintii hai.
+        const copyKey = paymentCopyKey(p);
+        if (copyKey) {
           if (seenPaymentIds.has(copyKey)) return false;
           seenPaymentIds.add(copyKey);
         }

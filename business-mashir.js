@@ -76,6 +76,22 @@
  * raqam dhai/saade/paune aur Indian comma grouping (2,50,000)
  * exact parhi jati hai; mukammal English mashwara Urdu-script
  * tanasub par rukta hai, wajah + retry ke saath. Haddain waisi hi.
+ *
+ * Batch 29 (researcher chart baqaya/delta): kul baqaya ka farq
+ * pichhle mahine ke hisse (baqi.previous) se nahi niklta — baqaya
+ * bar par previous/delta nahi, sirf hisse satar (is mahina /
+ * pichhla / purana+manual+aanay wala residual; residual negative
+ * ho to satar rukti hai). Jaari mahina asOfDay/daysInMonth ke
+ * saath jata hai taake Gemini adhooray mahinay ko poore pichhle
+ * se girawat na samjhe; collection/munafa farq chart par pichhle
+ * mahine ke pehle utnay hi dinon (same-days) se hai — same-days
+ * sirf phone ke local chart mein hai, bheje payload mein nahi,
+ * is liye suppression ka bojh nahi. Farq raqam hamesha dikhti
+ * hai; percent sirf bunyaad positive, sign-flip na ho aur hadd
+ * ke andar ho, warna lafz (nuqsan se munafa / pichhla zero /
+ * chhoti bunyaad). Bar scale mein previous bhi shamil hai,
+ * marker + legend ke saath; customer 115/130 shakl mein naye/
+ * chhoray note samait. Haddain waisi hi.
  */
 
 import {
@@ -247,6 +263,14 @@ const monthOf = (value) => {
   const text = String(value ?? '');
   return /^\d{4}-\d{2}/.test(text) ? text.slice(0, 7) : '';
 };
+// Batch 29 same-days: tareekh ka din (YYYY-MM-DD), warna null —
+// din maloom na ho to woh satar same-days mein nahi gini jati.
+const dayOf = (value) => {
+  const match = /^\d{4}-\d{2}-(\d{2})/.exec(String(value ?? ''));
+  if (!match) return null;
+  const day = Number(match[1]);
+  return day >= 1 && day <= 31 ? day : null;
+};
 
 export function mashirMonthKey(date = new Date()) {
   const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
@@ -393,9 +417,17 @@ function engineScopedCustomers(customers) {
  * @returns {Object} aggregate payload (numbers + month/category/step text only)
  */
 export function buildBusinessMashirAggregate(state, options = {}) {
-  const referenceDate = options.referenceDate instanceof Date ? options.referenceDate : new Date();
+  const referenceDate = options.referenceDate instanceof Date
+    && !Number.isNaN(options.referenceDate.getTime())
+    ? options.referenceDate : new Date();
   const currentMonth = mashirMonthKey(referenceDate);
   const previousMonth = shiftMonth(currentMonth, -1);
+  // Batch 29: jaari mahina kitna guzra — majmooi din gintee hai,
+  // kisi shakhs ki maloomat nahi. Gemini aur preview dono ko
+  // pata ho ke current adhoora hai, previous poora tha.
+  const asOfDay = referenceDate.getDate();
+  const daysInMonth = new Date(
+    referenceDate.getFullYear(), referenceDate.getMonth() + 1, 0).getDate();
   const customers = Array.isArray(state?.customers) ? state.customers : [];
   const expenses = Array.isArray(state?.expenses) ? state.expenses : [];
 
@@ -429,6 +461,11 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   let leftThisMonth = 0;
   const billed = { current: 0, previous: 0 };
   const collection = { current: 0, previous: 0 };
+  // Batch 29 same-days (sirf phone): pichhle mahine ke pehle
+  // asOfDay dinon ki collection/kharcha, taake chart ka farq
+  // adhooray mahinay ko poore pichhle se na tolay.
+  let collectionPreviousSameDays = 0;
+  let expensePreviousSameDays = 0;
   const baqi = { current: 0, previous: 0 };
   let allBillsBaqi = 0;
   let appliedToCurrentBills = 0;
@@ -520,6 +557,12 @@ export function buildBusinessMashirAggregate(state, options = {}) {
         if (!which) continue;
         const amount = num(payment.amount);
         collection[which] += amount;
+        if (which === 'previous') {
+          const payDay = dayOf(payment.date);
+          if (payDay !== null && payDay <= asOfDay) {
+            collectionPreviousSameDays += amount;
+          }
+        }
         if (amount !== 0) collectionFrom[which].add(token);
         const ticketCharges = paymentTicketChargeCents(payment) / 100;
         const addonCharges = paymentAddonChargeCents(payment) / 100;
@@ -620,6 +663,10 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       expenseCells.set(category, cell);
     } else {
       expenseTotal.previous += amount;
+      const expDay = dayOf(expense?.date);
+      if (expDay !== null && expDay <= asOfDay) {
+        expensePreviousSameDays += amount;
+      }
     }
   });
   // Majmooi Salary (2+ shakhs) stays named even under the minimum;
@@ -819,6 +866,8 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     currency: 'PKR',
     currentMonth,
     previousMonth,
+    asOfDay,
+    daysInMonth,
     customers: {
       total: customers.length,
       active,
@@ -870,7 +919,18 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     roadmap,
     ...(Object.keys(roadmapDropped).length ? { roadmapDropped } : {}),
     ...(headlineSuppressed.length ? { headlineSuppressed } : {}),
-    ...(localChart ? { localOnlyChart: true } : {})
+    // Batch 29: same-days sirf phone ke chart ke liye hai —
+    // bheje payload mein ye field hai hi nahi, is liye is par
+    // suppression ka bojh bhi nahi. Sanitize bhi isay har haal
+    // mein hata deta hai (haath se bana payload bhi na bhej sakay).
+    ...(localChart ? {
+      localOnlyChart: true,
+      localChart: {
+        collectionPreviousSameDays: round2(collectionPreviousSameDays),
+        munafaPreviousSameDays: round2(
+          collectionPreviousSameDays - expensePreviousSameDays)
+      }
+    } : {})
   };
 
   const previous = options.previousAdvice;
@@ -1479,6 +1539,16 @@ export function sanitizeMashirPayloadForSend(payload) {
   if (!payload || typeof payload !== 'object') return payload;
   const clean = { ...payload };
   const dropped = new Set(Array.isArray(clean.privacyDropped) ? clean.privacyDropped : []);
+  // Batch 29: same-days number sirf phone ka hai — prompt mein
+  // kabhi nahi jata, chahe payload haath se bana ho.
+  delete clean.localChart;
+  for (const section of ['collection', 'munafa']) {
+    if (clean[section] && typeof clean[section] === 'object'
+        && 'previousSameDays' in clean[section]) {
+      clean[section] = { ...clean[section] };
+      delete clean[section].previousSameDays;
+    }
+  }
   // Local chart payload galti se bhejnay ki koshish ho to headline
   // number prompt mein jatay hi nahi — chart sirf phone ke liye hai.
   if (clean.localOnlyChart === true) {
@@ -1582,6 +1652,7 @@ export function buildMashirPrompt(rawPayload) {
     'Usool: puranay tajir usool par mashwara dein — udhaar ki hadd, wasooli pehle, kharcha aamdani se bandha, stock aur cash ka farq — dukaan aur stock ki saada misal se samjhayein. Kisi qaum ya giroh ke baaray mein aam daawa na karein. Ghari hui kahani na sunayein. Jo number neeche nahi, woh daawa na karein.',
     'Agar previousAdvice diya hai to wohi baat dobara na kahein; roadmap mein jo step done hai woh ho gaya samjhein, pending par agla qadam dein.',
     'Jahan number null hai woh chhoti tadaad ki hifazat mein roka gaya hai — usay zero na samjhein aur us ka andaza daawa na karein. Jawab mein koi naam, pata, phone ya CNIC na likhein, aur koi naya number na gharrein: har raqam neeche diye gaye majmooi numberon se hi lein.',
+    'Mahina jaari hai: currentMonth ke number asOfDay din tak ke hain, mahinay ke kul din daysInMonth hain — jaari mahinay ko poore pichhle mahinay se seedha toal kar girawat ya barhawa na kahein, rukh batatay hue guzray din lazmi ginain. baqi.current sirf is mahinay ke billon ka baqaya hissa hai aur baqi.previous sirf pichhle mahinay ke billon ka baqaya hissa hai — baqi.previous pichhle mahinay ka kul baqaya NAHI hai, is liye baqi.total aur baqi.previous ke farq se baqaya ka rukh ya percent kabhi na nikalein; baqi.total mein is mahinay, pichhle mahinay, puranay, manual aur aanay walay billon ka baqaya sab shamil hai.',
     'Numberon ki tareef: collection us mahinay ki kul cash hai (purana baqaya aur advance wasooli samait, is liye collectionRatePercent 100 se zyada ho sakta hai); baghair reversal-link negative satar collection mein shamil nahi, asal linked reversal net hai. collectionBreakdown mein ticket/addon/manual hissa alag hai aur billCash baqi cash hai. currentMonthSettlementPercent sirf is mahinay ke priced billon par lagi cash/credit ka hissa hai — unpricedBills is mahinay ke baghair-qeemat billon ki sirf gintee hai, un ki raqam maloom nahi, is liye settlement ko kul customer wasooli na samjhein. baqayaAge.futureMonth aanay walay mahinay ke bill hain, currentMonth mein shamil nahi, baqi.total mein shamil hain. otherDues.manualBaqaya baqi.total mein shamil hai, installationFeePendingRecorded baqi.total mein shamil nahi — dono ko dobara na jodein.',
     'Jawab sirf JSON mein dein, koi aur text nahi. Lambi English tafseel bilkul nahi — pehle salees Urdu, mukhtasar:',
     '{"mashwara":"salees Urdu script mein sirf 2 se 3 chhoti satar","qadam":"ek saaf agla qadam, ek chhoti satar","number":"woh majmooi number jis par mashwara bana","steps":["roadmap step 1","step 2","step 3"]}',
@@ -1896,6 +1967,15 @@ export function mashirPreviewLines(payload) {
     value: p.currentMonth ?? null, previous: p.previousMonth ?? null,
     fields: ['currentMonth', 'previousMonth']
   });
+  // Batch 29: jaari mahinay ke din preview satar mein saaf — jo
+  // Gemini ko jayega wohi Chief pehle dekhega.
+  if (p.asOfDay !== undefined || p.daysInMonth !== undefined) {
+    lines.push({
+      id: 'asOf', kind: 'asOf',
+      value: { asOfDay: p.asOfDay ?? null, daysInMonth: p.daysInMonth ?? null },
+      fields: ['asOfDay', 'daysInMonth']
+    });
+  }
   count('customersTotal', p.customers?.total, 'customers.total');
   count('customersActive', p.customers?.active, 'customers.active');
   count('customersArchived', p.customers?.archived, 'customers.archived');
@@ -2077,6 +2157,12 @@ export function mashirPreviewLines(payload) {
     lines.push({
       id: 'localOnlyChart', kind: 'yesno', value: p.localOnlyChart === true,
       fields: ['localOnlyChart']
+    });
+  }
+  if (p.localChart !== undefined) {
+    lines.push({
+      id: 'localChart', kind: 'yesno', value: true,
+      fields: ['localChart']
     });
   }
   // Held gintee har qism: headline field, privacy item (roadmap
@@ -2573,10 +2659,42 @@ export function toggleMashirRoadmapStep(steps, index) {
 }
 
 /**
+ * Batch 29 delta percent hadd: is se bara percent chhoti bunyaad
+ * ki wajah se be-maani hota hai (maslan bunyaad 1, farq 100000 =
+ * +100000%) — farq raqam phir bhi hamesha dikhti hai, percent
+ * ki jagah "chhoti bunyaad" lafz aata hai.
+ */
+export const MASHIR_DELTA_PERCENT_LIMIT = 500;
+
+/**
  * Local chart data: the app draws CSS bars from the real aggregate
  * numbers itself — Gemini never makes a picture, so a bar can never
  * carry a wrong figure. Money bars share one scale; customers scale
  * against total customers.
+ *
+ * Batch 29 chart sachai:
+ * - Baqaya bar kul baqaya (baqi.total) hai; us ka previous/delta
+ *   NAHI banta kyunke baqi.previous sirf pichhle mahine ke billon
+ *   ka hissa hai, pichhle mahine ka kul nahi — kul ko hisse se
+ *   toalna +2000% jaisa jhoota rukh deta tha. Is ki jagah hisse
+ *   satar hai: is mahina + pichhla + residual (purana + manual +
+ *   aanay wala). Residual negative ho (dashboard total hisso se
+ *   kam) to satar ruk jati hai, ulta hisaab nahi dikhta.
+ * - Collection/munafa farq pichhle mahine ke pehle asOfDay dinon
+ *   (same-days, sirf phone ke localChart mein) se hai, poore
+ *   pichhle mahine se nahi — jaari mahina adhoora hai. Poora
+ *   previous note/marker ke liye rehta hai. Same-days na mile
+ *   (haath ka payload) to farq poore previous se banta hai aur
+ *   deltaBasis ye saaf batata hai.
+ * - Farq raqam hamesha; percent sirf bunyaad > 0, sign-flip na
+ *   ho aur hadd ke andar ho. Warna deltaNote lafz deta hai:
+ *   lossToProfit / profitToLoss / previousZero /
+ *   previousNegative / negativeCurrent / smallBase.
+ * - Scale (moneyMax) mein previous aur same-days bhi shamil
+ *   hain, warna bar ki lambai rukh ulta dikhati thi; previous
+ *   marker ki jagah previousPercent hai.
+ * - Customers value active hai magar total/naye/chhoray saath
+ *   jatay hain taake UI 115/130 aur note dikha sakay.
  */
 export function mashirChartBars(payload) {
   // Roka gaya (null) number chart par zero nahi banta — value null
@@ -2586,40 +2704,137 @@ export function mashirChartBars(payload) {
   const shownOrNull = (value) => (value === null || value === undefined ? null : num(value));
   const collection = shownOrNull(payload?.collection?.current);
   const baqaya = shownOrNull(payload?.baqi?.total);
+  const baqiCurrent = shownOrNull(payload?.baqi?.current);
+  const baqiPreviousPart = shownOrNull(payload?.baqi?.previous);
   const munafa = shownOrNull(payload?.munafa?.current);
+  const collectionPrevious = shownOrNull(payload?.collection?.previous);
+  const munafaPrevious = shownOrNull(payload?.munafa?.previous);
+  const collectionSameDays = shownOrNull(
+    payload?.localChart?.collectionPreviousSameDays
+    ?? payload?.collection?.previousSameDays);
+  const munafaSameDays = shownOrNull(
+    payload?.localChart?.munafaPreviousSameDays
+    ?? payload?.munafa?.previousSameDays);
   const active = num(payload?.customers?.active);
   const total = num(payload?.customers?.total);
+  const countOrNull = (value) => (value === null || value === undefined ? null : num(value));
+  const newThisMonth = countOrNull(payload?.customers?.newThisMonth);
+  const leftThisMonth = countOrNull(payload?.customers?.leftThisMonth);
+  // Scale mein har dikhai denay wali money raqam: current, poora
+  // previous, same-days aur baqaya ke hisse — marker/bar kabhi
+  // track se bahar ya rukh ulta nahi.
   const moneyMax = Math.max(
-    Math.abs(collection ?? 0), Math.abs(baqaya ?? 0), Math.abs(munafa ?? 0), 1);
-  // Chief hukm 2026-12-30: mahina muqabla — pichhla mahina aur
-  // farq percent har money bar ke saath, taake chart sirf aaj ka
-  // number nahi, rukh bhi bataye. Pichhla roka gaya (null) ho ya
-  // zero ho to farq ka daawa nahi banta.
-  const compare = (value, previousRaw) => {
-    const previous = shownOrNull(previousRaw);
-    const deltaPercent = value !== null && previous !== null && previous !== 0
-      ? Math.round(((value - previous) / Math.abs(previous)) * 1000) / 10
-      : null;
-    return { previous: previous === null ? null : round2(previous), deltaPercent };
+    ...[collection, baqaya, baqiCurrent, baqiPreviousPart, munafa,
+      collectionPrevious, munafaPrevious, collectionSameDays, munafaSameDays]
+      .map((value) => Math.abs(value ?? 0)),
+    1);
+  const scalePercent = (value) => (value === null
+    ? null
+    : Math.max(0, Math.min(100, Math.round((Math.abs(value) / moneyMax) * 1000) / 10)));
+
+  const compare = (id, value, basisRaw, basisKind) => {
+    const basis = shownOrNull(basisRaw);
+    if (value === null || basis === null) {
+      return {
+        deltaBasis: null, deltaBasisValue: null,
+        deltaAmount: null, deltaPercent: null, deltaNote: null
+      };
+    }
+    const deltaAmount = round2(value - basis);
+    let deltaPercent = null;
+    let deltaNote = null;
+    if (basis === 0) {
+      if (value !== 0) deltaNote = 'previousZero';
+    } else if (basis < 0) {
+      // Sign-flip / negative bunyaad par percent be-maani hai
+      // (+200 banam -200 par +200% jhoot hai) — lafz sach hai.
+      deltaNote = id === 'munafa' && value > 0
+        ? 'lossToProfit' : 'previousNegative';
+    } else if (value < 0) {
+      deltaNote = id === 'munafa' ? 'profitToLoss' : 'negativeCurrent';
+    } else {
+      const percent = Math.round(((value - basis) / basis) * 1000) / 10;
+      if (Math.abs(percent) <= MASHIR_DELTA_PERCENT_LIMIT) deltaPercent = percent;
+      else deltaNote = 'smallBase';
+    }
+    return {
+      deltaBasis: basisKind,
+      deltaBasisValue: round2(basis),
+      deltaAmount,
+      deltaPercent,
+      deltaNote
+    };
   };
-  const bar = (id, value, percent, previousRaw) => ({
+
+  const moneyBar = (id, value, previous, sameDays) => ({
     id,
     value: value === null ? null : round2(value),
-    percent: value === null ? 0 : Math.max(0, Math.min(100, Math.round(percent * 10) / 10)),
+    percent: value === null ? 0 : scalePercent(value),
     // Batch 24 K5: negative munafa faiday jaisa na lage — nishan
     // alag hai taake UI alag rang aur "nuqsan" lafz laga sakay.
     // Width magnitude hi rehti hai (-1000 aur 1000 dono poori
     // chauraai), rang + lafz + minus nishan farq batatay hain.
     negative: value !== null && value < 0,
-    ...compare(value, previousRaw)
+    previous: previous === null ? null : round2(previous),
+    previousPercent: scalePercent(previous),
+    sameDaysPrevious: sameDays === null ? null : round2(sameDays),
+    ...compare(id, value,
+      sameDays !== null ? sameDays : previous,
+      sameDays !== null ? 'sameDays' : 'previousMonth')
   });
+
+  // Baqaya hisse: residual = kul - is mahina - pichhla hissa
+  // (purana + manual + aanay wala). Koi hissa roka gaya ho ya
+  // residual negative ho to satar nahi banti.
+  let baqayaComponents = null;
+  if (baqaya !== null && baqiCurrent !== null && baqiPreviousPart !== null) {
+    const residual = round2(baqaya - baqiCurrent - baqiPreviousPart);
+    if (residual >= 0) {
+      baqayaComponents = {
+        current: round2(baqiCurrent),
+        previous: round2(baqiPreviousPart),
+        residual
+      };
+    }
+  }
+
   return [
-    bar('collection', collection, (Math.abs(collection ?? 0) / moneyMax) * 100,
-      payload?.collection?.previous),
-    bar('baqaya', baqaya, (Math.abs(baqaya ?? 0) / moneyMax) * 100,
-      payload?.baqi?.previous),
-    bar('customers', active, total > 0 ? (active / total) * 100 : 0, undefined),
-    bar('munafa', munafa, (Math.abs(munafa ?? 0) / moneyMax) * 100,
-      payload?.munafa?.previous)
+    moneyBar('collection', collection, collectionPrevious, collectionSameDays),
+    {
+      id: 'baqaya',
+      value: baqaya === null ? null : round2(baqaya),
+      percent: baqaya === null ? 0 : scalePercent(baqaya),
+      negative: baqaya !== null && baqaya < 0,
+      // Kul ka previous/delta jaan boojh kar nahi hai (upar wajah).
+      previous: null,
+      previousPercent: null,
+      sameDaysPrevious: null,
+      deltaBasis: null,
+      deltaBasisValue: null,
+      deltaAmount: null,
+      deltaPercent: null,
+      deltaNote: null,
+      components: baqayaComponents
+    },
+    {
+      id: 'customers',
+      value: active,
+      percent: total > 0
+        ? Math.max(0, Math.min(100, Math.round((active / total) * 1000) / 10))
+        : 0,
+      negative: false,
+      previous: null,
+      previousPercent: null,
+      sameDaysPrevious: null,
+      deltaBasis: null,
+      deltaBasisValue: null,
+      deltaAmount: null,
+      deltaPercent: null,
+      deltaNote: null,
+      total,
+      newThisMonth,
+      leftThisMonth
+    },
+    moneyBar('munafa', munafa, munafaPrevious, munafaSameDays)
   ];
 }

@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary
+  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -254,7 +254,7 @@ import { loadAchievements, saveAchievements } from './achievements.js';
 import { setupMomGrowthModal } from './dashboard-mom-growth.js';
 import { setupDailyClosingModal, calculateCollectorCashExpected, getDailyCashHandovers, DAILY_CASH_HANDOVERS_KEY } from './dashboard-daily-closing.js';
 import { buildFieldDayFlow, preserveFieldDayView, restoreFieldDayView, fieldDayFlowStripHtml } from './field-day-flow.js';
-import { buildAreaOperationsView, areaOperationsViewHtml } from './area-operations.js';
+import { buildAreaOperationsView, areaOperationsViewHtml, customerAreaText, customerAreaDisplayText, resolveAreaFilter } from './area-operations.js';
 import { buildLifecycleJourney, lifecycleJourneyHtml } from './lifecycle-journey.js';
 import { businessSetupChecklist, isFreshBusiness, firstRunBannerHtml } from './first-run.js';
 import { buildWalletReconView, walletReconViewHtml } from './wallet-recon-view.js';
@@ -699,7 +699,7 @@ import { historyDataQualityViewHtml } from './history-data-quality-flags.js';
 import { normalizeWadaRecordList, removeWadaRecord, markWadaRecordKept, markWadaRecordBroken, findWadaRecord, wadaRecordsForCustomer, activeWadaRecordsForCustomer, wadaHealthText, wadaBannerHtml, wadaHistoryHtml } from './wada-record.js';
 import { setLiveWaada, clearLiveWaadaIfMatched } from './waada-write.js';
 import { wadaDashboardTotals, wadaDashboardCustomers, wadaDashboardSearchRows, wadaDashboardSummaryText, wadaDashboardHtml, wadaDashboardCsv, wadaDashboardFilename } from './wada-dashboard.js';
-import { summarizeWadaPromises, wadaPromiseBucket } from './wada-stats.js';
+import { wadaPromiseBucket, wadaRescheduleInfo, wadaOriginalPromisedDate } from './wada-stats.js';
 import { namePrefixLookupMatches, namePrefixLookupHtml } from './name-prefix-lookup.js';
 import { installationFeeRows, installationFeeTotals, installationFeeSummaryText, installationFeeHtml, installationFeeCsv, installationFeeFilename, createInstallationFeeQueue, installationFeeQueueHtml, installationFeeQueueToggleText, installationFeeQueueSave, installationFeeQueueSkip, installationFeeQueueBack, installationFeeQueueJump, installationFeeQueueUndo, installationFeeInputError, installationFeeQueueOpenCollect, installationFeeQueueCloseCollect, installationFeeQueueRecordCollected, installationFeeCollectedError, installationFeeInlineSave, installationFeeInlineText } from './installation-dashboard.js';
 import { buildMonthlyCashReconciliation, monthlyCashReconciliationHtml, monthlyCashSummaryText, monthlyCashCopyText, validReconMonth } from './monthly-cash-reconciliation.js';
@@ -807,6 +807,7 @@ import {
   getCustomerReminderHistory,
   getCustomerOutstandingDues,
   getPromiseToPayFollowupList,
+  reconcileWadaPromisesOnPaymentSave,
   formatPromiseFollowupWhatsApp,
   recordCustomerPromise,
   markPromiseFulfilled,
@@ -2121,6 +2122,15 @@ function save() {
     } else {
       toast('Could not save — your latest changes were NOT saved. Check browser storage is available, then retry.', { type: 'error', title: 'Save failed', duration: 8000 });
     }
+  }
+  // Batch29 Dashboard fix 1: a saved payment settles its wada at save
+  // time — fulfilled with the payment's own PKT date + id — instead of
+  // whenever a wada screen next opens. Runs only after the ledger
+  // persist above, is idempotent, and is contained: a wada-store
+  // failure must never lose or block the payment. Money logic itself
+  // is untouched; this only marks promises the saved money settled.
+  if (storageAvailable) {
+    try { reconcileWadaPromisesOnPaymentSave(state); } catch { /* wada mark is best-effort on the save path */ }
   }
   // QC receipt numbering: mirror the live counter into its own key on
   // every save (the ticket-counter pattern) — the key is the
@@ -5984,7 +5994,10 @@ function renderUptimePanel(customer) {
 // the profile re-derives the count with the engine's exact rule (valid
 // price + month <= current Pakistan month). No engine module changes.
 function profileAvgPaymentBasis(customer) {
-  const pricedMonths = new Set((customer.bills ?? []).filter(bill => bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0 && bill.month <= pakistanMonthNow()).map(bill => bill.month)).size;
+  // Batch29 Due: basis mirror bhi canonical mahina parhta hai —
+  // slash/dot/Urdu mahina wahi mahina hai jo behavior gintaa
+  // hai, namumkin mahina bahar, duplicate shaklein ek dafa.
+  const pricedMonths = new Set((customer.bills ?? []).map(bill => ({ bill, month: canonicalBillMonth(bill?.month) })).filter(({ bill, month }) => month !== null && bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0 && month <= pakistanMonthNow()).map(({ month }) => month)).size;
   if (pricedMonths === 0) return t('prof_stat_avg_basis_none');
   return pricedMonths === 1 ? t('prof_stat_avg_basis_1', null, { months: pricedMonths }) : t('prof_stat_avg_basis_n', null, { months: pricedMonths });
 }
@@ -6084,8 +6097,12 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // §4: one normalized casing on every card — the canonical label
   // (Title Case, e.g. Charyaa), never the raw stored value (CHARYAA
   // vs Charyaa rendered side by side before this).
-  const mohallaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
-  const mohallaPart = mohallaRaw ? (canonicalMohalla(mohallaRaw)?.label ?? mohallaRaw) : '';
+  // Batch29 Customers: shared placeholder-aware display chain — a
+  // placeholder / non-string mohalla no longer hides the real area
+  // (or crashes the card), and an Urdu-stored area reads its
+  // canonical label.
+  const mohallaRaw = customerAreaDisplayText(customer);
+  const mohallaPart = mohallaRaw ? (resolveAreaFilter(mohallaRaw)?.label ?? mohallaRaw) : '';
   const packagePart = customer.packageSpeed || t('cust_card_package_not_set');
   // Outstanding (bills + manual baqaya, the same figure the profile
   // shows) — the row renders only when something is owed (D7).
@@ -6374,8 +6391,8 @@ function renderNewCustomersPanel() {
     // Urdu display name in Urdu mode, and the area falls back
     // mohalla || area || zone through the canonical label (a zone-only
     // or area-only customer no longer reads 'area not set').
-    const newCustAreaRaw = (customer.mohalla || customer.area || customer.zone || '').trim();
-    const newCustArea = newCustAreaRaw ? (canonicalMohalla(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
+    const newCustAreaRaw = customerAreaDisplayText(customer);
+    const newCustArea = newCustAreaRaw ? (resolveAreaFilter(newCustAreaRaw)?.label ?? newCustAreaRaw) : t('cust_newcust_area_not_set');
     // Batch22 Customers: an archived join is labelled on its row
     // (existing cust_card_archived EN/UR, no new key) so the count
     // the note promises never reads as a live customer.
@@ -6732,15 +6749,20 @@ function renderCustomers() {
   // Sync unique areas into dropdown
   const areaSelect = $('#customerFilterArea');
   if (areaSelect) {
-    const activeCustomers = state.customers.filter(c => !c.archived);
-    const areaOptions = groupAreasWithCounts(state.customers, c => (c.mohalla || c.area || '').trim(), raw => canonicalMohalla(raw)?.key ?? raw.toLowerCase(), raw => canonicalMohalla(raw)?.label ?? raw);
-    // Plan L: a counted "No area set" option, built only when at least
-    // one ACTIVE customer has no mohalla/area — so it always lists
-    // exactly those customers and is never a dead end. The count is
-    // the active count. The named-area counts above are the FULL roster
-    // (Sharafat 34: active + archived), so an area that exists only
-    // among archived customers still appears and stays selectable.
-    const noAreaCount = activeCustomers.filter(c => !(c.mohalla || c.area || '').trim()).length;
+    // Batch29 Customers: the dropdown reads the shared
+    // placeholder-aware area text — a placeholder mohalla over a real
+    // area lists under that area (never an "Unknown" option), an
+    // Urdu-stored area lists under its canonical label, a non-string
+    // mohalla cannot crash the render, and zone never becomes a
+    // dropdown mohalla.
+    const areaOptions = groupAreasWithCounts(state.customers, c => customerAreaText(c), raw => resolveAreaFilter(raw)?.key ?? raw.toLowerCase(), raw => resolveAreaFilter(raw)?.label ?? raw);
+    // Plan L + Batch29: a counted "No area set" option, built when at
+    // least one customer on the FULL roster has no area on the card's
+    // display chain (mohalla / area / zone, placeholder-aware) — the
+    // same full-roster rule as the named-area counts above (Sharafat
+    // 34), so an archived-only no-area group is reachable too instead
+    // of the option silently never being built.
+    const noAreaCount = state.customers.filter(c => !customerAreaDisplayText(c)).length;
     const noAreaOption = noAreaCount > 0 ? [{ value: NO_AREA_FILTER_VALUE, label: `${t('cust_area_filter_no_area')} (${noAreaCount})` }] : [];
     const allAreaOptions = [...areaOptions, ...noAreaOption];
     const currentVal = customerAreaFilter;
@@ -48452,21 +48474,26 @@ $('#homeBudgetResetFiltersBtn')?.addEventListener('click', resetHomeBudgetFilter
 // truth; there is no new storage key or store. The live waada (profile
 // banner / chips) is still written through setLiveWaada — the same
 // one-write-path wrapper the profile banner uses — so the banner and
-// the section can never disagree. Section renders call
-// getPromiseToPayFollowupList (which reconciles zero-balance promises
-// exactly like opening the follow-up modal does); the Home card reads
-// getCollectionPromises() directly so the dashboard never auto-fulfills.
+// the section can never disagree. Batch29: every surface (Home card,
+// section stats + bucket lists, follow-up modal) reads the ONE
+// canonical bucket through getPromiseToPayFollowupList — display is
+// write-free and shows the effective bucket (a wada settled by a saved
+// payment reads fulfilled with the payment date); the stored mark
+// happens on payment save, never on screen open.
 // ==========================================================================
 
 let wadaQuickAddSelectedCustomerId = null;
 
-// Home card: one compact KPI — headline % kept, sub-line counts. Pure
-// read; never writes the store.
+// Home card: one compact KPI — headline % kept, sub-line counts, the
+// percent's basis (kept/decided) and the money due today / broken, so
+// a count percent can never hide a big broken amount. Pure read of the
+// effective bucket; never writes the store.
 function renderWadaHomeCard() {
   const percentEl = $('#wadaHomePercent');
   const subEl = $('#wadaHomeSub');
   if (!percentEl || !subEl) return;
-  const summary = summarizeWadaPromises(getCollectionPromises(), getTodayDateString());
+  const followup = getPromiseToPayFollowupList(state);
+  const summary = followup.summary;
   kpiCardMotion($('#wadaHomeCard'));
   if (summary.percentKept == null) {
     percentEl._kpiShown = 0;
@@ -48484,16 +48511,33 @@ function renderWadaHomeCard() {
     wadaFill.style.width = `${pct}%`;
     kpiBarShimmer(wadaFill, pct);
   }
-  // summarizeWadaPromises returns bucket LISTS, not counts.
-  const kept = summary.fulfilled.length;
-  const broken = summary.broken.length;
-  const todayCount = summary.today?.length ?? 0;
-  const upcomingCount = summary.upcoming?.length ?? 0;
-  subEl.textContent = (kept === 0 && broken === 0 && todayCount === 0 && upcomingCount === 0)
-    ? t('wada_home_none')
-    : [`${kept} ${t('wada_kept')}`, `${broken} ${t('wada_broken')}`,
-       ...(todayCount ? [`${t('wada_today')}: ${todayCount}`] : []),
-       ...(upcomingCount ? [`${t('wada_upcoming')}: ${upcomingCount}`] : [])].join(' · ');
+  // Counts are the bucket lists' lengths — the same lists the Wada
+  // section shows, so card, strip and lists can never disagree.
+  const kept = followup.fulfilled.length;
+  const broken = followup.broken.length;
+  const todayCount = followup.today.length;
+  const upcomingCount = followup.upcoming.length;
+  const cancelledCount = followup.cancelled.length;
+  const rsText = (value) => {
+    const text = formatPKR(value);
+    return text.startsWith('PKR ') ? text.slice(4) : text;
+  };
+  if (kept === 0 && broken === 0 && todayCount === 0 && upcomingCount === 0) {
+    // Cancelled-only is not "no promises" — say what is actually there.
+    subEl.textContent = cancelledCount > 0 ? t('wada_home_cancelled_only') : t('wada_home_none');
+  } else {
+    subEl.textContent = [
+      `${kept} ${t('wada_kept')}`,
+      `${broken} ${t('wada_broken')}`,
+      ...(summary.decidedTotal > 0
+        ? [t('wada_home_basis', null, { kept, decided: summary.decidedTotal })] : []),
+      ...(todayCount ? [`${t('wada_today')}: ${todayCount}`] : []),
+      ...(upcomingCount ? [`${t('wada_upcoming')}: ${upcomingCount}`] : []),
+      ...(todayCount || broken
+        ? [t('wada_home_amounts', null, { today: rsText(summary.todayAmount), broken: rsText(summary.brokenAmount) })]
+        : [])
+    ].join(' · ');
+  }
   // Batch19 DASH2: the button label speaks the percent (count-up
   // target, never mid-animation) and the counts sub-line — the
   // generic label alone hid both from the screen reader.
@@ -48501,16 +48545,41 @@ function renderWadaHomeCard() {
     `${t('dash_wada_aria')}: ${percentEl._kpiTargetText || percentEl.textContent.trim()} · ${subEl.textContent}`);
 }
 
+// Batch29 fix 3: a moved date stays visible on the card — how many
+// times it moved (exact stored count, else at-least count from the
+// preserved previous date) and the first date ever promised.
+function wadaRescheduleLineHtml(p) {
+  const info = Number.isSafeInteger(p.rescheduleCount)
+    ? { count: p.rescheduleCount, exact: p.rescheduleExact === true }
+    : wadaRescheduleInfo(p);
+  if (!(info.count > 0)) return '';
+  const firstDate = p.originalPromisedDate || wadaOriginalPromisedDate(p);
+  const dateText = firstDate ? formatDisplayDate(firstDate) : '';
+  const line = info.exact
+    ? t('wada_rescheduled_line', null, { count: info.count, date: dateText })
+    : t('wada_rescheduled_at_least', null, { count: info.count, date: dateText });
+  return `<div class="wada-card-note" style="margin-top:6px;font-size:11px;color:var(--muted, #71817c)">🔄 ${escapeHtml(line)}</div>`;
+}
+
 // One bucket row — the same .wada-card markup as the follow-up modal,
 // so the two surfaces can never drift apart. The customer name is a
 // button: tap opens the customer profile.
 function wadaSectionRowHtml(p) {
-  const isBroken = p.isBroken;
-  const isToday = p.isToday;
-  const isFulfilled = p.status === 'fulfilled';
-  const isCancelled = p.status === 'cancelled';
-  const badgeClass = isFulfilled ? 'wada-badge-fulfilled' : isBroken ? 'wada-badge-broken' : isToday ? 'wada-badge-today' : 'wada-badge-upcoming';
-  const badgeLabel = isFulfilled ? '✓ Fulfilled' : isCancelled ? '✕ Cancelled' : isBroken ? `⚠️ Broken (${p.diffDays}d late)` : isToday ? '📅 Due Today' : `Upcoming (${formatDisplayDate(p.promisedDate)})`;
+  // Batch29 fix 2: the row reads the canonical bucket the follow-up
+  // list computed — never the raw stored status — so a void/done/
+  // broken synonym or a date-less row shows and acts exactly as the
+  // stats strip counted it. Cancelled/fulfilled rows get no actions.
+  const bucket = p.bucket || wadaPromiseBucket(p, getTodayDateString());
+  const isBroken = bucket === 'broken';
+  const isToday = bucket === 'today';
+  const isFulfilled = bucket === 'onTime' || bucket === 'late';
+  const isCancelled = bucket === 'cancelled';
+  const badgeClass = isFulfilled ? 'wada-badge-fulfilled' : isCancelled ? 'wada-badge-upcoming' : isBroken ? 'wada-badge-broken' : isToday ? 'wada-badge-today' : 'wada-badge-upcoming';
+  const badgeLabel = isFulfilled ? '✓ Fulfilled'
+    : isCancelled ? '✕ Cancelled'
+    : isBroken ? (p.diffDays > 0 ? `⚠️ Broken (${p.diffDays}d late)` : '⚠️ Broken')
+    : isToday ? '📅 Due Today'
+    : p.promisedDate ? `Upcoming (${formatDisplayDate(p.promisedDate)})` : t('wada_no_date');
   const custNum = p.customerNumber != null ? `#${p.customerNumber}` : '';
   return `
       <div class="wada-card ${isBroken ? 'is-broken' : ''} ${isToday ? 'is-today' : ''} ${isFulfilled ? 'is-fulfilled' : ''}" data-promise-id="${escapeHtml(p.id)}">
@@ -48519,13 +48588,14 @@ function wadaSectionRowHtml(p) {
             <button type="button" class="wada-cust-name wada-open-customer" data-wada-open-customer="${escapeHtml(p.customerId)}" aria-label="${escapeHtml(p.customerName)}">${escapeHtml(p.customerName)} ${custNum ? `<span style="font-weight: 500; font-size: 12px; color: var(--muted, #71817c);">${custNum}</span>` : ''}</button>
             <div class="wada-cust-sub">${escapeHtml(p.area || 'Shahdara')} · ${escapeHtml(p.phone || 'No phone')}</div>
           </div>
-          <span class="wada-badge ${badgeClass}">${badgeLabel}</span>
+          <span class="wada-badge ${badgeClass}">${escapeHtml(badgeLabel)}</span>
         </div>
         <div class="wada-card-body">
           <div>
             <span class="wada-amount-pill">Promised: ${formatPKR(Number(p.promisedAmount || 0))}</span>
             ${p.currentBalance > 0 ? `<span style="margin-left: 8px; font-size: 11px; color: var(--muted, #71817c);">(Outstanding Dues: ${formatPKR(p.currentBalance)})</span>` : ''}
           </div>
+          ${wadaRescheduleLineHtml(p)}
           ${p.note ? `<div class="wada-card-note">“${escapeHtml(p.note)}”</div>` : ''}
         </div>
         ${!isFulfilled && !isCancelled ? `
@@ -48887,20 +48957,18 @@ function renderWadaSection() {
   const statsBroken = $('#wadaStatBroken');
   const bucketsEl = $('#wadaBucketLists');
   if (!statsPercent || !bucketsEl) return;
-  // The follow-up list reconciles zero-balance promises (marks them
-  // fulfilled) exactly like opening the follow-up modal does — so the
-  // summary below reads the reconciled store, never a stale one.
+  // Batch29 fix 2: ONE canonical bucket, read once. The stats strip
+  // counts are the bucket lists' own lengths below it — never a second
+  // summary over the raw store that could disagree with the lists
+  // (synonyms, date-less rows, effective settlement). Display writes
+  // nothing; the stored fulfilled mark happens on payment save.
   const followup = getPromiseToPayFollowupList(state);
-  const today = getTodayDateString();
-  const summary = summarizeWadaPromises(getCollectionPromises(), today);
-  statsPercent.textContent = summary.percentKept == null ? '—' : `${summary.percentKept}%`;
-  // summarizeWadaPromises returns bucket LISTS, not counts.
-  if (statsOnTime) statsOnTime.textContent = String(summary.onTime.length);
-  if (statsLate) statsLate.textContent = String(summary.late.length);
-  if (statsBroken) statsBroken.textContent = String(summary.broken.length);
-  const fulfilled = followup.fulfilled || [];
-  const lateKept = fulfilled.filter((p) => wadaPromiseBucket(p, today) === 'late');
-  const onTimeKept = fulfilled.filter((p) => wadaPromiseBucket(p, today) === 'onTime');
+  statsPercent.textContent = followup.summary.percentKept == null ? '—' : `${followup.summary.percentKept}%`;
+  if (statsOnTime) statsOnTime.textContent = String(followup.onTime.length);
+  if (statsLate) statsLate.textContent = String(followup.late.length);
+  if (statsBroken) statsBroken.textContent = String(followup.broken.length);
+  const lateKept = followup.late || [];
+  const onTimeKept = followup.onTime || [];
   bucketsEl.innerHTML =
     wadaSectionBucketHtml('wada_today', followup.today || []) +
     wadaSectionBucketHtml('wada_upcoming', followup.upcoming || []) +
@@ -51564,11 +51632,15 @@ export function renderWadaList() {
   }
 
   const itemsHtml = list.map(p => {
-    const isBroken = p.isBroken;
-    const isToday = p.isToday;
-    const isFulfilled = p.status === 'fulfilled';
+    // Batch29 fix 2: canonical bucket, same as the section rows — a
+    // void/cancelled row is never actionable in the modal either.
+    const bucket = p.bucket || wadaPromiseBucket(p, getTodayDateString());
+    const isBroken = bucket === 'broken';
+    const isToday = bucket === 'today';
+    const isFulfilled = bucket === 'onTime' || bucket === 'late';
+    const isCancelled = bucket === 'cancelled';
     const badgeClass = isFulfilled ? 'wada-badge-fulfilled' : isBroken ? 'wada-badge-broken' : isToday ? 'wada-badge-today' : 'wada-badge-upcoming';
-    const badgeLabel = isFulfilled ? '✓ Fulfilled' : isBroken ? `⚠️ Broken (${p.diffDays}d late)` : isToday ? '📅 Due Today' : `Upcoming (${formatDisplayDate(p.promisedDate)})`;
+    const badgeLabel = isFulfilled ? '✓ Fulfilled' : isCancelled ? '✕ Cancelled' : isBroken ? (p.diffDays > 0 ? `⚠️ Broken (${p.diffDays}d late)` : '⚠️ Broken') : isToday ? '📅 Due Today' : p.promisedDate ? `Upcoming (${formatDisplayDate(p.promisedDate)})` : t('wada_no_date');
     const custNum = p.customerNumber != null ? `#${p.customerNumber}` : '';
 
     return `
@@ -51585,13 +51657,14 @@ export function renderWadaList() {
             <span class="wada-amount-pill">Promised: ${formatPKR(Number(p.promisedAmount || 0))}</span>
             ${p.currentBalance > 0 ? `<span style="margin-left: 8px; font-size: 11px; color: var(--muted, #71817c);">(Outstanding Dues: ${formatPKR(p.currentBalance)})</span>` : ''}
           </div>
+          ${wadaRescheduleLineHtml(p)}
           ${p.note ? `<div class="wada-card-note">“${escapeHtml(p.note)}”</div>` : ''}
         </div>
         <div class="wada-actions">
-          ${!isFulfilled && p.phone ? `
+          ${!isFulfilled && !isCancelled && p.phone ? `
             <button class="primary-button whatsapp-button wada-btn" type="button" data-action="whatsapp" data-promise-id="${escapeHtml(p.id)}">💬 WhatsApp Follow-up</button>
           ` : ''}
-          ${!isFulfilled ? `
+          ${!isFulfilled && !isCancelled ? `
             <button class="secondary-button wada-btn" type="button" data-action="collect" data-customer-id="${escapeHtml(p.customerId)}">💵 Quick Collect</button>
             <button class="secondary-button wada-btn" type="button" data-action="reschedule" data-promise-id="${escapeHtml(p.id)}">🔄 Reschedule</button>
             <button class="secondary-button wada-btn" type="button" data-action="fulfill" data-promise-id="${escapeHtml(p.id)}">✓ Fulfill</button>

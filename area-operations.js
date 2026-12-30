@@ -46,6 +46,7 @@
 import { canonicalMohalla, DEFAULT_MOHALLAS } from './phase3.js';
 import { waadaOverdueDays, waadaAgeBand } from './waada-queue.js';
 import { isVoidedPayment } from './payment-void-audit.js';
+import { transliterateRomanToUrdu } from './urdu-names.js';
 
 const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
 
@@ -66,9 +67,131 @@ function strictNumber(value) {
 
 const textField = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
-// A customer's area text: the first real (non-blank string) of mohalla,
-// then area. A blank or non-string mohalla must not shadow a valid area.
-const customerAreaRaw = (customer) => textField(customer?.mohalla) ?? textField(customer?.area) ?? '';
+// Batch29 Customers: ONE placeholder-aware area-text rule for every
+// Customers surface (card, dropdown, search, grouping, No-area).
+// Placeholder text names no place: a stored mohalla of 'unknown' /
+// 'n/a' / 'نامعلوم' must not shadow a real area underneath it, and a
+// placeholder-only customer is No-area — never an "Unknown" dropdown
+// option (canonicalMohalla itself is untouched, globally). The set is
+// the customer-search-filter placeholder set, plus the phase3
+// placeholder words canonicalMohalla already refuses (todo / fixme /
+// lorem / placeholder / nan / xxx), so no placeholder spelling can
+// hide the real area. A non-string field (mohalla: 123 from a damaged
+// import) is likewise no area text, never a .trim() crash, and the
+// stored record is never rewritten.
+const AREA_PLACEHOLDER_TEXT = new Set([
+  '', 'undefined', 'null', 'n/a', 'na', 'none', 'unknown', '-', '--',
+  '{id}', '__proto__', 'tbd', 'nil', 'notset', 'not set', 'notrecorded',
+  'not recorded', 'نامعلوم',
+  'todo', 'fixme', 'lorem', 'lorem ipsum', 'placeholder', 'nan',
+]);
+const INVISIBLE_AREA_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\ufe00-\ufe0f\u0640\u00ad\u061c]/g;
+const stripInvisibleArea = (value) => String(value ?? '').replace(INVISIBLE_AREA_RE, '');
+const placeholderAreaBase = (value) => {
+  const base = stripInvisibleArea(value).normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').replace(/[.!\u06d4]+$/, '');
+  return AREA_PLACEHOLDER_TEXT.has(base) || /^xxx+$/.test(base);
+};
+// A compound of placeholders ('N/A - unknown') is still no place; a
+// real compound ('Pull - Side') is kept whole.
+export function isPlaceholderAreaText(value) {
+  if (typeof value !== 'string') return true;
+  if (placeholderAreaBase(value)) return true;
+  const text = stripInvisibleArea(value).normalize('NFKC').trim().toLocaleLowerCase()
+    .replace(/n\/a/g, 'na');
+  const parts = text.split(/\s*[-\u2013\u2014]\s*|\s*\/\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => placeholderAreaBase(part));
+}
+// A damaged record whose field getter throws reads as missing.
+const safeAreaField = (customer, key) => {
+  try { return customer?.[key]; } catch { return undefined; }
+};
+const realAreaField = (customer, key) => {
+  const value = safeAreaField(customer, key);
+  if (typeof value !== 'string') return '';
+  const text = value.trim();
+  return text && !isPlaceholderAreaText(text) ? text : '';
+};
+
+/**
+ * A customer's area text: the first real (non-blank, non-placeholder
+ * string) of mohalla, then area. This is the grouping / dropdown /
+ * canonical-key identity — zone deliberately does NOT join it, so a
+ * zone never becomes a mohalla in a dropdown or a headcount.
+ */
+export function customerAreaText(customer) {
+  if (!customer || typeof customer !== 'object') return '';
+  return realAreaField(customer, 'mohalla') || realAreaField(customer, 'area');
+}
+
+/**
+ * The display chain the customer card already used — mohalla, then
+ * area, then zone — under the same placeholder / non-string rule.
+ * "No area set" is defined by THIS chain: a zone-only customer shows
+ * its zone on the card, so it is not a no-area customer.
+ */
+export function customerAreaDisplayText(customer) {
+  if (!customer || typeof customer !== 'object') return '';
+  return customerAreaText(customer) || realAreaField(customer, 'zone');
+}
+const customerAreaRaw = customerAreaText;
+
+// Batch29 Customers: Urdu area search. Only Urdu spellings that
+// already exist in the app are aliased — collector-assignments /
+// dispute-cases (بنی، کشتی، چمیا) and the urdu-names place shapes
+// (پلالیہ، چڑیہ، بریاں، ملہ، تھلی، نکر، سوڈا، حویلی، چوڑیہ،
+// شاہدرہ، پل) — no new spelling is invented. Anything else matches
+// through transliterateRomanToUrdu of the canonical label / stored
+// spelling, so an Urdu query finds a Roman record and a Roman query
+// finds an Urdu-stored record (بنی resolves to BANII identity).
+const URDU_AREA_ALIASES = Object.freeze({
+  'بنی': 'BANII',
+  'کشتی': 'KISHTII',
+  'چمیا': 'CHAMYAAA',
+  'چمیہ': 'CHAMYAAA',
+  'پلالیہ': 'PALALIYAA',
+  'چڑیہ': 'CHARYAA',
+  'بریاں': 'BARRIAN',
+  'ملہ': 'MALLA',
+  'تھلی': 'THALII',
+  'نکر': 'NAKAR',
+  'سوڈا': 'SODAA',
+  'حویلی': 'HAVELI',
+  'چوڑیہ': 'CHUDRIYAA',
+  'شاہدرہ': 'SHAHDARA',
+  'پل': 'PULL SIDE',
+});
+// Arabic-keyboard fold: ي/ك/ة/ه/ى spellings are the same Urdu word;
+// diacritics and tatweel carry no place identity.
+const foldUrduArea = (value) => stripInvisibleArea(value).normalize('NFKC')
+  .replace(/[\u064b-\u0652\u0670]/g, '')
+  .replace(/\u064a/g, '\u06cc').replace(/\u0643/g, '\u06a9')
+  .replace(/[\u0629\u0647]/g, '\u06c1').replace(/\u0649/g, '\u06cc')
+  .trim().replace(/\s+/g, ' ');
+// The generic محلہ prefix is not part of a mohalla's identity,
+// exactly as canonicalMohalla treats a leading Roman "Mohalla".
+const stripUrduMohallaPrefix = (value) => {
+  let text = foldUrduArea(value);
+  for (;;) {
+    const prefix = /^محلہ(?:[\s:\-\u2013\u2014]+|$)/.exec(text);
+    if (!prefix) return text;
+    text = text.slice(prefix[0].length).trim();
+  }
+};
+const hasUrduScript = (value) => /[\u0600-\u06ff]/.test(value);
+// Canonical identity of one area spelling: placeholder text resolves
+// to nothing, a known Urdu spelling to its mohalla, everything else
+// through canonicalMohalla unchanged.
+function resolveAreaCanon(raw) {
+  if (typeof raw !== 'string') return null;
+  const text = raw.trim();
+  if (!text || isPlaceholderAreaText(text)) return null;
+  const urdu = stripUrduMohallaPrefix(text);
+  if (!urdu) return null;
+  const aliased = URDU_AREA_ALIASES[urdu];
+  if (aliased) return canonicalMohalla(aliased);
+  return canonicalMohalla(urdu === text ? text : urdu);
+}
 
 // 'YYYY-MM' with Urdu/Arabic digits folded and a real month, or ''.
 function normalizeMonth(value) {
@@ -99,8 +222,7 @@ const CANONICAL_KEYS = new Set(DEFAULT_MOHALLAS.map((name) => canonicalMohalla(n
 
 /** Canonical key for an area selection, or null for a blank selection. */
 export function areaFilterKey(raw) {
-  if (typeof raw !== 'string') return null;
-  const canon = canonicalMohalla(raw);
+  const canon = resolveAreaCanon(raw);
   return canon ? canon.key : null;
 }
 
@@ -110,8 +232,7 @@ export function areaFilterKey(raw) {
  * owner's canonical mohallas. Null for a blank selection.
  */
 export function resolveAreaFilter(raw) {
-  if (typeof raw !== 'string') return null;
-  const canon = canonicalMohalla(raw);
+  const canon = resolveAreaCanon(raw);
   if (!canon) return null;
   return { key: canon.key, label: canon.label, stored: canon.stored, canonical: CANONICAL_KEYS.has(canon.key) };
 }
@@ -119,7 +240,7 @@ export function resolveAreaFilter(raw) {
 /** Canonical area key of a customer (or defaulter row) record, or null when it has no area set. */
 export function customerAreaKey(customer) {
   if (!customer || typeof customer !== 'object') return null;
-  return canonicalMohalla(customerAreaRaw(customer))?.key ?? null;
+  return resolveAreaCanon(customerAreaRaw(customer))?.key ?? null;
 }
 
 /**
@@ -136,24 +257,68 @@ export function customerInArea(customer, areaKey) {
 }
 
 /**
- * Customers-list Area search semantics, extracted verbatim: a canonical
- * key match wins, and partial typing still finds a mohalla by its
- * readable label / canonical spelling. An empty query matches everyone.
+ * Customers-list Area search semantics: a canonical key match wins,
+ * and partial typing still finds a mohalla by its readable label /
+ * canonical spelling. Batch29: the zone is searchable too (partial
+ * and canonical — the card shows a zone-only customer, so search must
+ * find it), without joining the grouping identity above; and Urdu
+ * queries match through the existing Urdu spellings /
+ * transliteration, محلہ prefix stripped, Arabic letters folded. An
+ * empty query matches everyone; a placeholder query matches nobody.
  */
 export function customerMatchesAreaFilter(customer, query) {
   if (typeof query !== 'string') return true;
   const rawQuery = query.normalize('NFKC').trim();
   if (!rawQuery) return true;
   if (!customer || typeof customer !== 'object') return false;
-  const customerMohalla = canonicalMohalla(customerAreaRaw(customer));
-  if (!customerMohalla) return false;
-  const queryMohalla = canonicalMohalla(rawQuery);
-  if (queryMohalla && customerMohalla.key === queryMohalla.key) return true;
-  const needle = normalizedText(rawQuery);
-  return normalizedText(customerMohalla.label).includes(needle)
-    || normalizedText(customerMohalla.stored).includes(needle);
+  const queryText = stripUrduMohallaPrefix(rawQuery);
+  if (!queryText || isPlaceholderAreaText(queryText)) return false;
+  const queryCanon = resolveAreaCanon(queryText);
+  const needle = normalizedText(queryText);
+  const needleUrdu = foldUrduArea(queryText);
+  // An exact known Urdu spelling is that mohalla only: بنی must not
+  // prefix-match a stored بنیادی, and پل must not drag in پلالیہ.
+  const exactUrduAlias = hasUrduScript(needleUrdu)
+    && Object.hasOwn(URDU_AREA_ALIASES, needleUrdu);
+  const candidates = [customerAreaText(customer), realAreaField(customer, 'zone')]
+    .filter(Boolean)
+    .filter((text, index, list) => list.indexOf(text) === index);
+  for (const candidate of candidates) {
+    const canon = resolveAreaCanon(candidate);
+    if (queryCanon && canon && canon.key === queryCanon.key) return true;
+    if (exactUrduAlias) continue;
+    if (canon && (normalizedText(canon.label).includes(needle)
+      || normalizedText(canon.stored).includes(needle))) return true;
+    if (!hasUrduScript(needleUrdu)) continue;
+    // Urdu forms of this candidate: its known Urdu spelling(s), the
+    // transliteration of its canonical label / stored spelling, and
+    // the stored text itself when it is already Urdu. Partial typing
+    // matches at the start of the form or of a word in it — never
+    // mid-word, so a short query cannot forge a match.
+    const forms = new Set();
+    if (canon) {
+      for (const [urdu, roman] of Object.entries(URDU_AREA_ALIASES)) {
+        if (canonicalMohalla(roman)?.key === canon.key) forms.add(urdu);
+      }
+      for (const roman of [canon.label, canon.stored]) {
+        const urdu = transliterateRomanToUrdu(roman);
+        if (urdu) forms.add(foldUrduArea(stripUrduMohallaPrefix(urdu)));
+      }
+    }
+    if (hasUrduScript(candidate)) forms.add(stripUrduMohallaPrefix(candidate));
+    else {
+      const urdu = transliterateRomanToUrdu(candidate);
+      if (urdu) forms.add(foldUrduArea(stripUrduMohallaPrefix(urdu)));
+    }
+    for (const form of forms) {
+      if (!form) continue;
+      if (form === needleUrdu || form.startsWith(needleUrdu)) return true;
+      if (!needleUrdu.includes(' ')
+        && form.split(' ').some((word) => word.startsWith(needleUrdu))) return true;
+    }
+  }
+  return false;
 }
-
 function calendarDaysBetween(laterYmd, earlierYmd) {
   const parse = (s) => {
     const [y, m, d] = String(s).split('-').map(Number);

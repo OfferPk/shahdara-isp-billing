@@ -83,6 +83,15 @@ const BATCH26_KEYS = {
   qc_proof_pick_failed_kept_old: ['That image could not be stored as proof. Your previous proof is still attached.', 'یہ تصویر ثبوت کے طور پر محفوظ نہیں ہو سکی۔ آپ کا پچھلا ثبوت اب بھی منسلک ہے۔'],
   qc_receipt_large_cash_approver_required: ["Enter the approver's name for this large cash payment before saving.", 'محفوظ کرنے سے پہلے اس بڑی نقد ادائیگی کے لیے منظوری دینے والے کا نام درج کریں۔'],
   qc_receipt_large_cash_approver_label: ['Approved by (owner)', 'منظوری دینے والا (مالک)'],
+  // Batch29 QC draft/payable keys, same integrator table.
+  qc_draft_payable_line: ['Draft {draft} · Payable today {payable}', 'مسودہ {draft} · آج واجب الادا {payable}'],
+  qc_draft_warn_over_payable: ["Warning: the draft is more than today's payable — check before saving.", 'تنبیہ: مسودے کی رقم آج کے واجبات سے زیادہ ہے — محفوظ کرنے سے پہلے جانچ لیں۔'],
+  qc_draft_warn_no_dues: ['Warning: no dues are payable today — check before saving.', 'تنبیہ: آج کوئی واجبات باقی نہیں — محفوظ کرنے سے پہلے جانچ لیں۔'],
+  qc_draft_warn_other_month: ['Warning: the draft is for {month}, today is for {todayMonth} — check before saving.', 'تنبیہ: مسودہ {month} کا ہے، آج {todayMonth} کا ہے — محفوظ کرنے سے پہلے جانچ لیں۔'],
+  qc_draft_rich_banner: ['Unsaved detailed draft found — Save will open it in the full form for review.', 'محفوظ نہ کیا گیا تفصیلی مسودہ موجود ہے — محفوظ کرنے پر یہ مکمل فارم میں جائزے کے لیے کھلے گا۔'],
+  qc_draft_one_screen_banner: ['Unsaved one-screen draft on this device.', 'اس ڈیوائس پر محفوظ نہ کیا گیا ون اسکرین مسودہ موجود ہے۔'],
+  qc_draft_review: ['Review draft', 'مسودہ دیکھیں'],
+  qc_draft_discard_new: ['Discard draft & start new', 'مسودہ ختم کر کے نیا شروع کریں'],
 };
 
 function baseReceipt(overrides = {}) {
@@ -297,7 +306,7 @@ test('Batch26 QC4: every qcText key in the file is in the integrator table; land
       assert.equal(TRANSLATIONS.ur[key], BATCH26_KEYS[key][1], `${key} UR matches`);
     }
   }
-  assert.equal(Object.keys(BATCH26_KEYS).length, 59, '59 new keys for the integrator (56 Batch26 + 3 Batch28)');
+  assert.equal(Object.keys(BATCH26_KEYS).length, 67, '67 new keys for the integrator (56 Batch26 + 3 Batch28 + 8 Batch29)');
 });
 
 test('Batch26 QC4: submit + editor hard-coded English replaced by keys', () => {

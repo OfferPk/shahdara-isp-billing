@@ -10,11 +10,11 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 
 // Har card ka apna rang (pattern-fake, asal number kahin nahi)
 for (const grad of [
-  'linear-gradient(135deg,#065f46,#059669)', // Today teal-green
+  'linear-gradient(135deg,#065f46,#047857)', // Today teal-green (Batch25 contrast)
   'linear-gradient(135deg,#064e3b,#047857)', // Month hero emerald (pin barqarar)
-  'linear-gradient(135deg,#881337,#e11d48)', // Dues rose-red
-  'linear-gradient(135deg,#92400e,#d97706)', // Cash amber
-  'linear-gradient(135deg,#1e3a8a,#2563eb)', // Active indigo-blue
+  'linear-gradient(135deg,#881337,#be123c)', // Dues rose-red (Batch25 contrast)
+  'linear-gradient(135deg,#134e4a,#115e59)', // Cash deep teal (Batch25, Chief orange khatam)
+  'linear-gradient(135deg,#1e3a8a,#1d4ed8)', // Active indigo-blue (Batch25 contrast)
   'linear-gradient(135deg,#4c1d95,#7c3aed)', // Wada violet
 ]) assert.ok(index.includes(grad), grad);
 for (const id of ['kpiTodayCollection', 'kpiMonthCollectionBilled', 'kpiTotalDue',

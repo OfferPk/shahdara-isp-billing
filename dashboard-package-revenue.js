@@ -55,6 +55,27 @@ function strictMoneyValue(value) {
 function isTrueMarkValue(value) {
   return value === true || value === 1 || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
 }
+// Batch30: voided ki EK canonical parhai har Dashboard module mein —
+// true/1/'true'/'yes'/'y'/'1'/'void'/'voided'; likha 'false' zinda hai.
+// Archived ka purana qaida achhoota hai, sirf voided parhna barha hai.
+function isVoidedMarkValue(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(value.trim().toLowerCase()));
+}
+// Allocation engine sirf boolean true parhta hai, is liye usay
+// canonical boolean wali copy milti hai — asal record achhoota.
+function voidedCanonicalCustomers(customers) {
+  return (Array.isArray(customers) ? customers : []).map((c) => (
+    c && typeof c === 'object' ? {
+      ...c,
+      bills: (Array.isArray(c.bills) ? c.bills : []).map((b) => (
+        b && typeof b === 'object' ? {
+          ...b,
+          payments: (Array.isArray(b.payments) ? b.payments : []).map((p) => (
+            p && typeof p === 'object' ? { ...p, voided: isVoidedMarkValue(p.voided) } : p))
+        } : b))
+    } : c));
+}
 function cleanLabelValue(value) {
   if (typeof value !== 'string') return '';
   const cleaned = value.replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').replace(/\s+/g, ' ').trim();
@@ -288,7 +309,7 @@ export function calculatePackageRevenueMix(state, {
   // Outstanding balances through this month end
   const cutoffDateTime = new Date(`${cutoffDate}T23:59:59+05:00`);
   const outstandingResult = outstandingAtMonthEnd({ customers }, selectedMonth, cutoffDateTime);
-  const allocations = calculatePaymentAllocations(state || { customers: [] });
+  const allocations = calculatePaymentAllocations({ ...(state && typeof state === 'object' ? state : {}), customers: voidedCanonicalCustomers(customers) });
 
   // Map to hold package groups
   const packageMap = new Map();
@@ -381,7 +402,7 @@ export function calculatePackageRevenueMix(state, {
       // Check payments dated within selected month
       const payments = Array.isArray(bill.payments) ? bill.payments : [];
       for (const p of payments) {
-        if (!isRecordValue(p) || isTrueMarkValue(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
+        if (!isRecordValue(p) || isVoidedMarkValue(p.voided)) continue; // FU4: SISP-34 voided receipts are not collected cash.
         if (cleanDateValue(p.date).startsWith(selectedMonth)) {
           const pAmt = strictMoneyValue(p.amount);
           const payKey = recordIdKey(p.id);

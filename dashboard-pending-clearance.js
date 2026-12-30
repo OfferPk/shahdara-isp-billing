@@ -97,7 +97,9 @@ function paymentAmountsById(state) {
         const id = canonicalId(safeGet(payment, 'id'));
         if (!id) continue;
         const cents = strictCents(safeGet(payment, 'amount'));
-        const voided = isMark(safeGet(payment, 'voided'), ['true', 'yes', 'y', 'voided']);
+        // Batch30: voided canonical set ('1'/'void' bhi); archived
+        // qaida achhoota, likha 'false' zinda receipt hai.
+        const voided = isMark(safeGet(payment, 'voided'), ['true', 'yes', 'y', '1', 'void', 'voided']);
         const existing = byId.get(id);
         if (existing && !existing.voided && existing.cents > 0) continue;
         if (existing && (voided || cents <= 0)) continue;

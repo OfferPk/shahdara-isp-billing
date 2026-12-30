@@ -1865,7 +1865,11 @@ export function getPromiseToPayFollowupList(state, options = {}) {
 
   // Sort lists
   todayList.sort((a, b) => (b.promisedAmount - a.promisedAmount) || naturalIdCompare(a.id, b.id));
-  brokenList.sort((a, b) => (b.diffDays - a.diffDays) || naturalIdCompare(a.id, b.id));
+  // Batch30: sab se purana toota wada pehle; barabar dinon par
+  // bari rakam pehle, phir id — tartib hamesha ek jaisi.
+  brokenList.sort((a, b) => (b.diffDays - a.diffDays)
+    || ((b.promisedAmount || 0) - (a.promisedAmount || 0))
+    || naturalIdCompare(a.id, b.id));
   upcomingList.sort((a, b) => (a.promisedDate || '9999-12-31').localeCompare(b.promisedDate || '9999-12-31')
     || naturalIdCompare(a.id, b.id));
   fulfilledList.sort((a, b) => String(b.fulfilledAt || '').localeCompare(String(a.fulfilledAt || '')));
@@ -1895,6 +1899,13 @@ export function getPromiseToPayFollowupList(state, options = {}) {
       totalPromisedAmount: amountOf([...todayList, ...brokenList, ...upcomingList]),
       todayAmount: amountOf(todayList),
       brokenAmount: amountOf(brokenList),
+      // Batch30: har bucket ki rakam usi list se jis ki ginti hai —
+      // heading kul = rows jama = summary, partition hamesha milta hai
+      // (fulfilled = onTime + late; pending = today+broken+upcoming).
+      upcomingAmount: amountOf(upcomingList),
+      onTimeAmount: amountOf(onTimeList),
+      lateAmount: amountOf(lateList),
+      cancelledAmount: amountOf(cancelledList),
       fulfilledAmount: amountOf(fulfilledList),
       decidedTotal,
       percentKept: decidedTotal === 0 ? null : Math.round((fulfilledList.length / decidedTotal) * 100)

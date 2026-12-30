@@ -70,6 +70,12 @@ function flagSet(value) {
   return value === true || value === 1
     || (typeof value === 'string' && ['true', 'yes', 'y', '1'].includes(value.trim().toLowerCase()));
 }
+// Batch30: voided canonical set; archived/free qaida (flagSet)
+// achhoota, likha 'false' zinda receipt hai.
+function voidedSet(value) {
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', 'yes', 'y', '1', 'void', 'voided'].includes(value.trim().toLowerCase()));
+}
 
 // Only string/number values are text; bidi controls never render.
 function safeText(value) {
@@ -139,7 +145,7 @@ function hasPaymentInMonth(customer, month) {
     const payments = Array.isArray(bill?.payments) ? bill.payments : [];
     for (const payment of payments) {
       if (!payment || typeof payment !== 'object') continue;
-      if (flagSet(payment.voided)) continue;
+      if (voidedSet(payment.voided)) continue;
       if (!canonicalDay(payment.date).startsWith(month)) continue;
       const cents = toCents(payment.amount);
       if (cents === null || cents <= 0) continue;
@@ -198,9 +204,17 @@ export function calculateNoPaymentCustomers(state, referenceDate) {
   // copy: damaged rows dropped, damaged bill lists emptied.
   const allocations = calculatePaymentAllocations({
     ...(state && typeof state === 'object' ? state : {}),
+    // Allocation engine sirf boolean true parhta hai: canonical
+    // boolean wali copy, asal record achhoota.
     customers: rows.map((c) => ({
       ...c,
-      bills: (Array.isArray(c.bills) ? c.bills : []).filter((b) => b && typeof b === 'object')
+      bills: (Array.isArray(c.bills) ? c.bills : [])
+        .filter((b) => b && typeof b === 'object')
+        .map((b) => ({
+          ...b,
+          payments: (Array.isArray(b.payments) ? b.payments : []).map((p) => (
+            p && typeof p === 'object' ? { ...p, voided: voidedSet(p.voided) } : p))
+        }))
     }))
   });
   const customers = [];

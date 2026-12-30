@@ -48630,11 +48630,49 @@ function wadaSectionRowHtml(p) {
     `;
 }
 
-function wadaSectionBucketHtml(titleKey, list) {
+// Batch30 wada bucket drill: heading kul usi list ke rows ka jama
+// hai jis ki ginti heading mein hai — heading, rows aur summary
+// rakam (reminder-queue amountOf usi list se) hamesha miltay hain.
+// Style module-inject hai, dashboard.css achhooti (census).
+function wadaBucketTotal(list) {
+  return Math.round((list || []).reduce(
+    (sum, row) => sum + (Number(row?.promisedAmount) || 0), 0) * 100) / 100;
+}
+function wadaDrillAria(label, count, amount) {
+  const amountText = formatPKR(amount).replace(/^PKR /, '');
+  const text = t('wada_drill_aria', null, { label, count, amount: amountText });
+  // Nayi key integrator joray ga; tab tak English ibarat fallback hai.
+  return text === 'wada_drill_aria'
+    ? `${label}: ${count} · PKR ${amountText} — show list` : text;
+}
+function ensureWadaDrillStyle() {
+  try {
+    if (typeof document === 'undefined' || document.getElementById('batch30-wada-drill')) return;
+    const style = document.createElement('style');
+    style.id = 'batch30-wada-drill';
+    style.textContent = `
+button.wada-stat-tile{font:inherit;text-align:start;cursor:pointer;width:100%;box-sizing:border-box}
+button.wada-stat-tile:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.wada-bucket-title{scroll-margin-top:72px}
+.wada-bucket-title:focus{outline:2px solid currentColor;outline-offset:2px}
+.wada-bucket-count{white-space:nowrap}`;
+    document.head.appendChild(style);
+  } catch {}
+}
+function wadaDrillToBucket(bucketId) {
+  ensureWadaDrillStyle();
+  const heading = document.getElementById(`wadaBucketHeading-${bucketId}`);
+  if (!heading) return;
+  heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  heading.focus({ preventScroll: true });
+}
+function wadaSectionBucketHtml(titleKey, list, bucketId) {
   const rows = (list || []).map(wadaSectionRowHtml).join('');
+  const count = (list || []).length;
+  const total = wadaBucketTotal(list);
   return `
-      <section class="wada-bucket" aria-label="${escapeHtml(t(titleKey))}">
-        <h3 class="wada-bucket-title">${escapeHtml(t(titleKey))} <span class="wada-bucket-count">${(list || []).length}</span></h3>
+      <section class="wada-bucket" id="wadaBucket-${bucketId}" aria-label="${escapeHtml(wadaDrillAria(t(titleKey), count, total))}">
+        <h3 class="wada-bucket-title" id="wadaBucketHeading-${bucketId}" tabindex="-1">${escapeHtml(t(titleKey))} <span class="wada-bucket-count">${count} · ${escapeHtml(formatPKR(total))}</span></h3>
         ${rows || `<p class="wada-bucket-empty">${escapeHtml(t('wada_empty_bucket'))}</p>`}
       </section>`;
 }
@@ -48980,20 +49018,34 @@ function renderWadaSection() {
   // summary over the raw store that could disagree with the lists
   // (synonyms, date-less rows, effective settlement). Display writes
   // nothing; the stored fulfilled mark happens on payment save.
+  ensureWadaDrillStyle();
   const followup = getPromiseToPayFollowupList(state);
   statsPercent.textContent = followup.summary.percentKept == null ? '—' : `${followup.summary.percentKept}%`;
   if (statsOnTime) statsOnTime.textContent = String(followup.onTime.length);
   if (statsLate) statsLate.textContent = String(followup.late.length);
   if (statsBroken) statsBroken.textContent = String(followup.broken.length);
+  // Batch30: har tile button hai — tap usi bucket ki heading par
+  // le jata hai; aria aur chhoti satar ginti + rakam dono kehtay
+  // hain, rakam summary ki usi bucket list se (amountOf).
+  const tile = (amountId, labelKey, list, amount) => {
+    const small = $(amountId);
+    if (small) small.textContent = `${list.length} · ${formatPKR(amount)}`;
+    small?.closest('[data-wada-drill]')?.setAttribute(
+      'aria-label', wadaDrillAria(t(labelKey), list.length, amount));
+  };
+  tile('#wadaStatKeptAmount', 'wada_kept', followup.fulfilled, followup.summary.fulfilledAmount);
+  tile('#wadaStatOnTimeAmount', 'wada_ontime', followup.onTime, followup.summary.onTimeAmount);
+  tile('#wadaStatLateAmount', 'wada_late', followup.late, followup.summary.lateAmount);
+  tile('#wadaStatBrokenAmount', 'wada_broken', followup.broken, followup.summary.brokenAmount);
   const lateKept = followup.late || [];
   const onTimeKept = followup.onTime || [];
   bucketsEl.innerHTML =
-    wadaSectionBucketHtml('wada_today', followup.today || []) +
-    wadaSectionBucketHtml('wada_upcoming', followup.upcoming || []) +
-    wadaSectionBucketHtml('wada_broken', followup.broken || []) +
-    wadaSectionBucketHtml('wada_late', lateKept) +
-    wadaSectionBucketHtml('wada_ontime', onTimeKept) +
-    wadaSectionBucketHtml('wada_cancelled', followup.cancelled || []);
+    wadaSectionBucketHtml('wada_today', followup.today || [], 'today') +
+    wadaSectionBucketHtml('wada_upcoming', followup.upcoming || [], 'upcoming') +
+    wadaSectionBucketHtml('wada_broken', followup.broken || [], 'broken') +
+    wadaSectionBucketHtml('wada_late', lateKept, 'late') +
+    wadaSectionBucketHtml('wada_ontime', onTimeKept, 'ontime') +
+    wadaSectionBucketHtml('wada_cancelled', followup.cancelled || [], 'cancelled');
   renderWadaHomeCard();
 }
 
@@ -54784,8 +54836,20 @@ if (typeof document !== 'undefined') {
   const wadaHomeCard = $('#wadaHomeCard');
   if (wadaHomeCard && !wadaHomeCard.dataset.wired) {
     wadaHomeCard.dataset.wired = 'true';
-    wadaHomeCard.addEventListener('click', () => { switchView('wada'); renderWadaSection(); });
+    // Batch30: home tap oopar nahi rukta — toota wada ho to seedha
+    // Broken bucket, warna Due today bucket ki heading par.
+    wadaHomeCard.addEventListener('click', () => {
+      const followup = getPromiseToPayFollowupList(state);
+      switchView('wada');
+      renderWadaSection();
+      wadaDrillToBucket(followup.broken.length > 0 ? 'broken' : 'today');
+    });
   }
+  document.querySelectorAll('[data-wada-drill]').forEach((tileEl) => {
+    if (tileEl.dataset.wired) return;
+    tileEl.dataset.wired = 'true';
+    tileEl.addEventListener('click', () => wadaDrillToBucket(tileEl.dataset.wadaDrill));
+  });
   const wadaQuickAddForm = $('#wadaQuickAddForm');
   if (wadaQuickAddForm && !wadaQuickAddForm.dataset.wired) {
     wadaQuickAddForm.dataset.wired = 'true';

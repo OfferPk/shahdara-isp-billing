@@ -518,11 +518,92 @@ export function createQuickCollectProofRaceGuard() {
   };
 }
 
+// Batch29 QC1/QC2 pure: a draft is "rich" when it carries anything
+// the one screen cannot show — a form-step draft (source 'form', or
+// a pre-Batch29 draft with no source at all) or any rich field
+// (TID, proof, split, waada, note, sender, override, promise,
+// cross-payer, contributor, waiver, cash-received). A plain
+// one-screen draft (amount/method/month only) is not rich.
+const QUICK_COLLECT_DRAFT_RICH_FIELDS = [
+  'transactionId', 'splitTransactionId', 'note', 'senderName',
+  'senderDigits', 'splitSenderName', 'splitSenderDigits',
+  'overrideReason', 'splitOverrideReason', 'remainderWaadaDate',
+  'promiseLink', 'crossPayer', 'crossPayerName', 'contributor',
+  'excessPurpose', 'largeCashApprover', 'overpaymentChoice',
+  'cashReceived'
+];
+export function quickCollectDraftIsRich(draft) {
+  if (!draft || typeof draft !== 'object' || !draft.customerId) return false;
+  const fields = draft.fields ?? {};
+  if (fields.split || fields.proofAttached || fields.splitProofAttached
+    || fields.waiverTicked) return true;
+  if (QUICK_COLLECT_DRAFT_RICH_FIELDS.some(
+    (key) => String(fields[key] ?? '').trim() !== '')) return true;
+  return draft.source !== 'one-screen';
+}
+
+// Batch29 QC1 pure: the draft's money total — leg 1 plus the split
+// leg when split is on. 0 when no usable amount rides the draft.
+export function quickCollectDraftTotalAmount(draft) {
+  const fields = draft?.fields ?? {};
+  const amount = Number(fields.amount);
+  const splitAmount = fields.split ? Number(fields.splitAmount) : 0;
+  const leg1 = Number.isFinite(amount) && amount > 0 ? amount : 0;
+  const leg2 = Number.isFinite(splitAmount) && splitAmount > 0 ? splitAmount : 0;
+  return leg1 + leg2;
+}
+
+// Batch29 QC1 pure: a one-screen edit (amount/keypad/chip/method)
+// merges INTO the customer's existing draft — only amount/method
+// change, so a rich draft's TID/proof/split/waada/note survive
+// untouched and its source stays 'form'. With no existing draft a
+// plain one-screen draft is born, stamped with the month it was
+// typed for. Picking/prefill never calls this — only a real edit.
+export function mergeQuickCollectOneScreenDraft(existing, edit = {}) {
+  const customerId = edit?.customerId;
+  if (!customerId) return null;
+  const same = existing && existing.customerId === customerId ? existing : null;
+  const fields = { ...(same?.fields ?? {}) };
+  if (edit.amount !== undefined) fields.amount = edit.amount;
+  if (edit.method !== undefined) fields.method = edit.method;
+  if (!fields.month && edit.month) fields.month = edit.month;
+  return {
+    customerId,
+    savedAt: Number.isFinite(edit.savedAt) ? edit.savedAt : Date.now(),
+    source: same && quickCollectDraftIsRich(same) ? (same.source || 'form') : 'one-screen',
+    fields
+  };
+}
+
+// Batch29 QC4 pure: the stale-draft warnings against TODAY's
+// figures — draft above today's payable, no dues payable today at
+// all, or a draft typed for a different month than today's target.
+// Warning only: the draft amount itself is never auto-changed.
+export function quickCollectDraftPayableWarnings(draft, context = {}) {
+  const warnings = [];
+  const payable = Number(context?.payableTotal);
+  const total = quickCollectDraftTotalAmount(draft);
+  if (Number.isFinite(payable) && payable >= 0 && total > 0) {
+    if (payable === 0) warnings.push('no-dues');
+    else if (total > payable) warnings.push('over-payable');
+  }
+  const draftMonth = String(draft?.fields?.month ?? '');
+  const targetMonth = String(context?.targetMonth ?? '');
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(draftMonth)
+    && /^\d{4}-(0[1-9]|1[0-2])$/.test(targetMonth)
+    && draftMonth !== targetMonth) warnings.push('other-month');
+  return warnings;
+}
+
 // Batch13 QC: draft banner detail — amount (split total included)
 // and last-edited time from the saved draft itself. Pure: empty /
 // zero / invalid amount hides the amount part (never "Not set"),
-// invalid savedAt hides the time part.
-export function quickCollectDraftDetail(draft) {
+// invalid savedAt hides the time part. Batch29 QC4: with a context
+// ({ payableTotal, targetMonth } — today's figures) the detail also
+// states "Draft PKR X · Payable today PKR Y" plus a plain warning
+// when the draft no longer matches today's dues/month; without a
+// context the line is exactly as before.
+export function quickCollectDraftDetail(draft, context = null) {
   const fields = draft?.fields ?? {};
   const amount = Number(fields.amount);
   const splitAmount = fields.split ? Number(fields.splitAmount) : 0;
@@ -544,7 +625,47 @@ export function quickCollectDraftDetail(draft) {
   } else {
     detail = time ? t('qc_draft_detail_time', null, { time }) : '';
   }
-  return proofText ? (detail ? `${detail} · ${proofText}` : proofText) : detail;
+  if (proofText) detail = detail ? `${detail} · ${proofText}` : proofText;
+  if (!context) return detail;
+  const payable = Number(context.payableTotal);
+  const total = quickCollectDraftTotalAmount(draft);
+  const parts = detail ? [detail] : [];
+  if (Number.isFinite(payable) && payable >= 0 && total > 0) {
+    parts.push(qcText('qc_draft_payable_line',
+      'Draft {draft} · Payable today {payable}',
+      { draft: formatPKR(total), payable: formatPKR(payable) }));
+  }
+  for (const warning of quickCollectDraftPayableWarnings(draft, context)) {
+    if (warning === 'over-payable') {
+      parts.push(qcText('qc_draft_warn_over_payable',
+        "Warning: the draft is more than today's payable — check before saving."));
+    } else if (warning === 'no-dues') {
+      parts.push(qcText('qc_draft_warn_no_dues',
+        'Warning: no dues are payable today — check before saving.'));
+    } else if (warning === 'other-month') {
+      parts.push(qcText('qc_draft_warn_other_month',
+        'Warning: the draft is for {month}, today is for {todayMonth} — check before saving.',
+        { month: String(fields.month ?? ''), todayMonth: String(context.targetMonth ?? '') }));
+    }
+  }
+  return parts.join(' · ');
+}
+
+// Batch29 QC1/QC2 pure: the one-screen draft banner line — rich
+// drafts say Save opens the full form for review, plain one-screen
+// drafts say the draft is on this device; both name amount, method,
+// last-edited time and proof (via the detail line) and carry the
+// Batch29 QC4 payable comparison when today's figures are given.
+export function quickCollectOneScreenDraftBannerText(draft, context = null) {
+  if (!draft || !draft.customerId) return '';
+  const head = quickCollectDraftIsRich(draft)
+    ? qcText('qc_draft_rich_banner',
+      'Unsaved detailed draft found — Save will open it in the full form for review.')
+    : qcText('qc_draft_one_screen_banner',
+      'Unsaved one-screen draft on this device.');
+  const method = String(draft.fields?.method ?? '').trim();
+  const detail = quickCollectDraftDetail(draft, context);
+  return [head, method, detail].filter(Boolean).join(' · ');
 }
 
 // Plan 632: read the remembered operator — '' when nothing was ever
@@ -8311,12 +8432,22 @@ export function setupQuickCollectModal({
     if (qcDraftDetailEl) qcDraftDetailEl.textContent = '';
     if (qcDraftBanner) qcDraftBanner.hidden = true;
   };
+  // Batch29 QC4: today's figures for the draft banner comparison —
+  // only while the defaults on screen are this customer's own.
+  const qcDraftPayableContext = () => (
+    activeDefaults && activeDefaults.customerId === activeCustomerId
+      ? { payableTotal: activeDefaults.payableTotal, targetMonth: activeDefaults.targetMonth }
+      : null);
   const saveQuickCollectDraft = () => {
     if (!activeCustomerId) return;
     try {
       const fields = qcDraftFields();
+      // Batch29 QC2: a form-step edit stamps source 'form' — the
+      // one screen then treats it as a rich draft (banner + review),
+      // never a silent overwrite. A restored one-screen draft the
+      // operator edits here becomes rich the same way.
       const draftRecord = {
-        customerId: activeCustomerId, savedAt: Date.now(), fields
+        customerId: activeCustomerId, savedAt: Date.now(), source: 'form', fields
       };
       const draftMap = upsertQuickCollectDraft(readQuickCollectDraftMap(), draftRecord);
       // Batch24 QC1: proof images go to the separate proof key,
@@ -8351,7 +8482,7 @@ export function setupQuickCollectModal({
       // Batch13 QC: banner detail never goes stale — an edit after
       // restore refreshes amount/time in place.
       if (qcDraftBanner && !qcDraftBanner.hidden && qcDraftDetailEl) {
-        qcDraftDetailEl.textContent = quickCollectDraftDetail(draftRecord);
+        qcDraftDetailEl.textContent = quickCollectDraftDetail(draftRecord, qcDraftPayableContext());
       }
     } catch {}
   };
@@ -8366,7 +8497,7 @@ export function setupQuickCollectModal({
       // drafts are never touched by a language toggle.
       const draft = activeCustomerId ? (readQuickCollectDraftMap()[activeCustomerId] ?? null) : null;
       if (!draft) qcDraftBanner.hidden = true;
-      else qcDraftDetailEl.textContent = quickCollectDraftDetail(draft);
+      else qcDraftDetailEl.textContent = quickCollectDraftDetail(draft, qcDraftPayableContext());
     }
     // Batch24 QC3: split proof picker label/remove follow language.
     const splitProofLabel = document.getElementById('quickCollectSplitScreenshotLabel');
@@ -8407,9 +8538,13 @@ export function setupQuickCollectModal({
     setVal(collectedByInput, f.collectedBy);
     setVal(transactionIdInput, f.transactionId);
     setVal(senderNameInput, f.senderName); setVal(senderDigitsInput, f.senderDigits);
-    if (advanceCheckbox) advanceCheckbox.checked = !!f.advance;
+    // Batch29 QC1: a one-screen draft carries no advance/split
+    // choice — absent keys leave the form's own defaults (the
+    // settled-customer Advance pre-tick included) exactly as
+    // opened; a form draft's explicit booleans restore as before.
+    if (advanceCheckbox && 'advance' in f) advanceCheckbox.checked = !!f.advance;
     setVal(advanceTargetSelect, f.advanceTarget);
-    if (splitToggle) splitToggle.checked = !!f.split;
+    if (splitToggle && 'split' in f) splitToggle.checked = !!f.split;
     setVal(splitAmountInput, f.splitAmount); setVal(splitMethodSelect, f.splitMethod);
     setVal(splitTransactionIdInput, f.splitTransactionId);
     // Batch8 QC: restore the fields above too; an old draft without
@@ -8473,7 +8608,9 @@ export function setupQuickCollectModal({
     renderSplitTotal();
     renderCashChange();
     renderBillMonthLine();
-    if (qcDraftDetailEl) qcDraftDetailEl.textContent = quickCollectDraftDetail(draft);
+    // Batch29 QC4: restored verbatim (amount never auto-changed),
+    // but the banner now compares it with today's payable/month.
+    if (qcDraftDetailEl) qcDraftDetailEl.textContent = quickCollectDraftDetail(draft, qcDraftPayableContext());
     if (qcDraftBanner) qcDraftBanner.hidden = false;
   };
   paymentForm?.addEventListener('input', saveQuickCollectDraft);
@@ -9110,9 +9247,13 @@ export function setupQuickCollectModal({
   function renderOneScreenQuickAmounts() {
     const row = stepOneScreen.querySelector('.qab-row');
     if (!row) return;
+    // Batch29 QC3: figures only for THIS screen's pick — a previous
+    // customer's defaults never fill the chips before a pick.
+    const pickedId = stepOneScreen.querySelector('#qosOneScreenCustomer')?.value || '';
+    const defaults = pickedId && activeDefaults?.customerId === pickedId ? activeDefaults : null;
     const figures = oneScreenQuickAmountFigures({
-      fullDues: activeDefaults?.suggestedAmount ?? null,
-      packagePrice: activeDefaults ? packagePriceForCustomer(activeDefaults.customer, BILL_PACKAGES) : null,
+      fullDues: defaults?.suggestedAmount ?? null,
+      packagePrice: defaults ? packagePriceForCustomer(defaults.customer, BILL_PACKAGES) : null,
     });
     row.innerHTML = oneScreenQuickAmountButtonsHtml(figures);
   }
@@ -9196,6 +9337,88 @@ export function setupQuickCollectModal({
         if (methodError) { methodError.textContent = ''; methodError.hidden = true; }
       }
     };
+    // Batch29 QC1/QC2: the one-screen draft banner + persist. A real
+    // edit (amount typed, keypad, quick chip, method pill) merges
+    // into the customer's per-customer draft map at once — Back,
+    // close and re-render can no longer lose it, and a rich form
+    // draft keeps its TID/proof/split/waada/note (only amount/method
+    // merge). Pick/prefill alone never writes a draft: the baseline
+    // below is what the pick filled, and only an edit past it (or
+    // the Back safety check) persists.
+    const draftBanner = document.createElement('div');
+    draftBanner.id = 'qosOneScreenDraftBanner';
+    draftBanner.className = 'qc-draft-banner';
+    draftBanner.setAttribute?.('role', 'status');
+    draftBanner.hidden = true;
+    const saveBar = stepOneScreen.querySelector('.qos-save-bar');
+    if (saveBar && typeof saveBar.before === 'function') saveBar.before(draftBanner);
+    else stepOneScreen.appendChild?.(draftBanner);
+    let oneScreenBaseline = null;
+    const oneScreenDraftContext = () => (
+      activeDefaults && activeDefaults.customerId === (customerSelect?.value || '')
+        ? { payableTotal: activeDefaults.payableTotal, targetMonth: activeDefaults.targetMonth }
+        : null);
+    const renderOneScreenDraftBanner = (draft) => {
+      if (!draft) { draftBanner.hidden = true; draftBanner.innerHTML = ''; return; }
+      const rich = quickCollectDraftIsRich(draft);
+      const buttons = rich
+        ? `<button type="button" class="secondary-button btn-sm" data-qos-draft-action="review">${escapeHtml(qcText('qc_draft_review', 'Review draft'))}</button>`
+          + `<button type="button" class="secondary-button btn-sm" data-qos-draft-action="discard">${escapeHtml(qcText('qc_draft_discard_new', 'Discard draft & start new'))}</button>`
+        : `<button type="button" class="secondary-button btn-sm" data-qos-draft-action="discard">${escapeHtml(t('qc_draft_discard'))}</button>`;
+      draftBanner.innerHTML = `<span class="qc-draft-detail">${escapeHtml(quickCollectOneScreenDraftBannerText(draft, oneScreenDraftContext()))}</span>${buttons}`;
+      draftBanner.hidden = false;
+    };
+    const persistOneScreenDraft = () => {
+      const customerId = customerSelect?.value || '';
+      if (!customerId || activeCustomerId !== customerId) return;
+      const merged = mergeQuickCollectOneScreenDraft(
+        readQuickCollectDraftMap()[customerId] ?? null,
+        {
+          customerId,
+          amount: amountInputOne?.value ?? '',
+          method: methodSelectOne?.value ?? '',
+          month: activeDefaults?.targetMonth ?? ''
+        });
+      if (!merged) return;
+      const draftMap = upsertQuickCollectDraft(readQuickCollectDraftMap(), merged);
+      const proofMap = readQuickCollectDraftProofMap();
+      for (const id of Object.keys(proofMap)) {
+        if (!draftMap[id]) delete proofMap[id];
+      }
+      writeQuickCollectDraftMaps(draftMap, proofMap);
+      oneScreenBaseline = {
+        customerId, amount: amountInputOne?.value ?? '', method: methodSelectOne?.value ?? ''
+      };
+      renderOneScreenDraftBanner(merged);
+    };
+    draftBanner.addEventListener?.('click', (event) => {
+      const action = event.target?.closest?.('[data-qos-draft-action]')
+        ?.getAttribute?.('data-qos-draft-action');
+      const customerId = customerSelect?.value || '';
+      if (!action || !customerId) return;
+      if (action === 'review') {
+        // Batch29 QC2: review = the full form with the draft
+        // restored (banner + payable comparison there too).
+        openCustomerCollectionForm(customerId);
+        return;
+      }
+      if (action !== 'discard') return;
+      // Batch29 QC1/QC2: the ONLY one-screen path that drops a
+      // draft without saving — the operator's explicit tap. Fields
+      // return to the suggested amount + remembered method.
+      clearQuickCollectDraft(customerId);
+      if (amountInputOne) {
+        amountInputOne.value = activeDefaults?.suggestedAmount > 0
+          ? activeDefaults.suggestedAmount.toFixed(2) : '';
+      }
+      setOneScreenMethod(activeDefaults?.defaultMethod ?? '');
+      oneScreenBaseline = {
+        customerId, amount: amountInputOne?.value ?? '', method: methodSelectOne?.value ?? ''
+      };
+      renderOneScreenDraftBanner(null);
+      syncOneScreenSaveLabel();
+      renderOneScreenQuickAmounts();
+    });
     // QC Modal Fix: the combobox list, re-rendered from the typed
     // query — name, #ID or mohalla. The list stays hidden until the
     // operator types or focuses the search box.
@@ -9346,6 +9569,7 @@ export function setupQuickCollectModal({
       const value = pill.getAttribute('data-qos-method') || '';
       if (!value) return;
       setOneScreenMethod(value);
+      persistOneScreenDraft();
     });
     shopRow?.addEventListener('click', (event) => {
       const pill = event.target?.closest?.('.qos-shop-pill');
@@ -9353,6 +9577,7 @@ export function setupQuickCollectModal({
       const value = pill.getAttribute('data-qos-method') || '';
       if (!value) return;
       setOneScreenMethod(value);
+      persistOneScreenDraft();
     });
     syncOneScreenMethodPills(methodSelectOne?.value || '');
     // Plan 430: the one screen's quick amount buttons — full dues,
@@ -9373,6 +9598,7 @@ export function setupQuickCollectModal({
         if (!Number.isFinite(amount) || amount <= 0) return;
         amountInputOne.value = amount.toFixed(2);
         syncOneScreenSaveLabel();
+        persistOneScreenDraft();
         amountInputOne.focus();
       });
     }
@@ -9392,6 +9618,7 @@ export function setupQuickCollectModal({
       if (!key || !amountInputOne) return;
       amountInputOne.value = amountKeypadApplyKey(amountInputOne.value, key.getAttribute('data-kpd-key'));
       syncOneScreenSaveLabel();
+      persistOneScreenDraft();
       amountInputOne.focus();
     });
     // QC Modal Overhaul 2 (addendum A1): the one-screen keypad is
@@ -9408,13 +9635,18 @@ export function setupQuickCollectModal({
       oneScreenKeypadToggle.setAttribute('aria-expanded', String(willShow));
       if (willShow) amountInputOne?.focus();
     });
-    amountInputOne?.addEventListener('input', syncOneScreenSaveLabel);
+    amountInputOne?.addEventListener('input', () => {
+      syncOneScreenSaveLabel();
+      persistOneScreenDraft();
+    });
     syncOneScreenSaveLabel();
     customerSelect?.addEventListener('change', () => {
       const customerId = customerSelect.value || '';
       if (!customerId) {
         activeCustomerId = null;
         activeDefaults = null;
+        oneScreenBaseline = null;
+        renderOneScreenDraftBanner(null);
         if (amountInputOne) amountInputOne.value = '';
         if (duesLine) { duesLine.textContent = ''; duesLine.hidden = true; }
         syncOneScreenSaveLabel();
@@ -9437,6 +9669,8 @@ export function setupQuickCollectModal({
       if (!defaults) {
         activeCustomerId = null;
         activeDefaults = null;
+        oneScreenBaseline = null;
+        renderOneScreenDraftBanner(null);
         if (amountInputOne) amountInputOne.value = '';
         if (duesLine) { duesLine.textContent = ''; duesLine.hidden = true; }
         if (methodSelectOne) methodSelectOne.value = '';
@@ -9447,8 +9681,18 @@ export function setupQuickCollectModal({
         return;
       }
       activeDefaults = defaults;
+      // Batch29 QC1/QC2/QC4: the pick reads this customer's draft
+      // map FIRST — an existing draft (rich form or one-screen)
+      // fills amount/method and shows its banner with today's
+      // payable comparison, instead of suggested+remembered hiding
+      // it. The pick itself writes nothing: savedAt stays as left
+      // until a real edit merges. No draft = suggested+remembered,
+      // exactly as before.
+      const existingDraft = readQuickCollectDraftMap()[customerId] ?? null;
       if (amountInputOne) {
-        amountInputOne.value = activeDefaults.suggestedAmount > 0 ? activeDefaults.suggestedAmount.toFixed(2) : '';
+        amountInputOne.value = existingDraft
+          ? String(existingDraft.fields?.amount ?? '')
+          : (activeDefaults.suggestedAmount > 0 ? activeDefaults.suggestedAmount.toFixed(2) : '');
       }
       if (duesLine) {
         // Plan 525: the line shows the payable figure the amount field
@@ -9464,12 +9708,30 @@ export function setupQuickCollectModal({
       // a customer with no past payment pre-selects Cash (QC Modal
       // Fix: Cash is the pre-selected method on the one screen), and
       // the operator picks before saving.
-      setOneScreenMethod(activeDefaults.defaultMethod ?? '');
+      if (existingDraft?.fields?.method) setOneScreenMethod(existingDraft.fields.method);
+      else setOneScreenMethod(activeDefaults.defaultMethod ?? '');
+      oneScreenBaseline = {
+        customerId, amount: amountInputOne?.value ?? '', method: methodSelectOne?.value ?? ''
+      };
+      renderOneScreenDraftBanner(existingDraft);
       syncOneScreenSaveLabel();
       renderOneScreenQuickAmounts();
     });
     saveBtn?.addEventListener('click', () => { submitOneScreenPayment(); });
-    backBtn?.addEventListener('click', () => { showStep('pick'); });
+    backBtn?.addEventListener('click', () => {
+      // Batch29 QC1: Back safety — edits already persisted on the
+      // edit itself; anything that still differs from the pick
+      // baseline (a missed path) is merged before leaving, so
+      // Back never loses typed money. An untouched prefill differs
+      // in nothing and creates no draft.
+      const customerId = customerSelect?.value || '';
+      if (customerId && oneScreenBaseline?.customerId === customerId
+        && ((amountInputOne?.value ?? '') !== oneScreenBaseline.amount
+          || (methodSelectOne?.value ?? '') !== oneScreenBaseline.method)) {
+        persistOneScreenDraft();
+      }
+      showStep('pick');
+    });
   }
 
   // Batch18 QC (paisa risk): the one-screen save never opens the
@@ -9545,6 +9807,20 @@ export function setupQuickCollectModal({
     const customerSelect = stepOneScreen.querySelector('#qosOneScreenCustomer');
     const amountInputOne = stepOneScreen.querySelector('#qosOneScreenAmount');
     const methodSelectOne = stepOneScreen.querySelector('#qosOneScreenMethod');
+    // Batch29 QC2: a rich form draft is never silently erased by a
+    // one-screen save (clearStaleHiddenFormState + the save's draft
+    // clear used to drop its TID/proof/split/waada unseen). Save
+    // opens the full form with the draft restored for review; the
+    // draft only falls to an explicit Discard tap or a real save
+    // from that form. A plain one-screen draft saves as before and
+    // the existing save clear drops it.
+    const pickedCustomerId = customerSelect?.value || '';
+    const existingDraft = pickedCustomerId
+      ? (readQuickCollectDraftMap()[pickedCustomerId] ?? null) : null;
+    if (existingDraft && quickCollectDraftIsRich(existingDraft)) {
+      openCustomerCollectionForm(pickedCustomerId);
+      return;
+    }
     const result = quickCollectOneScreenDraft({
       customerId: customerSelect?.value || '',
       amountText: amountInputOne?.value ?? '',
@@ -9645,6 +9921,12 @@ export function setupQuickCollectModal({
   }
 
   function openOneScreen() {
+    // Batch29 QC3: a fresh one-screen opening starts with NO
+    // customer — the previous customer's active defaults used to
+    // fill the quick-amount chips before any pick. Clear first,
+    // then render (bind re-renders the chips plain).
+    activeCustomerId = null;
+    activeDefaults = null;
     renderOneScreen();
     showStep('one-screen');
     setTimeout(() => {

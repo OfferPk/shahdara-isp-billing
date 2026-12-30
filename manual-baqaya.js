@@ -8,7 +8,7 @@
 // Mode) reads its outstanding figure through totalOutstandingFigures
 // so the baqaya is added exactly once, in exactly the same way,
 // everywhere — never as per-surface ad-hoc additions.
-import { calculatePaymentAllocations, formatPKR, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, formatPKR, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents } from './core.js';
 import { t } from './nav-language.js';
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -75,16 +75,19 @@ export function totalOutstandingFigures(customer, allocations = null) {
   let billDuesCents = 0;
   // One figure per bill month: a duplicated month row (hand-edited
   // backup) and null rows never double or crash the shared total.
-  // Months canonicalise (2026-1 / fullwidth = 2026-01); an impossible
+  // Batch26 Customers: the month key is core's canonicalBillMonth —
+  // the SAME rule the allocation engine and the CSV use — so a
+  // slash/dot month ('2026/11', '2026.12'), a single-digit month and
+  // Urdu/fullwidth digits count here exactly as they count there
+  // (card/profile outstanding read 0 while the CSV read 3,000).
+  // Dedupe and the allocation lookup both key on the canonical
+  // month; the stored bill month is never rewritten. An impossible
   // month (2026-13, year 0000) is skipped, never counted.
   const seenMonths = new Set();
   const bills = safeGet(customer, 'bills');
   for (const bill of Array.isArray(bills) ? bills : []) {
-    const rawMonth = safeGet(bill, 'month');
-    const folded = typeof rawMonth === 'string' ? foldDigits(rawMonth).trim() : '';
-    const m = /^(\d{4})-(\d{1,2})$/.exec(folded);
-    if (!m || Number(m[1]) < 1 || Number(m[2]) < 1 || Number(m[2]) > 12) continue;
-    const month = `${m[1]}-${String(Number(m[2])).padStart(2, '0')}`;
+    const month = canonicalBillMonth(safeGet(bill, 'month'));
+    if (!month) continue;
     if (seenMonths.has(month)) continue;
     seenMonths.add(month);
     let summary = null;

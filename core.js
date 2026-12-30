@@ -125,6 +125,17 @@ export function isDigitalPaymentMethod(method) {
 export function isCashPaymentMethod(method) {
   return !isDigitalPaymentMethod(method);
 }
+// Batch26 Dashboard (Chief, 2026-12-30): archived ki EK canonical
+// pehchan har Dashboard hisaab ke liye. Haath se badli backup mein
+// archived:'false' likha customer ZINDA hai (truthiness usay
+// archived samajh kar KPI/breakdown se ghayab kar deti thi, bridge
+// 1500 kehta tha card 0); sirf true/1/'true'/'1'/'yes' archived
+// hai. Har Dashboard reader yahi istemal karay, apni truthiness nahi.
+export function isArchivedCustomer(customer) {
+  const value = customer?.archived;
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
+}
 export const MONTH_LIMIT = 24;
 export const STORAGE_KEY = 'shahdara-isp-billing-v1';
 const makeId = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -5070,7 +5081,7 @@ export function monthPendingCents(state, month, allocations = calculatePaymentAl
   const canonical = canonicalBillMonth(month);
   if (!canonical) return { pendingCents, pendingBillCount };
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
     for (const { month: billMonth, bill } of dedupedCustomerMonthBills(customer)) {
       if (billMonth !== canonical) continue;
       if (!isPricedBill(bill)) continue;
@@ -5120,11 +5131,11 @@ function monthlyClosingMetrics(state, month, allocations = calculatePaymentAlloc
   const collectionCents = payments.reduce((sum, payment) => sum + moneyCents(payment.amount), 0);
   const expenseCents = expenses.reduce((sum, expense) => sum + moneyCents(expense.amount), 0);
   return {
-    totalCustomers:state.customers.filter(customer => customer.archived !== true).length,
-    activeCustomerCount:state.customers.filter(customer => customer.archived !== true && customer.serviceStatus === 'active').length,
-    offlineCustomerCount:state.customers.filter(customer => customer.archived !== true && customer.serviceStatus === 'offline').length,
-    notSetCustomerCount:state.customers.filter(customer => customer.archived !== true && (customer.serviceStatus ?? 'not-set') === 'not-set').length,
-    archivedCustomerCount:state.customers.filter(customer => customer.archived === true).length,
+    totalCustomers:state.customers.filter(customer => !isArchivedCustomer(customer)).length,
+    activeCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && customer.serviceStatus === 'active').length,
+    offlineCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && customer.serviceStatus === 'offline').length,
+    notSetCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && (customer.serviceStatus ?? 'not-set') === 'not-set').length,
+    archivedCustomerCount:state.customers.filter(customer => isArchivedCustomer(customer)).length,
     billCount:bills.length,
     pricedBillCount:pricedBills.length,
     unpricedBillCount:bills.length - pricedBills.length,
@@ -5254,7 +5265,7 @@ function calculateDashboardCompute(state, referenceDate) {
   const providerGroups = new Map();
 
   for (const customer of state.customers) {
-    if (!customer.archived) {
+    if (!isArchivedCustomer(customer)) {
       const profit = customerPackageProfit(customer);
       if (profit !== null) {
         completeProfitProfiles++;
@@ -5320,7 +5331,7 @@ function calculateDashboardCompute(state, referenceDate) {
     // totalOutstandingFigures would be circular; these are the same
     // two lines (engine balanceDueCents > 0 over ALL bills, no
     // 24-month window, + manualBaqayaOutstandingCents).
-    if (!customer.archived) {
+    if (!isArchivedCustomer(customer)) {
       let customerDueCents = 0;
       // Batch23: har canonical mahina ek dafa — duplicate Dec satar
       // KPI ko profile se dugna nahi karti (Dec 2000 do satar:
@@ -5346,7 +5357,7 @@ function calculateDashboardCompute(state, referenceDate) {
 
   }
 
-  const activeCustomers = state.customers.filter(customer => !customer.archived);
+  const activeCustomers = state.customers.filter(customer => !isArchivedCustomer(customer));
   const incompleteProfitProfiles = activeCustomers.length - completeProfitProfiles;
   return {
     totalCustomers: activeCustomers.length,
@@ -5384,6 +5395,38 @@ export function calculateDashboard(state, referenceDate = new Date()) {
   return memoStore(calculateDashboardCache, state, ledgerVersion, day, '', calculateDashboardCompute(state, referenceDate));
 }
 
+// Batch26 Dashboard: Today headline + sub-line ka EK shared
+// builder. Copy receipt (wahi id/rakam/tareekh duplicate satar
+// par) ek dafa, voided bahar, baghair reversal-link negative
+// bahar, asal reversal net — wahi qaida jo calculateDashboard
+// headline gintaa hai. Is liye cash + digital = headline aur
+// gintee asal receipts ki hai; sub-line raw allPayments par
+// dugna nahi bolti. Archived shamil hai (headline ki tarah).
+export function todayCollectionBreakdown(state, today) {
+  let count = 0, cashCents = 0, digitalCents = 0;
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object') continue;
+    const seenCopies = new Set();
+    for (const bill of (Array.isArray(customer.bills) ? customer.bills : [])) {
+      for (const payment of (Array.isArray(bill?.payments) ? bill.payments : [])) {
+        if (!payment || typeof payment !== 'object' || payment.date !== today) continue;
+        if (isVoidedPayment(payment)) continue;
+        if (Number(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
+        if (typeof payment.id === 'string' && payment.id) {
+          const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+          if (seenCopies.has(copyKey)) continue;
+          seenCopies.add(copyKey);
+        }
+        const cents = moneyCents(payment.amount);
+        count++;
+        if (isCashPaymentMethod(payment.method)) cashCents += cents;
+        else digitalCents += cents;
+      }
+    }
+  }
+  return { count, cashCents, digitalCents, totalCents: cashCents + digitalCents };
+}
+
 // Sharafat 83: the six roster walks at the head of renderDashboard,
 // extracted verbatim so they can be memoised like the other builders
 // (they were inline in the render, so no cache could reach them).
@@ -5398,7 +5441,7 @@ function deriveDashboardBillRowsCompute(state, referenceDate) {
   const pricedRetainedBills = retainedBills.filter(({bill}) => bill.dueAmount !== null && bill.dueAmount !== undefined && bill.dueAmount !== '' && Number(bill.dueAmount) > 0);
   const currentBills = allBillRows.filter(({bill}) => bill.month === monthKey(referenceDate));
   const allPayments = allBillRows.flatMap(({bill}) => bill.payments ?? []);
-  const todayPayments = allPayments.filter(payment => payment.date === dateKey(referenceDate)).length;
+  const todayPayments = todayCollectionBreakdown(state, dateKey(referenceDate)).count;
   return { retainedMonths, allBillRows, retainedBills, pricedRetainedBills, currentBills, allPayments, todayPayments };
 }
 

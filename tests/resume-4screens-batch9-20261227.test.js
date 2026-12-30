@@ -13,6 +13,7 @@ const qc = read('nav-quick-collect.js');
 const ownerUi = read('owner-ui.js');
 const lang = read('nav-language.js');
 const index = read('index.html');
+const core = read('core.js');
 const bill = (month, amount, payments = []) => ({ month, dueAmount: amount, dueDate: `${month}-05`, payments });
 
 // Chief 2026-12-26 batch 9: Quick Collect, Due List, Customers, Dashboard.
@@ -105,7 +106,7 @@ test('Dashboard Top-3: FREE out, missing current bill in', () => {
 });
 
 test('Dashboard Today voided spelling and KPI aria refresh', () => {
-  assert.match(app, /isVoidedPayment\(payment\)/);
+  assert.match(core, /isVoidedPayment\(payment\)/); // Batch26 shared todayCollectionBreakdown
   assert.match(app, /Batch19 DASH1\+DASH2: the aria-label is written by/);
   assert.match(app, /refreshKpiAria\('kpiCardMonth', 'dash_kpi_month_aria'\)/); // Batch19 bar decorative, card aria carries rate
   assert.match(app, /t\('dash_wada_aria'\)/);

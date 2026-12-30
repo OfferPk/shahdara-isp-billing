@@ -65,7 +65,7 @@ test('C2: the submit catch never toasts the raw engine error', () => {
 });
 
 test('C3: the submit catch carries the "Payment not saved" title (as in app.js:13836/:13956)', () => {
-  assert.ok(catchBody.includes("title: 'Payment not saved'"),
+  assert.ok(catchBody.includes("title: qcText('qc_toast_payment_not_saved_title', 'Payment not saved')"),
     `submit catch body is: ${catchBody.trim()} — expected the profile-form title`);
 });
 

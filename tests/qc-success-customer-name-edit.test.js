@@ -177,8 +177,8 @@ test('name edit: save writes the customer record + spreads the new name onto the
   assert.ok(quickCollectSrc.includes("updateCustomerProfile(getState(), activeReceipt.customerId, { name: value })"), 'save must write the customer record via updateCustomerProfile');
   assert.ok(quickCollectSrc.includes('activeReceipt = { ...activeReceipt, customerName: value }'), 'save must spread the new name onto the receipt snapshot');
   assert.ok(quickCollectSrc.includes('splitTender: { ...activeReceipt.splitTender, customerName: value }'), 'save must spread the new name onto the split combined object too');
-  assert.ok(quickCollectSrc.includes("onToast('Customer name updated.'"), 'save must toast Customer name updated.');
-  assert.ok(quickCollectSrc.includes("customerNameEditError = 'Enter a customer name to save.'"), 'an empty name must be refused inline');
+  assert.ok(quickCollectSrc.includes("onToast(qcText('qc_receipt_name_updated', 'Customer name updated.')"), 'save must toast Customer name updated.');
+  assert.ok(quickCollectSrc.includes("customerNameEditError = qcText('qc_receipt_name_enter', 'Enter a customer name to save.')"), 'an empty name must be refused inline');
   assert.ok(quickCollectSrc.includes("focusEditorInput('[data-qc-customer-name-input]')"), 'the editor must focus its input on open and on error');
   // The open branch pre-fills from the receipt and drops the other
   // editors (one editor at a time, like the phone/date/next-due set).

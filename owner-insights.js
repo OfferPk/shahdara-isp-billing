@@ -863,7 +863,12 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     // High ≥75 (was ≥65); Medium 35–74; Low <35. QC-2 tiers read the
     // same shared group, so QC-2 cards move with the scorer.
     const promiseDate=typeof customer.promiseDate==='string'?customer.promiseDate.trim():'';
-    const waadaValid=/^\d{4}-\d{2}-\d{2}$/.test(promiseDate);
+    // Batch26 Due: ghalat calendar tareekh (2026-02-31) waada
+    // nahi hai — pehle regex-only jaanch usay High floor deti
+    // thi, chip khaali tareekh dikhata tha aur draft satar
+    // ghayab hoti thi. Ab teeno ek saath sach ya ek saath ghayab.
+    const waadaValid=/^\d{4}-\d{2}-\d{2}$/.test(promiseDate)
+      &&new Date(`${promiseDate}T00:00:00Z`).toISOString().slice(0,10)===promiseDate;
     const waadaDue=waadaValid&&promiseDate<=today;
     const waadaOverdue=waadaValid&&promiseDate<today;
     // Batch11 Due i18n sidecar: reasons / signalText / formula stay

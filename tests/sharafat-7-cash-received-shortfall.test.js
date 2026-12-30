@@ -407,7 +407,10 @@ test('sharafat 7 wiring: the submit guard reads the shortfall through the calcul
   // The message names the shortfall figure in the app's min-0
   // decimals, and the refusal is a refusal — no confirm step is
   // offered for a shortfall.
-  assert.ok(wiringSrc.includes('Cash received is ${formatCashChangeAmount(cashShortfallCents)} less than the amount'), 'message names the shortfall figure');
+  // Batch26 QC: the message is i18n now — the {amount} placeholder
+  // carries the same formatted shortfall figure.
+  assert.ok(wiringSrc.includes("qcText('qc_err_cash_shortfall', 'Cash received is {amount} less than the amount"), 'message names the shortfall figure');
+  assert.ok(wiringSrc.includes('amount: formatCashChangeAmount(cashShortfallCents)'), 'figure is the formatted shortfall');
   const guardIdx = wiringSrc.indexOf("const cashShortfallCents = isCashPaymentMethod(methodVal)");
   const guardBlock = wiringSrc.slice(guardIdx, guardIdx + 1600);
   assert.ok(!guardBlock.includes('appConfirm'), 'no click-through confirm for a shortfall — the refusal stands');

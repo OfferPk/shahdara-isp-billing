@@ -345,6 +345,8 @@ test('fresh leg-2 TID records both legs with no card and no error', async () => 
   await withController(plan534FixtureState(), async ({ controller, getEl, toasts, getState, leg2Card }) => {
     controller.open('seed-001');
     getEl('quickCollectAmountInput').value = '600';
+    // Batch26 QC2: leg 1's method is chosen, never silent Cash.
+    getEl('quickCollectMethodSelect').value = 'Cash';
     const splitToggle = getEl('quickCollectSplitToggle');
     splitToggle.checked = true;
     await splitToggle.dispatch('change');

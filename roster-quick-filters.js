@@ -31,13 +31,16 @@
  *             cash, credit, discounts or bill waiver/offset stamps,
  *             exactly as the engine derives). Total = Σ settled amount
  *             (billAmount − balanceDue = the full bill for members).
- *   arrears — balanceDue > 0 on bills from ≥ 2 distinct billed months.
- *             Total = Σ total outstanding balance across all months.
+ *   arrears — balanceDue > 0 on bills from ≥ 2 distinct billed months
+ *             (manual baqaya alone never makes a member). Total = Σ
+ *             bill outstanding + unpaid manual baqaya, the same kul
+ *             figure the card/profile show.
  *   waada   — getWaadaTier(...) === 'promised': a promise is recorded,
- *             the customer still owes money, and the promise date has
- *             not passed. Broken promises and promises on a settled
- *             ledger (tier null) are NOT active waada. Total = Σ the
- *             recorded promiseAmount (0 when none was recorded).
+ *             the customer still owes money (bill dues + manual
+ *             baqaya), and the promise date has not passed. Broken
+ *             promises and promises on a settled ledger (tier null)
+ *             are NOT active waada. Total = Σ the recorded
+ *             promiseAmount (0 when none was recorded).
  *   credit  — the engine still holds unapplied credit for the customer
  *             (Σ byPaymentId unappliedCreditCents > 0). Total = that Σ.
  *   paused  — isBillingPaused(customer, month). Count only.
@@ -55,6 +58,7 @@
 import { getWaadaTier, getWaadaTodayString, WAADA_TIERS } from './waada-queue.js';
 import { isBillingPaused } from './pause-billing.js';
 import { buildKistProgress } from './installment-plan.js';
+import { manualBaqayaOutstandingCents } from './core.js';
 
 export const ROSTER_PILL_IDS = Object.freeze(['all', 'unpaid', 'arrears', 'waada', 'paid', 'credit', 'paused', 'kist']);
 
@@ -182,14 +186,30 @@ const isInactiveCustomer = (customer) => {
     'inactive', 'disabled', 'suspended', 'closed', 'deactivated'].includes(status);
 };
 
-/** Canonical billing month 'YYYY-MM' (Urdu digits folded, real month
- *  only); anything else is not a bill month. */
+/** Canonical billing month 'YYYY-MM' — Batch26 Customers: the same
+ *  rule core's canonicalBillMonth applies everywhere else. A 1- or
+ *  2-digit month, hyphen/slash/dot separator and Urdu/Arabic/fullwidth
+ *  digits all name the same month ('2026-9' = '2026/09' = '۲۰۲۶.۹');
+ *  an impossible month (2026-13, 2026-00, year 0000) is not a bill
+ *  month. The stored shape is never rewritten — this only reads. */
 const canonicalMonth = (value) => {
   const text = foldDigits(stripInvisible(value)).trim();
-  const match = text.match(/^(\d{4})[-\/.](\d{2})$/);
-  if (!match) return null;
+  const match = text.match(/^(\d{4})[-\/.](\d{1,2})$/);
+  if (!match || Number(match[1]) < 1) return null;
   const month = Number(match[2]);
-  return month >= 1 && month <= 12 ? `${match[1]}-${match[2]}` : null;
+  return month >= 1 && month <= 12
+    ? `${match[1]}-${String(month).padStart(2, '0')}` : null;
+};
+
+/** Unpaid manual baqaya in cents (core's derived figure; a damaged
+ *  record reads 0, never crashes the pill pass). */
+const manualBaqayaCentsOf = (customer) => {
+  try {
+    const cents = validCents(manualBaqayaOutstandingCents(customer));
+    return cents !== null && cents > 0 ? cents : 0;
+  } catch {
+    return 0;
+  }
 };
 
 const safeForMonth = (allocations, id, month) => {
@@ -279,8 +299,12 @@ export function buildRosterPillSummary(customers, allocations, options = {}) {
         dueByMonth.set(billMonth, balance);
       }
     }
-    const totalOutstandingCents = [...dueByMonth.values()].reduce((sum, cents) => sum + cents, 0);
+    const billOutstandingCents = [...dueByMonth.values()].reduce((sum, cents) => sum + cents, 0);
     const dueMonthCount = dueByMonth.size;
+    // Batch26 Customers: manual baqaya rides the kul outstanding the
+    // arrears total and the waada tier read — the same figure the
+    // card/profile show. Membership stays bill-month based below.
+    const totalOutstandingCents = billOutstandingCents + manualBaqayaCentsOf(customer);
 
     const monthSummary = monthKey ? safeForMonth(allocations, rawId, monthKey) : null;
     const billAmountCents = monthSummary ? validCents(safeGet(monthSummary, 'billAmountCents')) : null;
@@ -298,6 +322,8 @@ export function buildRosterPillSummary(customers, allocations, options = {}) {
       }
     }
 
+    // Arrears membership is 2+ BILL months only — a manual-only
+    // baqaya never creates arrears; the pill total is bill + manual.
     if (dueMonthCount >= 2) add('arrears', id, totalOutstandingCents);
 
     let tier = null;

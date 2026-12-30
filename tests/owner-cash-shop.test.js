@@ -336,6 +336,8 @@ const recordedMethods = (state) =>
 // requestSubmit, so the test resubmits after confirming, exactly as
 // the real form's requestSubmit re-entry would.
 async function submitAndConfirm(getEl, getState) {
+  // Batch26 QC: no silent Cash — the operator picks Cash explicitly.
+  if (!getEl('quickCollectMethodSelect').value) { getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); }
   await getEl('quickCollectPaymentForm').dispatch('submit');
   assert.deepEqual(recordedMethods(getState()), [],
     'Plan 382: the first submit shows the summary — nothing posts yet');
@@ -346,6 +348,7 @@ async function submitAndConfirm(getEl, getState) {
 test('QC controller: sub-row shows for Cash with Owner Office default; Hassan Balla chip records the new method', async () => {
   await withController(qcFixtureState(), async ({ controller, getEl, getState }) => {
     controller.open('seed-001');
+    getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash
     const row = getEl('quickCollectShopRow');
     assert.equal(row.hidden, false, 'sub-row visible while Cash is selected');
     assert.equal(getEl('quickCollectShopLabel').textContent, 'Cash received at');
@@ -368,7 +371,7 @@ test('QC controller: sub-row shows for Cash with Owner Office default; Hassan Ba
   });
 });
 
-test('QC controller: untouched chips record plain Cash (Owner Office); Waseem chip records its shop method', async () => {
+test('QC controller: Cash picked, untouched chips record plain Cash (Owner Office); Waseem chip records its shop method', async () => {
   await withController(qcFixtureState(), async ({ controller, getEl, getState }) => {
     controller.open('seed-001');
     await submitAndConfirm(getEl, getState);

@@ -100,6 +100,7 @@ const NEW_KEYS = [
   // QC receipt-modal overhaul: the draft accordion's Copy Text toasts.
   ['qc_toast_draft_copied', 'Draft copied — paste it anywhere.', 'مسودہ کاپی ہو گیا — کہیں بھی پیسٹ کریں۔'],
   ['qc_toast_save_failed_retry', 'Payment was NOT saved — storage could not be written. Your entries are kept; free space or take a backup, then save again.', 'ادائیگی محفوظ نہیں ہوئی — ذخیرے میں لکھا نہیں جا سکا۔ آپ کی درج تفصیل برقرار ہے؛ جگہ خالی کریں یا بیک اپ لیں، پھر دوبارہ محفوظ کریں۔'],
+  ['qc_toast_payment_not_saved_title', 'Payment not saved', 'ادائیگی محفوظ نہیں ہوئی'], // Batch26 QC4
   ['qc_toast_draft_copy_failed', 'Could not copy the draft — open the preview and copy it manually.', 'مسودہ کاپی نہیں ہو سکا — پیش نظارہ کھول کر دستی کاپی کریں۔'],
 ];
 
@@ -114,7 +115,7 @@ function dictBlock(src, lang) {
 }
 
 test('plan 549 dictionary: every new qc_toast_ key exists in en and ur, defined once, en byte-identical, ur carries Urdu script, params agree', () => {
-  assert.equal(NEW_KEYS.length, 34, 'the plan covers 31 new keys + 2 draft-copy keys (QC receipt-modal overhaul) + Batch22 save-failed key');
+  assert.equal(NEW_KEYS.length, 35, 'the plan covers 31 new keys + 2 draft-copy keys (QC receipt-modal overhaul) + Batch22 save-failed key + Batch26 payment-not-saved title');
   const enKeys = Object.keys(TRANSLATIONS.en).filter((k) => k.startsWith('qc_toast_')).sort();
   const urKeys = Object.keys(TRANSLATIONS.ur).filter((k) => k.startsWith('qc_toast_')).sort();
   assert.deepEqual(enKeys, NEW_KEYS.map(([k]) => k).sort(), 'en carries exactly the new qc_toast_ keys');
@@ -244,7 +245,7 @@ test('plan 549 wiring: every listed site calls t() with its key, and the out-of-
   }
   // The leg-2 duplicate CARD message is inline, not a toast — its
   // wording is a different surface and stays exactly as it was.
-  assert.ok(wiringSrc.includes('leg2DupMsg.textContent = `Transaction ID'), 'leg-2 duplicate card message untouched');
+  assert.ok(wiringSrc.includes("leg2DupMsg.textContent = qcText('qc_err_duplicate_tid'"), 'leg-2 duplicate card message speaks nav-language (Batch26 QC4)');
   // The Plan 547 inline errors and the Plan 543/296 TID-guard toast
   // fallback are not toasts and are out of scope.
   assert.ok(wiringSrc.includes("showQuickCollectFieldError(dateInput, 'quickCollectDateError'"), 'Plan 547 date error untouched');

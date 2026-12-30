@@ -160,7 +160,7 @@ test('wiring: updateCounts refreshes the round total on every open and after eac
 });
 
 test('wiring: opening the sheet starts a new round before the counts refresh', () => {
-  const openModal = wiringSrc.match(/function openModal\(defaultCustomerId = null\) \{[\s\S]*?\n  \}/);
+  const openModal = wiringSrc.match(/function openModal\(defaultCustomerId = null, options = \{\}\) \{[\s\S]*?\n  \}/);
   assert.ok(openModal, 'openModal not found');
   const startAt = openModal[0].indexOf('roundStartMs = Date.now();');
   const countsAt = openModal[0].indexOf('updateCounts();');

@@ -166,7 +166,8 @@ test('B23 cash: collector+rakam ghata, archived shamil, expected se zyada baqaya
   assert.deepEqual(summary, {
     today: '2026-12-29', amountCents: 300000, count: 3,
     oldestDate: '2026-12-28', oldestAgeDays: 1,
-    todayUnhandedCents: 250000, olderUnhandedCents: 50000, todayHandedCents: 120000
+    todayUnhandedCents: 250000, olderUnhandedCents: 50000, todayHandedCents: 120000,
+    handedReversalRecoverCents: 0
   });
   // Bina handover archived cash bhi haath mein hai.
   const noHandover = calculateCashInHand(cashState(), REF, storageOf([]));

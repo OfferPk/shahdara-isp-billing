@@ -89,8 +89,8 @@ test('17: trigger replay map covers boot-15 shell triggers, no-op once ready', a
 test('18: census + backup keys unchanged (zero deletion)', async () => {
   const index = await read('index.html');
   const ids = [...index.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
-  assert.equal(ids.length, 11852 /* Batch21 +1 dues breakdown id */ /* Business Khooji +1 card section id 2026-12-29 */ /* kpi-colourful +3 bar ids 2026-12-28 */ /* batch17 +1 archived empty id */ /* batch15 +2 export preview ids */ /* qc-automonth +5 ids 2026-12-28 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id total');
-  assert.equal(new Set(ids).size, 11733 /* Batch21 +1 */ /* Business Khooji +1 card section id 2026-12-29 */ /* kpi-colourful +3 */ /* batch17 +1 */ /* batch15 +2 */ /* qc-automonth +5 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id unique');
+  assert.equal(ids.length, 11853 /* batch26 +1 id */ /* Batch21 +1 dues breakdown id */ /* Business Khooji +1 card section id 2026-12-29 */ /* kpi-colourful +3 bar ids 2026-12-28 */ /* batch17 +1 archived empty id */ /* batch15 +2 export preview ids */ /* qc-automonth +5 ids 2026-12-28 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id total');
+  assert.equal(new Set(ids).size, 11734 /* batch26 +1 unique id */ /* Batch21 +1 */ /* Business Khooji +1 card section id 2026-12-29 */ /* kpi-colourful +3 */ /* batch17 +1 */ /* batch15 +2 */ /* qc-automonth +5 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'id unique');
   assert.equal((index.match(/<dialog\b/g) || []).length, 256, 'dialog census');
   assert.equal((index.match(/<section\b/g) || []).length, 543 /* Business Khooji +1 card section 2026-12-29 */, 'section census');
   assert.equal((index.match(/<button\b/g) || []).length, 3328 /* batch23 installation pill button +1 */ /* batch16 Charges pill */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'button census');

@@ -1133,11 +1133,23 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
 
   let totalDuesCents = 0;
   let currentMonthBalanceCents = 0;
+  // Batch26 Due (QC file mein chhoti tabdeeli, integrator nishan):
+  // aglay mahinay ka bill aaj ki wasooli nahi hai — future bills
+  // totalDues/suggested/payable se bahar, alag named hisa jo
+  // sirf advance tick par wasool hota hai. Due card ka seam
+  // (owner-ui recoveryCollectSeam) yehi qanoon rakhta hai.
+  let futureBillCents = 0;
+  const futureBills = [];
   for (const bill of bills) {
     const summary = allocations.forMonth(customer.id, bill.month);
     const balance = summary?.balanceDueCents;
     if (typeof balance === 'number' && balance > 0) {
-      totalDuesCents += balance;
+      if (bill.month > currentMonth) {
+        futureBillCents += balance;
+        futureBills.push({ month: bill.month, balanceCents: balance, balance: balance / 100 });
+      } else {
+        totalDuesCents += balance;
+      }
     }
     if (bill.month === currentMonth && typeof balance === 'number') {
       currentMonthBalanceCents = balance;
@@ -1191,7 +1203,10 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // the prefill equals the picker total / payable below. Advance
   // pre-tick reads totalDues, which now includes it — a missing
   // current month is a due, never an advance.
-  let suggestedAmount = (duesDefault !== null ? duesDefault : 0) + missingCurrentCents / 100;
+  // Batch26 Due: duesAmountDefault har open bill gintaa hai —
+  // future hisa nikaal kar suggested sirf due bills + baqaya
+  // rehta hai (charges neechay payable par judtay hain).
+  let suggestedAmount = Math.max(0, (duesDefault !== null ? duesDefault : 0) - futureBillCents / 100) + missingCurrentCents / 100;
   // Plan 376: a customer with no open bill offers nothing — the
   // package price is never offered as a bill figure. (The monthly
   // selling amount used to be the last fallback here; an advance for
@@ -1201,8 +1216,9 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // Plan 431: the remembered method — the method of the customer's last
   // payment, pre-selected on the Quick Collect screen. A customer with
   // no past payment remembers nothing: defaultMethod is null and the
-  // form pre-selects nothing (the operator picks; the save path still
-  // records Cash when nothing is chosen, exactly as before). The
+  // form pre-selects nothing (Batch26 QC: the operator must pick —
+  // direct-save stays hidden and submit refuses inline instead of
+  // silently recording Cash). The
   // device-wide last-used fallback is gone from here — it was not
   // per-customer memory. (The save path still writes the device's
   // last-used method; the split-tender snapshot still reads it.)
@@ -1262,6 +1278,26 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
 
     suggestedAmount = payableTotal;
   }
+  // Batch26 Due: sirf future bill ho to aaj kuch due nahi —
+  // Advance box pehle se tick hota hai (totalDues 0 wala qanoon),
+  // is liye suggested future rakam hai jo advance ke tor par
+  // wasool hoti hai, aaj ke bill ke tor par kabhi nahi.
+  if (payableTotal <= 0 && futureBillCents > 0) suggestedAmount = futureBillCents / 100;
+  // Batch26 Due: installation baqaya Collect ke kul se ghayab
+  // tha — ab alag named hisa hai, magar payable/suggested mein
+  // kabhi nahi ghusta: woh bill payment nahi banta, Due card ke
+  // installation editor se wasool hota hai. Collected record na
+  // ho to pending andazay se nahi banta (unknown, kul se bahar).
+  const installFee = Number(customer.connectionFee);
+  const installCollectedRaw = customer.connectionFeeCollected;
+  const installCollected = installCollectedRaw === null || installCollectedRaw === undefined || installCollectedRaw === ''
+    ? null : Number(installCollectedRaw);
+  const installationPendingCents = Number.isFinite(installFee) && installFee > 0
+    && installCollected !== null && Number.isFinite(installCollected)
+    ? Math.round(Math.max(0, installFee - installCollected) * 100) : 0;
+  const installationStatus = !(Number.isFinite(installFee) && installFee > 0) ? 'not-written'
+    : installCollected === null || !Number.isFinite(installCollected) ? 'unknown'
+    : installationPendingCents > 0 ? 'pending' : 'clear';
 
   return {
     customer,
@@ -1290,6 +1326,16 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
     addonChargeLines,
     addonChargesPending: addonChargesPendingTotal,
     manualBaqayaPending,
+    // Batch26 Due: due-now hisay alag named — future sirf
+    // advance tick par, installation bill payment kabhi nahi.
+    dueNowCents: Math.round(payableTotal * 100),
+    futureBillCents,
+    futureBill: futureBillCents / 100,
+    futureBills,
+    futureMonth: futureBills[0]?.month ?? null,
+    installationPendingCents,
+    installationPending: installationPendingCents / 100,
+    installationStatus,
 
     payableTotal,
     // Chief 2026-12-28: billing-month auto-detect starting point for
@@ -3884,23 +3930,113 @@ export function qcMethodBadgeClass(method) {
   return 'qc-method-badge--other';
 }
 
+// Batch26 QC: one text seam for this batch's new i18n keys — the
+// integrator adds the keys to nav-language.js (EN + UR, parity pin
+// theirs); until a key lands, t() returns the key itself, so the
+// English fallback (with the same {placeholders}) shows instead of a
+// raw key. Once the key exists the translated string wins in both
+// languages, exactly like every other t() call.
+export function qcText(key, fallbackEn, params = {}) {
+  const translated = t(key, null, params);
+  if (translated !== key) return translated;
+  return String(fallbackEn ?? '').replace(/\{(\w+)\}/g, (whole, name) => String(params?.[name] ?? ''));
+}
+
+// Batch26 QC: core.js throws plain English; the receipt editor and
+// the submit catch map the known messages to i18n keys so Urdu mode
+// never shows raw core English. An unmapped message returns null and
+// the caller keeps its own fallback (never a raw engine error).
+const QC_CORE_ERROR_KEYS = new Map([
+  ['Transaction ID / last 6 digits is required for digital payments (or provide an override reason).', ['qc_err_digital_tid_required', 'Transaction ID / last 6 digits is required for digital payments (or provide an override reason).']],
+  ['Choose a valid payment method.', ['qc_err_method_invalid', 'Choose a valid payment method.']],
+  ['Enter a valid payment date.', ['qc_receipt_date_invalid', 'Enter a valid payment date.']],
+  ['Payment date cannot be in the future.', ['bdate_future_error', 'Payment date cannot be in the future.']],
+  ['Amount must be greater than zero.', ['qc_err_amount_positive', 'Amount must be greater than zero.']],
+  ['Payment not found.', ['qc_err_payment_not_found', 'Payment not found.']],
+  ['Customer not found.', ['qc_err_customer_not_found', 'Customer not found.']],
+  ['Cannot correct a voided payment. Voided receipts are kept as history.', ['qc_receipt_split_voided', 'Cannot correct a voided payment. Voided receipts are kept as history.']],
+  ['This receipt was already handed over from the shop, so its channel cannot be changed. Reverse the shop handover first.', ['qc_err_shop_settled_channel', 'This receipt was already handed over from the shop, so its channel cannot be changed. Reverse the shop handover first.']],
+  ["Large cash payments need the owner's approval recorded.", ['qc_err_large_cash', "Large cash payments need the owner's approval recorded."]],
+  ['A correction note can only be recorded on the day of the payment. Clear the note to change the payment date.', ['qc_err_correction_note_date', 'A correction note can only be recorded on the day of the payment. Clear the note to change the payment date.']],
+  ['This payment settled ticket charges. Void it and record a fresh payment to change the amount.', ['qc_err_settled_ticket', 'This payment settled ticket charges. Void it and record a fresh payment to change the amount.']],
+  ['This payment settled a speed boost charge. Void it and record a fresh payment to change the amount.', ['qc_err_settled_boost', 'This payment settled a speed boost charge. Void it and record a fresh payment to change the amount.']],
+  ['This payment settled manual baqaya. Void it and record a fresh payment to change the amount.', ['qc_err_settled_baqaya', 'This payment settled manual baqaya. Void it and record a fresh payment to change the amount.']],
+]);
+export function quickCollectCoreErrorText(error) {
+  const message = String(error?.message ?? error ?? '').trim();
+  const hit = QC_CORE_ERROR_KEYS.get(message);
+  if (hit) return qcText(hit[0], hit[1]);
+  // assertPaymentNotReversed names the verb: "…so it cannot be
+  // corrected. Undo the reversal first."
+  if (/^This payment has a reversal recorded, so it cannot be \w+\. Undo the reversal first\.$/.test(message)) {
+    return qcText('qc_err_reversed_payment', 'This payment has a reversal recorded, so it cannot be corrected. Undo the reversal first.');
+  }
+  return null;
+}
+
 // QC success modal redesign (2026-12-03, D-29): the mobile number is a
 // tel: link (the number itself dials) with a WhatsApp icon beside it
-// (wa.me/<digits>). The international form mirrors form-validation.js
-// (tel:+<intlDigits>): a number already starting with 92 keeps it,
-// otherwise 92 is prepended after stripping a leading 0.
+// (wa.me/<digits>).
+// Batch26 QC: the international form is the ONE canonical normalizer
+// (form-validation.js normalizePakistaniWhatsAppPhone — the same rule
+// core's usableWhatsAppDigits mirrors): 0092… canonicalises to 92…,
+// 03… to 923…, and a landline or short number is NOT a WhatsApp
+// number, so it returns '' and the card shows no wa.me link for it
+// (before this, 0092300… became 92092300… and every saved string,
+// landline or 5 digits, got a green wa.me link).
 export function qcPhoneIntlDigits(phone) {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  return digits.startsWith('92') ? digits : `92${digits.replace(/^0/, '')}`;
+  const normalized = normalizePakistaniWhatsAppPhone(String(phone || ''));
+  return normalized.valid ? normalized.intlDigits : '';
+}
+
+export function qcPhoneWhatsAppUsable(phone) {
+  return qcPhoneIntlDigits(phone) !== '';
+}
+
+// Batch26 QC: validatePakistanPhone's specific English guidance,
+// mapped to EN/UR lines so Urdu mode keeps the exact reason (bad
+// characters vs incomplete vs wrong length), never raw English.
+export function qcPhoneInvalidText(message) {
+  const text = String(message ?? '').trim();
+  if (text.startsWith('Only numbers, spaces, dashes')) {
+    return qcText('qc_phone_chars_only', 'Only numbers, spaces, dashes, or a leading + are allowed.');
+  }
+  const incompletePk = text.match(/^Incomplete Pakistani number \((\d+)\/10 national digits\)\.$/);
+  if (incompletePk) {
+    return qcText('qc_phone_incomplete_pk', 'Incomplete Pakistani number ({count}/10 national digits).', { count: incompletePk[1] });
+  }
+  const incompleteLocal = text.match(/^Incomplete local number \((\d+)\/11 digits/);
+  if (incompleteLocal) {
+    return qcText('qc_phone_incomplete_local', 'Incomplete local number ({count}/11 digits, expected 03xx-xxxxxxx).', { count: incompleteLocal[1] });
+  }
+  if (text.startsWith('Invalid phone length')) {
+    return qcText('qc_phone_invalid_length', 'Invalid phone length (expected 10 to 15 digits).');
+  }
+  return qcText('qc_receipt_phone_invalid', 'That number does not look right — check it and try again.');
+}
+
+// Batch26 QC: a number can be callable without being a WhatsApp
+// number — a Pakistani landline (051…/021…/042…, 10–11 digits, or
+// its 0092 form) dials fine, and an explicit +<country> number
+// dials as written. Anything else (short, malformed) gets no tel:
+// link at all, never a guessed one.
+export function qcPhoneCallableDigits(phone) {
+  const intl = qcPhoneIntlDigits(phone);
+  if (intl) return intl;
+  const raw = String(phone || '').trim();
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('0092') && /^0092[2-9]\d{8,9}$/.test(digits)) return digits.slice(2);
+  if (/^0[2-9]\d{8,9}$/.test(digits)) return `92${digits.slice(1)}`;
+  if (raw.startsWith('+') && digits.length >= 7 && digits.length <= 15) return digits;
+  return '';
 }
 
 export function qcPhoneTelHref(phone) {
-  const intl = qcPhoneIntlDigits(phone);
-  return intl ? `tel:+${intl}` : '';
+  const callable = qcPhoneCallableDigits(phone);
+  return callable ? `tel:+${callable}` : '';
 }
 
-export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
+export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, nextDueDateText, editingPhone = false, phoneEditValue = '', phoneEditError = '', editingDateMethod = false, dateMethodDateValue = '', dateMethodMethodValue = '', dateMethodTxnValue = '', dateMethodOverrideValue = '', dateMethodError = '', editingNextDue = false, nextDueDateValue = '', nextDueError = '', editingCustomerName = false, customerNameEditValue = '', customerNameEditError = '' } = {}) {
   // Plan 565: the card reads the same canonical remaining figure as
   // the WhatsApp draft (payableRemaining ?? newTotalDues ??
   // newBalanceDue ?? 0) — payableRemaining is the most complete
@@ -3958,6 +4094,18 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
   // button and a WhatsApp icon beside it, plus a Change pill; no number
   // reads "Not saved" with an "Add number" pill (the only way to add a
   // number). The editor keeps the input + Save/Cancel inside the value.
+  // Batch26 QC: green + wa.me ONLY for a usable WhatsApp number. A
+  // callable landline keeps its tel: link but reads as a warning
+  // with the Change pill; a short/malformed number gets neither
+  // link, only the warning + Change — never green "saved".
+  const phoneWhatsAppDigits = displayPhone ? qcPhoneIntlDigits(displayPhone) : '';
+  const phoneTelHref = displayPhone ? qcPhoneTelHref(displayPhone) : '';
+  const phoneWarning = displayPhone && !phoneWhatsAppDigits
+    ? `<span class="qc-phone-error" data-qc-phone-warning role="alert">${escapeHtml(qcText(phoneTelHref ? 'qc_phone_not_whatsapp' : 'qc_phone_not_usable', phoneTelHref ? 'Not a WhatsApp number — check it' : 'This number does not look usable — check it'))}</span>`
+    : '';
+  const phoneValueHtml = displayPhone
+    ? `<strong class="qc-meta-val${phoneWhatsAppDigits ? ' qc-phone-saved' : ''}">${phoneTelHref ? `<a class="qc-phone-link" href="${escapeHtml(phoneTelHref)}" dir="ltr">${escapeHtml(displayPhone)}</a>` : `<span dir="ltr">${escapeHtml(displayPhone)}</span>`} <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(displayPhone)}" aria-label="Copy mobile number">⧉</button>${phoneWhatsAppDigits ? ` <a class="qc-wa-icon" href="https://wa.me/${escapeHtml(phoneWhatsAppDigits)}" target="_blank" rel="noopener" aria-label="WhatsApp customer">${dsIcon('MessageCircle', 15)}</a>` : ''}${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-phone>Change</button>` : ''}${phoneWarning}</strong>`
+    : `<strong class="qc-meta-val">Not saved${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-add-phone>Add number</button>` : ''}</strong>`;
   const phoneRow = editingPhone ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-phone>
           <span class="qc-receipt-label">Mobile Number</span>
@@ -3972,7 +4120,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         </div>` : `
         <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-phone>
           <span class="qc-receipt-label">Mobile Number</span>
-          ${displayPhone ? `<strong class="qc-meta-val qc-phone-saved"><a class="qc-phone-link" href="${escapeHtml(qcPhoneTelHref(displayPhone))}" dir="ltr">${escapeHtml(displayPhone)}</a> <button type="button" class="qc-copy-btn copy-btn" data-qc-copy="${escapeHtml(displayPhone)}" aria-label="Copy mobile number">⧉</button> <a class="qc-wa-icon" href="https://wa.me/${escapeHtml(qcPhoneIntlDigits(displayPhone))}" target="_blank" rel="noopener" aria-label="WhatsApp customer">${dsIcon('MessageCircle', 15)}</a>${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-phone>Change</button>` : ''}</strong>` : `<strong class="qc-meta-val">Not saved${receipt.customerId ? ` <button type="button" class="qc-change-pill change-btn" data-qc-add-phone>Add number</button>` : ''}</strong>`}
+          ${phoneValueHtml}
         </div>`;
   // QC success card polish (2026-11-29): the Date & Method row and
   // the Next due date row each carry a Change button exactly like the
@@ -4002,6 +4150,8 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
           <span class="qc-meta-val">
             <input class="qc-input" data-qc-datemethod-date type="date" max="${todayStr}" value="${escapeHtml(dateMethodDateValue)}" aria-label="Payment date" />
             <select class="qc-input" data-qc-datemethod-method aria-label="Payment method">${PAYMENT_METHODS.map(method => `<option value="${escapeHtml(method)}" ${method === dateMethodMethodValue ? 'selected' : ''}>${escapeHtml(method)}</option>`).join('')}${receipt.method && !PAYMENT_METHODS.includes(receipt.method) ? `<option value="${escapeHtml(receipt.method)}" ${receipt.method === dateMethodMethodValue ? 'selected' : ''}>${escapeHtml(receipt.method)}</option>` : ''}</select>
+            ${isDigitalPaymentMethod(dateMethodMethodValue) ? `<input class="qc-input" data-qc-datemethod-txn type="text" maxlength="64" value="${escapeHtml(dateMethodTxnValue)}" placeholder="${escapeHtml(t('qc_tid_placeholder'))}" aria-label="${escapeHtml(t('reassign_tid_label'))}" />
+            <input class="qc-input" data-qc-datemethod-override type="text" maxlength="100" value="${escapeHtml(dateMethodOverrideValue)}" placeholder="${escapeHtml(t('reassign_override_label'))}" aria-label="${escapeHtml(t('reassign_override_label'))}" />` : ''}
             ${dateMethodError ? `<span class="qc-phone-error" data-qc-datemethod-error role="alert">${escapeHtml(dateMethodError)}</span>` : ''}
             <span class="qc-phone-actions">
               <button type="button" class="secondary-button" data-qc-datemethod-save>Save</button>
@@ -4179,7 +4329,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         </div>` : ''}
         ${senderDisplay || senderDigits ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-sender>
-          <span class="qc-receipt-label">${escapeHtml(t('spay_sender_name_label'))}</span>
+          <span class="qc-receipt-label">${escapeHtml(isDigitalPaymentMethod(receipt.method) ? t('spay_sender_name_label') : qcText('qc_receipt_prev_sender_label', 'Previous sender name'))}</span>
           <strong class="qc-meta-val">${senderDisplay ? escapeHtml(senderDisplay) : ''}${senderDigits ? `<span class="qc-sender-digits-pill">…${escapeHtml(senderDigits)}</span>` : ''}</strong>
         </div>` : ''}
         ${remainingPayable > 0 ? `
@@ -4189,7 +4339,7 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         </div>` : ''}
         ${receipt.referenceOverrideReason ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
-          <span class="qc-receipt-label">Ref Note / Override</span>
+          <span class="qc-receipt-label">${escapeHtml(isDigitalPaymentMethod(receipt.method) ? 'Ref Note / Override' : qcText('qc_receipt_prev_ref_note_label', 'Previous Ref Note / Override'))}</span>
           <strong class="qc-meta-val">${escapeHtml(receipt.referenceOverrideReason)}</strong>
         </div>` : ''}
         ${receipt.screenshot ? `
@@ -4208,10 +4358,15 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
            container, SEPARATE from the summary container. EXACTLY ONE
            block renders — the filled block when a TID exists, the dashed
            empty state (with the translated placeholder) on a Cash
-           payment with no TID. The filled block keeps the txnid hook. -->
+           payment with no TID. The filled block keeps the txnid hook.
+           Batch26 QC: a digital-to-Cash correction keeps the old TID
+           on the record as arrival history (SISP-156, never silently
+           deleted) — on a non-digital receipt its label now says
+           "Previous …" (same for the sender / override rows above),
+           so the stamp never reads as this cash payment's own TID. -->
       ${receipt.transactionId ? `
       <div class="qc-tid-block" data-qc-receipt-txnid>
-        <span class="qc-tid-label">Transaction ID / Ref</span>
+        <span class="qc-tid-label">${escapeHtml(isDigitalPaymentMethod(receipt.method) ? 'Transaction ID / Ref' : qcText('qc_receipt_prev_tid_label', 'Previous Transaction ID / Ref'))}</span>
         <!-- QC success modal 6 fixes, bug 5: the TID block carries
              the same compact one-tap copy button as the Receipt badge,
              the Mobile row and the Urdu box — the delegated
@@ -4625,8 +4780,10 @@ export function setupQuickCollectModal({
   // cleared with it, so a stale figure never re-computes change.
   function renderCashChange() {
     if (!cashChangeBox) return;
-    const method = methodSelect ? String(methodSelect.value || 'Cash') : 'Cash';
-    const show = isCashPaymentMethod(method) && !splitToggle?.checked;
+    // Batch26 QC: no method chosen is not Cash — the calculator
+    // stays hidden until a cash-family method is actually picked.
+    const method = methodSelect ? String(methodSelect.value || '') : '';
+    const show = method !== '' && isCashPaymentMethod(method) && !splitToggle?.checked;
     cashChangeBox.hidden = !show;
     // Plan 537: the cash figure belongs to this payment only — clear
     // it with the box, before the line guard, so a host page that
@@ -5092,13 +5249,13 @@ export function setupQuickCollectModal({
     if (advanceTargetField) advanceTargetField.hidden = !advanceCheckbox?.checked;
     const leg1Cents = Math.round(Number(amountInput?.value || 0) * 100);
     const tenderCents = leg1Cents + (splitToggle?.checked ? Math.round(Number(splitAmountInput?.value || 0) * 100) : 0);
-    const methodVal = methodSelect?.value || 'Cash';
+    const methodVal = methodSelect?.value || '';
     // Batch19 QC4: a large cash leg 2 shows the approver field too
     // — the gate now reads both legs, so the field must be
     // reachable for either.
     const leg2Cents = splitToggle?.checked ? Math.round(Number(splitAmountInput?.value || 0) * 100) : 0;
     const leg2MethodVal = splitMethodSelect?.value || 'Easypaisa';
-    const needsApproval = requiresLargeCashApproval(isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS)
+    const needsApproval = requiresLargeCashApproval(methodVal !== '' && isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS)
       || (splitToggle?.checked && requiresLargeCashApproval(isCashPaymentMethod(leg2MethodVal), leg2Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS));
     if (largeCashApproverField) largeCashApproverField.hidden = !needsApproval;
     const payableCents = Math.round(Number(activeDefaults?.payableTotal ?? 0) * 100);
@@ -5223,7 +5380,8 @@ export function setupQuickCollectModal({
       mohalla: activeDefaults.area,
       amount: amountVal,
       amountWords: amountInWords(amountVal),
-      method: methodSelect?.value || 'Cash',
+      // Batch26 QC: no method chosen = no summary (never Cash).
+      method: methodSelect?.value || '',
       billMonth: monthSelect?.value || activeDefaults.targetMonth,
       advance: !!advanceCheckbox?.checked,
       advanceTargetMonth: advanceTargetSelect?.value || '',
@@ -5302,7 +5460,7 @@ export function setupQuickCollectModal({
       customer,
       amount: amountVal,
       amountWords: amountInWords(amountVal),
-      method: methodSelect?.value || 'Cash',
+      method: methodSelect?.value || '',
       receiptNumber: customer && month ? formatReceiptDisplayNumber({ receiptSequence: nextReceiptSequence(getState()) }) : '',
       date: dateInput?.value || getPakistanLocalDate(),
       billMonth: month,
@@ -5619,6 +5777,10 @@ export function setupQuickCollectModal({
   // duplicate check mirrors the submit handler's exactly, including
   // the Sharafat 8 bypass key.
   function isDirectSaveStandard() {
+    // Batch26 QC: no method chosen is never standard — the 1-tap
+    // direct-save CTA stays hidden until the operator picks one
+    // (a remembered method still pre-selects and flows as before).
+    if (!String(methodSelect?.value || '').trim()) return false;
     const amountVal = Number(amountInput?.value);
     const dues = Number(activeDefaults?.payableTotal ?? 0);
     if (!Number.isFinite(amountVal) || amountVal <= 0 || amountVal > dues) return false;
@@ -5636,7 +5798,7 @@ export function setupQuickCollectModal({
     const txnIdVal = (transactionIdInput?.value || '').trim();
     if (txnIdVal) {
       const dup = findDuplicatePaymentReference(getState(), txnIdVal);
-      if (dup && duplicateBypassedForTxnKey !== duplicateTidBypassKey(activeCustomerId, txnIdVal, amountVal, methodSelect?.value || 'Cash')) return false;
+      if (dup && duplicateBypassedForTxnKey !== duplicateTidBypassKey(activeCustomerId, txnIdVal, amountVal, methodSelect?.value || '')) return false;
     }
     return true;
   }
@@ -5682,7 +5844,7 @@ export function setupQuickCollectModal({
   // form (and its draft) stay exactly as typed for a retry.
   function toastSaveFailedRetry() {
     if (typeof onToast === 'function') {
-      onToast(t('qc_toast_save_failed_retry'), { type: 'error', title: 'Payment not saved' });
+      onToast(t('qc_toast_save_failed_retry'), { type: 'error', title: qcText('qc_toast_payment_not_saved_title', 'Payment not saved') });
     }
   }
   // Plan 437: the double-tap save guard — one in-flight save at a
@@ -5834,6 +5996,11 @@ export function setupQuickCollectModal({
   let editingDateMethod = false;
   let dateMethodDateValue = '';
   let dateMethodMethodValue = '';
+  // Batch26 QC: the editor's TID / override values, shown while the
+  // picked method is digital — a Cash-to-digital correction must
+  // name its TID (or override reason) before it can save.
+  let dateMethodTxnValue = '';
+  let dateMethodOverrideValue = '';
   let dateMethodError = '';
   let editingNextDue = false;
   let nextDueDateValue = '';
@@ -6010,6 +6177,9 @@ export function setupQuickCollectModal({
         // and hides the full list — a shop method is cash-family,
         // so Cash stays lit and the list has nothing to offer.
         syncMethodChips(choice.method);
+        // Batch26 QC: same clear + direct-save re-check as a chip pick.
+        clearQuickCollectMethodError();
+        syncDirectSaveButton();
         // Batch17 QC: a shop-only change saves the draft too.
         saveQuickCollectDraft();
       });
@@ -6025,8 +6195,11 @@ export function setupQuickCollectModal({
   // unified shop's chip), or Owner Office for plain 'Cash'.
   function syncShopChips() {
     if (!shopRowEl) return;
-    const current = methodSelect ? String(methodSelect.value || 'Cash') : 'Cash';
-    const cashFamily = isCashPaymentMethod(current);
+    // Batch26 QC: no method chosen lights NO chip (Cash used to
+    // light itself) and the shop row stays hidden until a
+    // cash-family method is actually picked.
+    const current = methodSelect ? String(methodSelect.value || '') : '';
+    const cashFamily = current !== '' && isCashPaymentMethod(current);
     shopRowEl.hidden = !cashFamily;
     // Plan 432: the calculator follows the same cash-family rule —
     // a method change re-shows it or hides it. This runs before the
@@ -6059,11 +6232,18 @@ export function setupQuickCollectModal({
       // an untouched prefix is replaced by the new method's, an
       // empty field is filled, a typed value is left alone.
       refreshTidPrefixForLeg(1);
+      // Batch26 QC: a pick clears the no-method error and the
+      // direct-save CTA re-checks at once (it was hidden while no
+      // method was chosen).
+      clearQuickCollectMethodError();
+      syncDirectSaveButton();
       saveQuickCollectDraft();
     });
   });
 
   methodSelect?.addEventListener('change', () => {
+    // Batch26 QC: picking from the Other list clears the error too.
+    if (methodSelect.value) clearQuickCollectMethodError();
     syncMethodChips(methodSelect.value);
     updateDigitalVisibility(methodSelect.value);
     // TID prefix auto-fill (D3): a select change is a method change —
@@ -8013,7 +8193,26 @@ export function setupQuickCollectModal({
         // header payable the same way, with its own split line, so the
         // collector sees the old dues inside the 1-tap amount.
         const hasBaqaya = activeDefaults.manualBaqayaPending > 0;
-        const hasExtras = hasTicketCharges || hasAddonCharges || hasBaqaya;
+        // Batch26 Due (QC chhoti tabdeeli): future/installation
+        // named satrein — Due card seam ho to usi ke figures,
+        // warna defaults ke. Dono payable se bahar hain.
+        const dueSeam = options?.dueCollectSeam ?? null;
+        const futureBillShown = dueSeam ? (dueSeam.futureBillCents ?? 0) / 100 : (activeDefaults.futureBill ?? 0);
+        const futureMonthShown = dueSeam?.futureMonth ?? activeDefaults.futureMonth ?? null;
+        const installShown = dueSeam ? (dueSeam.installationPendingCents ?? 0) / 100 : (activeDefaults.installationPending ?? 0);
+        const hasFutureBill = futureBillShown > 0;
+        const hasInstallPending = installShown > 0;
+        const hasExtras = hasTicketCharges || hasAddonCharges || hasBaqaya || hasFutureBill || hasInstallPending;
+        const futureLineText = hasFutureBill
+          ? (t('qc_head_future_bill', null, { month: futureMonthShown ? monthLabel(futureMonthShown) : '', amount: `PKR ${futureBillShown.toLocaleString('en-PK')}` }) === 'qc_head_future_bill'
+            ? `Next month bill${futureMonthShown ? ` (${monthLabel(futureMonthShown)})` : ''}: PKR ${futureBillShown.toLocaleString('en-PK')} — advance tick par hi wasool hoga, aaj ke payable mein nahi`
+            : t('qc_head_future_bill', null, { month: futureMonthShown ? monthLabel(futureMonthShown) : '', amount: `PKR ${futureBillShown.toLocaleString('en-PK')}` }))
+          : '';
+        const installLineText = hasInstallPending
+          ? (t('qc_head_installation_not_bill', null, { amount: `PKR ${installShown.toLocaleString('en-PK')}` }) === 'qc_head_installation_not_bill'
+            ? `Installation baqaya: PKR ${installShown.toLocaleString('en-PK')} — Collect mein bill payment nahi banta, Due card ke installation editor se wasool karein`
+            : t('qc_head_installation_not_bill', null, { amount: `PKR ${installShown.toLocaleString('en-PK')}` }))
+          : '';
         // Quick Collect polish (2026-11-17, D11): the footer is ONE
         // line — bill dues + ticket/add-on lines + baqaya joined with
         // ' • ' — hidden when there are no extras. The parts are plain
@@ -8022,7 +8221,9 @@ export function setupQuickCollectModal({
           `🧾 ${escapeHtml(t('qc_head_bill_dues', null, { amount: `PKR ${activeDefaults.totalDues.toLocaleString('en-PK')}` }))}`,
           ...activeDefaults.ticketChargeLines.map(line => `🔧 Murammat / Material Charge (${escapeHtml(line.ticketId)}): PKR ${Number(line.amount).toLocaleString('en-PK')}`),
           ...activeDefaults.addonChargeLines.map(line => `⚡ Speed Boost (${escapeHtml(line.boostId)}): PKR ${Number(line.amount).toLocaleString('en-PK')}`),
-          ...(hasBaqaya ? [`🧾 ${escapeHtml(t('baqaya_qc_line', null, { amount: `PKR ${Number(activeDefaults.manualBaqayaPending).toLocaleString('en-PK')}` }))}`] : [])
+          ...(hasBaqaya ? [`🧾 ${escapeHtml(t('baqaya_qc_line', null, { amount: `PKR ${Number(activeDefaults.manualBaqayaPending).toLocaleString('en-PK')}` }))}`] : []),
+          ...(hasFutureBill ? [`📅 ${escapeHtml(futureLineText)}`] : []),
+          ...(hasInstallPending ? [`🔌 ${escapeHtml(installLineText)}`] : [])
         ];
         // Polish #11: the target bill's package + tax breakdown,
         // read-only — the bill's own figures, so the collection screen
@@ -8161,12 +8362,15 @@ export function setupQuickCollectModal({
       }
       // Plan 431: the remembered method is pre-selected; a customer
       // with no past payment pre-selects nothing (''), and the
-      // operator picks. The save path still records Cash when nothing
-      // is chosen, exactly as before.
+      // operator picks. Batch26 QC: nothing chosen records nothing —
+      // direct-save stays hidden and submit refuses inline; a fresh
+      // open also drops any stale no-method error.
       if (methodSelect) {
         methodSelect.value = activeDefaults.defaultMethod ?? '';
       }
       syncMethodChips(activeDefaults.defaultMethod ?? '');
+      clearQuickCollectMethodError();
+      syncDirectSaveButton();
       // Plan 544: the prefilled date (today) lights the Today chip.
       syncDateChips();
       // QC Modal Overhaul 2: the prefilled date is today, so the
@@ -9128,14 +9332,15 @@ export function setupQuickCollectModal({
 
   let releaseFocusTrap = null;
 
-  function openModal(defaultCustomerId = null) {
+  function openModal(defaultCustomerId = null, options = {}) {
     closeCleanupHandled = false;
     // Plan 439: opening the sheet starts a new round — the round
     // total counts only the payments recorded from this instant on.
     roundStartMs = Date.now();
     updateCounts();
     if (defaultCustomerId) {
-      openCustomerCollectionForm(defaultCustomerId);
+      // Batch26 Due: due-now seam form tak jata hai (named satrein).
+      openCustomerCollectionForm(defaultCustomerId, options);
     } else {
       // Batch3 QC: a fresh picker open starts clean — last round's
       // search and mohalla never hide this round's customers. The
@@ -9379,17 +9584,17 @@ export function setupQuickCollectModal({
     if (!dupProceedBtn) return;
     const ok = Boolean((dupReasonInput?.value || '').trim()) || !dupReasonInput;
     dupProceedBtn.disabled = !ok;
-    dupProceedBtn.title = ok ? '' : 'Write why this reference is used again';
+    dupProceedBtn.title = ok ? '' : qcText('qc_dup_reason_title', 'Write why this reference is used again');
   }
   dupReasonInput?.addEventListener('input', syncDupProceed);
   dupProceedBtn?.addEventListener('click', () => {
     if (dupProceedBtn.disabled) { dupReasonInput?.focus(); return; }
     // Sharafat 8: arm the bypass as the key of THIS payment
-    // (customer + TID + amount + method, read live from the form,
-    // with the same 'Cash' fallback the submit handler uses) —
-    // never the raw TID, which used to silence the warning for
-    // any later customer re-using the TID in the session.
-    duplicateBypassedForTxnKey = duplicateTidBypassKey(activeCustomerId, transactionIdInput?.value, amountInput?.value, methodSelect?.value || 'Cash');
+    // (customer + TID + amount + method, read live from the form;
+    // Batch26 QC: the same chosen method the submit guard reads,
+    // no Cash fallback) — never the raw TID, which used to silence
+    // the warning for any later customer re-using the TID.
+    duplicateBypassedForTxnKey = duplicateTidBypassKey(activeCustomerId, transactionIdInput?.value, amountInput?.value, methodSelect?.value || '');
     if (dupWarningCard) dupWarningCard.hidden = true;
     if (paymentForm) {
       if (typeof paymentForm.requestSubmit === 'function') {
@@ -9426,7 +9631,7 @@ export function setupQuickCollectModal({
     if (!leg2DupProceedBtn) return;
     const ok = Boolean((leg2DupReasonInput?.value || '').trim()) || !leg2DupReasonInput;
     leg2DupProceedBtn.disabled = !ok;
-    leg2DupProceedBtn.title = ok ? '' : 'Write why this reference is used again';
+    leg2DupProceedBtn.title = ok ? '' : qcText('qc_dup_reason_title', 'Write why this reference is used again');
   }
   leg2DupReasonInput?.addEventListener('input', syncLeg2DupProceed);
   leg2DupProceedBtn?.addEventListener('click', () => {
@@ -9894,6 +10099,8 @@ export function setupQuickCollectModal({
     editingDateMethod = false;
     dateMethodDateValue = '';
     dateMethodMethodValue = '';
+    dateMethodTxnValue = '';
+    dateMethodOverrideValue = '';
     dateMethodError = '';
     editingNextDue = false;
     nextDueDateValue = '';
@@ -9950,7 +10157,7 @@ export function setupQuickCollectModal({
     const tomorrowStr = getPakistanLocalDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
     receiptCardContainer.innerHTML = activeReceipt.splitTender
       ? renderSplitReceiptCardHtml(activeReceipt.splitTender, quickCollectAreaSelectHtml(activeReceipt.splitTender.area), { nextDueDateText, chargesPending, canEdit: !!activeReceipt.customerId, today: todayStr, tomorrow: tomorrowStr, editingSplitDate, splitDateValue, splitDateError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError })
-      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
+      : renderQuickCollectReceiptCardHtml(activeReceipt, { whatsappPhone: receiptWhatsappPhone, nextDueDateText, editingPhone, phoneEditValue: editingPhoneValue, phoneEditError, editingDateMethod, dateMethodDateValue, dateMethodMethodValue, dateMethodTxnValue, dateMethodOverrideValue, dateMethodError, editingNextDue, nextDueDateValue, nextDueError, editingCustomerName, customerNameEditValue, customerNameEditError });
     // Plan 443: the card re-render refreshes the share draft too, so
     // an area change or a share never leaves a stale draft on screen.
     renderReceiptShareDraft();
@@ -10537,6 +10744,15 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-datemethod-date]')) {
         dateMethodDateValue = event.target.value ?? '';
       }
+      // Batch26 QC: the TID / override values ride in closure state
+      // the same way, so the method-change re-render below (which
+      // shows/hides those fields) never loses what was typed.
+      if (event.target?.closest?.('[data-qc-datemethod-txn]')) {
+        dateMethodTxnValue = event.target.value ?? '';
+      }
+      if (event.target?.closest?.('[data-qc-datemethod-override]')) {
+        dateMethodOverrideValue = event.target.value ?? '';
+      }
       if (event.target?.closest?.('[data-qc-split-date-input]')) {
         splitDateValue = event.target.value ?? '';
       }
@@ -10553,6 +10769,14 @@ export function setupQuickCollectModal({
     receiptCardContainer.addEventListener('change', (event) => {
       if (event.target?.closest?.('[data-qc-datemethod-method]')) {
         dateMethodMethodValue = event.target.value ?? '';
+        // Batch26 QC: picking a digital method reveals the TID /
+        // override fields at once (and picking Cash hides them) —
+        // the save must never be the first place the operator
+        // learns a TID is required.
+        if (editingDateMethod) {
+          renderActiveReceiptCard();
+          focusEditorInput(isDigitalPaymentMethod(dateMethodMethodValue) ? '[data-qc-datemethod-txn]' : '[data-qc-datemethod-method]');
+        }
       }
     });
     receiptCardContainer.addEventListener('click', (event) => {
@@ -10586,14 +10810,16 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-phone-save]')) {
         const value = String(editingPhoneValue ?? '').trim();
         if (!value) {
-          phoneEditError = 'Enter a mobile number to save.';
+          phoneEditError = qcText('qc_receipt_phone_enter', 'Enter a mobile number to save.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-phone-input]');
           return;
         }
         const check = validatePakistanPhone(value);
         if (!check.valid) {
-          phoneEditError = check.message || 'That number does not look right — check it and try again.';
+          // Batch26 QC: the validator's English message never shows
+          // in Urdu mode — one mapped line instead.
+          phoneEditError = qcPhoneInvalidText(check.message);
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-phone-input]');
           return;
@@ -10601,6 +10827,15 @@ export function setupQuickCollectModal({
         const customer = getState()?.customers?.find((c) => c.id === activeReceipt.customerId) ?? null;
         const displayed = customer ? whatsappPhoneFor(customer) : (activeReceipt.phone || '');
         const field = receiptPhoneSaveField(customer, displayed);
+        // Batch26 QC: a landline/short number must never land in the
+        // WhatsApp field (it would aim every draft at a dead wa.me);
+        // the primary phone field still accepts a callable landline.
+        if (field === 'whatsappPhone' && !qcPhoneWhatsAppUsable(value)) {
+          phoneEditError = qcText('qc_phone_whatsapp_required', 'Enter a WhatsApp mobile number (03xx-xxxxxxx) for this field.');
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-phone-input]');
+          return;
+        }
         const next = updateCustomerProfile(getState(), activeReceipt.customerId, { [field]: value });
         // Batch23 QC3: editor stays open with the typed number on
         // save-fail — never a success toast for an unsaved write.
@@ -10614,7 +10849,7 @@ export function setupQuickCollectModal({
         editingPhoneValue = '';
         phoneEditError = '';
         renderActiveReceiptCard();
-        onToast('Mobile number saved to the profile.', { type: 'success' });
+        onToast(qcText('qc_receipt_phone_saved', 'Mobile number saved to the profile.'), { type: 'success' });
         return;
       }
       // QC success modal 6 fixes (2026-12-05, item 6): the Customer
@@ -10651,7 +10886,7 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-customer-name-save]')) {
         const value = String(customerNameEditValue ?? '').trim();
         if (!value) {
-          customerNameEditError = 'Enter a customer name to save.';
+          customerNameEditError = qcText('qc_receipt_name_enter', 'Enter a customer name to save.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-customer-name-input]');
           return;
@@ -10672,9 +10907,9 @@ export function setupQuickCollectModal({
           customerNameEditValue = '';
           customerNameEditError = '';
           renderActiveReceiptCard();
-          onToast('Customer name updated.', { type: 'success' });
+          onToast(qcText('qc_receipt_name_updated', 'Customer name updated.'), { type: 'success' });
         } catch (err) {
-          customerNameEditError = err?.message || 'Could not update the customer name.';
+          customerNameEditError = quickCollectCoreErrorText(err) || qcText('qc_receipt_name_failed', 'Could not update the customer name.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-customer-name-input]');
         }
@@ -10702,6 +10937,11 @@ export function setupQuickCollectModal({
         editingDateMethod = true;
         dateMethodDateValue = String(activeReceipt.date ?? '');
         dateMethodMethodValue = String(activeReceipt.method ?? '');
+        // Batch26 QC: prefill the stored TID / override so a digital
+        // receipt's editor shows exactly what will save; a Cash
+        // receipt starts blank and must name one to go digital.
+        dateMethodTxnValue = String(activeReceipt.transactionId ?? '');
+        dateMethodOverrideValue = String(activeReceipt.referenceOverrideReason ?? '');
         dateMethodError = '';
         renderActiveReceiptCard();
         focusEditorInput('[data-qc-datemethod-date]');
@@ -10711,6 +10951,8 @@ export function setupQuickCollectModal({
         editingDateMethod = false;
         dateMethodDateValue = '';
         dateMethodMethodValue = '';
+        dateMethodTxnValue = '';
+        dateMethodOverrideValue = '';
         dateMethodError = '';
         renderActiveReceiptCard();
         return;
@@ -10719,36 +10961,58 @@ export function setupQuickCollectModal({
         const date = String(dateMethodDateValue ?? '').trim();
         const method = String(dateMethodMethodValue ?? '').trim();
         if (!isStrictDate(date)) {
-          dateMethodError = 'Enter a valid payment date.';
+          dateMethodError = qcText('qc_receipt_date_invalid', 'Enter a valid payment date.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-datemethod-date]');
           return;
         }
         const storedMethod = String(activeReceipt.method ?? '');
         if (!method || (!PAYMENT_METHODS.includes(method) && method !== storedMethod)) {
-          dateMethodError = 'Choose a valid payment method.';
+          dateMethodError = qcText('qc_err_method_invalid', 'Choose a valid payment method.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-datemethod-method]');
           return;
         }
+        // Batch26 QC: moving TO a digital method faces the fresh-
+        // recording TID rule — the editor's TID / override fields
+        // are required here and strictDigitalReference is passed,
+        // so Cash-to-Easypaisa/JazzCash can never save TID-less.
+        // Moving to Cash keeps the old stamp on the record as
+        // arrival history (SISP-156); the card labels it "Previous".
+        const txnValue = String(dateMethodTxnValue ?? '').trim();
+        const overrideValue = String(dateMethodOverrideValue ?? '').trim();
+        const channelChange = method !== storedMethod;
+        if (isDigitalPaymentMethod(method) && channelChange && !txnValue && !overrideValue) {
+          dateMethodError = qcText('qc_receipt_tid_required', 'Enter the Transaction ID (or an override reason) for this digital method before saving.');
+          renderActiveReceiptCard();
+          focusEditorInput('[data-qc-datemethod-txn]');
+          return;
+        }
         try {
           const livePayment = getState()?.customers?.find((c) => c.id === activeReceipt.customerId)?.bills?.find((b) => b.month === activeReceipt.month)?.payments?.find((p) => p.id === activeReceipt.paymentId) ?? null;
-          const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount });
+          const digitalFields = isDigitalPaymentMethod(method)
+            ? { transactionId: txnValue, reference: txnValue, referenceOverrideReason: overrideValue }
+            : {};
+          const corrected = correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount, ...digitalFields }, undefined, { strictDigitalReference: channelChange && isDigitalPaymentMethod(method) });
           if (!commitSaveState(corrected)) {
             dateMethodError = t('qc_toast_save_failed_retry');
             renderActiveReceiptCard();
             focusEditorInput('[data-qc-datemethod-date]');
             return;
           }
-          activeReceipt = { ...activeReceipt, date, method };
+          activeReceipt = isDigitalPaymentMethod(method)
+            ? { ...activeReceipt, date, method, transactionId: txnValue, referenceOverrideReason: overrideValue }
+            : { ...activeReceipt, date, method };
           editingDateMethod = false;
           dateMethodDateValue = '';
           dateMethodMethodValue = '';
+          dateMethodTxnValue = '';
+          dateMethodOverrideValue = '';
           dateMethodError = '';
           renderActiveReceiptCard();
-          onToast('Payment date and method updated.', { type: 'success' });
+          onToast(qcText('qc_receipt_datemethod_updated', 'Payment date and method updated.'), { type: 'success' });
         } catch (err) {
-          dateMethodError = err?.message || 'Could not update the payment date and method.';
+          dateMethodError = quickCollectCoreErrorText(err) || qcText('qc_receipt_datemethod_failed', 'Could not update the payment date and method.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-datemethod-date]');
         }
@@ -10792,9 +11056,9 @@ export function setupQuickCollectModal({
           nextDueDateValue = '';
           nextDueError = '';
           renderActiveReceiptCard();
-          onToast('Next due date reset to automatic.', { type: 'success' });
+          onToast(qcText('qc_receipt_nextdue_reset', 'Next due date reset to automatic.'), { type: 'success' });
         } catch (err) {
-          nextDueError = err?.message || 'Could not reset the next due date.';
+          nextDueError = quickCollectCoreErrorText(err) || qcText('qc_receipt_nextdue_reset_failed', 'Could not reset the next due date.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-nextdue-input]');
         }
@@ -10803,13 +11067,13 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-nextdue-save]')) {
         const value = String(nextDueDateValue ?? '').trim();
         if (!isStrictDate(value)) {
-          nextDueError = 'Enter a valid date.';
+          nextDueError = qcText('qc_receipt_date_enter', 'Enter a valid date.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-nextdue-input]');
           return;
         }
         if (value <= getPakistanLocalDate()) {
-          nextDueError = 'Choose a date after today.';
+          nextDueError = qcText('qc_receipt_nextdue_future', 'Choose a date after today.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-nextdue-input]');
           return;
@@ -10826,9 +11090,9 @@ export function setupQuickCollectModal({
           nextDueDateValue = '';
           nextDueError = '';
           renderActiveReceiptCard();
-          onToast('Next due date updated.', { type: 'success' });
+          onToast(qcText('qc_receipt_nextdue_updated', 'Next due date updated.'), { type: 'success' });
         } catch (err) {
-          nextDueError = err?.message || 'Could not update the next due date.';
+          nextDueError = quickCollectCoreErrorText(err) || qcText('qc_receipt_nextdue_failed', 'Could not update the next due date.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-nextdue-input]');
         }
@@ -10861,7 +11125,7 @@ export function setupQuickCollectModal({
       if (event.target?.closest?.('[data-qc-split-date-save]')) {
         const date = String(splitDateValue ?? '').trim();
         if (!isStrictDate(date)) {
-          splitDateError = 'Enter a valid payment date.';
+          splitDateError = qcText('qc_receipt_date_invalid', 'Enter a valid payment date.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-split-date-input]');
           return;
@@ -10888,7 +11152,7 @@ export function setupQuickCollectModal({
           }
         }
         if (correctedIds.size === 0) {
-          splitDateError = firstError?.message || (legs.length ? 'Cannot correct a voided payment. Voided receipts are kept as history.' : 'No split legs to update.');
+          splitDateError = quickCollectCoreErrorText(firstError) || (legs.length ? qcText('qc_receipt_split_voided', 'Cannot correct a voided payment. Voided receipts are kept as history.') : qcText('qc_receipt_split_no_legs', 'No split legs to update.'));
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-split-date-input]');
           return;
@@ -10902,7 +11166,7 @@ export function setupQuickCollectModal({
         const nextCombined = { ...combined, date, legs: legs.map((leg) => (correctedIds.has(leg.paymentId) ? { ...leg, date } : leg)) };
         activeReceipt = { ...(correctedIds.has(activeReceipt.paymentId) ? { ...activeReceipt, date } : activeReceipt), splitTender: nextCombined };
         if (firstError) {
-          splitDateError = firstError?.message || 'Could not update every leg.';
+          splitDateError = quickCollectCoreErrorText(firstError) || qcText('qc_receipt_split_partial_failed', 'Could not update every leg.');
           renderActiveReceiptCard();
           focusEditorInput('[data-qc-split-date-input]');
           return;
@@ -10911,7 +11175,7 @@ export function setupQuickCollectModal({
         splitDateValue = '';
         splitDateError = '';
         renderActiveReceiptCard();
-        onToast('Split payment date updated.', { type: 'success' });
+        onToast(qcText('qc_receipt_split_date_updated', 'Split payment date updated.'), { type: 'success' });
       }
     });
   }
@@ -11356,6 +11620,36 @@ export function setupQuickCollectModal({
     if (input) input.removeAttribute('aria-invalid');
   }
 
+  // Batch26 QC: the no-method refusal — an inline error under the
+  // method pills with focus on the first pill (the select itself is
+  // hidden behind the pills), EN/UR through qcText. Picking any
+  // method (chip, shop chip, or the Other list) clears it.
+  function showQuickCollectMethodError() {
+    const message = qcText('qc_err_method_required', 'Choose a payment method first.');
+    const chipsRow = modal.querySelector('.qc-method-chips');
+    if (!chipsRow) {
+      if (typeof onToast === 'function') onToast(message, { type: 'error' });
+      return;
+    }
+    let err = document.getElementById('quickCollectMethodError');
+    if (!err) {
+      err = document.createElement('p');
+      err.id = 'quickCollectMethodError';
+      err.className = 'qc-field-error';
+      err.setAttribute('role', 'alert');
+      chipsRow.insertAdjacentElement('afterend', err);
+    }
+    err.textContent = message;
+    err.hidden = false;
+    chipsRow.setAttribute('aria-describedby', 'quickCollectMethodError');
+    chipsRow.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    (quickMethodChips[0] || chipsRow.querySelector?.('.quick-method-chip'))?.focus();
+  }
+  function clearQuickCollectMethodError() {
+    const err = typeof document !== 'undefined' ? document.getElementById('quickCollectMethodError') : null;
+    if (err) err.hidden = true;
+  }
+
   // Form submit
   paymentForm?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -11422,7 +11716,7 @@ export function setupQuickCollectModal({
       // alone. The throw in executeQuickCollection stays as the
       // backstop for every other entry path.
       if (!Number.isFinite(amountVal) || amountVal <= 0) {
-        const amountMsg = 'Enter a valid collected amount greater than zero.';
+        const amountMsg = qcText('qc_err_amount_invalid', 'Enter a valid collected amount greater than zero.');
         if (!showQuickCollectFieldError(amountInput, 'quickCollectAmountError', amountMsg)
           && typeof onToast === 'function') {
           onToast(amountMsg, { type: 'error' });
@@ -11449,7 +11743,15 @@ export function setupQuickCollectModal({
         return;
       }
       clearQuickCollectFieldError(autoDueDateInput, 'quickCollectAutoDueError');
-      const methodVal = methodSelect?.value || 'Cash';
+      // Batch26 QC: no method chosen refuses here, inline under the
+      // pills with focus — it never silently records Cash. A
+      // remembered method pre-selects and passes exactly as before.
+      const methodVal = String(methodSelect?.value || '').trim();
+      if (!methodVal) {
+        showQuickCollectMethodError();
+        return;
+      }
+      clearQuickCollectMethodError();
       const monthVal = monthSelect?.value || activeDefaults.targetMonth;
       const paidByVal = paidByInput?.value || '';
       // Plan 379: the collection note value, read beside the payer
@@ -11498,7 +11800,7 @@ export function setupQuickCollectModal({
         // aria-invalid handling); an override reason still allows
         // the save, exactly as for a missing TID.
         if ((!txnIdVal || isUntouchedTidPrefix(1, txnIdVal)) && !overrideReasonVal) {
-          const txnMsg = 'Please enter a Transaction ID or an override reason for digital payments.';
+          const txnMsg = qcText('qc_err_tid_required', 'Please enter a Transaction ID or an override reason for digital payments.');
           // #292: show it next to the field too (a toast alone was hidden behind the sheet).
           if (transactionIdInput) {
             let err = document.getElementById('quickCollectTxnError');
@@ -11532,12 +11834,12 @@ export function setupQuickCollectModal({
           // TID, amount and method) — a bypass armed for another
           // customer, amount or method warns again.
           if (dup && duplicateBypassedForTxnKey !== duplicateTidBypassKey(activeCustomerId, txnIdVal, amountVal, methodVal)) {
-            const dupDate = dup.date || dup.paymentDate || 'recently';
-            const dupMonth = dup.month || dup.billMonth || 'unknown';
+            const dupDate = dup.date || dup.paymentDate || qcText('qc_dup_date_fallback', 'recently');
+            const dupMonth = dup.month || dup.billMonth || qcText('qc_dup_month_fallback', 'unknown');
             const dupAmt = Number(dup.amount || 0).toLocaleString('en-PK');
             if (dupWarningCard) {
               if (dupMsg) {
-                dupMsg.textContent = `Transaction ID "${txnIdVal}" was already recorded on ${dupDate} for ${dup.customerName || 'customer'} (#${dup.customerNumber || '?'}) in month ${dupMonth} (PKR ${dupAmt}).`;
+                dupMsg.textContent = qcText('qc_err_duplicate_tid', 'Transaction ID "{txn}" was already recorded on {date} for {name} (#{number}) in month {month} (PKR {amount}).', { txn: txnIdVal, date: dupDate, name: dup.customerName || qcText('qc_dup_name_fallback', 'customer'), number: dup.customerNumber || '?', month: dupMonth, amount: dupAmt });
               }
               if (dupReasonInput) dupReasonInput.value = '';
               syncDupProceed();
@@ -11548,7 +11850,7 @@ export function setupQuickCollectModal({
             }
             // No card in the page (older markup): fall back to the shared in-app confirm.
             const ask = typeof window.appConfirm === 'function'
-              ? window.appConfirm({ tone: 'warning', title: 'Duplicate Transaction ID', subject: `Transaction ID "${txnIdVal}"`, message: `Already recorded on ${dupDate} for ${dup.customerName} (#${dup.customerNumber}) in month ${dupMonth} (PKR ${dupAmt}). Save anyway?`, confirmLabel: 'Save anyway' })
+              ? window.appConfirm({ tone: 'warning', title: qcText('qc_dup_confirm_title', 'Duplicate Transaction ID'), subject: qcText('qc_dup_subject', 'Transaction ID "{txn}"', { txn: txnIdVal }), message: qcText('qc_dup_confirm_message', 'Already recorded on {date} for {name} (#{number}) in month {month} (PKR {amount}). Save anyway?', { date: dupDate, name: dup.customerName || qcText('qc_dup_name_fallback', 'customer'), number: dup.customerNumber || '?', month: dupMonth, amount: dupAmt }), confirmLabel: qcText('qc_dup_save_anyway', 'Save anyway') })
               : Promise.resolve(false);
             ask.then(ok => {
               // Plan 437: the prompt's answer settles this save — clear
@@ -11667,7 +11969,7 @@ export function setupQuickCollectModal({
         ? cashChangeShortfallCents(cashReceivedInput?.value, amountInput?.value)
         : null;
       if (cashShortfallCents !== null) {
-        const cashShortfallMsg = `Cash received is ${formatCashChangeAmount(cashShortfallCents)} less than the amount — collect the full amount or correct the cash-received figure.`;
+        const cashShortfallMsg = qcText('qc_err_cash_shortfall', 'Cash received is {amount} less than the amount — collect the full amount or correct the cash-received figure.', { amount: formatCashChangeAmount(cashShortfallCents) });
         if (!showQuickCollectFieldError(cashReceivedInput, 'quickCollectCashReceivedError', cashShortfallMsg)
           && typeof onToast === 'function') {
           onToast(cashShortfallMsg, { type: 'error' });
@@ -11789,8 +12091,8 @@ export function setupQuickCollectModal({
           // leg-2 bypass key still matches THIS leg (same customer,
           // TID, amount and method) — exactly like leg 1.
           if (dup2 && duplicateBypassedForLeg2TxnKey !== duplicateTidBypassKey(activeCustomerId, leg2Txn, leg2Amount, leg2Method)) {
-            const dup2Date = dup2.date || dup2.paymentDate || 'recently';
-            const dup2Month = dup2.month || dup2.billMonth || 'unknown';
+            const dup2Date = dup2.date || dup2.paymentDate || qcText('qc_dup_date_fallback', 'recently');
+            const dup2Month = dup2.month || dup2.billMonth || qcText('qc_dup_month_fallback', 'unknown');
             const dup2Amt = Number(dup2.amount || 0).toLocaleString('en-PK');
             if (leg2DupCard) {
               // Plan 534: the leg-2 duplicate gets the same in-app
@@ -11801,7 +12103,7 @@ export function setupQuickCollectModal({
               // as a guard, so the card lands on the form step even
               // if the handler is ever entered from another step.
               if (leg2DupMsg) {
-                leg2DupMsg.textContent = `Transaction ID "${leg2Txn}" was already recorded on ${dup2Date} for ${dup2.customerName || 'customer'} (#${dup2.customerNumber || '?'}) in month ${dup2Month} (PKR ${dup2Amt}).`;
+                leg2DupMsg.textContent = qcText('qc_err_duplicate_tid', 'Transaction ID "{txn}" was already recorded on {date} for {name} (#{number}) in month {month} (PKR {amount}).', { txn: leg2Txn, date: dup2Date, name: dup2.customerName || qcText('qc_dup_name_fallback', 'customer'), number: dup2.customerNumber || '?', month: dup2Month, amount: dup2Amt });
               }
               if (leg2DupReasonInput) leg2DupReasonInput.value = '';
               syncLeg2DupProceed();
@@ -12298,7 +12600,9 @@ export function setupQuickCollectModal({
         // saved', exactly as the profile payment form does
         // (app.js:13836/:13956). Other errors keep their own
         // message, as the guard passes them through.
-        onToast(paymentSaveErrorMessage(err), { type: 'error', title: 'Payment not saved' });
+        // Batch26 QC: a known core throw shows its mapped EN/UR
+        // line; anything else keeps the Plan 618 guard.
+        onToast(quickCollectCoreErrorText(err) || paymentSaveErrorMessage(err), { type: 'error', title: qcText('qc_toast_payment_not_saved_title', 'Payment not saved') });
         }
       }
     } finally {

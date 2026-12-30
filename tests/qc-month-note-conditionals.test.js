@@ -81,7 +81,7 @@ test('QC month-note C4: approver group has an id and the wiring shows it exactly
   // Leg-1 cents only, mirroring the submit gate — leg 2 gets no own
   // large-cash check (verified: requiresLargeCashApproval is called
   // once in the submit path, on leg 1's amount).
-  assert.equal(navSrc.includes('requiresLargeCashApproval(isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS)'), true);
+  assert.equal(navSrc.includes("requiresLargeCashApproval(methodVal !== '' && isCashPaymentMethod(methodVal), leg1Cents, LARGE_CASH_DEFAULT_THRESHOLD_CENTS)"), true);
   const renderFn = navSrc.slice(navSrc.indexOf('function renderMonthNoteConditionals()'));
   assert.ok(renderFn.includes('if (largeCashApproverField) largeCashApproverField.hidden = !needsApproval;'), 'approver hides unless approval is required');
 });

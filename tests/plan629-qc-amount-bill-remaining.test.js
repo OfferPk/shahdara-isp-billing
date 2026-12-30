@@ -171,6 +171,8 @@ async function withController(state, fn) {
 // posts — a submit alone records nothing; the operator confirms the
 // same figures, then the form posts.
 async function submitAndConfirm(getEl, getState) {
+  // Batch26 QC: no silent Cash — the operator picks Cash explicitly.
+  if (!getEl('quickCollectMethodSelect').value) { getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); }
   await getEl('quickCollectPaymentForm').dispatch('submit');
   assert.deepEqual(paymentsOf(getState(), OCT), [],
     'Plan 382: the first submit shows the summary — nothing posts yet');

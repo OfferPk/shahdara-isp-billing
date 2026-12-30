@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, listTransactions, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
@@ -47,13 +47,9 @@ export function pktDateStr(date) {
  * Calculates extended dashboard KPIs including active subscriber breakdown,
  * bill payment status for the current month, new connections, and collection rates.
  */
-// Batch24 Dashboard: archived ki ek canonical pehchan har bridge
-// mein — 'false' likha customer zinda hai, true/1/'true' archived.
-function isArchivedCustomer(customer) {
-  const value = customer?.archived;
-  return value === true || value === 1
-    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
-}
+// Batch26 Dashboard: archived ki canonical pehchan core se aati
+// hai (isArchivedCustomer) — 'false' likha customer zinda hai,
+// true/1/'true' archived; bridge, KPI, health sab ek sach.
 function bridgeCentsOf(value) {
   if (typeof value === 'string') {
     const folded = value.trim()
@@ -317,80 +313,71 @@ export function calculateCollectionVelocity(state, referenceDate = new Date()) {
 /**
  * Categorizes active ledger customers into health buckets based on payment delinquency and service status:
  * - goodStanding: Active/non-offline, zero outstanding dues across retained months.
- * - watchlist: 1 unpaid/partial bill, or dues <= monthly rate.
- * - delinquent: 2+ unpaid bills or severe overdue balance.
+ * - watchlist: 1 unpaid/partial bill (or manual baqaya alone).
+ * - delinquent: 2+ unpaid bills.
  * - offline: Service status is 'offline'.
+ * Batch26 Dashboard: ek dues definition — deduped canonical
+ * mahinay (duplicate satar dugna nahi, '2026/11' ghayab nahi) par
+ * allocation balanceDueCents > 0, wahi jo Total Dues gintaa hai;
+ * manual baqaya totalDue mein shamil magar manualDue mein alag
+ * labelled hai, billDue alag hai — totalDue = billDue + manualDue.
+ * Archived canonical pehchan se bahar ('false' zinda hai).
  */
 export function calculateCustomerHealthBreakdown(state, referenceDate = new Date()) {
-  const allocations = calculatePaymentAllocations(state);
+  const allocations = calculatePaymentAllocations(state || { customers: [] });
   const retainedMonths = new Set(monthsForHistory(referenceDate));
 
   let totalTracked = 0;
-  const goodStanding = { category: 'goodStanding', label: 'Good Standing', count: 0, percent: 0, totalDue: 0, customerIds: [] };
-  const watchlist = { category: 'watchlist', label: 'Watchlist (1 Due)', count: 0, percent: 0, totalDue: 0, customerIds: [] };
-  const delinquent = { category: 'delinquent', label: 'Delinquent (2+ Dues)', count: 0, percent: 0, totalDue: 0, customerIds: [] };
-  const offline = { category: 'offline', label: 'Offline Service', count: 0, percent: 0, totalDue: 0, customerIds: [] };
+  const bucket = (category, label) => ({ category, label, count: 0, percent: 0, totalDue: 0, billDue: 0, manualDue: 0, customerIds: [] });
+  const goodStanding = bucket('goodStanding', 'Good Standing');
+  const watchlist = bucket('watchlist', 'Watchlist (1 Due)');
+  const delinquent = bucket('delinquent', 'Delinquent (2+ Dues)');
+  const offline = bucket('offline', 'Offline Service');
 
-  for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+  for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
     totalTracked++;
 
-    if (customer.serviceStatus === 'offline') {
-      offline.count++;
-      offline.customerIds.push(customer.id);
-      let custDueCents = 0;
-      for (const bill of (customer.bills ?? [])) {
-        if (!retainedMonths.has(bill.month)) continue;
-        const alloc = allocations.forMonth?.(customer.id, bill.month);
-        custDueCents += alloc?.balanceDueCents ?? (bill.dueAmount ? Math.round(Number(bill.dueAmount) * 100) : 0);
-      }
-      offline.totalDue += Math.round(custDueCents / 100);
-      continue;
-    }
-
     let unpaidBillsCount = 0;
-    let custDueCents = 0;
-    for (const bill of (customer.bills ?? [])) {
-      if (!retainedMonths.has(bill.month)) continue;
-      const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '' || Number(amount) <= 0) continue;
-      const alloc = allocations.forMonth?.(customer.id, bill.month);
-      const balanceDueCents = alloc?.balanceDueCents ?? Math.round(Number(amount) * 100);
-      if (balanceDueCents > 0) {
-        custDueCents += balanceDueCents;
+    let billDueCents = 0;
+    for (const { month } of dedupedCustomerMonthBills(customer)) {
+      if (!retainedMonths.has(month)) continue;
+      const balanceDueCents = allocations.forMonth?.(customer.id, month)?.balanceDueCents;
+      if (typeof balanceDueCents === 'number' && balanceDueCents > 0) {
+        billDueCents += balanceDueCents;
         unpaidBillsCount++;
       }
     }
+    const manualDueCents = manualBaqayaOutstandingCents(customer);
+    const dueCents = billDueCents + manualDueCents;
 
-    const dueAmount = Math.round(custDueCents / 100);
-
-    if (dueAmount === 0) {
-      goodStanding.count++;
-      goodStanding.customerIds.push(customer.id);
-    } else if (unpaidBillsCount <= 1) {
-      watchlist.count++;
-      watchlist.totalDue += dueAmount;
-      watchlist.customerIds.push(customer.id);
-    } else {
-      delinquent.count++;
-      delinquent.totalDue += dueAmount;
-      delinquent.customerIds.push(customer.id);
-    }
+    let target;
+    if (customer.serviceStatus === 'offline') target = offline;
+    else if (dueCents <= 0) target = goodStanding;
+    else if (unpaidBillsCount <= 1) target = watchlist;
+    else target = delinquent;
+    target.count++;
+    target.customerIds.push(customer.id);
+    target.billDue += Math.round(billDueCents / 100);
+    target.manualDue += Math.round(manualDueCents / 100);
+    target.totalDue = target.billDue + target.manualDue;
   }
 
   if (totalTracked > 0) {
-    goodStanding.percent = Math.round((goodStanding.count / totalTracked) * 100);
-    watchlist.percent = Math.round((watchlist.count / totalTracked) * 100);
-    delinquent.percent = Math.round((delinquent.count / totalTracked) * 100);
-    offline.percent = Math.round((offline.count / totalTracked) * 100);
+    for (const b of [goodStanding, watchlist, delinquent, offline]) {
+      b.percent = Math.round((b.count / totalTracked) * 100);
+    }
   }
+  const manualDueTotal = [goodStanding, watchlist, delinquent, offline]
+    .reduce((sum, b) => sum + b.manualDue, 0);
 
   return {
     totalTracked,
     goodStanding,
     watchlist,
     delinquent,
-    offline
+    offline,
+    manualDueTotal
   };
 }
 
@@ -499,7 +486,7 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
   let moderateRiskTotalDue = 0;
 
   for (const customer of (state.customers ?? [])) {
-    if (customer.archived) continue;
+    if (isArchivedCustomer(customer)) continue;
     totalCustomers++;
 
     let unpaidBillsCount = 0;
@@ -662,6 +649,7 @@ export function generateDashboardBriefingText(state, referenceDate = new Date())
     `• Active Subscribers: ${kpis.activeSubscribers} (${kpis.activePercent}%)`,
     `• Offline: ${kpis.offlineSubscribers} | Unset: ${kpis.unsetSubscribers}`,
     `• Health Standing: ${health.goodStanding.count} Good, ${health.watchlist.count} Watchlist, ${health.delinquent.count} Delinquent, ${health.offline.count} Offline`,
+    ...(health.manualDueTotal > 0 ? [`• Manual baqaya (included in health dues): ${formatPKR(health.manualDueTotal)}`] : []),
     `• New Connections (${monthStr}): ${kpis.newConnectionsCount}`,
     ``,
     `[ RETENTION & CHURN RISK ]`,
@@ -1685,7 +1673,7 @@ export function calculateCustomerLtvCohorts(state, referenceDate = new Date()) {
 
     totalTenureMonthsSum += tenureMonths;
 
-    const isArchived = Boolean(customer.archived);
+    const isArchived = isArchivedCustomer(customer);
     const serviceStatus = isArchived ? 'archived' : (customer.serviceStatus || 'not-set');
     const isActive = !isArchived && serviceStatus === 'active';
     const isOffline = !isArchived && serviceStatus === 'offline';
@@ -2272,7 +2260,7 @@ export function calculateCashflowProjections(state, referenceDate = new Date(), 
     ? options.scenario
     : 'baseline';
 
-  const unarchived = (state?.customers ?? []).filter(c => !c.archived);
+  const unarchived = (state?.customers ?? []).filter(c => !isArchivedCustomer(c));
   const activeSubs = unarchived.filter(c => c.serviceStatus === 'active');
   const baseSubscribers = activeSubs.length > 0 ? activeSubs.length : unarchived.length;
 
@@ -2638,7 +2626,7 @@ function getProviderProfile(name) {
  * bandwidth allocations, and latency performance across providers.
  */
 export function calculateUpstreamGatewayMetrics(state, referenceDate = new Date()) {
-  const unarchived = (state?.customers ?? []).filter(c => !c.archived);
+  const unarchived = (state?.customers ?? []).filter(c => !isArchivedCustomer(c));
   const providerMap = new Map();
 
   for (const c of unarchived) {
@@ -2997,7 +2985,7 @@ export function resolveCustomerAcquisitionChannel(customer) {
 export function calculateAcquisitionRoiMetrics(state, referenceDate = new Date(), options = {}) {
   const cacMultiplier = Number.isFinite(options.cacMultiplier) ? Math.max(0.1, options.cacMultiplier) : 1.0;
   const targetGrossMargin = Number.isFinite(options.grossMarginPercent) ? options.grossMarginPercent : null;
-  const unarchived = (state?.customers ?? []).filter(c => !c.archived);
+  const unarchived = (state?.customers ?? []).filter(c => !isArchivedCustomer(c));
 
   const channelDataMap = new Map();
   for (const ch of ACQUISITION_CHANNELS) {
@@ -3316,7 +3304,7 @@ export function calculateBandwidthShapingMetrics(state, referenceDate = new Date
   const oversubscriptionRatio = Number.isFinite(options.oversubscriptionRatio) ? Math.max(1, options.oversubscriptionRatio) : 8;
   const peakConcurrencyPercent = Number.isFinite(options.peakConcurrencyPercent) ? Math.max(10, Math.min(100, options.peakConcurrencyPercent)) : 80;
 
-  const unarchived = (state?.customers ?? []).filter(c => !c.archived);
+  const unarchived = (state?.customers ?? []).filter(c => !isArchivedCustomer(c));
   const activeSubs = unarchived.filter(c => c.serviceStatus === 'active' || (c.serviceStatus !== 'offline' && c.serviceStatus !== 'cancelled'));
 
   let totalProvisionedBandwidthMbps = 0;
@@ -3575,7 +3563,7 @@ export function calculateFiberDistributionMetrics(state, options = {}) {
   const areaMap = new Map();
 
   for (const customer of customers) {
-    if (customer.archived) continue;
+    if (isArchivedCustomer(customer)) continue;
     const rawArea = typeof customer.area === 'string' ? customer.area.trim() : '';
     const areaName = rawArea || 'Central Hub / Unassigned';
 
@@ -4003,7 +3991,7 @@ export function calculateDelinquencyRecoveryPipeline(state, referenceDate = new 
   let totalDelinquentDues = 0;
 
   for (const c of (state?.customers ?? [])) {
-    if (c.archived) continue;
+    if (isArchivedCustomer(c)) continue;
 
     let customerDueCents = 0;
     let oldestUnpaidBill = null;
@@ -4437,7 +4425,7 @@ export function calculateCpeAssetMetrics(state, options = {}) {
   const areaCpeMap = new Map();
 
   for (const c of (state?.customers ?? [])) {
-    if (c.archived) continue;
+    if (isArchivedCustomer(c)) continue;
 
     const cpe = resolveSubscriberCpeModel(c);
     const unitCost = Number(options.customModelCosts?.[cpe.modelName] ?? cpe.standardUnitCost) || 4500;
@@ -4874,7 +4862,7 @@ export function calculatePowerBackupMetrics(state, options = {}) {
     ? options.hubsOverride
     : SHAHDARA_POWER_HUBS;
 
-  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => !c.archived) : [];
+  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => !isArchivedCustomer(c)) : [];
 
   // Match customers to hubs by area
   const hubList = rawHubs.map(h => ({
@@ -5259,7 +5247,7 @@ export function calculateRouteDensityMetrics(state, options = {}) {
     : new Date(options.referenceDate || Date.now());
 
   const allocations = state ? calculatePaymentAllocations(state) : { forMonth: () => null };
-  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => !c.archived) : [];
+  const customers = Array.isArray(state?.customers) ? state.customers.filter(c => !isArchivedCustomer(c)) : [];
 
   const areaMap = new Map();
 

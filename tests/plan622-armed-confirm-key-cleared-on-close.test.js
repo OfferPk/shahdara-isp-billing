@@ -144,6 +144,8 @@ function plan622Controller(initialState) {
 
 /** First submit shows the summary; nothing posts yet. */
 async function submitShowsConfirm(h, customerId) {
+  // Batch26 QC: no silent Cash — the operator picks Cash explicitly.
+  if (!h.getEl('quickCollectMethodSelect').value) { h.getEl('quickCollectMethodSelect').value = 'Cash'; await h.getEl('quickCollectMethodSelect').dispatch('change'); }
   const before = paymentsOf(h.state, customerId).length;
   await h.getEl('quickCollectPaymentForm').dispatch('submit');
   assert.equal(paymentsOf(h.state, customerId).length, before,
@@ -165,6 +167,7 @@ test('C1: dismissing with the x after arming leaves no armed key — the next su
     await armOnly(h);
     await h.getEl('closeQuickCollectModalBtn').click();
     h.controller.open('seed-001');
+    h.getEl('quickCollectMethodSelect').value = 'Cash'; await h.getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash again
     await h.getEl('quickCollectPaymentForm').dispatch('submit');
     assert.equal(paymentsOf(h.state, 'seed-001').length, 0,
       'the reopened submit posted without a fresh confirm — the stale armed key was still live');
@@ -181,6 +184,7 @@ test('C2: dismissing via the native close event after arming leaves no armed key
     await armOnly(h);
     await h.getEl('quickCollectModal').dispatch('close');
     h.controller.open('seed-001');
+    h.getEl('quickCollectMethodSelect').value = 'Cash'; await h.getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash again
     await h.getEl('quickCollectPaymentForm').dispatch('submit');
     assert.equal(paymentsOf(h.state, 'seed-001').length, 0,
       'the reopened submit posted without a fresh confirm — the close event left the key armed');
@@ -218,6 +222,7 @@ test('S2: a different customer after arm+close still shows the confirm step', as
     await armOnly(h);
     await h.getEl('closeQuickCollectModalBtn').click();
     h.controller.open('seed-002');
+    h.getEl('quickCollectMethodSelect').value = 'Cash'; await h.getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash again
     await h.getEl('quickCollectPaymentForm').dispatch('submit');
     assert.equal(paymentsOf(h.state, 'seed-002').length, 0,
       'the second customer posted without a confirm');

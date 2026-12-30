@@ -33,13 +33,27 @@
  * (roadmapDropped, step ka text kabhi nahi); prompt mein sawal ek
  * dafa (JSON mein dobara nahi); roadmap cap par naye step ki gintee
  * saaf; chart mein negative munafa alag nishan ke saath.
+ *
+ * Batch 26 (researcher): duplicate record (ek hi customer id do
+ * record) contributor gintee mein ek hi shakhs hai — headline
+ * suppression index par nahi, normalized id token par hai, rakam
+ * jama dashboard wali hi rehti hai. Naam warning ne/par/wala aur
+ * نے/پر/والا par bhi. Payload dashboard se mutazaad nahi: baghair
+ * reversal-link negative satar collection nahi ghatati (asal linked
+ * reversal net rehta hai), '2026-1' canonical mahina gintaa hai,
+ * aanay walay mahinay ka bill baqayaAge.futureMonth mein alag hai
+ * (currentMonth mein nahi), aur is mahinay ke unpriced bill sirf
+ * gintee (unpricedBills) jatay hain taake settlement priced hadd
+ * saaf rahe. Hukm zabaan Roman verb shaklein (qeemat barhana,
+ * connection band karna chahiye) bhi pakarti hai.
  */
 
 import {
-  calculatePaymentAllocations, manualBaqayaOutstandingCents,
+  calculatePaymentAllocations, canonicalBillMonth, manualBaqayaOutstandingCents,
   paymentTicketChargeCents, paymentAddonChargeCents, paymentManualBaqayaCents
 } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
+import { reversalLinkOf } from './reversal-link.js';
 
 export const MASHIR_ADVICE_STORAGE_KEY = 'sisp_business_mashir_advice_v1';
 export const MASHIR_ROADMAP_STORAGE_KEY = 'sisp_business_mashir_roadmap_v1';
@@ -206,6 +220,24 @@ function recordedFeeAmount(value) {
 }
 
 /**
+ * Headline/bucket suppression ka contributor token (Batch 26): ek hi
+ * customer id walay duplicate record ek hi shakhs hain — index par
+ * gintee do contributor bana kar ek shakhs ki raqam headline mein
+ * khol deti thi. Id normalized hai (trim, chhota harf, adad wali id
+ * ke aglay zero khatam: '001' aur 1 ek hi), id na ho ya shakl ajeeb
+ * ho to index token. Token sirf andar ki gintee hai, payload mein
+ * kabhi nahi jata; phone kabhi nahi parha jata.
+ */
+function contributorToken(customer, customerIndex) {
+  const raw = customer?.id;
+  if (typeof raw === 'string' || typeof raw === 'number') {
+    const text = String(raw).trim().toLocaleLowerCase();
+    if (text) return `id:${/^\d+$/.test(text) ? String(Number(text)) : text}`;
+  }
+  return `idx:${customerIndex}`;
+}
+
+/**
  * Allocation engine ke liye mehfooz scoped copy: asal record ko haath
  * nahi lagta, sirf woh shaklein theek hoti hain jin par engine ruk
  * sakta hai (month/date/id missing) aur voided ki har shakl
@@ -213,14 +245,18 @@ function recordedFeeAmount(value) {
  * hai — engine khud sirf ===true dekhta hai, is liye ye normalization
  * Khooji ki taraf se hai. Naam/phone/pata copy mein rehte hain magar
  * payload mein kabhi nahi parhe jatay (summary sirf number deta hai).
+ * Batch 26: mahina canonicalBillMonth se canonical banta hai —
+ * '2026-1' wahi mahina hai jo dashboard gintaa hai, scoped copy se
+ * gira nahi diya jata; namumkin mahina (2026-13) phir bhi bahar hai.
  */
 function engineScopedCustomers(customers) {
   return customers.map((customer, customerIndex) => {
     const bills = (Array.isArray(customer?.bills) ? customer.bills : [])
       .filter((bill) => bill && typeof bill === 'object'
-        && typeof bill.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month))
+        && canonicalBillMonth(bill.month) !== null)
       .map((bill, billIndex) => ({
         ...bill,
+        month: canonicalBillMonth(bill.month),
         payments: (Array.isArray(bill.payments) ? bill.payments : [])
           .filter((payment) => payment && typeof payment === 'object')
           .map((payment, paymentIndex) => ({
@@ -248,7 +284,8 @@ function engineScopedCustomers(customers) {
  *   us mahinay ke ghair-archived bills ka majmooa.
  * - collection: cash received in that month (payment date month),
  *   voided receipts (har shakl) excluded, exact duplicate copy ek
- *   dafa — dashboard wali hi tareef. Ticket/addon/manual hissa
+ *   dafa, baghair reversal-link negative satar bahar (asal linked
+ *   reversal net) — dashboard wali hi tareef. Ticket/addon/manual hissa
  *   collectionBreakdown mein alag labelled hai; billCash baqi cash hai
  *   (purana baqaya aur advance wasooli samait).
  * - baqi (month) / bill counts / baqayaAge: allocation engine ke
@@ -270,7 +307,10 @@ function engineScopedCustomers(customers) {
  *   cash/credit / billed (engine se, 100 se zyada nahi).
  * - paid/unpaid/partial: current-month priced bill counts (engine
  *   status: balance 0 paid, kuch laga ho to partial, warna unpaid).
- * - baqayaAge: counts + totals of bills still owing, by bill age.
+ *   unpricedBills is mahinay ke baghair-qeemat billon ki sirf gintee
+ *   hai; settlement priced hadd par hai.
+ * - baqayaAge: counts + totals of bills still owing, by bill age;
+ *   aanay walay mahinay ka bill futureMonth bucket mein alag hai.
  *
  * Batch 22 headline suppression: breakdown rokna kaafi nahi tha —
  * baqi.current/total, expenses.current aur munafa.current exact jatay
@@ -305,8 +345,10 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     || customer.id === undefined || customer.id === null
     || !Array.isArray(customer.bills)
     || customer.bills.some((bill) => !bill || typeof bill !== 'object'
-      || typeof bill.month !== 'string'
-      || !/^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month)
+      // Batch 26: ghair-canonical mahina ('2026-1', Urdu digit, slash
+      // shakl) scoped copy mangta hai taake canonical ban kar ginay;
+      // namumkin mahina bhi scoped copy mein bahar ho jata hai.
+      || bill.month !== canonicalBillMonth(bill.month)
       || !Array.isArray(bill.payments)
       || bill.payments.some((payment) => !payment || typeof payment !== 'object'
         || typeof payment.id !== 'string' || !payment.id
@@ -328,7 +370,14 @@ export function buildBusinessMashirAggregate(state, options = {}) {
   let appliedToCurrentBills = 0;
   let manualOutstanding = 0;
   const billCounts = { paid: 0, partial: 0, unpaid: 0 };
+  // Batch 26: is mahinay ke unpriced bill sirf gintee mein jatay
+  // hain (unpricedBills) — raqam maloom nahi, settlement sirf priced
+  // billon ki hadd par hai, 100% kul wasooli ka daawa nahi banta.
+  let unpricedBills = 0;
   const ageBuckets = {
+    // Batch 26: aanay walay mahinay ka bill alag labelled bucket
+    // mein hai, currentMonth ki umar mein ghula hua nahi.
+    futureMonth: { bills: 0, amount: 0, contributors: new Set() },
     currentMonth: { bills: 0, amount: 0, contributors: new Set() },
     oneMonthOld: { bills: 0, amount: 0, contributors: new Set() },
     twoMonthsOld: { bills: 0, amount: 0, contributors: new Set() },
@@ -358,20 +407,22 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     const fee = recordedFeeAmount(customer.connectionFee);
     const collected = recordedFeeAmount(customer.connectionFeeCollected);
     if (fee === null || collected === null) return;
-    const key = typeof customer.id === 'string' && customer.id
-      ? `id:${customer.id.toLocaleLowerCase()}` : `idx:${customerIndex}`;
-    installByKey.set(key, { pending: round2(Math.max(0, fee - collected)), customerIndex });
+    const key = contributorToken(customer, customerIndex);
+    installByKey.set(key, { pending: round2(Math.max(0, fee - collected)), key });
   });
   let installationPending = 0;
   const installationFrom = new Set();
-  for (const { pending, customerIndex } of installByKey.values()) {
+  for (const { pending, key } of installByKey.values()) {
     if (pending > 0) {
       installationPending += pending;
-      installationFrom.add(customerIndex);
+      installationFrom.add(key);
     }
   }
 
   customers.forEach((customer, customerIndex) => {
+    // Batch 26: har contributor set isi token par hai — duplicate
+    // record (ek id) ek hi contributor, rakam jama waisi hi.
+    const token = contributorToken(customer, customerIndex);
     // Dashboard population: archived truthy ho to roster se bahar.
     const isArchived = Boolean(customer?.archived);
     if (isArchived) archived += 1;
@@ -390,6 +441,10 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       const payments = Array.isArray(bill?.payments) ? bill.payments : [];
       for (const payment of payments) {
         if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
+        // Batch 26: baghair reversal-link negative satar kharab
+        // record hai, collection nahi ghatati — dashboard wali hi
+        // tareef. Asal linked reversal apnay mahinay net rehta hai.
+        if (num(payment.amount) < 0 && reversalLinkOf(payment) === null) continue;
         if (typeof payment.id === 'string' && payment.id) {
           const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
           if (seenPaymentCopies.has(copyKey)) continue;
@@ -401,7 +456,7 @@ export function buildBusinessMashirAggregate(state, options = {}) {
         if (!which) continue;
         const amount = num(payment.amount);
         collection[which] += amount;
-        if (amount !== 0) collectionFrom[which].add(customerIndex);
+        if (amount !== 0) collectionFrom[which].add(token);
         const ticketCharges = paymentTicketChargeCents(payment) / 100;
         const addonCharges = paymentAddonChargeCents(payment) / 100;
         const manualBaqayaSettled = paymentManualBaqayaCents(payment) / 100;
@@ -411,7 +466,7 @@ export function buildBusinessMashirAggregate(state, options = {}) {
         };
         for (const [part, value] of Object.entries(parts)) {
           breakdown[which][part] += value;
-          if (value !== 0) breakdownFrom[which][part].add(customerIndex);
+          if (value !== 0) breakdownFrom[which][part].add(token);
         }
       }
     }
@@ -423,24 +478,27 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     const monthsSeen = new Set();
     for (const bill of scoped.bills) {
       // Ek customer ke ek mahinay ke duplicate bill ek hi summary
-      // hain — dedupe, do dafa baqaya nahi.
-      if (monthsSeen.has(bill.month)) continue;
-      monthsSeen.add(bill.month);
-      const summary = allocations.forMonth(scoped.id, bill.month);
+      // hain — dedupe canonical mahinay par ('2026-1' aur '2026-01'
+      // ek hi mahina), do dafa baqaya nahi.
+      const billMonth = canonicalBillMonth(bill.month);
+      if (!billMonth || monthsSeen.has(billMonth)) continue;
+      monthsSeen.add(billMonth);
+      const summary = allocations.forMonth(scoped.id, billMonth);
       if (!summary) continue;
       const balance = summary.balanceDueCents === null || summary.balanceDueCents === undefined
         ? 0 : Math.max(0, summary.balanceDueCents / 100);
       const billAmount = summary.billAmountCents === null || summary.billAmountCents === undefined
         ? null : summary.billAmountCents / 100;
-      const which = bill.month === currentMonth ? 'current'
-        : bill.month === previousMonth ? 'previous' : null;
+      const which = billMonth === currentMonth ? 'current'
+        : billMonth === previousMonth ? 'previous' : null;
       if (which && billAmount !== null) {
         billed[which] += billAmount;
-        if (billAmount > 0) billedFrom[which].add(customerIndex);
+        if (billAmount > 0) billedFrom[which].add(token);
       }
       if (which) baqi[which] += balance;
       allBillsBaqi += balance;
-      if (bill.month === currentMonth && billAmount !== null) {
+      if (billMonth === currentMonth && billAmount === null) unpricedBills += 1;
+      if (billMonth === currentMonth && billAmount !== null) {
         const appliedCents = (summary.sameMonthAppliedCents ?? 0)
           + (summary.creditAppliedCents ?? 0);
         appliedToCurrentBills += appliedCents / 100;
@@ -449,18 +507,19 @@ export function buildBusinessMashirAggregate(state, options = {}) {
         else billCounts.unpaid += 1;
       }
       if (balance > 0) {
-        owingFrom.total.add(customerIndex);
-        if (which === 'current') owingFrom.current.add(customerIndex);
-        else if (which === 'previous') owingFrom.previous.add(customerIndex);
-        else owingFrom.other.add(customerIndex);
-        const age = monthAge(currentMonth, bill.month);
-        const bucket = age <= 0 ? ageBuckets.currentMonth
-          : age === 1 ? ageBuckets.oneMonthOld
-            : age === 2 ? ageBuckets.twoMonthsOld
-              : ageBuckets.threePlusMonthsOld;
+        owingFrom.total.add(token);
+        if (which === 'current') owingFrom.current.add(token);
+        else if (which === 'previous') owingFrom.previous.add(token);
+        else owingFrom.other.add(token);
+        const age = monthAge(currentMonth, billMonth);
+        const bucket = age < 0 ? ageBuckets.futureMonth
+          : age === 0 ? ageBuckets.currentMonth
+            : age === 1 ? ageBuckets.oneMonthOld
+              : age === 2 ? ageBuckets.twoMonthsOld
+                : ageBuckets.threePlusMonthsOld;
         bucket.bills += 1;
         bucket.amount += balance;
-        bucket.contributors.add(customerIndex);
+        bucket.contributors.add(token);
       }
     }
     // Manual baqaya dashboard wali hi derivation se (scoped copy par,
@@ -468,7 +527,7 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     const manualCents = manualBaqayaOutstandingCents(scoped);
     if (manualCents > 0) {
       manualOutstanding += manualCents / 100;
-      manualOwingFrom.add(customerIndex);
+      manualOwingFrom.add(token);
     }
   });
 
@@ -667,6 +726,24 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     Object.entries(breakdown[which]).map(([part, value]) => [
       part, breakdownSuppressed[which] ? null : round2(value)
     ]));
+  // Batch 26: otherAge subtraction rok. Complementary fold mein
+  // currentMonth/oneMonthOld bucket mil jaye to un ki raqam headline
+  // baqi.current/previous se pehle hi maloom hai; residual mein us
+  // ke ilawa sirf ek contributor reh jaye (maslan ek future bill)
+  // to otherAge − baqi.current us ek ki raqam khol deta hai. Aisi
+  // haalat mein residual raqam rok di jati hai (gintee rehti hai).
+  if (!localChart && baqayaAge.otherAge.amount !== null) {
+    const knownFolded = new Set([
+      ...(baqiCurrentSuppressed ? [] : ['currentMonth']),
+      ...(baqiPreviousSuppressed ? [] : ['oneMonthOld'])
+    ]);
+    const unknownContributors = new Set();
+    for (const [key, bucket] of Object.entries(ageBuckets)) {
+      if (bucket.bills === 0 || foldedAge.named.has(key) || knownFolded.has(key)) continue;
+      for (const token of bucket.contributors) unknownContributors.add(token);
+    }
+    if (unknownContributors.size === 1) baqayaAge.otherAge.amount = null;
+  }
 
   const payload = {
     kind: 'business-mashir-aggregate-v1',
@@ -719,6 +796,7 @@ export function buildBusinessMashirAggregate(state, options = {}) {
       expectedPackageProfit: expectedSuppressed ? null : expectedPackageProfit
     },
     currentMonthBills: billCounts,
+    unpricedBills,
     baqayaAge,
     roadmap,
     ...(Object.keys(roadmapDropped).length ? { roadmapDropped } : {}),
@@ -829,7 +907,27 @@ const MASHIR_KNOWN_WORDS = new Set([
   'kisi', 'koi', 'wala', 'walay', 'wali', 'walon', 'wale', 'logon',
   'karna', 'karnay', 'karne', 'karke', 'barhana', 'barhanay', 'barhane',
   'ghatana', 'ghatanay', 'rakhna', 'rakhnay', 'bhejna', 'bhejnay',
-  'lena', 'lenay', 'dena', 'denay', 'dekhna', 'dekhnay', 'steps'
+  'lena', 'lenay', 'dena', 'denay', 'dekhna', 'dekhnay', 'steps',
+  // Batch 26: ne/par/wala trigger ke saath aam lafz — "customer ne",
+  // "baqaya par", "customer wala package" naam nahi hain. Zameer,
+  // jor walay lafz aur aam fe'l shaklein bhi, taake aam sawal
+  // ("main ne wasooli ki", "chhornay walay kam") na phanse.
+  'main', 'woh', 'wo', 'yeh', 'ye', 'us', 'is', 'un', 'in', 'jis',
+  'kis', 'har', 'chief', 'malik', 'owner', 'staff', 'banda', 'banday',
+  'aadmi', 'shakhs', 'log', 'gahak', 'gahakon', 'grahak', 'tareekh',
+  'date', 'mahinon', 'gali', 'mohalla', 'block', 'sector', 'house',
+  'plot', 'street', 'road', 'colony', 'town', 'pata', 'address',
+  'aur', 'bhi', 'hi', 'to', 'na', 'nahi', 'nahin', 'mat', 'phir',
+  'tab', 'jab', 'kab', 'kyun', 'kaise', 'kaisa', 'kaisi', 'kya',
+  'kuch', 'kuchh', 'thoda', 'thodi', 'bohat', 'bahut', 'sara', 'sari',
+  'saray', 'poora', 'poori', 'adha', 'aadha', 'chhornay', 'chhorna',
+  'chhorne', 'roknay', 'rokna', 'laganay', 'lagana', 'hatanay',
+  'hatana', 'badalnay', 'badalna', 'chalanay', 'chalana', 'kamana',
+  'kamanay', 'bachana', 'bachanay', 'sochna', 'sochnay', 'samajhna',
+  'samajhnay', 'batana', 'batanay', 'poochna', 'poochnay', 'mangna',
+  'mangnay', 'milna', 'milnay', 'aana', 'aanay', 'jana', 'janay',
+  'hona', 'honay', 'rehna', 'rehnay', 'chalna', 'chalnay', 'rukna',
+  'ruknay', 'barhna', 'barhnay', 'ghatna', 'ghatnay', 'ghataana'
 ]);
 
 // Urdu script ke aam business lafz (Batch 24 K1): ye کا/کی/کو/سے se
@@ -846,7 +944,17 @@ const MASHIR_KNOWN_WORDS_URDU = new Set([
   'نقصان', 'فائدہ', 'فائدے', 'رقم', 'پیسے', 'پیسہ', 'حساب', 'قدم',
   'مشورہ', 'سوال', 'جواب', 'وجہ', 'طریقہ', 'وقت', 'دن', 'علاقہ',
   'محلے', 'شاہدرہ', 'آباد', 'پاکستان', 'بینک', 'بڑھانے', 'کرنے',
-  'گھٹانے', 'رکھنے', 'بھیجنے', 'لینے', 'دینے', 'دیکھنے', 'سمجھنے'
+  'گھٹانے', 'رکھنے', 'بھیجنے', 'لینے', 'دینے', 'دیکھنے', 'سمجھنے',
+  // Batch 26: نے/پر/والا trigger ke saath aam lafz — "گاہک نے",
+  // "بقایا پر", "میں نے وصولی کی" naam nahi hain.
+  'میں', 'وہ', 'یہ', 'کس', 'جس', 'تاریخ', 'گلی', 'محلہ', 'مکان',
+  'پتہ', 'مالک', 'اسٹاف', 'لوگ', 'بندہ', 'بندے', 'آدمی', 'شخص',
+  'اور', 'بھی', 'ہی', 'تو', 'نہ', 'نہیں', 'مت', 'پھر', 'تب', 'جب',
+  'کب', 'کیوں', 'کیسے', 'کیسا', 'کیسی', 'کیا', 'کچھ', 'تھوڑا',
+  'تھوڑی', 'بہت', 'سارا', 'ساری', 'سارے', 'پورا', 'پوری', 'آدھا',
+  'چھوڑنے', 'روکنے', 'لگانے', 'ہٹانے', 'بدلنے', 'چلانے', 'کمانے',
+  'بچانے', 'سوچنے', 'سمجھنے', 'بتانے', 'پوچھنے', 'مانگنے', 'ملنے',
+  'آنے', 'جانے', 'ہونے', 'رہنے', 'چلنے', 'رکنے', 'بڑھنے', 'گھٹنے'
 ]);
 
 /**
@@ -947,7 +1055,7 @@ export function mashirQuestionWarnings(text) {
     const first = (words[0] ?? '').replace(/[^\p{L}]/gu, '');
     if (/^[A-Z][a-z]{2,}$/.test(first)
         && !MASHIR_KNOWN_WORDS.has(first.toLocaleLowerCase())
-        && /^(?:ka|ki|ke|ko|se)$/i.test((words[1] ?? '').replace(/[^\p{L}]/gu, ''))) {
+        && /^(?:ka|ki|ke|ko|se|ne|par|wala|walay|wali|walon|wale)$/i.test((words[1] ?? '').replace(/[^\p{L}]/gu, ''))) {
       warnings.add('name');
     }
     // Andar bara harf wala jura lafz (CamelCase) naam jaisa lagta hai.
@@ -967,28 +1075,30 @@ export function mashirQuestionWarnings(text) {
         }
       }
     }
-    // Batch 24 K1: chhota-harf naam — "patternfake ka baqaya kitna
-    // hai?", "patternfake ko call karoon?", "patternfake se baqaya
-    // lena hai". Known business lafz ("baqaya ka", "wasooli se",
-    // "customer ko", "karnay ka") naam nahi hain.
+    // Batch 24 K1 + Batch 26: chhota-harf naam — "patternfake ka
+    // baqaya kitna hai?", "patternfake ne baqaya nahi diya",
+    // "patternfake par baqaya hai", "patternfake wala customer".
+    // Known business lafz ("baqaya ka", "customer ne", "baqaya par",
+    // "customer wala package", "karnay ka") naam nahi hain.
     if (!warnings.has('name')) {
       for (let i = 0; i + 1 < tokens.length; i += 1) {
         if (/^[a-z]{3,}$/.test(tokens[i])
             && !MASHIR_KNOWN_WORDS.has(tokens[i])
-            && ['ka', 'ki', 'ko', 'se'].includes(tokens[i + 1].toLocaleLowerCase())) {
+            && ['ka', 'ki', 'ko', 'se', 'ne', 'par', 'wala', 'walay', 'wali', 'walon', 'wale'].includes(tokens[i + 1].toLocaleLowerCase())) {
           warnings.add('name');
           break;
         }
       }
     }
-    // Batch 24 K1: Urdu script naam — "احمد کا بقایا کتنا ہے؟",
-    // "احمد کو کال کروں؟". Known Urdu lafz ("وصولی کا", "بقایا والوں
-    // کو", "مہینے کا منافع") naam nahi hain.
+    // Batch 24 K1 + Batch 26: Urdu script naam — "احمد کا بقایا
+    // کتنا ہے؟", "احمد نے بقایا نہیں دیا", "احمد پر بقایا ہے",
+    // "احمد والا گاہک". Known Urdu lafz ("وصولی کا", "گاہک نے",
+    // "بقایا پر", "مہینے کا منافع") naam nahi hain.
     if (!warnings.has('name')) {
       for (let i = 0; i + 1 < tokens.length; i += 1) {
         if (/^[\u0600-\u06FF]{2,}$/.test(tokens[i])
             && !MASHIR_KNOWN_WORDS_URDU.has(tokens[i])
-            && ['کا', 'کی', 'کو', 'سے'].includes(tokens[i + 1])) {
+            && ['کا', 'کی', 'کو', 'سے', 'نے', 'پر', 'والا', 'والے', 'والی', 'والوں'].includes(tokens[i + 1])) {
           warnings.add('name');
           break;
         }
@@ -1147,7 +1257,7 @@ export function buildMashirPrompt(rawPayload) {
     'Usool: puranay tajir usool par mashwara dein — udhaar ki hadd, wasooli pehle, kharcha aamdani se bandha, stock aur cash ka farq — dukaan aur stock ki saada misal se samjhayein. Kisi qaum ya giroh ke baaray mein aam daawa na karein. Ghari hui kahani na sunayein. Jo number neeche nahi, woh daawa na karein.',
     'Agar previousAdvice diya hai to wohi baat dobara na kahein; roadmap mein jo step done hai woh ho gaya samjhein, pending par agla qadam dein.',
     'Jahan number null hai woh chhoti tadaad ki hifazat mein roka gaya hai — usay zero na samjhein aur us ka andaza daawa na karein. Jawab mein koi naam, pata, phone ya CNIC na likhein, aur koi naya number na gharrein: har raqam neeche diye gaye majmooi numberon se hi lein.',
-    'Numberon ki tareef: collection us mahinay ki kul cash hai (purana baqaya aur advance wasooli samait, is liye collectionRatePercent 100 se zyada ho sakta hai); collectionBreakdown mein ticket/addon/manual hissa alag hai aur billCash baqi cash hai. currentMonthSettlementPercent is mahinay ke bill par lagi cash/credit ka hissa hai. otherDues.manualBaqaya baqi.total mein shamil hai, installationFeePendingRecorded baqi.total mein shamil nahi — dono ko dobara na jodein.',
+    'Numberon ki tareef: collection us mahinay ki kul cash hai (purana baqaya aur advance wasooli samait, is liye collectionRatePercent 100 se zyada ho sakta hai); baghair reversal-link negative satar collection mein shamil nahi, asal linked reversal net hai. collectionBreakdown mein ticket/addon/manual hissa alag hai aur billCash baqi cash hai. currentMonthSettlementPercent sirf is mahinay ke priced billon par lagi cash/credit ka hissa hai — unpricedBills is mahinay ke baghair-qeemat billon ki sirf gintee hai, un ki raqam maloom nahi, is liye settlement ko kul customer wasooli na samjhein. baqayaAge.futureMonth aanay walay mahinay ke bill hain, currentMonth mein shamil nahi, baqi.total mein shamil hain. otherDues.manualBaqaya baqi.total mein shamil hai, installationFeePendingRecorded baqi.total mein shamil nahi — dono ko dobara na jodein.',
     'Jawab sirf JSON mein dein, koi aur text nahi:',
     '{"mashwara":"salees Urdu script mein 3 se 5 satar","qadam":"ek saaf agla qadam, ek satar","number":"woh majmooi number jis par mashwara bana","steps":["roadmap step 1","step 2","step 3"]}',
     'steps zyada se zyada 3, har step chhota aur amal ke qabil. Mashwara sirf mashwara hai, faisla malik ka hai — qeemat ya customer badalnay ka hukm na dein, sirf soch dein.'
@@ -1164,17 +1274,24 @@ export function buildMashirPrompt(rawPayload) {
 }
 
 /**
- * Hukm zabaan (Batch 22): mashwara sirf mashwara hai — qeemat/customer/
- * connection badalnay ka hukm, "foran/lazmi/must" wali sakhti jawab
- * mein save nahi hoti. Aam qadam ("wasooli pehle karein") hukm nahi.
+ * Hukm zabaan (Batch 22 + Batch 26): mashwara sirf mashwara hai —
+ * qeemat/customer/connection badalnay ka hukm, "foran/lazmi/must"
+ * wali sakhti jawab mein save nahi hoti. Roman verb shaklein bhi
+ * hukm hain: "Qeemat barhana behtar hai", "Qeemat ghataana",
+ * "Connection band karna chahiye", "kaat/nikaal karne" — verb stem
+ * (barhana/barhanay/ghataana) aur band/kaat/nikaal ke saath
+ * karna/karne/chahiye/karein parkha jata hai. Aam qadam hukm nahi:
+ * "wasooli pehle karein", "kharcha kam karna chahiye", "qeemat par
+ * sochna chahiye" saaf chaltay hain.
  */
 export function mashirHukmLanguage(text) {
   const raw = String(text ?? '');
   return /\b(?:foran|fauran|lazmi|hukm|must|immediately)\b/i.test(raw)
-    || /\b(?:qeemat|price)\b[^.۔]{0,40}\b(?:barha|ghata|kam|zyada)\b/i.test(raw)
+    || /\b(?:qeemat|price)\b[^.۔]{0,40}\b(?:barha\w*|ghata\w*|kam|zyada)\b/i.test(raw)
+    || /\b(?:band|kaat|nikaal|nikal)\b[^.۔]{0,30}\b(?:karna|karne|karnay|chahiye|karein|karain|karo|dein|do|den)\b/i.test(raw)
     || /\b(?:connection|customer|band|kaat|nikal|nikaal)\b[^.۔]{0,30}\b(?:dein|do|den)\b/i.test(raw)
     || /\b(?:disconnect|cut off|raise the price)\b/i.test(raw)
-    || /(?:فوراً|لازمی|حکم|بند کر دیں|کاٹ دیں|نکال دیں|قیمت بڑھا|بڑھا دیں)/.test(raw);
+    || /(?:فوراً|لازمی|حکم|بند کر دیں|کاٹ دیں|نکال دیں|قیمت بڑھا|بڑھا دیں|قیمت\s*(?:بڑھانا|بڑھانے|گھٹانا|گھٹانے)|(?:بند|کاٹ|نکال)\s*(?:کرنا|کرنے|کریں))/.test(raw);
 }
 
 /** Payload ke tamam number (mahina saal samait) — jawab ki raqam inhi se milni chahiye. */

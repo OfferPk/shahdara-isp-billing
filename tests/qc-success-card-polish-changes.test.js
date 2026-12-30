@@ -358,10 +358,12 @@ test('wiring: the card container delegates the new hooks through the canonical w
   assert.ok(setupSrc.includes("closest?.('[data-qc-nextdue-reset]')"), 'delegation must match the Reset to auto hook');
   assert.ok(setupSrc.includes("closest?.('[data-qc-edit-split-date]')"), 'delegation must match the split Date Change hook');
   assert.ok(setupSrc.includes("closest?.('[data-qc-split-date-save]')"), 'delegation must match the split Date Save hook');
-  assert.ok(setupSrc.includes('correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount })'), 'Date & Method Save must rewrite the stored payment via correctPayment — date + method change, the stored amount rides along verbatim (correctPayment does not carry amount over)');
+  // Batch26 QC1: the call also carries the digital fields and the
+  // strictDigitalReference option on a channel change to digital.
+  assert.ok(setupSrc.includes('correctPayment(getState(), activeReceipt.customerId, activeReceipt.month, activeReceipt.paymentId, { date, method, amount: livePayment?.amount, ...digitalFields }, undefined, { strictDigitalReference: channelChange && isDigitalPaymentMethod(method) })'), 'Date & Method Save must rewrite the stored payment via correctPayment — date + method change, the stored amount rides along verbatim (correctPayment does not carry amount over)');
   assert.ok(setupSrc.includes('updateCustomerProfile(getState(), activeReceipt.customerId, { nextDueDateOverride: value })'), 'Next due Save must write the override through updateCustomerProfile');
   assert.ok(setupSrc.includes("updateCustomerProfile(getState(), activeReceipt.customerId, { nextDueDateOverride: '' })"), 'Reset to auto must clear the override through updateCustomerProfile');
-  assert.ok(setupSrc.includes('activeReceipt = { ...activeReceipt, date, method }'), 'a correction must spread-update the snapshot so the card and draft stay fresh');
+  assert.ok(setupSrc.includes(': { ...activeReceipt, date, method };'), 'a correction must spread-update the snapshot so the card and draft stay fresh');
 });
 
 // --- Split legs: the correction mapping (module level) ---
@@ -544,6 +546,8 @@ test('date+method: Change opens the editor; Save rewrites the stored payment and
     assert.ok(html.includes('data-qc-datemethod-method'), 'the method select opens on the card');
     await inputHook(getEl, '[data-qc-datemethod-date]', newDate);
     await changeHook(getEl, '[data-qc-datemethod-method]', 'Easypaisa');
+    // Batch26 QC1: Cash-to-digital must name its TID before saving.
+    await inputHook(getEl, '[data-qc-datemethod-txn]', 'EP-TEST-001');
     await clickHook(getEl, '[data-qc-datemethod-save]');
     const payment = getState().customers[0].bills.find((b) => b.month === MONTH)?.payments?.[0];
     assert.equal(payment.date, newDate, 'the stored payment carries the corrected date');
@@ -596,6 +600,8 @@ test('date+method: a shop-settled receipt refuses a method change but still allo
     // Method change on a settled receipt: blocked (SISP-156).
     await clickHook(getEl, '[data-qc-edit-datemethod]');
     await changeHook(getEl, '[data-qc-datemethod-method]', 'Easypaisa');
+    // Batch26 QC1: Cash-to-digital must name its TID before saving.
+    await inputHook(getEl, '[data-qc-datemethod-txn]', 'EP-TEST-001');
     await clickHook(getEl, '[data-qc-datemethod-save]');
     assert.equal(payment.method, 'Cash', 'a settled receipt must keep its channel');
     let html = getEl('quickCollectReceiptCard').innerHTML;
@@ -697,6 +703,8 @@ test('undo (D8): after a Date/Method correction the 5s undo still deletes the re
     await clickHook(getEl, '[data-qc-edit-datemethod]');
     await inputHook(getEl, '[data-qc-datemethod-date]', daysFromToday(-5));
     await changeHook(getEl, '[data-qc-datemethod-method]', 'Easypaisa');
+    // Batch26 QC1: Cash-to-digital must name its TID before saving.
+    await inputHook(getEl, '[data-qc-datemethod-txn]', 'EP-TEST-001');
     await clickHook(getEl, '[data-qc-datemethod-save]');
     const corrected = getState().customers[0].bills.find((b) => b.month === MONTH)?.payments?.find((p) => p.id === paymentId);
     assert.equal(corrected.date, daysFromToday(-5), 'precondition: the correction landed');
@@ -725,6 +733,8 @@ test('draft: a Date/Method correction refreshes the share draft with the new dat
     await clickHook(getEl, '[data-qc-edit-datemethod]');
     await inputHook(getEl, '[data-qc-datemethod-date]', newDate);
     await changeHook(getEl, '[data-qc-datemethod-method]', 'Easypaisa');
+    // Batch26 QC1: Cash-to-digital must name its TID before saving.
+    await inputHook(getEl, '[data-qc-datemethod-txn]', 'EP-TEST-001');
     await clickHook(getEl, '[data-qc-datemethod-save]');
     const after = getEl('rsdReceiptShareDraft').innerHTML;
     assert.ok(after.includes('Easypaisa'), 'the draft must carry the corrected method');

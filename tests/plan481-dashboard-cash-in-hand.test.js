@@ -202,7 +202,7 @@ test('cash in hand render: the figure, the count, and the empty state land in th
   };
   renderDashboardCashInHand(doc, summary);
   assert.equal(els.cihCashTotal.textContent, 'PKR 4,900.50');
-  assert.equal(els.cihCashLine.textContent, '3 payments in hand · Oldest 2026-11-02 · 6d pending'); // Batch25 ek satar
+  assert.equal(els.cihCashLine.textContent, '3 payments in hand · Oldest 2026-11-02 · 6d in hand'); // Batch25 ek satar
   assert.equal(els.cihCashEmpty.hidden, true);
   // PKR only — no other currency symbol or code appears anywhere.
   for (const el of Object.values(els)) {

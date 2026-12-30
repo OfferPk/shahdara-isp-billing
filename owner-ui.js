@@ -129,10 +129,37 @@ export function recoveryRowDays(row) {
 // number when different — one resolved number used to hide the
 // primary and send Call to the WhatsApp number. Same digits in
 // 03xx / +92xx form are one line. Landlord number never shows.
+// Batch26 Due: ek hi number ki har shakl ek canonical shakl —
+// 0092… / 92… / +92… / 3… / 03… (Urdu digits samait) sab
+// 03xxxxxxxxx bantay hain, taake wohi number do-teen satron
+// mein na dikhay. Mobile shakl na ho to digits waisay ke waisay
+// (landline dedupe sirf exact digits par). Display value aur
+// edit field mapping achhootay hain — sirf pehchan canonical hai.
+export function recoveryCanonicalPhoneDigits(value) {
+  const digits = String(value ?? '').normalize('NFKC')
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String(ch.charCodeAt(0) & 0xF))
+    .replace(/\D/g, '');
+  const mobile = /^(?:0092|92)?0?(3\d{9})$/.exec(digits);
+  return mobile ? `0${mobile[1]}` : digits;
+}
+
+// Batch26 Due: satar ka amal wohi jo label kehta hai — WhatsApp
+// satar wa.me kholti hai (voice call nahi), Call/Alternate satar
+// tel: dial karti hai. Canonical mobile se +92 shakl banti hai;
+// ghair-mobile par purana saaf digits wala raasta barqarar hai.
+export function recoveryPhoneHref(line) {
+  const canonical = recoveryCanonicalPhoneDigits(line?.value);
+  const intl = /^03\d{9}$/.test(canonical) ? `92${canonical.slice(1)}` : null;
+  if (line?.kind === 'whatsapp') {
+    return intl ? `https://wa.me/${intl}` : `https://wa.me/${canonical}`;
+  }
+  return intl ? `tel:+${intl}` : `tel:${String(line?.value ?? '').replace(/[^+\d]/g, '')}`;
+}
+
 export function recoveryPhoneLines(customer) {
   if (!customer) return [];
   const clean = (v) => String(v ?? '').trim();
-  const digits = (v) => clean(v).replace(/\D/g, '').replace(/^92(?=3\d{9}$)/, '0');
+  const digits = recoveryCanonicalPhoneDigits;
   const phone = clean(customer.phone) || clean(customer.customerPhone); // Batch21 legacy fallback
   // Batch23 Due: the line names the field the number actually
   // came from — an alias-only number edits from `customerPhone`
@@ -156,6 +183,49 @@ export function recoveryPhoneLines(customer) {
   return lines;
 }
 
+// Batch26 Due: Collect ka due-now seam — Due card ki apni satar
+// se woh hisay jo aaj wasool honay hain (due bills + manual
+// baqaya + ticket/boost charges) alag, aur jo aaj ke suggested/
+// payable mein kabhi nahi ghustay woh alag named: aglay mahinay
+// ka bill (sirf advance tick par wasool hota hai) aur
+// installation baqaya (Collect mein bill payment kabhi nahi
+// banta — woh Due card ke installation editor se wasool hota
+// hai). Collect sirf customerId par khulta tha, is liye January
+// ka bill December ki wasooli mein ghus jata tha aur
+// installation kul se ghayab tha. Seam openCollect ke saath
+// jata hai; QC defaults bhi yehi qanoon rakhtay hain.
+export function recoveryCollectSeam(row) {
+  const cents = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  };
+  const futureBillCents = cents(row?.futureBillCents);
+  const installationPendingCents = cents(row?.installationPendingCents);
+  const partsCents = cents(row?.dueBillDuesCents) + cents(row?.manualBaqayaCents) + cents(row?.chargesCents);
+  // Row ke hisay na hon to kul se future/installation nikaal kar
+  // due-now banta hai — andaza kabhi nahi, sirf wohi ghatao jo
+  // card par named hai.
+  const dueNowCents = partsCents > 0 || row?.dueBillDuesCents !== undefined
+    ? partsCents
+    : Math.max(0, cents(row?.outstandingCents) - futureBillCents - installationPendingCents);
+  return {
+    source: 'due-list',
+    customerId: row?.customerId ?? null,
+    dueNowCents,
+    suggestedCents: dueNowCents,
+    payableCents: dueNowCents,
+    dueBillDuesCents: cents(row?.dueBillDuesCents),
+    manualBaqayaCents: cents(row?.manualBaqayaCents),
+    chargesCents: cents(row?.chargesCents),
+    futureBillCents,
+    futureMonth: row?.futureMonth ?? null,
+    futureDueDate: row?.futureDueDate ?? null,
+    futureBills: Array.isArray(row?.futureBills) ? row.futureBills : [],
+    installationPendingCents,
+    installationStatus: row?.installationStatus ?? null,
+  };
+}
+
 // Batch19 DUE2: the draft details from one scorer row — the real
 // split (bill dues / manual baqaya / ticket / boost), old bill
 // arrears alone as Previous balance, arrears/current cents and
@@ -173,12 +243,19 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
   // (PKT) the overdue judgement is made against; absent, the draft
   // builder falls back to today in Asia/Karachi.
   const promiseAmount = Number(row?.promiseAmount);
+  // Batch26 Due: ghalat calendar waada tareekh (2026-02-31) draft
+  // mein nahi jati — scorer bhi yehi sakht jaanch rakhta hai, is
+  // liye chip, High floor aur draft satar teeno ek saath ghayab
+  // hotay hain, aadha sach kabhi nahi dikhta.
+  const promiseDateText = typeof row?.promiseDate === 'string' ? row.promiseDate.trim() : '';
+  const promiseDateValid = /^\d{4}-\d{2}-\d{2}$/.test(promiseDateText)
+    && new Date(`${promiseDateText}T00:00:00Z`).toISOString().slice(0, 10) === promiseDateText;
   const promiseAsOf = referenceDate instanceof Date && !Number.isNaN(referenceDate.getTime())
     ? referenceDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' })
     : (/^\d{4}-\d{2}-\d{2}$/.test(String(referenceDate ?? '').slice(0, 10)) ? String(referenceDate).slice(0, 10) : null);
   return {
-    promiseDate: typeof row?.promiseDate === 'string' && row.promiseDate.trim() ? row.promiseDate.trim() : null,
-    promiseAmount: Number.isFinite(promiseAmount) && promiseAmount > 0 ? promiseAmount : null,
+    promiseDate: promiseDateValid ? promiseDateText : null,
+    promiseAmount: promiseDateValid && Number.isFinite(promiseAmount) && promiseAmount > 0 ? promiseAmount : null,
     promiseAsOf,
     outstanding: row?.outstanding ?? 0,
     // Previous balance is old bill arrears only now.
@@ -320,21 +397,49 @@ export function recoveryPriorityMatches(row, priority) {
 // install) names the installation-baqaya rows. Batch24: extracted
 // so the exact-ID helpers read the same remaining query the row
 // match does ("installation #102" is install-pending AND #102).
-const RECOVERY_INSTALL_WORDS = new Set(['installation', 'install', 'انسٹالیشن', 'انسٹال']);
-export function recoveryQueryWithoutInstallWords(query) {
+// Batch26 Due: card par likhay baqi lafz bhi search token hain —
+// waada/wada/promise/وعدہ, charges/charge/چارجز/چارج,
+// baqaya/bakaya/بقایا aur arrears. Har token ek AND shart hai
+// ("ali waada charges" = Ali AND waada AND charges), aur
+// exact-ID helpers bhi yehi token nikaal kar baqi query parhtay
+// hain ("waada #102" = waada AND #102, exact-ID achhoota).
+const RECOVERY_CARD_WORDS = new Map([
+  ...['installation', 'install', 'انسٹالیشن', 'انسٹال'].map(word => [word, 'installation']),
+  ...['waada', 'wada', 'promise', 'وعدہ'].map(word => [word, 'waada']),
+  ...['charges', 'charge', 'چارجز', 'چارج'].map(word => [word, 'charges']),
+  ...['baqaya', 'bakaya', 'بقایا', 'بقايا'].map(word => [word, 'baqaya']),
+  ...['arrears', 'arrear'].map(word => [word, 'arrears']),
+]);
+export function recoveryQueryWithoutCardWords(query) {
   const words = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const hasInstallWord = words.some(word => RECOVERY_INSTALL_WORDS.has(word));
+  const conditions = [...new Set(words.map(word => RECOVERY_CARD_WORDS.get(word)).filter(Boolean))];
   return {
-    hasInstallWord,
-    query: hasInstallWord ? words.filter(word => !RECOVERY_INSTALL_WORDS.has(word)).join(' ') : words.join(' ')
+    conditions,
+    hasInstallWord: conditions.includes('installation'),
+    query: conditions.length ? words.filter(word => !RECOVERY_CARD_WORDS.has(word)).join(' ') : words.join(' ')
   };
+}
+export function recoveryQueryWithoutInstallWords(query) {
+  const split = recoveryQueryWithoutCardWords(query);
+  return { hasInstallWord: split.hasInstallWord, query: split.query };
+}
+// Batch26 Due: ek card-token shart row par sach hai ya nahi.
+// Waada card chip wala qanoon hai (promiseDate ho, aaj ka ho ya
+// aanay wala — pill ka waadaDue is se tang hai, woh achhoota).
+export function recoveryCardWordMatches(row, condition) {
+  if (condition === 'installation') return row?.installationPendingCents > 0;
+  if (condition === 'waada') return !!row?.waadaDue || !!row?.promiseDate;
+  if (condition === 'charges') return row?.chargesCents > 0;
+  if (condition === 'baqaya') return row?.manualBaqayaCents > 0;
+  if (condition === 'arrears') return row?.arrearsCents > 0 || row?.billArrearsCents > 0;
+  return true;
 }
 
 // Batch24 Due: the exact customer number a query names, through
 // the shared canonical parser (receipt shapes included), or null
 // when the query names no exact customer.
 export function recoveryExactIdForQuery(query) {
-  return parseCanonicalCustomerNumber(recoveryQueryWithoutInstallWords(query).query);
+  return parseCanonicalCustomerNumber(recoveryQueryWithoutCardWords(query).query);
 }
 const isExactRecoveryIdRow = (row, exactId) => exactId !== null
   && parseCanonicalCustomerNumber(row?.customerNumber) === exactId;
@@ -420,10 +525,15 @@ export function recoveryRowMatches(row, customer, filter = {}) {
   // the very word on their card. The token is an AND condition:
   // "ali installation" is Ali AND installation pending; the word
   // alone lists every installation-pending row.
-  const installSplit = recoveryQueryWithoutInstallWords(query);
-  if (installSplit.hasInstallWord) {
-    if (!(row.installationPendingCents > 0)) return false;
-    query = installSplit.query;
+  // Batch26 Due: waada/charges/baqaya/arrears (Urdu shaklon
+  // samait) bhi yehi AND-token hain. Shart sach ho to baqi query
+  // aagay chalti hai; shart jhooti ho to poori asal query naam/
+  // area match ke liye barqarar rehti hai — jis customer ke naam
+  // mein hi woh lafz ho woh ghayab nahi hota.
+  const cardSplit = recoveryQueryWithoutCardWords(query);
+  if (cardSplit.conditions.length
+    && cardSplit.conditions.every(condition => recoveryCardWordMatches(row, condition))) {
+    query = cardSplit.query;
     if (!query) return true;
   }
   // Batch24 Due: exact-ID qanoon, shared canonical parser se —
@@ -1118,7 +1228,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         const phoneEditorHtml=`<div class="recovery-phone-editor" style="width:100%"><input type="tel" inputmode="tel" autocomplete="off" placeholder="03XX XXXXXXX" aria-label="${escapeHtml(t('due_mobile_number_aria'))}"${phoneError?` aria-describedby="${phoneErrorId}"`:''}${phoneInvalid?' aria-invalid="true"':''} data-recovery-phone-input="${escapeHtml(row.customerId)}" value="${escapeHtml(recoveryPhoneEditing?.value??'')}"><button class="secondary-button" type="button" data-recovery-phone-save="${escapeHtml(row.customerId)}">${escapeHtml(t('save'))}</button><button class="secondary-button" type="button" data-recovery-phone-cancel="${escapeHtml(row.customerId)}">${escapeHtml(t('cancel'))}</button>${phoneError?`<p class="form-error" id="${phoneErrorId}" role="alert">${escapeHtml(phoneError)}</p>`:''}</div>`;
         const addPhoneBtnHtml=`<button class="secondary-button recovery-add-phone" type="button" style="min-height:44px" aria-label="${escapeHtml(t('due_add_phone_aria',null,{name:cardName}))}" data-recovery-add-phone="${escapeHtml(row.customerId)}">${escapeHtml(t('recovery_add_phone'))}</button>`;
         const phoneLines=recoveryPhoneLines(customer);
-        const facePhoneHtml=editing?phoneEditorHtml:(phoneLines.map(line=>`<p class="recovery-phone-line" style="display:flex;align-items:center;gap:6px;min-height:44px;margin:0"><span aria-hidden="true">📱</span><span>${escapeHtml(t(phoneLineLabels[line.kind]))}</span><a href="tel:${escapeHtml(line.value.replace(/[^+\d]/g,''))}" aria-label="${escapeHtml(t('due_call_aria',null,{name:cardName,number:line.value}))}"><bdi>${escapeHtml(line.value)}</bdi></a><button class="secondary-button" type="button" style="min-width:44px;min-height:44px" aria-label="${escapeHtml(t('due_edit_phone_aria',null,{name:cardName,label:t(phoneLineLabels[line.kind])}))}" data-recovery-edit-phone="${escapeHtml(row.customerId)}" data-recovery-edit-field="${escapeHtml(line.field)}">✏️</button></p>`).join('')+(!savedPhone.trim()?addPhoneBtnHtml:''));
+        const facePhoneHtml=editing?phoneEditorHtml:(phoneLines.map(line=>`<p class="recovery-phone-line" style="display:flex;align-items:center;gap:6px;min-height:44px;margin:0"><span aria-hidden="true">📱</span><span>${escapeHtml(t(phoneLineLabels[line.kind]))}</span><a href="${escapeHtml(recoveryPhoneHref(line))}"${line.kind==='whatsapp'?' target="_blank" rel="noopener noreferrer"':''} aria-label="${escapeHtml(line.kind==='whatsapp'?(t('due_whatsapp_aria',null,{name:cardName,number:line.value})==='due_whatsapp_aria'?`WhatsApp ${cardName} — ${line.value}`:t('due_whatsapp_aria',null,{name:cardName,number:line.value})):t('due_call_aria',null,{name:cardName,number:line.value}))}"><bdi>${escapeHtml(line.value)}</bdi></a><button class="secondary-button" type="button" style="min-width:44px;min-height:44px" aria-label="${escapeHtml(t('due_edit_phone_aria',null,{name:cardName,label:t(phoneLineLabels[line.kind])}))}" data-recovery-edit-phone="${escapeHtml(row.customerId)}" data-recovery-edit-field="${escapeHtml(line.field)}">✏️</button></p>`).join('')+(!savedPhone.trim()?addPhoneBtnHtml:''));
         // The WhatsApp row: a working draft gets the green Send button
         // (50%) beside the template selector (50%); no saved number
         // gets the inline Add Phone editor instead of a dead link; a
@@ -1354,12 +1464,15 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
       }
       const collectBtn=target?.closest?.('[data-recovery-collect]');
       if(collectBtn){
-        // Collect opens the payment collection pre-filled with the
-        // outstanding balance: the Quick Collect form's suggested
-        // amount is the customer's full payable, so the collector
-        // takes a full or partial receipt in one tap. A missing
-        // opener toasts instead of silently doing nothing.
-        if(typeof openCollect==='function')openCollect(collectBtn.dataset.recoveryCollect);
+        // Batch26 Due: Collect due-now seam ke saath khulta hai —
+        // suggested/payable sirf due bills + baqaya + charges;
+        // aglay mahinay ka bill alag named satar hai jo sirf
+        // advance tick par wasool hota hai, aur installation
+        // baqaya Collect mein bill payment kabhi nahi banta.
+        // A missing opener toasts instead of silently doing nothing.
+        const collectRow=lastRecoveryResult?.groups.flatMap(group=>group.customers)
+          .find(item=>String(item.customerId)===String(collectBtn.dataset.recoveryCollect))??null;
+        if(typeof openCollect==='function')openCollect(collectBtn.dataset.recoveryCollect,{dueCollectSeam:recoveryCollectSeam(collectRow)});
         else if(typeof onToast==='function')onToast(t('due_collect_unavailable'));
         return;
       }
@@ -1439,6 +1552,11 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
   }
   function renderRecovery() {
     const host=$('#duesRecoveryGroups');if(!host)return;
+    // Batch26 Due: re-render (Bill/Package Reminder waada ya
+    // phone badalnay ke baad) search/filter closure mein pehle
+    // se mehfooz hain; scroll bhi wahin rehta hai jahan Chief
+    // thay — card taaza, jagah wahi.
+    const recoveryScrollY=typeof window!=='undefined'&&Number.isFinite(window.scrollY)?window.scrollY:null;
     const state=getState(),referenceDate=new Date();
     const result=buildSmartDuesRecovery(state,referenceDate,null,recoveryChargesByCustomer(state,loadTickets(),referenceDate));
     lastRecoveryResult=result;
@@ -1462,6 +1580,7 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
     renderRecoveryMohallaOptions(result);
     wireRecoveryGroupsOnce();
     renderRecoveryGroups(result);
+    if(recoveryScrollY!==null&&window.scrollY!==recoveryScrollY)window.scrollTo(0,recoveryScrollY);
   }
   function renderSmartAlerts() {
     const host=$('#smartAlertsList');if(!host)return;

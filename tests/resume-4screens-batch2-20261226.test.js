@@ -11,6 +11,7 @@ const qc = read('nav-quick-collect.js');
 const owner = read('owner-ui.js');
 const index = read('index.html');
 const homeToday = read('home-today.js');
+const core = read('core.js');
 
 // Chief 2026-12-26 batch 2: Quick Collect, Due List, Customers, Dashboard.
 // Pattern-fake data only.
@@ -95,8 +96,10 @@ test('Dashboard: 5 KPI cards tappable to their surfaces', () => {
 
 test('Dashboard: Today sub-line count + cash/digital from non-voided today payments', () => {
   assert.match(index, /id="kpiTodaySub"/);
-  assert.match(app, /payment\.voided === true\) continue/);
-  assert.match(app, /isCashPaymentMethod\(payment\.method\)/);
+  // Batch26: Today sub-line shared builder core.todayCollectionBreakdown.
+  assert.match(app, /todayCollectionBreakdown\(state, todayKey\)/);
+  assert.match(core, /isVoidedPayment\(payment\)/);
+  assert.match(core, /isCashPaymentMethod\(payment\.method\)/);
   assert.match(app, /dash_today_cash_digital/);
 });
 

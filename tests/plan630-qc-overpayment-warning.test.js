@@ -184,6 +184,8 @@ async function withController(state, fn) {
 // posts — a submit alone records nothing; the operator confirms the
 // same figures, then the form posts.
 async function submitAndConfirm(getEl, getState) {
+  // Batch26 QC: no silent Cash — the operator picks Cash explicitly.
+  if (!getEl('quickCollectMethodSelect').value) { getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); }
   await getEl('quickCollectPaymentForm').dispatch('submit');
   assert.deepEqual(paymentsOf(getState(), OCT), [],
     'Plan 382: the first submit shows the summary — nothing posts yet');
@@ -449,6 +451,7 @@ test('C9: picking another month in the month select re-states the warning', asyn
 test('M1: the confirm summary carries the extra — unpicked, then picked', async () => {
   await withController(octUnpaidState(), async ({ controller, getEl, getState, toasts }) => {
     controller.open('seed-001');
+    getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash
     await typeAmount(getEl, '3500');
     await getEl('quickCollectPaymentForm').dispatch('submit');
     const summaryHtml = getEl('quickCollectConfirmSummary').innerHTML;
@@ -473,6 +476,7 @@ test('M1: the confirm summary carries the extra — unpicked, then picked', asyn
 test('M2: direct-save stays excluded on an overpayment — the confirm step always runs', async () => {
   await withController(octUnpaidState(), async ({ controller, getEl, getState, toasts }) => {
     controller.open('seed-001');
+    getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash
     await typeAmount(getEl, '3500');
     assert.equal(getEl('quickCollectDirectSaveBtn').hidden, true,
       'the direct-save button hides when the amount exceeds the dues');

@@ -29,7 +29,7 @@ test('Due: one shared allocation hisaab, area/package search, tel link', () => {
   // Batch4: area/package search rides the shared matcher now.
   assert.match(owner, /const textFields = \[row\?\.name, customer\?\.name, customer\?\.nameUrdu, row\?\.area, row\?\.package,/); // batch20 search parity fields
   assert.match(owner, /customer\?\.area, customer\?\.mohalla, customer\?\.zone, customer\?\.address, \.\.\.aliasFields\]/);
-  assert.match(owner, /href="tel:/);
+  assert.match(owner, /tel:\+\$\{intl\}/); // Batch26 Due3 canonical tel href builder
 });
 
 test('Customers: list search resets to page 1', () => {

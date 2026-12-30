@@ -317,5 +317,6 @@ test('overhaul host wiring: app passes the Collect and Waada openers into the ow
   assert.ok(app.includes('\nfunction openGroupWaadaDialog(customerId) {'), 'openGroupWaadaDialog is a module-level declaration, visible to the call site');
   assert.ok(app.indexOf('\nfunction openGroupWaadaDialog(customerId) {') < app.indexOf('refreshOwnerCenter = setupOwnerCenter({'), 'the declaration precedes the setupOwnerCenter call');
   assert.ok(app.includes('function openGroupWaadaDialog(customerId)'), 'one Waada dialog serves the group flow and the recovery card');
-  assert.ok(app.includes('window.quickCollectModalController?.open?.(customerId)'), 'Collect opens the Quick Collect modal pre-filled for the customer');
+  // Batch26 Due: opener due-now seam options bhi aagay bhejta hai.
+  assert.ok(app.includes('window.quickCollectModalController?.open?.(customerId,options)'), 'Collect opens the Quick Collect modal pre-filled for the customer');
 });

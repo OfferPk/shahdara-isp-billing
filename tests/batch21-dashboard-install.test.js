@@ -148,12 +148,14 @@ test('B21 closing report: Dec Jan Feb har mahina + barhta kul, live alag', () =>
     ]
   };
   const report = monthlyClosingReport(state, null, REF);
-  assert.deepEqual(report.rows.map((row) => [row.month, row.pending, row.cumulative, row.saved]), [
-    ['2026-12', 1000, 1000, true],
-    ['2027-01', 2500, 3500, true],
-    ['2027-02', 3000, 6500, true]
+  // Batch26: Jan/Feb REF (Dec) se future hain — alag labelled,
+  // cumulative nahi barhatay.
+  assert.deepEqual(report.rows.map((row) => [row.month, row.pending, row.cumulative, row.saved, row.future]), [
+    ['2026-12', 1000, 1000, true, false],
+    ['2027-01', 2500, 1000, true, true],
+    ['2027-02', 3000, 1000, true, true]
   ]);
-  assert.equal(report.cumulativeTotal, 6500);
+  assert.equal(report.cumulativeTotal, 1000);
   // Chal raha mahina snapshot mein na ho to live satar
   const live = monthlyClosingReport({ customers: [], monthlyClosings: [{ month: '2026-11', pending: 500 }] }, 1500, REF);
   assert.deepEqual(live.rows.map((row) => [row.month, row.pending, row.cumulative, row.saved]), [

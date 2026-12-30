@@ -24,7 +24,7 @@
 // snapshot ek hi definition gintay hain (core monthPendingCents:
 // ghair-archived priced bill ka allocation baqaya).
 
-import { calculatePaymentAllocations, canonicalBillMonth, dedupedCustomerMonthBills, manualBaqayaOutstandingCents, monthPendingCents, monthsForHistory, formatPKR } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, manualBaqayaOutstandingCents, monthPendingCents, monthsForHistory, formatPKR } from './core.js';
 import { installationFeeQueueRows, parseInstallationFeeInput } from './installation-dashboard.js';
 import { t } from './nav-language.js';
 
@@ -290,7 +290,7 @@ export function duesBreakdown(state, referenceDate = new Date()) {
   let olderManualCents = 0;
   let futureCents = 0;
   for (const customer of (Array.isArray(state?.customers) ? state.customers : [])) {
-    if (!customer || typeof customer !== 'object' || customer.archived) continue;
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) continue;
     for (const { month } of dedupedCustomerMonthBills(customer)) {
       if (month === currentMonth || month === nextMonth) continue;
       const balance = allocations.forMonth?.(customer.id, month)?.balanceDueCents;
@@ -345,11 +345,11 @@ export function monthlyClosingReport(state, livePending = null, referenceDate = 
   }
   const rows = [...byMonth.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([month, pending]) => ({ month, pending, saved: true, missing: false }));
+    .map(([month, pending]) => ({ month, pending, saved: true, missing: false, future: month > currentMonth }));
   if (livePending !== null && livePending !== undefined
     && Number.isFinite(Number(livePending)) && Number(livePending) >= 0
     && !byMonth.has(currentMonth)) {
-    rows.push({ month: currentMonth, pending: roundMoney(Number(livePending)), saved: false, missing: false });
+    rows.push({ month: currentMonth, pending: roundMoney(Number(livePending)), saved: false, missing: false, future: false });
   }
   if (byMonth.size) {
     const earliestSaved = [...byMonth.keys()].sort()[0];
@@ -357,14 +357,17 @@ export function monthlyClosingReport(state, livePending = null, referenceDate = 
     let month = earliestSaved < capStart ? capStart : earliestSaved;
     for (; month < currentMonth; month = shiftMonthKey(month, 1)) {
       if (!byMonth.has(month)) {
-        rows.push({ month, pending: null, saved: false, missing: true });
+        rows.push({ month, pending: null, saved: false, missing: true, future: false });
       }
     }
   }
   rows.sort((a, b) => a.month.localeCompare(b.month));
+  // Batch26: aanay walay mahinay ka mehfooz snapshot (kharab/
+  // aagay ki tareekh) cumulative nahi barhata — woh future:true
+  // alag labelled satar hai, cumulativeTotal se bahar hai.
   let cumulative = 0;
   for (const row of rows) {
-    if (!row.missing) cumulative = roundMoney(cumulative + row.pending);
+    if (!row.missing && !row.future) cumulative = roundMoney(cumulative + row.pending);
     row.cumulative = cumulative;
   }
   return { rows, cumulativeTotal: cumulative, currentMonth };
@@ -395,7 +398,9 @@ const B24_FALLBACK = {
   b24_install_save_aria: { en: '{subject} ki installation save karein', ur: '{subject} کی انسٹالیشن محفوظ کریں' },
   b24_install_clear_aria: { en: '{subject} ki installation clear karein', ur: '{subject} کی انسٹالیشن صاف کریں' },
   b24_install_pending_aria: { en: '{subject} ka installation baqaya', ur: '{subject} کا انسٹالیشن بقایا' },
-  b24_install_paid_aria: { en: '{subject} ke diye hue installation paisay', ur: '{subject} کے دیے ہوئے انسٹالیشن پیسے' }
+  b24_install_paid_aria: { en: '{subject} ke diye hue installation paisay', ur: '{subject} کے دیے ہوئے انسٹالیشن پیسے' },
+  // Batch26 naya key (integrator nav-language EN+UR joday ga):
+  b26_closing_future: { en: 'Future month — not in cumulative', ur: 'آنے والا مہینہ — مجموعے میں شامل نہیں' }
 };
 function b24Text(key, lang, params = {}) {
   const translated = t(key, lang, params);
@@ -494,9 +499,10 @@ export function installPendingDashboardHtml({ state, lang, referenceDate = new D
     ? `<div class="b21-row"><span>${escapeHtml(monthLabel(row.month, lang))} · ${escapeHtml(t('b23_closing_missing', lang))}</span>`
       + `<span>${escapeHtml(t('b23_closing_no_record', lang))}</span></div>`
     : `<div class="b21-row">`
-      + `<span>${escapeHtml(monthLabel(row.month, lang))} · ${escapeHtml(t(row.saved ? 'b21_closing_saved' : 'b21_closing_live', lang))}</span>`
+      + `<span>${escapeHtml(monthLabel(row.month, lang))} · ${escapeHtml(row.future ? b24Text('b26_closing_future', lang) : t(row.saved ? 'b21_closing_saved' : 'b21_closing_live', lang))}</span>`
       + `<span>${escapeHtml(t('b21_closing_pending', lang))} <strong>${escapeHtml(formatPKR(row.pending))}</strong>`
-      + ` · ${escapeHtml(t('b21_closing_cumulative', lang))} <strong>${escapeHtml(formatPKR(row.cumulative))}</strong></span></div>`)).join('');
+      + (row.future ? '' : ` · ${escapeHtml(t('b21_closing_cumulative', lang))} <strong>${escapeHtml(formatPKR(row.cumulative))}</strong>`)
+      + `</span></div>`)).join('');
   const closingHtml = `<details class="b21-closing"${dir}>`
     + `<summary><strong>${escapeHtml(t('b21_closing_title', lang))}</strong> · `
     + `${escapeHtml(t('b22_closing_still_due', lang))} `

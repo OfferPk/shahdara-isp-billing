@@ -32,7 +32,7 @@
 
 import { getDailyCashHandovers, formatDateYmd, isPhysicalCashMethod, resolveCollectorName, resolveShopLocation } from './dashboard-daily-closing.js';
 import { formatPKR } from './core.js';
-import { t } from './nav-language.js';
+import { t, getAppLanguage } from './nav-language.js';
 import { reversalLinkOf } from './reversal-link.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -304,7 +304,7 @@ function handoverCreditCents(handover) {
  *   read, so every cash receipt counts as still in hand
  * @returns {Object} { today, amountCents, count, oldestDate,
  *   oldestAgeDays, todayUnhandedCents, olderUnhandedCents,
- *   todayHandedCents } — money in integer cents; count is the
+ *   todayHandedCents, handedReversalRecoverCents } — money in integer cents; count is the
  *   number of cash payments with cash still in hand. Batch11
  *   bridge fields: todayUnhandedCents + olderUnhandedCents always
  *   equals amountCents, and todayHandedCents is today's cash
@@ -317,6 +317,7 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
   const summary = {
     today, amountCents: 0, count: 0, oldestDate: null, oldestAgeDays: 0,
     todayUnhandedCents: 0, olderUnhandedCents: 0, todayHandedCents: 0,
+    handedReversalRecoverCents: 0,
   };
   if (!today) return summary;
   const safeState = normalizedState(state);
@@ -350,7 +351,7 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
       if (!receipt?.isCash) continue;
       const cents = receiptCents(Math.abs(receipt.amount));
       if (cents === null) continue;
-      const row = { ...receipt, date, remainingCents: receipt.isReversal ? 0 : cents, reversalCents: receipt.isReversal ? cents : 0 };
+      const row = { ...receipt, date, remainingCents: receipt.isReversal ? 0 : cents, reversalCents: receipt.isReversal ? cents : 0, handedCents: 0, recoverCents: 0 };
       if (receipt.isReversal) reversals.push(row);
       else { receipts.push(row); allPositive.push(row); }
     }
@@ -358,30 +359,17 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
   }
   const identityKeys = (row) => [row.paidBy, row.collectorName, row.shopName]
     .map((value) => collectorKeyOf(value)).filter(Boolean);
-  for (const reversal of reversals) {
-    let left = reversal.reversalCents;
-    const reversalKeys = new Set(identityKeys(reversal));
-    // Asal receipt pool mein ho to reversal sirf usi tak had hai —
-    // zyada reversal doosray ki cash nahi khata. Asal na mile to
-    // collector pehchan wala pool net hota hai.
-    const originals = reversal.reversesPaymentId
-      ? allPositive.filter((row) => String(row.paymentId) === String(reversal.reversesPaymentId))
-      : [];
-    const candidates = originals.length ? originals
-      : allPositive.filter((row) => identityKeys(row).some((key) => reversalKeys.has(key)));
-    for (const row of candidates) {
-      if (left <= 0) break;
-      if (row.remainingCents <= 0) continue;
-      const applied = Math.min(row.remainingCents, left);
-      row.remainingCents -= applied;
-      left -= applied;
-    }
-  }
+  // Batch26 Dashboard: handover credit PEHLE usi tareekh ke pool
+  // ko band karta hai (named pehle, All Till baad mein), phir
+  // reversal lagta hai. Pehle reversal lagne se handover credit
+  // baqi pool par migrate ho kar doosray collector ki cash kha
+  // jata tha. Ab reversal sirf asal receipt ke ghair-handed
+  // hissay ko ghatata hai; handed hissa wapas-lena alag
+  // handedReversalRecoverCents hai — doosray ki cash kabhi nahi
+  // ghatti, Named aur All-Till dono par.
   for (const date of [...receiptsByDate.keys()].sort()) {
     const receipts = receiptsByDate.get(date);
     const records = [...(handoversByDate.get(date)?.values() ?? [])]
-      // Named collector pehle, All Till aakhir mein — All Till
-      // baqi bachi cash se ghata hai, named ka hissa do dafa nahi.
       .sort((a, b) => Number(a.isAll) - Number(b.isAll));
     for (const record of records) {
       let creditLeft = record.creditCents;
@@ -396,13 +384,45 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
         if (!matches) continue;
         const applied = Math.min(receipt.remainingCents, creditLeft);
         receipt.remainingCents -= applied;
+        receipt.handedCents += applied;
         creditLeft -= applied;
         if (date === today && Number.isSafeInteger(summary.todayHandedCents + applied)) {
           summary.todayHandedCents += applied;
         }
       }
     }
-    for (const receipt of receipts) {
+  }
+  for (const reversal of reversals) {
+    let left = reversal.reversalCents;
+    const reversalKeys = new Set(identityKeys(reversal));
+    const originals = reversal.reversesPaymentId
+      ? allPositive.filter((row) => String(row.paymentId) === String(reversal.reversesPaymentId))
+      : [];
+    const candidates = originals.length ? originals
+      : allPositive.filter((row) => identityKeys(row).some((key) => reversalKeys.has(key)));
+    for (const row of candidates) {
+      if (left <= 0) break;
+      if (row.remainingCents <= 0) continue;
+      const applied = Math.min(row.remainingCents, left);
+      row.remainingCents -= applied;
+      left -= applied;
+    }
+    // Handed hissa: cash ja chuki hai, reversal usay wapas-lena
+    // banata hai — alag gintee, kisi aur ki cash se nahi kat-ti.
+    for (const row of candidates) {
+      if (left <= 0) break;
+      const recoverable = row.handedCents - row.recoverCents;
+      if (recoverable <= 0) continue;
+      const applied = Math.min(recoverable, left);
+      row.recoverCents += applied;
+      left -= applied;
+      if (Number.isSafeInteger(summary.handedReversalRecoverCents + applied)) {
+        summary.handedReversalRecoverCents += applied;
+      }
+    }
+  }
+  for (const date of [...receiptsByDate.keys()].sort()) {
+    for (const receipt of receiptsByDate.get(date)) {
       const cents = receipt.remainingCents;
       if (cents <= 0) continue;
       const total = summary.amountCents + cents;
@@ -418,6 +438,32 @@ export function calculateCashInHand(state, referenceDate, storage = null) {
     summary.oldestAgeDays = Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${summary.oldestDate}T00:00:00Z`)) / 86400000));
   }
   return summary;
+}
+
+
+// Batch26 naye i18n keys (integrator nav-language EN+UR joday ga;
+// tab tak fallback wahi jumla hai, khaali key kabhi nahi):
+// b26_cash_oldest — Urdu "دن باقی" ghalat matlab tha (baqi din),
+// asal matlab "دن سے ہاتھ میں باقی" hai.
+// b26_cash_reversal_recover — handed reversal wapas-lena alag.
+const B26_FALLBACK = {
+  b26_cash_oldest: {
+    en: 'Oldest {date} · {days}d in hand',
+    ur: 'سب سے پرانی {date} · {days} دن سے ہاتھ میں باقی'
+  },
+  b26_cash_reversal_recover: {
+    en: 'Reversed after handover — recover {amount}',
+    ur: 'حوالگی کے بعد واپسی — {amount} واپس لینا ہے'
+  }
+};
+function b26Text(key, params = {}) {
+  const translated = t(key, null, params);
+  if (translated !== key) return translated;
+  let text = B26_FALLBACK[key]?.[getAppLanguage() === 'ur' ? 'ur' : 'en'] ?? key;
+  for (const [name, value] of Object.entries(params)) {
+    text = text.replaceAll(`{${name}}`, String(value ?? ''));
+  }
+  return text;
 }
 
 /**
@@ -456,8 +502,10 @@ export function renderDashboardCashInHand(doc, summary) {
   const showOldest = safeCount(summary.count) > 0 && summary.oldestDate && summary.oldestAgeDays > 0;
   const lineEl = doc.getElementById('cihCashLine');
   if (lineEl) {
+    const recoverCents = safeAmountCents(summary.handedReversalRecoverCents);
     lineEl.textContent = cashInHandCountText(summary)
-      + (showOldest ? ` · ${t('dash_cash_oldest', null, { date: summary.oldestDate, days: summary.oldestAgeDays })}` : '');
+      + (showOldest ? ` · ${b26Text('b26_cash_oldest', { date: summary.oldestDate, days: summary.oldestAgeDays })}` : '')
+      + (recoverCents > 0 ? ` · ${b26Text('b26_cash_reversal_recover', { amount: formatPKR(recoverCents / 100) })}` : '');
   }
   const emptyEl = doc.getElementById('cihCashEmpty');
   if (emptyEl) emptyEl.hidden = safeCount(summary.count) > 0;

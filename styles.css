@@ -17761,6 +17761,27 @@ dialog.help-guide-modal.billing-modal {
   color: var(--text-muted, var(--color-slate-500));
 }
 
+/* Batch26 Customers: hum-naam badge in the table name cell and the
+   profile header. At 360px the Area/Plan columns hide, so the badge
+   is the disambiguator that must stay readable — it wraps inside
+   its cell/slot (the shared badge rule is nowrap) and never
+   overlaps the name or phone lines. */
+.customer-name-text .same-name-badge,
+.detail-same-name .same-name-badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  margin-top: var(--space-1);
+}
+.detail-same-name {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.detail-same-name[hidden] {
+  display: none;
+}
+
 .table-plan-badge {
   display: inline-block;
   padding: 2px var(--space-2);

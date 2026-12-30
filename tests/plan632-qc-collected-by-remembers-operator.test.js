@@ -251,6 +251,8 @@ function plan632Controller(initialState) {
 
 /** Plan 382: submit shows the summary first; confirm, then submit again to post. */
 async function submitAndConfirm(h) {
+  // Batch26 QC: no silent Cash — the operator picks Cash explicitly.
+  if (!h.getEl('quickCollectMethodSelect').value) { h.getEl('quickCollectMethodSelect').value = 'Cash'; await h.getEl('quickCollectMethodSelect').dispatch('change'); }
   const before = paymentsOf(h.state, 'seed-001').length + paymentsOf(h.state, 'seed-002').length;
   await h.getEl('quickCollectPaymentForm').dispatch('submit');
   assert.equal(paymentsOf(h.state, 'seed-001').length + paymentsOf(h.state, 'seed-002').length, before,

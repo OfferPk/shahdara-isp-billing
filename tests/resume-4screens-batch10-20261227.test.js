@@ -103,6 +103,7 @@ function oracleCashInHand(state, referenceDate, storage = null) {
   const summary = {
     today, amountCents: 0, count: 0, oldestDate: null, oldestAgeDays: 0,
     todayUnhandedCents: 0, olderUnhandedCents: 0, todayHandedCents: 0,
+    handedReversalRecoverCents: 0,
   };
   if (!today) return summary;
   const safe = normalizedState(state);

@@ -188,7 +188,8 @@ test('QC3 pin: committed flag gates the not-saved message, draft cleared (single
   assert.match(nav, /let splitCommitted = false;/);
   assert.match(nav, /splitCommitted = true;/);
   const catchAt = nav.indexOf('if (paymentCommitted) {');
-  assert.ok(catchAt > 0 && catchAt < nav.indexOf("title: 'Payment not saved'", catchAt));
+  // Batch26 QC: the not-saved title is i18n now (qcText key).
+  assert.ok(catchAt > 0 && catchAt < nav.indexOf("qc_toast_payment_not_saved_title", catchAt));
   assert.match(nav.slice(catchAt, catchAt + 700), /clearQuickCollectDraft\(activeCustomerId\)/);
   assert.match(nav.slice(catchAt, catchAt + 700), /qc_toast_payment_saved/);
   const splitCatchAt = nav.indexOf('if (splitCommitted) {');

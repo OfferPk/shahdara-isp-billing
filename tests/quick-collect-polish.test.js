@@ -493,7 +493,7 @@ test('G10 direct: the button shows the one-screen label and hides when the colle
 test('G10 direct: the button is decided on form open, not only after a keystroke', () => {
   const at = wiring.indexOf('function openCustomerCollectionForm(');
   assert.ok(at > -1, 'open found');
-  const block = wiring.slice(at, at + 9000);
+  const block = wiring.slice(at, at + 12000); // Batch26 open block grew (method error clear + direct-save sync)
   assert.ok(block.includes('syncDirectSaveButton();'), 'sync called on open');
 });
 

@@ -752,7 +752,15 @@ export function sortTransactionsList(transactions, sortBy = 'date-desc') {
  * @param {Object} [options]
  * @returns {string} HTML string
  */
-export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = '', selectedBillingMonth = '', allocations = null, archived = false } = {}) {
+export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = '', selectedBillingMonth = '', allocations = null, archived = false, sameNameBadge = '' } = {}) {
+  // Batch26 Customers: the hum-naam (same-name) warning the card
+  // shows now rides the table row too. The caller passes the badge
+  // markup built from the render's ONE same-name index (app.js owns
+  // name-disambiguator; importing it here would risk a cycle and a
+  // second index build). Only a string is trusted; archived rows
+  // never carry it (the index is active-only, and the row says so
+  // even if a caller hands a badge in by mistake).
+  const sameNameBadgeHtml = !archived && typeof sameNameBadge === 'string' ? sameNameBadge : '';
   const custNum = customer.customerNumber || customer.id;
   const isSelected = customer.id === selectedCustomerId;
   const balance = getCustomerMonthBalance(customer, selectedBillingMonth, allocations);
@@ -805,6 +813,7 @@ export function renderCustomerTableRowMarkup(customer, { selectedCustomerId = ''
       <span class="customer-name-text">
         <strong dir="auto">${escapeHtml(displayCustomerName(customer, currentAppLanguage()))}</strong>
         ${knownAsNameFor(customer) ? `<small class="cust-ref">${escapeHtml(t(String(customer?.fatherOrReferenceName ?? '').trim() ? 'cust_card_ref_short' : 'cust_card_alias_short'))}: <bdi dir="auto">${escapeHtml(knownAsNameFor(customer))}</bdi></small>` : ''}
+        ${sameNameBadgeHtml}
         ${customer.phone ? `<small class="cust-phone"><bdi>${escapeHtml(customer.phone)}</bdi></small>` : ''}
       </span>
     </td>

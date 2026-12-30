@@ -3,7 +3,7 @@ import {
   addCustomer, deleteCustomer, archiveCustomer, unarchiveCustomer, recordWinBackOfferSent, updateCustomerProfile, saveBillMonth, addPayment, correctPayment,
   deletePayment, deleteBill, setPaymentWalletVerified, recordedAmount, customerPackageProfit, calculateDashboard, searchCustomers, filterCustomersByStatus, derivedBillStatus,
   listTransactions, buildMonthlyReport, effectiveBillStatus, calculatePaymentAllocations, buildPayrollSummary, addIncident, updateIncident,
-  deleteIncident, countCustomerIncidentsLast30Days, exportAllPayments, exportCustomerHistory, formatPKR, createJsonBackup, previewJsonBackupMerge, PAKISTAN_TIME_ZONE, autoClosePreviousMonth, buildMonthlyClosingSnapshot, isCashPaymentMethod, deriveDashboardBillRows,
+  deleteIncident, countCustomerIncidentsLast30Days, exportAllPayments, exportCustomerHistory, formatPKR, createJsonBackup, previewJsonBackupMerge, PAKISTAN_TIME_ZONE, autoClosePreviousMonth, buildMonthlyClosingSnapshot, isCashPaymentMethod, deriveDashboardBillRows, todayCollectionBreakdown, isArchivedCustomer,
   summarizeCustomerReceipts, summarizeCustomerTenure, applyLateFeeToBill, waiveLateFeeFromBill, recordCustomerRelocation, applyConcessionToBill, removeConcessionFromBill, removeFirstMonthWaiverFromBill,
   calculateMethodTotalsForRows, findDuplicatePaymentReference, findIdentityConflicts, findPhoneConflicts, paymentSenderLabel, normalizePhoneKey,
   buildNewCustomerReport, filterNewCustomerMonths, newCustomerQuickRanges,
@@ -5156,15 +5156,13 @@ function renderDashboard() {
   // cash + digital always equals the headline figure.
   const kpiTodaySubEl = $('#kpiTodaySub');
   if (kpiTodaySubEl) {
-    const todayKey = totals.today ?? null;
-    let todayCount = 0, todayCashCents = 0, todayDigitalCents = 0;
-    for (const payment of allPayments) {
-      if (!payment || isVoidedPayment(payment)) continue;
-      if (todayKey ? payment.date !== todayKey : payment.date !== getPakistanLocalDate()) continue;
-      const cents = Math.round(Number(payment.amount || 0) * 100);
-      todayCount++;
-      if (isCashPaymentMethod(payment.method)) todayCashCents += cents; else todayDigitalCents += cents;
-    }
+    // Batch26: shared builder — copy receipt dugna nahi, reversal
+    // net, cash+digital=headline, gintee asal receipts ki.
+    const todayKey = totals.today ?? getPakistanLocalDate();
+    const todayBreakdown = todayCollectionBreakdown(state, todayKey);
+    const todayCount = todayBreakdown.count;
+    const todayCashCents = todayBreakdown.cashCents;
+    const todayDigitalCents = todayBreakdown.digitalCents;
     const todayCashText = formatAmount(todayCashCents / 100);
     const todayDigitalText = formatAmount(todayDigitalCents / 100);
     kpiTodaySubEl.textContent = todayCount
@@ -5386,7 +5384,7 @@ function renderDashboard() {
     let defaultersCount = 0;
     const alloc = calculatePaymentAllocations(state);
     for (const c of state.customers) {
-      if (c.archived) continue;
+      if (isArchivedCustomer(c)) continue;
       if (totalOutstandingFigures(c, alloc).totalCents > 0) defaultersCount++;
     }
     kpiDefaultersEl.textContent = t('dash_today_dues_count', null, { count: defaultersCount });
@@ -6786,7 +6784,7 @@ function renderCustomers() {
         // above); its behaviour is unchanged.
         $('#resetCustomerTableFiltersBtn')?.addEventListener('click', resetCustomerRosterFilters);
       } else {
-        tableBody.innerHTML = shownActive.map(customer => renderCustomerTableRowMarkup(customer, { selectedCustomerId, selectedBillingMonth, allocations: healthAllocations })).join('');
+        tableBody.innerHTML = shownActive.map(customer => renderCustomerTableRowMarkup(customer, { selectedCustomerId, selectedBillingMonth, allocations: healthAllocations, sameNameBadge: sameNameBadgeHtml(state, customer, new Date(), cardSameNameIndex) })).join('');
         // Batch19 CUST3: no direct per-row Open handler here — the
         // delegated #customerRosterTableBody handler (wired once at
         // boot) owns table Open. Both together fired selectCustomer
@@ -14045,6 +14043,18 @@ function renderDetail() {
       detailKnownAsEl.textContent = '';
       detailKnownAsEl.hidden = true;
     }
+  }
+  // Batch26 Customers: the hum-naam (same-name) warning in the
+  // profile header — the same badge + index the card/table show, so
+  // opening one of two same-name customers still warns before money
+  // moves. Archived profiles and unique names stay clean (the badge
+  // helper returns '' for both); the slot hides when empty.
+  const detailSameNameEl = $('#detailSameName');
+  if (detailSameNameEl) {
+    const profileSameNameBadge = customer.archived
+      ? '' : sameNameBadgeHtml(state, customer, new Date(), buildSameNameIndex(state.customers));
+    detailSameNameEl.innerHTML = profileSameNameBadge;
+    detailSameNameEl.hidden = !profileSameNameBadge;
   }
   // Plan 494: no inline name editor to reset on re-render any more —
   // the header Edit name button opens the form instead.
@@ -50014,7 +50024,7 @@ function openGroupWaadaDialog(customerId) {
   if (groupWaadaDialog) groupWaadaDialog.open(customerId);
   else toast('Waada dialog is not available.');
 }
-refreshOwnerCenter = setupOwnerCenter({getState:()=>state,formatAmount,monthName,monthsForHistory,openCustomer:selectCustomer,switchView,renderMonthlyReport,renderAnalytics,renderInventory,renderInstallations,renderExpenses,renderLoans,puchoData,openCollect:(customerId)=>window.quickCollectModalController?.open?.(customerId),openWaadaDialog:openGroupWaadaDialog,onSaveState:(nextState)=>{state=nextState;save();renderDetail();renderTransactions();renderMonthlyReport();updateNavigationBadges(state);},onToast:(msg,opts)=>toast(msg,opts)}).refresh;
+refreshOwnerCenter = setupOwnerCenter({getState:()=>state,formatAmount,monthName,monthsForHistory,openCustomer:selectCustomer,switchView,renderMonthlyReport,renderAnalytics,renderInventory,renderInstallations,renderExpenses,renderLoans,puchoData,openCollect:(customerId,options)=>window.quickCollectModalController?.open?.(customerId,options),openWaadaDialog:openGroupWaadaDialog,onSaveState:(nextState)=>{state=nextState;save();renderDetail();renderTransactions();renderMonthlyReport();updateNavigationBadges(state);},onToast:(msg,opts)=>toast(msg,opts)}).refresh;
 // Owner 5-part fix: bind the unified card's Pucho-owned controls
 // (morning queue + its CSV export, and the action-button reminder
 // on Pucho answers) once at boot.
@@ -52486,7 +52496,9 @@ if (typeof document !== 'undefined') {
       if (written.mirrorWritten) saveWadaRecords(written.records);
       return written.customer;
     },
-    onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} }
+    // Batch26 Due: waada/phone badlay to Due card + standalone pill bhi taaza —
+    // refreshOwnerCenter search/filter/scroll mehfooz rakhta hai.
+    onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} try { refreshOwnerCenter(); } catch {} }
   });
   setupPackageReminder({
     getState: () => state,
@@ -52502,7 +52514,9 @@ if (typeof document !== 'undefined') {
       if (idx >= 0) state.customers[idx] = updated;
       try { persistState(state, localStorage); } catch {}
     },
-    onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} }
+    // Batch26 Due: waada/phone badlay to Due card + standalone pill bhi taaza —
+    // refreshOwnerCenter search/filter/scroll mehfooz rakhta hai.
+    onAfterChange: () => { try { renderCustomers(); } catch {} try { topDefaultersModalController?.refresh(); } catch {} try { refreshOwnerCenter(); } catch {} }
   });
   topDefaultersModalController = createLazyModalController(() => setupTopDefaultersModal(() => state, {
     onFilterCustomer: (customerId) => {

@@ -88,7 +88,7 @@ test('S1: the split fallback is kept (non-TypeError errors still get it)', () =>
 test('S2: the Plan 618 outer catch is untouched (guard + title intact)', () => {
   assert.ok(outerCatchBody.includes('paymentSaveErrorMessage(err)'),
     'outer catch must keep routing through the guard');
-  assert.ok(outerCatchBody.includes("title: 'Payment not saved'"),
+  assert.ok(outerCatchBody.includes("title: qcText('qc_toast_payment_not_saved_title', 'Payment not saved')"),
     'outer catch must keep the Payment not saved title');
 });
 

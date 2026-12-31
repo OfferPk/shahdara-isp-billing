@@ -94,7 +94,7 @@ test('Batch15 QC snapshot helper parity with owner-ui recoveryChargesByCustomer'
 
 test('Batch15 QC picker render: charges-only not all-collected, mohalla counts, card line', () => {
   const state = { customers: [qcState().customers[0]] };
-  const picked = renderQuickCollectPickerHtml(state, '', 'all-dues', null, '', { chargesByCustomerId: qcCharges() });
+  const picked = renderQuickCollectPickerHtml(state, '', 'all-dues', null, '', { chargesByCustomerId: qcCharges(), referenceDate: ref });
   assert.equal(picked.allCollected, false);
   assert.equal(picked.customers.length, 1);
   assert.equal(picked.mohallaCounts.totalCount, 1);

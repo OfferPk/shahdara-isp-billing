@@ -3865,7 +3865,8 @@ export function renderQuickCollectPickerHtml(state, query = '', filterType = 'al
   const chargesMap = options && 'chargesByCustomerId' in options
     ? options.chargesByCustomerId
     : quickCollectChargesByCustomer(state, loadTickets(), new Date());
-  const pool = getPendingCollectionCustomers(state, query, filterType, new Date(), chargesMap);
+  // Batch34: caller referenceDate de sakta hai (test clock), default asal aaj.
+  const pool = getPendingCollectionCustomers(state, query, filterType, options?.referenceDate ?? new Date(), chargesMap);
   // Mohalla Numbering: the filter counts read in the numbered order
   // (1 CHARYAA … 12 HAWELI OR END POINT), then the mohallas outside
   // the list in their existing relative order — the spellings are

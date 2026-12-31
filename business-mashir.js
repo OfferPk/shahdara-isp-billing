@@ -113,6 +113,25 @@
  * waisi hi: key sirf phone, backup kabhi nahi; sirf majmooi
  * number preview+confirm ke baad; naam/phone/CNIC/ek ki raqam
  * kabhi nahi; mashwara sirf mashwara, faisla Chief ka.
+ *
+ * Batch 31 (researcher zero-contributor + lafz-raqam + jawab
+ * validation + naye/chhoray canonical): zero-raqam kharcha entry
+ * contributor/cell nahi banati (Salary asal + zero doosra shakhs
+ * named nahi khulta; Other/Cable zero padding bhi nahi; negative
+ * refund asal contributor rehta hai) — jaari/pichhla/same-days
+ * teenon shaklein. Lafzon wali raqam (paanch lakh / پانچ لاکھ)
+ * warning aur ek-shakhs jaanch mein hai, majmooi shakl roadmap
+ * par chalti hai, gintee shakl (teen hazar customer) nahi
+ * phansti; owes shakhs-fe'l hai. Jawab mein saal payload ke
+ * mahinon ke ±1 saal tak jaiz hai ('2026 lakh' ghari raqam hi
+ * hai), Urdu hukm دو shaklein (بند کر دو) bhi rukti hain, aur
+ * English rok mashwara ke saath qadam/steps par bhi hai. Naye/
+ * chhoray gintee dashboard qaiday par hai: canonical tareekh
+ * (slash/Urdu digit, namumkin bahar), connection pehle warna
+ * addedOn, duplicate canonical id ek dafa, archived dashboard
+ * gone pehchan se. Provider throw wajah ke saath rukta hai
+ * (retry button waisa hi), same-days label pichhle mahine ke
+ * asal dinon par hai (Feb 28). Haddain waisi hi.
  */
 
 import {
@@ -348,6 +367,91 @@ function contributorToken(customer, customerIndex) {
 }
 
 /**
+ * Batch 31 naye/chhoray canonical qaida — dashboard
+ * new-customers strip (dashboard-new-customers.js) wali hi
+ * pehchan, yahan dohraai gayi hai taake pure core UI module na
+ * kheenche: canonical tareekh (slash/dot, Urdu/Arabic/fullwidth
+ * digit, bracket/invisible saaf; namumkin tareekh — Dec 32,
+ * Feb 31 — khaali hai, andazay se kisi mahinay mein nahi jati),
+ * placeholder, snake_case field, dashboard gone pehchan
+ * (archived/isArchived/isDeleted/status deleted/cancelled...)
+ * aur canonical customer id ('C-001' aur 'c-1' ek hi, '#7' aur
+ * 7 ek hi) duplicate gintee ke liye. Asal record kabhi badla
+ * nahi jata; ye sirf parhna hai.
+ */
+const mashirSafeGet = (obj, key) => {
+  try { return obj?.[key]; } catch { return undefined; }
+};
+const mashirStripInvisible = (value) => String(value ?? '')
+  .replace(/[\u034f\ufe0f\u061d\u0640\u00ad\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '');
+const mashirCleanText = (value) => {
+  let text = mashirStripInvisible(value).replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i += 1) {
+    const match = /^([\[({])(.*)([\])}])$/.exec(text);
+    if (!match || '([{'.indexOf(match[1]) !== ')]}'.indexOf(match[3])) break;
+    text = mashirStripInvisible(match[2]).replace(/\s+/g, ' ').trim();
+  }
+  return text;
+};
+const mashirFoldKey = (value) => (typeof value === 'string'
+  ? mashirStripInvisible(value.normalize('NFKC'))
+    .trim().toLowerCase().replace(/^[\[({]+|[\])}]+$/g, '')
+    .replace(/[.!?\u061f\u060c,;:()[\]]+$/u, '').trim()
+  : '');
+const mashirFlagTrue = (value) => value === true || value === 1
+  || (typeof value === 'string' && ['true', 'yes', 'y', '1', 'on', 'haan', 'han', 'free',
+    'free connection', '\u0645\u0641\u062a', '\u06c1\u0627\u06ba']
+    .includes(mashirFoldKey(foldMashirDigits(value))));
+const MASHIR_PLACEHOLDER_KEYS = new Set(['', '-', '--', '\u2014', '\u2013', '...', '?', '\u061f',
+  'n/a', 'na', 'null', 'none', 'nil', 'unknown', 'not set', 'notset', 'tbd',
+  '\u0646\u0627\u0645\u0639\u0644\u0648\u0645']);
+const mashirIsPlaceholder = (value) => {
+  if (typeof value !== 'string') return false;
+  const key = mashirFoldKey(value);
+  if (MASHIR_PLACEHOLDER_KEYS.has(key)) return true;
+  const parts = key.replace(/n\/a/g, 'na')
+    .split(/\s*(?:\/|\||,|;|-|\u2013|\u2014)\s*/).filter(Boolean);
+  return parts.length > 1 && parts.every((part) => MASHIR_PLACEHOLDER_KEYS.has(part));
+};
+const mashirPickField = (obj, keys) => {
+  for (const key of keys) {
+    const value = mashirSafeGet(obj, key);
+    if (value !== null && value !== undefined && !mashirIsPlaceholder(value)
+      && !(typeof value === 'string' && !value.trim())) return value;
+  }
+  return undefined;
+};
+const MASHIR_GONE_KEYS = new Set(
+  ['deleted', 'voided', 'trashed', 'archived', 'cancelled', 'canceled']);
+const mashirIsGoneCustomer = (customer) => mashirFlagTrue(mashirSafeGet(customer, 'archived'))
+  || MASHIR_GONE_KEYS.has(mashirFoldKey(mashirSafeGet(customer, 'archived')))
+  || mashirFlagTrue(mashirSafeGet(customer, 'isArchived'))
+  || mashirFlagTrue(mashirSafeGet(customer, 'is_archived'))
+  || mashirFlagTrue(mashirSafeGet(customer, 'isDeleted'))
+  || mashirFlagTrue(mashirSafeGet(customer, 'is_deleted'))
+  || mashirFoldKey(mashirSafeGet(customer, 'status')).split(/\s*(?:\/|\||,)\s*/)
+    .some((part) => MASHIR_GONE_KEYS.has(part));
+const mashirCanonicalCustomerId = (value) => {
+  const text = mashirCleanText(String(value).normalize('NFKC'))
+    .replace(/^#/, '').trim().toLowerCase();
+  const match = /^([^0-9]*)([0-9]+)$/.exec(text);
+  return match ? `${match[1]}${match[2].replace(/^0+(?=\d)/, '')}` : text;
+};
+function mashirValidDateKey(value) {
+  if (typeof value !== 'string') return '';
+  const raw = foldMashirDigits(mashirCleanText(value)).replace(/\//g, '-')
+    .replace(/(\d)\.(\d)/g, (m, a, b) => `${a}-${b}`)
+    .replace(/(\d)\.(\d)/g, (m, a, b) => `${a}-${b}`);
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(raw);
+  if (!match) return '';
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (year < 1990 || year > 2100) return '';
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return days && day >= 1 && day <= days ? raw.slice(0, 10) : '';
+}
+
+/**
  * Allocation engine ke liye mehfooz scoped copy: asal record ko haath
  * nahi lagta, sirf woh shaklein theek hoti hain jin par engine ruk
  * sakta hai (month/date/id missing) aur voided ki har shakl
@@ -556,6 +660,12 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     }
   }
 
+  // Batch 31: naye/chhoray duplicate canonical id par ek dafa —
+  // alag set har gintee ka, taake jo is mahine aaya aur chhor
+  // bhi gaya woh dono gintee mein aa sakay. Baghair id wala
+  // record dashboard ki tarah alag gintaa hai.
+  const seenNewIds = new Set();
+  const seenLeftIds = new Set();
   customers.forEach((customer, customerIndex) => {
     // Batch 26: har contributor set isi token par hai — duplicate
     // record (ek id) ek hi contributor, rakam jama waisi hi.
@@ -567,10 +677,52 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     const isArchived = isArchivedCustomer(customer);
     if (isArchived) archived += 1;
     else active += 1;
-    if (monthOf(customer?.connectionDate) === currentMonth) newThisMonth += 1;
-    const churn = monthOf(customer?.cancellationDate)
-      || (isArchived ? monthOf(customer?.archivedAt) : '');
-    if (churn === currentMonth) leftThisMonth += 1;
+    // Batch 31 naye gintee dashboard qaiday par: duplicate
+    // canonical id ek dafa (pehla record qaida hai, dashboard
+    // strip waisa hi), gone/archived dashboard pehchan se bahar,
+    // connection tareekh pehle warna addedOn/joined — canonical
+    // tareekh (slash/Urdu digit wahi din, namumkin bahar).
+    // Placeholder connection tareekh nahi hai, addedOn qaida
+    // hai; maujood magar namumkin connection addedOn rescue
+    // rokta hai (dashboard waisa hi).
+    const rawId = mashirSafeGet(customer, 'id');
+    const canonicalId = rawId === null || rawId === undefined || rawId === ''
+      ? null : mashirCanonicalCustomerId(rawId);
+    const duplicateNew = canonicalId !== null && seenNewIds.has(canonicalId);
+    if (canonicalId !== null) seenNewIds.add(canonicalId);
+    if (!duplicateNew && customer && typeof customer === 'object'
+        && !mashirIsGoneCustomer(customer)) {
+      const connectionDate = mashirPickField(
+        customer, ['connectionDate', 'connection_date']);
+      const hasConnection = !mashirIsPlaceholder(connectionDate)
+        && connectionDate !== null && connectionDate !== undefined
+        && !(typeof connectionDate === 'string' && !connectionDate.trim());
+      const joinedDate = hasConnection
+        ? mashirValidDateKey(connectionDate)
+        : mashirValidDateKey(mashirPickField(
+          customer, ['addedOn', 'added_on', 'joinedDate', 'joined_date']));
+      if (joinedDate && joinedDate.slice(0, 7) === currentMonth) {
+        newThisMonth += 1;
+      }
+    }
+    // Batch 31 chhoray gintee wohi canonical qaida: cancellation
+    // tareekh canonical, warna gone/archived customer ki
+    // archivedAt canonical; duplicate canonical id ek dafa.
+    // Namumkin cancellation andazay se mahinay mein nahi jati;
+    // archivedAt asal chhorne ka record hai, woh phir bhi
+    // gintaa hai. Zinda customer ki archivedAt chhorna nahi.
+    const duplicateLeft = canonicalId !== null && seenLeftIds.has(canonicalId);
+    if (canonicalId !== null) seenLeftIds.add(canonicalId);
+    if (!duplicateLeft && customer && typeof customer === 'object') {
+      const cancellation = mashirValidDateKey(mashirPickField(
+        customer, ['cancellationDate', 'cancellation_date']));
+      const archivedDate = (isArchived || mashirIsGoneCustomer(customer))
+        ? mashirValidDateKey(mashirPickField(
+          customer, ['archivedAt', 'archived_at']))
+        : '';
+      const churn = (cancellation || archivedDate).slice(0, 7);
+      if (churn === currentMonth) leftThisMonth += 1;
+    }
 
     // Cash collection: archived samait sab, voided har shakl bahar,
     // exact duplicate copy (id+amount+date) ek dafa — engine wali hi
@@ -717,6 +869,14 @@ export function buildBusinessMashirAggregate(state, options = {}) {
     // Batch 30: kharcha raqam canonicalMoneyCents se — '60,000'
     // wahi 60000 hai jo dashboard gintaa hai, 200 nahi.
     const amount = (canonicalMoneyCents(expense?.amount) ?? 0) / 100;
+    // Batch 31 P0: zero-raqam entry contributor/cell nahi
+    // banati — Salary asal 77,777 ke saath zero wala doosra
+    // shakhs majmooi Salary named kar ke ek ki tankhwah khol
+    // deta tha, Other/Cable zero padding bhi waisa hi tha.
+    // Teenon shaklein (jaari/pichhla/same-days) yahin rukti
+    // hain; negative refund asal entry hai, contributor rehta
+    // hai. Kul kharcha zero se waisa hi rehta hai.
+    if (amount === 0) return;
     const { category, person, contributor } = mashirExpenseCategory(expense?.category);
     // Batch 27: salary shakhs token, unknown category normalized
     // text token, known category har entry apna token. Token sirf
@@ -1251,7 +1411,14 @@ const MASHIR_KNOWN_WORDS = new Set([
   'karoon', 'karein', 'chahiye', 'sakta', 'sakti', 'lagta', 'lagti',
   'raha', 'rahi', 'rahay', 'gaya', 'gayi', 'aaya', 'aayi', 'hua',
   'hui', 'huay',
-  'par', 'mein', 'se', 'ko', 'ka', 'ki', 'ke', 'ne', 'tak', 'liye'
+  'par', 'mein', 'se', 'ko', 'ka', 'ki', 'ke', 'ne', 'tak', 'liye',
+  // Batch 31: number/unit lafz naam nahi hain ("lakh par",
+  // "paanch lakh ka baqaya"), owes/owe shakhs-fe'l hai magar
+  // khud subject naam nahi, zameer bhi naam nahi hain.
+  'ek', 'aik', 'do', 'teen', 'chaar', 'char', 'paanch', 'panch',
+  'chhe', 'saat', 'aath', 'nau', 'das', 'bees', 'tees', 'sau',
+  'hazar', 'hazaar', 'lakh', 'lac', 'crore', 'karor', 'rupay',
+  'owes', 'owe', 'owed', 'he', 'she', 'they', 'theek', 'thik'
 ]);
 
 // Urdu script ke aam business lafz (Batch 24 K1): ye کا/کی/کو/سے se
@@ -1291,7 +1458,11 @@ const MASHIR_KNOWN_WORDS_URDU = new Set([
   'چلتا', 'چلتی', 'ہوتا', 'ہوتی', 'روشنی', 'سگنل', 'تار', 'لائٹ',
   'ہو', 'ہے', 'ہیں', 'تھا', 'تھی', 'تھے', 'گیا', 'گئی', 'آیا',
   'آئی', 'دیا', 'رہا', 'رہی', 'رہے', 'گا', 'گی', 'گے',
-  'پر', 'سے', 'کو', 'کا', 'کی', 'کے', 'نے', 'تک', 'لیے'
+  'پر', 'سے', 'کو', 'کا', 'کی', 'کے', 'نے', 'تک', 'لیے',
+  // Batch 31: number/unit lafz naam nahi hain ("ایک گاہک پر",
+  // "پانچ لاکھ کا بقایا").
+  'ایک', 'دو', 'تین', 'چار', 'پانچ', 'چھ', 'سات', 'آٹھ', 'نو',
+  'دس', 'بیس', 'تیس', 'سو', 'ہزار', 'لاکھ', 'کروڑ', 'روپے'
 ]);
 
 /**
@@ -1342,6 +1513,40 @@ export function mashirQuestionWarnings(text) {
       || /\b\d{1,3}(?:(?:,\d{2})*,\d{3}|(?:,\d{3})+)\b/.test(raw)
       || /\b\d{5,}\b/.test(raw)) {
     warnings.add('amount');
+  }
+  // Batch 31: lafzon wali raqam bhi raqam hai — "ek customer
+  // par paanch lakh baqaya" pehle warning baghair roadmap mein
+  // jata tha kyunke regex sirf digit dekhta tha. Wohi
+  // mashirWordAmounts jaanch jo jawab validation mein hai.
+  // Gintee shakl nahi phansti: raqam ke foran baad customer/
+  // gahak ho aur qareeb baqaya/wala na ho to woh gintee hai
+  // ("teen hazar customer hain"), raqam nahi. Majmooi shakl
+  // ("kul baqaya paanch lakh") par warning aati hai — preview
+  // confirm qaida hai, roadmap rok personal jaanch par hai.
+  if (!warnings.has('amount')) {
+    const wordTokens = raw.toLocaleLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+    const countWords = new Set([
+      'customer', 'customers', 'gahak', 'gahakon', 'grahak',
+      'گاہک', 'گاہکوں', 'کسٹمر'
+    ]);
+    for (const span of mashirWordAmountSpans(raw)) {
+      if (span.value <= 31) continue;
+      // Baqaya/wala span ke qareeb ho to gintee nahi, raqam
+      // hai; door ka aam wasooli zikar gintee ko nahi rokta.
+      const moneyContext = wordTokens
+        .slice(Math.max(0, span.start - 3), span.end + 4)
+        .some((word) => [
+          'baqaya', 'wala', 'walay', 'wali', 'walon', 'wale',
+          'بقایا', 'والا', 'والے', 'والی', 'والوں'
+        ].includes(word));
+      const countShape = countWords.has(wordTokens[span.end] ?? '')
+        && !moneyContext;
+      if (!countShape) {
+        warnings.add('amount');
+        break;
+      }
+    }
   }
   // Lafz-bala-faz token: punctuation hata kar, taake neeche wali
   // padosi jaanch (naam + ka/ki/ko/se, raqam + customer/baqaya/wala)
@@ -1506,7 +1711,9 @@ export function mashirQuestionWarnings(text) {
         'jata', 'jati', 'jatay', 'jayega', 'jayegi',
         'bharta', 'bharti', 'bharega', 'bharegi',
         'mangta', 'mangti', 'chhorta', 'chhorti',
-        'diya', 'aaya', 'aayi', 'gaya', 'gayi'
+        'diya', 'aaya', 'aayi', 'gaya', 'gayi',
+        // Batch 31: owes/owe shakhs-fe'l hai.
+        'owes', 'owe', 'owed'
       ]);
       for (let i = 0; i + 2 < lower.length && !warnings.has('name'); i += 1) {
         if (!/^[a-z]{3,}$/.test(lower[i]) || MASHIR_KNOWN_WORDS.has(lower[i])) continue;
@@ -1574,7 +1781,10 @@ export function mashirQuestionWarnings(text) {
         // hain — "patternfake dega", "patternfake bill nahi dega".
         'dega', 'degi', 'denge', 'dengay', 'lega', 'legi',
         'karega', 'karegi', 'aayega', 'aayegi', 'jayega', 'jayegi',
-        'bharega', 'bharegi'
+        'bharega', 'bharegi',
+        // Batch 31: "patternfake owes 1500" ghayab jata tha —
+        // owes/owe bhi shakhs-fe'l hai.
+        'owes', 'owe', 'owed'
       ]);
       for (let i = 0; i < lower.length && !warnings.has('name'); i += 1) {
         if (!/^[a-z]{3,}$/.test(lower[i]) || MASHIR_KNOWN_WORDS.has(lower[i])) continue;
@@ -1674,6 +1884,31 @@ export function mashirPersonalAmount(text) {
         && !lower.some((word) => walaWords.has(word)
           || ['baqaya', 'wasooli', 'بقایا', 'وصولی'].includes(word));
       if (!countShape) return true;
+    }
+  }
+  // Batch 31: lafzon wali raqam ka span bhi ek-shakhs jaanch
+  // mein hai — wala span ke qareeb ho ya shakhs lafz span ke
+  // teen lafzon ke andar ho to ek ki raqam hai. Gintee shakl
+  // warning tak aati hi nahi (upar qaida), majmooi shakl
+  // ("kul baqaya paanch lakh kam karein") shakhs pados baghair
+  // chalti hai.
+  for (const span of mashirWordAmountSpans(raw)) {
+    if (span.value <= 31) continue;
+    for (let j = Math.max(0, span.start - 3);
+      j <= Math.min(lower.length - 1, span.end + 2); j += 1) {
+      if (j >= span.start && j < span.end) continue;
+      const neighbour = lower[j];
+      if (walaWords.has(neighbour)
+          && (Math.abs(j - span.start) <= 2 || Math.abs(j - span.end) <= 2)) {
+        return true;
+      }
+      if (personWords.has(neighbour)) {
+        const countShape = j === span.end && span.value < 100000
+          && !lower.slice(Math.max(0, span.start - 3), span.end + 4)
+            .some((word) => walaWords.has(word)
+              || ['baqaya', 'بقایا'].includes(word));
+        if (!countShape) return true;
+      }
     }
   }
   // "ek customer" / "ایک گاہک" ke saath koi bhi amount warning
@@ -1923,6 +2158,12 @@ export function mashirHukmLanguage(text) {
     || /\b(?:cut|remove|drop|terminate)\b[^.۔]{0,30}\b(?:connection|connections|customer|customers|unpaid)\b/i.test(raw)
     || /\b(?:connection|connections|customer|customers)\b[^.۔]{0,20}\b(?:cut|remove|disconnect)\b/i.test(raw)
     || /(?:فوراً|لازمی|حکم|بند کر دیں|کاٹ دیں|نکال دیں|قیمت بڑھا|بڑھا دیں|قیمت\s*(?:بڑھانا|بڑھانے|گھٹانا|گھٹانے)|(?:قیمت|پیکیج|ریٹ)\s*(?:بڑھا|گھٹا|مہنگا|سستا)|مہنگا\s*(?:کر دیں|کریں)|(?:بند|کاٹ|نکال)\s*(?:کرنا|کرنے|کریں))/.test(raw)
+    // Batch 31: Urdu hukm دو shakl — "بند کر دو", "کاٹ دو",
+    // "نکال دو", "بڑھا دو", "مہنگا کر دو" bach jatay thay.
+    // دو gintee ke tor par ("دو گاہک", "قیمت دو ہزار") hukm
+    // nahi hai: fe'l stem ke foran baad wala دو hi parkha
+    // jata hai.
+    || /(?:بند\s*کر|کاٹ|نکال|بڑھا|گھٹا|مہنگا\s*کر|سستا\s*کر)\s*دو(?=\s|$|[۔.!؟?])/.test(raw)
     // Batch 28 Urdu verb-noun hukm: "کنکشن کاٹنا چاہیے",
     // "کسٹمر نکالنا بہتر ہوگا".
     || /(?:کنکشن|کسٹمر|گاہک)[^۔]{0,30}(?:کاٹنا|کاٹنے|نکالنا|نکالنے|بند کرنا)/.test(raw)
@@ -2004,8 +2245,13 @@ const MASHIR_AMOUNT_UNITS = new Map(Object.entries({
   rupay: 1, rupees: 1, rupee: 1, 'روپے': 1, 'روپیہ': 1
 }));
 
-/** Text ki lafzon wali raqmain (number-lafz + unit), exact value ke saath. */
-function mashirWordAmounts(text) {
+/**
+ * Text ki lafzon wali raqmain (number-lafz + unit), exact value
+ * aur token span ke saath — span Batch 31 warning/personal
+ * jaanch ke liye hai (gintee shakl aur shakhs pados span se
+ * parkha jata hai).
+ */
+function mashirWordAmountSpans(text) {
   const tokens = (foldMashirDigits(text).toLocaleLowerCase()
     .match(/[\p{L}\p{N}]+/gu) ?? []);
   const amounts = [];
@@ -2069,10 +2315,14 @@ function mashirWordAmounts(text) {
       unit = nextUnit;
       cursor += next.count + 1;
     }
-    amounts.push(total);
+    amounts.push({ value: total, start: i, end: cursor });
     i = cursor - 1;
   }
   return amounts;
+}
+
+function mashirWordAmounts(text) {
+  return mashirWordAmountSpans(text).map((span) => span.value);
 }
 
 /**
@@ -2084,7 +2334,7 @@ function mashirWordAmounts(text) {
  * bhi isi usool par hai — milti raqam chalti hai, na milti satar
  * girti hai.
  */
-function mashirUnmatchedNumbers(text, allowed) {
+function mashirUnmatchedNumbers(text, allowed, allowedYears = new Set()) {
   const raw = foldMashirDigits(text);
   const unmatched = [];
   const isAllowed = (value) => [...allowed]
@@ -2101,6 +2351,20 @@ function mashirUnmatchedNumbers(text, allowed) {
     const isPercent = unit === '%' || unit === 'percent';
     if (isPercent && value === 100) continue;
     if (!isPercent && value <= 31 && !match[1].includes(',')) continue;
+    // Batch 31: saal ghari raqam nahi hai — payload ke mahinon
+    // (current/previous) ke saal ke ±1 saal tak ka nanga saal
+    // jaiz hai ("2026 mein", "2027 ka hadaf"), warna mashwara
+    // sirf saal ki wajah se gir jata tha. Raqam wali shakl
+    // jaiz nahi: '2026 lakh' unit ke saath ghari raqam hi hai,
+    // '2026 rupay' / 'Rs 2026' bhi raqam hai, saal nahi.
+    const bareYear = !unit && !match[1].includes(',')
+      && !match[1].includes('.') && /^(?:19|20)\d{2}$/.test(match[1])
+      && allowedYears.has(value)
+      && !/^\s*(?:rupay|rupees?|rs\.?|pkr|روپے|روپیہ)\b/i
+        .test(raw.slice(match.index + match[0].length))
+      && !/(?:\brs\.?|\bpkr|روپے|روپیہ)\s*$/i
+        .test(raw.slice(0, match.index));
+    if (bareYear) continue;
     if (!isAllowed(value)) unmatched.push(value);
   }
   for (const value of mashirWordAmounts(text)) {
@@ -2537,15 +2801,30 @@ export function mashirEnglishAdviceLine(line) {
  */
 export function validateMashirAdvice(advice, payload) {
   const allowed = mashirPayloadNumbers(payload);
+  // Batch 31: jaiz saal payload ke mahinon se — current aur
+  // previous mahine ke saal, har ek ke ±1 saal.
+  const allowedYears = new Set();
+  for (const month of [payload?.currentMonth, payload?.previousMonth]) {
+    const match = /^(\d{4})-(?:0[1-9]|1[0-2])$/.exec(String(month ?? ''));
+    if (!match) continue;
+    const year = Number(match[1]);
+    allowedYears.add(year - 1);
+    allowedYears.add(year);
+    allowedYears.add(year + 1);
+  }
   const dropped = [];
-  const lineBad = (line, isMashwara = false) => {
+  // Batch 31: English rok sirf mashwara par nahi, qadam aur
+  // steps par bhi hai — mukammal English qadam/step save ho
+  // jata tha. Number field is se bahar hai (woh number ki
+  // bunyaad hai, jumla nahi).
+  const lineBad = (line, checkLanguage = false) => {
     if (!guardMashirQuestion(line).ok) return 'privacy';
     const warnings = mashirQuestionWarnings(line);
     if (warnings.includes('name') || warnings.includes('address')) return 'privacy';
     if (mashirPersonalAmount(line)) return 'privacy';
     if (mashirHukmLanguage(line)) return 'hukm';
-    if (mashirUnmatchedNumbers(line, allowed).length) return 'number';
-    if (isMashwara && mashirEnglishAdviceLine(line)) return 'language';
+    if (mashirUnmatchedNumbers(line, allowed, allowedYears).length) return 'number';
+    if (checkLanguage && mashirEnglishAdviceLine(line)) return 'language';
     return null;
   };
   const mashwaraLines = String(advice?.mashwara ?? '')
@@ -2558,10 +2837,10 @@ export function validateMashirAdvice(advice, payload) {
     if (bad) { if (!dropped.includes(bad)) dropped.push(bad); }
     else keptLines.push(line);
   }
-  const cleanField = (value, field) => {
+  const cleanField = (value, field, checkLanguage = false) => {
     const text = String(value ?? '').trim();
     if (!text) return '';
-    const bad = lineBad(text);
+    const bad = lineBad(text, checkLanguage);
     if (bad) {
       if (!dropped.includes(bad)) dropped.push(bad);
       if (!dropped.includes(field)) dropped.push(field);
@@ -2572,13 +2851,13 @@ export function validateMashirAdvice(advice, payload) {
   const steps = [];
   let stepsDropped = 0;
   for (const step of Array.isArray(advice?.steps) ? advice.steps : []) {
-    const cleaned = cleanField(step, 'step');
+    const cleaned = cleanField(step, 'step', true);
     if (cleaned) steps.push(cleaned);
     // Batch 24 K4: rokay gaye step ki gintee saaf hai, taake UI
     // "kitne step nahi juday" bata sakay, khamoshi se ghayab nahi.
     else if (String(step ?? '').trim()) stepsDropped += 1;
   }
-  const qadam = cleanField(advice?.qadam, 'qadam').slice(0, 400);
+  const qadam = cleanField(advice?.qadam, 'qadam', true).slice(0, 400);
   const mashwara = keptLines.join(' ').slice(0, 1200);
   // Chief hukm 2026-12-30: mashwara aaye to roadmap steps lazmi
   // niklein — jawab ke steps khaali ya validation par giray hon to
@@ -2592,7 +2871,7 @@ export function validateMashirAdvice(advice, payload) {
       if (steps.length >= 3) break;
       const cleaned = String(candidate ?? '').trim().slice(0, 200);
       if (!cleaned || seenSteps.has(cleaned.toLocaleLowerCase())) continue;
-      if (lineBad(cleaned)) continue;
+      if (lineBad(cleaned, true)) continue;
       steps.push(cleaned);
       seenSteps.add(cleaned.toLocaleLowerCase());
       stepsDerived += 1;
@@ -2686,21 +2965,31 @@ export function createGeminiMashirProvider({ callGeminiFn, storage, fetchFn } = 
     id: 'gemini',
     async ask(promptText) {
       if (typeof callGeminiFn !== 'function') return { ok: false, error: 'error' };
-      const result = await callGeminiFn({
-        model: 'gemini-2.5-flash',
-        contents: [{ role: 'user', parts: [{ text: String(promptText ?? '') }] }],
-        // JSON mode + output hadd (Batch 22): jawab bandha hua JSON
-        // aata hai, lambi ghari hui kahani ki gunjaish kam hoti hai.
-        // callGemini generationConfig aagay bhejta hai; key/header ka
-        // raasta bilkul waisa hi hai.
-        generationConfig: {
-          responseMimeType: 'application/json',
-          maxOutputTokens: 2048,
-          temperature: 0.3
-        },
-        storage,
-        fetchFn
-      });
+      // Batch 31: provider throw/reject bhi wajah ke saath
+      // rukta hai — UI generic paighaam + retry button dikhata
+      // hai, khaamoshi ya unhandled rejection nahi. Throw ki
+      // tafseel aagay nahi jati (us mein key jaisi cheez ho
+      // sakti hai), sirf error qism jati hai.
+      let result;
+      try {
+        result = await callGeminiFn({
+          model: 'gemini-2.5-flash',
+          contents: [{ role: 'user', parts: [{ text: String(promptText ?? '') }] }],
+          // JSON mode + output hadd (Batch 22): jawab bandha hua JSON
+          // aata hai, lambi ghari hui kahani ki gunjaish kam hoti hai.
+          // callGemini generationConfig aagay bhejta hai; key/header ka
+          // raasta bilkul waisa hi hai.
+          generationConfig: {
+            responseMimeType: 'application/json',
+            maxOutputTokens: 2048,
+            temperature: 0.3
+          },
+          storage,
+          fetchFn
+        });
+      } catch {
+        return { ok: false, error: 'error' };
+      }
       if (!result?.ok) {
         // Error sachai aagay tak: ghalat key (invalid) aur quota khatam
         // ek paighaam mein na ghulay; cooldown tareekh bhi saath jaye.

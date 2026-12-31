@@ -1,4 +1,4 @@
-import { PAYMENT_METHODS, calculatePaymentAllocations, canonicalBillMonth, canonicalPaymentDate, derivedBillStatus, formatPKR, listTransactions, nextCycleDueDateFromBillMonth, paymentCopyKey, searchCustomers, whatsappPhoneFor } from './core.js';
+import { PAYMENT_METHODS, calculatePaymentAllocations, canonicalBillMonth, canonicalMoneyCents, canonicalPaymentDate, derivedBillStatus, formatPKR, listTransactions, nextCycleDueDateFromBillMonth, paymentCopyKey, searchCustomers, whatsappPhoneFor } from './core.js';
 import { arrearsBreakdownTextLines, fifoRemainingForBill, fifoTextLines } from './billing-cycle.js';
 import { billClarityBreakdown } from './billing-clarity.js';
 import { sanitizePauseFields, vacationHoldState } from './pause-billing.js';
@@ -68,9 +68,16 @@ const formatReceiptDate = value => {
 // Polish #28 Phase D: the month label ("Nov 2026") is shared with the
 // profile view for the no-bill note, so the view and this module spell
 // a month the same way.
-export const formatReceiptMonth = value => validMonth(value)
-  ? new Intl.DateTimeFormat('en-US', { month:'short', year:'numeric', timeZone:'UTC' }).format(new Date(`${value}-01T00:00:00Z`))
-  : null;
+// Batch31 Due: mahina canonical parha jata hai — '2026/12',
+// '2026.12' aur Urdu digits wala mahina wahi 'Dec 2026' hai jo
+// allocation/Due gintay hain; namumkin mahina (2026/13) null
+// hai, ISO shakl byte-identical hai, record rewrite nahi hota.
+export const formatReceiptMonth = value => {
+  const month = canonicalBillMonth(value);
+  return validMonth(month)
+    ? new Intl.DateTimeFormat('en-US', { month:'short', year:'numeric', timeZone:'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
+    : null;
+};
 const receiptMonthDate = (month, day) => validMonth(month) ? `${month}-${String(day).padStart(2, '0')}` : null;
 const safeLine = (value, limit = 120) => String(value ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ').trim().slice(0, limit);
 
@@ -416,13 +423,19 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
     // breakdown never reach here, so their text stays
     // byte-identical. An invalid promise date or a settled
     // balance prints no promise line at all.
-    if (template !== 'payment-confirmation' && outstanding > 0 && validCalendarDate(details?.promiseDate)) {
-      const promiseDate = details.promiseDate;
-      const asOf = validCalendarDate(details?.promiseAsOf)
-        ? details.promiseAsOf
-        : new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
-      const promiseAmount = Number(details?.promiseAmount);
-      const amountPart = Number.isFinite(promiseAmount) && promiseAmount > 0
+    // Batch31 Due: waada tareekh/rakam canonical — slash/Urdu
+    // tareekh wahi waada hai jo scorer/chip gintay hain, aur
+    // '1,500'/'۱۵۰۰' rakam wahi 1500 hai; kachra rakam null hai
+    // (satar baghair rakam ke, jhooti rakam kabhi nahi), Feb31
+    // waada bahar hai. ISO/number shakl byte-identical hai.
+    const promiseDate = canonicalPaymentDate(details?.promiseDate);
+    if (template !== 'payment-confirmation' && outstanding > 0 && promiseDate) {
+      const asOf = canonicalPaymentDate(details?.promiseAsOf)
+        ?? new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+      const promiseAmountCents = canonicalMoneyCents(details?.promiseAmount);
+      const promiseAmount = promiseAmountCents !== null && promiseAmountCents > 0
+        ? promiseAmountCents / 100 : null;
+      const amountPart = promiseAmount !== null
         ? `${formatPKR(promiseAmount)} ` : '';
       // Batch23 Due: the promise figure is compared with the
       // baqaya actually remaining. A part-payment since the
@@ -434,7 +447,7 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
       // the remaining balance keeps the old truthful line
       // byte-identical; the Total payable line already names the
       // full remaining figure there.
-      const remainingPart = Number.isFinite(promiseAmount) && promiseAmount > outstanding
+      const remainingPart = promiseAmount !== null && promiseAmount > outstanding
         ? `; now remaining ${formatPKR(outstanding)}` : '';
       const waadaLine = promiseDate < asOf
         ? (remainingPart
@@ -556,9 +569,23 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
   const name = safeLine(receipt?.customerName);
   const method = safeLine(receipt?.method, 40);
   const customerNumber = Number(receipt?.customerNumber);
-  const date = String(receipt?.date ?? '');
-  const month = String(receipt?.month ?? '');
-  if (!target || !name || !Number.isSafeInteger(customerNumber) || customerNumber < 1 || !Number.isFinite(amount) || amount <= 0 || !validCalendarDate(date) || !validMonth(month) || !PAYMENT_METHODS.includes(method)) return null;
+  // Batch31 Due: tareekh/mahina aaghaz mein canonical — slash,
+  // dot aur Urdu-digit shaklein wahi din/mahina hain jo
+  // allocation/latest-receipt gintay hain, is liye draft NULL
+  // nahi hota; namumkin din/mahina (Feb31, 2026/13) canonical
+  // null hai aur gate se bahar hai. Neeche ki har satar
+  // (received date, billing month, package date, next bill)
+  // canonical shakl parhti hai; ISO draft byte-identical hai
+  // aur asal record rewrite nahi hota.
+  const date = canonicalPaymentDate(receipt?.date);
+  const month = canonicalBillMonth(receipt?.month);
+  if (!target || !name || !Number.isSafeInteger(customerNumber) || customerNumber < 1 || !Number.isFinite(amount) || amount <= 0 || !date || !month || !PAYMENT_METHODS.includes(method)) return null;
+  // Batch31 Due: voided ki EK pehchan draft bhar ke liye —
+  // isVoidedPayment wohi qaida hai jo allocation/receipts
+  // parhtay hain (true/1/'true'/'yes'/'void' sab voided,
+  // 'false'/'0' zinda). Pehle sakht === true ki wajah se
+  // voided 'yes' draft PAID bolta tha.
+  const receiptVoided = isVoidedPayment(receipt);
 
   const lang = sanitizeReceiptLang(options.lang ?? receipt?.receiptLang);
   const L = RECEIPT_DRAFT_TEXT[lang] ?? RECEIPT_DRAFT_TEXT.english;
@@ -585,7 +612,7 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
   // row into the draft, and its bill status ('partial' for the bill the
   // voided payment sits on) would otherwise satisfy the partial branch's
   // own figure check and masquerade as the receipt status.
-  const billStatus = hasBillContext && receipt?.voided !== true
+  const billStatus = hasBillContext && !receiptVoided
     ? normalizedStatus === 'paid' && balanceDueCents === 0 ? 'paid'
       : normalizedStatus === 'partial' && balanceDueCents > 0 ? 'partial'
         : null
@@ -613,7 +640,7 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
   if (billStatus === null) {
     if (requestedStatus === 'CREDIT RECEIVED' || requestedStatus === 'RECEIVED' || requestedStatus === 'VOID') {
       draftReceiptStatus = requestedStatus;
-    } else if (receipt?.voided === true) {
+    } else if (receiptVoided) {
       draftReceiptStatus = 'VOID';
     } else if (!hasBillContext) {
       draftReceiptStatus = 'RECEIVED';
@@ -716,12 +743,15 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
   // buildPaymentReceipt, like fifoAllocation above). Rows are validated
   // like the ticket-charge lines: a malformed row never breaks the
   // draft, it is simply skipped.
+  // Batch31 Due: history tareekh bhi canonical — slash/Urdu
+  // satar girti nahi, namumkin din (Feb31) phir bhi bahar hai.
   const historyLines = (Array.isArray(receipt?.previousPayments) ? receipt.previousPayments : [])
-    .filter((row) => row && validCalendarDate(String(row.date ?? '')) && Number.isFinite(Number(row.amount)))
+    .map((row) => ({ row, date: canonicalPaymentDate(row?.date) }))
+    .filter(({ row, date }) => row && date && Number.isFinite(Number(row.amount)))
     .slice(0, 3)
-    .map((row) => {
+    .map(({ row, date }) => {
       const label = safeLine(historyRowLabel(row), 60) || safeLine(row.receiptRef, 60) || '';
-      return `• ${[formatReceiptDate(String(row.date)), formatPKR(Number(row.amount)), safeLine(row.method, 40), label].filter(Boolean).join(' · ')}`;
+      return `• ${[formatReceiptDate(date), formatPKR(Number(row.amount)), safeLine(row.method, 40), label].filter(Boolean).join(' · ')}`;
     });
   if (historyLines.length > 0) {
     lines.push('', `📜 ${t('rcpt_hist_heading', 'en')} / ${t('rcpt_hist_heading', 'ur')}:`, ...historyLines);
@@ -736,6 +766,10 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
     lines.push(`🎟️ ${t('lfw_whatsapp', null, { amount: formatPKR(waivedAmount) })}`);
   }
 
+  // Batch31 Due: billDueDate canonical — slash/Urdu due tareekh
+  // 'Not recorded' nahi, asal tareekh hai; namumkin din phir
+  // bhi Not recorded hai, andaza kabhi nahi.
+  const currentBillDue = formatReceiptDate(canonicalPaymentDate(receipt?.billDueDate)) ?? L.notRecorded;
   if (billStatus === 'paid') {
     const nextBillDueDate = nextCycleDueDateFromBillMonth(month);
     const nextBillDue = formatReceiptDate(nextBillDueDate) ?? L.notAvailable;
@@ -750,7 +784,6 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
       L.payBy5
     );
   } else if (billStatus === 'partial') {
-    const currentBillDue = formatReceiptDate(receipt?.billDueDate) ?? L.notRecorded;
     lines.push(
       '',
       L.statusPartial,
@@ -788,7 +821,6 @@ export function createReceiptWhatsAppDraft(phone, receipt, options = {}) {
     // Plan 561: the balance is unknown (unpriced bill, or no bill
     // context at all) — the draft says the payment was received and
     // states the outstanding as not available, never a guessed figure.
-    const currentBillDue = formatReceiptDate(receipt?.billDueDate) ?? L.notRecorded;
     lines.push(
       '',
       L.statusReceived,

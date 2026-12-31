@@ -55,6 +55,9 @@ const { setupQuickCollectModal } = await import(pathToFileURL(join(root, 'nav-qu
 
 const OCT = '2026-10';
 const nowOct = new Date('2026-10-05T12:00:00Z');
+// Batch34: fixed December clock — new Date() saal badalte hi Jan bill
+// jod deta tha aur full-dues prefill payment record nahi karta tha.
+const nowDec = new Date('2026-12-15T12:00:00Z');
 
 // Three customers, one October bill each, distinct dues + mohallas.
 // A #1 Chamyaa 3,000 · B #2 Charyaa 2,000 · C #3 Chamyaa 1,000.
@@ -83,7 +86,7 @@ function threeCustomerState() {
     packageSpeed: '3Mbps / 100GB', monthlySellingAmount: 1000
   }, nowOct);
   state = generateMonthlyBillsThroughCurrentMonth(state, nowOct);
-  state = generateMonthlyBillsThroughCurrentMonth(state, new Date());
+  state = generateMonthlyBillsThroughCurrentMonth(state, nowDec);
   return state;
 }
 
@@ -97,7 +100,7 @@ function oneCustomerState() {
     packageSpeed: '3Mbps / 100GB', monthlySellingAmount: 3000
   }, nowOct);
   state = generateMonthlyBillsThroughCurrentMonth(state, nowOct);
-  state = generateMonthlyBillsThroughCurrentMonth(state, new Date());
+  state = generateMonthlyBillsThroughCurrentMonth(state, nowDec);
   return state;
 }
 
@@ -218,6 +221,14 @@ async function withController(state, fn) {
   const { getEl, documentStub } = mockDom();
   const origDocument = globalThis.document;
   globalThis.document = documentStub;
+  // Batch34: save path bhi fixed December clock par — asal Jan clock
+  // naya bill jod kar allocation badal deta tha.
+  const RealDate = globalThis.Date;
+  class FixedDate extends RealDate {
+    constructor(...args) { super(...(args.length ? args : ['2026-12-15T12:00:00Z'])); }
+    static now() { return RealDate.parse('2026-12-15T12:00:00Z'); }
+  }
+  globalThis.Date = FixedDate;
   try {
     let current = state;
     const toasts = [];
@@ -232,6 +243,7 @@ async function withController(state, fn) {
   } finally {
     await new Promise((resolve) => setTimeout(resolve, 130));
     globalThis.document = origDocument;
+    globalThis.Date = RealDate;
   }
 }
 

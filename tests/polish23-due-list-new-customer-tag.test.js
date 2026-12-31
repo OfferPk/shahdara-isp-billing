@@ -44,7 +44,7 @@ const prevMonth = (() => {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 })();
 const today = pkt.toISOString().slice(0, 10);
-const refDate = pkt;
+const refDate = now; // asal lamha — pkt-shifted Date dobara PKT offset lagata tha, mahina aakhir par agla mahina ban jata tha (Batch32 integrator, 2026-12-31)
 
 const fakePhone = n => `0301234567${n}`;
 const customer = (id, n, extra = {}) => ({

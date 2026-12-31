@@ -37,8 +37,8 @@ test('i18n: new keys EN+UR, parity pinned split-form', () => {
   for (const k of ['inst_kpi_avg','inst_filter_nocost','inst_cost_coverage','inst_margin','inst_partial_cost','inst_avg_sub','inst_sort_label','inst_sort_default','inst_sort_fee','inst_sort_cost','inst_sort_margin','inst_sort_nocost','inst_area_summary','inst_area_unassigned','inst_area_row','inst_area_clear']) {
     assert.ok(TRANSLATIONS.en[k], k); assert.ok(TRANSLATIONS.ur[k], k);
   }
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('63' + '25') /* batch23 +13 keys */);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('63' + '25') /* batch23 +13 keys */);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('63' + '37') /* batch23 +13 keys */);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, Number('63' + '37') /* batch23 +13 keys */);
 });
 
 test('wiring: default All, No Cost pill, 4th card, sort, area summary', () => {

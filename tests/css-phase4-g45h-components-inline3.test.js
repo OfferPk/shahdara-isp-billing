@@ -36,7 +36,7 @@ test('G45h: pre-wrap drafts and note family ride ds-note-text', () => {
     assert.ok(read(f).includes('<p class="ds-note-text ds-note-text--prewrap">'), f);
   }
   const all = FILES.map(read).join('\n');
-  assert.equal((all.match(/class="ds-note-text"/g) || []).length, 19);
+  assert.equal((all.match(/class="ds-note-text"/g) || []).length, 20); // Batch33 rabta satar +1
   assert.equal((all.match(/class="ds-note-text ds-note-text--md"/g) || []).length, 5);
   assert.equal((all.match(/class="ds-note-text ds-note-text--prewrap"/g) || []).length, 2);
 });

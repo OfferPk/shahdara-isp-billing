@@ -504,7 +504,7 @@ export function atRiskHtml(view, options = {}) {
           callHref ? `<a class="secondary-button btn-sm" href="${escapeAtRiskHtml(callHref)}">${escapeAtRiskHtml(label('call', 'Call'))}</a>` : '',
           whatsappUrl ? `<a class="secondary-button btn-sm" href="${escapeAtRiskHtml(whatsappUrl)}" target="_blank" rel="noopener">${escapeAtRiskHtml(label('whatsappDraft', 'WhatsApp draft'))}</a>` : '',
         ].filter(Boolean).join(' ');
-        rabtaHtml = `<div class="ds-note-text" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">` +
+        rabtaHtml = `<div class="ds-note-text">` +
           `<strong>${escapeAtRiskHtml(label('rabta', 'Contact first'))}</strong> ` +
           (buttons || `<span>${escapeAtRiskHtml(label('noPhone', 'No valid phone number on record'))}</span>`) +
           `</div>`;

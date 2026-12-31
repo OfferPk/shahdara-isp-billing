@@ -2,6 +2,7 @@
 // (Loan) section top par Kist/Baqi Kist ke paas, Add Baqaya wazeh
 // ek-dabao khulay, scroll na karna paray, data/logic achhoota,
 // purana Baqaya tab raasta kaam karay. Pattern-fake sirf.
+// CI note: splice re-audit file ek dafa CI mein flaky fail, local 20/20.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

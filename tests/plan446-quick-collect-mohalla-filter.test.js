@@ -334,7 +334,7 @@ test('wiring: the picker applies the filter and keeps the all-collected state fo
   // QC-4 hoisted the pool into a const so the same pool feeds the
   // per-mohalla counts — the picker still filters the dues list by
   // mohalla from that pool.
-  assert.ok(picker[0].includes('const pool = getPendingCollectionCustomers(state, query, filterType, new Date(), chargesMap);'), 'picker must build the pool once');
+  assert.ok(picker[0].includes('const pool = getPendingCollectionCustomers(state, query, filterType, options?.referenceDate ?? new Date(), chargesMap);') /* Batch34 referenceDate option, default asal aaj */, 'picker must build the pool once');
   assert.ok(picker[0].includes('filterQuickCollectByMohalla(pool, mohallaFilter)'), 'picker must filter the dues list by mohalla');
   assert.ok(picker[0].includes('!quickCollectMohallaFilterKey(mohallaFilter)'), 'all-collected must stay false while a mohalla is chosen');
 });

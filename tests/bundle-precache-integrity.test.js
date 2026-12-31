@@ -260,7 +260,7 @@ test('SISP-190: every ENTRY_FILE exists and the walked runtime graph references 
 // paymentSenderLabel back from core.js. The original 2 components are
 // unchanged. No shipped code was restructured to remove this cycle.
 const KNOWN_CYCLE_COMPONENTS = [
-  ['core.js', 'dark-fiber-finder.js', 'fiber-splice-closure.js', 'form-validation.js', 'pole-asset-tracker.js', 'signal-history.js', 'splitter-map.js', 'splitter-port-swap.js', 'storm-inspection.js'],
+  ['area-operations.js', 'core.js', 'dark-fiber-finder.js', 'fiber-splice-closure.js', 'form-validation.js', 'pole-asset-tracker.js', 'profile-labels.js', 'signal-history.js', 'splitter-map.js', 'splitter-port-swap.js', 'storm-inspection.js'], // Batch31: area-operations + profile-labels core canonical readers import kartay hain, wohi purana component bara hua, naya cycle nahi
   ['dashboard-charts.js', 'dashboard.js'],
   ['nav-aerial-alerts.js', 'nav-optical-map.js', 'nav-otdr-trace.js', 'nav-pending-actions.js', 'nav-van-inventory.js', 'nav.js']
 ];

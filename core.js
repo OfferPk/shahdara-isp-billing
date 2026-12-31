@@ -131,10 +131,65 @@ export function isCashPaymentMethod(method) {
 // archived samajh kar KPI/breakdown se ghayab kar deti thi, bridge
 // 1500 kehta tha card 0); sirf true/1/'true'/'1'/'yes' archived
 // hai. Har Dashboard reader yahi istemal karay, apni truthiness nahi.
-export function isArchivedCustomer(customer) {
-  const value = customer?.archived;
+// Batch31 QC/core: flag ki EK canonical pehchan — archived, free
+// connection aur zero-priced teeno yahi parhein. Sirf
+// true/1/'true'/'1'/'yes' haan hai; 'false'/'0'/'no' zinda /
+// paid / ghair-zero hai, truthiness kabhi faisla nahi karti.
+export function isCanonicalFlag(value) {
   return value === true || value === 1
     || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
+}
+export function isArchivedCustomer(customer) {
+  return isCanonicalFlag(customer?.archived);
+}
+// Batch31 QC: free connection ki bhi wohi pehchan — 'yes' likhi
+// free connection Paid pool / charges / package-bill se bahar
+// rehti hai, 'false'/'0' aam paid customer hai.
+export function isFreeConnectionCustomer(customer) {
+  return isCanonicalFlag(customer?.isFreeConnection);
+}
+// Batch31 QC/core: service status ki EK canonical pehchan, bilkul
+// profile-labels wala qaida (Batch30 Customers). Core profile-
+// labels import nahi kar sakta baghair i18n (nav-language) ko core
+// mein ghaseetay — cycle to nahi banta magar core leaf rehta hai —
+// is liye asal reader yahan hai aur profile-labels isay re-export
+// karta hai; doosri naqal kabhi nahi. ' Active ', 'OFFLINE',
+// 'not_set', 'Not chosen', placeholder ('unknown'/'N/A') wahi
+// status hain; ajnabi lafz ('online') null hai aur har bucket
+// (filter/counts/payroll/QC entry) usay not-set mein gintaa hai.
+function foldServiceStatusFullwidth(value) {
+  return value.replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+}
+function cleanServiceStatusLabel(value) {
+  if (typeof value !== 'string') return '';
+  return foldServiceStatusFullwidth(value)
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u00ad\u061c\u180e\u034f\ufe00-\ufe0f]/g, '')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const SERVICE_STATUS_PLACEHOLDER_KEYS = new Set(['', 'na', 'none', 'null', 'undefined', 'unknown', 'tbd', 'notset', 'notrecorded', 'notchosen']);
+function isServiceStatusPlaceholder(cleaned) {
+  const folded = cleaned.toLowerCase()
+    .replace(/\bn\s*\/\s*a\b/g, 'na')
+    .replace(/\bnot[\s-]+(set|recorded|chosen)\b/g, 'not$1');
+  const tokens = folded.split(/[^a-z0-9]+/).filter(Boolean);
+  if (tokens.length === 0) return cleaned.trim() !== '' && !/[\p{L}\p{N}]/u.test(cleaned);
+  return SERVICE_STATUS_PLACEHOLDER_KEYS.has(tokens.join(''))
+    || tokens.every((token) => SERVICE_STATUS_PLACEHOLDER_KEYS.has(token));
+}
+export function canonicalServiceStatus(serviceStatus) {
+  const cleaned = cleanServiceStatusLabel(serviceStatus);
+  let canonical = cleaned.toLowerCase()
+    .replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '');
+  if (isServiceStatusPlaceholder(cleaned)
+    || ['not-chosen', 'notset', 'never-chosen'].includes(canonical)) canonical = 'not-set';
+  return ['active', 'offline', 'not-set'].includes(canonical) ? canonical : null;
+}
+// Bucket wali shakal: ajnabi/khaali status not-set gintaa hai,
+// taake har customer kisi ek filter/count mein zaroor aaye.
+export function serviceStatusBucket(customer) {
+  return canonicalServiceStatus(customer?.serviceStatus) ?? 'not-set';
 }
 export const MONTH_LIMIT = 24;
 export const STORAGE_KEY = 'shahdara-isp-billing-v1';
@@ -649,9 +704,7 @@ export function missingCurrentMonthBillDue(customer, month, allocations = null) 
   // 'true'/'1'/'yes') — 'false' likha customer zinda hai,
   // missing-current due us ke liye bhi banta hai.
   if (!customer || isArchivedCustomer(customer)
-    || customer.isFreeConnection === true || customer.isFreeConnection === 1
-    || (typeof customer.isFreeConnection === 'string'
-      && ['true', '1', 'yes'].includes(customer.isFreeConnection.trim().toLowerCase()))) return null;
+    || isFreeConnectionCustomer(customer)) return null;
   // Batch27 Due: har mahina muqabla canonical shakl par hai —
   // '2026/11', '2026.11' aur '2026-11' ek hi mahina hain, jaisay
   // allocation engine aur profile total gintay hain. Pehle raw
@@ -668,7 +721,7 @@ export function missingCurrentMonthBillDue(customer, month, allocations = null) 
   if (billingStartMonth && billingStartMonth > month) return null;
   if (isBillingPaused(customer, month)) return null;
   const bills = Array.isArray(customer.bills) ? customer.bills : [];
-  const priced = (bill) => isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0);
+  const priced = (bill) => isPricedBill(bill);
   if (bills.some((bill) => canonicalBillMonth(bill?.month) === month && priced(bill))) return null;
   const priorPricedMonths = bills
     .filter((bill) => priced(bill))
@@ -706,17 +759,22 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
   const months = monthsForHistory(referenceDate).reverse();
   let changed = false;
   const customers = state.customers.map(customer => {
-    if (customer.archived) return customer;
+    if (isArchivedCustomer(customer)) return customer;
     // Owner rule (2026-10-29): a free connection never gets a bill —
-    // no monthly fee, no pending amount, ever.
-    if (customer.isFreeConnection) return customer;
+    // no monthly fee, no pending amount, ever. Batch31: archived/
+    // free dono canonical flag se — 'false' zinda paid customer ko
+    // bill milta hai, 'yes' free ko kabhi nahi.
+    if (isFreeConnectionCustomer(customer)) return customer;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    const existingMonths = new Set(bills.map(bill => bill.month));
+    // Batch31 QC: mojooda mahina canonical shakl par pehchana jata
+    // hai — '2026/12' wala bill December hi hai, generator us ke
+    // saath doosra '2026-12' bill kabhi nahi banata.
+    const existingMonths = new Set(bills.map(bill => canonicalBillMonth(bill?.month)).filter(Boolean));
     // December-paid bug (2026-12-16): established billing (a priced
     // bill already exists) must never silently stop because the price
     // schedule has no applicable entry — the saved selling amount is
     // the price the operator sees, so it prices the missing month.
-    const pricedBillMonths = bills.filter(bill => isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(Number(bill.dueAmount)) && Number(bill.dueAmount) > 0)).map(bill => bill.month).sort();
+    const pricedBillMonths = bills.filter(bill => isPricedBill(bill)).map(bill => canonicalBillMonth(bill.month)).filter(Boolean).sort();
     const schedule = Array.isArray(customer.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
     // Bounded to the exact bug shape: the CURRENT month, immediately
     // after a priced month, with a price schedule on record whose
@@ -729,19 +787,20 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
     let skippedMonths = null;
     let pricedExisting = false;
     for (const month of months) {
-      if (validMonthString(customer.billingStartMonth) && month < customer.billingStartMonth) continue;
+      const billingStartMonth = canonicalBillMonth(customer.billingStartMonth);
+      if (billingStartMonth && month < billingStartMonth) continue;
       if (existingMonths.has(month)) {
         // December-paid bug (2026-12-16): an existing UNPRICED bill for
         // a month at/before the current month, on an established
         // customer with a known price, is priced in place — left
         // unpriced it read as no due at all (Paid up, absent from the
         // due list) although the month was never paid.
-        const existingIndex = bills.findIndex(bill => bill.month === month);
+        const existingIndex = bills.findIndex(bill => canonicalBillMonth(bill?.month) === month);
         const existing = bills[existingIndex];
-        const existingPriced = isZeroPricedBill(existing) || (existing?.dueAmount !== null && existing?.dueAmount !== undefined && existing?.dueAmount !== '' && Number.isFinite(Number(existing.dueAmount)) && Number(existing.dueAmount) > 0);
+        const existingPriced = isPricedBill(existing);
         if (!existingPriced && month === currentMonth && pricedBillMonths.includes(shiftMonth(month, -1)) && !isBillingPaused(customer, month)) {
           const seasonalExisting = seasonalPriceFor(customer, month);
-          const applicableExisting = schedule.filter(entry => typeof entry.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
+          const applicableExisting = schedule.map(entry => ({ entry, effectiveMonth: canonicalBillMonth(entry?.effectiveMonth) })).filter(({ effectiveMonth }) => effectiveMonth && effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1)?.entry;
           const priceExisting = seasonalExisting ?? (Number.isFinite(Number(applicableExisting?.amount)) && Number(applicableExisting?.amount) > 0 ? Number(applicableExisting.amount) : sellingFallbackFor(month));
           if (priceExisting !== null && priceExisting !== undefined) {
             bills[existingIndex] = { ...existing, dueAmount:priceExisting, generated:true, priceSnapshot:priceExisting, createdAt:existing.createdAt ?? localDateTimeValue(referenceDate), amountHistory:Array.isArray(existing.amountHistory) ? existing.amountHistory : [] };
@@ -770,7 +829,7 @@ export function generateMonthlyBillsThroughCurrentMonth(state, referenceDate = n
       if (seasonalAmount !== null) {
         snapshot = seasonalAmount;
       } else {
-        const applicable = schedule.filter(entry => typeof entry.effectiveMonth === 'string' && entry.effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1);
+        const applicable = schedule.map(entry => ({ entry, effectiveMonth: canonicalBillMonth(entry?.effectiveMonth) })).filter(({ effectiveMonth }) => effectiveMonth && effectiveMonth <= month).sort((a,b) => a.effectiveMonth.localeCompare(b.effectiveMonth)).at(-1)?.entry;
         const amount = applicable?.amount;
         if (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
           const fallback = sellingFallbackFor(month);
@@ -883,7 +942,7 @@ export function customerCountSummary(stateOrCustomers, nextCustomerNumberHint) {
     try {
       archived = truthy(customer?.archived) || truthy(customer?.deleted)
         || ['deleted', 'archived'].includes(String(customer?.status ?? '').trim().toLowerCase());
-      status = ['active', 'offline'].includes(customer?.serviceStatus) ? customer.serviceStatus : 'not-set';
+      status = serviceStatusBucket(customer);
       number = customer?.customerNumber;
     } catch { invalidNumbers += 1; continue; }
     if (archived) archivedCustomers += 1;
@@ -1296,17 +1355,22 @@ export function searchCustomers(state, query = '') {
 // as unpriced exempts exactly this predicate — never a global <= 0
 // change.
 export function isZeroPricedBill(bill) {
-  const amount = bill?.dueAmount;
-  return bill?.isZeroPriced === true && amount !== null && amount !== undefined && amount !== '' && Number.isFinite(Number(amount)) && Number(amount) === 0;
+  // Batch31 QC/core: zero-flag ki har canonical shakl
+  // (true/1/'true'/'1'/'yes') aur due ki canonical rakam
+  // ('0', '۰', '0.00') — 'false'/'0' flag zinda nahi, woh
+  // aam unpriced zero hai. Asal record rewrite nahi hota.
+  return isCanonicalFlag(bill?.isZeroPriced)
+    && canonicalMoneyCents(bill?.dueAmount) === 0;
 }
 
 export function derivedBillStatus(customer, bill, allocations = null) {
   if (!bill) return 'not-set';
-  const amount = bill.dueAmount;
   // Sharafat 18: a bill explicitly priced at Rs 0 is a priced bill —
   // it reads its allocation summary below (balanceDueCents 0 → 'paid')
   // instead of short-circuiting to 'not-set' like a bill with no price.
-  if (!isZeroPricedBill(bill) && (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0)) return 'not-set';
+  // Batch31: priced pehchan EK hai (isPricedBill) — '2,000'/'۲۰۰۰'
+  // priced hai, 'abc'/'12abc'/'1e3'/boolean unpriced.
+  if (!isPricedBill(bill)) return 'not-set';
   const result = allocations ?? calculatePaymentAllocations({ customers:[customer] });
   const summary = result.forMonth?.(customer.id, bill.month) ?? result.byCustomerMonth?.get(monthAllocationKey(customer.id, bill.month));
   if (!summary || summary.balanceDueCents === null || summary.balanceDueCents === undefined) return 'not-set';
@@ -1319,8 +1383,8 @@ export function buildPayrollSummary(state, month, referenceDate = new Date()) {
   const allocations = calculatePaymentAllocations(state);
   const eligibleCustomers = state.customers.filter(customer => {
     if (!customer.addedOn || customer.addedOn <= PAYROLL_RULES_EFFECTIVE_DATE || customer.addedOn > monthEnd(month)) return false;
-    if (customer.archived || customer.serviceStatus !== 'active') return false;
-    const bill = (customer.bills ?? []).find(item => item.month === month);
+    if (isArchivedCustomer(customer) || serviceStatusBucket(customer) !== 'active') return false;
+    const bill = dedupedCustomerMonthBills(customer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
     return derivedBillStatus(customer, bill, allocations) === 'paid';
   });
   const manual = buildManualPayrollSummary(state, month);
@@ -1336,7 +1400,7 @@ function filterCustomersByStatusCompute(state, { serviceStatus, billingStatus, m
   const allocations = calculatePaymentAllocations(state);
   return state.customers.filter(customer => {
     if (!customerMatchesQuery(customer, customerQuery, allocations)) return false;
-    if (serviceStatus !== 'all' && (customer.serviceStatus ?? 'not-set') !== serviceStatus) return false;
+    if (serviceStatus !== 'all' && serviceStatusBucket(customer) !== serviceStatus) return false;
     if (billingStatus === 'all') return true;
     // Batch27 Customers: bill talaash canonical mahinay par hai —
     // '2026/12', '2026-1' ya Urdu/fullwidth digit wala bill wahi
@@ -2095,7 +2159,7 @@ export function saveBillMonth(state, customerId, { month, dueAmount = null, stat
   const selectedPackage = packageId ? createBillPackageSnapshot(packageId) : null;
   if (packageId && !selectedPackage) throw new Error('Choose one of the available monthly packages.');
   const customer = customerOrThrow(state, customerId);
-  const existing = customer.bills.find(b => b.month === month);
+  const existing = dedupedCustomerMonthBills(customer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
   // Polish #11 — sales tax (19.5%) on the bill's package. The
   // effective package is the newly selected one, else the bill's
   // existing snapshot (a package being cleared leaves no package).
@@ -2127,7 +2191,7 @@ export function saveBillMonth(state, customerId, { month, dueAmount = null, stat
   // the price, so the two never combine). Without the flag, 0 still
   // throws below, exactly as before; a flagged null/'' due is still
   // "no amount entered", not a free bill. A Rs 0 bill carries no tax.
-  const zeroPriced = isZeroPriced === true && !selectedPackage && dueAmount !== null && dueAmount !== undefined && dueAmount !== '' && Number.isFinite(Number(dueAmount)) && Number(dueAmount) === 0;
+  const zeroPriced = isCanonicalFlag(isZeroPriced) && !selectedPackage && canonicalMoneyCents(dueAmount) === 0;
   if (zeroPriced) nextSalesTaxCents = null;
   // The due is the package price plus its tax when a package is newly
   // selected (the caller-owned dueAmount is ignored there, exactly as
@@ -2139,7 +2203,7 @@ export function saveBillMonth(state, customerId, { month, dueAmount = null, stat
     ? (moneyCents(baseDue) + nextSalesTaxCents) / 100
     : baseDue;
   if (nextSalesTaxCents !== null && due === null) throw new Error('A bill with sales tax needs a package price.');
-  if (customer.archived && !existing) throw new Error('Archived customers do not receive new bills. Unarchive the customer first.');
+  if (isArchivedCustomer(customer) && !existing) throw new Error('Archived customers do not receive new bills. Unarchive the customer first.');
   if (!existing && due === null) throw new Error('Enter a bill amount before creating a bill. Unconfigured customers do not receive bills.');
   const requestedDueDate = dueDate === undefined ? undefined : checkOptionalDate(dueDate);
   const savedDueDate = existing ? (requestedDueDate === undefined ? existing.dueDate ?? null : requestedDueDate) : requestedDueDate ?? `${month}-05`;
@@ -2167,7 +2231,11 @@ export function saveBillMonth(state, customerId, { month, dueAmount = null, stat
     delete bill.salesTaxCents;
     delete bill.salesTaxRateBps;
   }
-  const bills = [...customer.bills.filter(b => b.month !== month), bill].sort((a,b) => b.month.localeCompare(a.month));
+  // Batch31: sirf wohi satar badalti hai jo canonical mahinay ki
+  // numainda thi — slash wali shakl aur baqi duplicate satrein
+  // record mein rehti hain, doosra canonical bill nahi banta.
+  const bills = [...customer.bills.filter(b => b !== existing), bill]
+    .sort((a,b) => (canonicalBillMonth(b?.month) ?? String(b?.month ?? '')).localeCompare(canonicalBillMonth(a?.month) ?? String(a?.month ?? '')));
   return { ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills }) };
 }
 
@@ -2222,24 +2290,31 @@ export function saveBillMonth(state, customerId, { month, dueAmount = null, stat
 // not lose a real collection.
 export const AUTO_PACKAGE_STAFF_NAME = 'Auto-set from payment';
 
-function isPricedBill(bill) {
+export function isPricedBill(bill) {
   // Sharafat 18: a flagged zero bill IS priced (at zero) — the
   // auto-reprice guard and the void-restore both treat it as a bill
   // that already carried a price, so a payment on a free month can
   // never reprice it to the taken fee.
+  // Batch31 QC/core: priced ki EK canonical pehchan har jagah —
+  // due canonicalMoneyCents se parha jata hai, is liye '2,000',
+  // '۲۰۰۰' aur fullwidth rakam priced hai; 'abc', '12abc', '1e3',
+  // boolean/array/object unpriced hai. Export hai taake doosray
+  // slot apni Number(dueAmount) wali naqal na banayein. Asal
+  // record kabhi rewrite nahi hota; ye sirf parhna hai.
   if (isZeroPricedBill(bill)) return true;
-  const amount = bill?.dueAmount;
-  return amount !== null && amount !== undefined && amount !== '' && Number.isFinite(Number(amount)) && Number(amount) > 0;
+  const cents = canonicalMoneyCents(bill?.dueAmount);
+  return cents !== null && cents > 0;
 }
 
 function applicableScheduleAmount(customer, month) {
   const schedule = Array.isArray(customer?.monthlyPriceSchedule) ? customer.monthlyPriceSchedule : [];
   const applicable = schedule
-    .filter(entry => typeof entry?.effectiveMonth === 'string' && entry.effectiveMonth <= month)
+    .map(entry => ({ entry, effectiveMonth: canonicalBillMonth(entry?.effectiveMonth) }))
+    .filter(({ effectiveMonth }) => effectiveMonth && effectiveMonth <= month)
     .sort((a, b) => a.effectiveMonth.localeCompare(b.effectiveMonth))
-    .at(-1);
-  const amount = applicable?.amount;
-  return amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0 ? null : Number(amount);
+    .at(-1)?.entry;
+  const cents = canonicalMoneyCents(applicable?.amount);
+  return cents !== null && cents > 0 ? cents / 100 : null;
 }
 
 /**
@@ -2252,10 +2327,23 @@ function applicableScheduleAmount(customer, month) {
  * never pose as the month's package fee for the auto-package follow).
  */
 export function monthFeeTakenCents(customer, month) {
-  const bill = (customer?.bills ?? []).find(b => b.month === month);
-  if (!bill) return 0;
+  // Batch31: canonical mahinay ki tamam satrein (slash + dash
+  // duplicate) ek hi mahina hain — allocation engine un ki
+  // payments milata hai, taken fee bhi wohi gintii hai; exact
+  // copy receipt ek dafa.
+  const canonicalMonth = canonicalBillMonth(month);
+  if (!canonicalMonth) return 0;
+  const bills = (Array.isArray(customer?.bills) ? customer.bills : [])
+    .filter(b => b && typeof b === 'object' && canonicalBillMonth(b.month) === canonicalMonth);
+  if (!bills.length) return 0;
   let takenCents = 0;
-  for (const payment of bill.payments ?? []) {
+  const seenCopies = new Set();
+  for (const payment of bills.flatMap(b => b.payments ?? [])) {
+    const copyKey = paymentCopyKey(payment);
+    if (copyKey) {
+      if (seenCopies.has(copyKey)) continue;
+      seenCopies.add(copyKey);
+    }
     if (!payment || isVoidedPayment(payment) || isAdvancePayment(payment)) continue;
     takenCents += Math.max(0, moneyCents(payment.amount) - paymentTicketChargeCents(payment) - paymentAddonChargeCents(payment) - paymentManualBaqayaCents(payment));
 
@@ -2304,17 +2392,17 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     const beforeCustomer = beforeState?.customers?.find(c => c.id === customerId);
     const customer = afterState?.customers?.find(c => c.id === customerId);
     if (!beforeCustomer || !customer) return noChange;
-    if (customer.archived || customer.isFreeConnection) return noChange;
+    if (isArchivedCustomer(customer) || isFreeConnectionCustomer(customer)) return noChange;
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
-    const bill = bills.find(b => b.month === month);
+    const bill = dedupedCustomerMonthBills(customer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
     if (!bill) return noChange;
     // The triggering receipt must be a real, normal payment on this
     // month (advance-tagged money is prepay, never a fee decision).
-    const payment = (bill.payments ?? []).find(p => p.id === paymentId);
+    const payment = bills.filter(b => canonicalBillMonth(b?.month) === month).flatMap(b => b.payments ?? []).find(p => p.id === paymentId);
     if (!payment || isVoidedPayment(payment) || isAdvancePayment(payment)) return noChange;
     // Only the customer's latest month can move the package — paying an
     // older month late never rewrites today's plan.
-    const latestMonth = bills.reduce((max, b) => (typeof b?.month === 'string' && b.month > max ? b.month : max), '');
+    const latestMonth = bills.reduce((max, b) => { const m = canonicalBillMonth(b?.month); return m && m > max ? m : max; }, '');
     if (month !== latestMonth) return noChange;
     // Whether the month was already priced before this payment is
     // recorded for the generation step below and for the partial
@@ -2322,7 +2410,7 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     // its price in full (see the header). User decision 2026-12-04
     // supersedes the 2026-11-12 rule that repriced a priced bill
     // to the taken fee.
-    const beforeBill = (beforeCustomer.bills ?? []).find(b => b.month === month);
+    const beforeBill = dedupedCustomerMonthBills(beforeCustomer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
     const wasPriced = Boolean(beforeBill && isPricedBill(beforeBill));
     const takenCents = monthFeeTakenCents(customer, month);
     if (takenCents <= 0) return noChange;
@@ -2387,7 +2475,8 @@ export function autoPackageFromPayment(beforeState, afterState, customerId, mont
     // speed-counter settlement flows pass it, because they settle
     // existing dues and their partial remainders must stay due. Only
     // this month's bill moves; previous months' arrears are untouched.
-    const monthBill = next.customers.find(c => c.id === customerId)?.bills?.find(b => b.month === month);
+    const monthBillCustomer = next.customers.find(c => c.id === customerId);
+    const monthBill = monthBillCustomer ? dedupedCustomerMonthBills(monthBillCustomer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null : null;
     const adjustmentCents = ['depositOffsetAmount', 'creditTransferInAmount', 'badDebtWriteOffAmount', 'referralCreditAmount', 'concessionAmount', 'feederHostCreditAmount', 'firstMonthWaivedAmount'].reduce((sum, key) => sum + moneyCents(monthBill?.[key] || 0), 0);
     const targetDueCents = takenCents + adjustmentCents;
     const wouldRaisePricedBill = wasPriced && targetDueCents > moneyCents(monthBill?.dueAmount);
@@ -3591,11 +3680,13 @@ export function addPayment(state, customerId, month, fields, referenceDate = new
   // Batch 20: a reversal must name a live same-customer original
   // and stay within what that original still has unreversed.
   assertReversalRecordable(state, customer, payment);
-  const existing = customer.bills.find(b => b.month === month);
-  if (customer.archived && !existing) throw new Error('Archived customers cannot receive a new monthly bill. Unarchive the customer first.');
+  const existing = dedupedCustomerMonthBills(customer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
+  if (isArchivedCustomer(customer) && !existing) throw new Error('Archived customers cannot receive a new monthly bill. Unarchive the customer first.');
   assertDiscountWithinRemainingPayable(state, customerId, month, payment.discount, null, { prepayCoverage: prepayTermsOf(payment) !== null });
-  const bill = existing ? { ...existing, payments: [...existing.payments, payment] } : { id: makeId(), month, dueAmount: null, status: 'pending', payments: [payment] };
-  const nextState = { ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: existing ? c.bills.map(b => b.month === month ? bill : b) : [...c.bills, bill].sort((a,b) => b.month.localeCompare(a.month)) }) };
+  const bill = existing ? { ...existing, payments: [...(existing.payments ?? []), payment] } : { id: makeId(), month, dueAmount: null, status: 'pending', payments: [payment] };
+  // Batch31: adaigi canonical mahinay ki mojooda satar par lagti
+  // hai (slash shakl barqarar), doosra canonical bill nahi banta.
+  const nextState = { ...state, customers: state.customers.map(c => c.id !== customerId ? c : { ...c, bills: existing ? c.bills.map(b => b === existing ? bill : b) : [...c.bills, bill].sort((a,b) => (canonicalBillMonth(b?.month) ?? String(b?.month ?? '')).localeCompare(canonicalBillMonth(a?.month) ?? String(a?.month ?? ''))) }) };
   // QC success card polish (2026-11-29): recording a payment ends a
   // manual next-due-date override — the override was for one cycle
   // only, so the customer's next payment drops it and the auto
@@ -4235,7 +4326,7 @@ export function applyConcessionToBill(state, customerId, month, { amount = 0, re
   // month — the month is already fully waived, so the tag and the
   // concession never stack on one month.
   if (Number(bill.firstMonthWaivedAmount) > 0) throw new Error('Cannot apply an outage concession to a month already tagged as the first month free.');
-  const gross = Number(bill.dueAmount) + Number(bill.lateFee || 0);
+  const gross = isPricedBill(bill) ? (moneyCents(bill.dueAmount) + moneyCents(bill.lateFee || 0)) / 100 : 0;
   if (!Number.isFinite(gross) || gross <= 0) throw new Error('Cannot apply an outage concession to an unpriced bill.');
   const requested = Number(amount);
   if (!Number.isFinite(requested) || requested <= 0) throw new Error('Concession amount must be a positive number.');
@@ -4326,7 +4417,7 @@ export function applyFirstMonthWaiverToBill(state, customerId, month, { reason =
   if (customer.archived === true) throw new Error('Cannot tag an archived customer.');
   const bill = customer.bills.find(b => b.month === month);
   if (!bill) throw new Error(`Bill for month ${month} not found on customer #${customer.customerNumber}.`);
-  const gross = Number(bill.dueAmount) + Number(bill.lateFee || 0);
+  const gross = isPricedBill(bill) ? (moneyCents(bill.dueAmount) + moneyCents(bill.lateFee || 0)) / 100 : 0;
   if (!Number.isFinite(gross) || gross <= 0) throw new Error('Cannot apply the first-month tag to an unpriced bill.');
   if (Number(bill.firstMonthWaivedAmount) > 0) throw new Error('This month is already tagged as the first month free.');
   const hasPayment = (bill.payments ?? []).some(payment => !isVoidedPayment(payment));
@@ -4614,10 +4705,7 @@ function calculatePaymentAllocationsCompute(state) {
     // paisa kahin ghayb na ho; sirf-unpriced ya sirf-priced
     // duplicate bilkul pehle jaisay chaltay hain.
     {
-      const pricedEntry = (entry) => isZeroPricedBill(entry.bill)
-        || (entry.bill?.dueAmount !== null && entry.bill?.dueAmount !== undefined
-          && entry.bill?.dueAmount !== '' && Number.isFinite(Number(entry.bill.dueAmount))
-          && Number(entry.bill.dueAmount) > 0);
+      const pricedEntry = (entry) => isPricedBill(entry.bill);
       const byMonth = new Map();
       for (const entry of bills) {
         if (!byMonth.has(entry.month)) byMonth.set(entry.month, []);
@@ -4748,7 +4836,7 @@ function calculatePaymentAllocationsCompute(state) {
       // (billAmountCents 0, balanceDueCents 0) — its payments still
       // become excess credit, since the bill has no capacity, but the
       // bill itself reads Paid instead of unpriced.
-      if (!isZeroPricedBill(bill) && (amount === null || amount === undefined || amount === '' || !Number.isFinite(Number(amount)) || Number(amount) <= 0)) {
+      if (!isPricedBill(bill)) {
         // Unpriced bill: nothing can be applied to this month yet, so the whole
         // receipt is unused credit. Hold it in pendingCredits exactly like a
         // priced bill's overpayment — otherwise an advance collected before
@@ -5007,12 +5095,12 @@ function listTransactionsCompute(state, { customerQuery, date, recencyDays }, re
     customerId: customer.id,
     customerNumber: customer.customerNumber,
     customerName: customer.name,
-    customerServiceStatus: customer.serviceStatus ?? 'not-set',
+    customerServiceStatus: serviceStatusBucket(customer),
     // Sharafat 62: the archived flag rides the row (like buildMonthlyReport)
     // so the Transactions list can mark an archived customer's payments
     // without a roster scan per row. No filter: the list MARKS, it does
     // not exclude — the ledger's audit surface keeps every row.
-    archived: customer.archived === true,
+    archived: isArchivedCustomer(customer),
     customerPhone: customer.phone,
     customerAddress: customer.address,
     month: bill.month,
@@ -5139,7 +5227,7 @@ export function buildMonthlyReport(state, { month = monthsForHistory()[0], statu
   if (!['all', 'paid', 'pending', 'partial', 'not-set', 'outstanding'].includes(statusFilter)) throw new Error('Choose All, Paid, Pending, Partial, Outstanding, or Not set.');
   const allocations = calculatePaymentAllocations(state);
   return state.customers.filter(customer => customerMatchesQuery(customer, customerQuery, allocations)).map(customer => {
-    const bill = customer.bills.find(item => item.month === month);
+    const bill = dedupedCustomerMonthBills(customer).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
     const configuredAmount = bill?.dueAmount ?? null;
     const amountReceived = recordedAmount(bill);
     const allocation = bill ? allocations.byCustomerMonth.get(monthAllocationKey(customer.id, month)) : null;
@@ -5153,8 +5241,8 @@ export function buildMonthlyReport(state, { month = monthsForHistory()[0], statu
       .filter(source => source.customerId === customer.id && source.unappliedCreditCents > 0)
       .map(source => ({ paymentId:source.paymentId, originMonth:source.originMonth, paymentDate:source.date, method:source.method, receiptAmount:source.amount, amountCents:source.unappliedCreditCents, targetMonth:source.targetMonth ?? null }));
     const creditPending = moneyValue(pendingCreditSources.reduce((sum, source) => sum + source.amountCents, 0));
-    if (configuredAmount !== null && configuredAmount !== undefined && configuredAmount !== '') {
-      billAmount = Number(configuredAmount);
+    if (isPricedBill(bill)) {
+      billAmount = moneyValue(moneyCents(configuredAmount));
       excessAmount = moneyValue(allocation?.excessGeneratedCents ?? 0);
       balanceDue = moneyValue(allocation?.balanceDueCents ?? moneyCents(billAmount));
       status = billStatusWithAllocations(customer, bill, allocations);
@@ -5163,8 +5251,8 @@ export function buildMonthlyReport(state, { month = monthsForHistory()[0], statu
       customerId:customer.id,
       customerNumber:customer.customerNumber,
       customerName:customer.name,
-      archived:customer.archived === true,
-      serviceStatus:customer.serviceStatus ?? 'not-set',
+      archived:isArchivedCustomer(customer),
+      serviceStatus:serviceStatusBucket(customer),
       packageSpeed:customer.packageSpeed || '',
       ispProvider:customer.ispProvider || '',
       // Raw saved area/mohalla for the Area Analytics drill-down (app.js
@@ -5267,9 +5355,9 @@ function monthlyClosingMetrics(state, month, allocations = calculatePaymentAlloc
   const expenseCents = expenses.reduce((sum, expense) => sum + moneyCents(expense.amount), 0);
   return {
     totalCustomers:state.customers.filter(customer => !isArchivedCustomer(customer)).length,
-    activeCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && customer.serviceStatus === 'active').length,
-    offlineCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && customer.serviceStatus === 'offline').length,
-    notSetCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && (customer.serviceStatus ?? 'not-set') === 'not-set').length,
+    activeCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && serviceStatusBucket(customer) === 'active').length,
+    offlineCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && serviceStatusBucket(customer) === 'offline').length,
+    notSetCustomerCount:state.customers.filter(customer => !isArchivedCustomer(customer) && serviceStatusBucket(customer) === 'not-set').length,
     archivedCustomerCount:state.customers.filter(customer => isArchivedCustomer(customer)).length,
     billCount:bills.length,
     pricedBillCount:pricedBills.length,
@@ -5482,7 +5570,7 @@ function calculateDashboardCompute(state, referenceDate) {
     }
     for (const { month, bill } of retainedBills) {
       const amount = bill.dueAmount;
-      if (amount === null || amount === undefined || amount === '') {
+      if (!isPricedBill(bill)) {
         unpricedBillCount++;
         continue;
       }
@@ -5500,9 +5588,9 @@ function calculateDashboardCompute(state, referenceDate) {
   return {
     totalCustomers: activeCustomers.length,
     archivedCustomers:state.customers.length - activeCustomers.length,
-    activeServiceCount:activeCustomers.filter(customer => customer.serviceStatus === 'active').length,
-    offlineServiceCount:activeCustomers.filter(customer => customer.serviceStatus === 'offline').length,
-    unsetServiceCount:activeCustomers.filter(customer => !['active','offline'].includes(customer.serviceStatus)).length,
+    activeServiceCount:activeCustomers.filter(customer => serviceStatusBucket(customer) === 'active').length,
+    offlineServiceCount:activeCustomers.filter(customer => serviceStatusBucket(customer) === 'offline').length,
+    unsetServiceCount:activeCustomers.filter(customer => serviceStatusBucket(customer) === 'not-set').length,
     totalCollection: moneyValue(totalCollectionCents),
     totalDue: moneyValue(totalDueCents),
     todayCollection: moneyValue(todayCollectionCents),
@@ -5578,9 +5666,9 @@ export function todayCollectionBreakdown(state, today) {
 function deriveDashboardBillRowsCompute(state, referenceDate) {
   const retainedMonths = new Set(monthsForHistory(referenceDate));
   const allBillRows = state.customers.flatMap(customer => (customer.bills ?? []).map(bill => ({ bill })));
-  const retainedBills = allBillRows.filter(({bill}) => retainedMonths.has(bill.month));
-  const pricedRetainedBills = retainedBills.filter(({bill}) => bill.dueAmount !== null && bill.dueAmount !== undefined && bill.dueAmount !== '' && Number(bill.dueAmount) > 0);
-  const currentBills = allBillRows.filter(({bill}) => bill.month === monthKey(referenceDate));
+  const retainedBills = allBillRows.filter(({bill}) => retainedMonths.has(canonicalBillMonth(bill?.month)));
+  const pricedRetainedBills = retainedBills.filter(({bill}) => isPricedBill(bill));
+  const currentBills = allBillRows.filter(({bill}) => canonicalBillMonth(bill?.month) === monthKey(referenceDate));
   const allPayments = allBillRows.flatMap(({bill}) => bill.payments ?? []);
   const todayPayments = todayCollectionBreakdown(state, dateKey(referenceDate)).count;
   return { retainedMonths, allBillRows, retainedBills, pricedRetainedBills, currentBills, allPayments, todayPayments };

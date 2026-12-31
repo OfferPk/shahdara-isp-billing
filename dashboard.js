@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
@@ -127,6 +127,13 @@ export function readLedgerPayments(state) {
   return rows;
 }
 
+// Batch31 Dashboard (Chief, 2026-12-31): priced bill ki EK canonical
+// pehchan core ka isPricedBill export hai (integrator milan: local
+// naqal hata di, ek sach). '1,500'/'۱۵۰۰' priced hai (purana Number
+// gate NaN de kar Month billed 0 / rate null bolta tha jabke due
+// 1500 tha); kachra/boolean/negative priced nahi, flagged zero
+// bill priced hai.
+
 // Batch6 Dashboard: Month bridge — why the Month KPI (cash by
 // payment date, archived included) and Reports Collected (this
 // month's bills, archived excluded, any payment date) differ.
@@ -175,11 +182,7 @@ export function calculateMonthBridge(state, month) {
   }
   const reportsCents = kpiCents - otherBillMonthCents - archivedCents + otherDateCents;
   let kpiBilledCents = 0, archivedBilledCents = 0, duplicateBilledCents = 0;
-  const pricedCentsOf = (bill) => {
-    const amount = Number(bill?.dueAmount);
-    const priced = isZeroPricedBill(bill) || (bill?.dueAmount !== null && bill?.dueAmount !== undefined && bill?.dueAmount !== '' && Number.isFinite(amount) && amount > 0);
-    return priced ? bridgeCentsOf(bill.dueAmount) : null;
-  };
+  const pricedCentsOf = (bill) => (isPricedBill(bill) ? bridgeCentsOf(bill.dueAmount) : null);
   for (const customer of state?.customers ?? []) {
     if (!customer || typeof customer !== 'object') continue;
     const retained = dedupedCustomerMonthBills(customer)
@@ -291,7 +294,7 @@ export function calculateDashboardKpis(state, referenceDate = new Date(), snapsh
       totalCurrentMonthBills++;
       // Sharafat 18: a flagged zero bill is priced — it flows to
       // derivedBillStatus below (Paid) instead of the unpriced count.
-      if (!isZeroPricedBill(bill) && (bill.dueAmount === null || bill.dueAmount === undefined || bill.dueAmount === '' || Number(bill.dueAmount) <= 0)) {
+      if (!isPricedBill(bill)) {
         unpricedBillsCount++;
         continue;
       }

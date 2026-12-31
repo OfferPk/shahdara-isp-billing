@@ -178,7 +178,7 @@ test('no never-billed note renders when nobody is never-billed', () => {
 test('paid filter excludes by bill count and free connection, and the note uses the muted token', () => {
   assert.ok(wiringSrc.includes("if (filterType === 'paid' && bills.length === 0) continue;"),
     'paid pool must skip customers with no bill at all');
-  assert.ok(wiringSrc.includes("if (filterType === 'paid' && customer.isFreeConnection === true) continue;"),
+  assert.ok(wiringSrc.includes("if (filterType === 'paid' && isFreeConnectionCustomer(customer)) continue;"), // Batch31 canonical free
     'paid pool must skip free connections');
   assert.ok(wiringSrc.includes('countNeverBilledCustomers'), 'the never-billed count helper must exist');
   const start = stylesSrc.indexOf('.qc-paid-note {');

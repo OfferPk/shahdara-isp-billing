@@ -41,12 +41,31 @@
 //  - collections: non-voided bill payments dated in the selected month
 //    (payment.voided === true excluded, Plan K rule), the same payment
 //    records the register reads.
+// Batch31 Customers: month / date / copy-receipt / archived / money
+// identity is core's canonical rule (canonicalBillMonth,
+// canonicalPaymentDate, paymentCopyKey, isArchivedCustomer,
+// canonicalMoneyCents), so a slash-month bill, a slash-dated
+// payment, a same-id different-amount receipt and an archived:'yes'
+// record read here exactly as the card and allocation engine read
+// them; a duplicate month's defaulter due-date comes from its
+// priced row.
 // Inputs are never mutated; every returned row is a fresh object.
 
 import { canonicalMohalla, DEFAULT_MOHALLAS } from './phase3.js';
 import { waadaOverdueDays, waadaAgeBand } from './waada-queue.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { transliterateRomanToUrdu } from './urdu-names.js';
+// Batch31 Customers: mahina / tareekh / copy-receipt / archived /
+// rakam ki EK canonical pehchan core se hai — area view apni sakht
+// YYYY-MM / YYYY-MM-DD / id-only pehchan nahi rakhta. Cycle jaanch:
+// core.js area-operations (ya isay import karne walay customer-
+// search-filter / form-validation) ko import nahi karta, aur
+// customer-search-filter pehle hi core import karta hai, is liye
+// ye import koi naya graph ya cycle nahi banata.
+import {
+  canonicalBillMonth, canonicalPaymentDate, paymentCopyKey,
+  isArchivedCustomer, canonicalMoneyCents,
+} from './core.js';
 
 const normalizedText = (value) => String(value ?? '').normalize('NFKC').trim().toLocaleLowerCase();
 
@@ -236,25 +255,26 @@ function resolveAreaCanon(raw) {
   return canonicalMohalla(urdu === text ? text : urdu);
 }
 
-// 'YYYY-MM' with Urdu/Arabic digits folded and a real month, or ''.
-function normalizeMonth(value) {
-  if (typeof value !== 'string') return '';
-  const folded = value.trim()
-    .replace(/[\u06F0-\u06F9]/g, (ch) => String(ch.charCodeAt(0) - 0x06F0))
-    .replace(/[\u0660-\u0669]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
-  return /^\d{4}-(0[1-9]|1[0-2])$/.test(folded) ? folded : '';
-}
+// Batch31 Customers: EK canonical mahina/tareekh (core) — slash/dot
+// shaklein ('2026/12', '2026/12/10'), ek-hindsa mahina/din, Urdu/
+// Arabic/fullwidth digits sab wahi mahina/din hain jo card aur
+// allocation engine gintay hain. Pehle sakht YYYY-MM / YYYY-MM-DD
+// par slash-mahina bill (2,000, adaigi 500) area dues/billed/
+// defaulter mein 0 tha jabke card 1,500 kehta tha, aur slash-
+// tareekh adaigi collections se ghayb thi. Namumkin mahina/din
+// (2026-13, 2026-02-30) ab bhi '' hai — andaza kabhi nahi.
+const normalizeMonth = (value) => canonicalBillMonth(value) ?? '';
+const validYmd = (value) => canonicalPaymentDate(value) ?? '';
 
-// A real calendar 'YYYY-MM-DD' (no 2026-12-99, no 2026-02-30), or ''.
-function validYmd(value) {
-  if (typeof value !== 'string') return '';
-  const text = value.trim();
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
-  if (!match) return '';
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? text : '';
-}
+// Duplicate canonical mahinay ki priced satar ki pehchan — wahi
+// canonicalMoneyCents qaida jo form-validation ka bill finder
+// parhta hai (comma/Urdu/fullwidth rakam priced hai, flagged
+// zero bhi priced hai, boolean/hex/exp kachra nahi). Defaulter
+// due-date isi priced satar se aati hai, pehli duplicate se nahi.
+const isPricedAreaBill = (bill) => {
+  const cents = canonicalMoneyCents(bill?.dueAmount);
+  return cents !== null && (cents > 0 || (bill?.isZeroPriced === true && cents === 0));
+};
 
 const displayName = (customer) => textField(customer?.name) ?? 'Unnamed Subscriber';
 const displayPhone = (customer) => textField(customer?.phone)
@@ -395,12 +415,15 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
   const month = normalizeMonth(currentMonth);
   const today = validYmd(todayStr);
   const list = Array.isArray(customers) ? customers : [];
-  // Only a real archived flag excludes; the same customer record listed
+  // Batch31: archived ki canonical pehchan (core isArchivedCustomer)
+  // — archived:'yes'/'1'/'true' bhi bahar hai (pehle sirf === true
+  // rukta tha aur 'yes' wala area mein zinda dues dikhata tha),
+  // 'false'/'no'/'0' zinda rehta hai. The same customer record listed
   // twice (same object or same id) is one roster row, never double money.
   const seenCustomers = new Set();
   const seenIds = new Set();
   const roster = list.filter((customer) => {
-    if (!customer || typeof customer !== 'object' || customer.archived === true) return false;
+    if (!customer || typeof customer !== 'object' || isArchivedCustomer(customer)) return false;
     if (customerAreaKey(customer) !== resolved.key) return false;
     if (seenCustomers.has(customer)) return false;
     const id = customer.id;
@@ -416,60 +439,79 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
   let duesCents = 0;
   let billedCount = 0;
   let paidCount = 0;
-  let collectionsPKR = 0;
+  let collectionsCents = 0;
   let collectionReceiptCount = 0;
   const defaulters = [];
   const promises = [];
   const seenPayments = new Set();
-  const seenPaymentIds = new Set();
+  const seenPaymentCopies = new Set();
 
-  for (const customer of roster) {
+  for (const [rosterIndex, customer] of roster.entries()) {
     if (customer.isFreeConnection === true) {
       freeCount += 1;
       continue;
     }
     let outstandingCents = 0;
     const unpaidMonths = [];
-    const seenBillMonths = new Set();
     const bills = Array.isArray(customer.bills) ? customer.bills : [];
+    // Batch31: ek canonical mahina ek dafa — duplicate sataron
+    // ('2026-12' + '2026/12') mein due-date PRICED satar se aati
+    // hai (aakhri priced, allocation engine ke summary wali satar
+    // jaisi), pehli duplicate se nahi: unpriced pehli satar ki
+    // due-date defaulter ko ghalat din purana dikhati thi. Koi
+    // priced satar na ho to pehli satar, aur priced satar ki
+    // due-date kachra ho to mahinay ki 5 tareekh (purana fallback).
+    const monthRows = new Map();
     for (const bill of bills) {
       if (!bill || typeof bill !== 'object') continue;
       const billMonth = normalizeMonth(bill.month);
-      // One balance per customer-month: a duplicated bill entry (or an
-      // invalid month like 2026-13) never double-counts dues/billed.
-      if (billMonth && !seenBillMonths.has(billMonth)) {
-        seenBillMonths.add(billMonth);
-        const summary = allocations?.forMonth?.(customer.id, billMonth);
-        const balance = strictNumber(summary?.balanceDueCents);
-        if (balance !== null && balance > 0) {
-          outstandingCents += balance;
-          const dueYmd = validYmd(bill.dueDate) || `${billMonth}-05`;
-          unpaidMonths.push({
-            month: billMonth,
-            dueYmd,
-            daysOverdue: today ? Math.max(0, calendarDaysBetween(today, dueYmd)) : 0,
-            balanceDuePKR: Math.round(balance / 100),
-          });
-        }
-        if (month && billMonth === month && strictNumber(summary?.billAmountCents) !== null) {
-          billedCount += 1;
-          if (balance === 0) paidCount += 1;
-        }
+      if (!billMonth) continue;
+      const entry = monthRows.get(billMonth) ?? { firstBill: bill, pricedBill: null };
+      if (isPricedAreaBill(bill)) entry.pricedBill = bill;
+      monthRows.set(billMonth, entry);
+    }
+    for (const [billMonth, entry] of monthRows) {
+      const summary = allocations?.forMonth?.(customer.id, billMonth);
+      const balance = strictNumber(summary?.balanceDueCents);
+      if (balance !== null && balance > 0) {
+        outstandingCents += balance;
+        const dueYmd = validYmd((entry.pricedBill ?? entry.firstBill).dueDate) || `${billMonth}-05`;
+        unpaidMonths.push({
+          month: billMonth,
+          dueYmd,
+          daysOverdue: today ? Math.max(0, calendarDaysBetween(today, dueYmd)) : 0,
+          balanceDuePKR: Math.round(balance / 100),
+        });
       }
+      if (month && billMonth === month && strictNumber(summary?.billAmountCents) !== null) {
+        billedCount += 1;
+        if (balance === 0) paidCount += 1;
+      }
+    }
+    for (const bill of bills) {
+      if (!bill || typeof bill !== 'object') continue;
       for (const payment of Array.isArray(bill.payments) ? bill.payments : []) {
         if (!payment || typeof payment !== 'object' || isVoidedPayment(payment)) continue;
         const paymentDate = validYmd(payment.date);
         if (!month || !paymentDate || paymentDate.slice(0, 7) !== month) continue;
-        const amount = strictNumber(payment.amount);
-        if (amount === null || amount <= 0) continue;
+        // Batch31: rakam canonical cents mein (comma/Urdu/fullwidth
+        // wahi paisa), pehchan paymentCopyKey (id|rakam|canonical
+        // tareekh) PER CUSTOMER — pehle sirf id tha, is liye wahi
+        // id alag rakam (500 + 700) area collections 500 kehta tha
+        // jabke engine 1,200 gintaa tha; exact copy (slash tareekh
+        // likhi ho tab bhi) ek dafa hai, aur do alag customers ki
+        // hum-shakal receipt dono gintii hain.
+        const amountCents = canonicalMoneyCents(payment.amount);
+        if (amountCents === null || amountCents <= 0) continue;
         if (seenPayments.has(payment)) continue;
-        const paymentId = payment.id;
-        if ((typeof paymentId === 'string' && paymentId.trim()) || (typeof paymentId === 'number' && Number.isFinite(paymentId))) {
-          if (seenPaymentIds.has(paymentId)) continue;
-          seenPaymentIds.add(paymentId);
+        const copyKey = paymentCopyKey(payment);
+        if (copyKey) {
+          const scopedKey = `${rosterIndex}|${copyKey}`;
+          if (seenPaymentCopies.has(scopedKey)) continue;
+          seenPaymentCopies.add(scopedKey);
         }
         seenPayments.add(payment);
-        collectionsPKR += amount;
+        collectionsCents += amountCents;
         collectionReceiptCount += 1;
       }
     }
@@ -497,7 +539,13 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
     || numberSortKey(a.customerNumber) - numberSortKey(b.customerNumber));
 
   for (const customer of roster) {
-    const promiseDate = typeof customer.promiseDate === 'string' ? customer.promiseDate.trim() : '';
+    // Batch31 enhancement: waada tareekh bhi canonical — slash/dot/
+    // Urdu-digit promiseDate wahi din hai (pehle waada reader usay
+    // parh hi nahi pata tha aur promise ghayb tha); satar par
+    // canonical YYYY-MM-DD dikhta hai, aam ISO record byte-identical.
+    // Rakam canonical cents se (fullwidth/comma bhi wahi paisa).
+    const promiseDate = validYmd(customer.promiseDate);
+    if (!promiseDate) continue;
     const overdueDays = waadaOverdueDays(promiseDate, today || undefined);
     if (overdueDays === null) continue;
     promises.push({
@@ -506,7 +554,7 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
       name: displayName(customer),
       phone: displayPhone(customer),
       promiseDate,
-      promiseAmount: (() => { const amount = strictNumber(customer.promiseAmount); return amount !== null && amount > 0 ? amount : null; })(),
+      promiseAmount: (() => { const cents = canonicalMoneyCents(customer.promiseAmount); return cents !== null && cents > 0 ? cents / 100 : null; })(),
       promiseNote: customer.promiseNote ?? '',
       overdueDays,
       ageBand: waadaAgeBand(promiseDate, today || undefined),
@@ -530,7 +578,7 @@ export function buildAreaOperationsView({ customers, allocations, currentMonth, 
     billedCount,
     paidCount,
     paidPct: billedCount > 0 ? Math.min(100, Math.max(0, Math.round((paidCount / billedCount) * 100))) : null,
-    collectionsPKR: Math.round(collectionsPKR),
+    collectionsPKR: Math.round(collectionsCents / 100),
     collectionReceiptCount,
     promiseCount: promises.length,
     promisedPKR: Math.round(promisedPKR),

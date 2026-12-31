@@ -54,6 +54,10 @@
  *   roka gaya breakdown labelled. Satrein bm-note hain
  *   (overflow-wrap anywhere, dir auto) taake 360px Urdu RTL par
  *   lafz kata/chhupa/overlap na ho.
+ * - Batch 31: provider throw wajah ke paighaam + retry button
+ *   ke saath rukta hai (khaamoshi nahi, throw tafseel screen
+ *   par nahi); same-days label pichhle mahine ke asal dinon
+ *   par hai (Feb 28, "first 31 days" nahi).
  *
  * Injected { document, storage, fetchFn, getState, isBlocked } for tests.
  */
@@ -365,6 +369,18 @@ export function renderMashirChartHtml(payload, translate = t) {
   const asOfDay = Number.isInteger(payload?.asOfDay) ? payload.asOfDay : null;
   const daysInMonth = Number.isInteger(payload?.daysInMonth)
     ? payload.daysInMonth : null;
+  // Batch 31: same-days label asal dinon par hai — jaari mahina
+  // 31 din ka ho aur pichhla Feb (28) ho to bunyaad pehle 28
+  // din hain, label "first 31 days" jhoot tha.
+  const previousMonthMatch = /^(\d{4})-(0[1-9]|1[0-2])$/
+    .exec(String(payload?.previousMonth ?? ''));
+  const previousMonthDays = previousMonthMatch
+    ? new Date(Number(previousMonthMatch[1]),
+      Number(previousMonthMatch[2]), 0).getDate()
+    : null;
+  const sameDaysCount = asOfDay === null ? null
+    : (previousMonthDays === null
+      ? asOfDay : Math.min(asOfDay, previousMonthDays));
   let hasMarker = false;
   const summaryParts = [];
   const rows = bars.map((bar) => {
@@ -411,7 +427,7 @@ export function renderMashirChartHtml(payload, translate = t) {
         // warna wajah ka lafz (Batch 29).
         const basisLabel = bar.deltaBasis === 'sameDays'
           ? bmText('bm_chart_same_days', {
-            days: asOfDay ?? '',
+            days: sameDaysCount ?? '',
             value: money(bar.deltaBasisValue)
           })
           : bmText('bm_chart_previous', { value: money(bar.deltaBasisValue) });
@@ -451,7 +467,7 @@ export function renderMashirChartHtml(payload, translate = t) {
           if (row.deltaAmount !== null && row.deltaAmount !== undefined) {
             const basisLabel = row.deltaBasis === 'sameDays'
               ? bmText('bm_chart_same_days', {
-                days: asOfDay ?? '',
+                days: sameDaysCount ?? '',
                 value: money(row.deltaBasisValue)
               })
               : bmText('bm_chart_previous', { value: money(row.deltaBasisValue) });
@@ -1029,7 +1045,15 @@ export function initBusinessMashirCard(options = {}) {
     let sentQuestionCleared = false;
     render(preserveInputs());
     try {
-      const result = await provider.ask(buildMashirPrompt(sentPayload));
+      // Batch 31: provider throw bhi nakami hai, khaamoshi nahi —
+      // wajah ka paighaam aur retry button aata hai, kuch save
+      // nahi hota. Throw ki tafseel screen par nahi aati.
+      let result;
+      try {
+        result = await provider.ask(buildMashirPrompt(sentPayload));
+      } catch {
+        result = { ok: false, error: 'error' };
+      }
       if (isBlocked()) {
         // Jawab aanay tak mode collector ho gaya: mashwara save nahi,
         // card owner-only render hoga (finally mein).

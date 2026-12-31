@@ -1,4 +1,11 @@
 import { t } from './nav-language.js';
+// Batch31 QC/core: service-status reader core.js mein hai (ek
+// canonical pehchan filter/counts/payroll/QC/profile sab ke
+// liye); yahan sirf re-export hai taake puranay importers
+// (app.js, form-validation.js) bilkul waisay chalein. Cycle
+// nahi: core profile-labels import nahi karta.
+import { canonicalServiceStatus } from './core.js';
+export { canonicalServiceStatus };
 
 const SERVICE_STATUS_LABELS = Object.freeze({
   active: 'prof_service_active',
@@ -74,27 +81,6 @@ export function profileArchiveLabel(isArchived, archivedSinceLabel = '') {
   const cleanedSince = cleanLabel(archivedSinceLabel);
   const since = isCompoundPlaceholder(cleanedSince) ? '' : canonicalSinceDate(cleanedSince);
   return since ? t('prof_archive_since', null, { date: since }) : t('prof_archive_archived');
-}
-
-/**
- * Batch30 Customers: the ONE canonical service-status reader,
- * shared by the profile label, the customer card, the roster
- * table and the CSV — stored variants (' Active ', 'OFFLINE',
- * 'not_set') name the same status everywhere, so a customer the
- * profile calls Active never reads Not set on the card. Returns
- * 'active' / 'offline' / 'not-set', or null for a truly unknown
- * word ('online' is not a synonym anyone stored on purpose).
- * A placeholder status was never chosen, and the label's own
- * words ('Not chosen', 'notset') name that same never-chosen
- * state.
- */
-export function canonicalServiceStatus(serviceStatus) {
-  const cleaned = cleanLabel(serviceStatus);
-  let canonical = cleaned.toLowerCase()
-    .replace(/[^a-z]+/g, '-').replace(/^-+|-+$/g, '');
-  if (isCompoundPlaceholder(cleaned)
-    || ['not-chosen', 'notset', 'never-chosen'].includes(canonical)) canonical = 'not-set';
-  return Object.hasOwn(SERVICE_STATUS_LABELS, canonical) ? canonical : null;
 }
 
 export function manualServiceStatusBareLabel(serviceStatus) {

@@ -130,7 +130,7 @@ test('profile tabs: the Baqaya section still renders and wires its dialog', () =
   const start = app.indexOf('function renderManualBaqayaSection(customer)');
   assert.notEqual(start, -1, 'renderManualBaqayaSection must exist');
   const body = app.slice(start, app.indexOf('\nfunction openManualBaqayaDialog', start));
-  assert.ok(body.includes("section.innerHTML = manualBaqayaSectionMarkup(customer, { archived: !!customer.archived });"),
+  assert.ok(body.includes("section.innerHTML = manualBaqayaSectionMarkup(customer, { archived: isArchivedCustomer(customer) });"),
     'the section still renders from the same markup');
   assert.ok(body.includes("section.querySelector('[data-add-baqaya]')?.addEventListener('click', () => openManualBaqayaDialog(customer.id));"),
     'Add Baqaya still opens its dialog');

@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, canonicalPaymentDate, updateCustomerProfile, whatsappPhoneFor, receiptPhoneSaveField, findPhoneConflicts, sanitizeCustomerBlock } from './core.js';
+import { calculatePaymentAllocations, canonicalMoneyCents, canonicalPaymentDate, updateCustomerProfile, whatsappPhoneFor, receiptPhoneSaveField, findPhoneConflicts, sanitizeCustomerBlock } from './core.js';
 import { vacationHoldState, sanitizePauseFields } from './pause-billing.js';
 import { isShielded, sanitizeShieldFields } from './suspension-shield.js';
 import { canonicalMohalla } from './phase3.js';
@@ -480,7 +480,12 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
   // scorer row's own figures. promiseAsOf is the scorer-side day
   // (PKT) the overdue judgement is made against; absent, the draft
   // builder falls back to today in Asia/Karachi.
-  const promiseAmount = Number(row?.promiseAmount);
+  // Batch31 Due: waada rakam canonical — '1,500'/'۱۵۰۰' wahi
+  // 1500 hai jo scorer row/chip gintay hain; kachra, zero aur
+  // negative rakam null hai, draft mein jhooti rakam nahi jati.
+  const promiseAmountCents = canonicalMoneyCents(row?.promiseAmount);
+  const promiseAmount = promiseAmountCents !== null && promiseAmountCents > 0
+    ? promiseAmountCents / 100 : null;
   // Batch26 Due: ghalat calendar waada tareekh (2026-02-31) draft
   // mein nahi jati — scorer bhi yehi sakht jaanch rakhta hai, is
   // liye chip, High floor aur draft satar teeno ek saath ghayab
@@ -493,7 +498,7 @@ export function recoveryDraftDetails(row, latest = null, referenceDate = null) {
     : (/^\d{4}-\d{2}-\d{2}$/.test(String(referenceDate ?? '').slice(0, 10)) ? String(referenceDate).slice(0, 10) : null);
   return {
     promiseDate: promiseDateValid ? promiseDateText : null,
-    promiseAmount: promiseDateValid && Number.isFinite(promiseAmount) && promiseAmount > 0 ? promiseAmount : null,
+    promiseAmount: promiseDateValid ? promiseAmount : null,
     promiseAsOf,
     outstanding: row?.outstanding ?? 0,
     // Previous balance is old bill arrears only now.
@@ -1427,8 +1432,13 @@ export function setupOwnerCenter({getState, formatAmount, monthName, monthsForHi
         // Batch3 Due: Waada chip inline with the last-paid line —
         // overdue red, today, or a future promise date.
         // Batch29 Due: chip canonical waada parhta hai — slash waada ghayab nahi, Feb31 chip nahi.
+        // Batch31 Due: chip rakam bhi canonical hai — haath ki
+        // row par '1,500'/'۱۵۰۰' wahi 1500 hai, kachra rakam
+        // chip par nahi aati, ab-baqi muqabla bhi usi se hai.
         const waadaDate=canonicalPaymentDate(row.promiseDate);
-        const waadaChip=waadaDate?` <span class="ds-chip ${waadaDate<waadaToday?'ds-chip--overdue':waadaDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(waadaDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(waadaDate)}):waadaDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(waadaDate)}))}${row.promiseAmount?` · ${escapeHtml(formatAmount(row.promiseAmount))}${row.promiseAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
+        const waadaAmountCents=canonicalMoneyCents(row.promiseAmount);
+        const waadaAmount=waadaAmountCents!==null&&waadaAmountCents>0?waadaAmountCents/100:null;
+        const waadaChip=waadaDate?` <span class="ds-chip ${waadaDate<waadaToday?'ds-chip--overdue':waadaDate===waadaToday?'ds-chip--info':'ds-chip--paid'}">${escapeHtml(waadaDate<waadaToday?t('due_waada_overdue',null,{date:dueDateLabel(waadaDate)}):waadaDate===waadaToday?t('due_waada_today'):t('due_waada_future',null,{date:dueDateLabel(waadaDate)}))}${waadaAmount!==null?` · ${escapeHtml(formatAmount(waadaAmount))}${waadaAmount>row.outstanding?` · ${escapeHtml(t('due_waada_remaining_now',null,{amount:formatAmount(row.outstanding)}))}`:''}`:''}</span>`:'';
         // Batch27 Due: card breakdown ek poori chaudi satar
         // (head ke neechay, tang amount column mein nahi) —
         // named hisay har ek EK dafa (due bill / next month /

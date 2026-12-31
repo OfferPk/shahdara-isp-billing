@@ -2,7 +2,7 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts, isArchivedCustomer } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts, isArchivedCustomer, canonicalMoneyCents, paymentCopyKey, isPricedBill } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
 import { areaFilterKey, customerInArea, customerAreaText, customerAreaDisplayText, resolveAreaFilter, areaDisplayLabel } from './area-operations.js';
 import { canonicalServiceStatus } from './profile-labels.js';
@@ -333,7 +333,12 @@ export function calculateTransactionSummary(transactions) {
  * One shared reduce for all four call sites below.
  */
 function sumReceivedExcludingVoided(payments) {
-  return (payments || []).reduce((sum, p) => sum + (isVoidedPayment(p) ? 0 : (Number(p.amount) || 0)), 0);
+  // Batch31 Customers: rakam canonical cents mein — comma/Urdu/
+  // fullwidth adaigi ('1,000', '۱۰۰۰') wahi paisa hai; raw Number
+  // usay NaN kar ke received 0 aur balance poora dikhata tha.
+  // Na-parhi rakam (boolean/hex/kachra) 0 hai, NaN kabhi nahi.
+  return (payments || []).reduce((sum, p) => sum
+    + (isVoidedPayment(p) ? 0 : (canonicalMoneyCents(p?.amount) ?? 0)), 0) / 100;
 }
 
 /**
@@ -373,25 +378,28 @@ function sumReceivedExcludingVoided(payments) {
 // Not set kehta tha jabke table/CSV/filter priced satar par Pending
 // 3,000 dikhatay thay. Engine summary duplicate payments merge
 // karta hai, is liye priced satar miltay hi status sab jagah ek hai.
-const isPricedBillRow = (bill) => {
-  const amount = bill?.dueAmount;
-  if (amount === null || amount === undefined || amount === ''
-    || !Number.isFinite(Number(amount))) return false;
-  return Number(amount) > 0
-    || (bill?.isZeroPriced === true && Number(amount) === 0);
-};
+// Batch31 Customers: priced pehchan canonical rakam par hai —
+// comma/Urdu/Arabic/fullwidth bill ('2,000', '۲۰۰۰', '２０００')
+// priced hai, flagged canonical zero ('۰', '0.00') bhi priced hai,
+// aur boolean/hex/exp kachra (true, '0x10', '1e3' — raw Number in
+// sab ko rakam bana deta tha) priced nahi. Pehle raw Number par
+// comma/Urdu duplicate satar unpriced thi, is liye finder pehli
+// unpriced satar deta tha aur card/table/CSV Not set kehtay thay.
+// Integrator milan (Batch31): local predicate hata kar core ka
+// canonical isPricedBill export seedha istemal — zero-flag ki har
+// canonical shakl (true/1/'yes') bhi wahi ek sach parhti hai.
 export function customerBillForMonth(customer, month) {
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
   const canonical = canonicalBillMonthKey(month);
   if (canonical) {
     const matches = bills.filter(b => canonicalBillMonthKey(b?.month) === canonical);
-    if (matches.length) return matches.find(isPricedBillRow) ?? matches[0];
+    if (matches.length) return matches.find(isPricedBill) ?? matches[0];
   }
   // No canonical form (or no canonical match): the exact stored
   // shape still finds its bill, exactly as the old raw find did —
   // duplicate exact shapes bhi pehli priced satar hi deti hain.
   const exact = bills.filter(b => b?.month === month);
-  return exact.find(isPricedBillRow) ?? exact[0] ?? null;
+  return exact.find(isPricedBill) ?? exact[0] ?? null;
 }
 
 /**
@@ -400,7 +408,10 @@ export function customerBillForMonth(customer, month) {
  * bina-allocation fallback yahi parhtay hain, engine ke merged
  * summary jaisa. Exact-copy receipt (wahi id + rakam + tareekh
  * do sataron par copy) ek dafa hai, engine ka copy qaida; alag
- * adaigiyan sab hain. Voided/reversal ka faisla parhnay walay ka
+ * adaigiyan sab hain. Batch31: copy pehchan core paymentCopyKey
+ * hai — slash tareekh / comma rakam wali copy bhi ek dafa hai,
+ * numeric id bhi, aur wahi id alag rakam wali asal adaigi dono
+ * hain. Voided/reversal ka faisla parhnay walay ka
  * hai (isVoidedPayment bahar, reversal net) — ye sirf jama karta
  * hai, record kabhi nahi badalta.
  */
@@ -415,8 +426,8 @@ export function customerMonthPayments(customer, month) {
   for (const bill of rows) {
     for (const payment of Array.isArray(bill?.payments) ? bill.payments : []) {
       if (!payment || typeof payment !== 'object') continue;
-      if (typeof payment.id === 'string' && payment.id) {
-        const copyKey = `${payment.id}|${payment.amount}|${payment.date}`;
+      const copyKey = paymentCopyKey(payment);
+      if (copyKey) {
         if (seenCopies.has(copyKey)) continue;
         seenCopies.add(copyKey);
       }
@@ -484,7 +495,10 @@ export function customerMonthBilling(customer, month, allocations = null) {
       + (summary.discountAppliedCents || 0);
     return { status: applied > 0 ? 'partial' : 'pending', balance };
   }
-  const billed = Number(bill.dueAmount ?? bill.nominalPrice ?? 0);
+  // Batch31: billed rakam canonical cents se — comma/Urdu bill
+  // bina summary ke bhi Pending/Partial hai, raw Number par NaN
+  // ho kar Not set nahi. Na-parhi rakam 0 hai (unpriced raasta).
+  const billed = (canonicalMoneyCents(bill.dueAmount ?? bill.nominalPrice) ?? 0) / 100;
   // Batch28: bina summary ke bhi received duplicate sataron ki
   // merged adaigiyon se hai (voided bahar, reversal net) — sirf
   // pehli priced satar ki adaigiyan ginna duplicate par rakhi

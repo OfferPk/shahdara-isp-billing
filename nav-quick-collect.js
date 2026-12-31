@@ -40,7 +40,13 @@ import {
   whatsappPhoneFor,
   receiptPhoneSaveField,
   listTransactions,
-  getLedgerVersion
+  getLedgerVersion,
+  canonicalBillMonth,
+  canonicalMoneyCents,
+  dedupedCustomerMonthBills,
+  isArchivedCustomer,
+  isFreeConnectionCustomer,
+  serviceStatusBucket
 } from './core.js';
 import { looseChangeChipsMarkup, looseChangeCreditCents } from './loose-change-credit.js';
 import { billReminderStatusPillHtml, billReminderButtonMarkup } from './bill-reminder.js';
@@ -948,7 +954,11 @@ function isDamagedPickerCustomer(customer) {
     // Batch17 QC: a bill with a missing/malformed month crashed
     // the allocation sort despite the damaged guard — it is
     // damaged too, skipped with the counted note like the rest.
-    if (bill && typeof bill === 'object' && !/^\d{4}-(0[1-9]|1[0-2])$/.test(bill.month ?? '')) return true;
+    // Batch31 QC: slash/dot/Urdu-digit mahina ('2026/12',
+    // '2026.12', '۲۰۲۶-۱۲') wahi December hai jo allocation
+    // gintaa hai — damaged nahi. Namumkin mahina (2026/13,
+    // 2026-00, kachra) canonical null hai, damaged barqarar.
+    if (bill && typeof bill === 'object' && !canonicalBillMonth(bill.month)) return true;
     for (const payment of bill?.payments ?? []) {
       if (!payment || typeof payment !== 'object') return true;
       if (typeof payment.date !== 'string' || !payment.date.trim()) return true;
@@ -989,7 +999,7 @@ export function healthyPickerState(state) {
   const hit = healthyPickerCache.get(state);
   if (hit && hit.version === version && hit.customersRef === state.customers && hit.fingerprint === fingerprint) return hit.entry;
   const healthyCustomers = state.customers.filter((c) => !isDamagedPickerCustomer(c));
-  const skippedDamaged = state.customers.filter((c) => !c?.archived && isDamagedPickerCustomer(c)).length;
+  const skippedDamaged = state.customers.filter((c) => !isArchivedCustomer(c) && isDamagedPickerCustomer(c)).length;
   // Fingerprint moved since the cached entry (in-place edit): a
   // fresh wrapper identity evicts the allocations/scorer memos.
   const mutated = Boolean(hit && hit.fingerprint !== fingerprint);
@@ -1084,7 +1094,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
   // never ranks, so the old order is untouched.
   const qcRankById = new Map();
   for (const customer of healthyCustomers) {
-    if (customer.archived) continue;
+    if (isArchivedCustomer(customer)) continue;
 
     let totalDuesCents = 0;
     // QC DUE-badge emoji (user, 2026-11-21): the gross billed amount of
@@ -1102,24 +1112,29 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     // Dec 2,000 + Jan 2,000 + baqaya 500 lists as 2,500, like the form.
     let futureBillCents = 0;
     const futureBills = [];
-    const bills = [...(customer.bills ?? [])].filter(b => b && typeof b === 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(b.month ?? '')).sort((a, b) => a.month.localeCompare(b.month));
+    // Batch31 QC: pool canonical mahinon par hai, har mahina
+    // ek dafa — slash+canonical duplicate ek hi due gintaa hai,
+    // bilkul allocation summary jaisa.
+    const monthBills = dedupedCustomerMonthBills(customer)
+      .sort((a, b) => a.month.localeCompare(b.month));
+    const bills = monthBills.map(({ bill }) => bill);
 
-    for (const bill of bills) {
-      const summary = allocations.forMonth(customer.id, bill.month);
+    for (const { bill, month: billMonth } of monthBills) {
+      const summary = allocations.forMonth(customer.id, billMonth);
       const balance = summary?.balanceDueCents;
       if (typeof balance === 'number' && balance > 0) {
-        if (bill.month > currentMonth) {
+        if (billMonth > currentMonth) {
           futureBillCents += balance;
-          futureBills.push({ month: bill.month, balanceCents: balance, balance: balance / 100 });
+          futureBills.push({ month: billMonth, balanceCents: balance, balance: balance / 100 });
         } else {
           totalDuesCents += balance;
           totalBilledCents += summary?.billAmountCents ?? 0;
           if (!earliestUnpaidMonth) {
-            earliestUnpaidMonth = bill.month;
+            earliestUnpaidMonth = billMonth;
           }
         }
       }
-      if (bill.month === currentMonth && typeof balance === 'number') {
+      if (billMonth === currentMonth && typeof balance === 'number') {
         currentMonthBalanceCents = balance;
       }
     }
@@ -1146,7 +1161,9 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     let lastPaidBy = '';
     // Batch17 QC: voided / bad-date / zero-amount rows never
     // choose the remembered method or payer (method-memory rule).
-    const allPayments = bills.flatMap(b => b.payments ?? [])
+    const allPayments = (Array.isArray(customer.bills) ? customer.bills : [])
+      .filter(b => b && typeof b === 'object' && canonicalBillMonth(b.month))
+      .flatMap(b => b.payments ?? [])
       .filter(p => p && !isVoidedPayment(p) && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
       .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
     if (allPayments.length > 0) {
@@ -1173,7 +1190,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     // the old bill+baqaya total byte-identical. A FREE connection
     // never owes, so charges never bring it back into the pool;
     // archived customers already left above.
-    const poolCharges = chargesByCustomerId && typeof chargesByCustomerId.get === 'function' && customer.isFreeConnection !== true
+    const poolCharges = chargesByCustomerId && typeof chargesByCustomerId.get === 'function' && !isFreeConnectionCustomer(customer)
       ? normalizePoolChargesEntry(chargesByCustomerId.get(customer.id))
       : { ticketCents: 0, boostCents: 0, chargesCents: 0 };
     const totalDues = Math.max(0, (totalDuesCents + manualBaqayaDueCents + poolCharges.chargesCents) / 100);
@@ -1197,7 +1214,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
     // under All.)
     if (filterType === 'paid' && totalDues > 0) continue;
     if (filterType === 'paid' && bills.length === 0) continue;
-    if (filterType === 'paid' && customer.isFreeConnection === true) continue;
+    if (filterType === 'paid' && isFreeConnectionCustomer(customer)) continue;
 
     // Apply search query
     if (normalizedQuery) {
@@ -1267,7 +1284,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
       area: customer.mohalla || customer.area || 'Unassigned',
       mohalla: customer.mohalla || '',
       address: customer.address || '',
-      serviceStatus: customer.serviceStatus || 'not-set',
+      serviceStatus: serviceStatusBucket(customer),
       totalDues,
       billReminders: customer.billReminders,
       packageReminders: customer.packageReminders,
@@ -1335,7 +1352,7 @@ export function getPendingCollectionCustomers(state, query = '', filterType = 'a
  * @returns {number}
  */
 export function countNeverBilledCustomers(state) {
-  return (state?.customers ?? []).filter((c) => !c.archived && (c.bills ?? []).length === 0).length;
+  return (state?.customers ?? []).filter((c) => !isArchivedCustomer(c) && (c.bills ?? []).length === 0).length;
 }
 
 /** Sharafat 9: the sentence the Paid view shows about the
@@ -1406,7 +1423,7 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   if (!customer) {
     throw new Error(`Customer ${customerId} not found.`);
   }
-  if (customer.archived) {
+  if (isArchivedCustomer(customer)) {
     throw new Error('Archived customers cannot receive payments. Unarchive the customer first.');
   }
 
@@ -1414,9 +1431,12 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // customer's damaged record can no longer crash this form.
   const allocations = calculatePaymentAllocations(healthyPickerState(state).healthyState);
   const currentMonth = monthsForHistory(referenceDate)[0];
-  const bills = [...(customer.bills ?? [])]
-    .filter(b => b && typeof b === 'object' && /^\d{4}-(0[1-9]|1[0-2])$/.test(b.month ?? ''))
+  // Batch31 QC: defaults bhi canonical mahinon par, har mahina
+  // ek dafa — slash/dot/Urdu bill payable mein gintaa hai,
+  // duplicate slash+canonical dugna nahi.
+  const monthBills = dedupedCustomerMonthBills(customer)
     .sort((a, b) => a.month.localeCompare(b.month));
+  const bills = monthBills.map(({ bill }) => bill);
 
   // Plan 376: the transaction entry pre-fill — the customer's oldest
   // open bill, its amount and its month — names the oldest bill under
@@ -1438,18 +1458,18 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // (owner-ui recoveryCollectSeam) yehi qanoon rakhta hai.
   let futureBillCents = 0;
   const futureBills = [];
-  for (const bill of bills) {
-    const summary = allocations.forMonth(customer.id, bill.month);
+  for (const { bill, month: billMonth } of monthBills) {
+    const summary = allocations.forMonth(customer.id, billMonth);
     const balance = summary?.balanceDueCents;
     if (typeof balance === 'number' && balance > 0) {
-      if (bill.month > currentMonth) {
+      if (billMonth > currentMonth) {
         futureBillCents += balance;
-        futureBills.push({ month: bill.month, balanceCents: balance, balance: balance / 100 });
+        futureBills.push({ month: billMonth, balanceCents: balance, balance: balance / 100 });
       } else {
         totalDuesCents += balance;
       }
     }
-    if (bill.month === currentMonth && typeof balance === 'number') {
+    if (billMonth === currentMonth && typeof balance === 'number') {
       currentMonthBalanceCents = balance;
     }
   }
@@ -1490,7 +1510,7 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // collection screen shows the bill's own figures, so it can never
   // disagree with the bill. Null when the target bill carries no
   // package snapshot / no tax.
-  const targetBill = bills.find(b => b.month === targetMonth) ?? null;
+  const targetBill = monthBills.find(({ month }) => month === targetMonth)?.bill ?? null;
   const targetBillSalesTaxCents = salesTaxCentsOfBill(targetBill);
   const targetBillSnapshot = validateBillPackageSnapshot(targetBill?.packageSnapshot);
   const targetBillPackage = targetBillSnapshot ? { label: targetBillSnapshot.label, price: targetBillSnapshot.nominalPrice } : null;
@@ -1505,6 +1525,9 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // because the default needs it; the payable total still adds it in
   // below, exactly as before.)
   const manualBaqayaPendingCents = manualBaqayaOutstandingCents(customer);
+  // Batch31 QC: suggested canonical payable se banta hai neechay
+  // (duesAmountDefault sirf dash mahina parhta hai, slash bill
+  // par suggested 0 reh jata tha jabke payable 2,000 tha).
   const duesDefault = duesAmountDefault(customer, allocations, manualBaqayaPendingCents);
   // Batch19 QC1: the suggested amount carries the missing-current
   // remainder too (duesAmountDefault reads existing bills only), so
@@ -1545,7 +1568,9 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // payment only — a voided wrong-sender row no longer refills
   // itself; a cash/cleared last usable row still blanks (no
   // scan-back past it).
-  const allPayments = bills.flatMap(b => b.payments ?? [])
+  const allPayments = (Array.isArray(customer.bills) ? customer.bills : [])
+    .filter(b => b && typeof b === 'object' && canonicalBillMonth(b.month))
+    .flatMap(b => b.payments ?? [])
     .filter(p => p && !isVoidedPayment(p) && /^\d{4}-\d{2}-\d{2}$/.test(p.date ?? '') && Number(p.amount) > 0)
     .sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
   if (allPayments.length > 0) {
@@ -1582,8 +1607,10 @@ export function getCustomerPaymentDefaults(state, customerId, referenceDate = ne
   // default needs it.)
   const manualBaqayaPending = manualBaqayaPendingCents / 100;
   const payableTotal = (totalDuesCents + ticketChargesPendingCents + addonChargesPendingCents + manualBaqayaPendingCents) / 100;
-  if ((ticketChargesPending > 0 || addonChargesPendingTotal > 0 || manualBaqayaPending > 0) && payableTotal > 0) {
-
+  if (payableTotal > 0) {
+    // Due-now bills + baqaya + charges = payable hi suggested hai
+    // (future bahar, missing-current andar) — picker total ke
+    // barabar, slash/comma shaklon par bhi.
     suggestedAmount = payableTotal;
   }
   // Batch26 Due: sirf future bill ho to aaj kuch due nahi —
@@ -1876,9 +1903,9 @@ export function changeCustomerPackage(state, customerId, packageId, referenceDat
   if (!plan) throw new Error('Choose one of the available packages.');
   const customer = state?.customers?.find(c => c.id === customerId);
   if (!customer) throw new Error('Customer not found.');
-  if (customer.archived) throw new Error('Archived customers cannot change package. Unarchive the customer first.');
+  if (isArchivedCustomer(customer)) throw new Error('Archived customers cannot change package. Unarchive the customer first.');
 
-  const centsOf = (value) => Math.round(Number(value || 0) * 100);
+  const centsOf = (value) => canonicalMoneyCents(value) ?? 0;
   const month = getPakistanLocalDate(referenceDate).slice(0, 7);
   const currentFee = customer.monthlySellingAmount;
   const currentFeeCents = currentFee === null || currentFee === undefined || currentFee === ''
@@ -1895,11 +1922,11 @@ export function changeCustomerPackage(state, customerId, packageId, referenceDat
   }, referenceDate);
 
   let updated = next.customers.find(c => c.id === customerId);
-  let bill = (updated.bills ?? []).find(b => b.month === month) ?? null;
+  let bill = dedupedCustomerMonthBills(updated).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
   let billRepriced = false;
   let billCreated = false;
   let billSkipped = null;
-  if (updated.isFreeConnection === true) {
+  if (isFreeConnectionCustomer(updated)) {
     billSkipped = 'free-connection';
   } else if (isBillingPaused(updated, month)) {
     billSkipped = 'paused';
@@ -1939,7 +1966,7 @@ export function changeCustomerPackage(state, customerId, packageId, referenceDat
       billCreated = true;
     }
     updated = next.customers.find(c => c.id === customerId);
-    bill = (updated.bills ?? []).find(b => b.month === month) ?? null;
+    bill = dedupedCustomerMonthBills(updated).find(({ month: billMonth }) => billMonth === month)?.bill ?? null;
     if (billCreated && !bill) billCreated = false;
   }
 
@@ -2029,7 +2056,7 @@ export function executeQuickCollection(state, {
   if (!customer) {
     throw new Error(`Customer ${customerId} not found.`);
   }
-  if (customer.archived) {
+  if (isArchivedCustomer(customer)) {
     throw new Error('Archived customers cannot receive payments. Unarchive the customer first.');
   }
 
@@ -3742,7 +3769,7 @@ export function customerHasMonthlyFee(customer) {
 
 /** Active customers with no package / monthly fee, so no bill can be generated for them (#248). */
 export function countCustomersWithoutFee(state) {
-  return (state?.customers ?? []).filter(c => !c.archived && !customerHasMonthlyFee(c)).length;
+  return (state?.customers ?? []).filter(c => !isArchivedCustomer(c) && !customerHasMonthlyFee(c)).length;
 }
 
 /**
@@ -8199,7 +8226,7 @@ export function setupQuickCollectModal({
           amount: Number.isFinite(fee) && fee > 0 ? formatPKR(fee) : t('qcpkg_fee_not_set')
         })
         : t('qcpkg_none');
-      const isFree = customer.isFreeConnection === true;
+      const isFree = isFreeConnectionCustomer(customer);
       const isPaused = !isFree && isBillingPaused(customer, month);
       const freeNote = isFree
         ? `<p class="qc-package-note">${escapeHtml(t('qcpkg_free_note'))}</p>`

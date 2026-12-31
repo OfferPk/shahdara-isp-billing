@@ -438,7 +438,7 @@ test('plan 543 wiring: archived skip in the options builder, guarded change hand
   // INSIDE this function and nowhere else.
   const pickerEnd = qc.indexOf('\n}\n', pickerIdx);
   const pickerBlock = qc.slice(pickerIdx, pickerEnd === -1 ? pickerIdx + 800 : pickerEnd);
-  assert.ok(pickerBlock.includes('if (customer.archived) continue;'), 'picker rule unchanged');
+  assert.ok(pickerBlock.includes('if (isArchivedCustomer(customer)) continue;'), 'picker rule canonical archived reader (Batch31)');
   // The change handler guards the defaults lookup.
   const bindIdx = qc.indexOf('function bindOneScreenControls(');
   const bindBlock = qc.slice(bindIdx, qc.indexOf('function submitOneScreenPayment()', bindIdx));

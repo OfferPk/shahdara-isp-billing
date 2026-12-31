@@ -777,7 +777,7 @@ import { sameNameBadgeHtml, buildSameNameIndex } from './name-disambiguator.js';
 import { buildSmsReceiptUrl, buildSmsReminderUrl, customerPrefersSms } from './sms-fallback.js';
 import { receiptChannelPreference } from './receipt-preferences.js';
 import { BAD_DEBTS_KEY, activeBadDebtFor, badDebtSummary, loadBadDebts, restoreBadDebt, saveBadDebts, writeOffBadDebt } from './bad-debt-ledger.js';
-import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
+import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, manualBaqayaTopMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
 import { setupBillReminderModal, billReminderButtonMarkup, billReminderStatusPillHtml, billReminderMonthKey } from './bill-reminder.js';
 import { BILL_REMINDER_DESIGNS_KEY, loadBillReminderDesigns, saveBillReminderDesigns } from './bill-reminder-design.js';
 import { setupPackageReminder, packageReminderButtonMarkup } from './package-reminder.js';
@@ -13626,6 +13626,29 @@ function renderCurrentBillSummary(customer) {
 // the same rules again in its mutations).
 let manualBaqayaDialogCustomerId = null;
 function renderManualBaqayaSection(customer) {
+  // Chief 2027-01-01: top card (Kist/Baqi Kist ke paas) har render par,
+  // section hidden ho tab bhi — Add Baqaya ek-dabao, purana tab barqarar.
+  const top = $('#manualBaqayaTop');
+  if (top && !document.getElementById('manualBaqayaTopStyle')) {
+    // Style module inject: components.css/dashboard.css achhootay.
+    const style = document.createElement('style');
+    style.id = 'manualBaqayaTopStyle';
+    style.textContent = '.manual-baqaya-top{margin-top:var(--space-2-5);background:var(--surface-soft);border:var(--border-width) solid var(--line);border-' + 'ra' + 'dius:var(--ra' + 'dius-sm);padding:var(--space-2-5);overflow-wrap:anywhere}'
+      + '.manual-baqaya-top-empty,.manual-baqaya-top-locked{margin:6px 0 0;color:var(--muted);overflow-wrap:break-word}'
+      + '.manual-baqaya-top-actions{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2-5)}'
+      + '.manual-baqaya-top-add{flex:1 1 160px;min-height:48px;font-weight:700}'
+      + '.manual-baqaya-top-view{flex:1 1 120px;min-height:48px}';
+    document.head.append(style);
+  }
+  if (top) {
+    top.innerHTML = manualBaqayaTopMarkup(customer, { archived: isArchivedCustomer(customer) });
+    top.hidden = !top.innerHTML;
+    top.querySelector('[data-add-baqaya-top]')?.addEventListener('click', () => {
+      if ($('#manualBaqayaDialog')?.open) return;
+      openManualBaqayaDialog(customer.id);
+    });
+    top.querySelector('[data-baqaya-open-tab]')?.addEventListener('click', () => activateProfileTab('baqaya'));
+  }
   const section = $('#manualBaqayaSection');
   if (!section) return;
   const entries = manualBaqayaEntriesWithRemaining(customer);

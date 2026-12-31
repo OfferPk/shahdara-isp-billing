@@ -47,8 +47,8 @@ test('B34 enhancements: canonical tareekh, mask, umar hisaab, duplicate nahi', (
 test('B34 wiring/i18n: app section, 13 keys parity', () => {
   assert.ok(app.includes('renderRouterRegister()'));
   assert.ok(app.includes("from './router-register.js'"));
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 6337 + 13);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6337 + 13);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 6350 + 4);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6350 + 4);
   for (const key of ['routerreg_heading', 'routerreg_note', 'routerreg_old', 'routerreg_summary']) {
     assert.ok(TRANSLATIONS.en[key] && TRANSLATIONS.ur[key], key);
   }

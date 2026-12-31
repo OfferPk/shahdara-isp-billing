@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth
+  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth, canonicalMoneyCents
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -1813,6 +1813,16 @@ function profilePaymentSenderMarkup(payment) {
 function profilePaymentMethodDetailMarkup(payment) {
   return paymentMethodReferenceMarkup(payment, { reference: t('prof_pmd_ref') });
 }
+// Batch31 (Chief, 2026-12-31): free connection ki EK canonical
+// pehchan, core ke qaiday jaisi (true/1/'true'/'1'/'yes' free hai;
+// likha 'false' free NAHI — truthiness usay free samajh kar
+// mark-paid/baqaya band kar deti thi, aur 'yes' ko === true
+// chhod deta tha). Archived ki tarah har reader yahi istemal karay.
+function isFreeCustomer(customer) {
+  const value = customer?.isFreeConnection;
+  return value === true || value === 1
+    || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
+}
 function profileVoidBadgeMarkup(payment) {
   // Batch30 Customers: voided:'yes'/'1' is voided — the shared
   // isVoidedPayment reader, never a bare === true.
@@ -2207,7 +2217,7 @@ function recentPaymentActionsMarkup(row) {
   let whatsappMarkup = '';
   try {
     const receiptData = buildPaymentReceipt(customer, bill, payment);
-    whatsappMarkup = receiptWhatsAppActionMarkup(customer, { customerId: customer.id, date: payment.date, amount: payment.amount, method: payment.method, paidBy: payment.paidBy, month: row.month, paymentId: payment.id, billStatus: receiptData.status === 'PAID' ? 'paid' : receiptData.status === 'PARTIAL' ? 'partial' : null, status: receiptData.status, voided: payment.voided === true, billAmount: receiptData.nominalPrice, balanceDueCents: receiptData.balanceDueCents, billDueDate: bill?.dueDate ?? null, arrearsBreakdown: buildArrearsBreakdown(customer, bill), fifoAllocation: receiptData.fifoAllocation, fifoRemaining: receiptData.fifoRemaining, fifoShow: receiptData.fifoShow, ticketCharges: receiptData.ticketCharges, salesTaxCents: receiptData.salesTaxCents, area: receiptData.area, advanceCredit: receiptData.advanceCredit, contributorSplit: receiptData.contributorSplit, waivedAmount: receiptData.waivedAmount, previousPayments: receiptData.previousPayments, ...autoPackageFieldForDraft(payment) });
+    whatsappMarkup = receiptWhatsAppActionMarkup(customer, { customerId: customer.id, date: payment.date, amount: payment.amount, method: payment.method, paidBy: payment.paidBy, month: row.month, paymentId: payment.id, billStatus: receiptData.status === 'PAID' ? 'paid' : receiptData.status === 'PARTIAL' ? 'partial' : null, status: receiptData.status, voided: isVoidedPayment(payment), billAmount: receiptData.nominalPrice, balanceDueCents: receiptData.balanceDueCents, billDueDate: bill?.dueDate ?? null, arrearsBreakdown: buildArrearsBreakdown(customer, bill), fifoAllocation: receiptData.fifoAllocation, fifoRemaining: receiptData.fifoRemaining, fifoShow: receiptData.fifoShow, ticketCharges: receiptData.ticketCharges, salesTaxCents: receiptData.salesTaxCents, area: receiptData.area, advanceCredit: receiptData.advanceCredit, contributorSplit: receiptData.contributorSplit, waivedAmount: receiptData.waivedAmount, previousPayments: receiptData.previousPayments, ...autoPackageFieldForDraft(payment) });
   } catch { whatsappMarkup = ''; }
   return `<span class="recent-payment-actions">${whatsappMarkup}<button class="print-receipt-button recent-payment-receipt-btn" type="button" data-print-receipt data-customer-id="${escapeHtml(customer.id)}" data-month="${escapeHtml(row.month)}" data-payment-id="${escapeHtml(payment.id)}" aria-label="${escapeHtml(t('dash_recent_receipt_aria', null, { number: customer.customerNumber }))}">${escapeHtml(t('dash_recent_receipt'))}</button>${pngReceiptButtonMarkup(customer.id, row.month, payment.id, customer.customerNumber)}</span>`;
 }
@@ -7264,7 +7274,7 @@ function renderGlobalSearch() {
   const shown = matches.slice(0, globalSearchShown);
   options.innerHTML = shown.map(({customer,billing,receipts,receiptCount}, index) => {
     const receiptText = receipts.length ? `${t('global_search_recent_receipts', null, { list: receipts.map(row => `${humanDate(row.date)} · ${formatAmount(row.amount)} · ${row.method} · ${monthName(row.month)}`).join('  |  ') })}${receiptCount > receipts.length ? ` · ${t('global_search_more_saved', null, { count: receiptCount - receipts.length })}` : ''}` : t('global_search_no_receipts');
-    return `<div class="global-result-item"><button class="global-result-option" type="button" role="option" id="global-search-option-${index}" aria-selected="${index === globalSearchHighlightedIndex ? 'true' : 'false'}" data-global-customer="${escapeHtml(customer.id)}"><span class="global-result-number">#${customer.customerNumber}${customer.archived ? ` · ${t('cust_card_archived')}` : ''}</span><span class="global-result-copy"><span class="global-result-name">${escapeHtml(customer.name)}</span>${knownAsInlineHtml(customer, 'global-result-known-as')}<span class="global-result-ledger">${escapeHtml(monthName(billing.month))} · <strong class="customer-billing-badge ${escapeHtml(billing.statusClassName)}">${escapeHtml(billing.statusLabel)}</strong> · ${t('global_search_ledger_line', null, { bill: escapeHtml(billing.billAmountLabel), received: escapeHtml(billing.receivedAmountLabel), balance: escapeHtml(billing.balanceDueLabel) })}</span><span class="global-result-receipt">${escapeHtml(receiptText)}</span></span></button><div class="global-result-actions"><button type="button" class="secondary-button global-result-action" data-global-add-payment="${escapeHtml(customer.id)}">${t('global_search_add_payment')}</button><button type="button" class="secondary-button global-result-action" data-global-add-wada="${escapeHtml(customer.id)}">${t('global_search_add_wada')}</button></div></div>`;
+    return `<div class="global-result-item"><button class="global-result-option" type="button" role="option" id="global-search-option-${index}" aria-selected="${index === globalSearchHighlightedIndex ? 'true' : 'false'}" data-global-customer="${escapeHtml(customer.id)}"><span class="global-result-number">#${customer.customerNumber}${isArchivedCustomer(customer) ? ` · ${t('cust_card_archived')}` : ''}</span><span class="global-result-copy"><span class="global-result-name">${escapeHtml(customer.name)}</span>${knownAsInlineHtml(customer, 'global-result-known-as')}<span class="global-result-ledger">${escapeHtml(monthName(billing.month))} · <strong class="customer-billing-badge ${escapeHtml(billing.statusClassName)}">${escapeHtml(billing.statusLabel)}</strong> · ${t('global_search_ledger_line', null, { bill: escapeHtml(billing.billAmountLabel), received: escapeHtml(billing.receivedAmountLabel), balance: escapeHtml(billing.balanceDueLabel) })}</span><span class="global-result-receipt">${escapeHtml(receiptText)}</span></span></button><div class="global-result-actions"><button type="button" class="secondary-button global-result-action" data-global-add-payment="${escapeHtml(customer.id)}">${t('global_search_add_payment')}</button><button type="button" class="secondary-button global-result-action" data-global-add-wada="${escapeHtml(customer.id)}">${t('global_search_add_wada')}</button></div></div>`;
   }).join('') || `<div class="global-result-no-match" role="option" aria-disabled="true">${t('global_search_no_match')}</div>`;
   $('#globalSearchResultCount').textContent = matches.length ? t('global_search_showing', null, { shown: shown.length, total: matches.length }) : t('global_search_hint');
   box.hidden = false;
@@ -7450,7 +7460,7 @@ let profileShareDraftWired = false;
 // voiding rolls the follow back, so the package did not change.
 // Returns a spreadable { autoPackage } field, or {} when there is none.
 function autoPackageFieldForDraft(payment) {
-  if (payment?.voided === true) return {};
+  if (isVoidedPayment(payment)) return {};
   const stamp = autoPackageRollbackOf(payment);
   if (!stamp) return {};
   return { autoPackage: { fee: Number(stamp.fee) } };
@@ -8738,7 +8748,7 @@ function isPopulatedHistoryMonth(customer, month, byMonth, allocations) {
 // (vacation-hold) months, and months with no applicable price (before
 // the schedule starts, or no schedule at all) get Custom only.
 function canMarkMonthPaid(customer, month) {
-  if (!customer || customer.archived === true || customer.isFreeConnection === true) return false;
+  if (!customer || isArchivedCustomer(customer) || isFreeCustomer(customer)) return false;
   if (Array.isArray(customer.pauseSkippedMonths) && customer.pauseSkippedMonths.includes(month)) return false;
   const price = applicablePriceForMonth(customer, month) ?? customer.monthlySellingAmount ?? null;
   return price !== null && price > 0;
@@ -8773,7 +8783,7 @@ function emptyMonthsDrawerMarkup(customer, emptyMonths, open) {
 const markMonthPaidSaveGuard = createDoubleTapSaveGuard();
 function onMarkMonthPaid(customerId, month) {
   const customer = state.customers.find(c => c.id === customerId);
-  if (!customer || customer.archived === true || customer.isFreeConnection === true) return;
+  if (!customer || isArchivedCustomer(customer) || isFreeCustomer(customer)) return;
   if (Array.isArray(customer.pauseSkippedMonths) && customer.pauseSkippedMonths.includes(month)) return;
   const amount = applicablePriceForMonth(customer, month) ?? customer.monthlySellingAmount ?? null;
   if (amount === null || !(amount > 0)) return;
@@ -8931,7 +8941,7 @@ function renderHistory(customer) {
     const amountPlaceholder = bill ? t('prof_hist_bill_amount_ph_blank') : t('prof_hist_bill_amount_ph_enter');
     const savedPackage = validateBillPackageSnapshot(bill?.packageSnapshot);
     const packageSelector = billPackageSelectorMarkup(bill, month);
-    const archivedWithoutBill = customer.archived && !bill;
+    const archivedWithoutBill = isArchivedCustomer(customer) && !bill;
     const formsMarkup = archivedWithoutBill ? `<p class="notice">${t('prof_hist_archived_notice')}</p>` : `<div class="month-forms"><form class="form-card bill-form" data-kind="bill" data-month="${month}"><h4>${bill ? t('prof_hist_bill_update') : t('prof_hist_bill_record')}</h4><div class="form-grid">${packageSelector}<div class="form-cell"><label class="field-label full" for="due-${month}">${t('prof_hist_bill_amount_label')} <span class="optional-label">${amountLabel}</span></label><input id="due-${month}" class="full" name="dueAmount" type="number" min="${zeroPriced ? '0' : '0.01'}" step="0.01" inputmode="decimal" placeholder="${amountPlaceholder}" value="${escapeHtml(due)}" ${amountRequired} ${savedPackage ? 'readonly' : ''}></div><label class="field-label full bill-toggle-card" data-zero-price-wrap><span>${t('prof_hist_bill_zero_price')}</span><input type="checkbox" id="zeroPrice-${month}" name="isZeroPriced" data-zero-price ${zeroPriced ? 'checked' : ''} ${savedPackage ? 'disabled' : ''}></label><div class="form-cell"><label class="field-label full" for="due-date-${month}">${t('prof_hist_due_date_label')}</label><input id="due-date-${month}" class="full" name="dueDate" type="date" value="${escapeHtml(bill?.dueDate ?? '')}"></div><p class="field-help full">${t('prof_hist_due_help')}</p><button class="primary-button" type="submit">${bill ? t('prof_hist_bill_save') : t('prof_hist_bill_record_btn')}</button></div></form><form class="form-card payment-form" data-kind="payment" data-month="${month}"><h4>${t('prof_hist_pay_title')}<button class="voice-mic-btn" type="button" data-voice-mic data-model="pending" aria-label="Voice payment" title="Voice payment" hidden>🎙</button></h4><p class="field-help payment-guidance" id="payment-guidance-${month}" role="status">${t('prof_hist_pay_guidance')}</p><div class="form-grid"><div class="form-cell" data-pay-group="always"><label class="field-label full" for="amount-${month}">${t('prof_hist_pay_amount_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="amount-${month}" class="full" name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_hist_pay_amount_ph')}" required></div><div class="form-cell" data-pay-group="always"><label class="field-label full" for="method-${month}">${t('prof_hist_pay_method_label')} <span class="required-star" aria-hidden="true">*</span></label><select id="method-${month}" class="full" name="method" required><option value="">${t('prof_hist_pay_method_choose')}</option>${PAYMENT_METHODS.map(method => `<option value="${method}">${method}</option>`).join('')}</select></div>${billMonthSelectorFieldMarkup(`bms-${month}`, monthsForHistory(), month, 'always')}<div class="form-cell" data-pay-group="always"><label class="field-label full" for="date-${month}">${t('prof_hist_pay_date_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="date-${month}" class="full" name="date" type="date" max="${localDate()}" required></div><div class="form-cell" data-pay-group="cash">${paidByFieldMarkup(`paid-by-${month}`)}</div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="txnid-${month}">${t('prof_hist_pay_txn_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="txnid-${month}" class="full" name="transactionId" type="text" maxlength="64" placeholder="${t('prof_hist_pay_txn_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="sender-name-${month}">${t('spay_sender_name_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="sender-name-${month}" class="full" name="senderTitle" type="text" maxlength="100" placeholder="${t('spay_sender_name_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="sender-digits-${month}">${t('spay_sender_digits_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="sender-digits-${month}" class="full" name="senderDigits" type="text" inputmode="numeric" maxlength="19" placeholder="${t('spay_sender_digits_ph')}"></div><div class="form-cell" data-pay-group="digital"><label class="field-label full" for="proof-${month}">${t('proof_attach_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="proof-${month}" class="full" name="proofScreenshot" type="file" accept="image/*"></div><details class="pay-optional-details" data-pay-optional><summary>${t('pay_optional_details')}</summary><div class="pay-optional-body">${crossPaymentNoteFieldsMarkup(`xpn-${month}`, customer.id, state.customers, 'thirdparty')}${collectionPlaceNoteFieldsMarkup(`cpl-${month}`, undefined, 'cash')}${largeCashApprovalFieldsMarkup(`lca-${month}`, 'cash')}${categoryTagFieldMarkup(`ctg-${month}`, 'always')}</div></details>${urduNoteFieldMarkup(`urn-${month}`, undefined, 'always')}<div class="form-cell" data-pay-group="always"><label class="field-label full" for="discount-${month}">${t('prof_hist_pay_discount_label')} <span class="optional-label">${t('prof_hist_discount_opt')}</span></label><input id="discount-${month}" class="full" name="discount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${t('prof_hist_pay_discount_ph')}"></div><label class="field-label full" data-pay-group="always" for="discount-reason-${month}">${t('prof_hist_pay_discount_reason')} <span class="optional-label">${t('prof_optional')}</span></label><input id="discount-reason-${month}" class="full" data-pay-group="always" name="discountReason" type="text" maxlength="100" placeholder="${t('prof_hist_pay_discount_reason_ph')}">${billKistTotal(bill) > 0 ? `<label class="field-label full" data-pay-group="always"><input type="checkbox" name="fifoPrioritizeKist"> ${t('prof_hist_fifo_first')} <span class="optional-label">${t('prof_hist_fifo_first_note')}</span></label>` : ''}${promisePaymentLinkFieldMarkup(`ppl-${month}`, customer, 'always')}<div class="profile-remwaada-row full" id="profile-remwaada-${month}" hidden></div></div><button class="primary-button" type="submit">${t('prof_hist_pay_submit')}</button></form></div>`;
     return `<details class="month-card" data-month-card="${month}" ${isOpen ? 'open' : ''}><summary><span class="month-label">${escapeHtml(displayMonthName(month))}</span><span class="history-count">${bill ? ((bill.payments?.length ?? 0) === 1 ? t('prof_hist_payments_1', null, { count: bill.payments?.length ?? 0 }) : t('prof_hist_payments_n', null, { count: bill.payments?.length ?? 0 })) : ''}</span><span class="month-status ${status.className}">${status.label}</span></summary><div class="month-body">${summaryMarkup}${formsMarkup}<ul class="payment-list" aria-label="${t('prof_hist_payments_for', null, { month: displayMonthName(month) })}">${payments}</ul></div></details>`;
   }).join('') + emptyMonthsDrawerMarkup(customer, emptyMonths, openEmptyMonths);
@@ -10032,7 +10042,7 @@ function renderTransactions() {
     // Void stays: it is the correction path for a dead account.
     const archivedBadge = transaction.archived === true ? `<span class="archived-badge">${escapeHtml(t('bill_row_archived'))}</span>` : '';
     const splitBadge = savedPayment ? splitBadgeMarkup(savedPayment) : '';
-    return `<li class="transaction-card tx-compact${transaction.archived === true ? ' archived-transaction' : ''}" data-payment-row="${pid}"><button class="tx-row" type="button" aria-expanded="false" aria-controls="${detailsId}" aria-label="#${transaction.customerNumber} ${escapeHtml(transaction.customerName)}, ${escapeHtml(formatAmount(transaction.amount))}, ${escapeHtml(transaction.method)}, ${escapeHtml(humanDate(transaction.date))}, ${statusText}${transaction.archived === true ? `, ${escapeHtml(t('bill_row_archived'))}` : ''}. Show details and actions"><span class="tx-avatar" aria-hidden="true">${escapeHtml(initials(transaction.customerName))}</span><span class="tx-main"><span class="transaction-customer"><span class="transaction-customer-number">#${transaction.customerNumber}</span>${escapeHtml(transaction.customerName)}</span><span class="tx-sub"><span class="tx-method-chip tx-method-${methodSlug(transaction.method)}">${escapeHtml(shortTransactionMethodLabel(transaction.method))}</span>${whenText ? `<span class="tx-when">${escapeHtml(whenText)}</span>` : ''}</span>${advanceBadge}${archivedBadge}</span><span class="tx-side"><strong class="transaction-amount">${escapeHtml(formatAmount(transaction.amount))}</strong>${savedPayment?.voided === true ? '<span class="void-badge">VOID</span>' : ''}${splitBadge}<span class="report-status report-status-${transaction.status} tx-status-chip">${statusText}</span></span><span class="tx-chevron" aria-hidden="true">▾</span></button><div class="tx-details" id="${detailsId}" hidden><div class="transaction-data"><p class="transaction-meta">Actual payment date: ${escapeHtml(humanDate(transaction.date))} · Method: ${escapeHtml(transaction.method)}${paymentMethodDetailMarkup(transaction)}${referenceSearch.active ? ledgerReferenceClearanceSuffix(referenceClearances, transaction.paymentId) : ''}${paymentPayerMarkup(transaction)}${collectionNoteMarkup(transaction)}${sameDayCorrectionNoteMarkup(transaction)}${transactionReversalLinkMarkup(transaction, customer)}${transactionOverpaymentChoiceMarkup(transaction)}${transactionExcessCashNoteMarkup(transaction)}${transactionLargeCashApprovalMarkup(transaction)}${transactionCategoryTagMarkup(transaction)}${transactionPromisePaymentLinkMarkup(transaction)}${urduNoteMarkup(transaction)}${crossPaymentNoteMarkup(transaction)}${receiptNumberSearchRowMarkup(transaction, generateReceiptNumber)}</p>${savedPayment?.voided === true ? `<p class="transaction-meta">${voidBadgeMarkup(savedPayment)}</p>` : ''}<p class="transaction-context">${context}</p>${paymentAllocationMarkup(transaction.allocation)}</div><div class="transaction-actions"><span class="receipt-primary">${savedPayment?.screenshot ? paymentProofButtonMarkup(transaction.customerId, transaction.month, savedPayment) : ''}${receiptWhatsAppActionMarkup(customer, { ...transaction, billStatus:receiptBillStatus, status: receiptData?.status ?? null, billAmount:receiptData?.nominalPrice ?? null, balanceDueCents:receiptData?.balanceDueCents ?? null, ticketCharges:receiptData?.ticketCharges ?? [], salesTaxCents:receiptData?.salesTaxCents ?? null, area:receiptData?.area ?? null, advanceCredit:receiptData?.advanceCredit ?? null, waivedAmount:receiptData?.waivedAmount ?? 0, fifoAllocation: receiptData?.fifoAllocation ?? null, fifoRemaining: receiptData?.fifoRemaining ?? null, fifoShow: receiptData?.fifoShow ?? false, contributorSplit: receiptData?.contributorSplit ?? null, previousPayments: receiptData?.previousPayments ?? [], arrearsBreakdown:buildArrearsBreakdown(customer, (customer.bills ?? []).find((bill) => bill.month === transaction.month)), ...autoPackageFieldForDraft(savedPayment) }, { askLabel:'WhatsApp receipt' })}<button class="print-receipt-button" type="button" data-print-receipt data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="Print receipt for customer ${transaction.customerNumber}, payment dated ${escapeHtml(transaction.date)}">🖨 Print receipt</button></span><details class="receipt-more-actions"><summary>${t('nav_more')}</summary><span class="receipt-more-body"><button class="print-receipt-button thermal-receipt-button" type="button" data-print-thermal-receipt data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="Print 80mm thermal slip for customer ${transaction.customerNumber}">80mm slip</button><button class="print-receipt-button thermal58-receipt-button" type="button" data-print-thermal58-receipt data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="Print 58mm thermal slip for customer ${transaction.customerNumber}">58mm slip</button>${pngReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber)}${bluetoothReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber)}${savedPayment?.voided === true ? '' : `${transaction.archived === true ? '' : `<button class="edit-payment" type="button" data-transaction-edit="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}">✎ Edit</button><button class="delete-payment" type="button" data-transaction-delete="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>`}${channelActionMarkup(savedPayment, { customerId: transaction.customerId, month: transaction.month })}<button class="void-payment" type="button" data-transaction-void="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}">Void</button>`}</span></details></div></div></li>`;
+    return `<li class="transaction-card tx-compact${transaction.archived === true ? ' archived-transaction' : ''}" data-payment-row="${pid}"><button class="tx-row" type="button" aria-expanded="false" aria-controls="${detailsId}" aria-label="#${transaction.customerNumber} ${escapeHtml(transaction.customerName)}, ${escapeHtml(formatAmount(transaction.amount))}, ${escapeHtml(transaction.method)}, ${escapeHtml(humanDate(transaction.date))}, ${statusText}${transaction.archived === true ? `, ${escapeHtml(t('bill_row_archived'))}` : ''}. Show details and actions"><span class="tx-avatar" aria-hidden="true">${escapeHtml(initials(transaction.customerName))}</span><span class="tx-main"><span class="transaction-customer"><span class="transaction-customer-number">#${transaction.customerNumber}</span>${escapeHtml(transaction.customerName)}</span><span class="tx-sub"><span class="tx-method-chip tx-method-${methodSlug(transaction.method)}">${escapeHtml(shortTransactionMethodLabel(transaction.method))}</span>${whenText ? `<span class="tx-when">${escapeHtml(whenText)}</span>` : ''}</span>${advanceBadge}${archivedBadge}</span><span class="tx-side"><strong class="transaction-amount">${escapeHtml(formatAmount(transaction.amount))}</strong>${transaction.voided ? '<span class="void-badge">VOID</span>' : ''}${splitBadge}<span class="report-status report-status-${transaction.status} tx-status-chip">${statusText}</span></span><span class="tx-chevron" aria-hidden="true">▾</span></button><div class="tx-details" id="${detailsId}" hidden><div class="transaction-data"><p class="transaction-meta">Actual payment date: ${escapeHtml(humanDate(transaction.date))} · Method: ${escapeHtml(transaction.method)}${paymentMethodDetailMarkup(transaction)}${referenceSearch.active ? ledgerReferenceClearanceSuffix(referenceClearances, transaction.paymentId) : ''}${paymentPayerMarkup(transaction)}${collectionNoteMarkup(transaction)}${sameDayCorrectionNoteMarkup(transaction)}${transactionReversalLinkMarkup(transaction, customer)}${transactionOverpaymentChoiceMarkup(transaction)}${transactionExcessCashNoteMarkup(transaction)}${transactionLargeCashApprovalMarkup(transaction)}${transactionCategoryTagMarkup(transaction)}${transactionPromisePaymentLinkMarkup(transaction)}${urduNoteMarkup(transaction)}${crossPaymentNoteMarkup(transaction)}${receiptNumberSearchRowMarkup(transaction, generateReceiptNumber)}</p>${transaction.voided ? `<p class="transaction-meta">${voidBadgeMarkup(savedPayment)}</p>` : ''}<p class="transaction-context">${context}</p>${paymentAllocationMarkup(transaction.allocation)}</div><div class="transaction-actions"><span class="receipt-primary">${savedPayment?.screenshot ? paymentProofButtonMarkup(transaction.customerId, transaction.month, savedPayment) : ''}${receiptWhatsAppActionMarkup(customer, { ...transaction, billStatus:receiptBillStatus, status: receiptData?.status ?? null, billAmount:receiptData?.nominalPrice ?? null, balanceDueCents:receiptData?.balanceDueCents ?? null, ticketCharges:receiptData?.ticketCharges ?? [], salesTaxCents:receiptData?.salesTaxCents ?? null, area:receiptData?.area ?? null, advanceCredit:receiptData?.advanceCredit ?? null, waivedAmount:receiptData?.waivedAmount ?? 0, fifoAllocation: receiptData?.fifoAllocation ?? null, fifoRemaining: receiptData?.fifoRemaining ?? null, fifoShow: receiptData?.fifoShow ?? false, contributorSplit: receiptData?.contributorSplit ?? null, previousPayments: receiptData?.previousPayments ?? [], arrearsBreakdown:buildArrearsBreakdown(customer, (customer.bills ?? []).find((bill) => bill.month === transaction.month)), ...autoPackageFieldForDraft(savedPayment) }, { askLabel:'WhatsApp receipt' })}<button class="print-receipt-button" type="button" data-print-receipt data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="Print receipt for customer ${transaction.customerNumber}, payment dated ${escapeHtml(transaction.date)}">🖨 Print receipt</button></span><details class="receipt-more-actions"><summary>${t('nav_more')}</summary><span class="receipt-more-body"><button class="print-receipt-button thermal-receipt-button" type="button" data-print-thermal-receipt data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="Print 80mm thermal slip for customer ${transaction.customerNumber}">80mm slip</button><button class="print-receipt-button thermal58-receipt-button" type="button" data-print-thermal58-receipt data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}" data-payment-id="${pid}" aria-label="Print 58mm thermal slip for customer ${transaction.customerNumber}">58mm slip</button>${pngReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber)}${bluetoothReceiptButtonMarkup(transaction.customerId, transaction.month, pid, transaction.customerNumber)}${transaction.voided ? '' : `${transaction.archived === true ? '' : `<button class="edit-payment" type="button" data-transaction-edit="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}">✎ Edit</button><button class="delete-payment" type="button" data-transaction-delete="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}"><span class="del-emoji" aria-hidden="true">🗑️</span>Delete</button>`}${channelActionMarkup(savedPayment, { customerId: transaction.customerId, month: transaction.month })}<button class="void-payment" type="button" data-transaction-void="${pid}" data-customer-id="${escapeHtml(transaction.customerId)}" data-month="${escapeHtml(transaction.month)}">Void</button>`}</span></details></div></div></li>`;
   };
   // Day-group accordion (see the renderFeedRow comment above): one
   // <details> per day, Today open, Yesterday and older closed. When
@@ -10236,7 +10246,7 @@ function openReceiptHistoryDialog(customerId) {
       : `<ul class="receipt-history-list">${rows.map((row) => {
         const payments = row.payments.length === 0
           ? `<span class="receipt-history-meta">${escapeHtml(t('bill_status_pending'))}</span>`
-          : row.payments.map((payment) => `<span class="receipt-history-meta">${escapeHtml(payment.date ? humanDate(payment.date) : '')} · ${escapeHtml(formatAmount(payment.amount))}${payment.method ? ` · ${escapeHtml(shortTransactionMethodLabel(payment.method))}` : ''}${payment.voided ? ` · ${escapeHtml(t('prof_hist_void_badge'))}` : ''}</span>`).join('');
+          : row.payments.map((payment) => `<span class="receipt-history-meta">${escapeHtml(payment.date ? humanDate(payment.date) : '')} · ${escapeHtml(formatAmount(payment.amount))}${payment.method ? ` · ${escapeHtml(shortTransactionMethodLabel(payment.method))}` : ''}${isVoidedPayment(payment) ? ` · ${escapeHtml(t('prof_hist_void_badge'))}` : ''}</span>`).join('');
         const balance = row.balanceDueCents > 0 ? `<span class="receipt-history-meta">${escapeHtml(t('prof_hist_balance_due'))}: ${escapeHtml(formatAmount(row.balanceDueCents / 100))}</span>` : '';
         return `<li class="receipt-history-row"><span class="receipt-history-main"><strong>${escapeHtml(displayMonthName(row.month))}</strong><span class="report-status report-status-${escapeHtml(row.status ?? 'not-set')}">${escapeHtml(billStatusLabel(row.status))}</span></span><span class="receipt-history-meta">${escapeHtml(t('prof_hist_bill_amount'))}: ${row.billAmount === null ? escapeHtml(t('bill_status_notset')) : escapeHtml(formatAmount(row.billAmount))}</span>${balance}${payments}</li>`;
       }).join('')}</ul>`;
@@ -13607,10 +13617,10 @@ function renderManualBaqayaSection(customer) {
   const section = $('#manualBaqayaSection');
   if (!section) return;
   const entries = manualBaqayaEntriesWithRemaining(customer);
-  const canAdd = !customer.archived && customer.isFreeConnection !== true;
+  const canAdd = !isArchivedCustomer(customer) && !isFreeCustomer(customer);
   section.hidden = entries.length === 0 && !canAdd;
   if (section.hidden) { section.innerHTML = ''; return; }
-  section.innerHTML = manualBaqayaSectionMarkup(customer, { archived: !!customer.archived });
+  section.innerHTML = manualBaqayaSectionMarkup(customer, { archived: isArchivedCustomer(customer) });
   section.querySelector('[data-add-baqaya]')?.addEventListener('click', () => openManualBaqayaDialog(customer.id));
   section.querySelectorAll('[data-edit-baqaya]').forEach((button) => button.addEventListener('click', () => openManualBaqayaDialog(customer.id, button.getAttribute('data-edit-baqaya'))));
   section.querySelectorAll('[data-remove-baqaya]').forEach((button) => button.addEventListener('click', () => removeManualBaqayaEntryFlow(customer.id, button.getAttribute('data-remove-baqaya'))));
@@ -13661,7 +13671,7 @@ function refreshAdditionalPendingTotal() {
 function openAdditionalPendingDialog(customerId) {
   const customer = state.customers.find((entry) => entry.id === customerId);
   if (!customer) return;
-  if (customer.archived || customer.isFreeConnection === true) return;
+  if (isArchivedCustomer(customer) || isFreeCustomer(customer)) return;
   additionalPendingDialogCustomerId = customerId;
   const figures = totalOutstandingFigures(customer, calculatePaymentAllocations(state));
   $('#additionalPendingBillDue').textContent = formatAmount(figures.billDues);
@@ -14178,7 +14188,7 @@ function renderDetail() {
   // helper returns '' for both); the slot hides when empty.
   const detailSameNameEl = $('#detailSameName');
   if (detailSameNameEl) {
-    const profileSameNameBadge = customer.archived
+    const profileSameNameBadge = isArchivedCustomer(customer)
       ? '' : sameNameBadgeHtml(state, customer, new Date(), buildSameNameIndex(state.customers));
     detailSameNameEl.innerHTML = profileSameNameBadge;
     detailSameNameEl.hidden = !profileSameNameBadge;
@@ -14292,7 +14302,7 @@ function renderDetail() {
   // else branch restores both on every render (the button node is
   // static and persists across profile switches). A throw (other
   // than archived, guarded above) leaves the button as-is.
-  if (clearDuesBtn && !customer.archived) {
+  if (clearDuesBtn && !isArchivedCustomer(customer)) {
     let clearDuesPayable = null;
     try {
       clearDuesPayable = Number(getCustomerPaymentDefaults(state, customer.id, new Date(), loadTickets()).payableTotal) || 0;
@@ -14405,7 +14415,7 @@ function renderDetail() {
       : null;
     const options = [...candidates];
     if (savedUpstream && !options.some((c) => String(c.id) === String(savedUpstream.id))) options.unshift(savedUpstream);
-    if (!dirtyFormKeys.has('upstreamCustomerId')) upstreamSelect.innerHTML = `<option value="">${t('prof_feeder_direct')}</option>` + options.filter((c) => !c.archived || (savedUpstream && String(c.id) === String(savedUpstream.id))).map((c) => `<option value="${escapeHtml(String(c.id))}"${String(c.id) === String(feederSaved.upstreamCustomerId) ? ' selected' : ''}>${escapeHtml(c.name || 'Unknown')}${c.mohalla ? ` · ${escapeHtml(c.mohalla)}` : ''}${c.archived ? t('prof_upstream_archived_suffix') : ''}</option>`).join('');
+    if (!dirtyFormKeys.has('upstreamCustomerId')) upstreamSelect.innerHTML = `<option value="">${t('prof_feeder_direct')}</option>` + options.filter((c) => !isArchivedCustomer(c) || (savedUpstream && String(c.id) === String(savedUpstream.id))).map((c) => `<option value="${escapeHtml(String(c.id))}"${String(c.id) === String(feederSaved.upstreamCustomerId) ? ' selected' : ''}>${escapeHtml(c.name || 'Unknown')}${c.mohalla ? ` · ${escapeHtml(c.mohalla)}` : ''}${isArchivedCustomer(c) ? t('prof_upstream_archived_suffix') : ''}</option>`).join('');
     if (!dirtyFormKeys.has('upstreamCustomerId')) upstreamSelect.value = feederSaved.upstreamCustomerId ?? '';
   }
   const fiberZoneSelect = $('#fiberZoneInput');
@@ -17055,7 +17065,7 @@ function openVoidPaymentDialogUnlocked(customerId, month, paymentId) {
   // Sharafat 62: Void stays available on archived rows (the correction
   // path), so the operator still gets the context at the moment of
   // action — the badge is one tap away behind the collapsed row.
-  if (summary) summary.textContent = `#${customer.customerNumber} ${customer.name} · ${formatAmount(payment.amount)} · ${humanDate(payment.date)} · ${payment.method} · bill month ${monthName(month)}${customer.archived === true ? ` · ${t('bill_row_archived')}` : ''}${receiptNo ? ` · Receipt ${receiptNo}` : ''}${tid ? ` · TID ${tid}` : ''}`;
+  if (summary) summary.textContent = `#${customer.customerNumber} ${customer.name} · ${formatAmount(payment.amount)} · ${humanDate(payment.date)} · ${payment.method} · bill month ${monthName(month)}${isArchivedCustomer(customer) ? ` · ${t('bill_row_archived')}` : ''}${receiptNo ? ` · Receipt ${receiptNo}` : ''}${tid ? ` · TID ${tid}` : ''}`;
   // Sharafat 63: list what voiding this payment will undo, above the
   // field-help. A plain payment gets no list element at all, so its
   // dialog is exactly as before. Any stale list from a previous open
@@ -17381,7 +17391,7 @@ function openPaymentProofDialog(customerId, month, paymentId) {
   const img = document.getElementById('paymentProofImage');
   if (img) img.src = payment.screenshot;
   const meta = document.getElementById('paymentProofMeta');
-  if (meta) meta.textContent = `#${customer.customerNumber} ${customer.name} · ${humanDate(payment.date)} · ${formatAmount(payment.amount)} · ${payment.method}${payment.voided === true ? ' · VOID' : ''}`;
+  if (meta) meta.textContent = `#${customer.customerNumber} ${customer.name} · ${humanDate(payment.date)} · ${formatAmount(payment.amount)} · ${payment.method}${isVoidedPayment(payment) ? ' · VOID' : ''}`;
   if (dialog.showModal) dialog.showModal();
   else dialog.hidden = false;
 }
@@ -17883,7 +17893,7 @@ function openAddPayment(customerId = null) {
   const qc = window.quickCollectModalController;
   if (typeof qc?.open === 'function') {
     const customer = customerId ? state.customers.find(c => c.id === customerId) : null;
-    if (customer && !customer.archived) qc.open(customer.id); else qc.open();
+    if (customer && !isArchivedCustomer(customer)) qc.open(customer.id); else qc.open();
     return;
   }
   switchView('customers');
@@ -17928,7 +17938,7 @@ if (dulToggle) {
 $('#currentBillPaymentShortcut').addEventListener('click', () => {
   const customer = selectedCustomer();
   const qc = window.quickCollectModalController;
-  if (customer && !customer.archived && typeof qc?.open === 'function') { qc.open(customer.id); return; }
+  if (customer && !isArchivedCustomer(customer) && typeof qc?.open === 'function') { qc.open(customer.id); return; }
   openPaymentEntry();
 });
 $('#backdatedPaymentButton')?.addEventListener('click', () => openPaymentEntry());
@@ -18414,7 +18424,7 @@ function renderDuplicateReview(matches) {
       customer.zone ? t('addcust_dup_saved_zone', null, { value: customer.zone }) : ''
     ].filter(Boolean).map(value => `<span>${escapeHtml(value)}</span>`).join('');
     const matchReasons = reasons.map(reason => `<li>${escapeHtml(duplicateReasonText(reason))}</li>`).join('');
-    return `<li class="duplicate-customer-match"><div class="duplicate-customer-match-copy"><strong>${escapeHtml(t('addcust_dup_customer', null, { number: customer.customerNumber, name: customer.name }))}${customer.archived ? escapeHtml(t('addcust_dup_archived')) : ''}</strong><ul class="duplicate-match-reasons">${matchReasons}</ul>${savedDetails ? `<div class="duplicate-saved-details">${savedDetails}</div>` : ''}</div><button class="secondary-button" type="button" data-open-duplicate-customer="${escapeHtml(customer.id)}">${escapeHtml(t('addcust_dup_open'))}</button></li>`;
+    return `<li class="duplicate-customer-match"><div class="duplicate-customer-match-copy"><strong>${escapeHtml(t('addcust_dup_customer', null, { number: customer.customerNumber, name: customer.name }))}${isArchivedCustomer(customer) ? escapeHtml(t('addcust_dup_archived')) : ''}</strong><ul class="duplicate-match-reasons">${matchReasons}</ul>${savedDetails ? `<div class="duplicate-saved-details">${savedDetails}</div>` : ''}</div><button class="secondary-button" type="button" data-open-duplicate-customer="${escapeHtml(customer.id)}">${escapeHtml(t('addcust_dup_open'))}</button></li>`;
   }).join('');
   $('#newCustomerFields').disabled = true;
   $('#addCustomerSubmit').hidden = true;
@@ -22412,7 +22422,7 @@ function renderCollectorPerformance() {
     .map(({ payment }) => ({
       collector: resolveShopCollector(payment.method, payment.paidBy),
       amount: payment.amount,
-      voided: payment.voided === true,
+      voided: isVoidedPayment(payment),
     }));
   const view = buildCollectorPerformance({ today, plannedVisits, visits, payments, promises });
   lastCollectorPerformance = view.valid ? { view } : null;
@@ -24057,7 +24067,7 @@ function campaignPlannerLedgerRows() {
           customerId: customer.id,
           date: typeof payment.date === 'string' ? payment.date : null,
           amount: payment.amount,
-          voided: payment.voided === true,
+          voided: isVoidedPayment(payment),
         });
       }
     }
@@ -26366,7 +26376,7 @@ function atRiskDaysBetween(earlierStr, laterStr) {
   return Math.round((later - earlier) / 86400000);
 }
 function buildAtRiskInputs() {
-  const customers = (state.customers ?? []).filter((c) => !c.archived);
+  const customers = (state.customers ?? []).filter((c) => !isArchivedCustomer(c));
   const tickets = loadTicketLog();
   const ticketCustomerById = new Map(tickets.map((t) => [String(t.id), String(t.customerId ?? '')]));
   const paymentLateness = [];
@@ -26376,7 +26386,7 @@ function buildAtRiskInputs() {
     let latestActivity = null;
     const bills = [...(customer.bills ?? [])].sort((a, b) => String(a.month ?? '').localeCompare(String(b.month ?? '')));
     for (const bill of bills) {
-      const payments = (bill.payments ?? []).filter((p) => p && p.voided !== true && typeof p.date === 'string');
+      const payments = (bill.payments ?? []).filter((p) => p && !isVoidedPayment(p) && typeof p.date === 'string');
       for (const payment of payments) {
         if (!latestActivity || payment.date > latestActivity) latestActivity = payment.date;
       }
@@ -27413,7 +27423,7 @@ function paymentSlipForCustomer(customer, variant, count) {
         date: payment.date,
         amount: payment.amount,
         channel: payment.method,
-        voided: payment.voided === true,
+        voided: isVoidedPayment(payment),
       });
     }
   }
@@ -27483,11 +27493,11 @@ function balanceReplyForCustomer(customer, variant) {
   let lastPayment = null;
   for (const bill of customer.bills ?? []) {
     for (const payment of bill.payments ?? []) {
-      if (payment.voided === true) continue;
+      if (isVoidedPayment(payment)) continue;
       const date = validBalanceReplyDate(payment.date);
-      const amount = Number(payment.amount);
-      if (!date || !Number.isFinite(amount) || amount <= 0) continue;
-      if (!lastPayment || date >= lastPayment.date) lastPayment = { amount, date };
+      const amountCents = canonicalMoneyCents(payment.amount);
+      if (!date || amountCents === null || amountCents <= 0) continue;
+      if (!lastPayment || date >= lastPayment.date) lastPayment = { amount: amountCents / 100, date };
     }
   }
   const openDisputes = openDisputeCases(loadDisputeCases()).filter((entry) => entry.customerId === customer.id);
@@ -27634,7 +27644,7 @@ function bindUnifiedCenterPucho() {
 function puchoData() {
   const today = localDate();
   const allocations = calculatePaymentAllocations(state);
-  const customers = (state.customers ?? []).filter((c) => !c.archived);
+  const customers = (state.customers ?? []).filter((c) => !isArchivedCustomer(c));
   const nameOf = (c) => c.name || c.customerName || c.id;
   const mohallaOf = (c) => c.mohalla || c.area || '';
   const dues = [];
@@ -27649,7 +27659,7 @@ function puchoData() {
     for (const bill of customer.bills ?? []) {
       for (const payment of bill.payments ?? []) {
         if (!payment || !Number.isFinite(Number(payment.amount))) continue;
-        payments.push({ date: payment.date, amountCents: Math.round(Number(payment.amount) * 100), voided: payment.voided === true, customerName: nameOf(customer) });
+        payments.push({ date: payment.date, amountCents: Math.round(Number(payment.amount) * 100), voided: isVoidedPayment(payment), customerName: nameOf(customer) });
       }
     }
   }
@@ -27960,11 +27970,11 @@ function precloseSweepForMonth(month) {
   }));
   const paymentDates = new Set();
   for (const customer of state.customers ?? []) {
-    if (customer.archived) continue;
+    if (isArchivedCustomer(customer)) continue;
     for (const bill of customer.bills ?? []) {
       if (!bill) continue;
       for (const payment of bill.payments ?? []) {
-        if (!payment || payment.voided === true) continue;
+        if (!payment || isVoidedPayment(payment)) continue;
         const date = typeof payment.date === 'string' ? payment.date.slice(0, 10) : '';
         if (date.startsWith(month)) paymentDates.add(date);
       }
@@ -29966,7 +29976,7 @@ function unusualFlagSource() {
   const bills = [];
   const payments = [];
   for (const customer of state.customers ?? []) {
-    if (customer.archived) continue;
+    if (isArchivedCustomer(customer)) continue;
     for (const bill of customer.bills ?? []) {
       const billId = bill.id || `${customer.id}::${bill.month}`;
       bills.push({ billId, customerId: customer.id, amount: bill.dueAmount ?? bill.total ?? bill.amount, billMonth: bill.month });
@@ -29980,7 +29990,7 @@ function unusualFlagSource() {
           date: p.date, amount: p.amount,
           channel: p.method || p.channel || '',
           reference: p.tid || p.reference || p.receiptId || '',
-          voided: p.voided === true,
+          voided: isVoidedPayment(p),
         });
       });
     }
@@ -32937,11 +32947,11 @@ function saveDepositSlips(list) {
 function methodReconDevicePayments(period) {
   const rows = [];
   for (const customer of state.customers ?? []) {
-    if (customer.archived) continue;
+    if (isArchivedCustomer(customer)) continue;
     for (const bill of customer.bills ?? []) {
       for (const payment of bill.payments ?? []) {
         if (!payment?.date || payment.date.slice(0, 7) !== period) continue;
-        rows.push({ id: payment.id ?? `${customer.id}-${payment.date}`, method: payment.method, amount: payment.amount, date: payment.date, voided: payment.voided === true, status: payment.status });
+        rows.push({ id: payment.id ?? `${customer.id}-${payment.date}`, method: payment.method, amount: payment.amount, date: payment.date, voided: isVoidedPayment(payment), status: payment.status });
       }
     }
   }

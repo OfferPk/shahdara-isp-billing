@@ -156,7 +156,7 @@ test('11 bill generate guards: null model, no ctx, dataUrl failure keeps blob', 
 test('12-15 modal guards pinned: numeric id, archived, duplicate setup, share snapshot, preview race', () => {
   const src = readFileSync(new URL('../bill-reminder.js', import.meta.url), 'utf8');
   assert.match(src, /String\(c\.id\) === String\(customerId\)/);
-  assert.match(src, /if \(!customer \|\| customer\.archived\)/);
+  assert.match(src, /if \(!customer \|\| truthyFlag\(customer\.archived\)\)/); // Batch32: archived canonical, 'false' zinda
   assert.match(src, /if \(billReminderSetupResult\) return billReminderSetupResult/);
   assert.match(src, /const snap = \{ \.\.\.current \}/);
   assert.match(src, /commitSend\(snap\)/);

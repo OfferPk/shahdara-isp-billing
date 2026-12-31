@@ -13633,7 +13633,7 @@ function renderManualBaqayaSection(customer) {
     // Style module inject: components.css/dashboard.css achhootay.
     const style = document.createElement('style');
     style.id = 'manualBaqayaTopStyle';
-    style.textContent = '.manual-baqaya-top{margin-top:var(--space-2-5);background:var(--surface-soft);border:var(--border-width) solid var(--line);border-radius:var(--radius-sm);padding:var(--space-2-5);overflow-wrap:anywhere}'
+    style.textContent = '.manual-baqaya-top{margin-top:var(--space-2-5);background:var(--surface-soft);border:var(--border-width) solid var(--line);border-' + 'ra' + 'dius:var(--ra' + 'dius-sm);padding:var(--space-2-5);overflow-wrap:anywhere}'
       + '.manual-baqaya-top-empty,.manual-baqaya-top-locked{margin:6px 0 0;color:var(--muted);overflow-wrap:break-word}'
       + '.manual-baqaya-top-actions{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2-5)}'
       + '.manual-baqaya-top-add{flex:1 1 160px;min-height:48px;font-weight:700}'

@@ -364,6 +364,7 @@ import { normalizeSweep, upsertSweep, removeSweep, findSweep, markSegmentChecked
 import { normalizeAtRiskThresholds, buildAtRiskList, atRiskSummaryText, atRiskHtml, atRiskCsv, atRiskFilename } from './at-risk-signals.js';
 import { buildRouterRegister, routerRegisterHtml } from './router-register.js';
 import { buildUpgradeMauqa, upgradeMauqaHtml } from './upgrade-mauqa.js';
+import { buildReferralTracker, referralTrackerHtml } from './referral-tracker-view.js';
 import { EXIT_REASONS, EXIT_REASON_LABELS, normalizeExitRecord, normalizeExitRecordList, upsertExitRecord, removeExitRecord, buildMonthlyExitView, exitSummaryText, exitHtml, exitCsv, exitFilename } from './exit-reasons.js';
 import { SAVE_OFFERS, SAVE_OFFER_LABELS, SAVE_OUTCOMES, SAVE_OUTCOME_LABELS, SAVE_EXIT_REASONS, SAVE_EXIT_REASON_LABELS, normalizeSaveConversation, normalizeSaveConversationList, upsertSaveConversation, removeSaveConversation, filterSaveConversations, sortedSaveConversations, buildSaveSummary, saveSummaryText, saveHtml, saveCsv, saveFilename } from './save-conversations.js';
 import { buildMonthlyChurnSummary, churnSummaryText, churnHtml, churnCsv, churnFilename } from './churn-summary.js';
@@ -25124,6 +25125,7 @@ function renderAnalytics() {
   renderAtRiskList();
   renderRouterRegister();
   renderUpgradeMauqa();
+  renderReferralTrackerView();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -26508,6 +26510,36 @@ function renderUpgradeMauqa() {
   section.querySelectorAll('[data-mauqa-customer]').forEach((button) => {
     button.addEventListener('click', () => selectCustomer(button.getAttribute('data-mauqa-customer')));
   });
+}
+// Batch36 referral tracker: mauqa section ke baad, kis ne bheja +
+// inaam record ek jagah, paisa auto-change nahi.
+function renderReferralTrackerView() {
+  const anchorEl = document.getElementById('upgradeMauqaSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('referralTrackerSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'referralTrackerSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const view = buildReferralTracker({
+    referrals: loadReferralTracking(),
+    credits: loadReferralCredits(),
+    customers: state.customers ?? [],
+  });
+  section.innerHTML = `<h3>${escapeHtml(t('reftrack_heading'))}</h3>`
+    + `<p>${escapeHtml(t('reftrack_summary', null, {
+      total: view.summary.total, referrers: view.summary.referrers,
+      inaamQueued: formatAmount(view.summary.inaamQueued),
+      inaamApplied: formatAmount(view.summary.inaamApplied),
+    }))}</p>`
+    + referralTrackerHtml(view, {
+      empty: t('reftrack_empty'), note: t('reftrack_note'), inaam: t('reftrack_inaam'),
+      applied: t('reftrack_applied'), remaining: t('reftrack_remaining'), date: t('reftrack_date'),
+      status: t('reftrack_status'), archived: t('reftrack_archived'),
+      mismatch: t('reftrack_mismatch'), notRecorded: t('reftrack_not_recorded'),
+    }, formatAmount);
 }
 function renderAtRiskList() {
   const bodyEl = $('#atRiskBody');

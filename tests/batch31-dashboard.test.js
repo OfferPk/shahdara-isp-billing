@@ -90,8 +90,8 @@ test('B31 fix2/3: app.js mein voided === true / !== true kahin nahi, har feeder 
     'receipt history badge truthiness nahi, canonical');
   // Feeder satrein: collector, campaign, at-risk, slip, balance
   // reply, pucho, preclose, unusual, method recon.
-  assert.ok(app.includes('const payments = (bill.payments ?? []).filter((p) => p && !isVoidedPayment(p)'),
-    'at-risk canonical');
+  assert.ok(app.includes('.filter((p) => p && !isVoidedPayment(p))') && app.includes('canonicalPaymentDate(p.date)'),
+    'at-risk canonical (Batch33: voided + tareekh dono canonical)');
   assert.ok(app.includes('voided: isVoidedPayment(p),'), 'unusual canonical');
   const feederCount = (app.match(/voided: isVoidedPayment\(payment\),/g) || []).length;
   assert.ok(feederCount >= 5, `collector/campaign/slip/pucho/method-recon feeder canonical (${feederCount})`);

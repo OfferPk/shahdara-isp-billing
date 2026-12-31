@@ -363,6 +363,7 @@ import { EMERGENCY_ROLES, normalizeEmergencyCard, upsertEmergencyContact, remove
 import { normalizeSweep, upsertSweep, removeSweep, findSweep, markSegmentChecked, markCustomerConfirmed, markCustomerStillDown, completeSweep, sweepAffectedCustomers, sweepChecklist, sweepFollowUpList, followUpTicketDraft, sweepSummaryText, sweepsHtml, sweepsCsv, sweepFilename } from './restoration-sweep.js';
 import { normalizeAtRiskThresholds, buildAtRiskList, atRiskSummaryText, atRiskHtml, atRiskCsv, atRiskFilename } from './at-risk-signals.js';
 import { buildRouterRegister, routerRegisterHtml } from './router-register.js';
+import { buildUpgradeMauqa, upgradeMauqaHtml } from './upgrade-mauqa.js';
 import { EXIT_REASONS, EXIT_REASON_LABELS, normalizeExitRecord, normalizeExitRecordList, upsertExitRecord, removeExitRecord, buildMonthlyExitView, exitSummaryText, exitHtml, exitCsv, exitFilename } from './exit-reasons.js';
 import { SAVE_OFFERS, SAVE_OFFER_LABELS, SAVE_OUTCOMES, SAVE_OUTCOME_LABELS, SAVE_EXIT_REASONS, SAVE_EXIT_REASON_LABELS, normalizeSaveConversation, normalizeSaveConversationList, upsertSaveConversation, removeSaveConversation, filterSaveConversations, sortedSaveConversations, buildSaveSummary, saveSummaryText, saveHtml, saveCsv, saveFilename } from './save-conversations.js';
 import { buildMonthlyChurnSummary, churnSummaryText, churnHtml, churnCsv, churnFilename } from './churn-summary.js';
@@ -25122,6 +25123,7 @@ function renderAnalytics() {
   renderRestorationSweep();
   renderAtRiskList();
   renderRouterRegister();
+  renderUpgradeMauqa();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -26481,6 +26483,31 @@ function renderRouterRegister() {
       ageUnknown: t('routerreg_age_unknown'), notRecorded: t('routerreg_not_recorded'),
       old: t('routerreg_old'), years: t('routerreg_years'), months: t('routerreg_months'),
     });
+}
+// Batch35 package upgrade mauqa: router register ke baad, sirf nishan
+// (speed shikayat / zyada devices / on-time), auto price/message nahi.
+function renderUpgradeMauqa() {
+  const anchorEl = document.getElementById('routerRegisterSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('upgradeMauqaSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'upgradeMauqaSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const candidates = buildUpsellCandidates(state, { complaints: loadComplaints(), tickets: loadTickets() }, new Date());
+  const view = buildUpgradeMauqa(candidates);
+  section.innerHTML = `<h3>${escapeHtml(t('mauqa_heading'))}</h3>`
+    + `<p>${escapeHtml(t('mauqa_summary', null, view.summary))}</p>`
+    + upgradeMauqaHtml(view, {
+      empty: t('mauqa_empty'), note: t('mauqa_note'), package: t('mauqa_package'),
+      complaints: t('mauqa_complaints'), devices: t('mauqa_devices'), ontime: t('mauqa_ontime'),
+      notRecorded: t('mauqa_not_recorded'),
+    });
+  section.querySelectorAll('[data-mauqa-customer]').forEach((button) => {
+    button.addEventListener('click', () => selectCustomer(button.getAttribute('data-mauqa-customer')));
+  });
 }
 function renderAtRiskList() {
   const bodyEl = $('#atRiskBody');

@@ -165,6 +165,56 @@ export function countSlowSpeedComplaints(customer, { complaints = [], tickets = 
 }
 
 /**
+ * Batch35 (Chief idea): zyada devices nishan. Device gintee ka field
+ * record mein hai hi nahi, is liye nishan sirf likhay record se aata
+ * hai — shikayat/ticket/incident text jahan devices/mobiles/users
+ * zyada honay ki baat ho (Roman/English/Urdu). Andaza kabhi nahi:
+ * sirf "device" lafz kaafi nahi, zyada/many saath lazmi hai.
+ */
+export function isManyDevicesText(value) {
+  const normalized = String(value ?? '').normalize('NFKC').toLocaleLowerCase();
+  if (!normalized.trim()) return false;
+  const thing = '(?:devices?|mobiles?|phones?|users?|tvs?|laptops?)';
+  const many = '(?:too many|many|lot of|zyada|zayada|bohat|bahut|buhat)';
+  if (new RegExp(`\\b${many}\\b[^.]{0,30}\\b${thing}\\b`).test(normalized)) return true;
+  if (new RegExp(`\\b${thing}\\b[^.]{0,30}\\b${many}\\b`).test(normalized)) return true;
+  const urduThing = /(?:ڈیوائس|موبائل|فون)/;
+  const urduMany = /(?:زیادہ|بہت)/;
+  return urduThing.test(normalized) && urduMany.test(normalized);
+}
+
+/** Count zyada-devices signals across the same three real ledgers. */
+export function countManyDevicesSignals(customer, { complaints = [], tickets = [] } = {}) {
+  if (!customer || typeof customer !== 'object') return { total: 0, register: 0, tickets: 0, incidents: 0 };
+  const id = String(customer.id ?? '').trim();
+  if (!id || isPlaceholder(id)) return { total: 0, register: 0, tickets: 0, incidents: 0 };
+  const seen = new Set();
+  const fresh = (source, record) => {
+    const recordId = String(record.id ?? '').trim();
+    if (!recordId) return true;
+    const key = `${source}:${recordId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  let register = 0;
+  for (const complaint of (Array.isArray(complaints) ? complaints : [])) {
+    if (!complaint || String(complaint.customerId ?? '').trim() !== id) continue;
+    if (fresh('register', complaint) && isManyDevicesText(`${complaint.issueCategory ?? ''} ${complaint.resolutionNote ?? ''}`)) register += 1;
+  }
+  let ticketCount = 0;
+  for (const ticket of (Array.isArray(tickets) ? tickets : [])) {
+    if (!ticket || String(ticket.customerId ?? '').trim() !== id) continue;
+    if (fresh('tickets', ticket) && (isManyDevicesText(ticket.customFault) || isManyDevicesText(ticket.note))) ticketCount += 1;
+  }
+  let incidents = 0;
+  for (const incident of (Array.isArray(customer.incidents) ? customer.incidents : [])) {
+    if (incident && fresh('incidents', incident) && isManyDevicesText(incident.note)) incidents += 1;
+  }
+  return { total: register + ticketCount + incidents, register, tickets: ticketCount, incidents };
+}
+
+/**
  * The customer's current package truth: catalogue speed (or null when
  * the label proves none), the fee actually charged, and the label.
  */
@@ -274,9 +324,11 @@ function evaluateCustomer(customer, { complaints, tickets, allocations, referenc
   const target = nextUpgradeTier(info.speedMbps, info.fee);
   if (!target) return null;
   const complaintCounts = countSlowSpeedComplaints(customer, { complaints, tickets });
+  const deviceCounts = countManyDevicesSignals(customer, { complaints, tickets });
   const streak = onTimePaidStreak(customer, allocations, referenceMonth);
   const reasons = [];
   if (complaintCounts.total >= 1) reasons.push('complaints');
+  if (deviceCounts.total >= 1) reasons.push('devices');
   if (streak >= UPSELL_MIN_ON_TIME_STREAK) reasons.push('on-time');
   if (reasons.length === 0) return null;
   const gainPerMonth = target.price - info.fee;
@@ -304,6 +356,8 @@ function evaluateCustomer(customer, { complaints, tickets, allocations, referenc
     targetPrice: target.price,
     gainPerMonth,
     slowSpeedComplaints: complaintCounts.total,
+    manyDevicesSignals: deviceCounts.total,
+    deviceBreakdown: deviceCounts,
     complaintBreakdown: complaintCounts,
     onTimeStreak: streak,
     reasons,

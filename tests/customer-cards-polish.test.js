@@ -118,7 +118,7 @@ test('polish: paid-up cards get ＋ Additional on the health row; free/archived 
   assert.ok(card.includes("outstanding.manualBaqayaCents > 0 ? '✎' : escapeHtml(t('addpend_add'))"), 'the button shows ＋ Additional when no baqaya is owed, ✎ only next to a breakdown');
   // FREE/archived: additionalButton is '' via canAddPending — no
   // button is rendered for them on the health row either.
-  assert.ok(card.includes('const canAddPending = !archived && customer.isFreeConnection !== true;'), 'canAddPending hides the control for FREE/archived cards');
+  assert.ok(card.includes('const canAddPending = !archived && !isFreeCustomer(customer);'), 'canAddPending hides the control for FREE/archived cards'); // Batch32: canonical free
 });
 
 test('polish: the action row is the only new control — no service toggle', () => {

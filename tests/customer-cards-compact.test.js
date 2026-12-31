@@ -284,7 +284,7 @@ test('cards: Additional stays on the card with the same dialog wiring', () => {
   assert.ok(card.includes('data-additional-pending'), 'Additional button keeps its dialog wiring');
   assert.ok(card.includes("t('addpend_add')"), '＋ Additional label preserved');
   assert.ok(card.includes("t('addpend_edit')"), '✎ edit aria-label preserved');
-  assert.ok(card.includes('!archived && customer.isFreeConnection !== true'), 'archived / free connections show no Additional control');
+  assert.ok(card.includes('!archived && !isFreeCustomer(customer)'), 'archived / free connections show no Additional control'); // Batch32: canonical free
   assert.ok(card.includes('data-unarchive-customer'), 'archived cards still show Unarchive');
   // ROUND 2 REVERSAL (parent D1/D2, user request 2026-11-17): the
   // button no longer rides the Outstanding row or its own paid-up row

@@ -2,11 +2,15 @@
 // installation kharcha aur phone/WhatsApp number foran add.
 // Pure helpers: pending rows first, done rows bottom. No DOM.
 import { calculateInstallationCost } from './installation-cost.js';
+import { isArchivedCustomer } from './core.js';
 
 function active(customers) {
   const seen = new Map();
   for (const c of Array.isArray(customers) ? customers : []) {
-    if (!c || typeof c !== 'object' || c.archived === true) continue;
+    // Batch32 Customers: archived canonical isArchivedCustomer —
+    // 'yes'/'1'/1 bhi bahar, 'false'/'0' zinda (Installations
+    // card/KPI gintee jaisi ek sachai).
+    if (!c || typeof c !== 'object' || isArchivedCustomer(c)) continue;
     const key = (typeof c.id === 'string' || typeof c.id === 'number') ? String(c.id) : null;
     if (key) seen.set(key, c); else seen.set(Symbol(), c);
   }

@@ -35,7 +35,7 @@ test('3 tile scrolls to installationsHeading, not idaHeading', () => {
 });
 test('4 archived string false customer still shows (KPI counts it)', () => {
   const b = fnBlock('renderInstallations');
-  assert.ok(b.includes('customer.archived === true'));
+  assert.ok(b.includes('isArchivedCustomer(customer)')); // Batch32: canonical, 'false' zinda 'yes'/1 bahar
   assert.ok(!b.includes('customer.archived) return false'));
 });
 test('5 duplicate id rows deduped like KPI counts', () => {
@@ -69,7 +69,7 @@ test('11 Edit opens numeric-id customer (dataset is string)', () => {
 });
 test('12 Edit stale archived card does not open form', () => {
   const b = fnBlock('openCustomerInstallForm');
-  assert.ok(b.includes('archived === true'));
+  assert.ok(b.includes('isArchivedCustomer(target)')); // Batch32: canonical archived
 });
 test('13 Edit does not autofocus date/month picker field', () => {
   const b = fnBlock('openCustomerInstallForm');

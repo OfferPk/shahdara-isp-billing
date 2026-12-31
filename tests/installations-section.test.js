@@ -296,7 +296,7 @@ test('installations: renderInstallations exists and drives KPIs off the cost mod
 
 test('installations: cards filter by pill + search, skip archived customers', () => {
   const fn = app.slice(app.indexOf('function renderInstallations() {'));
-  assert.ok(fn.includes('customer.archived === true'), 'archived customers never get a card');
+  assert.ok(fn.includes('if (isArchivedCustomer(customer)) return false;'), 'archived customers never get a card'); // Batch32: canonical pehchan
   assert.ok(fn.includes("if (installationsFilter === 'nocost' && (cost.totalCost ?? 0) > 0) return false;"),
     'the No Cost pill keeps only cost-less customers');
   assert.ok(fn.includes("if (installationsFilter === 'recorded' && cost.connectionFee === null && (cost.totalCost ?? 0) <= 0) return false;"),

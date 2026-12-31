@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth, canonicalMoneyCents
+  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth, canonicalMoneyCents, isZeroPricedBill
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -5328,14 +5328,19 @@ function renderDashboard() {
     if (bridgeEl) {
       const bridge = calculateMonthBridge(state, kpis.currentMonth);
       if (bridge.differenceCents !== 0 || bridge.billedDifferenceCents !== 0) {
+        // Batch32 Dashboard: har hissa !== 0 par judta hai —
+        // manfi wajah (reversal -500) ghayab nahi hoti, rakam
+        // nishaan ke saath satar mein aati hai (formatPKR manfi
+        // nishaan rakhta hai; i18n jumlay simt-neutral label
+        // hain, nayi key ki zaroorat nahi, EN/UR parity barqarar).
         const parts = [t('dash_kpi_month_bridge_head', null, { reports: formatAmount(bridge.reportsCents / 100) })];
-        if (bridge.otherBillMonthCents > 0) parts.push(t('dash_kpi_month_bridge_other', null, { amount: formatAmount(bridge.otherBillMonthCents / 100) }));
-        if (bridge.archivedCents > 0) parts.push(t('dash_kpi_month_bridge_archived', null, { amount: formatAmount(bridge.archivedCents / 100) }));
-        if (bridge.otherDateCents > 0) parts.push(t('dash_kpi_month_bridge_earlier', null, { amount: formatAmount(bridge.otherDateCents / 100) }));
+        if (bridge.otherBillMonthCents !== 0) parts.push(t('dash_kpi_month_bridge_other', null, { amount: formatAmount(bridge.otherBillMonthCents / 100) }));
+        if (bridge.archivedCents !== 0) parts.push(t('dash_kpi_month_bridge_archived', null, { amount: formatAmount(bridge.archivedCents / 100) }));
+        if (bridge.otherDateCents !== 0) parts.push(t('dash_kpi_month_bridge_earlier', null, { amount: formatAmount(bridge.otherDateCents / 100) }));
         // Batch8 Dashboard: billed denominator farq bhi naam se.
         if (bridge.billedDifferenceCents !== 0) parts.push(t('dash_kpi_month_bridge_billed', null, { reports: formatAmount(bridge.reportsBilledCents / 100) }));
-        if (bridge.archivedBilledCents > 0) parts.push(t('dash_kpi_month_bridge_archived_billed', null, { amount: formatAmount(bridge.archivedBilledCents / 100) }));
-        if (bridge.duplicateBilledCents > 0) parts.push(t('dash_kpi_month_bridge_duplicate_billed', null, { amount: formatAmount(bridge.duplicateBilledCents / 100) }));
+        if (bridge.archivedBilledCents !== 0) parts.push(t('dash_kpi_month_bridge_archived_billed', null, { amount: formatAmount(bridge.archivedBilledCents / 100) }));
+        if (bridge.duplicateBilledCents !== 0) parts.push(t('dash_kpi_month_bridge_duplicate_billed', null, { amount: formatAmount(bridge.duplicateBilledCents / 100) }));
         bridgeEl.textContent = parts.join(' · ');
         bridgeEl.hidden = false;
       } else {
@@ -6124,7 +6129,10 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // Outstanding (bills + manual baqaya, the same figure the profile
   // shows) — the row renders only when something is owed (D7).
   const outstanding = totalOutstandingFigures(customer, allocations);
-  const canAddPending = !archived && customer.isFreeConnection !== true;
+  // Batch32 Customers: free pehchan canonical isFreeCustomer —
+  // 'yes'/'1' free par ＋ Additional band, 'false'/'0' aam paid
+  // par khula (pehle !== true 'yes' ko khula chhodta tha).
+  const canAddPending = !archived && !isFreeCustomer(customer);
   // The ＋ Additional affordance is a real button with the same
   // data-additional-pending wiring + dialog as before. A button cannot
   // live inside the whole-card <button>, so Round 2 (D2a) moves it OUT
@@ -6234,8 +6242,8 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // Customer N pill is deleted — they render here, under the header,
   // only when at least one exists (all of them are plain spans, so the
   // strip is safe inside the whole-card <button>).
-  const reminderStatusPill = !archived && !customer.isFreeConnection && typeof billReminderStatusPillHtml === 'function' ? billReminderStatusPillHtml(customer) : '';
-  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${customer.isFreeConnection ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer, new Date(), sameNameIndex)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
+  const reminderStatusPill = !archived && !isFreeCustomer(customer) && typeof billReminderStatusPillHtml === 'function' ? billReminderStatusPillHtml(customer) : '';
+  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${isFreeCustomer(customer) ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer, new Date(), sameNameIndex)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
   // Customer Cards 7 enhancements (item 2): the 4px left status accent
   // bar keys off the SAME billing status as the heading pill — pending +
   // partial are both "due" money (orange), paid is emerald, not-set gets
@@ -8896,7 +8904,10 @@ function renderHistory(customer) {
     // ticked and the amount floor relaxed to 0 (the browser blocks 0
     // under min 0.01); the box is disabled while a package drives the
     // price, since a package and a free month never combine.
-    const zeroPriced = bill?.isZeroPriced === true && Number(bill?.dueAmount) === 0;
+    // Batch32 Customers: tick/floor core isZeroPricedBill par —
+    // flag 'yes'/'1' aur due '۰'/'0.00' bhi ticked, magar priced
+    // (ghair-zero) mahina kabhi free nahi banta.
+    const zeroPriced = isZeroPricedBill(bill);
     const hasPartial = statusValue === 'partial';
     // Plan 38: an extended bill shows its original due date, its
     // extended date, and the reason on the profile, next to the
@@ -11685,7 +11696,7 @@ const profileInfoGroupFragments = { contact: profileInfoGroupMarkup(t('prof_grou
   // heading-badges row no longer repeats it. The Service section
   // summary keeps its word-only pill (Polish C (15), deliberate) —
   // that is the section's summary line, not a badge.
-  const headingBadgesHtml = `${suspensionShieldBadgeHtml(customer, localDate())}${customer.isFreeConnection ? `<span class="free-connection-badge">${t('prof_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => `<span class="free-connection-badge">🔖 ${t('prof_first_month_free')} — ${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</span>`).join('')}${prepaidUntilBadgeHtml(state, customer)}${commercialVipBadgeHtml(customer)}${starTimelyPayerBadgeHtml(state, customer)}${loyaltyBadgeHtml(customer)}`;
+  const headingBadgesHtml = `${suspensionShieldBadgeHtml(customer, localDate())}${isFreeCustomer(customer) ? `<span class="free-connection-badge">${t('prof_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => `<span class="free-connection-badge">🔖 ${t('prof_first_month_free')} — ${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</span>`).join('')}${prepaidUntilBadgeHtml(state, customer)}${commercialVipBadgeHtml(customer)}${starTimelyPayerBadgeHtml(state, customer)}${loyaltyBadgeHtml(customer)}`;
   // Polish #28 Phase A — the profile view renders as 7 <details>
   // sections (Req 1: Customer Information, Service & Package, Financial
   // Details, Connection & Installation, Network Configuration, Hardware
@@ -17219,7 +17230,7 @@ function setupPrepaySection(customer) {
   const monthsSel = document.getElementById('prepayMonths');
   const startSel = document.getElementById('prepayStartMonth');
   if (!monthsSel || !startSel) return;
-  if (section) section.hidden = customer.isFreeConnection === true;
+  if (section) section.hidden = isFreeCustomer(customer);
   const now = new Date();
   monthsSel.innerHTML = PREPAY_MONTH_OPTIONS.map(m => `<option value="${m}">${escapeHtml(t('prepay_months_option', null, { months: m }))}</option>`).join('');
   monthsSel.value = '3';
@@ -48800,8 +48811,11 @@ function renderInstallations() {
     .replace(/\s+/g, ' ').trim().toLowerCase();
   const query = installSearchFold(installationsSearchQuery);
   // One card per customer id (last row wins), matching the KPI counts;
-  // only a stored boolean true is archived, as in the KPI summaries —
-  // a stray archived:'false' must not hide a counted customer.
+  // Batch32 Customers: archived pehchan canonical isArchivedCustomer
+  // jaisi KPI summaries mein hai — 'yes'/'1'/1 card bhi roktay hain
+  // (pehle sirf boolean true rokta tha, card gintee KPI total se
+  // barh jati thi), aur archived:'false' counted customer ko
+  // kabhi nahi chhupata.
   const seenInstallIds = new Map();
   for (const customer of (state.customers ?? [])) {
     if (!customer || typeof customer !== 'object') continue;
@@ -48811,7 +48825,7 @@ function renderInstallations() {
     else seenInstallIds.set(Symbol(), customer);
   }
   const visible = [...seenInstallIds.values()].filter((customer) => {
-    if (customer.archived === true) return false;
+    if (isArchivedCustomer(customer)) return false;
     const cost = calculateInstallationCost(customer);
     if (installationsFilter === 'nocost' && (cost.totalCost ?? 0) > 0) return false;
     if (installationsFilter === 'recorded' && cost.connectionFee === null && (cost.totalCost ?? 0) <= 0) return false;
@@ -48974,7 +48988,7 @@ function openCustomerInstallForm(customerId) {
   const target = (state.customers ?? []).find(customer =>
     customer && (typeof customer.id === 'string' || typeof customer.id === 'number')
     && String(customer.id) === String(customerId));
-  if (!target || target.archived === true) { renderInstallations(); return; }
+  if (!target || isArchivedCustomer(target)) { renderInstallations(); return; }
   installEditReturnToList = true;
   selectCustomer(target.id);
   activateProfileTab('info');

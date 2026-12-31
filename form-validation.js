@@ -1101,10 +1101,19 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       if (typeof balance === 'number' && balance > 0) outstandingBillCents += balance;
     }
 
+    // Batch32 Customers: alias record benaam/benumber export nahi
+    // hota — naam card wali Roman chain (name, phir customerName
+    // alias; placeholder naam alias ko nahi rokta) aur phone
+    // WhatsApp wali chain (usable phone, phir customerPhone alias;
+    // dedicated whatsappPhone apnay column mein rehta hai, Phone
+    // column mein nahi ghusta). Fee canonicalMoneyCents se numeric
+    // ('2,000'/'۲۰۰۰' -> 2000), na parhi jaye to khaali — andaza
+    // kabhi nahi. Aam record byte-identical, password kabhi nahi.
+    const feeCents = canonicalMoneyCents(cust.monthlySellingAmount);
     return [
       escapeCsv(custNum),
-      escapeCsv(cust.name || ''),
-      escapeCsv(cust.phone || ''),
+      escapeCsv(displayCustomerName(cust, 'en')),
+      escapeCsv(whatsappPhoneFor({ phone: cust.phone, customerPhone: cust.customerPhone })),
       escapeCsv(cust.cnic || ''),
       // Batch30 Customers: CSV area is the shared area text
       // (placeholder / non-string mohalla falls through to the
@@ -1114,7 +1123,7 @@ export function generateCustomerRosterCsv(customers = [], { billingMonth = '', a
       escapeCsv(cust.zone || ''),
       escapeCsv(cust.address || ''),
       escapeCsv(cust.packageSpeed || 'Not set'),
-      escapeCsv(cust.monthlySellingAmount ?? ''),
+      escapeCsv(feeCents === null ? '' : feeCents / 100),
       escapeCsv(service),
       escapeCsv(billStatus),
       // Batch3 Customers: a not-set month has no balance to state —

@@ -74,7 +74,7 @@ test('999 cap removed in all six places', () => {
 test('copy-forward gaps, app.js one line, backup import sanitize, sync wiring', () => {
   assert.match(read('nav-quick-collect.js'), /packageReminders: customer\.packageReminders,\n\s+packageReminderMonths: customer\.packageReminderMonths/);
   assert.match(read('dashboard-top-defaulters.js'), /packageReminders: c\.packageReminders,\n\s+packageReminderMonths: c\.packageReminderMonths/);
-  assert.match(read('app.js'), /!archived && !customer\.isFreeConnection && typeof billReminderStatusPillHtml/);
+  assert.match(read('app.js'), /!archived && !isFreeCustomer\(customer\) && typeof billReminderStatusPillHtml/); // Batch32: canonical free
   assert.match(read('bill-reminder.js'), /syncBillReminderBadges\(customer, snap\.month\)/);
   assert.match(read('bill-reminder.js'), /Sent this month/);
   assert.match(read('package-reminder.js'), /reminder-count-badge--/);

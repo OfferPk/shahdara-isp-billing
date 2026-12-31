@@ -35,7 +35,13 @@ const validStamp = (v) => {
   if (m[2] !== undefined && (Number(m[2]) > 23 || Number(m[3]) > 59 || Number(m[4] || 0) > 59)) return '';
   return raw;
 };
-const truthyFlag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'on', '1'].includes(v.trim().toLowerCase()));
+// Batch32 Due: flag ki EK pehchan yahan hai aur
+// bill-reminder.js yehi import karta hai — core import
+// cycle hai, is liye canonical qaida is leaf module mein
+// hai. Sirf true/1/'true'/'yes'/'on'/'1' haan hai;
+// archived:'false' zinda customer hai, truthiness kabhi
+// faisla nahi karti.
+export const truthyFlag = (v) => v === true || v === 1 || (typeof v === 'string' && ['true', 'yes', 'on', '1'].includes(v.trim().toLowerCase()));
 export const escapeReminderHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 // Batch7 speed: cached formatter, output identical.

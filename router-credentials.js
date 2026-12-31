@@ -50,7 +50,11 @@ const safeField = (value, limit) => {
   if (!cleaned.replace(/[\u200b-\u200d\ufeff\s]/g, '')) return '';
   return [...cleaned].slice(0, limit).join('');
 };
-const goneFlag = value => value === true
+// Batch32 Customers: numeric 1 bhi gone hai (archived:1 /
+// deleted:1 par WhatsApp draft password nahi le jata) — canonical
+// shaklein true/1/'true'/'1'/'yes' draft rokti hain, 'false'/'0'
+// zinda customer ka draft nahi roktay.
+const goneFlag = value => value === true || value === 1
   || (typeof value === 'string' && ['true', 'yes', '1'].includes(value.trim().toLowerCase().replace(/[.]+$/, '')));
 const isGone = customer => {
   try {

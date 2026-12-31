@@ -362,6 +362,7 @@ import { POWER_STATE_OPTIONS, normalizePowerLog, upsertPowerEntry, removePowerEn
 import { EMERGENCY_ROLES, normalizeEmergencyCard, upsertEmergencyContact, removeEmergencyContact, findEmergencyContact, emergencyCardSummaryText, emergencyCardHtml, emergencyContactsCsv, emergencyCardFilename } from './emergency-card.js';
 import { normalizeSweep, upsertSweep, removeSweep, findSweep, markSegmentChecked, markCustomerConfirmed, markCustomerStillDown, completeSweep, sweepAffectedCustomers, sweepChecklist, sweepFollowUpList, followUpTicketDraft, sweepSummaryText, sweepsHtml, sweepsCsv, sweepFilename } from './restoration-sweep.js';
 import { normalizeAtRiskThresholds, buildAtRiskList, atRiskSummaryText, atRiskHtml, atRiskCsv, atRiskFilename } from './at-risk-signals.js';
+import { buildRouterRegister, routerRegisterHtml } from './router-register.js';
 import { EXIT_REASONS, EXIT_REASON_LABELS, normalizeExitRecord, normalizeExitRecordList, upsertExitRecord, removeExitRecord, buildMonthlyExitView, exitSummaryText, exitHtml, exitCsv, exitFilename } from './exit-reasons.js';
 import { SAVE_OFFERS, SAVE_OFFER_LABELS, SAVE_OUTCOMES, SAVE_OUTCOME_LABELS, SAVE_EXIT_REASONS, SAVE_EXIT_REASON_LABELS, normalizeSaveConversation, normalizeSaveConversationList, upsertSaveConversation, removeSaveConversation, filterSaveConversations, sortedSaveConversations, buildSaveSummary, saveSummaryText, saveHtml, saveCsv, saveFilename } from './save-conversations.js';
 import { buildMonthlyChurnSummary, churnSummaryText, churnHtml, churnCsv, churnFilename } from './churn-summary.js';
@@ -25097,6 +25098,7 @@ function renderAnalytics() {
   renderEmergencyCard();
   renderRestorationSweep();
   renderAtRiskList();
+  renderRouterRegister();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -26434,6 +26436,28 @@ function buildAtRiskInputs() {
     .map((note) => ({ customerId: ticketCustomerById.get(String(note.ticketId ?? '')) ?? '', rating: note.rating }))
     .filter((note) => note.customerId !== '');
   return { customers, paymentLateness, repeatFaults, satisfactionNotes, lastActivity, today };
+}
+// Batch34 router/device register: at-risk panel ke baad apna section,
+// serial masked, umar lagne ki tareekh se, record khaali to khaali.
+function renderRouterRegister() {
+  const anchor = $('#atRiskBody');
+  if (!anchor || !anchor.parentElement) return;
+  let section = document.getElementById('routerRegisterSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'routerRegisterSection';
+    section.className = 'chart-card';
+    anchor.parentElement.insertAdjacentElement('afterend', section);
+  }
+  const view = buildRouterRegister(state.customers ?? [], localDate());
+  section.innerHTML = `<h3>${escapeHtml(t('routerreg_heading'))}</h3>`
+    + `<p>${escapeHtml(t('routerreg_summary', null, view.summary))}</p>`
+    + routerRegisterHtml(view, {
+      empty: t('routerreg_empty'), note: t('routerreg_note'), model: t('routerreg_model'),
+      serial: t('routerreg_serial'), installed: t('routerreg_installed'), age: t('routerreg_age'),
+      ageUnknown: t('routerreg_age_unknown'), notRecorded: t('routerreg_not_recorded'),
+      old: t('routerreg_old'), years: t('routerreg_years'), months: t('routerreg_months'),
+    });
 }
 function renderAtRiskList() {
   const bodyEl = $('#atRiskBody');

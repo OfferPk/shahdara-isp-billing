@@ -13629,6 +13629,17 @@ function renderManualBaqayaSection(customer) {
   // Chief 2027-01-01: top card (Kist/Baqi Kist ke paas) har render par,
   // section hidden ho tab bhi — Add Baqaya ek-dabao, purana tab barqarar.
   const top = $('#manualBaqayaTop');
+  if (top && !document.getElementById('manualBaqayaTopStyle')) {
+    // Style module inject: components.css/dashboard.css achhootay.
+    const style = document.createElement('style');
+    style.id = 'manualBaqayaTopStyle';
+    style.textContent = '.manual-baqaya-top{margin-top:var(--space-2-5);background:var(--surface-soft);border:var(--border-width) solid var(--line);border-radius:var(--radius-sm);padding:var(--space-2-5);overflow-wrap:anywhere}'
+      + '.manual-baqaya-top-empty,.manual-baqaya-top-locked{margin:6px 0 0;color:var(--muted);overflow-wrap:break-word}'
+      + '.manual-baqaya-top-actions{display:flex;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-2-5)}'
+      + '.manual-baqaya-top-add{flex:1 1 160px;min-height:48px;font-weight:700}'
+      + '.manual-baqaya-top-view{flex:1 1 120px;min-height:48px}';
+    document.head.append(style);
+  }
   if (top) {
     top.innerHTML = manualBaqayaTopMarkup(customer, { archived: isArchivedCustomer(customer) });
     top.hidden = !top.innerHTML;

@@ -190,7 +190,7 @@ test('plan562 wiring: the dashboard Recent Payments caller passes the full snaps
   const end = appSrc.indexOf('function renderPowerBackupDashboard', start);
   const body = appSrc.slice(start, end);
   assert.ok(body.includes('status: receiptData.status'), 'dashboard passes the receipt status');
-  assert.ok(body.includes('voided: payment.voided === true'), 'dashboard passes the voided flag');
+  assert.ok(body.includes('voided: isVoidedPayment(payment)'), 'dashboard passes the canonical voided flag');
   assert.ok(body.includes('advanceCredit: receiptData.advanceCredit'), 'dashboard passes the advance credit');
   assert.ok(body.includes('contributorSplit: receiptData.contributorSplit'), 'dashboard passes the contributor split');
   assert.ok(body.includes('waivedAmount: receiptData.waivedAmount'), 'dashboard passes the waived amount');
@@ -204,7 +204,7 @@ test('plan562 wiring: the follow field is derived from the validated rollback st
   assert.ok(start >= 0, 'the draft follow-field helper exists');
   const body = appSrc.slice(start, appSrc.indexOf('function profileShareDraftReceiptInput', start));
   assert.ok(body.includes('autoPackageRollbackOf(payment)'), 'the helper reads the stamp through autoPackageRollbackOf');
-  assert.ok(body.includes("payment?.voided === true"), 'the helper never derives a follow for a voided payment');
+  assert.ok(body.includes('isVoidedPayment(payment)'), 'the helper never derives a follow for a voided payment (canonical reader)');
   assert.ok(body.includes('fee: Number(stamp.fee)'), 'the helper carries the stamp fee (no label is stored)');
 });
 

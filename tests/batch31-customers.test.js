@@ -277,5 +277,5 @@ test('Batch31: source pin — area core canonical reuse, finder canonicalMoneyCe
   assert.doesNotMatch(area, /customer\.archived === true/);
   assert.doesNotMatch(area, /seenPaymentIds/);
   const form = read('form-validation.js');
-  assert.match(form, /const isPricedBillRow = \(bill\) => \{\s*\n\s*const cents = canonicalMoneyCents\(bill\?\.dueAmount\);/);
+  assert.ok(form.includes('isPricedBill }') && form.includes('matches.find(isPricedBill)') && !form.includes('isPricedBillRow'), 'core canonical isPricedBill seedha, local predicate ghayab');
 });

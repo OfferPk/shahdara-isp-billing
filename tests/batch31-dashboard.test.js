@@ -64,9 +64,10 @@ test('B31 fix1: flagged zero bill priced rehta hai — paid 1, unpriced 0, bille
 
 test('B31 fix1: dashboard dono jagah ek isPricedBill gate, purana Number gate ghayab', () => {
   const dash = read('dashboard.js');
-  assert.ok(dash.includes('function isPricedBill(bill)'), 'canonical gate maujood');
-  assert.ok(dash.includes('const cents = canonicalMoneyCents(bill?.dueAmount);'),
-    'gate canonicalMoneyCents par (core export milan integrator karega)');
+  assert.ok(dash.includes('isPricedBill,') && !dash.includes('function isPricedBill(bill)'), 'core canonical gate import, local naqal ghayab');
+  assert.ok(read('core.js').includes('export function isPricedBill(bill)') &&
+    read('core.js').includes('const cents = canonicalMoneyCents(bill?.dueAmount);'),
+    'core gate canonicalMoneyCents par, dashboard wahi import karta hai');
   assert.ok(dash.includes('const pricedCentsOf = (bill) => (isPricedBill(bill) ? bridgeCentsOf(bill.dueAmount) : null);'),
     'bridge pricedCentsOf wahi gate');
   assert.ok(dash.includes('if (!isPricedBill(bill)) {'), 'unpriced ulta wahi gate');

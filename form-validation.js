@@ -2,7 +2,7 @@
  * form-validation.js - Form validation and phone format helpers for Shahdara ISP Billing
  * Local-only, accessible, no external dependencies.
  */
-import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts, isArchivedCustomer, canonicalMoneyCents, paymentCopyKey } from './core.js';
+import { buildPayrollSummary, paymentSenderLabel, whatsappPhoneFor, manualBaqayaOutstandingCents, summarizeCustomerReceipts, isArchivedCustomer, canonicalMoneyCents, paymentCopyKey, isPricedBill } from './core.js';
 import { EXPENSE_CATEGORIES, canonicalMohalla, compareMohallaAreas } from './phase3.js';
 import { areaFilterKey, customerInArea, customerAreaText, customerAreaDisplayText, resolveAreaFilter, areaDisplayLabel } from './area-operations.js';
 import { canonicalServiceStatus } from './profile-labels.js';
@@ -385,27 +385,21 @@ function sumReceivedExcludingVoided(payments) {
 // sab ko rakam bana deta tha) priced nahi. Pehle raw Number par
 // comma/Urdu duplicate satar unpriced thi, is liye finder pehli
 // unpriced satar deta tha aur card/table/CSV Not set kehtay thay.
-// Core slot isPricedBill ko canonical kar ke export kar raha hai;
-// is base mein woh export abhi nahi, is liye ye local predicate
-// wohi canonicalMoneyCents qaida hai — core export merge hotay hi
-// integrator isay seedha usi se badal sakta hai, natija ek rahega.
-const isPricedBillRow = (bill) => {
-  const cents = canonicalMoneyCents(bill?.dueAmount);
-  return cents !== null
-    && (cents > 0 || (bill?.isZeroPriced === true && cents === 0));
-};
+// Integrator milan (Batch31): local predicate hata kar core ka
+// canonical isPricedBill export seedha istemal — zero-flag ki har
+// canonical shakl (true/1/'yes') bhi wahi ek sach parhti hai.
 export function customerBillForMonth(customer, month) {
   const bills = Array.isArray(customer?.bills) ? customer.bills : [];
   const canonical = canonicalBillMonthKey(month);
   if (canonical) {
     const matches = bills.filter(b => canonicalBillMonthKey(b?.month) === canonical);
-    if (matches.length) return matches.find(isPricedBillRow) ?? matches[0];
+    if (matches.length) return matches.find(isPricedBill) ?? matches[0];
   }
   // No canonical form (or no canonical match): the exact stored
   // shape still finds its bill, exactly as the old raw find did —
   // duplicate exact shapes bhi pehli priced satar hi deti hain.
   const exact = bills.filter(b => b?.month === month);
-  return exact.find(isPricedBillRow) ?? exact[0] ?? null;
+  return exact.find(isPricedBill) ?? exact[0] ?? null;
 }
 
 /**

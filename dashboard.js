@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isZeroPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
@@ -128,17 +128,11 @@ export function readLedgerPayments(state) {
 }
 
 // Batch31 Dashboard (Chief, 2026-12-31): priced bill ki EK canonical
-// pehchan — core ka isPricedBill QC slot mein canonical ho raha hai;
-// jab tak woh export is copy mein nahi, yahi gate canonicalMoneyCents
-// par hai taake merge par ek sach rahe (integrator core export se
-// milan karega). '1,500'/'۱۵۰۰' priced hai (purana Number gate NaN de
-// kar Month billed 0 / rate null bolta tha jabke due 1500 tha);
-// kachra/boolean/negative priced nahi, flagged zero bill priced hai.
-function isPricedBill(bill) {
-  if (isZeroPricedBill(bill)) return true;
-  const cents = canonicalMoneyCents(bill?.dueAmount);
-  return cents !== null && cents > 0;
-}
+// pehchan core ka isPricedBill export hai (integrator milan: local
+// naqal hata di, ek sach). '1,500'/'۱۵۰۰' priced hai (purana Number
+// gate NaN de kar Month billed 0 / rate null bolta tha jabke due
+// 1500 tha); kachra/boolean/negative priced nahi, flagged zero
+// bill priced hai.
 
 // Batch6 Dashboard: Month bridge — why the Month KPI (cash by
 // payment date, archived included) and Reports Collected (this

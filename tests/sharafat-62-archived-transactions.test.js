@@ -80,7 +80,7 @@ test('renderFeedRow keeps all three actions on live rows', () => {
   assert.match(rowTpl, /data-transaction-delete/);
   assert.match(rowTpl, /data-transaction-void/);
   // The voided gate is untouched: a voided row shows no actions at all.
-  assert.match(rowTpl, /savedPayment\?\.voided === true \? '' : /);
+  assert.match(rowTpl, /transaction\.voided \? '' : /); // Batch31: transaction.voided core canonical reader se aata hai
 });
 
 test('receipt finder rows badge archived customers too', () => {
@@ -91,7 +91,7 @@ test('Void dialog summary names the archived customer at the moment of action', 
   const fnStart = app.indexOf('function openVoidPaymentDialogUnlocked(');
   const fnEnd = app.indexOf('\n}\n', fnStart);
   const fn = app.slice(fnStart, fnEnd);
-  assert.match(fn, /customer\.archived === true \? ` · \$\{t\('bill_row_archived'\)\}` : ''/);
+  assert.match(fn, /isArchivedCustomer\(customer\) \? ` · \$\{t\('bill_row_archived'\)\}` : ''/); // Batch31 canonical
 });
 
 test('Transactions CSV export carries an Archived column (Yes / blank)', () => {

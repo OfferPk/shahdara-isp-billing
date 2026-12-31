@@ -182,8 +182,8 @@ test('app wiring: table passes the shared index badge; profile header slot exist
   assert.match(indexHtml, /id="detailSameName" class="detail-same-name" hidden/,
     'profile header slot present, hidden by default');
   assert.match(app, /\$\('#detailSameName'\)/, 'profile render fills the slot');
-  assert.match(app, /customer\.archived\s*\n?\s*\? '' : sameNameBadgeHtml\(state, customer/,
-    'archived profile never badges');
+  assert.match(app, /isArchivedCustomer\(customer\)\s*\n?\s*\? '' : sameNameBadgeHtml\(state, customer/,
+    'archived profile never badges (Batch31 canonical reader)');
   // 360px: Area/Plan hide, so the badge must wrap, never overlap.
   assert.match(styles, /\.customer-name-text \.same-name-badge,\s*\n\.detail-same-name \.same-name-badge \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/);
   assert.match(styles, /\.detail-same-name\[hidden\] \{\s*\n\s*display: none;/);

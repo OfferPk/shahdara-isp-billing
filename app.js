@@ -777,7 +777,7 @@ import { sameNameBadgeHtml, buildSameNameIndex } from './name-disambiguator.js';
 import { buildSmsReceiptUrl, buildSmsReminderUrl, customerPrefersSms } from './sms-fallback.js';
 import { receiptChannelPreference } from './receipt-preferences.js';
 import { BAD_DEBTS_KEY, activeBadDebtFor, badDebtSummary, loadBadDebts, restoreBadDebt, saveBadDebts, writeOffBadDebt } from './bad-debt-ledger.js';
-import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
+import { manualBaqayaCardBadgeMarkup, manualBaqayaStatMarkup, manualBaqayaSectionMarkup, manualBaqayaTopMarkup, additionalPendingControlsMarkup, totalOutstandingFigures } from './manual-baqaya.js';
 import { setupBillReminderModal, billReminderButtonMarkup, billReminderStatusPillHtml, billReminderMonthKey } from './bill-reminder.js';
 import { BILL_REMINDER_DESIGNS_KEY, loadBillReminderDesigns, saveBillReminderDesigns } from './bill-reminder-design.js';
 import { setupPackageReminder, packageReminderButtonMarkup } from './package-reminder.js';
@@ -13626,6 +13626,18 @@ function renderCurrentBillSummary(customer) {
 // the same rules again in its mutations).
 let manualBaqayaDialogCustomerId = null;
 function renderManualBaqayaSection(customer) {
+  // Chief 2027-01-01: top card (Kist/Baqi Kist ke paas) har render par,
+  // section hidden ho tab bhi — Add Baqaya ek-dabao, purana tab barqarar.
+  const top = $('#manualBaqayaTop');
+  if (top) {
+    top.innerHTML = manualBaqayaTopMarkup(customer, { archived: isArchivedCustomer(customer) });
+    top.hidden = !top.innerHTML;
+    top.querySelector('[data-add-baqaya-top]')?.addEventListener('click', () => {
+      if ($('#manualBaqayaDialog')?.open) return;
+      openManualBaqayaDialog(customer.id);
+    });
+    top.querySelector('[data-baqaya-open-tab]')?.addEventListener('click', () => activateProfileTab('baqaya'));
+  }
   const section = $('#manualBaqayaSection');
   if (!section) return;
   const entries = manualBaqayaEntriesWithRemaining(customer);

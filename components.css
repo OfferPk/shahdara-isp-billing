@@ -4622,6 +4622,11 @@ button.field-dispatch-item { cursor: pointer; }
 .manual-baqaya-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; overflow-wrap: anywhere; }
 .manual-baqaya-heading h3 { margin: 0; font-size: var(--text-md); color: var(--ink); overflow-wrap: anywhere; }
 .manual-baqaya-total { margin: 6px 0 0; font-weight: 700; color: var(--color-overdue); font-variant-numeric: var(--numeric); overflow-wrap: break-word; }
+.manual-baqaya-top { margin-top: var(--space-2-5); background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2-5); overflow-wrap: anywhere; }
+.manual-baqaya-top-empty, .manual-baqaya-top-locked { margin: 6px 0 0; color: var(--muted); overflow-wrap: break-word; }
+.manual-baqaya-top-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-2-5); }
+.manual-baqaya-top-add { flex: 1 1 160px; min-height: 48px; font-weight: 700; }
+.manual-baqaya-top-view { flex: 1 1 120px; min-height: 48px; }
 .manual-baqaya-list { list-style: none; margin: var(--space-2-5) 0 0; padding: 0; display: grid; gap: var(--space-2); overflow-wrap: anywhere; }
 .manual-baqaya-row { display: flex; justify-content: space-between; gap: var(--space-2-5); flex-wrap: wrap; background: var(--surface-soft); border: var(--border-width) solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2-5); overflow-wrap: anywhere; }
 .manual-baqaya-main { display: grid; gap: 2px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }

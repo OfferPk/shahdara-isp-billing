@@ -228,3 +228,31 @@ export function manualBaqayaSectionMarkup(customer, { archived = false } = {}) {
   ${rows ? `<ul class="manual-baqaya-list">${rows}</ul>` : `<p class="manual-baqaya-empty">${escapeHtml(t('baqaya_empty'))}</p>`}
   <p class="manual-baqaya-hint">${escapeHtml(t('baqaya_collect_hint'))}</p>`;
 }
+
+/**
+ * Chief hukm 2027-01-01: Manual Baqaya (Loan) profile ke TOP par,
+ * Kist/Baqi Kist walay current-bill hisay ke foran baad — Add Baqaya
+ * wazeh ek-dabao, scroll/tab tap baghair. Ye sirf wahi section wali
+ * sachai oopar dikhata hai: kul unpaid wohi remainingCents hisaab,
+ * canEdit wohi rule (live, archived nahi, FREE nahi). Entries ka
+ * purana Baqaya tab raasta bilkul barqarar — "entries dekhein" wahi
+ * tab kholta hai. Data/logic achhoota, kuch store nahi hota.
+ */
+export function manualBaqayaTopMarkup(customer, { archived = false } = {}) {
+  if (!isLiveCustomer(customer)) return '';
+  const entries = manualBaqayaEntriesWithRemaining(customer);
+  const unpaid = entries.filter((entry) => (plainCents(entry?.remainingCents) ?? 0) > 0);
+  const outstandingCents = unpaid.reduce((sum, entry) => sum + plainCents(entry.remainingCents), 0);
+  const canEdit = !flagTrue(archived) && !flagTrue(safeGet(customer, 'archived'))
+    && !flagTrue(safeGet(customer, 'isFreeConnection'));
+  const totalLine = outstandingCents > 0
+    ? `<p class="manual-baqaya-total"><bdi>${escapeHtml(t('baqaya_total_label', null, { amount: formatPKR(outstandingCents / 100) }))}</bdi> · ${escapeHtml(t('baqaya_top_count', null, { count: unpaid.length }))}</p>`
+    : `<p class="manual-baqaya-top-empty">${escapeHtml(t('baqaya_top_empty'))}</p>`;
+  const addButton = canEdit
+    ? `<button type="button" class="primary-button manual-baqaya-top-add" data-add-baqaya-top>${escapeHtml(t('baqaya_add'))}</button>`
+    : `<p class="manual-baqaya-top-locked">${escapeHtml(t('baqaya_top_locked'))}</p>`;
+  const viewButton = entries.length > 0
+    ? `<button type="button" class="secondary-button manual-baqaya-top-view" data-baqaya-open-tab>${escapeHtml(t('baqaya_top_view'))}</button>`
+    : '';
+  return `<div class="manual-baqaya-heading"><h3>${escapeHtml(t('baqaya_title'))}</h3></div>${totalLine}<div class="manual-baqaya-top-actions">${addButton}${viewButton}</div>`;
+}

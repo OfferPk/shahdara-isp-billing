@@ -1,4 +1,4 @@
-import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
+import { calculateDashboard, calculatePaymentAllocations, derivedBillStatus, buildMonthlyClosingSnapshot, formatPKR, isPricedBill, monthsForHistory, summarizeCustomerTenure, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, isDigitalPaymentMethod, PAKISTAN_TIME_ZONE, canonicalBillMonth, dedupedCustomerMonthBills, isArchivedCustomer, isFreeConnectionCustomer, serviceStatusBucket, canonicalPaymentDate, paymentCopyKey, canonicalMoneyCents, PAYMENT_METHODS } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
 import { calculateDuesByArea, calculateAreaDetailedBreakdown, calculateAreaCollectionHeatmap } from './dashboard-charts.js';
@@ -235,7 +235,11 @@ export function calculateDuesBridge(state, referenceDate = new Date()) {
     const contribution = billCents + manualCents;
     kpiCents += contribution;
     if (contribution > 0) kpiCount++;
-    if (customer.isFreeConnection) { freeCents += contribution; if (contribution > 0) freeCount++; continue; }
+    // Batch32 Dashboard: free ki canonical pehchan core se —
+    // 'false'/'0'/'no' paid hai (bridge list + Due dono mein),
+    // 'yes'/1 free hai (dono se bahar); truthiness 'false' ko
+    // free gin kar bridge aur Due list mein tazad banati thi.
+    if (isFreeConnectionCustomer(customer)) { freeCents += contribution; if (contribution > 0) freeCount++; continue; }
     const missing = missingCurrentMonthBillDue(customer, currentMonth, allocations);
     const missingAmount = missing?.amountCents > 0 ? missing.amountCents : 0;
     missingCents += missingAmount;
@@ -442,7 +446,10 @@ export function calculateCustomerHealthBreakdown(state, referenceDate = new Date
     const dueCents = billDueCents + manualDueCents;
 
     let target;
-    if (customer.serviceStatus === 'offline') target = offline;
+    // Batch32: health bhi core serviceStatusBucket par —
+    // ' Offline '/'OFFLINE' wahi offline hai jo KPI gintaa hai,
+    // drill-down customerIds mein bhi wahi customer milta hai.
+    if (serviceStatusBucket(customer) === 'offline') target = offline;
     else if (dueCents <= 0) target = goodStanding;
     else if (unpaidBillsCount <= 1) target = watchlist;
     else target = delinquent;
@@ -689,8 +696,11 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       }
     }
 
-    const isOffline = customer.serviceStatus === 'offline';
-    const isUnset = customer.serviceStatus === 'not-set' || !customer.serviceStatus;
+    // Batch32: churn bhi core bucket — 'OFFLINE' offline risk
+    // hai, ajnabi/khaali status not-set hai, KPI wala ek sach.
+    const statusBucket = serviceStatusBucket(customer);
+    const isOffline = statusBucket === 'offline';
+    const isUnset = statusBucket === 'not-set';
 
     if (isOffline) {
       riskFactors.push('Offline service');
@@ -710,7 +720,7 @@ export function calculateChurnRiskAnalysis(state, referenceDate = new Date()) {
       name: customer.name,
       area: customer.area || 'Unassigned',
       phone: customer.phone || '',
-      serviceStatus: customer.serviceStatus || 'not-set',
+      serviceStatus: statusBucket,
       totalDue,
       totalDueCents,
       billDue: billDueCents / 100,
@@ -1853,7 +1863,9 @@ export function calculateCustomerLtvCohorts(state, referenceDate = new Date()) {
     totalTenureMonthsSum += tenureMonths;
 
     const isArchived = isArchivedCustomer(customer);
-    const serviceStatus = isArchived ? 'archived' : (customer.serviceStatus || 'not-set');
+    // Batch32: LTV cohort bhi core bucket — ' Offline ' offline
+    // count mein hai, archived apni alag pehchan rakhta hai.
+    const serviceStatus = isArchived ? 'archived' : serviceStatusBucket(customer);
     const isActive = !isArchived && serviceStatus === 'active';
     const isOffline = !isArchived && serviceStatus === 'offline';
 
@@ -2826,7 +2838,9 @@ export function calculateUpstreamGatewayMetrics(state, referenceDate = new Date(
 
     const group = providerMap.get(key);
     group.totalSubscribers++;
-    if (c.serviceStatus === 'active') {
+    // Batch32 enhancement: upstream active count bhi core bucket
+    // par — ' Active ' active subscriber hai, KPI wala ek sach.
+    if (serviceStatusBucket(c) === 'active') {
       group.activeSubscribers++;
     }
 
@@ -4668,12 +4682,15 @@ export function calculateCpeAssetMetrics(state, options = {}) {
       daysDormant = 14;
     }
 
-    if (c.serviceStatus === 'active') {
+    // Batch32: CPE fleet bhi core bucket — 'OFFLINE' dormant/
+    // retrieval mein hai, ' Active ' active fleet mein.
+    const cpeStatusBucket = serviceStatusBucket(c);
+    if (cpeStatusBucket === 'active') {
       activeDeployedCount++;
       activeFleetValuePkr += unitCost;
       cpeStats.activeCount++;
       areaStats.activeCpe++;
-    } else if (c.serviceStatus === 'offline') {
+    } else if (cpeStatusBucket === 'offline') {
       dormantFieldCount++;
       dormantCapitalAtRiskPkr += unitCost;
       cpeStats.dormantCount++;

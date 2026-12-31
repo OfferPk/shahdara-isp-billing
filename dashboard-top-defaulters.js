@@ -23,7 +23,9 @@ import {
   whatsappPhoneFor,
   manualBaqayaOutstandingCents,
   sanitizeCustomerBlock,
-  missingCurrentMonthBillDue
+  missingCurrentMonthBillDue,
+  isArchivedCustomer,
+  isFreeConnectionCustomer
 } from './core.js';
 import {
   formatWhatsAppUrl,
@@ -170,10 +172,13 @@ export function calculateTopDefaulters(state, {
   let allDefaulters = [];
 
   for (const c of customers) {
-    if (c.archived) continue;
+    // Batch32 Dashboard: archived/free ki canonical pehchan core
+    // se, bridge ke saath ek sach — 'false'/'0'/'no' zinda paid
+    // customer Due list mein hai, 'yes'/1 archived/free bahar hai.
+    if (isArchivedCustomer(c)) continue;
     // Owner rule (2026-10-29): free connections never owe anything —
     // they are excluded from defaulter lists and receivables totals.
-    if (c.isFreeConnection) continue;
+    if (isFreeConnectionCustomer(c)) continue;
 
     let customerDuesCents = 0;
     // Partially-paid badge figures: across the still-unpaid bills,
@@ -434,7 +439,7 @@ export function calculateTopDefaulters(state, {
   let temporaryBlockedCount = 0;
   let unpaidBlockedCount = 0;
   for (const c of customers) {
-    if (c.archived || c.isFreeConnection) continue;
+    if (isArchivedCustomer(c) || isFreeConnectionCustomer(c)) continue; // Batch32 canonical, blocked count bhi wahi sach
     const kind = sanitizeCustomerBlock(c).blockState;
     if (kind === 'temporary') temporaryBlockedCount++;
     else if (kind === 'unpaid') unpaidBlockedCount++;
@@ -904,7 +909,9 @@ export function dueManualAddOptions(state, query = '') {
   const q = foldSearch(query).trim();
   const qDigits = digitsOnly(query);
   return (Array.isArray(state?.customers) ? state.customers : [])
-    .filter(c => c && !c.archived && c.isFreeConnection !== true)
+    // Batch32: manual-add bhi canonical — 'yes'/1 free bahar,
+    // 'false' paid andar, archived 'false' zinda andar.
+    .filter(c => c && !isArchivedCustomer(c) && !isFreeConnectionCustomer(c))
     .filter(c => !q
       || String(c.customerNumber ?? '').includes(q)
       || foldSearch(c.name).includes(q)

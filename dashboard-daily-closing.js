@@ -17,7 +17,8 @@
 
 import {
   formatPKR, canonicalBillMonth, dedupedCustomerMonthBills,
-  canonicalPaymentDate, paymentCopyKey, isArchivedCustomer
+  canonicalPaymentDate, paymentCopyKey, isArchivedCustomer,
+  isCashPaymentMethod, PAYMENT_METHODS
 } from './core.js';
 import { isVoidedPayment } from './payment-void-audit.js';
 import { reversalLinkOf } from './reversal-link.js';
@@ -171,21 +172,43 @@ export function formatDateYmd(date = new Date()) {
  * @param {string} method
  * @returns {boolean}
  */
+// Batch32 Dashboard (Chief, 2026-12-31): method naam ki canonical
+// shakal dashboard.js canonicalPaymentMethodName wala qaida hai
+// (dashboard.js is module ko re-export karta hai, is liye yahan
+// import cycle banay ga — qaida yahan wahi rakha hai, naam badlay
+// to dono jagah ek saath). 'Jazz Cash'/'jazz-cash'/Urdu naam
+// 'JazzCash' hai, 'Easy Paisa' Easypaisa, 'Naya Pay' NayaPay;
+// ghair-ma'roof method apnay likhay naam par rehta hai, khaali
+// 'Unspecified' hai. Method row key yahi canonical naam hai, taake
+// Closing/Today/breakdown ek hi satar gintay hain.
+const CLOSING_METHOD_ALIASES = new Map([
+  ['jazz cash', 'JazzCash'], ['easy paisa', 'Easypaisa'],
+  ['naya pay', 'NayaPay'], ['bank', 'Bank Transfer'],
+  ['نقد', 'Cash'], ['کیش', 'Cash'],
+  ['ایزی پیسہ', 'Easypaisa'], ['ایزی پیسا', 'Easypaisa'],
+  ['جاز کیش', 'JazzCash'], ['جازکیش', 'JazzCash'],
+  ['بینک ٹرانسفر', 'Bank Transfer'], ['راست', 'Raast'],
+  ['نیا پے', 'NayaPay']
+]);
+export function canonicalClosingMethodName(value) {
+  const raw = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+  if (!raw) return 'Unspecified';
+  const key = raw.toLowerCase().replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const known = PAYMENT_METHODS.find((name) => name.toLowerCase() === key);
+  if (known) return known;
+  return CLOSING_METHOD_ALIASES.get(key) ?? CLOSING_METHOD_ALIASES.get(raw.toLowerCase()) ?? raw;
+}
+
 export function isPhysicalCashMethod(method) {
-  const cleaned = cleanLabelValue(method);
-  if (!cleaned) return true; // Default fallback is physical cash
-  const m = cleaned.toLowerCase();
-  if (
-    m.includes('jazzcash') ||
-    m.includes('easypaisa') ||
-    m.includes('bank') ||
-    m.includes('raast') ||
-    m.includes('online') ||
-    m.includes('portal')
-  ) {
-    return false;
-  }
-  return m.includes('cash') || m === '';
+  // Batch32: cash/digital ka faisla core isCashPaymentMethod hai,
+  // canonical naam par — 'Jazz Cash' pehle cash gin kar till
+  // barha deta tha jabke breakdown usay digital kehta tha. Khaali
+  // method 'Unspecified' core par cash hai (purana default
+  // barqarar); shop cash naam canonical shakal mein cash rehtay
+  // hain. Core isDigitalPaymentMethod fold QC slot se aayega,
+  // canonical naam us se pehle bhi saaton shaklein digital rakhta
+  // hai, fold ke baad bhi wahi sach rahega.
+  return isCashPaymentMethod(canonicalClosingMethodName(method));
 }
 
 /**
@@ -318,7 +341,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
             todayCollectedCents += amtCents;
             if (amt > 0) todayCount++; // reversal nayi receipt nahi
 
-            const method = cleanLabelValue(p.method) || 'Cash';
+            const method = canonicalClosingMethodName(cleanLabelValue(p.method) || 'Cash'); // Batch32 canonical row key
             const methodKey = canonicalNameKey(method);
             const prevMethod = methodMap.get(methodKey) || { name: method, amount: 0 };
             methodMap.set(methodKey, { name: prevMethod.name, amount: prevMethod.amount + amt });
@@ -388,7 +411,7 @@ export function calculateDailyClosingSummary(state = {}, referenceDate = new Dat
             todayCollectedCents += amtCents;
             if (amt > 0) todayCount++; // reversal nayi receipt nahi
 
-            const method = cleanLabelValue(p.method) || cleanLabelValue(p.paymentMethod) || cleanLabelValue(b.paymentMethod) || 'Cash';
+            const method = canonicalClosingMethodName(cleanLabelValue(p.method) || cleanLabelValue(p.paymentMethod) || cleanLabelValue(b.paymentMethod) || 'Cash'); // Batch32 canonical row key
             const methodKey = canonicalNameKey(method);
             const prevMethod = methodMap.get(methodKey) || { name: method, amount: 0 };
             methodMap.set(methodKey, { name: prevMethod.name, amount: prevMethod.amount + amt });

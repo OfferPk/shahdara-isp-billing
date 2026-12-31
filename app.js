@@ -5328,14 +5328,19 @@ function renderDashboard() {
     if (bridgeEl) {
       const bridge = calculateMonthBridge(state, kpis.currentMonth);
       if (bridge.differenceCents !== 0 || bridge.billedDifferenceCents !== 0) {
+        // Batch32 Dashboard: har hissa !== 0 par judta hai —
+        // manfi wajah (reversal -500) ghayab nahi hoti, rakam
+        // nishaan ke saath satar mein aati hai (formatPKR manfi
+        // nishaan rakhta hai; i18n jumlay simt-neutral label
+        // hain, nayi key ki zaroorat nahi, EN/UR parity barqarar).
         const parts = [t('dash_kpi_month_bridge_head', null, { reports: formatAmount(bridge.reportsCents / 100) })];
-        if (bridge.otherBillMonthCents > 0) parts.push(t('dash_kpi_month_bridge_other', null, { amount: formatAmount(bridge.otherBillMonthCents / 100) }));
-        if (bridge.archivedCents > 0) parts.push(t('dash_kpi_month_bridge_archived', null, { amount: formatAmount(bridge.archivedCents / 100) }));
-        if (bridge.otherDateCents > 0) parts.push(t('dash_kpi_month_bridge_earlier', null, { amount: formatAmount(bridge.otherDateCents / 100) }));
+        if (bridge.otherBillMonthCents !== 0) parts.push(t('dash_kpi_month_bridge_other', null, { amount: formatAmount(bridge.otherBillMonthCents / 100) }));
+        if (bridge.archivedCents !== 0) parts.push(t('dash_kpi_month_bridge_archived', null, { amount: formatAmount(bridge.archivedCents / 100) }));
+        if (bridge.otherDateCents !== 0) parts.push(t('dash_kpi_month_bridge_earlier', null, { amount: formatAmount(bridge.otherDateCents / 100) }));
         // Batch8 Dashboard: billed denominator farq bhi naam se.
         if (bridge.billedDifferenceCents !== 0) parts.push(t('dash_kpi_month_bridge_billed', null, { reports: formatAmount(bridge.reportsBilledCents / 100) }));
-        if (bridge.archivedBilledCents > 0) parts.push(t('dash_kpi_month_bridge_archived_billed', null, { amount: formatAmount(bridge.archivedBilledCents / 100) }));
-        if (bridge.duplicateBilledCents > 0) parts.push(t('dash_kpi_month_bridge_duplicate_billed', null, { amount: formatAmount(bridge.duplicateBilledCents / 100) }));
+        if (bridge.archivedBilledCents !== 0) parts.push(t('dash_kpi_month_bridge_archived_billed', null, { amount: formatAmount(bridge.archivedBilledCents / 100) }));
+        if (bridge.duplicateBilledCents !== 0) parts.push(t('dash_kpi_month_bridge_duplicate_billed', null, { amount: formatAmount(bridge.duplicateBilledCents / 100) }));
         bridgeEl.textContent = parts.join(' · ');
         bridgeEl.hidden = false;
       } else {

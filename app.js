@@ -10,7 +10,7 @@ import {
   autoPackageFromPayment,
   autoPackageRollbackOf, // Plan 562: recover the follow fee from the rollback stamp for draft inputs.
   addManualBaqayaEntry, updateManualBaqayaEntry, removeManualBaqayaEntry, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, setManualBaqayaOutstanding, setCustomerBlockState, clearAllCustomerDue,
-  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth, canonicalMoneyCents, isZeroPricedBill
+  whatsappPhoneFor, missingCurrentMonthBillDue, customerCountSummary, canonicalBillMonth, canonicalMoneyCents, isZeroPricedBill, canonicalPaymentDate
 } from './core.js?v=1.11.0';
 // Sharafat 87: the Bluetooth test slip's timestamp renders in the app language.
 import { formatHumanDateTime } from './nav-language.js';
@@ -26395,22 +26395,31 @@ function buildAtRiskInputs() {
   for (const customer of customers) {
     const lateness = [];
     let latestActivity = null;
-    const bills = [...(customer.bills ?? [])].sort((a, b) => String(a.month ?? '').localeCompare(String(b.month ?? '')));
+    // Batch33: tareekh canonical — slash/Urdu-digit payment, due aur
+    // ticket tareekhein bhi gintii hain, kachra tareekh ghayab rehti
+    // hai (guess kabhi nahi). Free customer par payment-late signal
+    // nahi (bill hi nahi), fault/unhappy/gap signal barqarar.
+    const bills = [...(customer.bills ?? [])].sort((a, b) => String(canonicalBillMonth(a.month) ?? a.month ?? '').localeCompare(String(canonicalBillMonth(b.month) ?? b.month ?? '')));
     for (const bill of bills) {
-      const payments = (bill.payments ?? []).filter((p) => p && !isVoidedPayment(p) && typeof p.date === 'string');
-      for (const payment of payments) {
-        if (!latestActivity || payment.date > latestActivity) latestActivity = payment.date;
+      const payments = (bill.payments ?? [])
+        .filter((p) => p && !isVoidedPayment(p))
+        .map((p) => canonicalPaymentDate(p.date))
+        .filter(Boolean);
+      for (const date of payments) {
+        if (!latestActivity || date > latestActivity) latestActivity = date;
       }
-      if (!bill.dueDate || payments.length === 0) continue;
-      const latestPayment = payments.map((p) => p.date).sort().pop();
-      const days = atRiskDaysBetween(bill.dueDate, latestPayment);
+      const dueDate = canonicalPaymentDate(bill.dueDate);
+      if (!dueDate || payments.length === 0) continue;
+      const latestPayment = [...payments].sort().pop();
+      const days = atRiskDaysBetween(dueDate, latestPayment);
       if (days !== null) lateness.push(days);
     }
     for (const ticket of tickets) {
       if (String(ticket.customerId ?? '') !== String(customer.id)) continue;
-      if (ticket.reportedDate && (!latestActivity || ticket.reportedDate > latestActivity)) latestActivity = ticket.reportedDate;
+      const reported = canonicalPaymentDate(ticket.reportedDate);
+      if (reported && (!latestActivity || reported > latestActivity)) latestActivity = reported;
     }
-    if (lateness.length) paymentLateness.push({ customerId: customer.id, latenessDays: lateness });
+    if (lateness.length && !isFreeCustomer(customer)) paymentLateness.push({ customerId: customer.id, latenessDays: lateness });
     if (latestActivity) lastActivity.push({ customerId: customer.id, lastDate: latestActivity });
   }
   const today = localDate();
@@ -26432,7 +26441,32 @@ function renderAtRiskList() {
   const thresholds = loadAtRiskThresholds();
   const inputs = buildAtRiskInputs();
   const view = buildAtRiskList({ ...inputs, thresholds });
-  bodyEl.innerHTML = atRiskHtml(view);
+  // Batch33 pehle-rabta: har row par Call + WhatsApp draft (Chief khud
+  // bhejte hain, auto message/block/price change kabhi nahi). Draft
+  // mein naam + asal wajah, rakam ka daawa nahi. Ghalat number par
+  // button nahi, wajah satar aati hai.
+  const reasonKey = { payment_late_drift: 'atrisk_signal_late', repeat_faults: 'atrisk_signal_fault', unhappy: 'atrisk_signal_unhappy', contact_gap: 'atrisk_signal_gap' };
+  const actions = {};
+  for (const row of view.rows ?? []) {
+    const customer = (state.customers ?? []).find((c) => String(c.id) === String(row.customerId));
+    if (!customer) continue;
+    const reason = t(reasonKey[row.signals?.[0]?.type] ?? 'atrisk_signal_gap');
+    const draft = t('atrisk_draft', null, { name: customer.name || row.customerName || '', reason });
+    const wa = typeof formatWhatsAppUrl === 'function' && typeof whatsappPhoneFor === 'function'
+      ? formatWhatsAppUrl(whatsappPhoneFor(customer), draft) : { validPhone: false, url: '' };
+    actions[row.customerId] = {
+      callHref: contactActionTargets(customer.phone)?.tel ?? '',
+      whatsappUrl: wa.validPhone ? wa.url : '',
+    };
+  }
+  bodyEl.innerHTML = atRiskHtml(view, {
+    actions,
+    labels: {
+      rabta: t('atrisk_rabta'), call: t('atrisk_call'), whatsappDraft: t('atrisk_whatsapp_draft'),
+      noPhone: t('atrisk_no_phone'), openProfile: t('atrisk_open_profile'),
+      empty: t('atrisk_empty'), note: t('atrisk_note'),
+    },
+  });
   const summaryEl = $('#atRiskSummary');
   if (summaryEl) summaryEl.textContent = atRiskSummaryText(view);
   const lateEl = $('#atRiskLateDays');

@@ -469,10 +469,23 @@ function signalText(value) {
     ? String(value) : '';
 }
 
-export function atRiskHtml(view) {
+// Batch33 (Chief idea 2026-12-31): pehle-rabta nishan. Options baghair
+// purani output byte-identical hai. App labels (i18n) aur actions
+// (customerId -> {callHref, whatsappUrl}) deta hai; module sirf
+// mehfooz href (tel: / https://wa.me/) render karta hai, number guess
+// kabhi nahi, auto message kabhi nahi — draft Chief khud bhejte hain.
+function safeRabtaHref(value, prefix) {
+  const href = signalText(value).trim();
+  return href.startsWith(prefix) && !/[\s"'<>]/.test(href) ? href : '';
+}
+export function atRiskHtml(view, options = {}) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const labels = opts.labels && typeof opts.labels === 'object' ? opts.labels : {};
+  const label = (key, fallback) => signalText(safeGet(labels, key)) || fallback;
+  const actions = opts.actions && typeof opts.actions === 'object' ? opts.actions : null;
   const viewRows = safeGet(view, 'rows');
   if (!view || !Array.isArray(viewRows) || viewRows.length === 0) {
-    return '<p class="empty-state">No customer meets an at-risk threshold right now.</p>';
+    return `<p class="empty-state">${escapeAtRiskHtml(label('empty', 'No customer meets an at-risk threshold right now.'))}</p>`;
   }
   const rowsHtml = viewRows
     .filter((row) => row && typeof row === 'object')
@@ -481,18 +494,32 @@ export function atRiskHtml(view) {
         .map((s) => `<li><strong>${escapeAtRiskHtml(signalText(safeGet(s, 'label')))}</strong> — ${escapeAtRiskHtml(signalText(safeGet(s, 'detail')))}</li>`)
         .join('');
       const mohalla = signalText(safeGet(row, 'mohalla'));
+      const customerId = signalText(safeGet(row, 'customerId'));
+      let rabtaHtml = '';
+      if (actions) {
+        const action = actions instanceof Map ? actions.get(customerId) : safeGet(actions, customerId);
+        const callHref = action && typeof action === 'object' ? safeRabtaHref(safeGet(action, 'callHref'), 'tel:') : '';
+        const whatsappUrl = action && typeof action === 'object' ? safeRabtaHref(safeGet(action, 'whatsappUrl'), 'https://wa.me/') : '';
+        const buttons = [
+          callHref ? `<a class="secondary-button btn-sm" href="${escapeAtRiskHtml(callHref)}">${escapeAtRiskHtml(label('call', 'Call'))}</a>` : '',
+          whatsappUrl ? `<a class="secondary-button btn-sm" href="${escapeAtRiskHtml(whatsappUrl)}" target="_blank" rel="noopener">${escapeAtRiskHtml(label('whatsappDraft', 'WhatsApp draft'))}</a>` : '',
+        ].filter(Boolean).join(' ');
+        rabtaHtml = `<div class="ds-note-text" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px">` +
+          `<strong>${escapeAtRiskHtml(label('rabta', 'Contact first'))}</strong> ` +
+          (buttons || `<span>${escapeAtRiskHtml(label('noPhone', 'No valid phone number on record'))}</span>`) +
+          `</div>`;
+      }
       return (
         `<div class="ds-stack-item"><strong>${escapeAtRiskHtml(signalText(safeGet(row, 'customerName')))}</strong>` +
         `${mohalla ? ` · ${escapeAtRiskHtml(mohalla)}` : ''} ` +
         `(${safeSignalCount(row)} signal${safeSignalCount(row) === 1 ? '' : 's'}) ` +
-        `<button class="secondary-button btn-sm" type="button" data-at-risk-customer-id="${escapeAtRiskHtml(signalText(safeGet(row, 'customerId')))}">Open profile</button>` +
-        `<ul class="ds-tight-list">${signalsHtml}</ul></div>`
+        `<button class="secondary-button btn-sm" type="button" data-at-risk-customer-id="${escapeAtRiskHtml(customerId)}">${escapeAtRiskHtml(label('openProfile', 'Open profile'))}</button>` +
+        `<ul class="ds-tight-list">${signalsHtml}</ul>${rabtaHtml}</div>`
       );
     })
     .join('');
   return (
-    `<p class="ds-note-text">Read-only: flagging never changes a payment, Waada, ticket, or customer status. ` +
-    `Visit the right doors before a quiet drift becomes a disconnection.</p>${rowsHtml}`
+    `<p class="ds-note-text">${escapeAtRiskHtml(label('note', 'Read-only: flagging never changes a payment, Waada, ticket, or customer status. Visit the right doors before a quiet drift becomes a disconnection.'))}</p>${rowsHtml}`
   );
 }
 

@@ -13,7 +13,7 @@ import { RECEIPT_SUPPORT_LINE } from './receipt-terms.js';
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { BUILTIN_BILL_REMINDER_STYLES, computeStyledBillReminderLayout, loadBillReminderDesigns, saveBillReminderDesigns, resolveBillReminderStyle, sectionPrefsForStyle, upsertBillReminderTemplate, deleteBillReminderTemplate, setDefaultBillReminderStyle, resetBillReminderDesignToClassic, setBillReminderSectionPref, sanitizeBillReminderTemplate } from './bill-reminder-design.js';
 export { BUILTIN_BILL_REMINDER_STYLES } from './bill-reminder-design.js';
-import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, reminderCountBadgeHtml, reminderBadgeTone, escapeReminderHtml } from './bill-reminder-tracker.js';
+import { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, reminderCountBadgeHtml, reminderBadgeTone, escapeReminderHtml, truthyFlag } from './bill-reminder-tracker.js';
 export { sanitizeBillReminders, billReminderRecord, billReminderCount, nextBillReminderStage, recordBillReminderSent, billReminderMonthKey, billReminderStatusPillHtml, billReminderButtonMarkup, reminderCountBadgeHtml, reminderBadgeTone, escapeReminderHtml };
 
 export const BILL_REMINDER_WIDTH = 1600; // receipt jaisi HD (PNG_RECEIPT_WIDTH)
@@ -94,6 +94,15 @@ const reminderPartCents = (value) => {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
 };
+// Asal calendar tareekh hi satar par aati hai — Feb31
+// jhooti tareekh kabhi nahi chhapti.
+const reminderDateKey = (value) => {
+  if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value ?? '')) return null;
+  const [y, m, d] = value.split('-').map(Number);
+  const built = new Date(Date.UTC(y, m - 1, d));
+  return built.getUTCFullYear() === y && built.getUTCMonth() === m - 1
+    && built.getUTCDate() === d ? value : null;
+};
 export function sanitizeBillReminderBreakdown(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const futureBillCents = reminderPartCents(raw.futureBill);
@@ -101,12 +110,28 @@ export function sanitizeBillReminderBreakdown(raw) {
   const dueBillDuesCents = raw.dueBillDues !== undefined
     ? reminderPartCents(raw.dueBillDues)
     : Math.max(0, billDuesCents - futureBillCents);
+  // Batch32 Due: upcoming boost bhi named hissa hai — pehle
+  // sanitize usay gira deta tha, parts ka jama kul se kam
+  // rehta tha aur saari breakdown satrein ghayab ho jati
+  // theen. Ab upcoming hissa jama mein hai, har boost apni
+  // start tareekh ke saath hai.
+  const upcomingBoosts = (Array.isArray(raw.upcomingBoosts) ? raw.upcomingBoosts : [])
+    .map((entry) => ({
+      boostId: typeof entry?.boostId === 'string' ? entry.boostId : '',
+      startDate: reminderDateKey(entry?.startDate),
+      amountCents: reminderPartCents(entry?.amount)
+        || (Number.isFinite(Number(entry?.amountCents)) && Number(entry.amountCents) > 0
+          ? Math.round(Number(entry.amountCents)) : 0)
+    }))
+    .filter((entry) => entry.amountCents > 0)
+    .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''));
   const parts = {
     dueBillDuesCents,
     futureBillCents,
     manualBaqayaCents: reminderPartCents(raw.manualBaqaya),
     ticketChargesCents: reminderPartCents(raw.ticketCharges),
     boostChargesCents: reminderPartCents(raw.boostCharges),
+    upcomingBoostCents: reminderPartCents(raw.upcomingBoost),
     installationPendingCents: reminderPartCents(raw.installationPending)
   };
   const partsCents = Object.values(parts).reduce((sum, v) => sum + v, 0);
@@ -119,6 +144,9 @@ export function sanitizeBillReminderBreakdown(raw) {
     total: totalCents / 100,
     futureMonth: /^\d{4}-(0[1-9]|1[0-2])$/.test(raw.futureMonth ?? '') ? raw.futureMonth : null,
     futureDueDate: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(raw.futureDueDate ?? '') ? raw.futureDueDate : null,
+    upcomingBoosts,
+    upcomingBoostStartDate: reminderDateKey(raw.upcomingBoostStartDate)
+      ?? upcomingBoosts[0]?.startDate ?? null,
     futureBills: (Array.isArray(raw.futureBills) ? raw.futureBills : [])
       .map((entry) => ({
         month: /^\d{4}-(0[1-9]|1[0-2])$/.test(entry?.month ?? '') ? entry.month : null,
@@ -138,12 +166,23 @@ export function billReminderBreakdownLines(breakdown, amount) {
     ? clean.futureBills.map((entry) => [entry.balanceCents,
       `Next month bill (${billReminderMonthLabel(entry.month)}) / اگلے مہینے کا بل${entry.dueDate ? ` — due ${billReminderFormatDateKey(entry.dueDate)}` : ''}`])
     : [[clean.futureBillCents, `Next month bill${clean.futureMonth ? ` (${billReminderMonthLabel(clean.futureMonth)})` : ''} / اگلے مہینے کا بل${clean.futureDueDate ? ` — due ${billReminderFormatDateKey(clean.futureDueDate)}` : ''}`]];
+  // Har upcoming boost apni tareekh ke saath (list ka jama
+  // kul hisay se milay to wohi satrein; na milay to ek satar
+  // kul ki, tareekh andazay se kabhi nahi banti).
+  const upcomingNamed = clean.upcomingBoosts.length
+    && clean.upcomingBoosts.reduce((sum, entry) => sum + entry.amountCents, 0)
+      === clean.upcomingBoostCents
+    ? clean.upcomingBoosts.map((entry) => [entry.amountCents,
+      `Upcoming boost / آنے والا بوسٹ${entry.startDate ? ` — starts ${billReminderFormatDateKey(entry.startDate)}` : ''} — not due yet / ابھی واجب نہیں`])
+    : [[clean.upcomingBoostCents,
+      `Upcoming boost / آنے والا بوسٹ${clean.upcomingBoostStartDate ? ` — starts ${billReminderFormatDateKey(clean.upcomingBoostStartDate)}` : ''} — not due yet / ابھی واجب نہیں`]];
   const named = [
     [clean.dueBillDuesCents, 'Bill dues / بل بقایا'],
     ...futureNamed,
     [clean.manualBaqayaCents, 'Manual baqaya / دستی بقایا'],
     [clean.ticketChargesCents, 'Ticket charges / ٹکٹ چارجز'],
     [clean.boostChargesCents, 'Boost charges / بوسٹ چارجز'],
+    ...upcomingNamed,
     [clean.installationPendingCents, 'Installation baqaya / انسٹالیشن بقایا']
   ].filter(([cents]) => cents > 0);
   // A lone bill line adds nothing the hero amount does not say.
@@ -153,7 +192,7 @@ export function billReminderBreakdownLines(breakdown, amount) {
 
 /** wa.me draft URL (never auto-sent) or '' when no usable number. */
 export function billReminderWhatsAppUrl(customer, amount = 0, breakdown = null) {
-  if (!customer || customer.archived) return '';
+  if (!customer || truthyFlag(customer.archived)) return '';
   const state = billReminderPhoneState(customer);
   if (!state.hasPhone) return '';
   const due = Number(amount);
@@ -201,7 +240,7 @@ export const BILL_REMINDER_STAGES = Object.freeze({
  * installation baqaya), so the reminder default equals the card
  * total to the cent — the old whole-rupee rounding is gone. */
 export function billReminderDueBreakdown(state, customer, month = billReminderMonthKey(), deps = {}) {
-  if (!customer || customer.archived) return null;
+  if (!customer || truthyFlag(customer.archived)) return null;
   if (typeof deps.dueBreakdown === 'function') {
     try { return sanitizeBillReminderBreakdown(deps.dueBreakdown(state, customer, month)); }
     catch { return null; }
@@ -209,7 +248,7 @@ export function billReminderDueBreakdown(state, customer, month = billReminderMo
   return null;
 }
 export function billReminderDueAmount(state, customer, month = billReminderMonthKey(), deps = {}) {
-  if (!customer || customer.archived) return 0;
+  if (!customer || truthyFlag(customer.archived)) return 0;
   const breakdown = billReminderDueBreakdown(state, customer, month, deps);
   if (breakdown) return breakdown.total;
   if (typeof deps.dueAmount === 'function') {
@@ -943,7 +982,11 @@ export function setupBillReminderModal({ getState, onPersist, onToast, onWaada, 
     // customer must still be found (same rule as Package Reminder).
     const customer = Array.isArray(state?.customers)
       ? state.customers.find((c) => String(c.id) === String(customerId)) : null;
-    if (!customer || customer.archived) { onToast?.('Customer not found.'); return; }
+    // Batch32 Due: archived canonical flag se hai —
+    // archived:'false' zinda customer ka modal khulta hai
+    // ('Customer not found' nahi), 'yes' bahar hai. Button
+    // tracker wala wohi truthyFlag qaida hai, ek helper.
+    if (!customer || truthyFlag(customer.archived)) { onToast?.('Customer not found.'); return; }
     close();
     const month = billReminderMonthKey();
     const record = billReminderRecord(customer, month);

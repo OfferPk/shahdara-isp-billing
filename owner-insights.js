@@ -1,4 +1,4 @@
-import { calculatePaymentAllocations, canonicalBillMonth, canonicalMoneyCents, canonicalPaymentDate, getLedgerVersion, isArchivedCustomer, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, paymentCopyKey, summarizeCustomerTenure } from './core.js';
+import { calculatePaymentAllocations, canonicalBillMonth, canonicalMoneyCents, canonicalPaymentDate, getLedgerVersion, isArchivedCustomer, serviceStatusBucket, manualBaqayaEntriesWithRemaining, manualBaqayaOutstandingCents, missingCurrentMonthBillDue, monthsForHistory, paymentCopyKey, summarizeCustomerTenure } from './core.js';
 import { customerReceiptSummary } from './form-validation.js';
 import { canonicalMohalla, canonicalPackage, RECOVERY_MOHALLA_ORDER, recoveryMohallaRank, compareMohallaAreas, sortMohallaNamesByNumberedOrder } from './phase3.js';
 // The numbered mohalla order lives in phase3.js (see its note there —
@@ -13,7 +13,13 @@ import { countActiveCustomers } from './pending-works.js';
 // no collected record stays unknown, never guessed into the total.
 import { installationFeeQueueRows } from './installation-dashboard.js';
 
-const cents = value => Math.round(Number(value || 0) * 100);
+// Batch32 Due: rakam ki EK canonical pehchan yahan bhi —
+// cents() canonicalMoneyCents se hai ('2,000'/'۲۰۰۰' wahi
+// 2000 hai jo allocation/profile gintay hain), na parhi jaye
+// to 0 hai, NaN kabhi jama mein nahi ghusta. Kachra, '1e3',
+// boolean aur array rakam nahi hain. Asal record rewrite
+// nahi hota; number/ISO shakl byte-identical hai.
+const cents = value => canonicalMoneyCents(value) ?? 0;
 const amount = value => Number((value / 100).toFixed(2));
 // Batch28 Due: flag ki EK shared pehchan — core
 // isArchivedCustomer wala set (true/1/'true'/'1'/'yes').
@@ -24,7 +30,19 @@ const amount = value => Number((value / 100).toFixed(2));
 // dono khatam.
 const flagTrue = value => value === true || value === 1
   || (typeof value === 'string' && ['true', '1', 'yes'].includes(value.trim().toLowerCase()));
-const validPrice = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
+// Batch32 Due: priced bill ki gate bhi canonical hai —
+// pehle Number(value)>0 tha, is liye '2,000'/'۲۰۰۰' bill
+// Due/pending/area/health/ranking se ghayab tha jabke
+// allocation rakam dikhata tha, aur '1e3'/true jhooti
+// priced rakam ban jata tha. Ab sirf canonical cents > 0.
+const validPrice = value => {
+  const priceCents = canonicalMoneyCents(value);
+  return priceCents !== null && priceCents > 0;
+};
+// Rakam hamesha cents se wapas aati hai (Number('2,000')
+// NaN kabhi nahi); priced na ho to null hai.
+const priceAmount = value => validPrice(value)
+  ? canonicalMoneyCents(value) / 100 : null;
 // Batch31 Due: priced-waada rakam ki EK canonical pehchan —
 // '1,500'/'۱۵۰۰' wahi 1500 hai jo chip/draft gintay hain;
 // kachra, zero, negative aur boolean rakam null hai (waada
@@ -66,7 +84,7 @@ function pricedBill(customer, bill, allocations) {
   const balanceCents=Math.max(0,allocation?.balanceDueCents ?? dueCents);
   const seenCopyKeys=new Set();
   const payments=(Array.isArray(bill.payments)?bill.payments:[])
-    .filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0)
+    .filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&validPrice(payment.amount))
     .filter(payment=>{const key=paymentCopyKey(payment);if(!key)return true;if(seenCopyKeys.has(key))return false;seenCopyKeys.add(key);return true;});
   const events=[...(allocation?.creditSources ?? []).map(source=>({date:canonicalPaymentDate(source.paymentDate),cents:Number(source.amountCents)||0})),...payments.map(payment=>({date:canonicalPaymentDate(payment.date),cents:cents(payment.amount)}))]
     .filter(event=>event.date&&event.cents>0).sort((a,b)=>a.date.localeCompare(b.date));
@@ -91,7 +109,7 @@ export function buildCustomerPaymentBehavior(state, customerOrId, referenceDate=
     .sort((a,b)=>b.month.localeCompare(a.month));
   const seenReceiptKeys=new Set();
   const receipts=safeBills.flatMap(bill=>(Array.isArray(bill.payments)?bill.payments:[])
-    .filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0)
+    .filter(payment=>payment&&typeof payment==='object'&&!isVoidedPayment(payment)&&validPrice(payment.amount))
     .filter(payment=>{const key=paymentCopyKey(payment);if(!key)return true;if(seenReceiptKeys.has(key))return false;seenReceiptKeys.add(key);return true;})
     .map(payment=>({...payment,date:canonicalPaymentDate(payment.date)??payment.date,month:canonicalBillMonth(bill.month),dueDate:canonicalPaymentDate(bill.dueDate)})));
   const receiptCents=receipts.map(row=>cents(row.amount)),totalCents=receiptCents.reduce((sum,x)=>sum+x,0);
@@ -207,10 +225,13 @@ export function buildCustomerLifetimeValue(state,customerOrId,referenceDate=new 
   };
 }
 function packagePriceForMonth(customer,bill,month,referenceDate) {
-  if(validPrice(bill?.packageSnapshot?.nominalPrice))return Number(bill.packageSnapshot.nominalPrice);
+  // Batch32 Due: package rakam bhi cents se — snapshot/
+  // schedule/monthlySellingAmount mein '2,500'/'۲۵۰۰' wahi
+  // rakam hai, Number() wala NaN ranking se ghayab nahi.
+  if(validPrice(bill?.packageSnapshot?.nominalPrice))return priceAmount(bill.packageSnapshot.nominalPrice);
   const schedule=(customer.monthlyPriceSchedule??[]).filter(row=>row.effectiveMonth<=month&&validPrice(row.amount)).sort((a,b)=>b.effectiveMonth.localeCompare(a.effectiveMonth));
-  if(schedule.length)return Number(schedule[0].amount);
-  if(month===monthFor(referenceDate)&&validPrice(customer.monthlySellingAmount))return Number(customer.monthlySellingAmount);
+  if(schedule.length)return priceAmount(schedule[0].amount);
+  if(month===monthFor(referenceDate)&&validPrice(customer.monthlySellingAmount))return priceAmount(customer.monthlySellingAmount);
   return null;
 }
 export function buildCustomerRankings(state,{type='highest-paying',month=monthFor(new Date()),area='all',packageName='all',status='all',startDate='',endDate='',complaints=[]}={},referenceDate=new Date(),allocations=calculatePaymentAllocations(state)) {
@@ -221,7 +242,10 @@ export function buildCustomerRankings(state,{type='highest-paying',month=monthFo
   for(const customer of state.customers){
     const areaValue=customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded',packageValue=customer.packageSpeed?.trim()||'Package not set';
     if(area!=='all'){const targetKey=canonicalMohalla(area)?.key??area.trim().toLowerCase();const valueKey=canonicalMohalla(customer.mohalla?.trim()||'')?.key??(customer.mohalla?.trim()||customer.zone?.trim()||'Area not recorded').toLowerCase();if(valueKey!==targetKey)continue;}if(packageName!=='all'&&canonicalPackageLabel(packageValue)!==canonicalPackageLabel(packageName))continue;
-    if(status==='archived'?!customer.archived:status!=='all'&&(customer.archived||(customer.serviceStatus??'not-set')!==status))continue;
+    // Batch32 Due: ranking filter/label canonical archived
+    // + service-status bucket se hai — 'false' zinda active
+    // hai, 'yes' archived hai, boolean byte-identical hai.
+    if(status==='archived'?!isArchivedCustomer(customer):status!=='all'&&(isArchivedCustomer(customer)||serviceStatusBucket(customer)!==status))continue;
     const behavior=buildCustomerPaymentBehavior(state,customer,referenceDate,allocations),bill=(customer.bills??[]).find(row=>canonicalBillMonth(row?.month)===selected&&validPrice(row?.dueAmount))??(customer.bills??[]).find(row=>canonicalBillMonth(row?.month)===selected);
     const lifetime=type==='lifetime-value'?buildCustomerLifetimeValue(state,customer,referenceDate):null;
     const balance=bill&&validPrice(bill.dueAmount)?allocations.forMonth(customer.id,selected)?.balanceDueCents??cents(bill.dueAmount):null;
@@ -252,7 +276,7 @@ export function buildCustomerRankings(state,{type='highest-paying',month=monthFo
     }
     if(value===null||!Number.isFinite(value)){excludedCount++;continue;}
     if(TOP_TEN_RANKING_TYPES.includes(type)&&value===0){excludedCount++;continue;}
-    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,area:areaValue,package:packageValue,serviceStatus:customer.archived?'Archived':({active:'Active',offline:'Offline','not-set':'Not set'})[customer.serviceStatus??'not-set'],value,displayValue,health:behavior.health,connectionDate:customer.connectionDate??null,
+    rows.push({customerId:customer.id,customerNumber:customer.customerNumber,name:customer.name,area:areaValue,package:packageValue,serviceStatus:isArchivedCustomer(customer)?'Archived':({active:'Active',offline:'Offline','not-set':'Not set'})[serviceStatusBucket(customer)],value,displayValue,health:behavior.health,connectionDate:customer.connectionDate??null,
       ...(lifetime?{estimatedFutureValue:lifetime.estimatedFutureValue,estimatedFutureValueBasis:lifetime.estimatedFutureValueBasis}:{} ),
       ...(type==='troublesome'?{troubleLate}:{})});
   }
@@ -567,7 +591,7 @@ export function answerOwnerCommand(state, query, referenceDate = new Date()) {
   if (period.kind === 'range' && collectionIntent && expenseIntent) return { intent:'period-summary', from:period.from, to:period.to, label:period.label, collection:amount(collectionCents), receiptCount:periodPayments.length, expenses:amount(expenseCents), expenseCount:periodExpenses.length, net:amount(collectionCents - expenseCents) };
 
   if (newCustomerIntent) {
-    const rows = state.customers.filter(customer => !customer.archived)
+    const rows = state.customers.filter(customer => !isArchivedCustomer(customer))
       .map(customer => { const date = isCalendarDate(customer.connectionDate) ? customer.connectionDate : (isCalendarDate(customer.addedOn) ? customer.addedOn : null); return date ? { customer, date } : null; })
       .filter(row => row && row.date >= period.from && row.date <= period.to)
       .sort((a, b) => b.date.localeCompare(a.date) || a.customer.name.localeCompare(b.customer.name))
@@ -614,7 +638,7 @@ export function answerOwnerCommand(state, query, referenceDate = new Date()) {
   }
 
   if (paidIntent && whoIntent) {
-    const rows = periodPayments.filter(row => Number.isFinite(Number(row.payment.amount)) && Number(row.payment.amount) > 0)
+    const rows = periodPayments.filter(row => validPrice(row.payment.amount))
       .map(row => ({ customerId:row.customer.id, customerNumber:row.customer.customerNumber, name:row.customer.name, amount:amount(cents(row.payment.amount)), method:String(row.payment.method ?? '').trim() || 'Not recorded', date:row.payment.date }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.amount - a.amount);
     return { intent:'paid-list', ...periodFields, rows, total:amount(rows.reduce((sum, row) => sum + cents(row.amount), 0)), count:rows.length };
@@ -683,17 +707,22 @@ export function answerOwnerCommand(state, query, referenceDate = new Date()) {
     if (packageSpeedMatch) { wanted = Number.parseFloat(packageSpeedMatch[1]); target = allPackages.find(name => Number.parseFloat(String(name).replace(',', '.')) === wanted) ?? `${packageSpeedMatch[1]} Mbps`; }
     else target = allPackages.find(name => text.includes(normalizeQueryText(name))) ?? null;
     if (target) {
-      const members = state.customers.filter(customer => !customer.archived && (customer.packageSpeed ?? '').trim() && (wanted !== null ? Number.parseFloat(String(customer.packageSpeed).replace(',', '.')) === wanted : (customer.packageSpeed ?? '').trim() === target));
+      const members = state.customers.filter(customer => !isArchivedCustomer(customer) && (customer.packageSpeed ?? '').trim() && (wanted !== null ? Number.parseFloat(String(customer.packageSpeed).replace(',', '.')) === wanted : (customer.packageSpeed ?? '').trim() === target));
       const rows = members.map(customer => ({ customerId:customer.id, customerNumber:customer.customerNumber, name:customer.name, package:target, outstanding:amount(duesOf(customer.id)) })).sort((a, b) => b.outstanding - a.outstanding || a.name.localeCompare(b.name));
       return { intent:'package-customers', package:target, count:rows.length, duesTotal:amount(rows.reduce((sum, row) => sum + cents(row.outstanding), 0)), rows };
     }
-    const rows = allPackages.map(name => { const members = state.customers.filter(customer => !customer.archived && (customer.packageSpeed ?? '').trim() === name); return { package:name, customers:members.length, duesTotal:amount(members.reduce((sum, customer) => sum + duesOf(customer.id), 0)) }; }).sort((a, b) => b.customers - a.customers || a.package.localeCompare(b.package));
+    const rows = allPackages.map(name => { const members = state.customers.filter(customer => !isArchivedCustomer(customer) && (customer.packageSpeed ?? '').trim() === name); return { package:name, customers:members.length, duesTotal:amount(members.reduce((sum, customer) => sum + duesOf(customer.id), 0)) }; }).sort((a, b) => b.customers - a.customers || a.package.localeCompare(b.package));
     return { intent:'package-customers', package:null, distribution:true, count:rows.reduce((sum, row) => sum + row.customers, 0), duesTotal:amount(rows.reduce((sum, row) => sum + cents(row.duesTotal), 0)), rows };
   }
 
   if ((customerWord || /\bbills?\b/u.test(text)) && matched.status === 'none' && !negatedPay && !packageSpeedMatch && (has('total', 'kul', 'overall', 'count', 'kitna') || /\bhow many\b/u.test(text))) {
-    const live = state.customers.filter(customer => !customer.archived);
-    return { intent:'counts-overview', month, total:countActiveCustomers(state.customers), active:live.filter(customer => customer.serviceStatus === 'active').length, offline:live.filter(customer => customer.serviceStatus === 'offline').length, notSet:live.filter(customer => (customer.serviceStatus ?? 'not-set') === 'not-set').length, archived:state.customers.length - live.length, withDues:new Set(allOutstanding.map(row => row.customer.id)).size, duesTotal:amount(allOutstanding.reduce((sum, row) => sum + row.balance, 0)), billedThisMonth:new Set(entries.filter(row => row.month === month).map(row => row.customer.id)).size };
+    // Batch32 Due: gintee bhi canonical — archived:'false'
+    // zinda hai, 'yes' archived hai, aur service status
+    // bucket se hai (' Active '/'OFFLINE'/ajnabi lafz
+    // not-set), truthiness/khaam barabari kabhi nahi.
+    // Boolean shakl byte-identical hai.
+    const live = state.customers.filter(customer => !isArchivedCustomer(customer));
+    return { intent:'counts-overview', month, total:countActiveCustomers(state.customers), active:live.filter(customer => serviceStatusBucket(customer) === 'active').length, offline:live.filter(customer => serviceStatusBucket(customer) === 'offline').length, notSet:live.filter(customer => serviceStatusBucket(customer) === 'not-set').length, archived:state.customers.length - live.length, withDues:new Set(allOutstanding.map(row => row.customer.id)).size, duesTotal:amount(allOutstanding.reduce((sum, row) => sum + row.balance, 0)), billedThisMonth:new Set(entries.filter(row => row.month === month).map(row => row.customer.id)).size };
   }
 
   if (outstandingIntent && !whoIntent && matched.status === 'none' && !matched.nameLike) {
@@ -957,7 +986,7 @@ function buildSmartDuesRecoveryCompute(state,referenceDate,allocations,chargesBy
     const overdueRows=dueOpen.map(row=>({date:canonicalPaymentDate(row.bill.dueDate),days:canonicalPaymentDate(row.bill.dueDate)?Math.max(0,daysBetween(dateFor(referenceDate),canonicalPaymentDate(row.bill.dueDate))??0):null}));
     const knownOverdue=overdueRows.filter(row=>row.days!==null).map(row=>row.days);
     const longestOverdueDays=knownOverdue.length?Math.max(...knownOverdue):null;
-    const monthlyValue=validPrice(customer.monthlySellingAmount)?Number(customer.monthlySellingAmount):null;
+    const monthlyValue=priceAmount(customer.monthlySellingAmount);
     // Batch15 Due: ONLY when a charges map was supplied, pending
     // ticket/boost charges join the score — amount points read
     // bill+charges on the same tiers, overdue points read the
@@ -1219,7 +1248,7 @@ function monthComparisonFacts(state,month,referenceDate,allocations) {
   const allConnectionDates=state.customers.some(customer=>typeof customer.connectionDate==='string');
   const allArchiveDates=state.customers.some(customer=>typeof customer.archivedAt==='string');
   const allCancellationDates=state.customers.some(customer=>typeof customer.cancellationDate==='string');
-  const activeCustomers=snapshot?snapshot.activeCustomerCount:month===currentMonth?state.customers.filter(customer=>!customer.archived&&customer.serviceStatus==='active').length:null;
+  const activeCustomers=snapshot?snapshot.activeCustomerCount:month===currentMonth?state.customers.filter(customer=>!isArchivedCustomer(customer)&&serviceStatusBucket(customer)==='active').length:null;
   const statusSource=snapshot?`saved close · captured ${snapshot.savedAt}`:month===currentMonth?`current manual status · as of ${dateFor(referenceDate)}`:'not captured historically';
   const packageDistribution={};
   for(const {customer,bill} of billRows){const name=canonicalPackageLabel(historicalPackageName(customer,bill,month,currentMonth));if(name)packageDistribution[name]=(packageDistribution[name]??0)+1;}
@@ -1252,8 +1281,8 @@ function monthComparisonFacts(state,month,referenceDate,allocations) {
     cashProfit,
     activeCustomers,
     activeCustomerSource:statusSource,
-    offlineCustomers:snapshot?snapshot.offlineCustomerCount:month===currentMonth?state.customers.filter(customer=>!customer.archived&&customer.serviceStatus==='offline').length:null,
-    notSetServiceCustomers:snapshot?snapshot.notSetCustomerCount:month===currentMonth?state.customers.filter(customer=>!customer.archived&&(customer.serviceStatus??'not-set')==='not-set').length:null,
+    offlineCustomers:snapshot?snapshot.offlineCustomerCount:month===currentMonth?state.customers.filter(customer=>!isArchivedCustomer(customer)&&serviceStatusBucket(customer)==='offline').length:null,
+    notSetServiceCustomers:snapshot?snapshot.notSetCustomerCount:month===currentMonth?state.customers.filter(customer=>!isArchivedCustomer(customer)&&serviceStatusBucket(customer)==='not-set').length:null,
     newCustomers:allAddedDates?countMonthField(state.customers,'addedOn',month):null,
     newConnections:allConnectionDates?countMonthField(state.customers,'connectionDate',month):null,
     archivedCustomers:allArchiveDates?countMonthField(state.customers,'archivedAt',month):null,
@@ -1292,8 +1321,8 @@ export function buildBusinessHealthScore(state,referenceDate=new Date(),allocati
   const facts=months.map(month=>monthComparisonFacts(state,month,referenceDate,allocations));
   const billCents=facts.reduce((sum,row)=>sum+cents(row.billedAmount),0);
   const outstandingCents=facts.reduce((sum,row)=>sum+cents(row.outstanding),0);
-  const receipts=(state.customers??[]).flatMap(customer=>(customer.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>isCalendarDate(payment.date)&&payment.date>=windowStart&&payment.date<=windowEnd&&Number.isFinite(Number(payment.amount))&&Number(payment.amount)>0)));
-  const expenses=(state.expenses??[]).filter(row=>isCalendarDate(row.date)&&row.date>=windowStart&&row.date<=windowEnd&&Number.isFinite(Number(row.amount))&&Number(row.amount)>0);
+  const receipts=(state.customers??[]).flatMap(customer=>(customer.bills??[]).flatMap(bill=>(bill.payments??[]).filter(payment=>isCalendarDate(payment.date)&&payment.date>=windowStart&&payment.date<=windowEnd&&validPrice(payment.amount))));
+  const expenses=(state.expenses??[]).filter(row=>isCalendarDate(row.date)&&row.date>=windowStart&&row.date<=windowEnd&&validPrice(row.amount));
   const receiptCents=receipts.reduce((sum,row)=>sum+cents(row.amount),0),expenseCents=expenses.reduce((sum,row)=>sum+cents(row.amount),0),cashProfitCents=receiptCents-expenseCents;
   const collectionRate=billCents>0?receiptCents/billCents*100:null;
   const outstandingRatio=billCents>0?outstandingCents/billCents*100:null;
@@ -1456,7 +1485,7 @@ export function buildAreaBreakdowns(state, referenceDate = new Date(), allocatio
       pricedBillCount++;
       const dueCents = cents(bill.dueAmount);
       const balanceCents = Math.max(0, allocations.forMonth(customer.id, billMonth)?.balanceDueCents ?? allocations.forMonth(customer.id, bill.month)?.balanceDueCents ?? dueCents);
-      const collectedCents = (bill.payments ?? []).filter((payment) => !isVoidedPayment(payment)).filter(payment => Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0).reduce((sum, payment) => sum + cents(payment.amount), 0);
+      const collectedCents = (bill.payments ?? []).filter((payment) => !isVoidedPayment(payment)).filter(payment => validPrice(payment.amount)).reduce((sum, payment) => sum + cents(payment.amount), 0);
       const pkg = canonicalPackageLabel(recordedPackageForMonth(customer, bill, billMonth)) ?? 'Package not recorded';
       const dueDate = canonicalPaymentDate(bill.dueDate);
       const overdue = dueDate !== null && dueDate < asOf && balanceCents > 0;
@@ -1519,7 +1548,7 @@ export function buildMohallaAnalytics(state, month, referenceDate = new Date(), 
     const canon = raw ? canonicalMohalla(raw) : null;
     const group = ensure(canon ? canon.key : 'unassigned', canon ? canon.label : 'Unassigned / Not set');
     group.customers.add(customer.id);
-    const status = customer.archived ? 'archived' : (customer.serviceStatus ?? 'not-set');
+    const status = isArchivedCustomer(customer) ? 'archived' : serviceStatusBucket(customer);
     if (status === 'active') group.active++;
     else if (status === 'offline') group.offline++;
     const dueCents = cents(bill.dueAmount);
@@ -1533,7 +1562,7 @@ export function buildMohallaAnalytics(state, month, referenceDate = new Date(), 
     // same edge the chips have — amounts are validated at record time).
     // Batch31 Due: voided ki har shakl bahar hai
     // (isVoidedPayment) — voided 'yes' collected nahi hai.
-    const collectedCents = (bill.payments ?? []).filter(payment => !isVoidedPayment(payment)).reduce((sum, payment) => sum + cents(Number(payment.amount) || 0), 0);
+    const collectedCents = (bill.payments ?? []).filter(payment => !isVoidedPayment(payment)).reduce((sum, payment) => sum + cents(payment.amount), 0);
     group.billedCents += dueCents;
     group.collectedCents += collectedCents;
     group.outstandingCents += balanceCents;
@@ -1634,7 +1663,7 @@ export function buildSmartAlerts(state,referenceDate=new Date(),allocations=calc
   for(const row of multipleMonthCustomers){const months=[...row.months.keys()].sort();alerts.push({id:`unpaid-months-${row.customer.id}`,severity:'warning',title:`${row.customer.name||'Customer'} has balances in ${months.length} unpaid months`,detail:`Saved bill months: ${months.join(', ')} · ${pkr(row.balanceCents)} outstanding across those months.`,customerId:row.customer.id,customerName:row.customer.name||'Customer'});}
   check('two-unpaid-months',multipleMonthCustomers.length?'alert':'clear',multipleMonthCustomers.length?'': 'No customer currently has positive saved balances in two or more distinct priced bill months.');
 
-  const validExpenses=(state.expenses??[]).filter(row=>isCalendarDate(row.date)&&row.date<=asOf&&Number.isFinite(Number(row.amount))&&Number(row.amount)>0);
+  const validExpenses=(state.expenses??[]).filter(row=>isCalendarDate(row.date)&&row.date<=asOf&&validPrice(row.amount));
   const dayOfMonth=Number(asOf.slice(8,10)),mtdByMonth=new Map();
   for(const row of validExpenses){const month=row.date.slice(0,7),cutoff=month===currentMonth?dayOfMonth:Math.min(dayOfMonth,daysInMonth(month));if(Number(row.date.slice(8,10))>cutoff)continue;const values=mtdByMonth.get(month)??{totalCents:0,categories:new Map()};const value=cents(row.amount),category=String(row.category??'').trim()||'Not recorded';values.totalCents+=value;values.categories.set(category,(values.categories.get(category)??0)+value);mtdByMonth.set(month,values);}
   const baselineMonths=[1,2,3].map(offset=>monthOffset(currentMonth,-offset)).filter(month=>mtdByMonth.has(month)).sort();
@@ -1668,7 +1697,7 @@ export function buildSmartAlerts(state,referenceDate=new Date(),allocations=calc
   }
 
   const dailyReceipts=new Map();
-  for(const customer of state.customers??[])for(const bill of customer.bills??[])for(const payment of bill.payments??[]){if(!isCalendarDate(payment.date)||payment.date>asOf||!Number.isFinite(Number(payment.amount))||Number(payment.amount)<=0)continue;dailyReceipts.set(payment.date,(dailyReceipts.get(payment.date)??0)+cents(payment.amount));}
+  for(const customer of state.customers??[])for(const bill of customer.bills??[])for(const payment of bill.payments??[]){if(!isCalendarDate(payment.date)||payment.date>asOf||!validPrice(payment.amount))continue;dailyReceipts.set(payment.date,(dailyReceipts.get(payment.date)??0)+cents(payment.amount));}
   const matchingWeekdays=[7,14,21,28].map(days=>shiftDate(asOf,-days)).filter(date=>dailyReceipts.has(date));
   const currentCollection=dailyReceipts.get(asOf)??0;
   if(matchingWeekdays.length<2)addInsufficient('collection-baseline',`No low-collection comparison yet: only ${matchingWeekdays.length} of the prior 4 same-weekday dates have saved receipts; at least 2 receipt-bearing comparison days are required.`);

@@ -365,6 +365,36 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
     // but the amount demanded NOW excludes January's bill.
     const futureBill = part(breakdown.futureBill);
     const installationPending = part(breakdown.installationPending ?? details?.installationPending);
+    // Batch32 Due: upcoming boost bhi named hissa hai — pehle
+    // draft usay ghayab kar deta tha, Total payable mein rakam
+    // thi magar satar nahi, aur Balance due now sirf future
+    // bill ghataata tha. Har boost apni start tareekh ke saath
+    // alag satar hai (list ka jama kul se milay to wohi
+    // satrein; na milay to ek satar kul ki, tareekh andazay se
+    // kabhi nahi banti), not due yet EN/Urdu dono mein hai.
+    const upcomingBoost = part(breakdown.upcomingBoost ?? details?.upcomingBoost);
+    const upcomingBoostCents = Math.round(upcomingBoost * 100);
+    const upcomingList = (Array.isArray(breakdown.upcomingBoosts)
+      ? breakdown.upcomingBoosts
+      : (Array.isArray(details?.upcomingBoosts) ? details.upcomingBoosts : []))
+      .map((entry) => ({
+        startDate: canonicalPaymentDate(entry?.startDate),
+        cents: Math.round(part(entry?.amount) * 100)
+          || Math.round(part(entry?.amountCents)),
+      }))
+      .filter((entry) => entry.cents > 0)
+      .sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? ''));
+    const upcomingLine = (centsValue, startDate) => startDate
+      ? `Upcoming boost / آنے والا بوسٹ: ${formatPKR(centsValue / 100)} — starts ${formatReceiptDate(startDate)}, not due yet / ابھی واجب نہیں`
+      : `Upcoming boost / آنے والا بوسٹ: ${formatPKR(centsValue / 100)} — not due yet / ابھی واجب نہیں`;
+    const upcomingLines = upcomingBoostCents > 0
+      ? (upcomingList.length
+        && upcomingList.reduce((sum, entry) => sum + entry.cents, 0) === upcomingBoostCents
+        ? upcomingList.map((entry) => upcomingLine(entry.cents, entry.startDate))
+        : [upcomingLine(upcomingBoostCents,
+          canonicalPaymentDate(breakdown.upcomingBoostStartDate
+            ?? details?.upcomingBoostStartDate))])
+      : [];
     const dueBillDues = breakdown.dueBillDues !== undefined
       ? part(breakdown.dueBillDues) : Math.max(0, billDues - futureBill);
     const futureMonthLabel = /^\d{4}-(0[1-9]|1[0-2])$/.test(breakdown.futureMonth ?? '')
@@ -372,7 +402,7 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
         .format(new Date(`${breakdown.futureMonth}-01T00:00:00Z`))
       : 'next month';
     const breakdownLines = [
-      ...(futureBill > 0
+      ...((futureBill > 0 || upcomingBoost > 0)
         ? (dueBillDues > 0 ? [`Bill dues due now: ${formatPKR(dueBillDues)}`] : [])
         : (billDues > 0 ? [`Bill dues: ${formatPKR(billDues)}`] : [])),
       ...(futureBill > 0
@@ -388,14 +418,23 @@ export function createWhatsAppFollowupDraft(phone, customer, details, template =
       ...(manualBaqaya > 0 ? [`Manual baqaya: ${formatPKR(manualBaqaya)}`] : []),
       ...(ticket > 0 ? [`Ticket charges pending: ${formatPKR(ticket)}`] : []),
       ...(boost > 0 ? [`Boost charges pending: ${formatPKR(boost)}`] : []),
+      ...upcomingLines,
       ...(installationPending > 0 ? [`Installation baqaya: ${formatPKR(installationPending)}`] : []),
       `Total payable: ${formatPKR(outstanding)}`
     ];
     const at = lines.findIndex(line => line.startsWith('Outstanding') || line.includes('outstanding balance') || line.startsWith('Remaining balance') || line.includes('balance of PKR'));
     // Reminder templates demand the due-now figure when a future
-    // bill rides the kul; payment-confirmation keeps remaining kul.
-    if (futureBill > 0 && template !== 'payment-confirmation' && at >= 0) {
-      lines[at] = `Balance due now: ${formatPKR(Math.max(0, outstanding - futureBill))} (next month's bill is listed separately below).`;
+    // bill and/or upcoming boost rides the kul — Balance due
+    // now = kul − future − upcoming; payment-confirmation keeps
+    // remaining kul. Future-only satar byte-identical hai.
+    if ((futureBill > 0 || upcomingBoost > 0)
+      && template !== 'payment-confirmation' && at >= 0) {
+      const separate = futureBill > 0 && upcomingBoost > 0
+        ? "next month's bill and upcoming boost are listed separately below"
+        : futureBill > 0
+          ? "next month's bill is listed separately below"
+          : 'upcoming boost is listed separately below';
+      lines[at] = `Balance due now: ${formatPKR(Math.max(0, outstanding - futureBill - upcomingBoost))} (${separate}).`;
     }
     lines.splice(at >= 0 ? at + 1 : 2, 0, ...breakdownLines);
     // Previous balance = old bill arrears only; no arrears, no line.

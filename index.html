@@ -325,6 +325,7 @@
            reachable from inside the Quick Collect sheet
            (#/bulk-collect), so no flow is orphaned. -->
       <div id="overheadsDueBanner" class="overheads-due-banner" role="alert" hidden></div>
+      <div id="installMaterialWarning" class="install-material-warning" role="alert" hidden></div>
       <!-- Plan X: first-run banner host. Filled by app.js only for a fresh
            business (zero customers, WhatsApp identity and receipt branding
            both unconfigured); hidden otherwise. Carries no customer data. -->
@@ -633,6 +634,7 @@
            from Home. Sits directly after Hisaab (list index 6); the
            saved widget order can move it. -->
       <section class="home-today-section" id="totalInstallationSection" aria-labelledby="totalInstallationHeading">
+          <div id="installMaterialWarningInstall" class="install-material-warning" role="alert" hidden></div>
         <div class="home-today-card">
           <div class="home-today-header">
             <div class="home-today-title-wrap">

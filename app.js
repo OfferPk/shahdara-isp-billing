@@ -4735,7 +4735,7 @@ function renderDashboard() {
     const matHosts = [$('#installMaterialWarning'), $('#installMaterialWarningInstall')].filter(Boolean);
     if (matHosts.length && !document.getElementById('install-material-warning-style')) {
       const st = document.createElement('style'); st.id = 'install-material-warning-style';
-      st.textContent = '.install-material-warning{margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid #f59e0b;background:rgba(245,158,11,.14);color:inherit}.install-material-warning.is-out{border-color:#dc2626;background:rgba(220,38,38,.14)}.install-material-warning button{width:100%;text-align:start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0}.install-material-warning .mat-title{font-weight:800;display:block}.install-material-warning .mat-line{display:block;font-size:.92em;margin-top:2px;overflow-wrap:anywhere}';
+      st.textContent = '.install-material-warning{margin:10px 0;padding:10px 12px;border:1px solid #f59e0b;background:rgba(245,158,11,.14);color:inherit}.install-material-warning.is-out{border-color:#dc2626;background:rgba(220,38,38,.14)}.install-material-warning button{width:100%;text-align:start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0}.install-material-warning .mat-title{font-weight:800;display:block}.install-material-warning .mat-line{display:block;font-size:.92em;margin-top:2px;overflow-wrap:anywhere}';
       document.head.appendChild(st);
     }
     const matHtml = (!matWarn.hasAnyStock || matWarn.severity === 'ok') ? '' :

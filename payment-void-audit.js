@@ -431,9 +431,9 @@ export function voidPayment(state, customerId, month, paymentId, options = {}) {
   // Whole-word shop names only: "Waseemuddin" is a different shop, not
   // Waseem Abbasi's, and must keep its own name in the void log.
   if (/\bwaseem\b/.test(methodLower) || /\bwaseem\b/.test(paidByLower)) shop = 'Waseem Abbasi Shop';
-  // OWNER-CASH-SHOP: hassan/balla are the ONE shop "Hassan Balla Shop",
+  // OWNER-CASH-SHOP: hassan/balla are the ONE shop "Hassan Shop",
   // mirroring the unified resolveShopCollector derivation.
-  else if (/\b(hassan|balla)\b/.test(methodLower) || /\b(hassan|balla)\b/.test(paidByLower)) shop = 'Hassan Balla Shop';
+  else if (/\b(hassan|balla)\b/.test(methodLower) || /\b(hassan|balla)\b/.test(paidByLower)) shop = 'Hassan Shop';
   else {
     const custom = methodText.match(/cash\s+at\s+(.+?)\s+shop/i);
     if (custom && custom[1].trim()) shop = `${cleanText(custom[1])} Shop`;

@@ -170,7 +170,7 @@ test('accepts all existing payment methods and both added shop-cash choices', ()
   const state = seededState(); const customerId = state.customers[0].id;
   // OWNER-CASH-SHOP (2026-10-31): the list genuinely grows by one — the
   // owner's own naming unifies the historical Hassan/Balla split into a
-  // single shop method, 'Cash at Hassan Balla shop'. The two legacy
+  // single shop method, 'Cash at Hassan shop'. The two legacy
   // strings stay valid so old records keep reading byte-identically.
   assert.deepEqual(PAYMENT_METHODS, ['Cash','JazzCash','Easypaisa','NayaPay','Bank Transfer','Raast','Cash at Waseem Abbasi shop','Cash at Hassan shop','Cash at Balla shop','Cash at Hassan Balla shop']);
   for (const [index, method] of PAYMENT_METHODS.entries()) {

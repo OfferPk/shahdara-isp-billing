@@ -235,11 +235,11 @@ const REMAINING_NEGATIONS = new Set([
 // ---------------------------------------------------------------------------
 // Method keywords -> exact PAYMENT_METHODS strings. Shop phrases are checked
 // BEFORE the bare 'cash' word ("cash at Hassan shop" is a shop method, not
-// Cash). 'hassan' alone is ambiguous (Hassan shop vs Hassan Balla shop).
+// Cash). 'hassan' alone is ambiguous (Hassan shop vs Hassan shop).
 // ---------------------------------------------------------------------------
 const VOICE_METHOD_RULES = [
-  { words: ['hassan balla', 'حسن بالا'], method: 'Cash at Hassan Balla shop' },
-  { words: ['balla', 'بالا'], method: 'Cash at Balla shop' },
+  { words: ['hassan balla', 'حسن بالا'], method: 'Cash at Hassan shop' },
+  { words: ['balla', 'بالا'], method: 'Cash at Hassan shop' },
   { words: ['waseem', 'وسیم'], method: 'Cash at Waseem Abbasi shop' },
   { words: ['hassan shop', 'حسن شاپ', 'hassan dukaan', 'حسن دکان'], method: 'Cash at Hassan shop' },
   { words: ['jazzcash', 'jazz cash', 'جاز کیش', 'جازکیش'], method: 'JazzCash' },

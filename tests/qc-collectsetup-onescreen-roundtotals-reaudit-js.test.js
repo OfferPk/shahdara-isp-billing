@@ -152,10 +152,10 @@ test('15 one-screen filter/method-kind: fullwidth/bidi query, shop collapse', ()
   assert.equal(quickCollectOneScreenComboboxFilter([{ name: 'Fake', number: '12', mohalla: 'X' }], '１２').length, 1);
   assert.equal(quickCollectOneScreenMethodKind(' cash '), 'cash');
   assert.equal(quickCollectOneScreenMethodKind('Jazz\u200bCash'), 'jazzcash');
-  assert.equal(quickCollectOneScreenMethodKind('Cash at  Hassan Balla  shop'), 'shop');
+  assert.equal(quickCollectOneScreenMethodKind('Cash at  Hassan  shop'), 'shop');
   assert.equal(
-    quickCollectOneScreenResolveMethod('Cash at  Hassan  shop', ['Cash', 'Cash at Hassan Balla shop']),
-    'Cash at Hassan Balla shop',
+    quickCollectOneScreenResolveMethod('Cash at  Hassan  shop', ['Cash', 'Cash at Hassan shop']),
+    'Cash at Hassan shop',
   );
 });
 

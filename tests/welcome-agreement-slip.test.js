@@ -63,9 +63,9 @@ test('welcome slip model: every figure comes from the customer record', () => {
   assert.equal(model.issuedDate, '2026-10-29');
   // OWNER-CASH-SHOP (merged after this build): resolveShopCollector
   // canonicalizes the legacy Hassan + Balla methods into ONE collector,
-  // so the derived list names "Hassan Balla Shop" once — the module
+  // so the derived list names "Hassan Shop" once — the module
   // derives, it never hardcodes, so only this expectation moved.
-  assert.deepEqual(model.shops, ['Waseem Abbasi Shop', 'Hassan Balla Shop']);
+  assert.deepEqual(model.shops, ['Waseem Abbasi Shop', 'Hassan Shop']);
   assert.equal(buildWelcomeSlipModel(null, state, { month: '2026-10' }), null);
   assert.equal(buildWelcomeSlipModel({ name: 'No Id' }, state, { month: '2026-10' }), null);
 });
@@ -93,7 +93,7 @@ test('welcome slip shops: enumerated from app data, never hardcoded in the modul
   // shop" entries even with an empty ledger; on current main the
   // Hassan/Balla methods resolve to the one canonical collector
   // (OWNER-CASH-SHOP), so the derived list has two entries.
-  assert.deepEqual(listWelcomePaymentShops({ customers: [] }), ['Waseem Abbasi Shop', 'Hassan Balla Shop']);
+  assert.deepEqual(listWelcomePaymentShops({ customers: [] }), ['Waseem Abbasi Shop', 'Hassan Shop']);
   // A shop that exists only in recorded payments joins the list, once.
   const customState = {
     customers: [{
@@ -105,7 +105,7 @@ test('welcome slip shops: enumerated from app data, never hardcoded in the modul
     }]
   };
   assert.deepEqual(listWelcomePaymentShops(customState),
-    ['Waseem Abbasi Shop', 'Hassan Balla Shop', 'Imran Shop']);
+    ['Waseem Abbasi Shop', 'Hassan Shop', 'Imran Shop']);
   // The module source carries no shop-name literal of its own.
   const source = read('welcome-agreement-slip.js');
   for (const name of ['Waseem', 'Hassan', 'Balla']) {
@@ -123,7 +123,7 @@ test('SPEC PIN: the generated slip embeds connection id, rate, routerOwnership, 
   assert.ok(html.includes('Customer Purchased'), 'media converter ownership');
   assert.ok(html.includes('SN-TEST-110'), 'serial number');
   assert.ok(html.includes('PKR 2,000'), 'security deposit');
-  for (const shop of ['Waseem Abbasi Shop', 'Hassan Balla Shop']) {
+  for (const shop of ['Waseem Abbasi Shop', 'Hassan Shop']) {
     assert.ok(html.includes(shop), `shop ${shop}`);
   }
   assert.ok(html.includes('data:image/png;base64,AAAA'), 'QR image embedded');
@@ -183,7 +183,7 @@ test('welcome slip WhatsApp text: full bilingual agreement + payment link', () =
   assert.ok(text.includes('#110'));
   assert.ok(text.includes('PKR 3,000'));
   assert.ok(text.includes('PKR 2,000'));
-  for (const shop of ['Waseem Abbasi Shop', 'Hassan Balla Shop']) assert.ok(text.includes(shop), shop);
+  for (const shop of ['Waseem Abbasi Shop', 'Hassan Shop']) assert.ok(text.includes(shop), shop);
   assert.ok(text.includes(TRANSLATIONS.ur.welcome_title), 'Urdu block rides the draft');
   assert.ok(text.includes(model.deepLink), 'ends with the SISP-14 link');
 });

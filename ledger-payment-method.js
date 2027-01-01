@@ -145,7 +145,7 @@ export function ledgerMethodGroup(method) {
  * "Cash at … shop" variant: the Shop Cash quick pill's set, narrower
  * than the Cash group (plain Cash is not shop cash). The label is
  * folded the same way ledgerMethodGroup folds it, so "CASH AT
- * HASSAN BALLA SHOP" reads the same as "Cash at Hassan Balla shop".
+ * HASSAN BALLA SHOP" reads the same as "Cash at Hassan shop".
  */
 export function isShopCashLedgerMethod(method) {
   const key = foldLedgerMethodLabel(method);

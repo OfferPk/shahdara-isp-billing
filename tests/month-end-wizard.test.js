@@ -119,7 +119,7 @@ test('gate 1 warns per shop with amounts, highest unsettled first', () => {
   assert.equal(shops.status, 'warn');
   assert.equal(shops.totalUnsettled, 20500);
   assert.deepEqual(shops.unsettledShops.map((row) => [row.shop, row.unsettled]), [
-    ['Hassan Balla Shop', 18000],
+    ['Hassan Shop', 18000],
     ['Waseem Abbasi Shop', 2500]
   ]);
 });

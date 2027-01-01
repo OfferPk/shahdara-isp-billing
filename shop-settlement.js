@@ -28,11 +28,11 @@
  * as SISP-1 shipped them.
  *
  * OWNER-CASH-SHOP (2026-10-31): the person is Hassan and his famous shop
- * is "Balla" — ONE shop, written "Hassan Balla Shop". The historical
+ * is "Balla" — ONE shop, written "Hassan Shop". The historical
  * split ('Cash at Hassan shop' / 'Cash at Balla shop', PR #452) is
  * unified at derivation/display level ONLY: resolveShopCollector maps
- * both legacy methods (and the new 'Cash at Hassan Balla shop') to the
- * single canonical collector "Hassan Balla Shop", and settlement records
+ * both legacy methods (and the new 'Cash at Hassan shop') to the
+ * single canonical collector "Hassan Shop", and settlement records
  * stored under a legacy shop name join that same summary when read.
  * Stored payment and settlement records are NEVER rewritten.
  *
@@ -298,14 +298,14 @@ function escapeHtml(str) {
 
 /**
  * Resolves the shop collector for a payment from its method / paidBy strings.
- * Known shops first (Waseem Abbasi, Hassan Balla — the app's PAYMENT_METHODS
+ * Known shops first (Waseem Abbasi, Hassan — the app's PAYMENT_METHODS
  * values), then any custom shop collector derived from the data itself: a
  * method like "Cash at <Name> shop" yields "<Name> Shop". Returns null for
  * non-shop payments (plain Cash, digital wallets, bank transfers, ...).
  *
  * OWNER-CASH-SHOP unification: 'hassan' and 'balla' are the SAME shop —
  * Hassan's famous "Balla" shop — so either mention (in the method or the
- * paidBy note) resolves to the one canonical collector "Hassan Balla
+ * paidBy note) resolves to the one canonical collector "Hassan
  * Shop". Legacy method strings on stored payments stay untouched; only
  * this derivation changed.
  *
@@ -322,7 +322,7 @@ export function resolveShopCollector(method, paidBy = '') {
   const p = qcCleanName(typeof paidBy === 'string' ? paidBy : '').toLowerCase();
   if (m.includes('waseem') || p.includes('waseem')) return 'Waseem Abbasi Shop';
   if (m.includes('hassan') || p.includes('hassan') || m.includes('balla') || p.includes('balla')) {
-    return 'Hassan Balla Shop';
+    return 'Hassan Shop';
   }
   const custom = qcCleanName(typeof method === 'string' ? method : '').match(/cash\s+at\s+(.+?)\s+shop/i);
   if (custom) {
@@ -336,8 +336,8 @@ export function resolveShopCollector(method, paidBy = '') {
  * OWNER-CASH-SHOP: canonical display name for a shop name as STORED on a
  * settlement record (or any other stored shop label). Only the three
  * spellings of the one shop's name unify — 'Hassan Shop' and 'Balla
- * Shop' (the legacy split) and 'Hassan Balla Shop' itself all read as
- * "Hassan Balla Shop" — while every other stored label (other shops,
+ * Shop' (the legacy split) and 'Hassan Shop' itself all read as
+ * "Hassan Shop" — while every other stored label (other shops,
  * short names, custom shops) passes through byte-identical, exactly as
  * summaries grouped stored records before. Deliberately narrower than
  * resolveShopCollector: payment derivation substring-matches free text
@@ -348,7 +348,7 @@ export function resolveShopCollector(method, paidBy = '') {
 export function canonicalShopName(name) {
   const raw = qcCleanName(typeof name === 'string' ? name : '');
   if (!raw) return raw;
-  return /^(?:hassan shop|balla shop|hassan balla shop)$/i.test(raw) ? 'Hassan Balla Shop' : raw;
+  return /^(?:hassan shop|balla shop|hassan balla shop)$/i.test(raw) ? 'Hassan Shop' : raw;
 }
 
 // Batch24 Dashboard: settlement count canonical — custom shop ki
@@ -364,7 +364,7 @@ export function canonicalShopKey(name) {
  * payment-method list (core.js PAYMENT_METHODS), in first-appearance
  * order, each paired with the method string that RECORDS a payment at
  * that shop. The canonical method is the exact "Cash at <Collector>"
- * spelling when the list carries one ('Cash at Hassan Balla shop' for
+ * spelling when the list carries one ('Cash at Hassan shop' for
  * the unified shop); otherwise the first method resolving to that
  * collector. This is the derivation seam behind the Quick Collect cash
  * shop chips: a future "Cash at X shop" method surfaces automatically.

@@ -282,7 +282,7 @@ test('settled receipt (SISP-156): the channel is locked, and a non-channel corre
     id: 'p-settled',
     date: '2026-10-06',
     amount: 1500,
-    method: 'Cash at Hassan Balla shop',
+    method: 'Cash at Hassan shop',
     shopSettled: true,
     shopSettledAmount: 1500,
     settlementIds: ['STL-202'],
@@ -306,7 +306,7 @@ test('settled receipt (SISP-156): the channel is locked, and a non-channel corre
   // stamps ride verbatim — shopSettledAmount is NOT rescaled to the
   // corrected amount.
   const next = correctPayment(state, 'cust-settled', MONTH, 'p-settled',
-    { date: '2026-10-08', amount: 1600, method: 'Cash at Hassan Balla shop' }, REF);
+    { date: '2026-10-08', amount: 1600, method: 'Cash at Hassan shop' }, REF);
   const corrected = getPayment(next, 'cust-settled', MONTH, 'p-settled');
   // Plan K: the amount+date change mints a correctionHistory entry even
   // though the channel never moved (so no methodCorrections field).

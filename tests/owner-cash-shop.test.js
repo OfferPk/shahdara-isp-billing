@@ -6,7 +6,7 @@
  * there so it is clear WHERE the cash was received — no more typing
  * "Balla shop" into the Paid By/Note field. His two final corrections:
  *  1. The person is Hassan and his famous shop is "Balla" — ONE shop,
- *     written "Hassan Balla Shop" (the app historically carried two
+ *     written "Hassan Shop" (the app historically carried two
  *     methods, 'Cash at Hassan shop' + 'Cash at Balla shop', PR #452).
  *  2. The default chip is "Owner Office" (cash given at the office),
  *     NOT direct/apne-paas.
@@ -14,7 +14,7 @@
  * Pins:
  *  - chip derivation: distinct canonical collectors from PAYMENT_METHODS
  *    via shop-settlement's shopCollectorMethods == [Waseem Abbasi Shop,
- *    Hassan Balla Shop] (Waseem first), each with its canonical method;
+ *    Hassan Shop] (Waseem first), each with its canonical method;
  *    a future "Cash at X shop" method surfaces automatically;
  *  - Quick Collect choices: Owner Office first (method 'Cash'), then the
  *    derived shops; the mock-DOM controller shows the sub-row only for
@@ -22,8 +22,8 @@
  *    exact method string the submit records through
  *    executeQuickCollection;
  *  - unification: legacy 'Cash at Hassan shop' Rs 1,000 + legacy
- *    'Cash at Balla shop' Rs 2,000 + new 'Cash at Hassan Balla shop'
- *    Rs 500 produce ONE summary "Hassan Balla Shop" with unsettled
+ *    'Cash at Balla shop' Rs 2,000 + new 'Cash at Hassan shop'
+ *    Rs 500 produce ONE summary "Hassan Shop" with unsettled
  *    Rs 3,500; settlement handover + Roznamcha + Owner Khata read the
  *    unified name; the stored payment objects are never modified;
  *  - Speed Entry letters H and B keep their legacy recorded strings and
@@ -65,7 +65,7 @@ const payment = (id, overrides) => ({ id, date: '2026-10-06', amount: 0, method:
 test('derivation: distinct canonical collectors from PAYMENT_METHODS, Waseem first', () => {
   assert.deepEqual(shopCollectorMethods(PAYMENT_METHODS), [
     { shop: 'Waseem Abbasi Shop', method: 'Cash at Waseem Abbasi shop' },
-    { shop: 'Hassan Balla Shop', method: 'Cash at Hassan Balla shop' }
+    { shop: 'Hassan Shop', method: 'Cash at Hassan shop' }
   ]);
   // A future shop method surfaces automatically through the same seam.
   assert.deepEqual(shopCollectorMethods([...PAYMENT_METHODS, 'Cash at Rahim shop']).at(-1),
@@ -75,10 +75,10 @@ test('derivation: distinct canonical collectors from PAYMENT_METHODS, Waseem fir
 });
 
 test('derivation: canonicalShopName unifies only the one split shop identity', () => {
-  assert.equal(canonicalShopName('Hassan Shop'), 'Hassan Balla Shop');
-  assert.equal(canonicalShopName('Balla Shop'), 'Hassan Balla Shop');
-  assert.equal(canonicalShopName('Hassan Balla Shop'), 'Hassan Balla Shop');
-  assert.equal(canonicalShopName('hassan shop'), 'Hassan Balla Shop');
+  assert.equal(canonicalShopName('Hassan Shop'), 'Hassan Shop');
+  assert.equal(canonicalShopName('Balla Shop'), 'Hassan Shop');
+  assert.equal(canonicalShopName('Hassan Shop'), 'Hassan Shop');
+  assert.equal(canonicalShopName('hassan shop'), 'Hassan Shop');
   assert.equal(canonicalShopName('Waseem Abbasi Shop'), 'Waseem Abbasi Shop');
   assert.equal(canonicalShopName('Waseem'), 'Waseem');
   assert.equal(canonicalShopName('Ahmed Shop'), 'Ahmed Shop');
@@ -91,7 +91,7 @@ test('choices: Owner Office default first, then the derived shops with exact met
   assert.equal(choices.length, 3);
   assert.deepEqual(choices[0], { key: 'office', shop: null, method: 'Cash', labelKey: 'cashshop_owner_office', label: null });
   assert.deepEqual(choices[1], { key: 'shop:Waseem Abbasi Shop', shop: 'Waseem Abbasi Shop', method: 'Cash at Waseem Abbasi shop', labelKey: null, label: 'Waseem Abbasi Shop' });
-  assert.deepEqual(choices[2], { key: 'shop:Hassan Balla Shop', shop: 'Hassan Balla Shop', method: 'Cash at Hassan Balla shop', labelKey: null, label: 'Hassan Balla Shop' });
+  assert.deepEqual(choices[2], { key: 'shop:Hassan Shop', shop: 'Hassan Shop', method: 'Cash at Hassan shop', labelKey: null, label: 'Hassan Shop' });
   for (const choice of choices) assert.ok(PAYMENT_METHODS.includes(choice.method), `${choice.method} is a real method`);
 });
 
@@ -103,7 +103,7 @@ function unificationState() {
       bill('2026-10', [
         payment('p-hassan', { date: '2026-10-05', amount: 1000, method: 'Cash at Hassan shop' }),
         payment('p-balla', { date: '2026-10-06', amount: 2000, method: 'Cash at Balla shop' }),
-        payment('p-unified', { date: '2026-10-07', amount: 500, method: 'Cash at Hassan Balla shop' })
+        payment('p-unified', { date: '2026-10-07', amount: 500, method: 'Cash at Hassan shop' })
       ])
     ])],
     expenses: []
@@ -116,19 +116,19 @@ test('unification: legacy Hassan + legacy Balla + new payments form ONE summary 
 
   const summaries = buildShopSummaries(state, [], REF);
   assert.equal(summaries.length, 1, 'exactly one shop summary — no Hassan/Balla split');
-  assert.equal(summaries[0].shop, 'Hassan Balla Shop');
+  assert.equal(summaries[0].shop, 'Hassan Shop');
   assert.equal(summaries[0].unsettled, 3500);
   assert.equal(summaries[0].totalCollected, 3500);
   assert.equal(summaries[0].receiptCount, 3);
   assert.deepEqual(collectShopPayments(state).map((p) => p.shop),
-    ['Hassan Balla Shop', 'Hassan Balla Shop', 'Hassan Balla Shop']);
+    ['Hassan Shop', 'Hassan Shop', 'Hassan Shop']);
 
   // A settlement stored under a LEGACY name joins the same summary when
   // read (its last-handover date counts) — the record is not rewritten.
   const legacyRecord = { id: 's-old', shop: 'Balla Shop', amount: 400, date: '2026-10-08', note: '', allocations: [], createdAt: '' };
   const withLegacy = buildShopSummaries(state, [legacyRecord], REF);
   assert.equal(withLegacy.length, 1);
-  assert.equal(withLegacy[0].shop, 'Hassan Balla Shop');
+  assert.equal(withLegacy[0].shop, 'Hassan Shop');
   assert.equal(withLegacy[0].lastHandoverDate, '2026-10-08');
   assert.equal(legacyRecord.shop, 'Balla Shop', 'stored settlement record untouched');
 
@@ -138,29 +138,29 @@ test('unification: legacy Hassan + legacy Balla + new payments form ONE summary 
 
 test('unification: handover, Roznamcha and Owner Khata all read the unified name', () => {
   const state = unificationState();
-  const { state: settledState, settlement, leftover } = applySettlement(state, 'Hassan Balla Shop', 3500, '2026-10-09', '');
+  const { state: settledState, settlement, leftover } = applySettlement(state, 'Hassan Shop', 3500, '2026-10-09', '');
   assert.equal(leftover, 0);
-  assert.equal(settlement.shop, 'Hassan Balla Shop');
+  assert.equal(settlement.shop, 'Hassan Shop');
   assert.equal(settlement.amount, 3500);
   assert.equal(buildShopSummaries(settledState, [settlement], REF)[0].unsettled, 0);
 
   assert.deepEqual(collectShopHandovers([settlement], '2026-10-09'),
-    [{ shop: 'Hassan Balla Shop', amount: 3500 }]);
+    [{ shop: 'Hassan Shop', amount: 3500 }]);
   const day = buildRoznamchaDay(settledState, [], '2026-10-09', [settlement]);
   assert.equal(day.shopIn, 3500);
-  assert.deepEqual(day.handovers, [{ shop: 'Hassan Balla Shop', amount: 3500 }]);
+  assert.deepEqual(day.handovers, [{ shop: 'Hassan Shop', amount: 3500 }]);
 
   const report = buildOwnerKhataReport(settledState, '2026-10', { settlements: [settlement], referenceDate: REF });
   assert.deepEqual(
-    report.collectionChannels.find((row) => row.channel === 'Hassan Balla Shop'),
-    { channel: 'Hassan Balla Shop', kind: 'shop', amount: 3500, count: 3 }
+    report.collectionChannels.find((row) => row.channel === 'Hassan Shop'),
+    { channel: 'Hassan Shop', kind: 'shop', amount: 3500, count: 3 }
   );
-  assert.deepEqual(report.shopSettledByShop, [{ shop: 'Hassan Balla Shop', amount: 3500, count: 1 }]);
+  assert.deepEqual(report.shopSettledByShop, [{ shop: 'Hassan Shop', amount: 3500, count: 1 }]);
 
   // The three stored payments still carry their original method strings.
   assert.deepEqual(
     settledState.customers[0].bills[0].payments.map((p) => p.method),
-    ['Cash at Hassan shop', 'Cash at Balla shop', 'Cash at Hassan Balla shop']
+    ['Cash at Hassan shop', 'Cash at Balla shop', 'Cash at Hassan shop']
   );
 });
 
@@ -191,7 +191,7 @@ test('speed entry: H and B rows keep legacy strings and settle onto the unified 
 
   const summaries = buildShopSummaries(nextState, []);
   assert.equal(summaries.length, 1);
-  assert.equal(summaries[0].shop, 'Hassan Balla Shop');
+  assert.equal(summaries[0].shop, 'Hassan Shop');
   assert.equal(summaries[0].unsettled, 3000);
 });
 
@@ -201,8 +201,8 @@ test('commission: a rule stored under a legacy shop key applies to the unified c
   const legacyRule = { collectorKey: 'shop:Balla Shop', kind: 'shop', label: 'Balla Shop', mode: 'perReceipt', perReceiptFixed: 25, percentageOfCollection: 0 };
   const cleaned = sanitizeCommissionRules([legacyRule]);
   assert.equal(cleaned.length, 1);
-  assert.equal(cleaned[0].collectorKey, 'shop:Hassan Balla Shop');
-  assert.equal(cleaned[0].label, 'Hassan Balla Shop');
+  assert.equal(cleaned[0].collectorKey, 'shop:Hassan Shop');
+  assert.equal(cleaned[0].label, 'Hassan Shop');
   assert.equal(cleaned[0].perReceiptFixed, 25);
 
   // Both legacy spellings configured -> ONE unified rule (first wins).
@@ -220,7 +220,7 @@ test('commission: a rule stored under a legacy shop key applies to the unified c
     expenses: []
   };
   const report = buildMonthlyCommission(state, [legacyRule], '2026-10');
-  const row = report.rows.find((r) => r.key === 'shop:Hassan Balla Shop');
+  const row = report.rows.find((r) => r.key === 'shop:Hassan Shop');
   assert.ok(row, 'unified row exists');
   assert.equal(row.receipts, 1);
   assert.equal(row.commission, 25, 'the legacy-keyed rule still earns on the unified collector');
@@ -345,7 +345,7 @@ async function submitAndConfirm(getEl, getState) {
   await getEl('quickCollectPaymentForm').dispatch('submit');
 }
 
-test('QC controller: sub-row shows for Cash with Owner Office default; Hassan Balla chip records the new method', async () => {
+test('QC controller: sub-row shows for Cash with Owner Office default; Hassan chip records the new method', async () => {
   await withController(qcFixtureState(), async ({ controller, getEl, getState }) => {
     controller.open('seed-001');
     getEl('quickCollectMethodSelect').value = 'Cash'; await getEl('quickCollectMethodSelect').dispatch('change'); // Batch26: operator picks Cash
@@ -355,18 +355,18 @@ test('QC controller: sub-row shows for Cash with Owner Office default; Hassan Ba
 
     const chips = getEl('quickCollectShopChips').children;
     assert.deepEqual(chips.map((c) => c.getAttribute('data-shop-method')),
-      ['Cash', 'Cash at Waseem Abbasi shop', 'Cash at Hassan Balla shop']);
+      ['Cash', 'Cash at Waseem Abbasi shop', 'Cash at Hassan shop']);
     assert.deepEqual(chips.map((c) => c.textContent),
-      ['Owner Office', 'Waseem Abbasi Shop', 'Hassan Balla Shop']);
+      ['Owner Office', 'Waseem Abbasi Shop', 'Hassan Shop']);
     assert.deepEqual(chips.map((c) => c.getAttribute('aria-checked')), ['true', 'false', 'false'],
       'Owner Office is the default selection');
 
     await chips[2].click();
-    assert.equal(getEl('quickCollectMethodSelect').value, 'Cash at Hassan Balla shop');
+    assert.equal(getEl('quickCollectMethodSelect').value, 'Cash at Hassan shop');
     assert.deepEqual(chips.map((c) => c.getAttribute('aria-checked')), ['false', 'false', 'true']);
 
     await submitAndConfirm(getEl, getState);
-    assert.deepEqual(recordedMethods(getState()), ['Cash at Hassan Balla shop'],
+    assert.deepEqual(recordedMethods(getState()), ['Cash at Hassan shop'],
       'the save records the unified shop method through executeQuickCollection');
   });
 });
@@ -433,6 +433,6 @@ test('wiring: markup hosts, token-only CSS, and the module seams are in place', 
   assert.ok(!/#[0-9a-fA-F]{3,8}|rgba?\(/.test(activeRule[0]), 'qc-shop-chip active uses theme tokens only');
 
   // The resolver itself: both legacy mentions land on the one collector.
-  assert.equal(resolveShopCollector('Cash', 'Balla shop'), 'Hassan Balla Shop');
-  assert.equal(resolveShopCollector('Cash at Hassan Balla shop'), 'Hassan Balla Shop');
+  assert.equal(resolveShopCollector('Cash', 'Balla shop'), 'Hassan Shop');
+  assert.equal(resolveShopCollector('Cash at Hassan shop'), 'Hassan Shop');
 });

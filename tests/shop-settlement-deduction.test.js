@@ -78,8 +78,8 @@ test('valid split: netCash + deduction === gross settles every receipt and stamp
   // Per-shop separation still holds with a split. (Re-pinned at the
   // SISP-149 reconciliation: on current main the legacy 'Cash at Hassan
   // shop' method derives to the ONE canonical collector from
-  // OWNER-CASH-SHOP, 'Hassan Balla Shop'.)
-  assert.equal(summaries.find((s) => s.shop === 'Hassan Balla Shop').unsettled, 2000);
+  // OWNER-CASH-SHOP, 'Hassan Shop'.)
+  assert.equal(summaries.find((s) => s.shop === 'Hassan Shop').unsettled, 2000);
 });
 
 test('broken split is refused and records nothing', () => {
@@ -203,9 +203,9 @@ test('roznamcha: net cash inflow line plus the deduction memo, from the real bui
 test('roznamcha: legacy handover entry is exactly the pre-split shape', () => {
   const legacy = { id: 's-legacy', shop: 'Hassan Shop', amount: 2000, date: HANDOVER_DATE, note: '', allocations: [], createdAt: '' };
   // Shape is exactly the pre-split shape (no gross/deduction memo keys);
-  // the name reads under the canonical 'Hassan Balla Shop' per
+  // the name reads under the canonical 'Hassan Shop' per
   // OWNER-CASH-SHOP on current main — the stored record is not rewritten.
-  assert.deepEqual(collectShopHandovers([legacy], HANDOVER_DATE), [{ shop: 'Hassan Balla Shop', amount: 2000 }]);
+  assert.deepEqual(collectShopHandovers([legacy], HANDOVER_DATE), [{ shop: 'Hassan Shop', amount: 2000 }]);
   const view = buildRoznamchaDay(fixture(), [], HANDOVER_DATE, [legacy]);
   assert.equal(view.shopIn, 2000);
   assert.doesNotMatch(generateRoznamchaSummaryText(view), /Shop deduction/);
@@ -219,11 +219,11 @@ test('roznamcha: a fully deducted handover still shows its deduction memo on a c
   assert.equal(view.shopIn, 0, 'no cash reached the drawer');
   // Recorded under the canonical name (applySettlement canonicalizes the
   // legacy 'Hassan Shop' argument, OWNER-CASH-SHOP on current main).
-  assert.deepEqual(view.handovers, [{ shop: 'Hassan Balla Shop', amount: 0, gross: 2000, deduction: 2000 }]);
+  assert.deepEqual(view.handovers, [{ shop: 'Hassan Shop', amount: 0, gross: 2000, deduction: 2000 }]);
   const closedDays = closeRoznamchaDay([], view, null);
   const closedView = buildRoznamchaDay(state, closedDays, HANDOVER_DATE, [settlement]);
   assert.equal(closedView.closed, true);
-  assert.deepEqual(closedView.handovers, [{ shop: 'Hassan Balla Shop', amount: 0, gross: 2000, deduction: 2000 }],
+  assert.deepEqual(closedView.handovers, [{ shop: 'Hassan Shop', amount: 0, gross: 2000, deduction: 2000 }],
     'the frozen snapshot keeps the split memo');
 });
 

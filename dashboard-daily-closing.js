@@ -225,10 +225,10 @@ export function resolveShopLocation(method, paidBy = '') {
     return 'Waseem Abbasi Shop';
   }
   // OWNER-CASH-SHOP: Hassan and his famous "Balla" shop are ONE shop —
-  // either mention resolves to the single location "Hassan Balla Shop",
+  // either mention resolves to the single location "Hassan Shop",
   // matching shop-settlement.js resolveShopCollector.
   if (m.includes('hassan') || p.includes('hassan') || m.includes('balla') || p.includes('balla')) {
-    return 'Hassan Balla Shop';
+    return 'Hassan Shop';
   }
   if (isPhysicalCashMethod(method)) {
     return 'Direct Field / Doorstep Cash';

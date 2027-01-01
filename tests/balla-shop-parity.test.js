@@ -6,7 +6,7 @@
 //
 // OWNER-CASH-SHOP (2026-10-31) SUPERSEDES the split: the owner clarified
 // the person is Hassan and his famous shop is "Balla" — ONE shop,
-// written "Hassan Balla Shop". The parity intent is unchanged (every
+// written "Hassan Shop". The parity intent is unchanged (every
 // surface derives the SAME shop list from the one source; no card before
 // the first payment; a Balla-method payment settles cleanly through
 // roznamcha and owner-khata) — only the canonical name unified. Legacy
@@ -47,7 +47,7 @@ function canonicalShops() {
 
 test('parity: every surface derives the SAME shop list from the one source', () => {
   const canonical = canonicalShops();
-  assert.deepEqual(canonical, ['Waseem Abbasi Shop', 'Hassan Balla Shop']);
+  assert.deepEqual(canonical, ['Waseem Abbasi Shop', 'Hassan Shop']);
   // (c) QR Khata card shop list is the canonical list — derived, not a
   // second hardcoded copy that can drift from the settlement module.
   assert.deepEqual([...KHATA_PAYMENT_SHOPS], canonical);
@@ -55,14 +55,14 @@ test('parity: every surface derives the SAME shop list from the one source', () 
   // the same order — one button for the unified shop, recording its
   // canonical method.
   assert.deepEqual(fieldModeShopMethods().map((s) => resolveShopCollector(s.method)), canonical);
-  assert.ok(fieldModeShopMethods().some((s) => s.method === 'Cash at Hassan Balla shop'));
+  assert.ok(fieldModeShopMethods().some((s) => s.method === 'Cash at Hassan shop'));
 });
 
-test('parity: printed QR Khata card shows Waseem · Hassan Balla Shop', () => {
+test('parity: printed QR Khata card shows Waseem · Hassan Shop', () => {
   const model = buildKhataCardModel({ id: 'c1', customerNumber: 1, name: 'Test Customer 01' });
-  assert.deepEqual(model.shops, ['Waseem Abbasi Shop', 'Hassan Balla Shop']);
+  assert.deepEqual(model.shops, ['Waseem Abbasi Shop', 'Hassan Shop']);
   const html = buildKhataCardPrintHtml(model, null);
-  assert.ok(html.includes('Pay at: Waseem Abbasi Shop · Hassan Balla Shop'));
+  assert.ok(html.includes('Pay at: Waseem Abbasi Shop · Hassan Shop'));
 });
 
 test('PR #452 rule: no unified-shop settlement card before its first shop payment', () => {
@@ -85,7 +85,7 @@ test('PR #452 rule: no unified-shop settlement card before its first shop paymen
     expenses: []
   };
   const after = buildShopSummaries(withBalla, [], REF);
-  assert.equal(after.find((s) => s.shop === 'Hassan Balla Shop')?.unsettled, 2500);
+  assert.equal(after.find((s) => s.shop === 'Hassan Shop')?.unsettled, 2500);
 });
 
 test('SPEC PIN: Rs. 2,500 Balla payment -> unsettled -> roznamcha -> owner khata', () => {
@@ -98,14 +98,14 @@ test('SPEC PIN: Rs. 2,500 Balla payment -> unsettled -> roznamcha -> owner khata
   // (a) Shop Settlement: unsettled cash at the unified shop rises by Rs. 2,500.
   const summaries = buildShopSummaries(state, [], REF);
   assert.equal(summaries.length, 1);
-  assert.equal(summaries[0].shop, 'Hassan Balla Shop');
+  assert.equal(summaries[0].shop, 'Hassan Shop');
   assert.equal(summaries[0].unsettled, 2500);
 
   // Handover of the full Rs. 2,500 on 2026-10-07 (called with the legacy
   // shop name, as an older screen would — it records canonically).
   const { state: settledState, settlement, leftover } = applySettlement(state, 'Balla Shop', 2500, '2026-10-07');
   assert.equal(leftover, 0);
-  assert.equal(settlement.shop, 'Hassan Balla Shop');
+  assert.equal(settlement.shop, 'Hassan Shop');
   assert.equal(settlement.amount, 2500);
   assert.equal(buildShopSummaries(settledState, [settlement], REF)[0].unsettled, 0);
 
@@ -113,7 +113,7 @@ test('SPEC PIN: Rs. 2,500 Balla payment -> unsettled -> roznamcha -> owner khata
   // the shop-method bill payment itself is NOT direct drawer cash.
   const day = buildRoznamchaDay(settledState, [], '2026-10-07', [settlement]);
   assert.equal(day.shopIn, 2500);
-  assert.deepEqual(day.handovers, [{ shop: 'Hassan Balla Shop', amount: 2500 }]);
+  assert.deepEqual(day.handovers, [{ shop: 'Hassan Shop', amount: 2500 }]);
   const payDay = buildRoznamchaDay(settledState, [], '2026-10-06', [settlement]);
   assert.equal(payDay.shopIn, 0);
   assert.equal(payDay.cashIn, 0);
@@ -121,20 +121,19 @@ test('SPEC PIN: Rs. 2,500 Balla payment -> unsettled -> roznamcha -> owner khata
   // (d) Owner Khata: unified-shop collected channel + settled-by-shop totals.
   const report = buildOwnerKhataReport(settledState, '2026-10', { settlements: [settlement], referenceDate: REF });
   assert.deepEqual(
-    report.collectionChannels.find((row) => row.channel === 'Hassan Balla Shop'),
-    { channel: 'Hassan Balla Shop', kind: 'shop', amount: 2500, count: 1 }
+    report.collectionChannels.find((row) => row.channel === 'Hassan Shop'),
+    { channel: 'Hassan Shop', kind: 'shop', amount: 2500, count: 1 }
   );
   assert.equal(report.shopSettled, 2500);
   assert.equal(report.shopSettledCount, 1);
-  assert.deepEqual(report.shopSettledByShop, [{ shop: 'Hassan Balla Shop', amount: 2500, count: 1 }]);
+  assert.deepEqual(report.shopSettledByShop, [{ shop: 'Hassan Shop', amount: 2500, count: 1 }]);
 });
 
-test('parity: kist down-payment method select offers Balla alongside the other shops', () => {
+test('parity: kist down-payment method select sirf Hassan Shop, Balla alag nahi (Chief 2027-01-01)', () => {
   const appSource = readFileSync(join(here, '..', 'app.js'), 'utf8');
   const kistSelect = appSource.match(/profileKistDownPaymentMethod[\s\S]{0,400}/)?.[0] || '';
   assert.ok(kistSelect.includes("'Cash at Waseem Abbasi shop'"));
   assert.ok(kistSelect.includes("'Cash at Hassan shop'"));
-  assert.ok(kistSelect.includes("'Cash at Balla shop'"));
-  // OWNER-CASH-SHOP: the unified shop's own method is offered too.
-  assert.ok(kistSelect.includes("'Cash at Hassan Balla shop'"));
+  assert.ok(!kistSelect.includes("'Cash at Balla shop'"), 'Balla alag naam show nahi');
+  assert.ok(!kistSelect.includes("'Cash at Hassan Balla shop'"), 'Hassan Balla naam khatam');
 });

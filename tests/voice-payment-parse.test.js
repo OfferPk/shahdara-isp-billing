@@ -160,9 +160,9 @@ test('parser: method table maps to exact PAYMENT_METHODS strings', () => {
   assert.equal(parse('Sikandar 3000 bank transfer').method, 'Bank Transfer');
   assert.equal(parse('Sikandar 3000 nagad').method, 'Cash');
   assert.equal(parse('Sikandar 3000 naqad').method, 'Cash');
-  assert.equal(parse('Sikandar 3000 balla').method, 'Cash at Balla shop');
+  assert.equal(parse('Sikandar 3000 balla').method, 'Cash at Hassan shop');
   assert.equal(parse('Test Khan 1500 Hassan shop').method, 'Cash at Hassan shop');
-  assert.equal(parse('Test Khan 1500 hassan balla').method, 'Cash at Hassan Balla shop');
+  assert.equal(parse('Test Khan 1500 hassan balla').method, 'Cash at Hassan shop');
   assert.equal(parse('Test Khan 1500 waseem').method, 'Cash at Waseem Abbasi shop');
   assert.equal(parse('سکندر 3000 جاز کیش').method, 'JazzCash');
   assert.equal(parse('سکندر 3000 ایزی پیسہ').method, 'Easypaisa');

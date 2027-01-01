@@ -32,7 +32,7 @@ import {
 //   day 3 : Easypaisa 1,000 (recorded on the SEPTEMBER bill, dated Oct)
 //   day 5 : JazzCash 2,000 · Hassan shop 2,500 · Balla shop 3,000
 //           (reconciliation vs current main: both legacy shop methods
-//           derive to the ONE canonical collector 'Hassan Balla Shop'
+//           derive to the ONE canonical collector 'Hassan Shop'
 //           — shop-settlement.js resolveShopCollector, OWNER-CASH-SHOP —
 //           so day 5's shop column is 5,500 combined)
 //   day 10: Bank Transfer 1,200 · (Cash 5,000 VOIDED — must not appear)
@@ -129,7 +129,7 @@ test('matrix: day buckets carry the exact recorded amounts', () => {
   assert.equal(day1.receiptCount, 2);
   assert.equal(day1.totalCents, 450000);
   const day5 = matrix.days[4];
-  assert.equal(day5.shops['Hassan Balla Shop'], 550000);
+  assert.equal(day5.shops['Hassan Shop'], 550000);
   assert.equal(day5.digitalCents, 200000);
   assert.equal(day5.receiptCount, 3);
   assert.equal(day5.totalCents, 750000);
@@ -182,8 +182,8 @@ test('matrix: shop columns are derived from the data, in stable order', () => {
   const matrix = buildDailyMethodMatrix(fixtureState(), '2026-10');
   // 'Imran Shop' is NOT one of the spec's three named shops — it still
   // gets its own column because the data contains it.
-  assert.deepEqual(matrix.shopNames, ['Waseem Abbasi Shop', 'Hassan Balla Shop', 'Imran Shop']);
-  assert.equal(matrix.totals.shops['Hassan Balla Shop'], 550000);
+  assert.deepEqual(matrix.shopNames, ['Waseem Abbasi Shop', 'Hassan Shop', 'Imran Shop']);
+  assert.equal(matrix.totals.shops['Hassan Shop'], 550000);
   assert.equal(matrix.totals.shops['Imran Shop'], 80000);
 });
 
@@ -196,9 +196,9 @@ test('classification: every recorded PAYMENT_METHODS value lands in its bucket',
     'Bank Transfer': { bucket: 'digital' },
     Raast: { bucket: 'digital' },
     'Cash at Waseem Abbasi shop': { bucket: 'shop', shop: 'Waseem Abbasi Shop' },
-    'Cash at Hassan shop': { bucket: 'shop', shop: 'Hassan Balla Shop' },
-    'Cash at Balla shop': { bucket: 'shop', shop: 'Hassan Balla Shop' },
-    'Cash at Hassan Balla shop': { bucket: 'shop', shop: 'Hassan Balla Shop' }
+    'Cash at Hassan shop': { bucket: 'shop', shop: 'Hassan Shop' },
+    'Cash at Balla shop': { bucket: 'shop', shop: 'Hassan Shop' },
+    'Cash at Hassan Balla shop': { bucket: 'shop', shop: 'Hassan Shop' }
   };
   for (const method of PAYMENT_METHODS) {
     assert.deepEqual(classifyDailyMatrixPayment({ method }), expected[method], method);
@@ -249,13 +249,13 @@ test('csv: headers carry one column per derived shop; totals row reconciles', ()
   const matrix = buildDailyMethodMatrix(fixtureState(), '2026-10');
   const headers = dailyMatrixCsvHeaders(matrix);
   assert.deepEqual(headers.map((h) => h.label), [
-    'Day', 'Direct Cash', 'Waseem Abbasi Shop', 'Hassan Balla Shop', 'Imran Shop',
+    'Day', 'Direct Cash', 'Waseem Abbasi Shop', 'Hassan Shop', 'Imran Shop',
     'Digital (JazzCash/Easypaisa/Bank)', 'Receipts', 'Day Total'
   ]);
   const rows = dailyMatrixCsvRows(matrix);
   assert.equal(rows.length, 32); // 31 days + totals row
   const day5 = rows.find((r) => r.day === '2026-10-05');
-  assert.equal(day5.shop1, 5500); // Hassan Balla column (Hassan 2,500 + Balla 3,000)
+  assert.equal(day5.shop1, 5500); // Hassan column (Hassan 2,500 + Balla 3,000)
   assert.equal(day5.total, 7500);
   const totalRow = rows[rows.length - 1];
   assert.equal(totalRow.day, 'Total');

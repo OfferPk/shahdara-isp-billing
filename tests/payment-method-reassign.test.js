@@ -45,7 +45,7 @@ test('shop-to-shop: figures move between trays, receipt id and number unchanged,
     bill('2026-10', [payment('p1', { amount: 3000, method: 'Cash at Waseem Abbasi shop', receiptNumber: 'RCP-TEST-1' })])
   ])] };
   assert.equal(unsettledOf(state, 'Waseem Abbasi Shop'), 3000);
-  assert.equal(unsettledOf(state, 'Hassan Balla Shop'), 0);
+  assert.equal(unsettledOf(state, 'Hassan Shop'), 0);
 
   const custBefore = state.customers[0];
   const receiptBefore = buildPaymentReceipt(custBefore, custBefore.bills[0], custBefore.bills[0].payments[0]);
@@ -55,7 +55,7 @@ test('shop-to-shop: figures move between trays, receipt id and number unchanged,
   assert.equal(moved.id, 'p1', 'receipt id unchanged');
   assert.equal(moved.method, 'Cash at Hassan shop');
   assert.equal(unsettledOf(next, 'Waseem Abbasi Shop'), 0, 'old shop tray drops by the full amount');
-  assert.equal(unsettledOf(next, 'Hassan Balla Shop'), 3000, 'new shop tray rises by the full amount');
+  assert.equal(unsettledOf(next, 'Hassan Shop'), 3000, 'new shop tray rises by the full amount');
   // Input state is never mutated.
   assert.equal(getPayment(state, 'c1', '2026-10', 'p1').method, 'Cash at Waseem Abbasi shop');
 
@@ -73,11 +73,11 @@ test('cash-to-shop: the payment leaves the Roznamcha drawer count and joins the 
   ])] };
   const drawerTotal = (s) => collectDirectCashPayments(s, '2026-10-06').reduce((sum, row) => sum + row.amount, 0);
   assert.equal(drawerTotal(state), 2000);
-  assert.equal(unsettledOf(state, 'Hassan Balla Shop'), 0);
+  assert.equal(unsettledOf(state, 'Hassan Shop'), 0);
 
   const next = reassignPaymentMethod(state, 'c1', '2026-10', 'p1', { method: 'Cash at Balla shop' }, REF);
   assert.equal(drawerTotal(next), 0, 'no longer direct drawer cash');
-  assert.equal(unsettledOf(next, 'Hassan Balla Shop'), 2000, 'now sits in the Balla tray');
+  assert.equal(unsettledOf(next, 'Hassan Shop'), 2000, 'now sits in the Balla tray');
 });
 
 test('shop-to-digital: tray -> wallet, and the strict TID rule is enforced exactly like a fresh recording', () => {
@@ -86,7 +86,7 @@ test('shop-to-digital: tray -> wallet, and the strict TID rule is enforced exact
   ])] };
   const walletOf = (s) => buildWalletReconciliation(s.customers, '2026-10').byWallet.Easypaisa.amount;
   assert.equal(walletOf(state), 0);
-  assert.equal(unsettledOf(state, 'Hassan Balla Shop'), 1500);
+  assert.equal(unsettledOf(state, 'Hassan Shop'), 1500);
 
   // No TID and no override reason -> refused, record untouched.
   assert.throws(
@@ -101,7 +101,7 @@ test('shop-to-digital: tray -> wallet, and the strict TID rule is enforced exact
   assert.equal(moved.method, 'Easypaisa');
   assert.equal(moved.transactionId, 'EP-778899');
   assert.equal(moved.reference, 'EP-778899');
-  assert.equal(unsettledOf(withTid, 'Hassan Balla Shop'), 0);
+  assert.equal(unsettledOf(withTid, 'Hassan Shop'), 0);
   assert.equal(walletOf(withTid), 1500);
 
   // Override reason instead of a TID -> also succeeds (same escape hatch
@@ -244,11 +244,11 @@ test('paidBy that names a shop is channel data: cleared on a move elsewhere, fla
   ])] };
   // Legacy attribution: method Cash + paidBy "Hassan" already sits in the
   // Hassan tray today.
-  assert.equal(unsettledOf(state, 'Hassan Balla Shop'), 1800);
+  assert.equal(unsettledOf(state, 'Hassan Shop'), 1800);
   const next = reassignPaymentMethod(state, 'c1', '2026-10', 'p1', { method: 'JazzCash', transactionId: 'JC-9' }, REF);
   const moved = getPayment(next, 'c1', '2026-10', 'p1');
   assert.equal(moved.paidBy, undefined, 'shop-naming payer text cleared so the move takes effect');
-  assert.equal(unsettledOf(next, 'Hassan Balla Shop'), 0);
+  assert.equal(unsettledOf(next, 'Hassan Shop'), 0);
   assert.equal(buildWalletReconciliation(next.customers, '2026-10').byWallet.JazzCash.amount, 1800);
   assert.equal(moved.methodCorrections[0].paidByCleared, true);
 

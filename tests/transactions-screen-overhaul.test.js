@@ -32,7 +32,7 @@ function ledgerFixture() {
   return [
     { paymentId: 'seed-tx-01', customerId: 'seed-tx-c1', customerNumber: 101, customerName: 'Ahmed Raza', customerPhone: '03012345670', amount: 1500, date: '2026-11-10', month: '2026-11', method: 'Cash', status: 'paid', receiptNumber: 'RCPT-101-202611-01' },
     { paymentId: 'seed-tx-02', customerId: 'seed-tx-c2', customerNumber: 102, customerName: 'Bilal Hussain', customerPhone: '03012345671', amount: 2000, date: '2026-11-09', month: '2026-11', method: 'EasyPaisa', status: 'partial', transactionId: 'TRF20261109AB', receiptNumber: 'RCPT-102-202611-01' },
-    { paymentId: 'seed-tx-03', customerId: 'seed-tx-c3', customerNumber: 103, customerName: 'Usman Ghani', customerPhone: '03012345672', amount: 500, date: '2026-11-09', month: '2026-11', method: 'Cash at Hassan Balla shop', status: 'paid', receiptNumber: 'RCPT-103-202611-01' },
+    { paymentId: 'seed-tx-03', customerId: 'seed-tx-c3', customerNumber: 103, customerName: 'Usman Ghani', customerPhone: '03012345672', amount: 500, date: '2026-11-09', month: '2026-11', method: 'Cash at Hassan shop', status: 'paid', receiptNumber: 'RCPT-103-202611-01' },
     { paymentId: 'seed-tx-04', customerId: 'seed-tx-c4', customerNumber: 104, customerName: 'Saad Malik', customerPhone: '03012345673', amount: 3000, date: '2026-11-08', month: '2026-11', method: 'JazzCash', status: 'paid', receiptNumber: 'RCPT-104-202611-01' },
   ];
 }
@@ -99,7 +99,7 @@ test('unified search: per-entry matcher covers live, reference, and receipt', ()
 // --- Shop Cash pill predicate ---
 
 test('shop cash: only "Cash at … shop" variants count, plain Cash does not', () => {
-  assert.equal(isShopCashLedgerMethod('Cash at Hassan Balla shop'), true);
+  assert.equal(isShopCashLedgerMethod('Cash at Hassan shop'), true);
   assert.equal(isShopCashLedgerMethod('Cash at Waseem Abbasi shop'), true);
   assert.equal(isShopCashLedgerMethod('CASH AT HASSAN BALLA SHOP'), true);
   assert.equal(isShopCashLedgerMethod('Cash at Hassan shop'), true);

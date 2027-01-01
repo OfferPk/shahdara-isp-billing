@@ -53,7 +53,7 @@ function mixedBatch(s) {
 test('methodOptionsHtml lists every payment method and marks exactly the selected one', () => {
   const methodOptionsHtml = need('methodOptionsHtml');
   const html = methodOptionsHtml('JazzCash');
-  for (const m of PAYMENT_METHODS) assert.ok(html.includes(`<option value="${m}"`), `missing option ${m}`);
+  for (const m of PAYMENT_METHODS) { const shown = !['Cash at Balla shop', 'Cash at Hassan Balla shop'].includes(m); assert.equal(html.includes(`<option value="${m}"`), shown, shown ? `missing option ${m}` : `Balla shakl show nahi ${m}`); }
   assert.match(html, /<option value="JazzCash" selected>/);
   assert.equal((html.match(/ selected/g) || []).length, 1, 'exactly one option is selected');
   assert.equal((methodOptionsHtml('Nope').match(/ selected/g) || []).length, 0, 'an unknown selection marks nothing');

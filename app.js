@@ -753,7 +753,7 @@ import './bulk-customer-import.js'; // SISP-53: self-wiring Excel/CSV import wiz
 import './bulk-onboarding-grid.js'; // SISP-172: self-wiring private roster import + bulk setup grid (dialog lives in index.html).
 import { applyDefaultCustomerRoster } from './default-customers.js';
 import { buildMonthlyScorecard, setupLinemanScorecardModal } from './lineman-scorecard.js';
-import { buildRecentPaymentsCard, filterRecentPayments, RECENT_PAYMENTS_ALL_FILTER } from './recent-payments.js';
+import { buildRecentPaymentsCard, buildRecentPaymentsInsights, filterRecentPayments, RECENT_PAYMENTS_ALL_FILTER } from './recent-payments.js';
 import { buildFuelEfficiency, fuelEfficiencyCardHtml, normalizeFuelMonth } from './fuel-efficiency-tracker.js';
 import { classifyCustomerDefaulter, defaulterSegmentChipHtml, segmentTemplateType, segmentStudioTemplateId } from './defaulter-risk-segment.js';
 import { buildCollectionVelocityComparison, renderCollectionVelocityRowsHtml } from './collection-velocity.js';
@@ -1298,6 +1298,7 @@ let selectedReportFilter = 'all';
 let includeArchivedInReport = false;
 let reportAreaFilter = null;
 let recentPaymentsFilter = RECENT_PAYMENTS_ALL_FILTER;
+let recentPaymentsMonth = '';
 // Batch3 Dashboard: PKT date the dashboard last rendered for —
 // the existing 60s/visibility checks re-render once when it rolls.
 let lastDashboardPktDate = null;
@@ -4118,7 +4119,27 @@ function renderDashboard() {
     if (recentPaymentsFilter !== RECENT_PAYMENTS_ALL_FILTER && !recentPills.some(pill => pill.key === recentPaymentsFilter)) {
       recentPaymentsFilter = RECENT_PAYMENTS_ALL_FILTER;
     }
-    const recentRows = filterRecentPayments(recentPool, recentPaymentsFilter, 3);
+    // Chief 2027-01-01: month filter (3 saal) + shop/channel graph.
+    const recentInsights = buildRecentPaymentsInsights(state, {
+      month: recentPaymentsMonth || undefined,
+      filterKey: recentPaymentsFilter,
+      currentMonth: localDate().slice(0, 7)
+    });
+    const recentMonthEl = $('#recentPaymentsMonth');
+    if (recentMonthEl) {
+      const monthWasFocused = document.activeElement === recentMonthEl;
+      recentMonthEl.innerHTML = [`<option value="">${escapeHtml(t('dash_recent_month_recent'))}</option>`,
+        ...recentInsights.monthOptions.map((m) => `<option value="${m}">${escapeHtml(displayMonthName(m))}</option>`)].join('');
+      recentMonthEl.value = recentPaymentsMonth;
+      if (!recentMonthEl.dataset.wired) {
+        recentMonthEl.dataset.wired = 'true';
+        recentMonthEl.addEventListener('change', () => { recentPaymentsMonth = recentMonthEl.value; renderDashboard(); });
+      }
+      if (monthWasFocused) recentMonthEl.focus({ preventScroll: true });
+    }
+    const recentRows = recentPaymentsMonth
+      ? recentInsights.selectedRows.slice(0, 5)
+      : filterRecentPayments(recentPool, recentPaymentsFilter, 3);
     const recentFiltersEl = $('#recentPaymentsFilters');
     if (recentFiltersEl) {
       recentFiltersEl.setAttribute('aria-label', t('dash_recent_filter_label'));
@@ -4154,9 +4175,11 @@ function renderDashboard() {
     // squeezed into it, and the note never lives inside the row template.
     const recentShowingEl = $('#recentPaymentsShowing');
     if (recentShowingEl) {
-      const recentFilteredTotal = recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER
-        ? recentCard.total
-        : (recentPills.find(pill => pill.key === recentPaymentsFilter)?.count ?? 0);
+      const recentFilteredTotal = recentPaymentsMonth
+        ? recentInsights.selected.count
+        : recentPaymentsFilter === RECENT_PAYMENTS_ALL_FILTER
+          ? recentCard.total
+          : (recentPills.find(pill => pill.key === recentPaymentsFilter)?.count ?? 0);
       if (recentFilteredTotal > recentRows.length) {
         recentShowingEl.textContent = t('dash_recent_showing', null, { shown: recentRows.length, total: recentFilteredTotal });
         recentShowingEl.hidden = false;
@@ -4172,6 +4195,32 @@ function renderDashboard() {
     recentPaymentsListEl.querySelectorAll('[data-print-receipt]').forEach(button => button.addEventListener('click', () => printPaymentReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
     recentPaymentsListEl.querySelectorAll('[data-png-receipt]').forEach(button => button.addEventListener('click', () => downloadPngReceipt(button.dataset.customerId, button.dataset.month, button.dataset.paymentId)));
     bindReceiptPhoneActions(recentPaymentsListEl);
+    const recentInsightsEl = $('#recentPaymentsInsights');
+    if (recentInsightsEl) {
+      if (!document.getElementById('recentPaymentsInsightsStyle')) {
+        const styleEl = document.createElement('style');
+        styleEl.id = 'recentPaymentsInsightsStyle';
+        styleEl.textContent = '.recent-payments-month-row{display:flex;align-items:center;gap:8px;margin:8px 0}.recent-payments-month{min-height:44px;font-size:16px;flex:1;min-width:0}.recent-insight{margin-top:10px;border-top:1px solid var(--border,#d8dee0);padding-top:10px}.recent-insight-title{font-weight:800}.recent-insight-line{opacity:.85}.recent-candles{display:flex;align-items:flex-end;gap:6px;height:92px;margin:10px 0 2px}.recent-candle{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}.recent-candle-bar{width:70%;max-width:34px;background:#0e7a5f;border-r'+'adius:6px 6px 0 0;min-height:2px}.recent-candle.is-selected .recent-candle-bar{background:#b45309}.recent-candle-amt{font-size:10px;white-space:nowrap}.recent-candle-month{font-size:10px;opacity:.75;white-space:nowrap}.recent-channel-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;margin-top:6px}.recent-channel-track{grid-column:1/-1;height:10px;background:rgba(127,127,127,.22);border-r'+'adius:999px;overflow:hidden}.recent-channel-fill{height:100%;background:#2563eb;border-r'+'adius:999px}';
+        document.head.appendChild(styleEl);
+      }
+      const ins = recentInsights;
+      const pctText = (v) => `${Number(v).toFixed(1)}`;
+      const title = ins.label
+        ? t('dash_recent_insight_title', null, { label: ins.label, month: displayMonthName(ins.selectedMonth) })
+        : t('dash_recent_insight_all', null, { month: displayMonthName(ins.selectedMonth) });
+      const candlesHtml = ins.candles.map((c) => `<div class="recent-candle${c.month === ins.selectedMonth ? ' is-selected' : ''}" title="${escapeHtml(displayMonthName(c.month))}"><span class="recent-candle-amt"><bdi>${escapeHtml(formatAmount(c.amount))}</bdi></span><div class="recent-candle-bar" style="height:${c.heightPct}%"></div><span class="recent-candle-month">${escapeHtml(displayMonthName(c.month).split(' ')[0].slice(0, 3))}</span></div>`).join('');
+      const channelsHtml = ins.channels.map((c) => `<div class="recent-channel-row"><span dir="auto">${escapeHtml(c.label)}</span><span><bdi>${escapeHtml(t('dash_recent_insight_channel_row', null, { amount: formatAmount(c.amount), customers: c.customers, amountPct: pctText(c.amountPct) }))}</bdi></span><div class="recent-channel-track"><div class="recent-channel-fill" style="width:${Math.min(100, c.amountPct)}%"></div></div></div>`).join('');
+      recentInsightsEl.innerHTML = `<div class="recent-insight">
+        <div class="recent-insight-title" dir="auto">${escapeHtml(title)}</div>
+        ${ins.monthTotal.count === 0 ? `<div class="recent-insight-line">${escapeHtml(t('dash_recent_insight_empty'))}</div>` : `
+        <div class="recent-insight-line"><bdi>${escapeHtml(t('dash_recent_insight_summary', null, { amount: formatAmount(ins.selected.amount), count: ins.selected.count, customers: ins.selected.customers }))}</bdi></div>
+        <div class="recent-insight-line"><bdi>${escapeHtml(t('dash_recent_insight_share', null, { amountPct: pctText(ins.selected.amountPct), customerPct: pctText(ins.selected.customerPct) }))}</bdi></div>
+        <div class="recent-candles" role="img" aria-label="${escapeHtml(title)}">${candlesHtml}</div>
+        <div class="recent-insight-line"><bdi>${escapeHtml(t('dash_recent_insight_prev', null, { month: displayMonthName(ins.prevMonth), amount: formatAmount(ins.prev.amount), count: ins.prev.count, customers: ins.prev.customers }))}</bdi></div>
+        <div class="recent-insight-title">${escapeHtml(t('dash_recent_insight_channels'))}</div>
+        ${channelsHtml}`}
+      </div>`;
+    }
     const recentAllBtn = $('#recentPaymentsAllBtn');
     if (recentAllBtn && !recentAllBtn.dataset.wired) {
       recentAllBtn.dataset.wired = 'true';
@@ -9420,7 +9469,7 @@ let transactionPageSize = 15;
 let transactionSortBy = 'date-desc';
 
 // Transactions Screen Overhaul: the method chip shows the short shop
-// name — "Hassan Balla Shop", not "Cash at Hassan Balla shop" — so
+// name — "Hassan Shop", not "Cash at Hassan shop" — so
 // the long badge can no longer squeeze the time out of the row. Any
 // method that is not a shop variant reads back unchanged.
 function shortTransactionMethodLabel(method) {
@@ -11071,7 +11120,7 @@ function renderCustomerProfileView(customer) {
   const kistPlansHtml = kistProgress.plans.length === 0
     ? `<p class="profile-kist-empty">${t('prof_kist_empty')}</p>`
     : kistProgress.plans.map((plan) => `<article class="kist-plan"><div class="kist-plan-head"><strong>${escapeHtml(plan.itemTitle)}</strong><span>${escapeHtml(plan.status === 'completed' ? t('prof_kist_status_completed') : t('prof_kist_status_active'))}</span></div><div class="kist-progress-track" role="progressbar" aria-label="${escapeHtml(t('prof_kist_progress_aria', null, { title: plan.itemTitle }))}" aria-valuenow="${plan.percentPaid}" aria-valuemin="0" aria-valuemax="100"><div class="kist-progress-fill" style="width: ${plan.percentPaid}%"></div></div><p class="kist-plan-meta">${escapeHtml(t('prof_kist_paid', null, { paid: plan.monthsPaid, total: plan.totalMonths, amount: formatAmount(plan.remainingAmount) }))}</p><p class="kist-plan-detail">${escapeHtml(t('prof_kist_detail', null, { monthly: formatAmount(plan.monthlyKist), billed: plan.monthsBilled, total: plan.totalMonths, amount: formatAmount(plan.totalAmount) }))}${plan.downPayment > 0 ? escapeHtml(t('prof_kist_down', null, { amount: formatAmount(plan.downPayment) })) : ''}${plan.startDate ? escapeHtml(t('prof_kist_from', null, { date: plan.startDate })) : ''}${plan.payoffAmount !== null || plan.payoffDate ? ` · ${escapeHtml(kistSettlementPresentation(plan).settledLabel)}` : ''}</p>${plan.monthsBilled === 0 ? `<button type="button" class="secondary-button text-button danger" data-profile-kist-remove="${escapeHtml(plan.id)}">${t('prof_kist_remove')}</button>` : ''}${kistSettlementPresentation(plan).canPayoff ? `<button type="button" class="secondary-button" data-profile-kist-payoff="${escapeHtml(plan.id)}">${escapeHtml(kistSettlementPresentation(plan).payoffLabel)}</button>${helpButtonMarkup('kist_payoff')}` : ''}</article>`).join('');
-  const kistSectionHtml = `<section class="profile-kist-section" aria-label="${t('prof_kist_aria')}"><h4>${t('prof_kist_heading')} ${helpButtonMarkup('kist')}</h4><p class="profile-kist-note">${t('prof_kist_note')}</p>${kistPlansHtml}<details class="profile-accordion"><summary>${t('prof_kist_add_title')}</summary><div class="profile-accordion-body"><form class="kist-add-form" novalidate><h5>${t('prof_kist_add_title')}</h5><div class="kist-add-grid"><label class="field-label full" for="profileKistItemTitle">${t('prof_kist_item_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="profileKistItemTitle" type="text" maxlength="100" placeholder="${t('prof_kist_item_ph')}" required><label class="field-label full" for="profileKistTotalAmount">${t('prof_kist_total_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="profileKistTotalAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_kist_total_ph')}" required><label class="field-label full" for="profileKistDownPayment">${t('prof_kist_down_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="profileKistDownPayment" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"><label class="field-label full" for="profileKistRecordDownPayment"><input id="profileKistRecordDownPayment" type="checkbox"> ${t('prof_kist_record_down')}</label><label class="field-label full" for="profileKistDownPaymentMethod">${t('prof_kist_down_method')}</label><select id="profileKistDownPaymentMethod" class="full">${['Cash', 'Cash at Waseem Abbasi shop', 'Cash at Hassan shop', 'Cash at Balla shop', 'Cash at Hassan Balla shop', 'Easypaisa'].filter((method) => PAYMENT_METHODS.includes(method)).map((method) => `<option value="${method}">${method}</option>`).join('')}</select><label class="field-label full" for="profileKistTotalMonths">${t('prof_kist_months_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="profileKistTotalMonths" type="number" min="2" max="6" step="1" inputmode="numeric" placeholder="3" required><label class="field-label full" for="profileKistMonthlyKist">${t('prof_kist_monthly_label')} <span class="optional-label">${t('prof_kist_monthly_opt')}</span></label><input id="profileKistMonthlyKist" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_kist_auto_ph')}"><label class="field-label full" for="profileKistStartDate">${t('prof_kist_start_label')} <span class="optional-label">${t('prof_kist_start_opt')}</span></label><input id="profileKistStartDate" type="date"></div><button type="button" class="primary-button" id="profileKistAddBtn">${t('prof_kist_add_btn')}</button></form></div></details></section>`;
+  const kistSectionHtml = `<section class="profile-kist-section" aria-label="${t('prof_kist_aria')}"><h4>${t('prof_kist_heading')} ${helpButtonMarkup('kist')}</h4><p class="profile-kist-note">${t('prof_kist_note')}</p>${kistPlansHtml}<details class="profile-accordion"><summary>${t('prof_kist_add_title')}</summary><div class="profile-accordion-body"><form class="kist-add-form" novalidate><h5>${t('prof_kist_add_title')}</h5><div class="kist-add-grid"><label class="field-label full" for="profileKistItemTitle">${t('prof_kist_item_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="profileKistItemTitle" type="text" maxlength="100" placeholder="${t('prof_kist_item_ph')}" required><label class="field-label full" for="profileKistTotalAmount">${t('prof_kist_total_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="profileKistTotalAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_kist_total_ph')}" required><label class="field-label full" for="profileKistDownPayment">${t('prof_kist_down_label')} <span class="optional-label">${t('prof_optional')}</span></label><input id="profileKistDownPayment" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"><label class="field-label full" for="profileKistRecordDownPayment"><input id="profileKistRecordDownPayment" type="checkbox"> ${t('prof_kist_record_down')}</label><label class="field-label full" for="profileKistDownPaymentMethod">${t('prof_kist_down_method')}</label><select id="profileKistDownPaymentMethod" class="full">${['Cash', 'Cash at Waseem Abbasi shop', 'Cash at Hassan shop', 'Easypaisa'].filter((method) => PAYMENT_METHODS.includes(method)).map((method) => `<option value="${method}">${method}</option>`).join('')}</select><label class="field-label full" for="profileKistTotalMonths">${t('prof_kist_months_label')} <span class="required-star" aria-hidden="true">*</span></label><input id="profileKistTotalMonths" type="number" min="2" max="6" step="1" inputmode="numeric" placeholder="3" required><label class="field-label full" for="profileKistMonthlyKist">${t('prof_kist_monthly_label')} <span class="optional-label">${t('prof_kist_monthly_opt')}</span></label><input id="profileKistMonthlyKist" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('prof_kist_auto_ph')}"><label class="field-label full" for="profileKistStartDate">${t('prof_kist_start_label')} <span class="optional-label">${t('prof_kist_start_opt')}</span></label><input id="profileKistStartDate" type="date"></div><button type="button" class="primary-button" id="profileKistAddBtn">${t('prof_kist_add_btn')}</button></form></div></details></section>`;
   // SISP-13: per-customer MikroTik script — read-only text the
   // operator copies into WinBox Terminal; generating it never writes the
   // ledger. The password itself is never shown in the profile view, only

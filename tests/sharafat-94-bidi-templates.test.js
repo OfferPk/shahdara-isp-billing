@@ -145,19 +145,19 @@ test('sharafat 94: current-bill grid wraps all 9 formatAmount sites in <bdi>', (
   assert.equal(okCount, 9, `${okCount} of 9 bill-grid sites inside <bdi>`);
 });
 
-test('sharafat 94: dashboard wraps all 22 HTML template formatAmount sites in <bdi>', () => {
+test('sharafat 94: dashboard wraps all 24 HTML template formatAmount sites in <bdi>', () => {
   assert.ok(dash, 'renderDashboard found');
   // The 2 fcst textContent sites are NOT HTML templates (see header) —
   // they are excluded here and guarded by the F7b test below.
   const sites = templateSites(dash).filter((s) => !s.line.includes('fcst_credit_applied') && !s.line.includes('fcst_run_rate') && !s.line.includes('b21_') && !s.line.includes('b23_') /* batch23 future-months: textContent, b21_ jaisa */);
-  assert.equal(sites.length, 22, `dashboard has ${sites.length} HTML template sites, expected 22`);
+  assert.equal(sites.length, 24, `dashboard has ${sites.length} HTML template sites, expected 24`);
   let okCount = 0;
   for (const { line, at } of sites) {
     const open = Math.max(line.lastIndexOf('<bdi>', at), line.lastIndexOf('<bdi ', at));
     const close = line.indexOf('</bdi>', at);
     if (open !== -1 && close !== -1 && close > at) okCount += 1;
   }
-  assert.equal(okCount, 22, `${okCount} of 22 dashboard sites inside <bdi>`);
+  assert.equal(okCount, 24, `${okCount} of 24 dashboard sites inside <bdi>`);
 });
 
 test('sharafat 94: fcst textContent sites contain no literal <bdi> (D6)', () => {

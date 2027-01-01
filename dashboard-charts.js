@@ -70,7 +70,7 @@ export const METHOD_COLORS = {
   'Cash at Balla shop': '#0891b2',
   // OWNER-CASH-SHOP: the ONE unified shop method gets its own colour
   // entry; the two legacy keys stay for old payments' exact lookups.
-  'Cash at Hassan Balla shop': '#0891b2',
+  'Cash at Hassan shop': '#0891b2',
   'Other': '#64748b'
 };
 

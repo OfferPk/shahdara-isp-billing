@@ -245,8 +245,8 @@ test('shop leg: a "Cash at Hassan shop" leg routes to shop settlement, the Cash 
   assert.equal(shopPayments.length, 1);
   // Merge composition (OWNER-CASH-SHOP, merged after this phase was
   // built): the legacy 'Cash at Hassan shop' method now resolves to the
-  // ONE canonical collector 'Hassan Balla Shop' — same routing, new name.
-  assert.equal(shopPayments[0].shop, 'Hassan Balla Shop');
+  // ONE canonical collector 'Hassan Shop' — same routing, new name.
+  assert.equal(shopPayments[0].shop, 'Hassan Shop');
   assert.equal(shopPayments[0].amount, 1000);
   assert.equal(shopPayments[0].remaining, 1000);
   const cash = collectDirectCashPayments(nextState, DATE);

@@ -63,7 +63,7 @@ import { t } from './nav-language.js';
  *
  * OWNER-CASH-SHOP: H and B keep their legacy recorded strings (the
  * letters' meaning never changed), and both settle onto the ONE unified
- * collector "Hassan Balla Shop" through resolveShopCollector.
+ * collector "Hassan Shop" through resolveShopCollector.
  */
 export const SPEED_ENTRY_METHOD_KEYS = Object.freeze({
   C: 'Cash',

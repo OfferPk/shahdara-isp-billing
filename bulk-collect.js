@@ -124,8 +124,15 @@ const safeGet = (obj, key) => { try { return obj?.[key]; } catch { return undefi
 /** The PAYMENT_METHODS spelling for `method` (trimmed, case-insensitive), else null. */
 export const canonicalBulkMethod = method => {
   const wanted = cleanText(method).toLowerCase();
+  // Chief 2027-01-01: Hassan aur Balla ek hi shop hai, sirf
+  // "Hassan Shop" show hoga — purani Balla shaklein bhi usi par.
+  if (['cash at balla shop', 'cash at hassan balla shop'].includes(wanted)) return 'Cash at Hassan shop';
   return PAYMENT_METHODS.find(m => m.toLowerCase() === wanted) ?? null;
 };
+// Show list mein Balla wali purani shaklein nahi aati (ek hi naam);
+// PAYMENT_METHODS mein woh sirf puranay record ki jaanch ke liye hain.
+const displayBulkMethods = (methods) => (Array.isArray(methods) ? methods : [])
+  .filter(m => !['cash at balla shop', 'cash at hassan balla shop'].includes(String(m).trim().toLowerCase()));
 const nextEntryId = () => `bulk-${Date.now().toString(36)}-${(entrySeq++).toString(36)}`;
 
 /** A new, empty batch for `date` (YYYY-MM-DD, defaults to today in Pakistan time). */
@@ -522,7 +529,7 @@ function buildDialogs(doc) {
 /** <option> list for PAYMENT_METHODS with `selected` marked (QC-10). */
 export function methodOptionsHtml(selected) {
   const wanted = canonicalBulkMethod(selected);
-  return PAYMENT_METHODS.map(m => `<option value="${esc(m)}"${m === wanted ? ' selected' : ''}>${esc(m)}</option>`).join('');
+  return displayBulkMethods(PAYMENT_METHODS).map(m => `<option value="${esc(m)}"${m === wanted ? ' selected' : ''}>${esc(m)}</option>`).join('');
 }
 
 /** Group PAYMENT_METHODS for the method sheet: Digital / Bank first (the
@@ -530,7 +537,7 @@ export function methodOptionsHtml(selected) {
  *  (the ones that do). Derived from the array by the prefix rule, never
  *  hardcoded — so the sheet can never drift from the select it replaces. */
 export function bulkMethodGroups(methods = PAYMENT_METHODS) {
-  const list = Array.isArray(methods) ? methods : [];
+  const list = displayBulkMethods(methods);
   return {
     digital: list.filter(m => !String(m).startsWith('Cash at ')),
     shop: list.filter(m => String(m).startsWith('Cash at '))

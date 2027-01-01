@@ -52,8 +52,8 @@ test('11 shop placeholder collector resolves to null', () => {
   assert.equal(S.resolveShopCollector('Cash at - shop'), null);
 });
 test('12 shop canonical name: double-space/invisible spellings unify', () => {
-  assert.equal(S.canonicalShopName('Hassan  Shop'), 'Hassan Balla Shop');
-  assert.equal(S.canonicalShopName('​Balla Shop'), 'Hassan Balla Shop');
+  assert.equal(S.canonicalShopName('Hassan  Shop'), 'Hassan Shop');
+  assert.equal(S.canonicalShopName('​Balla Shop'), 'Hassan Shop');
 });
 test('13 shop sanitize: duplicate id, placeholder shop, impossible date dropped', () => {
   assert.equal(S.sanitizeShopSettlements([

@@ -246,9 +246,9 @@ test('Dashboard cash matches the Batch23 collector+amount oracle on seeded ledge
   const ids = [undefined, '', 'p1', ' p1 ', 1, '1', 'n/a', 0];
   const marks = [undefined, true, 1, 'true', 'yes', '1', 2, false];
   const paidBys = ['Saad', 'Nasir', 'Hassan', 'Waseem Abbasi', '', undefined, 'saad',
-    'Direct / Counter Till', 'Hassan Balla Shop', 'n/a'];
+    'Direct / Counter Till', 'Hassan Shop', 'n/a'];
   const collectors = ['All Physical Cash / General Till', 'Saad', 'Nasir', 'Hassan',
-    'Hassan Balla Shop', 'Direct / Counter Till', '', 'saad'];
+    'Hassan Shop', 'Direct / Counter Till', '', 'saad'];
   const countedValues = [0, 500, 1000, 1500.5, '1000', undefined, -5, 'bad', 3000];
   const expectedValues = [0, 800, 1000, 2000, undefined, '1500'];
   let billingFallbackSeen = 0;

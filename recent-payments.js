@@ -386,3 +386,96 @@ export function filterRecentPayments(rows, filterKey, limit = RECENT_PAYMENTS_LI
   return list.filter(row => row
     && canonicalFilterKey(safeRead(row, 'filterKey')) === key).slice(0, cap);
 }
+
+/**
+ * Chief 2027-01-01: Haaliya Adaigiyan insights — month filter
+ * (pichlay 3 saal), channel (shop / JazzCash / Easypaisa / Cash...)
+ * ki mahina kul raqam, kitnay bandon ne wahan bill jama karaya,
+ * kul collection mein percentage (raqam + banday dono), pichlay
+ * mahine se muqabla, aur candles jaisi 6-mahina bar satar.
+ * Mahina payment ki tareekh ka mahina hai (collection mahina),
+ * bill mahina nahi. Voided/dedup wohi buildRecentPayments qaiday.
+ * Hassan/Balla ek hi shop hai — resolveShopCollector dono purani
+ * shaklon ko "Hassan Shop" par lata hai, koi payment ghayab nahi.
+ */
+const monthShift = (month, delta) => {
+  const [y, m] = month.split('-').map(Number);
+  const total = y * 12 + (m - 1) + delta;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+};
+const pctOf = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0);
+const customerKeyOf = (row) => row.customerId || (row.customerNumber ? `#${row.customerNumber}` : row.customerName);
+
+export function buildRecentPaymentsInsights(state, { month = '', filterKey = RECENT_PAYMENTS_ALL_FILTER, currentMonth = '' } = {}) {
+  const rows = buildRecentPayments(state, Number.MAX_SAFE_INTEGER);
+  const latestMonth = rows.length ? rows[0].date.slice(0, 7) : '';
+  const anchor = MONTH_RE.test(currentMonth) ? currentMonth : (latestMonth || '2000-01');
+  // Pichlay 3 saal: 36 mahinay anchor se peechay, naye se purana.
+  const monthOptions = Array.from({ length: 36 }, (_, i) => monthShift(anchor, -i));
+  const selectedMonth = MONTH_RE.test(month) ? month : anchor;
+  const key = !filterKey || String(filterKey).toLowerCase() === RECENT_PAYMENTS_ALL_FILTER
+    ? RECENT_PAYMENTS_ALL_FILTER : canonicalFilterKey(filterKey);
+  const inMonth = (row, m) => row.date.slice(0, 7) === m;
+  const matches = (row) => key === RECENT_PAYMENTS_ALL_FILTER
+    || canonicalFilterKey(row.filterKey) === key;
+  const summarise = (list) => ({
+    amount: Math.round(list.reduce((sum, row) => sum + row.amount, 0) * 100) / 100,
+    count: list.length,
+    customers: new Set(list.map(customerKeyOf).filter(Boolean)).size
+  });
+  const monthRows = rows.filter((row) => inMonth(row, selectedMonth));
+  const selectedRows = monthRows.filter(matches);
+  const monthTotal = summarise(monthRows);
+  const selected = summarise(selectedRows);
+  const prevMonth = monthShift(selectedMonth, -1);
+  const prev = summarise(rows.filter((row) => inMonth(row, prevMonth) && matches(row)));
+  // Channel share: is mahine har shop/method ki raqam + banday %.
+  const byChannel = new Map();
+  for (const row of monthRows) {
+    const rowKey = canonicalFilterKey(row.filterKey);
+    if (!rowKey) continue;
+    if (!byChannel.has(rowKey)) {
+      byChannel.set(rowKey, { key: rowKey, label: row.shop || row.method, rows: [] });
+    }
+    byChannel.get(rowKey).rows.push(row);
+  }
+  const channels = [...byChannel.values()].map((channel) => {
+    const sum = summarise(channel.rows);
+    return {
+      key: channel.key, label: channel.label, ...sum,
+      amountPct: pctOf(sum.amount, monthTotal.amount),
+      customerPct: pctOf(sum.customers, monthTotal.customers)
+    };
+  }).sort((a, b) => b.amount - a.amount || b.count - a.count);
+  // Candles: muntakhib channel ke pichlay 6 mahinay, selected aakhir mein.
+  const candleMonths = Array.from({ length: 6 }, (_, i) => monthShift(selectedMonth, i - 5));
+  const candleSums = candleMonths.map((m) => ({
+    month: m, ...summarise(rows.filter((row) => inMonth(row, m) && matches(row)))
+  }));
+  const candleMax = Math.max(0, ...candleSums.map((c) => c.amount));
+  const candles = candleSums.map((c) => ({
+    ...c, heightPct: candleMax > 0 ? Math.max(c.amount > 0 ? 6 : 0, Math.round((c.amount / candleMax) * 100)) : 0
+  }));
+  return {
+    monthOptions,
+    selectedMonth,
+    prevMonth,
+    filterKey: key,
+    label: key === RECENT_PAYMENTS_ALL_FILTER ? '' : (channels.find((c) => c.key === key)?.label
+      || rows.find((row) => canonicalFilterKey(row.filterKey) === key)?.shop
+      || rows.find((row) => canonicalFilterKey(row.filterKey) === key)?.method || ''),
+    selectedRows,
+    selected: {
+      ...selected,
+      amountPct: pctOf(selected.amount, monthTotal.amount),
+      customerPct: pctOf(selected.customers, monthTotal.customers)
+    },
+    monthTotal,
+    prev: {
+      ...prev,
+      deltaPct: prev.amount > 0 ? Math.round(((selected.amount - prev.amount) / prev.amount) * 1000) / 10 : null
+    },
+    channels,
+    candles
+  };
+}

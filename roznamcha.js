@@ -3,7 +3,7 @@
  * Petty Cash Register).
  *
  * Problem: during daily operations cash comes in from several sources
- * (door-to-door cash, Waseem Abbasi Shop handover, Hassan Balla Shop
+ * (door-to-door cash, Waseem Abbasi Shop handover, Hassan Shop
  * handover)
  * while small field expenses (bike petrol, splicing tape, RJ45 connectors,
  * tea) are paid out of the cash drawer with no daily closing reconciliation.

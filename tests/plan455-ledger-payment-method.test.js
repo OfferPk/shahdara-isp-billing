@@ -89,7 +89,7 @@ test('the fold groups cash-shop variants, Raast, and each wallet, and nothing el
   assert.equal(ledgerMethodGroup('Cash at Waseem Abbasi shop'), 'cash');
   assert.equal(ledgerMethodGroup('Cash at Hassan shop'), 'cash');
   assert.equal(ledgerMethodGroup('Cash at Balla shop'), 'cash');
-  assert.equal(ledgerMethodGroup('Cash at Hassan Balla shop'), 'cash');
+  assert.equal(ledgerMethodGroup('Cash at Hassan shop'), 'cash');
   assert.equal(ledgerMethodGroup('cash at  waseem abbasi shop'), 'cash');
   assert.equal(ledgerMethodGroup('Bank Transfer'), 'bank_transfer');
   assert.equal(ledgerMethodGroup('Raast'), 'bank_transfer');

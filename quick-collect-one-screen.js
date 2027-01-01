@@ -17,7 +17,7 @@
 // first; the pills group the offered methods (Cash, Easypaisa,
 // JazzCash, NayaPay/Raast/Bank Transfer, Shop Drop-off) while the
 // value each pill submits stays the exact stored method string —
-// the shop pill is an alias over the two named shops ('Hassan Balla
+// the shop pill is an alias over the two named shops ('Hassan
 // Shop' vs 'Waseem Abbasi Shop', canonicalised from the stored
 // list's four spellings), and NayaPay/Raast/Bank stay three distinct
 // values. The amount field is a POS-style display with a fixed PKR
@@ -643,7 +643,7 @@ function canonicalShopMethod(value) {
   const text = methodTextOf(value).replace(/[.!؟۔:]+$/g, '').trim();
   const lower = text.toLowerCase();
   if (lower === 'cash at hassan shop' || lower === 'cash at balla shop'
-    || lower === 'cash at hassan balla shop') return 'Cash at Hassan Balla shop';
+    || lower === 'cash at hassan shop') return 'Cash at Hassan shop';
   if (lower === 'cash at waseem abbasi shop') return 'Cash at Waseem Abbasi shop';
   return text;
 }
@@ -653,7 +653,7 @@ function canonicalShopMethod(value) {
 // Drop-off, then any unrecognised method in the caller's order.
 // shopMethods lists the stored shop values the group pill aliases,
 // in the caller's order — canonicalised to the two shops the user
-// named ('Hassan Balla Shop' vs 'Waseem Abbasi Shop'): the stored
+// named ('Hassan Shop' vs 'Waseem Abbasi Shop'): the stored
 // list still carries the legacy spellings ('Cash at Hassan shop',
 // 'Cash at Balla shop') beside the unified one, and they resolve to
 // the same unified method before dedup. Empty entries are skipped,
@@ -688,7 +688,7 @@ export function quickCollectOneScreenMethodPills(methods) {
 }
 
 // The short label a shop pill shows in the sub-row: the shop's own
-// name ("Hassan Balla", "Waseem Abbasi") — the full stored value
+// name ("Hassan", "Waseem Abbasi") — the full stored value
 // stays on the pill's data attribute and title, so the short label
 // never renames the method. (The legacy "Hassan" / "Balla" shorts
 // never reach a pill: the builder canonicalises them first.)

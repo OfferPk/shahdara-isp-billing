@@ -17,8 +17,8 @@ const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 test('bulkMethodGroups: Digital / Bank first, Shop Cash counters second, never hardcoded', () => {
   const { digital, shop } = bulkMethodGroups(PAYMENT_METHODS);
   assert.deepEqual(digital, ['Cash', 'JazzCash', 'Easypaisa', 'NayaPay', 'Bank Transfer', 'Raast']);
-  assert.deepEqual(shop, ['Cash at Waseem Abbasi shop', 'Cash at Hassan shop', 'Cash at Balla shop', 'Cash at Hassan Balla shop']);
-  assert.deepEqual([...digital, ...shop].sort(), [...PAYMENT_METHODS].sort(), 'the two groups are exactly PAYMENT_METHODS, no drift');
+  assert.deepEqual(shop, ['Cash at Waseem Abbasi shop', 'Cash at Hassan shop']);
+  assert.deepEqual([...digital, ...shop].sort(), PAYMENT_METHODS.filter(m => !['Cash at Balla shop', 'Cash at Hassan Balla shop'].includes(m)).sort(), 'show list mein Balla shaklein nahi, ek hi Hassan naam');
   // The split derives from the "Cash at " prefix, not a hardcoded list.
   const custom = bulkMethodGroups(['Cash', 'Cash at Test shop', 'Raast']);
   assert.deepEqual(custom.digital, ['Cash', 'Raast']);
@@ -29,7 +29,8 @@ test('bulkMethodGroups: Digital / Bank first, Shop Cash counters second, never h
 test('bulkMethodSheetHtml: every method exactly once, groups in order, selected marked', () => {
   const html = bulkMethodSheetHtml(PAYMENT_METHODS, 'JazzCash');
   for (const m of PAYMENT_METHODS) {
-    assert.equal((html.match(new RegExp(`data-bulk-method-option="${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g')) || []).length, 1, `${m} appears exactly once`);
+    const shown = !['Cash at Balla shop', 'Cash at Hassan Balla shop'].includes(m);
+    assert.equal((html.match(new RegExp(`data-bulk-method-option="${m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g')) || []).length, shown ? 1 : 0, `${m} ${shown ? 'appears exactly once' : 'Balla shakl show nahi'}`);
   }
   assert.ok(html.indexOf('Digital / Bank') < html.indexOf('Shop Cash counters'), 'Digital / Bank group first');
   assert.ok(html.indexOf('Raast') < html.indexOf('Cash at Waseem Abbasi shop'), 'shop counters after the digital methods');

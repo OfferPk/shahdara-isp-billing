@@ -60,7 +60,7 @@ test('fix3+14+16: fragment minified, lazy file excluded from first-load budget, 
   assert.ok(!isLazyViewFile('index.html') && !isLazyViewFile('app.js'), 'shell files are not lazy');
   // Census re-pin from fresh measure (2026-12-20 main 86061e9e): source
   // index lines/ids unchanged by the marker; fragment ids pinned exactly.
-  assert.equal(index.split('\n').length - 1, 32856 /* baqaya-top +1 index line */ /* Batch27 blue card comment +6 index lines */ /* Batch21 +4 index lines */ /* Business Khooji +4 index lines 2026-12-29 */ /* kpi-colourful +2 bar lines 2026-12-28 */ /* batch15 +1 preview line */ /* qc-automonth +16 lines 2026-12-28 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'source index line census');
+  assert.equal(index.split('\n').length - 1, 32861 /* insights +5 index lines, baqaya-top +1 index line */ /* Batch27 blue card comment +6 index lines */ /* Batch21 +4 index lines */ /* Business Khooji +4 index lines 2026-12-29 */ /* kpi-colourful +2 bar lines 2026-12-28 */ /* batch15 +1 preview line */ /* qc-automonth +16 lines 2026-12-28 */ /* quick-add 2026-12-27 */ /* install-screen 2026-12-27 */, 'source index line census');
   assert.equal(idsOf(fragments.analytics).length, 5592, 'fragment id census');
   assert.equal(new Set(idsOf(fragments.analytics)).size, 5500, 'fragment unique id census');
 });

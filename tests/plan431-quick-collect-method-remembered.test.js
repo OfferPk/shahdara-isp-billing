@@ -59,11 +59,11 @@ test('same-day ties break by payment id, latest id wins', () => {
 
 test('a shop method from the last payment is remembered exactly', () => {
   const payments = [
-    { id: 'p-1', date: '2026-09-07', amount: 1000, method: 'Cash at Hassan Balla shop' },
+    { id: 'p-1', date: '2026-09-07', amount: 1000, method: 'Cash at Hassan shop' },
   ];
   assert.equal(
     rememberedPaymentMethodOfPayments(payments, PAYMENT_METHODS),
-    'Cash at Hassan Balla shop',
+    'Cash at Hassan shop',
   );
 });
 

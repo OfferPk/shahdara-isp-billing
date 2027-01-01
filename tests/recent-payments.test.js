@@ -238,7 +238,7 @@ test('SISP-174: pills derive from the pool — one per shop / method present, wi
   const pool = buildRecentPayments(seededState(), RECENT_PAYMENTS_FILTER_POOL);
   const pills = buildRecentPaymentPills(pool);
   assert.deepEqual(pills, [
-    { key: 'shop:Hassan Balla Shop', label: 'Hassan Balla Shop', count: 1 },
+    { key: 'shop:Hassan Shop', label: 'Hassan Shop', count: 1 },
     { key: 'method:Raast', label: 'Raast', count: 1 },
     { key: 'method:Cash', label: 'Cash', count: 2 },
     { key: 'method:JazzCash', label: 'JazzCash', count: 1 },
@@ -248,7 +248,7 @@ test('SISP-174: pills derive from the pool — one per shop / method present, wi
   // The Balla pill is the one the "Cash at Balla shop" payments belong to.
   const ballaRows = pool.filter(r => r.method === 'Cash at Balla shop');
   assert.ok(ballaRows.length > 0);
-  assert.ok(ballaRows.every(r => r.shop === 'Hassan Balla Shop' && r.filterKey === 'shop:Hassan Balla Shop'));
+  assert.ok(ballaRows.every(r => r.shop === 'Hassan Shop' && r.filterKey === 'shop:Hassan Shop'));
 });
 
 test('SISP-174: a shop that is not in the data grows no pill; once present, it appears', () => {
@@ -275,14 +275,14 @@ test('SISP-174: a shop collection recorded as plain Cash with the shop in paidBy
   };
   const pool = buildRecentPayments(state, RECENT_PAYMENTS_FILTER_POOL);
   const byId = Object.fromEntries(pool.map(r => [r.paymentId, r]));
-  assert.equal(byId['via-shop'].filterKey, 'shop:Hassan Balla Shop');
+  assert.equal(byId['via-shop'].filterKey, 'shop:Hassan Shop');
   assert.equal(byId['direct-cash'].filterKey, 'method:Cash');
-  assert.deepEqual(filterRecentPayments(pool, 'shop:Hassan Balla Shop').map(r => r.paymentId), ['via-shop']);
+  assert.deepEqual(filterRecentPayments(pool, 'shop:Hassan Shop').map(r => r.paymentId), ['via-shop']);
 });
 
 test('SISP-174: filtering keeps only the matching rows, newest first, capped at the card limit', () => {
   const pool = buildRecentPayments(seededState(), RECENT_PAYMENTS_FILTER_POOL);
-  assert.deepEqual(filterRecentPayments(pool, 'shop:Hassan Balla Shop').map(r => r.paymentId), ['p7']);
+  assert.deepEqual(filterRecentPayments(pool, 'shop:Hassan Shop').map(r => r.paymentId), ['p7']);
   assert.deepEqual(filterRecentPayments(pool, 'method:Cash').map(r => r.paymentId), ['p5', 'p1']);
   assert.deepEqual(filterRecentPayments(pool, 'method:JazzCash').map(r => r.paymentId), ['p4']);
   assert.deepEqual(filterRecentPayments(pool, 'method:No Such Method'), []);
@@ -305,8 +305,8 @@ test('SISP-174: a filter reaches matching payments beyond the global top 5', () 
   assert.ok(!buildRecentPayments(state).some(r => r.paymentId === 'old-shop'));
   // …but the pool carries it, its pill exists, and filtering shows it.
   const pool = buildRecentPayments(state, RECENT_PAYMENTS_FILTER_POOL);
-  assert.ok(buildRecentPaymentPills(pool).some(pill => pill.key === 'shop:Hassan Balla Shop'));
-  assert.deepEqual(filterRecentPayments(pool, 'shop:Hassan Balla Shop').map(r => r.paymentId), ['old-shop']);
+  assert.ok(buildRecentPaymentPills(pool).some(pill => pill.key === 'shop:Hassan Shop'));
+  assert.deepEqual(filterRecentPayments(pool, 'shop:Hassan Shop').map(r => r.paymentId), ['old-shop']);
 });
 
 test('SISP-174: a voided payment appears under no pill and grows no pill', () => {
@@ -320,7 +320,7 @@ test('SISP-174: a voided payment appears under no pill and grows no pill', () =>
   const pool = buildRecentPayments(state, RECENT_PAYMENTS_FILTER_POOL);
   const pills = buildRecentPaymentPills(pool);
   assert.ok(!pool.some(r => r.paymentId === 'p7'));
-  assert.ok(!pills.some(pill => pill.key === 'shop:Hassan Balla Shop'));
+  assert.ok(!pills.some(pill => pill.key === 'shop:Hassan Shop'));
   for (const pill of pills) {
     assert.ok(!filterRecentPayments(pool, pill.key).some(r => r.paymentId === 'p7'));
   }

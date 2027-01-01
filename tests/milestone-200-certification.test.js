@@ -60,7 +60,7 @@
  *       referral-free variant was deleted). See the FU5 section.
  *   (3) OWNER-CASH-SHOP unification: 'Hassan Shop' + 'Balla Shop'
  *       are one shop — settlement records and the Owner Khata channel
- *       split now carry the canonical 'Hassan Balla Shop' (September
+ *       split now carry the canonical 'Hassan Shop' (September
  *       channel rows merged 5000+2500 = 7500, count 2; totals
  *       unchanged). Expectation lines only were re-pinned.
  *   (4) Restore-side default fills: the backup restore sanitizer
@@ -243,9 +243,9 @@ const GOLDEN_KHATA = {
       { channel: 'Direct Cash', kind: 'cash', amount: 11500, count: 4 },
       // OWNER-CASH-SHOP unification: the two legacy shop methods
       // ('Cash at Hassan shop' / 'Cash at Balla shop') are ONE shop —
-      // the report merges them into a single Hassan Balla Shop row
+      // the report merges them into a single Hassan Shop row
       // (5000 + 2500 = 7500, count 2). Total unchanged.
-      { channel: 'Hassan Balla Shop', kind: 'shop', amount: 7500, count: 2 },
+      { channel: 'Hassan Shop', kind: 'shop', amount: 7500, count: 2 },
       { channel: 'Easypaisa', kind: 'wallet', amount: 2000, count: 1 },
       { channel: 'JazzCash', kind: 'wallet', amount: 2000, count: 1 }
     ]
@@ -490,7 +490,7 @@ test('SISP-200 coverage: all spec features exist on main and are exercised by th
   const dayView = buildRoznamchaDay(state, days, '2026-10-05', settlements);
   assert.equal(dayView.outTotal, 1500);
   // Shop settlements (SISP-1): all three shops settled, receipts stamped.
-  assert.deepEqual(settlements.map((s) => [s.shop, s.amount]), [['Hassan Balla Shop', 5000], ['Hassan Balla Shop', 2500], ['Waseem Abbasi Shop', 3000]]);
+  assert.deepEqual(settlements.map((s) => [s.shop, s.amount]), [['Hassan Shop', 5000], ['Hassan Shop', 2500], ['Waseem Abbasi Shop', 3000]]);
   const stamped = (n, month) => customerOf(state, n).bills.find((b) => b.month === month).payments[0];
   assert.equal(stamped(5, '2026-09').shopSettledAmount, 5000);
   assert.equal(stamped(7, '2026-09').shopSettledAmount, 2500);

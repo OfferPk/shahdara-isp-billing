@@ -635,7 +635,7 @@ export function fieldModeCollectedTodayForMohalla(state, mohalla, todayStr) {
 /**
  * Shop payment methods from the app's own PAYMENT_METHODS, one entry per
  * DISTINCT canonical shop collector via shop-settlement's
- * shopCollectorMethods (Waseem Abbasi and Hassan Balla today — the old
+ * shopCollectorMethods (Waseem Abbasi and Hassan today — the old
  * Hassan/Balla split is ONE shop since OWNER-CASH-SHOP — and any future
  * "Cash at X shop" method automatically). Each entry is { method, short }
  * where short is the collector name for the button label and method is

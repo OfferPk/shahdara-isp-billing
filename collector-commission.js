@@ -349,7 +349,7 @@ export function sanitizeCommissionRules(value) {
     if (!kind) continue;
     // OWNER-CASH-SHOP: a shop rule's identity is the CANONICAL collector,
     // so a rule stored for the legacy 'Hassan Shop' / 'Balla Shop' keeps
-    // applying to the one unified "Hassan Balla Shop" (first rule wins
+    // applying to the one unified "Hassan Shop" (first rule wins
     // when both legacy names were configured). Field rules pass through.
     const rawLabel = readField(entry, ['label', 'collector_name', 'collectorName', 'name']);
     const label = kind === 'shop'

@@ -712,9 +712,14 @@
             <h3 id="recentPaymentsHeading" class="recent-payments-title" data-i18n="dash_recent_title">💰 Recent Payments</h3>
             <button id="recentPaymentsAllBtn" class="recent-payments-all" type="button" data-i18n="dash_recent_all">All →</button>
           </div>
+          <div class="recent-payments-month-row">
+            <label for="recentPaymentsMonth" data-i18n="dash_recent_month_label">Month</label>
+            <select id="recentPaymentsMonth" class="recent-payments-month"></select>
+          </div>
           <div id="recentPaymentsFilters" class="recent-payments-filters" role="group" aria-label="Filter recent payments by method"></div>
           <p id="recentPaymentsShowing" class="recent-payments-showing" hidden></p>
           <ul id="recentPaymentsList" class="recent-payments-list" aria-label="Latest payments"></ul>
+          <div id="recentPaymentsInsights" class="recent-payments-insights"></div>
         </div>
       </section>
       <section class="expired-holds-section" id="expiredHoldsSection" aria-labelledby="expiredHoldsHeading" hidden>

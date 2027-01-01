@@ -65,7 +65,7 @@ const styles = read('styles.css');
 const tokens = read('tokens.css');
 const qcSrc = read('nav-quick-collect.js');
 
-const METHODS = ['Cash', 'JazzCash', 'Easypaisa', 'NayaPay', 'Bank Transfer', 'Raast', 'Cash at Waseem Abbasi shop', 'Cash at Hassan shop', 'Cash at Balla shop', 'Cash at Hassan Balla shop'];
+const METHODS = ['Cash', 'JazzCash', 'Easypaisa', 'NayaPay', 'Bank Transfer', 'Raast', 'Cash at Waseem Abbasi shop', 'Cash at Hassan shop', 'Cash at Balla shop', 'Cash at Hassan shop'];
 
 function distinctHex(source) {
   // The pinned ratchet method, verbatim (profile-polish-d.test.js):
@@ -372,17 +372,17 @@ test('(12) the method pills group the shops and keep NayaPay, Raast and Bank dis
   // QC Modal Overhaul 2 (addendum A4): the sub-row offers the TWO
   // shops the user named — the legacy 'Cash at Hassan shop' /
   // 'Cash at Balla shop' spellings canonicalise to the unified
-  // 'Cash at Hassan Balla shop' before dedup (same rule as
+  // 'Cash at Hassan shop' before dedup (same rule as
   // shop-settlement.js canonicalShopName). Four stored spellings,
   // two offered shops.
-  assert.deepEqual(shopMethods, ['Cash at Waseem Abbasi shop', 'Cash at Hassan Balla shop']);
-  assert.equal(quickCollectOneScreenShopShortLabel('Cash at Hassan Balla shop'), 'Hassan Balla');
+  assert.deepEqual(shopMethods, ['Cash at Waseem Abbasi shop', 'Cash at Hassan shop']);
+  assert.equal(quickCollectOneScreenShopShortLabel('Cash at Hassan shop'), 'Hassan');
   const screen = quickCollectOneScreenHtml({ customers: [], methods: METHODS });
   assert.ok(screen.includes('data-qos-method="NayaPay"'), 'NayaPay pill must submit its own value');
   assert.ok(screen.includes('data-qos-method="Raast"'), 'Raast pill must submit its own value');
   assert.ok(screen.includes('data-qos-method="Bank Transfer"'), 'Bank Transfer pill must submit its own value');
-  assert.ok(screen.includes('data-qos-method="Cash at Hassan Balla shop"'), 'shop sub-pill must submit the unified stored method');
-  assert.equal(screen.includes('data-qos-method="Cash at Hassan shop"'), false, 'no legacy Hassan sub-pill may remain');
+  assert.ok(screen.includes('data-qos-method="Cash at Hassan shop"'), 'shop sub-pill must submit the unified stored method');
+  assert.equal(screen.includes('data-qos-method="Cash at Hassan Balla shop"'), false, 'no legacy Hassan Balla sub-pill may remain');
   assert.equal(screen.includes('data-qos-method="Cash at Balla shop"'), false, 'no legacy Balla sub-pill may remain');
   assert.equal(screen.includes('<select'), false, 'no native select may remain on the one screen');
 });
@@ -393,8 +393,8 @@ test('(12) Batch27: khaali method khaali rehta hai, khamosh Cash nahi', () => {
   // QC Modal Overhaul 2 (addendum A4): a remembered legacy shop
   // method resolves to the unified shop — it IS that shop — instead
   // of falling back to Cash.
-  assert.equal(quickCollectOneScreenResolveMethod('Cash at Balla shop', METHODS), 'Cash at Hassan Balla shop');
-  assert.equal(quickCollectOneScreenResolveMethod('Cash at Hassan shop', METHODS), 'Cash at Hassan Balla shop');
+  assert.equal(quickCollectOneScreenResolveMethod('Cash at Balla shop', METHODS), 'Cash at Hassan shop');
+  assert.equal(quickCollectOneScreenResolveMethod('Cash at Hassan shop', METHODS), 'Cash at Hassan shop');
   assert.equal(quickCollectOneScreenResolveMethod('Not a method', METHODS), '');
   const screen = quickCollectOneScreenHtml({ customers: [], methods: METHODS });
   assert.ok(screen.includes('id="qosOneScreenMethod" type="hidden" value=""'), 'hidden method khaali — koi pill checked nahi (Batch27)');

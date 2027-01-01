@@ -315,7 +315,7 @@ test('B27 QC4 resolver: khaali/unknown khaali rehta hai, remembered/shop waisa h
   assert.equal(quickCollectOneScreenResolveMethod('Cash', METHODS), 'Cash');
   assert.equal(quickCollectOneScreenResolveMethod('Easypaisa', METHODS), 'Easypaisa');
   assert.equal(quickCollectOneScreenResolveMethod('JazzCash', METHODS), 'JazzCash');
-  assert.equal(quickCollectOneScreenResolveMethod('Cash at Hassan shop', METHODS), 'Cash at Hassan Balla shop');
+  assert.equal(quickCollectOneScreenResolveMethod('Cash at Hassan shop', METHODS), 'Cash at Hassan shop');
 });
 
 test('B27 QC4 pills: koi pill checked nahi, hidden khaali, error host mojood', () => {

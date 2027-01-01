@@ -138,8 +138,8 @@ test('G1: parity is 5,222/5,222 in both dicts', () => {
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(en).length, 6383 /* batch24 +36 keys */, 'EN parity');
-  assert.equal(Object.keys(ur).length, 6383 /* batch24 +36 keys */, 'UR parity');  const qrkhEn = Object.keys(en).filter((k) => k.startsWith('qrkh_'));
+  assert.equal(Object.keys(en).length, 6393 /* batch24 +36 keys */, 'EN parity');
+  assert.equal(Object.keys(ur).length, 6393 /* batch24 +36 keys */, 'UR parity');  const qrkhEn = Object.keys(en).filter((k) => k.startsWith('qrkh_'));
   const qrkhUr = Object.keys(ur).filter((k) => k.startsWith('qrkh_'));
   assert.equal(qrkhEn.length, 16, 'exactly the 16 qrkh_ keys in EN');
   assert.equal(qrkhUr.length, 16, 'exactly the 16 qrkh_ keys in UR');
@@ -170,7 +170,7 @@ test('G3: the modal lines are byte-identical to today in English mode', () => {
   const lines = modalLines('en');
   assert.equal(lines.connection, 'Connection ID: #42');
   assert.equal(lines.rate, 'Package rate: PKR 3,000/month · 5Mbps');
-  assert.equal(lines.payAt, 'Pay at: Waseem Abbasi Shop · Hassan Balla Shop');
+  assert.equal(lines.payAt, 'Pay at: Waseem Abbasi Shop · Hassan Shop');
 });
 
 // ================= G4 — the print lines read Urdu =================
@@ -225,7 +225,7 @@ test('G7: English print with EN labels is byte-identical to the no-labels print'
 test('G8: the no-labels print default still renders the grouped PKR figure (documented fallback)', () => {
   const print = buildKhataCardPrintHtml(model, QR_DATA_URL);
   assert.ok(print.includes('Package rate: PKR 3,000/month'), 'no-labels default keeps the grouped figure');
-  assert.ok(print.includes('Pay at: Waseem Abbasi Shop · Hassan Balla Shop'), 'no-labels default keeps the shops line');
+  assert.ok(print.includes('Pay at: Waseem Abbasi Shop · Hassan Shop'), 'no-labels default keeps the shops line');
   assert.ok(print.includes('Connection ID: <strong>#42</strong>'), 'no-labels default keeps the connection line');
   // An empty labels object falls back the same way.
   const empty = buildKhataCardPrintHtml(model, QR_DATA_URL, {});
@@ -322,7 +322,7 @@ test('G12: the 16 keys are clean — EN byte-identical, EN differs from UR, no R
 test('G13: this file pins the new total and stays free of the previous and older total literals', () => {
   // Re-pin (Billing history rebase 2026-11-23): parity 5,231 → 5,234 — M adds 3 keys, prof_hist_empty_months + prof_hist_mark_paid + prof_hist_empty_custom, EN + UR.
   // Re-pin (Bottom-sheet picker 2026-12-06): parity 5,410 → 5,411 — the item adds exactly one i18n key, picker_select_mohalla, EN + UR.
-  assert.ok(selfSrc.includes('6383'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
+  assert.ok(selfSrc.includes('6393'), 'this file pins the new total 5,315');  // The previous total's digits and the older total's digits are built,
   // never spelled, so this guard cannot trip the sweep it guards.
   assert.ok(!selfSrc.includes('51' + '61'), 'this file must stay free of the previous-count literal');
   assert.ok(!selfSrc.includes('51' + '45'), 'this file must stay free of the older-count literal');

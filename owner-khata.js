@@ -42,7 +42,7 @@
  *   same set whose amounts sum to `collected`) is classified into
  *   exactly one channel: a shop channel when SISP-1's
  *   resolveShopCollector recognises the method/paidBy (Waseem Abbasi
- *   Shop, Hassan Balla Shop, or any data-derived "Cash at X shop"
+ *   Shop, Hassan Shop, or any data-derived "Cash at X shop"
  *   collector), a wallet channel for SISP-21 digital wallet methods
  *   (canonical labels from wallet-reconciliation.js), and Direct Cash
  *   for everything else (plain Cash and any legacy/custom method), so

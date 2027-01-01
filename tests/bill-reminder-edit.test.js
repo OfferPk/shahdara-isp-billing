@@ -86,15 +86,16 @@ test('10 today PKT hai, UTC aadhi raat wala din nahi', () => {
   assert.equal(billReminderFormatDateKey('nope'), '');
 });
 
-test('11 layout: due peela dabba, today kaala, guzray din pill', () => {
+test('11 layout: due guzar chuki laal dabba, today sabz pill, guzray din pill', () => {
   const m = buildBillReminderModel(cust(), { month: '2026-12', today: '2026-12-18' });
   const layout = computeBillReminderLayout(m);
-  const yellow = layout.commands.find((c) => c.type === 'roundRect' && c.fill === '#fde047');
-  assert.ok(yellow, 'peela due dabba');
+  // Chief 2027-01-01: due tareekh guzar jaye to pill laal.
+  const yellow = layout.commands.find((c) => c.type === 'roundRect' && c.fill === '#b91c1c');
+  assert.ok(yellow, 'laal due dabba');
   const due = texts(layout).find((c) => c.text === 'Due Date: 05/12/2026');
   assert.ok(due && due.x <= yellow.x + yellow.w && due.y > yellow.y);
   const today = texts(layout).find((c) => c.text === 'Today Date: 18/12/2026');
-  assert.ok(today && today.fill === '#000000' && today.y > due.y);
+  assert.ok(today && today.fill === '#ffffff' && today.y > due.y);
   const pill = layout.commands.find((c) => c.type === 'pill' && /13 دن گزر گئے/.test(c.text));
   assert.ok(pill);
 });
@@ -188,7 +189,7 @@ test('19 share fail ho to wajah ke saath download, khamoshi se text nahi', async
   assert.match(src, /Text khud nahi bheja gaya/);
 });
 
-test('20 share tasaveer mein edit naam/label, peeli due, kaali today, laal raqam, dono number', () => {
+test('20 share tasaveer mein edit naam/label, laal due, sabz today, laal raqam, dono number', () => {
   const m = buildBillReminderModel(cust(), {
     month: '2026-12', stage: 2, amount: 3200, today: '2026-12-18',
     displayName: 'Edited Test Name', reminderLabel: '2nd Reminder'
@@ -197,8 +198,8 @@ test('20 share tasaveer mein edit naam/label, peeli due, kaali today, laal raqam
   const all = texts(layout);
   assert.ok(all.some((c) => c.text === 'Edited Test Name'));
   assert.ok(layout.commands.some((c) => c.type === 'pill' && /2nd Reminder/.test(c.text)));
-  assert.ok(layout.commands.some((c) => c.type === 'roundRect' && c.fill === '#fde047'));
-  assert.ok(all.some((c) => c.text === 'Today Date: 18/12/2026' && c.fill === '#000000'));
+  assert.ok(layout.commands.some((c) => c.type === 'roundRect' && c.fill === '#b91c1c'));
+  assert.ok(all.some((c) => c.text === 'Today Date: 18/12/2026' && c.fill === '#ffffff'));
   assert.ok(all.some((c) => c.text === 'PKR 3,200' && c.fill === '#dc2626'));
   assert.ok(layout.commands.some((c) => /13 دن گزر گئے/.test(c.text || '')));
   assert.ok(all.some((c) => c.text.includes('5277081')));

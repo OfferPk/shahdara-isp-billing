@@ -11,6 +11,26 @@ export const BILL_REMINDER_DESIGNS_KEY = 'sisp_bill_reminder_designs_v1';
 export const BILL_REMINDER_DESIGN_WIDTH = 1080;
 export const BILL_REMINDER_DESIGN_SCALE = 1600 / BILL_REMINDER_DESIGN_WIDTH;
 
+// Chief pill rang (2027-01-01): Due Date peela, tareekh guzar jaye
+// to laal; Today Date, naam, account, mohalla aur number sabz;
+// Billing Month neela. Har jora contrast >= 4.5:1 (test pin).
+export const BILL_REMINDER_PILL_COLOURS = Object.freeze({
+  due: Object.freeze({ fill: '#fde047', stroke: '#eab308', color: '#111827' }),
+  duePassed: Object.freeze({ fill: '#b91c1c', stroke: '#7f1d1d', color: '#ffffff' }),
+  green: Object.freeze({ fill: '#166534', stroke: '#14532d', color: '#ffffff' }),
+  month: Object.freeze({ fill: '#1d4ed8', stroke: '#1e3a8a', color: '#ffffff' })
+});
+
+/** Pill dabbe ki chauraai ka mehfooz andaza (canvas-free layout):
+ *  har harf font ka ~0.58 hissa + dono taraf padding, maxWidth par
+ *  ruk jata hai taake dabba card se bahar kabhi na jaye. Asal text
+ *  maxWidth ke andar condense hota hai, kata nahi. */
+export function billReminderPillWidth(text, fontSize, maxWidth) {
+  const chars = [...String(text ?? '')].length;
+  const wanted = Math.ceil(chars * fontSize * 0.58) + 56;
+  return Math.max(120, Math.min(maxWidth, wanted));
+}
+
 const FONT_LATIN = 'system-ui, sans-serif';
 const FONT_URDU = `'Noto Nastaliq Urdu', 'Noto Naskh Arabic', system-ui, sans-serif`;
 const lri = (v) => `\u2066${v}\u2069`;
@@ -273,22 +293,38 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
   const monthText = `Billing Month: ${model.monthLabel}`;
   const monthLong = [...monthText].length > 32;
   const metaShift = monthLong ? 52 : 0;
-  push({ type: 'text', text: monthText, x: pad, y: y + 58, font: `600 ${monthLong ? 32 : 34}px ${FONT_LATIN}`, fill: ink, align: 'left', maxWidth: monthLong ? W - pad * 2 : (W - pad * 2) / 2 - 12 });
-  push({ type: 'roundRect', x: W - pad - 392, y: y + 14 + metaShift, w: 392, h: 60, r: 14, fill: '#fde047', stroke: '#eab308' });
-  push({ type: 'text', text: `Due Date: ${model.dueDate}`, x: W - pad - 20, y: y + 57 + metaShift, font: `800 34px ${FONT_LATIN}`, fill: '#111827', align: 'right', maxWidth: 356 });
+  const monthW = billReminderPillWidth(monthText, monthLong ? 32 : 34, monthLong ? W - pad * 2 : (W - pad * 2) / 2 - 12);
+  push({ type: 'roundRect', x: pad, y: y + 14, w: monthW, h: 60, r: 14, fill: BILL_REMINDER_PILL_COLOURS.month.fill, stroke: BILL_REMINDER_PILL_COLOURS.month.stroke });
+  push({ type: 'text', text: monthText, x: pad + 28, y: y + 57, font: `700 ${monthLong ? 32 : 34}px ${FONT_LATIN}`, fill: BILL_REMINDER_PILL_COLOURS.month.color, align: 'left', maxWidth: monthW - 48 });
+  const dueTone = model.duePassed ? BILL_REMINDER_PILL_COLOURS.duePassed : BILL_REMINDER_PILL_COLOURS.due;
+  push({ type: 'roundRect', x: W - pad - 392, y: y + 14 + metaShift, w: 392, h: 60, r: 14, fill: dueTone.fill, stroke: dueTone.stroke });
+  push({ type: 'text', text: `Due Date: ${model.dueDate}`, x: W - pad - 20, y: y + 57 + metaShift, font: `800 34px ${FONT_LATIN}`, fill: dueTone.color, align: 'right', maxWidth: 356 });
   if (model.todayDate) {
-    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad, y: y + 122 + metaShift, font: `700 34px ${FONT_LATIN}`, fill: dark ? '#ffffff' : '#000000', align: 'right', maxWidth: (W - pad * 2) / 2 - 12 });
+    push({ type: 'roundRect', x: W - pad - 392, y: y + 82 + metaShift, w: 392, h: 60, r: 14, fill: BILL_REMINDER_PILL_COLOURS.green.fill, stroke: BILL_REMINDER_PILL_COLOURS.green.stroke });
+    push({ type: 'text', text: `Today Date: ${model.todayDate}`, x: W - pad - 20, y: y + 122 + metaShift, font: `700 34px ${FONT_LATIN}`, fill: BILL_REMINDER_PILL_COLOURS.green.color, align: 'right', maxWidth: 356 });
   }
   if (s.showOverdue !== false && model.overdueLabel) {
     push({ type: 'pill', text: `⚠️ ${model.overdueLabel}`, x: pad, y: y + 82 + metaShift, h: 66, fill: '#fef3c7', color: '#92400e', font: `${urduWeight} 30px ${FONT_URDU}`, align: 'left', maxWidth: (W - pad * 2) / 2 + 40 });
   }
   y += 156 + metaShift;
   push({ type: 'line', x1: pad, x2: W - pad, y, stroke: hair });
-  // Subscriber.
-  push({ type: 'text', text: model.name, x: pad, y: y + 76, font: `800 52px ${FONT_LATIN}`, fill: ink, align: 'left', maxWidth: W - pad * 2 });
-  const meta = [model.accountNo ? `Account #${lri(model.accountNo)}` : '', model.area, model.phone ? lri(model.phone) : ''].filter(Boolean).join(' · ');
-  push({ type: 'text', text: meta, x: pad, y: y + 132, font: `500 34px ${FONT_LATIN}`, fill: muted, align: 'left', maxWidth: W - pad * 2 });
-  y += 168;
+  // Subscriber: naam, account, mohalla aur number sabz pill mein
+  // (Chief 2027-01-01). Khaali account/phone ka pill nahi banta;
+  // lambi satar agli satar par wrap, card se bahar kabhi nahi.
+  const nameW = billReminderPillWidth(model.name, 46, W - pad * 2);
+  push({ type: 'roundRect', x: pad, y: y + 16, w: nameW, h: 84, r: 16, fill: BILL_REMINDER_PILL_COLOURS.green.fill, stroke: BILL_REMINDER_PILL_COLOURS.green.stroke });
+  push({ type: 'text', text: model.name, x: pad + 28, y: y + 72, font: `800 46px ${FONT_LATIN}`, fill: BILL_REMINDER_PILL_COLOURS.green.color, align: 'left', maxWidth: nameW - 48 });
+  const metaItems = [model.accountNo ? `Account #${lri(model.accountNo)}` : '', model.area, model.phone ? lri(model.phone) : ''].filter(Boolean);
+  let metaX = pad;
+  let metaY = y + 112;
+  for (const item of metaItems) {
+    const itemW = billReminderPillWidth(item, 30, W - pad * 2);
+    if (metaX > pad && metaX + itemW > W - pad) { metaX = pad; metaY += 68; }
+    push({ type: 'roundRect', x: metaX, y: metaY, w: itemW, h: 56, r: 14, fill: BILL_REMINDER_PILL_COLOURS.green.fill, stroke: BILL_REMINDER_PILL_COLOURS.green.stroke });
+    push({ type: 'text', text: item, x: metaX + 24, y: metaY + 38, font: `700 30px ${FONT_LATIN}`, fill: BILL_REMINDER_PILL_COLOURS.green.color, align: 'left', maxWidth: itemW - 40 });
+    metaX += itemW + 16;
+  }
+  y = metaY + 84;
   if (showPackage && model.packageLabel) {
     push({ type: 'pill', text: model.packageLabel, x: pad, y, h: 56, fill: dark ? '#334155' : '#eef6f3', color: s.accent, font: `700 32px ${FONT_LATIN}`, align: 'left', maxWidth: W - pad * 2 });
     y += 84;

@@ -54,7 +54,7 @@ test('5 Classic HD: do-mahina full-width line, due/today neeche, height barhi', 
   const defMonth = texts(def).find((c) => c.text.startsWith('Billing Month:'));
   const twoMonth = texts(two).find((c) => c.text === `Billing Month: ${TWO}`);
   assert.ok(twoMonth);
-  assert.equal(twoMonth.maxWidth, 1080 - 128);
+  assert.ok(twoMonth.maxWidth <= 1080 - 128);
   assert.ok(defMonth.maxWidth < twoMonth.maxWidth);
   const defDue = texts(def).find((c) => c.text.startsWith('Due Date:'));
   const twoDue = texts(two).find((c) => c.text.startsWith('Due Date:'));

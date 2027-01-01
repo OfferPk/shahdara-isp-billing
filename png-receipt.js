@@ -146,9 +146,10 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
   const areaZone = [text(customer?.mohalla), text(customer?.zone)].filter(Boolean).join(', ');
   const method = text(receipt.paymentMethod)
     + (text(receipt.transactionId) ? ` (Txn: ${lriIsolate(text(receipt.transactionId))})` : '')
-    // SISP-63: sender proof metadata rides the same line as the Txn id.
-    + (text(receipt.senderLabel) ? ` · Sender: ${text(receipt.senderLabel)}` : '')
-    // Plan 378: the payer name rides the same line as the sender.
+    // Chief 2027-01-01: the sender proof no longer rides the method
+    // line — it is its own row directly under the customer name
+    // (model.senderLabel below), in plain words.
+    // Plan 378: the payer name rides the same line as the Txn id.
     + (transactionPayerNameOf(receipt) ? ` · Paid by: ${transactionPayerNameOf(receipt)}` : '');
 
   const financial = [];
@@ -312,6 +313,7 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
       customer: L('Customer / صارف'),
       connection: L('Connection ID / کھاتہ'),
       phone: L('Customer Number / کسٹمر نمبر'),
+      sender: L('Sender / بھیجنے والا'),
       area: L('Area / علاقہ'),
       package: L('Package / پیکیج')
     },
@@ -331,6 +333,9 @@ export function buildPngReceiptModel(receipt, customer, options = {}) {
     paymentDate: text(receipt.paymentDate),
     month: text(receipt.billingMonth) || text(receipt.servicePeriodStart)?.slice(0, 7) || '',
     customerName: romanName,
+    // Chief 2027-01-01 tartib: sender directly under the customer
+    // name; '' hides the row, never an invented sender.
+    senderLabel: text(receipt.senderLabel),
     urduName: urduName && urduName !== romanName ? urduName : '',
     connectionId: text(receipt.customerId),
     // Receipt customer number (user ask 2026-12-02): read from the shared
@@ -425,6 +430,10 @@ export function computePngReceiptLayout(model, measureFn) {
     ...(model.urduName
       ? [{ label: '', value: model.urduName, font: `500 58px ${FONT_URDU}`, direction: 'rtl' }]
       : []),
+    // Chief 2027-01-01: Sender directly under the customer name.
+    ...(model.senderLabel
+      ? [{ label: model.subLabels?.sender ?? 'Sender / بھیجنے والا', value: model.senderLabel, font: `600 44px ${FONT_LATIN}`, senderRow: true }]
+      : []),
     // User ask 2026-12-02: the customer number prints only when the
     // customer has one — no row at all when the phone is ''.
     ...(model.customerPhone
@@ -434,6 +443,17 @@ export function computePngReceiptLayout(model, measureFn) {
     { label: model.subLabels?.area ?? 'Area / علاقہ', value: model.areaZone, font: `500 44px ${FONT_LATIN}` },
     { label: model.subLabels?.package ?? 'Package / پیکیج', value: model.packageLine || '—', font: `500 44px ${FONT_LATIN}` },
   ];
+  // Chief 2027-01-01: a long sender name wraps inside its value
+  // column (first line beside the label, the rest under it in the
+  // same column) so the plain-words account line can never run
+  // off the slip — the box grows by one pitch per wrapped line.
+  const wrappedSubRows = subRows.flatMap((row) => {
+    if (!row.senderRow) return [row];
+    const lines = wrapText({ measureText: (t) => ({ width: measure(t) }) }, row.value, contentW - 620 - 44);
+    return lines.map((line, i) => ({ ...row, label: i === 0 ? row.label : '', value: line, senderContinuation: i > 0 }));
+  });
+  subRows.length = 0;
+  subRows.push(...wrappedSubRows);
   // Customer grid: label bayein column, value dayein column, ek hi
   // baseline — stamp grid text se takrata nahi (stamp neeche band mein).
   const subPitch = 72;
@@ -443,8 +463,8 @@ export function computePngReceiptLayout(model, measureFn) {
   rect(M, subY, contentW, subH, BOX_BG, HAIRLINE);
   let ry = subY + 40;
   for (const row of subRows) {
-    if (row.label) {
-      txt(row.label, M + 44, ry + 44, `500 36px ${FONT_LATIN}`, 'left', MUTED);
+    if (row.label || row.senderContinuation) {
+      if (row.label) txt(row.label, M + 44, ry + 44, `500 36px ${FONT_LATIN}`, 'left', MUTED);
       txt(row.value, M + 620, ry + 44, row.font, 'left', INK, row.direction);
     } else {
       txt(row.value, W / 2, ry + 92, row.font, 'center', INK, row.direction);
@@ -594,7 +614,7 @@ export function computePngReceiptLayout(model, measureFn) {
   }
   y += 16;
   // Footer lazmi line (Chief 14:24) exact: bara clear, clip nahi.
-  txt('Computer generated receipt ! Shukriya.', W / 2, y, `700 44px ${FONT_LATIN}`, 'center', INK);
+  txt('Computer generated receipt ! Shukriya! ❤', W / 2, y, `700 44px ${FONT_LATIN}`, 'center', INK);
   y += 62;
   txt(`Issued: ${lriIsolate(model.issuedAt.slice(0, 16).replace('T', ' '))}  ·  Thank you! SHAHDARA FIBER NETWORK`,
     W / 2, y, `500 34px ${FONT_LATIN}`, 'center', MUTED);

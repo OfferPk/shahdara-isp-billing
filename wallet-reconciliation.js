@@ -89,7 +89,8 @@ export function normalizeTid(tid) {
  * paymentSenderLabel, mirrored here because this module stays
  * import-free (core.js imports normalizeTid FROM here). Keep the two
  * copies in lockstep: single-line title capped at 100 chars, digits
- * reduced to the last 4, label "Hamza (…3310)" / "Hamza" / "…3310" / ''.
+ * reduced to the last 4, label "Hamza · Account last 4 digit: 3310"
+ * / "Hamza" / "Account last 4 digit: 3310" / '' (Chief 2027-01-01).
  */
 export function senderTitleOf(payment) {
   const title = cleanText(payment?.senderTitle);
@@ -103,8 +104,8 @@ export function senderDigitsOf(payment) {
 export function senderLabelOf(payment) {
   const title = senderTitleOf(payment);
   const digits = senderDigitsOf(payment);
-  if (title && digits) return `${title} (…${digits})`;
-  return title || (digits ? `…${digits}` : '');
+  if (title && digits) return `${title} · Account last 4 digit: ${digits}`;
+  return title || (digits ? `Account last 4 digit: ${digits}` : '');
 }
 
 function methodKey(method) {

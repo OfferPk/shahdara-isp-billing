@@ -349,7 +349,8 @@ export function buildPaymentReceipt(customer, bill, payment) {
   if (isVoidedPayment(payment)) status = 'VOID';
 
   const transactionId = text(payment.transactionId);
-  // SISP-63: sender proof metadata display label ("Hamza (…3310)") —
+  // SISP-63: sender proof metadata display label
+  // ("Hamza · Account last 4 digit: 3310", Chief 2027-01-01) —
   // '' on every payment without sender metadata, so receipts for those
   // payments stay byte-identical.
   const senderLabel = paymentSenderLabel(payment);
@@ -844,15 +845,16 @@ export function generatePaymentReceiptHtml(receipt, {
   <div class="receipt-divider">--------------------------------</div>
   <dl class="receipt-fields">
     <div class="receipt-field"><dt>Date / تاریخ:</dt><dd>${escapeHtml(receipt.paymentDate)}</dd></div>
+    ${receipt.nextDueDate ? `<div class="receipt-field"><dt>Next due date / اگلی آخری تاریخ:</dt><dd>${escapeHtml(receipt.nextDueDate)}</dd></div>` : ''}
     <div class="receipt-field"><dt>Cust ID / کھاتہ:</dt><dd>#${escapeHtml(receipt.customerId)}</dd></div>
     <div class="receipt-field"><dt>Name / صارف:</dt><dd>${escapeHtml(displayName)}</dd></div>
+    ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
     ${receipt.customerPhone ? `<div class="receipt-field"><dt>Number / نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.customerPhone)}</bdi></dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج:</dt><dd>${escapeHtml(receipt.package)}</dd></div>
     <div class="receipt-field"><dt>Month / بل ماہ:</dt><dd>${escapeHtml(receipt.billingMonth || (receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : ''))}</dd></div>
     <div class="receipt-field"><dt>Method / طریقہ:</dt><dd>${escapeHtml(receipt.paymentMethod)}</dd></div>
     ${receipt.transactionId ? `<div class="receipt-field"><dt>Txn ID:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.transactionId)}</bdi></dd></div>` : ''}
-    ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
     ${transactionPayerReceiptFieldHtml(receipt, 'Paid by')}
     <div class="receipt-divider">--------------------------------</div>
     <div class="receipt-field"><dt>Billed / بل رقم:</dt><dd>${formatAmount(receipt.nominalPrice)}</dd></div>
@@ -891,7 +893,7 @@ export function generatePaymentReceiptHtml(receipt, {
   ${(status === 'PAID' || status === 'PARTIAL') ? '<p class="receipt-reminder">⚠️ Please pay by the 5th of each calendar month to avoid service interruption. Thanks 🥰</p>' : ''}
   <footer class="receipt-terms">
     <p dir="rtl" lang="ur">${escapeHtml(PACKAGE_TERMS_NOTE).replaceAll('\n', '<br>')}</p>
-    ${footerFor('* شکریہ! Shahdara ISP *')}
+    ${footerFor('* شکریہ! ❤ Shahdara ISP *')}
   </footer>
 </article>`, script);
   }
@@ -906,15 +908,16 @@ export function generatePaymentReceiptHtml(receipt, {
   <div class="receipt-divider">================================</div>
   <dl class="receipt-fields">
     <div class="receipt-field"><dt>Payment Date / تاریخ ادائیگی:</dt><dd>${escapeHtml(receipt.paymentDate)}</dd></div>
+    ${receipt.nextDueDate ? `<div class="receipt-field"><dt>Next due date / اگلی آخری تاریخ:</dt><dd>${escapeHtml(receipt.nextDueDate)}</dd></div>` : ''}
     <div class="receipt-field"><dt>Customer ID / کھاتہ نمبر:</dt><dd>#${escapeHtml(receipt.customerId)}</dd></div>
     <div class="receipt-field"><dt>Customer Name / صارف کا نام:</dt><dd>${escapeHtml(displayName)}</dd></div>
+    ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender / بھیجنے والا:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
     ${receipt.customerPhone ? `<div class="receipt-field"><dt>Customer Number / کسٹمر نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.customerPhone)}</bdi></dd></div>` : ''}
     <div class="receipt-field"><dt>Area / علاقہ:</dt><dd>${escapeHtml(receipt.area || 'Not recorded')}</dd></div>
     <div class="receipt-field"><dt>Package / پیکیج پلان:</dt><dd>${escapeHtml(receipt.package)}${speedSuffix}</dd></div>
     <div class="receipt-field"><dt>Billing Month / بل کا مہینہ:</dt><dd>${escapeHtml(receipt.billingMonth || (receipt.servicePeriodStart ? receipt.servicePeriodStart.slice(0, 7) : ''))}</dd></div>
     <div class="receipt-field"><dt>Payment Method / طریقہ کار:</dt><dd>${escapeHtml(receipt.paymentMethod)}</dd></div>
     ${receipt.transactionId ? `<div class="receipt-field"><dt>Transaction ID / ٹرانزیکشن نمبر:</dt><dd dir="ltr"><bdi>${escapeHtml(receipt.transactionId)}</bdi></dd></div>` : ''}
-    ${receipt.senderLabel ? `<div class="receipt-field"><dt>Sender / بھیجنے والا:</dt><dd>${escapeHtml(receipt.senderLabel)}</dd></div>` : ''}
     ${transactionPayerReceiptFieldHtml(receipt, 'Paid by / ادا کنندہ')}
     <div class="receipt-divider">--------------------------------</div>
     <div class="receipt-field"><dt>Monthly Fee / ماہانہ واجبات:</dt><dd>${formatAmount(receipt.nominalPrice)}</dd></div>
@@ -955,7 +958,7 @@ export function generatePaymentReceiptHtml(receipt, {
   ${(status === 'PAID' || status === 'PARTIAL') ? '<p class="receipt-reminder">⚠️ Please pay by the 5th of each calendar month to avoid service interruption. Thanks 🥰</p>' : ''}
   <footer class="receipt-terms">
     <p dir="rtl" lang="ur">${escapeHtml(PACKAGE_TERMS_NOTE).replaceAll('\n', '<br>')}</p>
-    ${footerFor('*** برائے مہربانی رسید سنبھال کر رکھیں۔ شکریہ! ***')}
+    ${footerFor('*** برائے مہربانی رسید سنبھال کر رکھیں۔ شکریہ! ❤ ***')}
   </footer>
 </article>`, script);
   }
@@ -977,6 +980,7 @@ export function generatePaymentReceiptHtml(receipt, {
   const fields = [
     ['Receipt Number / رسید نمبر', formatReceiptDisplayNumber(receipt) || receipt.receiptNumber],
     ['Customer Name / صارف کا نام', displayName],
+    ...(receipt.senderLabel ? [['Sender / بھیجنے والا', receipt.senderLabel]] : []),
     // User ask 2026-12-02: the customer number prints only when the
     // customer has one — the Plan 554 hasA4FieldValue filter below hides
     // this row when the value is ''. Deliberate contrast with Area, which
@@ -985,8 +989,8 @@ export function generatePaymentReceiptHtml(receipt, {
     ['Area / علاقہ', receipt.area || 'Not recorded'],
     ['Account / Customer ID', receipt.customerId ? `#${receipt.customerId}` : ''],
     ['Payment Date / تاریخ ادائیگی', receipt.paymentDate],
+    ...(receipt.nextDueDate ? [['Next due date / اگلی آخری تاریخ', receipt.nextDueDate]] : []),
     ['Transaction ID', receipt.transactionId],
-    ...(receipt.senderLabel ? [['Sender / بھیجنے والا', receipt.senderLabel]] : []),
     ...transactionPayerReceiptField(receipt),
     ['Package / پیکیج', receipt.package],
     ['Internet Speed', receipt.speedMbps && !packageHasSpeed ? `${receipt.speedMbps} Mbps` : ''],
@@ -1083,7 +1087,7 @@ export function generatePaymentReceiptHtml(receipt, {
     <div class="receipt-signatures">
       <div class="receipt-sig-box"><span>دستخط وصول کنندہ / Collector</span></div>
       <div class="receipt-sig-box"><span>مہر و دستخط ادارہ / Shahdara ISP</span></div>
-    </div>${footerFor()}
+    </div>${footerFor('* شکریہ! ❤ Shahdara ISP *')}
   </footer>
 </article>`, script);
 }

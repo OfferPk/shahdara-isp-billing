@@ -205,13 +205,13 @@ test('Plan 559 REPRO: a two-digital-leg HTML receipt shows which TID belongs to 
 
 test('Plan 559 REPRO: a digital leg carrying sender proof shows the sender on both combined surfaces', () => {
   const { combinedReceipt } = run(settledFixture(), senderSpec);
-  assert.equal(combinedReceipt.legs[1].senderLabel, 'Hamza (…3310)', 'the leg carries the SISP-63 sender label from its own receipt');
+  assert.equal(combinedReceipt.legs[1].senderLabel, 'Hamza · Account last 4 digit: 3310', 'the leg carries the SISP-63 sender label from its own receipt');
   assert.equal(combinedReceipt.legs[0].senderLabel, '', 'the cash leg carries no sender');
   const text = formatSplitTenderWhatsAppText(combinedReceipt);
-  assert.ok(text.includes('Sender / بھیجنے والا: Hamza (…3310)'), 'WhatsApp shows the sender');
+  assert.ok(text.includes('Sender / بھیجنے والا (Leg 2):* Hamza · Account last 4 digit: 3310'), 'WhatsApp shows the sender under the customer name');
   assert.equal(text.split('Sender / بھیجنے والا').length - 1, 1, 'the sender shows once — on the leg that has it');
   const html = generateSplitTenderReceiptHtml(combinedReceipt);
-  assert.ok(html.includes('<dt>Sender / بھیجنے والا:</dt><dd>Hamza (…3310)</dd>'), 'HTML shows the sender row');
+  assert.ok(html.includes('<dt>Sender / بھیجنے والا:</dt><dd>Hamza · Account last 4 digit: 3310</dd>'), 'HTML shows the sender row');
   assert.equal(html.split('<dt>Sender / بھیجنے والا:</dt>').length - 1, 1, 'the sender row shows once');
 });
 
@@ -291,10 +291,10 @@ test('Plan 559 PIN: a voided leg keeps its sender line; the total still excludes
   const rebuilt = buildSplitTenderReceipt(afterVoid, 'a', splitGroupId);
   assert.equal(rebuilt.legs.length, 2, 'no leg is dropped from the reprint');
   assert.equal(rebuilt.legs[1].voided, true, 'leg 2 is marked voided');
-  assert.equal(rebuilt.legs[1].senderLabel, 'Hamza (…3310)', 'the voided leg keeps its sender');
+  assert.equal(rebuilt.legs[1].senderLabel, 'Hamza · Account last 4 digit: 3310', 'the voided leg keeps its sender');
   assert.equal(rebuilt.totalReceived, 1000, 'the total still excludes the voided leg');
   const text = formatSplitTenderWhatsAppText(rebuilt);
   assert.ok(text.includes('(VOIDED)'), 'the voided leg is marked on the reprint');
-  assert.ok(text.includes('Sender / بھیجنے والا: Hamza (…3310)'), 'the voided leg keeps its sender line');
+  assert.ok(text.includes('Sender / بھیجنے والا (Leg 2):* Hamza · Account last 4 digit: 3310'), 'the voided leg keeps its sender line');
   assert.ok(text.includes('📌 *Status:* Partially Paid / جزوی ادا شدہ'), 'voiding reopens the leg amount, so the split reads partial');
 });

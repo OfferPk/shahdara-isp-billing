@@ -112,7 +112,7 @@ function tidBlockOf(html) {
   return html.slice(start, end);
 }
 
-test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area, Next due, leftovers, TID block (terms gone)', () => {
+test('redesign: row order — hero, Customer, Date & Method, Next due, Mobile, Month, Area, leftovers, TID block (terms gone)', () => {
   // D-hero (b): the hero REPLACES the Amount Collected + Receipt No.
   // rows (no duplication); the six detail rows follow in the prep's
   // order, then the grid leftovers in their old order, then exactly
@@ -124,10 +124,11 @@ test('redesign: row order — hero, Customer, Date & Method, Mobile, Month, Area
     'qc-hero',
     '>Customer<',
     'Date &amp; Method',
+    // Chief 2027-01-01 tartib: Next due directly under Date & Method.
+    'Next due date',
     'Mobile Number',
     '>Month<',
     'Area / Location',
-    'Next due date',
     SALES_TAX_RECEIPT_LABEL,
     'qc-tid-block',
   ];

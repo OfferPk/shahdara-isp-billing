@@ -496,7 +496,7 @@ test('SENDER: the combined receipt model carries the sender label and payer name
     Object.keys(combinedReceipt.legs[1]).sort(),
     ['amount', 'date', 'leg', 'method', 'month', 'paidBy', 'paymentId', 'receiptNumber', 'receiptSequence', 'senderLabel', 'transactionId', 'voided']
   );
-  assert.equal(combinedReceipt.legs[1].senderLabel, 'Hamza (…3310)', 'the digital leg carries its SISP-63 sender label');
+  assert.equal(combinedReceipt.legs[1].senderLabel, 'Hamza · Account last 4 digit: 3310', 'the digital leg carries its SISP-63 sender label');
   assert.equal(combinedReceipt.legs[0].senderLabel, '', 'the cash leg carries no sender');
   assert.equal(combinedReceipt.legs[1].paidBy, '', 'no payer name was given on this spec');
   assert.equal(combinedReceipt.totalReceived, 3000);

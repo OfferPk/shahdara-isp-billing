@@ -2717,7 +2717,8 @@ const QC_RECEIPT_TEXT = Object.freeze({
     method: 'Payment Method', txnId: 'Transaction ID / Ref', sender: 'Sender / بھیجنے والا',
     refNote: 'Ref Note', paidBy: 'Paid By', remaining: 'Remaining Balance', status: 'Status',
     statusPaid: 'مکمل ادا شدہ (PAID IN FULL)', statusPartial: 'جزوی ادائیگی (PARTIAL)',
-    thanks: 'Shukriya! Thank you for your prompt payment.',
+    nextDue: 'Next due date / اگلی آخری تاریخ',
+    thanks: 'Shukriya! ❤ Thank you for your prompt payment.',
     ops: 'Shahdara NOC & Field Billing Operations'
   },
   urdu: {
@@ -2735,7 +2736,8 @@ const QC_RECEIPT_TEXT = Object.freeze({
     method: 'طریقہ ادائیگی', txnId: 'ٹرانزیکشن نمبر', sender: 'بھیجنے والا',
     refNote: 'حوالہ نوٹ', paidBy: 'ادا کنندہ', remaining: 'باقی بقایا', status: 'کیفیت',
     statusPaid: 'مکمل ادا شدہ', statusPartial: 'جزوی ادائیگی',
-    thanks: 'شکریہ! بروقت ادائیگی کا شکریہ۔',
+    nextDue: 'اگلی آخری تاریخ',
+    thanks: 'شکریہ! ❤ بروقت ادائیگی کا شکریہ۔',
     ops: 'شاہدرہ این او سی و فیلڈ بلنگ آپریشنز'
   },
   roman: {
@@ -2753,7 +2755,8 @@ const QC_RECEIPT_TEXT = Object.freeze({
     method: 'Adaigi ka tareeqa', txnId: 'Transaction ID / Ref', sender: 'Sender',
     refNote: 'Ref Note', paidBy: 'Ada karne wala', remaining: 'Baqi baqaya', status: 'Status',
     statusPaid: 'Mukammal ada shuda (PAID IN FULL)', statusPartial: 'Juzwi adaigi (PARTIAL)',
-    thanks: 'Shukriya! Waqt par adaigi ka shukriya.',
+    nextDue: 'Next due date',
+    thanks: 'Shukriya! ❤ Waqt par adaigi ka shukriya.',
     ops: 'Shahdara NOC & Field Billing Operations'
   },
   english: {
@@ -2770,7 +2773,8 @@ const QC_RECEIPT_TEXT = Object.freeze({
     method: 'Payment Method', txnId: 'Transaction ID / Ref', sender: 'Sender',
     refNote: 'Ref Note', paidBy: 'Paid By', remaining: 'Remaining Balance', status: 'Status',
     statusPaid: 'PAID IN FULL', statusPartial: 'PARTIAL',
-    thanks: 'Thank you for your prompt payment.',
+    nextDue: 'Next due date',
+    thanks: 'Shukriya! ❤ Thank you for your prompt payment.',
     ops: 'Shahdara NOC & Field Billing Operations'
   }
 });
@@ -2845,7 +2849,13 @@ export function formatQuickCollectWhatsAppReceipt(receipt, options = {}) {
     ``,
     `🧾 *${L.receiptNo}:* ${formatReceiptDisplayNumber(receipt)}`,
     `📅 *${L.date}:* ${formatQcReceiptDate(receipt.date)}`,
+    // Chief 2027-01-01 tartib: next due date directly under today's
+    // date, Sender directly under the customer name. The next-due
+    // line prints only when a real valid date is threaded on the
+    // receipt — never a guessed date.
+    validQcHistoryDate(receipt.nextDueDate) ? `⏳ *${L.nextDue}:* ${formatQcReceiptDate(receipt.nextDueDate)}` : null,
     `👤 *${L.customer}:* ${receipt.customerName} (#${receipt.customerNumber})`,
+    receipt.senderLabel ? `👤 *${L.sender}:* ${receipt.senderLabel}` : null,
     receipt.phone ? `📱 *${L.phone}:* ${receipt.phone}` : null,
     `📍 *${L.area}:* ${receipt.area}`,
     `🗓️ *${L.billingMonth}:* ${receipt.billingMonth || receipt.month}`,
@@ -2860,7 +2870,6 @@ export function formatQuickCollectWhatsAppReceipt(receipt, options = {}) {
     ...autoPackageLines,
     `💳 *${L.method}:* ${receipt.method}`,
     receipt.transactionId ? `🔢 *${L.txnId}:* ${receipt.transactionId}` : null,
-    receipt.senderLabel ? `👤 *${L.sender}:* ${receipt.senderLabel}` : null,
     receipt.referenceOverrideReason ? `📝 *${L.refNote}:* ${receipt.referenceOverrideReason}` : null,
     receipt.paidBy ? `✍️ *${L.paidBy}:* ${receipt.paidBy}` : null,
 
@@ -3059,13 +3068,13 @@ export async function generateReceiptImageBlob(receipt) {
   //   name 179 · account 206 · amount box 229..319 · tax 340 ·
   //   grid labels 354 / values 379 · verification strip 394..432 ·
   //   paid-by 454 · footer divider 466 · footer 496.
-  //   With a next-due date threaded: due row 454 · paid-by 478 ·
-  //   divider 490 · footer 520 (canvas 500x546).
-  //   With a sender label threaded: sender row 454 · due row 478 ·
-  //   paid-by 502 · divider 514 · footer 544 (canvas 500x570
-  //   before the package/terms growth); every lower row
-  //   shifts down by the same 24px, and with no sender label the
-  //   layout is exactly as before.
+  //   Chief 2027-01-01 tartib: the next-due date sits directly
+  //   under today's Date (top right, baseline 153) and the Sender
+  //   row directly under the customer name (baseline name+24).
+  //   Each present row still grows the canvas by its 24px and
+  //   pushes everything below it down by the same amount, so the
+  //   paid-by / boxes / footer keep their exact old y and a
+  //   receipt with neither row is byte-identical to before.
   //   Gap tighten 2026-12-09 (user decision, receipt final polish):
   //   the box-top base moved 478 → 466, so the gap from the last
   //   row's baseline (454) to the first box top is 12px, not 24px.
@@ -3093,25 +3102,31 @@ export async function generateReceiptImageBlob(receipt) {
   //   with the line — until the 2026-12-09 final polish brought it
   //   back onto the single footer line ('... · Shukriya!').
   // Next due date (threaded at the Share Image call site as
-  // `nextDueDate`, raw YYYY-MM-DD or null): when present the receipt
-  // grows one 24px row and the lower block shifts down by the same
-  // amount; when absent every existing row keeps its exact y. The
-  // formatted text must be a real DD/MM/YYYY date — anything else
-  // means no row, never a guessed date.
+  // `nextDueDate`, raw YYYY-MM-DD or null): when present it draws
+  // directly under today's Date at the top right (Chief
+  // 2027-01-01) and everything from the divider down shifts by
+  // its 24px; when absent every existing row keeps its exact y.
+  // The formatted text must be a real DD/MM/YYYY date — anything
+  // else means no row, never a guessed date.
   const nextDueRaw = receipt.nextDueDate ? formatQcReceiptDate(receipt.nextDueDate) : '';
   const nextDueText = /^\d{2}\/\d{2}\/\d{4}$/.test(nextDueRaw) ? nextDueRaw : null;
   const dueShift = nextDueText ? 24 : 0;
 
   // Sender row (receipt sender name): when the receipt carries a
   // sender label (buildPaymentReceipt's senderLabel, read back from
-  // the stored payment's senderTitle/senderDigits), the image grows
-  // one 24px row directly under the verification strip and the due
-  // row / paid-by line / boxes / footer shift down by the same
-  // amount; when absent every existing row keeps its exact y, so
-  // receipts without sender metadata stay byte-identical (the
-  // receipt.js senderLabel invariant).
+  // the stored payment's senderTitle/senderDigits — plain words,
+  // "Name · Account last 4 digit: 3310"), it draws directly under
+  // the customer name (Chief 2027-01-01) and the account line /
+  // amount box / grid / strip shift down by its 24px; when absent
+  // every existing row keeps its exact y, so receipts without
+  // sender metadata stay byte-identical (the receipt.js
+  // senderLabel invariant).
   const senderText = receipt.senderLabel || '';
   const senderShift = senderText ? 24 : 0;
+  // Everything from the account line down rides both shifts; the
+  // name rides only the due shift (the sender row sits between
+  // the name and the account line).
+  const bodyShift = dueShift + senderShift;
 
   // Package message box (WhatsApp receipt, 2026-12-05): the Urdu
   // package confirmation — selected by package identity
@@ -3287,12 +3302,39 @@ export async function generateReceiptImageBlob(receipt) {
   const dateText = `Date: ${formatQcReceiptDate(receipt.date)}`;
   ctx.fillText(dateText, 470 - measureCanvasText(ctx, dateText), 129);
 
-  // Divider
+  // Next due date — directly under today's Date, right-aligned to
+  // the same 470 edge (Chief 2027-01-01). The yellow pill behind
+  // the date value is kept (literal yellow text on white is
+  // unreadable; pill bg #FEF3C7 with dark text #92400E is 6.37:1),
+  // and the waiting emoji sits after the date, outside the pill.
+  if (nextDueText) {
+    const dueLabel = 'Next due date:';
+    ctx.font = '13px system-ui, -apple-system, sans-serif';
+    const dueLabelW = measureCanvasText(ctx, dueLabel);
+    ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+    const dueDateW = measureCanvasText(ctx, nextDueText);
+    const dueEmojiW = measureCanvasText(ctx, '⏳');
+    const dueStartX = 470 - (dueLabelW + 8 + dueDateW + 6 + dueEmojiW);
+    ctx.fillStyle = '#5b5270';
+    ctx.font = '13px system-ui, -apple-system, sans-serif';
+    ctx.fillText(dueLabel, dueStartX, 153);
+    const dueDateX = dueStartX + dueLabelW + 8;
+    ctx.fillStyle = '#fef3c7';
+    ctx.beginPath();
+    ctx.roundRect(dueDateX - 6, 142, dueDateW + 12, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = '#92400e';
+    ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText(nextDueText, dueDateX, 153);
+    ctx.fillText('⏳', dueDateX + dueDateW + 6, 153);
+  }
+
+  // Divider (below the date / next-due column)
   ctx.strokeStyle = '#e2e8f0';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(30, 144);
-  ctx.lineTo(470, 144);
+  ctx.moveTo(30, 144 + dueShift);
+  ctx.lineTo(470, 144 + dueShift);
   ctx.stroke();
 
   // PAID / PARTIAL pill, beside the customer name (user decision
@@ -3314,7 +3356,7 @@ export async function generateReceiptImageBlob(receipt) {
   // for the pill beside the name (pillW + 10 gap) — receipt-paid-pill
   // move, user decision 2026-12-06.
   const nameShown = clampCanvasText(ctx, receipt.customerName || 'Subscriber', 440 - headerPillW - 10);
-  ctx.fillText(nameShown, 30, 179);
+  ctx.fillText(nameShown, 30, 179 + dueShift);
   // The pill sits snug after the name text — the account line's own
   // package-badge precedent (badgeX = 30 + measure + 10). Pill top
   // 159 puts the 13px text baseline at 176, 3px above the name
@@ -3322,11 +3364,44 @@ export async function generateReceiptImageBlob(receipt) {
   const headerPillX = 30 + measureCanvasText(ctx, nameShown) + 10;
   ctx.fillStyle = settled ? '#10b981' : '#b7791f';
   ctx.beginPath();
-  ctx.roundRect(headerPillX, 159, headerPillW, 26, 13);
+  ctx.roundRect(headerPillX, 159 + dueShift, headerPillW, 26, 13);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
-  ctx.fillText(headerPillText, headerPillX + 10, 176);
+  ctx.fillText(headerPillText, headerPillX + 10, 176 + dueShift);
+
+  // Sender — directly under the customer name (Chief 2027-01-01):
+  // the receipt language's Sender label (bilingual when no
+  // preference is threaded) and the sender label verbatim, in
+  // plain words ("Name · Account last 4 digit: 3310"). The label
+  // is measured in its own 13px font before the font switches to
+  // the bold 15px value, and the value is clamped to the
+  // remaining width so a long sender name can never run past the
+  // right edge. No sender label → no row, no gap.
+  if (senderText) {
+    const senderLabelText = `${(QC_RECEIPT_TEXT[sanitizeReceiptLang(receipt?.receiptLang)] ?? QC_RECEIPT_TEXT.bilingual).sender}:`;
+    ctx.fillStyle = '#5b5270';
+    // 12px label / bold 13px value: the plain-words account line
+    // is longer than the old code form, and label + value must
+    // fit one 440px row without clamping the digits away.
+    ctx.font = '12px system-ui, -apple-system, sans-serif';
+    const senderLabelW = measureCanvasText(ctx, senderLabelText);
+    ctx.fillText(senderLabelText, 30, 203 + dueShift);
+    ctx.fillStyle = '#4c1d95';
+    ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+    // The account digits are the point of the row (Chief
+    // 2027-01-01) — a long sender name is clamped, the
+    // "Account last 4 digit: XXXX" suffix never is.
+    const senderValueMaxW = 440 - senderLabelW - 8;
+    let senderShown = senderText;
+    if (measureCanvasText(ctx, senderShown) > senderValueMaxW) {
+      const suffixMatch = /^(.*)( · Account last 4 digit: \d{4})$/.exec(senderText);
+      senderShown = suffixMatch
+        ? `${clampCanvasText(ctx, suffixMatch[1], senderValueMaxW - measureCanvasText(ctx, suffixMatch[2]))}${suffixMatch[2]}`
+        : clampCanvasText(ctx, senderText, senderValueMaxW);
+    }
+    ctx.fillText(senderShown, 30 + senderLabelW + 8, 203 + dueShift);
+  }
 
   // Account line + package badge (user decision 2026-12-02 — this
   // CLOSES Plan 576's named D7(a) follow-up, "package line is OUT").
@@ -3353,19 +3428,19 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.font = '14px system-ui, -apple-system, sans-serif';
   }
   const accountShown = clampCanvasText(ctx, accountText, 440 - (packageBadgeW ? packageBadgeW + 10 : 0));
-  ctx.fillText(accountShown, 30, 206);
+  ctx.fillText(accountShown, 30, 206 + bodyShift);
   if (packageLabel) {
     const badgeX = 30 + measureCanvasText(ctx, accountShown) + 10;
     ctx.fillStyle = '#f5f3ff';
     ctx.strokeStyle = '#ddd6fe';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(badgeX, 190, packageBadgeW, 22, 11);
+    ctx.roundRect(badgeX, 190 + bodyShift, packageBadgeW, 22, 11);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#6d28d9';
     ctx.font = 'bold 12px system-ui, -apple-system, sans-serif';
-    ctx.fillText(packageLabel, badgeX + 8, 205);
+    ctx.fillText(packageLabel, badgeX + 8, 205 + bodyShift);
   }
 
   // Amount box — soft green tint (user decision 2026-12-02).
@@ -3373,7 +3448,7 @@ export async function generateReceiptImageBlob(receipt) {
   ctx.strokeStyle = '#bbf7d0';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(30, 229, 440, 90, 10);
+  ctx.roundRect(30, 229 + bodyShift, 440, 90, 10);
   ctx.fill();
   ctx.stroke();
 
@@ -3382,12 +3457,12 @@ export async function generateReceiptImageBlob(receipt) {
   // cannot bold only the Urdu segment of one fillText).
   ctx.fillStyle = '#5b5270';
   ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-  ctx.fillText('AMOUNT RECEIVED / وصول شدہ رقم', 50, 259);
+  ctx.fillText('AMOUNT RECEIVED / وصول شدہ رقم', 50, 259 + bodyShift);
 
   ctx.fillStyle = '#059669';
   ctx.font = 'bold 30px system-ui, -apple-system, sans-serif';
   const amountText = `PKR ${formatReceiptMoneyFigure(receipt.amount)}`;
-  ctx.fillText(amountText, 50, 299);
+  ctx.fillText(amountText, 50, 299 + bodyShift);
 
   // Status pill on the right of the box, opposite the amount
   // (user decision 2026-12-02) — this REPLACES the old status line
@@ -3410,10 +3485,10 @@ export async function generateReceiptImageBlob(receipt) {
   const statusX = 450 - statusW;
   ctx.fillStyle = settled ? '#bbf7d0' : '#b7791f';
   ctx.beginPath();
-  ctx.roundRect(statusX, 280, statusW, 28, 14);
+  ctx.roundRect(statusX, 280 + bodyShift, statusW, 28, 14);
   ctx.fill();
   ctx.fillStyle = settled ? '#059669' : '#ffffff';
-  ctx.fillText(statusText, statusX + 10, 299);
+  ctx.fillText(statusText, statusX + 10, 299 + bodyShift);
 
   // Plan 576 (D1(a) + D3(a)): the sales-tax row in the whitespace between
   // the amount box (bottom 319) and the grid labels (y354) — y=340
@@ -3429,10 +3504,10 @@ export async function generateReceiptImageBlob(receipt) {
   if (Number(imageTaxCents) > 0) {
     ctx.fillStyle = '#5b5270';
     ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-    ctx.fillText(SALES_TAX_RECEIPT_LABEL, 30, 340);
+    ctx.fillText(SALES_TAX_RECEIPT_LABEL, 30, 340 + bodyShift);
     ctx.fillStyle = '#4c1d95';
     ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`PKR ${formatReceiptMoneyFigure(imageTaxCents / 100)}`, 330, 340);
+    ctx.fillText(`PKR ${formatReceiptMoneyFigure(imageTaxCents / 100)}`, 330, 340 + bodyShift);
   }
 
   // Grid details — columns re-spaced for the 500px card (30 / 185 / 330).
@@ -3447,15 +3522,15 @@ export async function generateReceiptImageBlob(receipt) {
   const monthText = shortMonthLabel(receipt.billingMonth || receipt.month) || '-';
   ctx.fillStyle = '#5b5270';
   ctx.font = '13px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Payment Method', 30, 354);
+  ctx.fillText('Payment Method', 30, 354 + bodyShift);
   // The 3rd column is right-aligned to the 470 edge (measure-based,
   // the file's own convention — never ctx.textAlign), flush with the
   // Date line and the VER strip's right edge.
   if (remainingPayable > 0) {
-    ctx.fillText('Billing Month', 185, 354);
-    ctx.fillText('Remaining Balance', 470 - measureCanvasText(ctx, 'Remaining Balance'), 354);
+    ctx.fillText('Billing Month', 185, 354 + bodyShift);
+    ctx.fillText('Remaining Balance', 470 - measureCanvasText(ctx, 'Remaining Balance'), 354 + bodyShift);
   } else {
-    ctx.fillText('Billing Month', 470 - measureCanvasText(ctx, 'Billing Month'), 354);
+    ctx.fillText('Billing Month', 470 - measureCanvasText(ctx, 'Billing Month'), 354 + bodyShift);
   }
 
   ctx.fillStyle = '#4c1d95';
@@ -3472,16 +3547,16 @@ export async function generateReceiptImageBlob(receipt) {
   const methodMaxWidth = settled
     ? 470 - measureCanvasText(ctx, monthText) - 10 - 30
     : 155;
-  ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', methodMaxWidth), 30, 379);
+  ctx.fillText(clampCanvasText(ctx, receipt.method || 'Cash', methodMaxWidth), 30, 379 + bodyShift);
   // Billing month prints short ("Dec 2026", user decision 2026-12-02),
   // formatted at draw time so the shared receipt object is untouched.
   if (remainingPayable > 0) {
-    ctx.fillText(monthText, 185, 379);
+    ctx.fillText(monthText, 185, 379 + bodyShift);
     ctx.fillStyle = '#dc2626';
     const balanceText = `PKR ${formatReceiptMoneyFigure(remainingPayable)}`;
-    ctx.fillText(balanceText, 470 - measureCanvasText(ctx, balanceText), 379);
+    ctx.fillText(balanceText, 470 - measureCanvasText(ctx, balanceText), 379 + bodyShift);
   } else {
-    ctx.fillText(monthText, 470 - measureCanvasText(ctx, monthText), 379);
+    ctx.fillText(monthText, 470 - measureCanvasText(ctx, monthText), 379 + bodyShift);
   }
 
   // Plan 576 (D1(a) + D4(a)): the VER stamp, now inside the
@@ -3520,87 +3595,33 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.strokeStyle = '#f3e8ff';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(30, 394, 440, 38, 8);
+    ctx.roundRect(30, 394 + bodyShift, 440, 38, 8);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = '#4c1d95';
     ctx.font = '13px monospace';
     if (txnText) {
-      ctx.fillText(clampCanvasText(ctx, txnText, 192), 44, 417);
+      ctx.fillText(clampCanvasText(ctx, txnText, 192), 44, 417 + bodyShift);
     }
     if (verText) {
       const verShown = clampCanvasText(ctx, verText, 192);
-      ctx.fillText(verShown, 456 - measureCanvasText(ctx, verShown), 417);
+      ctx.fillText(verShown, 456 - measureCanvasText(ctx, verShown), 417 + bodyShift);
     }
     if (txnText && verText) {
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(250, 402);
-      ctx.lineTo(250, 424);
+      ctx.moveTo(250, 402 + bodyShift);
+      ctx.lineTo(250, 424 + bodyShift);
       ctx.stroke();
       ctx.setLineDash([]);
     }
   }
 
-  // Sender — one row directly under the verification strip, above
-  // the next-due row: the label is the receipt language's Sender
-  // label (bilingual when no preference is threaded — the canvas is
-  // bilingual by design, and no call site threads receiptLang today)
-  // and the value is receipt.senderLabel verbatim. A colon follows
-  // the label (Sender / بھیجنے والا: VALUE — user decision
-  // 2026-12-09, receipt final polish), appended at draw time only,
-  // never in the dictionary: the draft already adds its own colon
-  // and the HTML view carries one too, so a dictionary colon would
-  // double-colon the draft. The label is measured in its own 13px
-  // font before the font switches to the bold 15px value — the same
-  // label/value sizes as the grid and due rows — and the value is
-  // clamped to the remaining width so a long sender name can never
-  // run past the right edge.
-  if (senderText) {
-    const senderLabelText = `${(QC_RECEIPT_TEXT[sanitizeReceiptLang(receipt?.receiptLang)] ?? QC_RECEIPT_TEXT.bilingual).sender}:`;
-    ctx.fillStyle = '#5b5270';
-    ctx.font = '13px system-ui, -apple-system, sans-serif';
-    const senderLabelW = measureCanvasText(ctx, senderLabelText);
-    ctx.fillText(senderLabelText, 30, 454);
-    ctx.fillStyle = '#4c1d95';
-    ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText(clampCanvasText(ctx, senderText, 440 - senderLabelW - 8), 30 + senderLabelW + 8, 454);
-  }
-
-  // Next due date — one row directly under the verification strip,
-  // above paid-by (user decision 2026-12-05): the date in bold 15px
-  // after a 13px purple-slate label — the same label/value sizes as
-  // the grid row. The date was vibrant purple #6d28d9 (Royal Purple
-  // redesign 2026-12-05 — the #1658 blue #1d4ed8 moved here); the
-  // yellow (user decision 2026-12-06) is a pill BEHIND the date value,
-  // not yellow text: literal yellow text on white is 1.07:1 (pure
-  // #FFFF00) to 1.92:1 (#EAB308 — the #1658 range, confirmed), so the
-  // pill bg #FEF3C7 carries the yellow with dark text #92400E
-  // (6.37:1) — the row reads yellow AND stays readable. The waiting
-  // emoji ⏳ sits after the date, OUTSIDE the pill, so the pill hugs
-  // the date text only. The DOM success-modal pill keeps its own blue
-  // --qc-blue-text.
-  // The label is measured in its own 13px font before the font
-  // switches to the bold 15px date.
-  if (nextDueText) {
-    ctx.fillStyle = '#5b5270';
-    ctx.font = '13px system-ui, -apple-system, sans-serif';
-    const dueLabel = 'Next due date:';
-    const dueLabelW = measureCanvasText(ctx, dueLabel);
-    ctx.fillText(dueLabel, 30, 454 + senderShift);
-    ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-    const dueDateX = 30 + dueLabelW + 8;
-    const dueDateW = measureCanvasText(ctx, nextDueText);
-    ctx.fillStyle = '#fef3c7';
-    ctx.beginPath();
-    ctx.roundRect(dueDateX - 6, 443 + senderShift, dueDateW + 12, 22, 11);
-    ctx.fill();
-    ctx.fillStyle = '#92400e';
-    ctx.fillText(nextDueText, dueDateX, 454 + senderShift);
-    ctx.fillText('⏳', dueDateX + dueDateW + 6, 454 + senderShift);
-  }
+  // (Sender and next-due rows moved up by Chief's 2027-01-01
+  // tartib: sender under the customer name, next due under
+  // today's Date — drawn above; paid-by keeps its old y.)
 
   // Paid by — its own line below the strip (user decision 2026-12-02):
   // the old seat beside Txn ID (x=320) no longer exists now that Txn
@@ -3734,7 +3755,7 @@ export async function generateReceiptImageBlob(receipt) {
   // ships at 500 10px, not the D4 12px.
   ctx.fillStyle = '#334155';
   ctx.font = '500 10px system-ui, -apple-system, sans-serif';
-  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 30, 496 + senderShift + dueShift + packageShift + 10 + termsShift);
+  ctx.fillText('Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya! ❤', 30, 496 + senderShift + dueShift + packageShift + 10 + termsShift);
 
   return new Promise((resolve) => {
     try {
@@ -4492,16 +4513,26 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
   const mergedOwedLabel = remainingPayable > 0 && chargesPending
     ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT
     : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT;
-  // QC Success Card Polish (2026-11-13): the account's last 4 digits
-  // leave the bracketed sender label and become their own small pill
-  // beside the sender name. The receipt already carries senderTitle /
-  // senderDigits (stamped on the save path from the stored payment);
-  // a receipt that only carries the combined label falls back to it,
-  // pill-less. Title wins over the combined label so the name is
-  // never printed twice.
+  // QC Success Card Polish (2026-11-13) + Chief 2027-01-01: the
+  // account's last 4 digits are their own small pill beside the
+  // sender name, in plain words ("Account last 4 digit: 3310") —
+  // never the code-like "…3310". The receipt already carries
+  // senderTitle / senderDigits (stamped on the save path from the
+  // stored payment); a receipt that only carries the combined
+  // label falls back to it, pill-less, so the digits are never
+  // printed twice. Title wins over the combined label so the
+  // name is never printed twice either.
   const senderTitle = receipt.senderTitle ?? paymentSenderTitle(receipt);
   const senderDigits = receipt.senderDigits ?? paymentSenderDigits(receipt);
   const senderDisplay = senderTitle || receipt.senderLabel || '';
+  const senderPillDigits = senderTitle ? senderDigits : (senderDisplay ? '' : senderDigits);
+  // Chief 2027-01-01 tartib: this row sits directly under the
+  // Customer row (built here, placed there in the return below).
+  const senderRow = senderDisplay || senderPillDigits ? `
+        <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-sender>
+          <span class="qc-receipt-label">${escapeHtml(isDigitalPaymentMethod(receipt.method) ? t('spay_sender_name_label') : qcText('qc_receipt_prev_sender_label', 'Previous sender name'))}</span>
+          <strong class="qc-meta-val">${senderDisplay ? escapeHtml(senderDisplay) : ''}${senderPillDigits ? `<span class="qc-sender-digits-pill" dir="ltr"><bdi>Account last 4 digit: ${escapeHtml(senderPillDigits)}</bdi></span>` : ''}</strong>
+        </div>` : '';
   // BUT HOUSE fix: the card shows the customer's mobile number — the
   // live-state resolution (whatsappPhone first, else the primary
   // phone) passed in by the caller, falling back to the receipt's
@@ -4723,7 +4754,9 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
           </div>
           <div class="qc-cust-fullname">${escapeHtml(receipt.customerName)}</div>
         </div>`}
+        ${senderRow}
         ${dateMethodRow}
+        ${nextDueRow}
         ${phoneRow}
         ${billMonthName ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
@@ -4734,8 +4767,6 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
           <span class="qc-receipt-label">Area / Location</span>
           ${quickCollectAreaSelectHtml(receipt.area)}
         </div>
-        ${nextDueRow}
-
         ${receipt.connection ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Connection</span>
@@ -4769,11 +4800,6 @@ export function renderQuickCollectReceiptCardHtml(receipt, { whatsappPhone, next
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
           <span class="qc-receipt-label">Package</span>
           <strong class="qc-meta-val">📦 ${escapeHtml(t('pkg_auto_set_note', null, { amount: formatReceiptMoneyFigure(receipt.packageAutoSet.fee) }))}</strong>
-        </div>` : ''}
-        ${senderDisplay || senderDigits ? `
-        <div class="qc-receipt-amount-row qc-receipt-detail-row" data-qc-receipt-sender>
-          <span class="qc-receipt-label">${escapeHtml(isDigitalPaymentMethod(receipt.method) ? t('spay_sender_name_label') : qcText('qc_receipt_prev_sender_label', 'Previous sender name'))}</span>
-          <strong class="qc-meta-val">${senderDisplay ? escapeHtml(senderDisplay) : ''}${senderDigits ? `<span class="qc-sender-digits-pill">…${escapeHtml(senderDigits)}</span>` : ''}</strong>
         </div>` : ''}
         ${remainingPayable > 0 ? `
         <div class="qc-receipt-amount-row qc-receipt-detail-row">
@@ -11318,8 +11344,8 @@ export function setupQuickCollectModal({
     }
     const receiptCustomer = getState()?.customers?.find((c) => c.id === activeReceipt.customerId) ?? null;
     const shareText = activeReceipt.splitTender
-      ? formatSplitTenderWhatsAppText(activeReceipt.splitTender)
-      : formatQuickCollectWhatsAppReceipt(activeReceipt, { whatsappPhone: receiptCustomer ? whatsappPhoneFor(receiptCustomer) : '', lang: receiptLangPreference(receiptCustomer) }).text;
+      ? formatSplitTenderWhatsAppText(activeReceipt.splitTender, lastNextDueDate)
+      : formatQuickCollectWhatsAppReceipt({ ...activeReceipt, nextDueDate: lastNextDueDate }, { whatsappPhone: receiptCustomer ? whatsappPhoneFor(receiptCustomer) : '', lang: receiptLangPreference(receiptCustomer) }).text;
     const draft = receiptShareDraftFor(activeReceipt, shareText);
     const html = draft ? receiptShareDraftHtml(draft) : '';
     shareDraftBox.innerHTML = html;
@@ -13546,11 +13572,11 @@ export function setupQuickCollectModal({
     // (both legs, both real receipt numbers, one total).
     const { url, text } = activeReceipt.splitTender
       ? (() => {
-          const splitText = formatSplitTenderWhatsAppText(activeReceipt.splitTender);
+          const splitText = formatSplitTenderWhatsAppText(activeReceipt.splitTender, lastNextDueDate);
           const wa = formatWhatsAppUrl(liveWhatsappPhone, splitText);
           return { url: wa.url || '', text: splitText };
         })()
-      : formatQuickCollectWhatsAppReceipt(activeReceipt, { whatsappPhone: liveWhatsappPhone, lang: receiptLangPreference(receiptCustomer) });
+      : formatQuickCollectWhatsAppReceipt({ ...activeReceipt, nextDueDate: lastNextDueDate }, { whatsappPhone: liveWhatsappPhone, lang: receiptLangPreference(receiptCustomer) });
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer');
       markReceiptShared(quickCollectReceiptKey(activeReceipt), {

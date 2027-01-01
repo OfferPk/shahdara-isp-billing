@@ -60,7 +60,7 @@ function octoberState() {
 }
 const octoberBill = (state) => state.customers[0].bills.find(b => b.month === '2026-10');
 
-/** The SPEC PIN payment: NayaPay, tid NP-998877, Hamza, …3310. */
+/** The SPEC PIN payment: NayaPay, tid NP-998877, Hamza, account last 4 digit 3310. */
 function pinState() {
   return addPayment(octoberState(), 'seed-001', '2026-10', {
     date: '2026-10-29', amount: '3000', method: 'NayaPay',
@@ -117,9 +117,9 @@ test('an overlong sender title throws like the other name fields', () => {
 test('sender readers re-sanitize defensively and build the display label', () => {
   assert.equal(paymentSenderTitle({ senderTitle: '  A\nB ' }), 'A B');
   assert.equal(paymentSenderDigits({ senderDigits: '03001233310' }), '3310');
-  assert.equal(paymentSenderLabel({ senderTitle: 'Hamza', senderDigits: '3310' }), 'Hamza (…3310)');
+  assert.equal(paymentSenderLabel({ senderTitle: 'Hamza', senderDigits: '3310' }), 'Hamza · Account last 4 digit: 3310');
   assert.equal(paymentSenderLabel({ senderTitle: 'Hamza' }), 'Hamza');
-  assert.equal(paymentSenderLabel({ senderDigits: '3310' }), '…3310');
+  assert.equal(paymentSenderLabel({ senderDigits: '3310' }), 'Account last 4 digit: 3310');
   assert.equal(paymentSenderLabel({}), '');
   assert.equal(paymentSenderLabel(null), '');
 });
@@ -156,7 +156,7 @@ test('backup sanitize: sender fields on a cash payment import dropped', () => {
   assert.equal('senderDigits' in imported, false);
 });
 
-test('SPEC PIN: statement renders [Method • TID • Sender (…3310)]', () => {
+test('SPEC PIN: statement renders [Method • TID • Sender · Account last 4 digit: 3310]', () => {
   const state = pinState();
   const events = formatCustomerStatement(state.customers[0], { range: 'all' }).events;
   const paymentEvent = events.find(e => e.type === 'payment');
@@ -164,23 +164,23 @@ test('SPEC PIN: statement renders [Method • TID • Sender (…3310)]', () => 
   assert.equal(paymentEvent.method, 'NayaPay');
   assert.match(paymentEvent.description, /NayaPay/);
   assert.match(paymentEvent.description, /NP-998877/);
-  assert.match(paymentEvent.description, /Sender: Hamza \(…3310\)/);
-  assert.equal(paymentEvent.senderLabel, 'Hamza (…3310)');
+  assert.match(paymentEvent.description, /Sender: Hamza · Account last 4 digit: 3310/);
+  assert.equal(paymentEvent.senderLabel, 'Hamza · Account last 4 digit: 3310');
 });
 
 test('SPEC PIN: every receipt layout renders the sender', () => {
   const state = pinState();
   const customer = state.customers[0];
   const receipt = buildPaymentReceipt(customer, octoberBill(state), pinPayment(state));
-  assert.equal(receipt.senderLabel, 'Hamza (…3310)');
+  assert.equal(receipt.senderLabel, 'Hamza · Account last 4 digit: 3310');
   for (const format of ['a4', 'thermal-80', 'thermal-58']) {
     const html = generatePaymentReceiptHtml(receipt, { format });
-    assert.match(html, /Hamza \(…3310\)/, format);
+    assert.match(html, /Hamza · Account last 4 digit: 3310/, format);
   }
   const png = buildPngReceiptModel(receipt, customer);
-  const methodLine = png.financial.find(f => /Payment Method/.test(f.label));
-  assert.ok(methodLine, 'PNG model has a payment-method line');
-  assert.match(methodLine.value, /Sender: Hamza \(…3310\)/);
+  // Chief 2027-01-01: PNG sender is its own row under the customer
+  // name, no longer riding the payment-method line.
+  assert.equal(png.senderLabel, 'Hamza · Account last 4 digit: 3310');
 });
 
 // ------------------------------------------------------- legacy unchanged ----
@@ -231,7 +231,7 @@ test('Quick Collect stores sender metadata and its receipt carries the label', (
   const stored = octoberBill(nextState).payments[0];
   assert.equal(stored.senderTitle, 'Hamza');
   assert.equal(stored.senderDigits, '3310');
-  assert.equal(receipt.senderLabel, 'Hamza (…3310)');
+  assert.equal(receipt.senderLabel, 'Hamza · Account last 4 digit: 3310');
 });
 
 // ----------------------------------------------------- wallet reconciliation ----
@@ -241,7 +241,7 @@ test('wallet reconciliation entries carry the sender metadata', () => {
   assert.equal(report.payments[0].transactionId, 'NP-998877');
   assert.equal(report.payments[0].senderTitle, 'Hamza');
   assert.equal(report.payments[0].senderDigits, '3310');
-  assert.equal(report.payments[0].senderLabel, 'Hamza (…3310)');
+  assert.equal(report.payments[0].senderLabel, 'Hamza · Account last 4 digit: 3310');
 });
 
 // ------------------------------------------------------------------ i18n ----

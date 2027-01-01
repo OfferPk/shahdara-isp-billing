@@ -36,6 +36,7 @@ export const INVENTORY_ITEMS = [
   { id: 'patch-cord', name: 'Fiber Patch Cord', unit: 'units', lowThreshold: 5 },
   { id: 'cat6', name: 'CAT6 Cable', unit: 'meters', lowThreshold: 100 },
   { id: 'rj45', name: 'RJ45 Connector', unit: 'units', lowThreshold: 20 },
+  { id: 'sc-connector', name: 'SC Connector', unit: 'units', lowThreshold: 10 },
   { id: 'pole', name: 'Pole', unit: 'units', lowThreshold: 2 }
 ];
 
@@ -229,6 +230,53 @@ export function computeStock(movements) {
 export function availableFor(movements, itemId) {
   const row = computeStock(movements).find((r) => r.id === canonicalItemId(itemId));
   return row ? row.available : 0;
+}
+
+/**
+ * Installation material warning (Chief idea 2027-01-01): the items a
+ * new connection cannot start without. Pure derivation from the same
+ * movement log — no second stock figure is ever stored. A critical
+ * item with no movement at all is "unrecorded", never guessed as
+ * available; recorded zero is "out". connectionsLeft is a labelled
+ * estimate from the bottleneck item only (router 1, patch cord 1,
+ * SC connector 2 and 100 m fiber per connection) and is null while
+ * any critical item is unrecorded, so an unknown shelf never reads
+ * as a safe number of connections.
+ */
+export const INSTALL_CRITICAL = [
+  { id: 'router', perConnection: 1 },
+  { id: 'fiber-2core', perConnection: 100 },
+  { id: 'sc-connector', perConnection: 2 },
+  { id: 'patch-cord', perConnection: 1 }
+];
+export function buildInstallMaterialWarning(movements) {
+  const clean = sanitizeInventory(movements);
+  const stock = computeStock(clean);
+  const recorded = new Set(clean.map((m) => m.itemId));
+  const rows = INSTALL_CRITICAL.map(({ id, perConnection }) => {
+    const row = stock.find((r) => r.id === id);
+    const isRecorded = recorded.has(id);
+    const state = !isRecorded ? 'unrecorded'
+      : row.available <= 0 ? 'out'
+      : row.available <= row.lowThreshold ? 'low' : 'ok';
+    return { id, name: row.name, unit: row.unit, available: row.available,
+      lowThreshold: row.lowThreshold, perConnection, state,
+      connections: isRecorded ? Math.floor(Math.max(0, row.available) / perConnection) : null };
+  });
+  const problems = rows.filter((r) => r.state !== 'ok');
+  const anyUnrecorded = rows.some((r) => r.state === 'unrecorded');
+  const bottleneck = anyUnrecorded ? null
+    : rows.reduce((min, r) => (min === null || r.connections < min.connections ? r : min), null);
+  const lastDate = clean.reduce((max, m) => (m.date > max ? m.date : max), '');
+  return {
+    hasAnyStock: clean.length > 0,
+    rows, problems,
+    severity: problems.some((r) => r.state === 'out') ? 'out'
+      : problems.length ? 'low' : 'ok',
+    connectionsLeft: bottleneck ? bottleneck.connections : null,
+    bottleneckId: bottleneck ? bottleneck.id : null,
+    lastMovementDate: lastDate || null
+  };
 }
 
 /**

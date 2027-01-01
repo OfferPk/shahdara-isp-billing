@@ -293,7 +293,7 @@ import { buildMonthlyComplaintReport, setupMonthlyComplaintReportModal } from '.
 import { buildUpstreamSlaLog, setupUpstreamSlaModal } from './upstream-sla-log.js';
 import { setupPostRepairCheckinModal } from './post-repair-checkin.js';
 import { ROZNAMCHA_KEY, buildRoznamchaDay, loadRoznamchaDays, pakistanToday, roznamchaSourceDateForExpense, saveRoznamchaDays, setupRoznamchaModal, syncRoznamchaExpenses } from './roznamcha.js';
-import { INVENTORY_ITEM_IDS, INVENTORY_KEY, addMovement, computeStock, loadInventory, saveInventory, setupInventoryBookModal } from './inventory-book.js';
+import { INVENTORY_ITEM_IDS, INVENTORY_KEY, addMovement, computeStock, buildInstallMaterialWarning, loadInventory, saveInventory, setupInventoryBookModal } from './inventory-book.js';
 import { CONVERTER_SIDES_KEY, buildConverterReplacementSuggestion, converterSideLabel, converterSuggestionText, loadConverterSides, saveConverterSides, setupWdmConverterMatcher } from './wdm-converter-matcher.js';
 import { HOME_BUDGET_CATEGORIES, addHomeBudgetExpense, deleteHomeBudgetExpense, filterHomeBudget, homeBudgetCategories, homeBudgetMonths, loadHomeBudgetExpenses, pakistanDateNow, saveHomeBudgetExpenses, shortMonthName, sortHomeBudgetEntries, summarizeHomeBudget, titleCaseText, updateHomeBudgetExpense } from './home-budget.js?v=1.11.0';
 import { setupHomeBudgetPickers, syncHomeBudgetPickerTriggers } from './home-budget-picker.js';
@@ -4725,6 +4725,31 @@ function renderDashboard() {
     if (valueEl) valueEl.textContent = movements.length === 0 ? t('dash_inv_empty') : t(lowItems.length === 1 ? 'dash_inv_low_sing' : 'dash_inv_low_plur', null, { count: lowItems.length });
     if (valueEl) valueEl.classList.toggle('ds-card-metric--empty', movements.length === 0);
     if (periodEl) periodEl.textContent = movements.length === 0 ? t('dash_inv_period_empty') : t(movements.length === 1 ? 'dash_inv_move_sing' : 'dash_inv_move_plur', null, { count: movements.length });
+    // Installation material warning strip (Chief idea 2027-01-01):
+    // router/fiber/SC connector/patch cord low, finished or never
+    // recorded shows on Dashboard top + Total Installation, tap
+    // opens the Stock Book. Hidden while nothing is recorded at
+    // all (no nagging a fresh book) and when every critical item
+    // is above its minimum. Style injected once, no CSS file edit.
+    const matWarn = buildInstallMaterialWarning(movements);
+    const matHosts = [$('#installMaterialWarning'), $('#installMaterialWarningInstall')].filter(Boolean);
+    if (matHosts.length && !document.getElementById('install-material-warning-style')) {
+      const st = document.createElement('style'); st.id = 'install-material-warning-style';
+      st.textContent = '.install-material-warning{margin:10px 0;padding:10px 12px;border-radius:12px;border:1px solid #f59e0b;background:rgba(245,158,11,.14);color:inherit}.install-material-warning.is-out{border-color:#dc2626;background:rgba(220,38,38,.14)}.install-material-warning button{width:100%;text-align:start;background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:2px 0}.install-material-warning .mat-title{font-weight:800;display:block}.install-material-warning .mat-line{display:block;font-size:.92em;margin-top:2px;overflow-wrap:anywhere}';
+      document.head.appendChild(st);
+    }
+    const matHtml = (!matWarn.hasAnyStock || matWarn.severity === 'ok') ? '' :
+      `<button type="button" class="mat-warn-btn" aria-label="${escapeHtml(t('mat_warn_open'))}"><span class="mat-title">${matWarn.severity === 'out' ? '⛔' : '⚠️'} ${escapeHtml(t(matWarn.severity === 'out' ? 'mat_warn_title_out' : 'mat_warn_title_low'))}</span>`
+      + matWarn.problems.map((r) => `<span class="mat-line">${escapeHtml(t(r.state === 'out' ? 'mat_warn_out_line' : r.state === 'unrecorded' ? 'mat_warn_unrec_line' : 'mat_warn_line', null, { name: r.name, qty: r.unit === 'meters' ? `${r.available} m` : String(r.available) }))}</span>`).join('')
+      + (matWarn.connectionsLeft !== null ? `<span class="mat-line">${escapeHtml(t('mat_warn_conn', null, { count: matWarn.connectionsLeft }))}</span>` : '')
+      + (matWarn.lastMovementDate ? `<span class="mat-line">${escapeHtml(t('mat_warn_last', null, { date: matWarn.lastMovementDate }))}</span>` : '')
+      + `<span class="mat-line"><strong>${escapeHtml(t('mat_warn_open'))} ›</strong></span></button>`;
+    for (const host of matHosts) {
+      host.innerHTML = matHtml;
+      host.hidden = !matHtml;
+      host.classList.toggle('is-out', matWarn.severity === 'out');
+      host.querySelector('.mat-warn-btn')?.addEventListener('click', () => document.getElementById('openInventoryBookModalBtn')?.click());
+    }
     const fiberRow = stock.find((row) => row.id === 'fiber-2core');
     inventorySummaryEl.innerHTML = movements.length === 0
       ? ''

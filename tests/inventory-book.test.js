@@ -145,12 +145,12 @@ test('load/save round-trip through a fake store; corrupt storage reads as empty'
 test('catalog covers exactly the 7 spec items', () => {
   assert.deepEqual(
     INVENTORY_ITEMS.map((i) => i.id),
-    ['fiber-2core', 'router', 'media-converter', 'patch-cord', 'cat6', 'rj45', 'pole']
+    ['fiber-2core', 'router', 'media-converter', 'patch-cord', 'cat6', 'rj45', 'sc-connector', 'pole']
   );
 });
 
 test('empty ledger: every item available is 0', () => {
   const stock = computeStock([]);
-  assert.equal(stock.length, 7);
+  assert.equal(stock.length, 8); // SC connector added 2027-01-01 (Chief material warning)
   assert.ok(stock.every((row) => row.available === 0 && row.totalIn === 0 && row.totalOut === 0));
 });

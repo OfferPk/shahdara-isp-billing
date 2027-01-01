@@ -390,11 +390,11 @@ test('wiring: the render prepares the draft from the saved receipt and its dispa
     'render must prepare the draft from the active receipt',
   );
   assert.ok(
-    wiringSrc.includes('formatQuickCollectWhatsAppReceipt(activeReceipt,'),
+    wiringSrc.includes('formatQuickCollectWhatsAppReceipt({ ...activeReceipt, nextDueDate: lastNextDueDate },'),
     'render must read the single-payment dispatch text',
   );
   assert.ok(
-    wiringSrc.includes('formatSplitTenderWhatsAppText(activeReceipt.splitTender)'),
+    wiringSrc.includes('formatSplitTenderWhatsAppText(activeReceipt.splitTender, lastNextDueDate)'),
     'render must read the combined-receipt text for a split',
   );
 });

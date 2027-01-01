@@ -92,7 +92,7 @@ test('10 recent pill 30 tap44, All underline, FAB padding 96', () => {
 
 test('11 footer lazmi line exact dono receipts', () => {
   const layout = computePngReceiptLayout(buildPngReceiptModel(receipt, cust, {}));
-  assert.ok(layout.commands.some((c) => c.type === 'text' && c.text === 'Computer generated receipt ! Shukriya.'));
+  assert.ok(layout.commands.some((c) => c.type === 'text' && c.text === 'Computer generated receipt ! Shukriya! ❤'));
   const stmt = buildHistoryPrintedStatementHtml({ customerName: 'Dummy', printDate: '2026-12-20', entries: [] });
   assert.ok(stmt.includes('Computer generated receipt ! Shukriya.'));
 });

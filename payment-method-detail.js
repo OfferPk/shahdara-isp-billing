@@ -116,15 +116,17 @@ export function paymentMethodSenderDigitsOf(payment) {
 }
 
 /**
- * The sender label: "Title (…digits)", "Title", "…digits", or ''
- * when absent — the same words the payment record's own sender
- * reader builds, so the two can never disagree.
+ * The sender label: "Title · Account last 4 digit: 3310", "Title",
+ * "Account last 4 digit: 3310", or '' when absent (Chief
+ * 2027-01-01: plain words, never the code-like "(…digits)") — the
+ * same words the payment record's own sender reader builds, so the
+ * two can never disagree.
  */
 export function paymentMethodSenderLabelOf(payment) {
   const title = paymentMethodSenderTitleOf(payment);
   const digits = paymentMethodSenderDigitsOf(payment);
-  if (title && digits) return `${title} (…${digits})`;
-  return title || (digits ? `…${digits}` : '');
+  if (title && digits) return `${title} · Account last 4 digit: ${digits}`;
+  return title || (digits ? `Account last 4 digit: ${digits}` : '');
 }
 
 /**

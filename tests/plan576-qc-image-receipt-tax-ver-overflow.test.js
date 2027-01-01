@@ -48,7 +48,7 @@
  *    threaded (2026-12-05): due row 454 · paid-by 478 · divider
  *    490 · footer 520 (canvas 500x546 logical, 1365px at 2.5x);
  *    without one every row keeps the y-map above. The footer
- *    helpline line ('Support / Helpline: ... · Shukriya!') was
+ *    helpline line ('Support / Helpline: ... · Shukriya! ❤') was
  *    removed 2026-12-06 (user decision — it duplicated the support
  *    number the terms box above already carries); the canvas base
  *    dropped 556 → 534, then 534 → 522 with the 2026-12-09 receipt
@@ -567,13 +567,13 @@ test('plan576 G4: ordinary short receipt is a 1250x2490 card with every row at i
   // carries): no fillText may match /Support \/ Helpline:/ on any
   // layout — the line is gone, not moved — and the 'Shukriya!'
   // sign-off went with it, until the 2026-12-09 final polish brought
-  // it back onto footer line 1 ('... · Shukriya!', 500 10px — the
+  // it back onto footer line 1 ('... · Shukriya! ❤', 500 10px — the
   // 12px/11px tries measured past the G5 x=470 cap under the stub).
   assert.equal(fillWith(fills, /Support \/ Helpline:/), undefined, 'no helpline fill anywhere on the image — the line is gone, not moved');
   const footer1 = fillAt(fills, 30, 970);
   assert.ok(footer1, `no footer line-1 fill at (30,970): ${JSON.stringify(fills)}`);
   assert.equal(footer1.fill, '#334155', 'footer line 1 is #334155 (slate) for contrast after WhatsApp compression');
-  assert.equal(footer1.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer line 1 carries the Shukriya sign-off (receipt final polish 2026-12-09)');
+  assert.equal(footer1.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya! ❤', 'footer line 1 carries the Shukriya sign-off (receipt final polish 2026-12-09)');
 
   assert.equal(fillWith(fills, /Bill settled in full/), undefined, 'the old status line is gone — the pill replaces it, no duplication');
 });
@@ -837,7 +837,7 @@ test('plan576 G7: footer divider is dashed [4,4] and reset even without a strip 
   assert.deepEqual(dashes, [[4, 4], []], 'footer divider dashes [4,4] and resets; the strip has no divider without a Txn ID');
 });
 
-test('plan576 G7: receipt with a next-due date grows to 1250x2550 with the due row at y454 in a yellow pill with dark text', async () => {
+test('plan576 G7: receipt with a next-due date grows to 1250x2550 with the due row under Date at y153 in a yellow pill with dark text', async () => {
   const { fills, roundRects, width, height } = await imageFills(withDueDate);
   assert.equal(width, 1250, 'canvas stays 1250 wide (500 logical at 2.5x)');
   // Package box (2026-12-05): withDueDate is a 3000 package price,
@@ -846,14 +846,16 @@ test('plan576 G7: receipt with a next-due date grows to 1250x2550 with the due r
   // (546 + 152 + 10 + 312) = 2550. The due row and paid-by sit ABOVE
   // the boxes, so their y-coords do not move.
   assert.equal(height, 2550, 'canvas grows to 2550 with a due date (+24) and the package box (+152) and the terms box (+10 +312)');
-  const label = fillAt(fills, 30, 454);
-  assert.ok(label, `no due-date label fill at (30,454): ${JSON.stringify(fills)}`);
+  // Chief 2027-01-01 tartib: next due directly under today's Date
+  // (y129), right-aligned to the 470 edge, baseline y153.
+  const label = fills.find((f) => f.y === 153 && f.text === 'Next due date:');
+  assert.ok(label, `no due-date label fill at y153: ${JSON.stringify(fills)}`);
   assert.equal(label.text, 'Next due date:', 'due label text');
   assert.equal(label.fill, '#5b5270', 'due label is the purple-slate');
   assert.equal(label.font, '13px system-ui, -apple-system, sans-serif', 'due label is 13px like the grid labels');
   const date = fillWith(fills, /^05\/01\/2027$/);
   assert.ok(date, `no due date fill: ${JSON.stringify(fills)}`);
-  assert.equal(date.y, 454, 'due date sits on the due row (y454)');
+  assert.equal(date.y, 153, 'due date sits under today date (y153)');
   // Yellow pill (user decision 2026-12-06): the date was vibrant
   // purple #6d28d9 (Royal Purple redesign — the #1658 blue moved
   // here); the yellow is now the pill bg #fef3c7 with dark text
@@ -862,17 +864,17 @@ test('plan576 G7: receipt with a next-due date grows to 1250x2550 with the due r
   // the yellow instead of the text.
   assert.equal(date.fill, '#92400e', 'due date is dark text on the yellow pill (#92400e on #fef3c7, 6.37:1)');
   assert.ok(date.font.startsWith('bold 15px'), `due date is bold 15px: ${date.font}`);
-  assert.equal(date.x, 30 + estimateWidth('Next due date:', '13px system-ui, -apple-system, sans-serif') + 8, 'due date sits 8px after the label');
+  assert.equal(date.x, label.x + estimateWidth('Next due date:', '13px system-ui, -apple-system, sans-serif') + 8, 'due date sits 8px after the label');
   const pill = roundRects.find((r) => r.fill === '#fef3c7');
   assert.ok(pill, `no yellow pill roundRect behind the due date: ${JSON.stringify(roundRects)}`);
   assert.equal(pill.x, date.x - 6, 'pill starts 6px before the date');
-  assert.equal(pill.y, 443, 'pill is 22px tall centred on the 454 baseline (443..465)');
+  assert.equal(pill.y, 142, 'pill is 22px tall centred on the 153 baseline (142..164)');
   assert.equal(pill.h, 22, 'pill is 22px tall');
   assert.equal(pill.r, 11, 'pill corners are half its height');
   assert.equal(pill.w, estimateWidth('05/01/2027', date.font) + 12, 'pill hugs the date with 6px padding each side');
   const waiting = fillWith(fills, /⏳/);
   assert.ok(waiting, `no waiting emoji after the due date: ${JSON.stringify(fills)}`);
-  assert.equal(waiting.y, 454, 'waiting emoji sits on the due row (y454)');
+  assert.equal(waiting.y, 153, 'waiting emoji sits on the due row (y153)');
   assert.equal(waiting.x, date.x + estimateWidth('05/01/2027', date.font) + 6, 'waiting emoji sits 6px after the date, outside the pill');
   const paidBy = fillWith(fills, /Paid by:/);
   assert.ok(paidBy, `no Paid by fill: ${JSON.stringify(fills)}`);
@@ -1193,7 +1195,7 @@ test('plan576 G10: the terms box on a package receipt — geometry, text and rig
   assert.equal(receiptTermsNoteText(), `${RECEIPT_TERMS_PHRASE}\n${RECEIPT_SUPPORT_LINE}`, 'the generator and the printed receipt read the same function');
   const footer = fillAt(run.fills, 30, 970);
   assert.ok(footer, `no footer fill at (30,970): ${JSON.stringify(run.fills)}`);
-  assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer carries the Shukriya sign-off (receipt final polish 2026-12-09)');
+  assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya! ❤', 'footer carries the Shukriya sign-off (receipt final polish 2026-12-09)');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the package receipt — the line is gone, not moved');
 });
 
@@ -1260,7 +1262,7 @@ test('plan576 G10: the terms box on a non-package receipt — 10px below paid-by
   const terms = termsLines(run, box2Top);
   assert.equal(terms.length, 7, 'terms wrap to 7 lines with no package box too');
   assert.equal(terms[0].y, box2Top + 40, 'first terms line sits at boxTop + 40');
-  assert.equal(fillAt(run.fills, 30, 818)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer sits at y496 + 10 gap + 312 terms box');
+  assert.equal(fillAt(run.fills, 30, 818)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya! ❤', 'footer sits at y496 + 10 gap + 312 terms box');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the terms-box-only receipt — the line is gone, not moved');
 });
 
@@ -1275,7 +1277,7 @@ test('plan576 G10: the terms box follows the due row + package box (withDueDate,
   const terms = termsLines(run, box2Top);
   assert.equal(terms.length, 7, 'terms wrap to 7 lines under the due row too');
   assert.equal(terms[0].y, box2Top + 40, 'first terms line sits at boxTop + 40 under the due row');
-  assert.equal(fillAt(run.fills, 30, 994)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer sits at y496 + 24 due + 152 package box + 10 gap + 312 terms box');
+  assert.equal(fillAt(run.fills, 30, 994)?.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya! ❤', 'footer sits at y496 + 24 due + 152 package box + 10 gap + 312 terms box');
   assert.equal(fillWith(run.fills, /Support \/ Helpline:/), undefined, 'no helpline fill on the due-date + package + terms receipt — the line is gone, not moved');
 });
 
@@ -1329,7 +1331,7 @@ test('plan576 G10: the terms wrap is per-paragraph — the support line never me
 // D1–D4: Bold Nastaliq 700 18px in both Urdu boxes (2026-12-10 —
 // reverses the Naskh 16px/600 D1 of HD sharpness, item 39), 2.5x
 // canvas, white boxes with near-black text, slate footer at 500 10px
-// (receipt final polish 2026-12-09 — the ' · Shukriya!' append
+// (receipt final polish 2026-12-09 — the ' · Shukriya! ❤' append
 // measured past the G5 x=470 cap at 12px and 11px under the stub;
 // 10px fits. D4's 12px fallback stood until the footer gained the
 // sign-off). The support number line stays Naskh 600 16px, set
@@ -1405,7 +1407,7 @@ test('plan576 G11: the footer is slate #334155 at 500 10px (final polish — Shu
   assert.ok(footer, `no footer fill at (30,970): ${JSON.stringify(run.fills)}`);
   assert.equal(footer.fill, '#334155', 'footer line is slate #334155 (D4, replaces #5b5270)');
   assert.equal(footer.font, '500 10px system-ui, -apple-system, sans-serif', 'footer is 500 10px (receipt final polish 2026-12-09 — the Shukriya append measured past the G5 x=470 cap at 12px and 11px under the stub; 10px fits)');
-  assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya!', 'footer carries the Shukriya sign-off');
+  assert.equal(footer.text, 'Shahdara ISP Billing & NOC Operations · Computer generated receipt · Shukriya! ❤', 'footer carries the Shukriya sign-off');
   // Footer helpline line REMOVED 2026-12-06 (user decision): the
   // second footer line is gone, so there is no helpline fill to
   // pin — the negative assertion below replaces the old uniform-

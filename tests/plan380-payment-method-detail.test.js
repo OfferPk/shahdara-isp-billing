@@ -162,9 +162,9 @@ test('detailOf: reads the fields the validator keeps', () => {
 // ---------------------------------------------------------------------------
 
 test('sender label: title and digits together, each alone, or nothing', () => {
-  assert.equal(paymentMethodSenderLabelOf({ senderTitle: SENDER_ONE, senderDigits: '3310' }), 'Sender One (…3310)');
+  assert.equal(paymentMethodSenderLabelOf({ senderTitle: SENDER_ONE, senderDigits: '3310' }), 'Sender One · Account last 4 digit: 3310');
   assert.equal(paymentMethodSenderLabelOf({ senderTitle: SENDER_ONE }), SENDER_ONE);
-  assert.equal(paymentMethodSenderLabelOf({ senderDigits: '3310' }), '…3310');
+  assert.equal(paymentMethodSenderLabelOf({ senderDigits: '3310' }), 'Account last 4 digit: 3310');
   assert.equal(paymentMethodSenderLabelOf({}), '');
   assert.equal(paymentMethodSenderLabelOf(null), '');
 });
@@ -189,7 +189,7 @@ test('sender label: matches the payment record reader on every fixture', () => {
 test('line text: reference and sender joined in plain words', () => {
   assert.equal(
     paymentMethodDetailLineText({ reference: REF_ONE, senderTitle: SENDER_ONE, senderDigits: '3310' }),
-    'Ref REF-0001 · Sender: Sender One (…3310)',
+    'Ref REF-0001 · Sender: Sender One · Account last 4 digit: 3310',
   );
   assert.equal(
     paymentMethodDetailLineText({ reference: REF_ONE }),
@@ -197,7 +197,7 @@ test('line text: reference and sender joined in plain words', () => {
   );
   assert.equal(
     paymentMethodDetailLineText({ senderTitle: SENDER_ONE, senderDigits: '3310' }),
-    'Sender: Sender One (…3310)',
+    'Sender: Sender One · Account last 4 digit: 3310',
   );
 });
 
@@ -213,7 +213,7 @@ test('line text: caller-supplied labels are used', () => {
       { reference: REF_ONE, senderTitle: SENDER_ONE, senderDigits: '3310' },
       { reference: 'حوالہ {reference}', senderRow: 'بھیجنے والا: {label}' },
     ),
-    'حوالہ REF-0001 · بھیجنے والا: Sender One (…3310)',
+    'حوالہ REF-0001 · بھیجنے والا: Sender One · Account last 4 digit: 3310',
   );
   assert.equal(
     paymentMethodDetailLineText({ reference: REF_ONE }, { reference: 'Reference {reference}' }),
@@ -224,7 +224,7 @@ test('line text: caller-supplied labels are used', () => {
 test('markup: a note reads as a dot suffix; no note reads as nothing', () => {
   assert.equal(
     paymentMethodDetailMarkup({ transactionId: REF_ONE, senderTitle: SENDER_ONE, senderDigits: '3310' }),
-    ' · Ref REF-0001 · Sender: Sender One (…3310)',
+    ' · Ref REF-0001 · Sender: Sender One · Account last 4 digit: 3310',
   );
   assert.equal(paymentMethodDetailMarkup({ transactionId: REF_ONE }), ' · Ref REF-0001');
   assert.equal(paymentMethodDetailMarkup({ method: 'Cash' }), '');
@@ -383,7 +383,7 @@ test('listTransactions: the note rides the transaction row', () => {
   assert.equal(rows[0].senderDigits, '3310');
   assert.equal(
     paymentMethodDetailLineText(rows[0]),
-    'Ref REF-0001 · Sender: Sender One (…3310)',
+    'Ref REF-0001 · Sender: Sender One · Account last 4 digit: 3310',
   );
 });
 

@@ -330,11 +330,11 @@ test('sender: title + digits pill beside the name; the bracketed form is gone', 
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({
     senderTitle: 'Hamza',
     senderDigits: '3310',
-    senderLabel: 'Hamza (…3310)',
+    senderLabel: 'Hamza · Account last 4 digit: 3310',
   }));
   assert.ok(html.includes('Hamza'), 'sender name must show');
-  assert.ok(html.includes('<span class="qc-sender-digits-pill">…3310</span>'), 'last 4 must be their own pill');
-  assert.ok(!html.includes('Hamza (…3310)'), 'the bracketed combined label must not appear on the card');
+  assert.ok(html.includes('<span class="qc-sender-digits-pill" dir="ltr"><bdi>Account last 4 digit: 3310</bdi></span>'), 'last 4 must be their own plain-words pill');
+  assert.ok(!html.includes('Hamza · Account last 4 digit: 3310'), 'the combined label must not appear on the card (name + pill instead)');
   assert.ok(html.includes('data-qc-receipt-sender'), 'sender row must be present');
 });
 
@@ -343,15 +343,15 @@ test('sender: title-only shows no pill; digits-only shows the pill alone', () =>
   assert.ok(titleOnly.includes('Hamza'), 'title-only must show the name');
   assert.ok(!titleOnly.includes('qc-sender-digits-pill'), 'title-only must carry no digits pill');
   const digitsOnly = renderQuickCollectReceiptCardHtml(baseReceipt({ senderTitle: '', senderDigits: '3310' }));
-  assert.ok(digitsOnly.includes('<span class="qc-sender-digits-pill">…3310</span>'), 'digits-only must show the pill');
+  assert.ok(digitsOnly.includes('<span class="qc-sender-digits-pill" dir="ltr"><bdi>Account last 4 digit: 3310</bdi></span>'), 'digits-only must show the plain-words pill');
   assert.ok(digitsOnly.includes('data-qc-receipt-sender'), 'digits-only must still show the row');
 });
 
 test('sender: a receipt with only the combined label falls back to it, pill-less', () => {
   // Older receipts carry senderLabel only — the row must still show
   // the name, with no pill and no duplication.
-  const html = renderQuickCollectReceiptCardHtml(baseReceipt({ senderLabel: 'Hamza (…3310)' }));
-  assert.ok(html.includes('Hamza (…3310)'), 'combined label must show as the fallback');
+  const html = renderQuickCollectReceiptCardHtml(baseReceipt({ senderLabel: 'Hamza · Account last 4 digit: 3310' }));
+  assert.ok(html.includes('Hamza · Account last 4 digit: 3310'), 'combined label must show as the fallback');
   assert.ok(!html.includes('qc-sender-digits-pill'), 'fallback must carry no digits pill');
 });
 
@@ -381,7 +381,7 @@ test('sender: label capped at 45% and value never splits mid-word', () => {
   // in full, in order, on the row.
   const html = renderQuickCollectReceiptCardHtml(baseReceipt({ senderTitle: 'Hamza', senderDigits: '3310' }));
   assert.ok(html.includes('Hamza'), 'sender name must still show');
-  assert.ok(html.indexOf('Hamza') < html.indexOf('…3310'), 'name must precede the digits pill');
+  assert.ok(html.indexOf('Hamza') < html.indexOf('Account last 4 digit: 3310'), 'name must precede the digits pill');
 });
 
 test('sender: digits pill CSS — mint palette, small, no new hex', () => {

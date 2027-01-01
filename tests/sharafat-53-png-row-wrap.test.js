@@ -65,7 +65,7 @@ function assertNoOverlapOrOffCanvas(layout, measure, tag) {
 // wrapText splits on whitespace runs, so a wrapped value normalizes
 // runs of spaces to one — the sender label can carry a double space
 // (the 100-char sender cap slices the title mid-word, leaving a
-// trailing space before ' (…4567)'). Compare whitespace-normalized:
+// trailing space before ' · Account last 4 digit: 4567'). Compare whitespace-normalized:
 // every word must still be present, in order.
 const normWs = (s) => String(s).replace(/\s+/g, ' ');
 
@@ -213,7 +213,7 @@ test('ordinary cash receipt is byte-identical (fixed issuedAt)', (t) => {
   // deleted — the new value is the post-fix model.
   assert.equal(
     modelHash(model, layout),
-    '1c725d0066605738fe6eccb0a5ef9254fd0093331b9369ce211306e4fa2c1180');
+    'b427662505cd437867c90cfb88a61c9a91b683b877e2481f415cb2cb8ec93e29');
   assertNoOverlapOrOffCanvas(layout, DEFAULT_MEASURE, 'ordinary/default');
   const stubLayout = computePngReceiptLayout(model, STUB_MEASURE);
   // Plan 574: the stub layout grows by the same seal band — but the
@@ -233,7 +233,7 @@ test('ordinary cash receipt is byte-identical (fixed issuedAt)', (t) => {
 test('long method value wraps whole with no overlap (default measure)', (t) => {
   const model = buildModel(longMethodFixture());
   const methodRow = model.financial.find((r) => r.label.startsWith('Payment Method'));
-  assert.equal(methodRow.value.length, 132); // LRI/PDI isolate
+  assert.equal(methodRow.value.length, 87); // sender moved under the customer name (Chief 2027-01-01); LRI/PDI isolate
   const layout = computePngReceiptLayout(model);
   assertNoOverlapOrOffCanvas(layout, DEFAULT_MEASURE, 'long-method/default');
   const lines = wrappedValueLines(layout, model, 'Payment Method');
@@ -277,7 +277,11 @@ test('long label wraps instead of colliding with its value', (t) => {
 test('cap-length sender + payer wrap whole with no overlap (both measures)', (t) => {
   const model = buildModel(capLengthFixture());
   const methodRow = model.financial.find((r) => r.label.startsWith('Payment Method'));
-  assert.ok(methodRow.value.length > 200, `method value should be cap-length, got ${methodRow.value.length}`);
+  // Chief 2027-01-01: the cap-length sender is its own row under
+  // the customer name; the method value carries the cap-length
+  // payer only.
+  assert.ok(model.senderLabel.length > 100, `sender label should be cap-length, got ${model.senderLabel.length}`);
+  assert.ok(methodRow.value.length > 140, `method value should carry the cap-length payer, got ${methodRow.value.length}`);
   for (const [tag, measure, layout] of [
     ['cap-length/default', DEFAULT_MEASURE, computePngReceiptLayout(model)],
     ['cap-length/stub', STUB_MEASURE, computePngReceiptLayout(model, STUB_MEASURE)],

@@ -939,7 +939,7 @@ function splitRemainderWaadaLine(combined) {
 }
 
 /** WhatsApp / plain-text combined receipt (house receipt text style). */
-export function formatSplitTenderWhatsAppText(combined) {
+export function formatSplitTenderWhatsAppText(combined, nextDueDate = null) {
   const legLines = combined.legs.map(leg => {
     const tid = leg.transactionId ? ` · TID ${leg.transactionId}` : '';
     const voided = leg.voided ? ` (${t('split_voided_leg')})` : '';
@@ -948,9 +948,8 @@ export function formatSplitTenderWhatsAppText(combined) {
     // only when present, so legs without either read exactly as
     // before. Appended to the leg line (same ' · ' grammar) so each
     // leg stays one identifiable block.
-    const sender = leg.senderLabel ? ` · Sender / بھیجنے والا: ${leg.senderLabel}` : '';
     const paidBy = leg.paidBy ? ` · Paid by / ادا کنندہ: ${leg.paidBy}` : '';
-    return `${t('split_leg_label', null, { leg: leg.leg })}: ${leg.method} — ${formatAmount(leg.amount)}${tid} · ${t('split_receipt_no')}: ${leg.receiptNumber}${voided}${sender}${paidBy}`;
+    return `${t('split_leg_label', null, { leg: leg.leg })}: ${leg.method} — ${formatAmount(leg.amount)}${tid} · ${t('split_receipt_no')}: ${leg.receiptNumber}${voided}${paidBy}`;
   });
   // Plan 557: the package the legs settled, then the bill tax — in
   // the same field order as the single receipt, so the two surfaces
@@ -980,9 +979,15 @@ export function formatSplitTenderWhatsAppText(combined) {
     `*${t('split_receipt_title')}*`,
     '',
     `👤 *Customer:* ${combined.customerName} (#${combined.customerNumber})`,
+    // Chief 2027-01-01 tartib: each leg's Sender directly under the
+    // customer name (plain words, "Account last 4 digit: 3310"),
+    // next due date directly under today's date — only when a real
+    // valid date is threaded, never guessed.
+    ...combined.legs.filter(leg => leg.senderLabel).map(leg => `👤 *Sender / بھیجنے والا (${t('split_leg_label', null, { leg: leg.leg })}):* ${leg.senderLabel}`),
     `📍 *Area:* ${splitAreaDisplay(combined.area)}`,
     `🗓️ *Billing Month:* ${combined.month}`,
     `📅 *Date:* ${combined.date}`,
+    ...(/^(\d{4})-(\d{2})-(\d{2})$/.test(String(nextDueDate || combined.nextDueDate || '')) ? [`⏳ *Next due date / اگلی آخری تاریخ:* ${String(nextDueDate || combined.nextDueDate).split('-').reverse().join('/')}`] : []),
     ...(splitPackage ? [`📦 *Package / پیکیج:* ${splitPackage}`] : []),
     ...(taxCents > 0 ? [`🧾 *${SALES_TAX_RECEIPT_LABEL}:* ${formatAmount(taxCents / 100)}`] : []),
     '',
@@ -1006,7 +1011,7 @@ export function formatSplitTenderWhatsAppText(combined) {
     ...(splitRemainderWaada ? [`🤝 *${splitRemainderWaada}*`] : []),
     `📌 *Status:* ${splitStatusText}`,
     '',
-    'Shukriya! Thank you for your prompt payment.',
+    'Shukriya! ❤ Thank you for your prompt payment.',
     '',
     receiptTermsNoteText(),
     '━━━━━━━━━━━━━━━━━━━━━━━━'
@@ -1228,6 +1233,11 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
             </span>
           </strong>` : `<strong class="qc-meta-val qc-customer-golden">${escapeHtml(combined.customerName)} ${canEdit ? `<button type="button" class="qc-change-pill change-btn qc-name-edit-btn" data-qc-edit-customer-name aria-label="${escapeHtml(t('prof_edit_name_title'))}">${dsIcon('Pencil', 12)}</button>` : ''}<span class="qc-vip-badge" aria-hidden="true">${dsIcon('Crown', 12)}</span></strong>`}
         </div>
+        ${combined.legs.filter(leg => leg.senderLabel).map(leg => `
+        <div class="qc-receipt-item" data-qc-receipt-sender>
+          <span class="qc-meta-label">Sender / بھیجنے والا (${escapeHtml(t('split_leg_label', null, { leg: leg.leg }))})</span>
+          <strong class="qc-meta-val"><bdi>${escapeHtml(leg.senderLabel)}</bdi></strong>
+        </div>`).join('')}
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Area / Location</span>
           ${areaSelectHtml ? areaSelectHtml : `<strong class="qc-meta-val">${escapeHtml(combined.area)}</strong>`}
@@ -1249,16 +1259,6 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
             </span>
           </strong>` : `<strong class="qc-meta-val">${escapeHtml(combined.date)}${canEdit ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-split-date>Change</button>` : ''}</strong>`}
         </div>` : ''}
-        ${splitPackage ? `
-        <div class="qc-receipt-item">
-          <span class="qc-meta-label">Package</span>
-          <strong class="qc-meta-val">${escapeHtml(splitPackage)}</strong>
-        </div>` : ''}
-        ${remaining > 0 ? `
-        <div class="qc-receipt-item">
-          <span class="qc-meta-label">${escapeHtml(remaining > 0 && chargesPending ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT)}</span>
-          <strong class="qc-meta-val has-balance">PKR ${formatReceiptMoneyFigure(remaining)}</strong>
-        </div>` : ''}
         <div class="qc-receipt-item">
           <span class="qc-meta-label">Next due date</span>
           ${editingNextDue ? `<strong class="qc-meta-val">
@@ -1271,6 +1271,16 @@ export function renderSplitReceiptCardHtml(combined, areaSelectHtml = '', { next
             </span>
           </strong>` : `<strong class="qc-meta-val">${escapeHtml(nextDueDateText || SUCCESS_NEXT_STEPS_NO_DUE_DATE_TEXT)}${canEdit ? ` <button type="button" class="qc-change-pill change-btn" data-qc-edit-nextdue>Change</button>` : ''}</strong>`}
         </div>
+        ${splitPackage ? `
+        <div class="qc-receipt-item">
+          <span class="qc-meta-label">Package</span>
+          <strong class="qc-meta-val">${escapeHtml(splitPackage)}</strong>
+        </div>` : ''}
+        ${remaining > 0 ? `
+        <div class="qc-receipt-item">
+          <span class="qc-meta-label">${escapeHtml(remaining > 0 && chargesPending ? SUCCESS_NEXT_STEPS_STILL_OWED_CHARGES_TEXT : SUCCESS_NEXT_STEPS_STILL_OWED_TEXT)}</span>
+          <strong class="qc-meta-val has-balance">PKR ${formatReceiptMoneyFigure(remaining)}</strong>
+        </div>` : ''}
         ${taxCents > 0 ? `
         <div class="qc-receipt-item full-width">
           <span class="qc-meta-label">🧾 ${escapeHtml(SALES_TAX_RECEIPT_LABEL)}</span>

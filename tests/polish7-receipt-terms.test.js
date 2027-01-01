@@ -190,7 +190,7 @@ test('Quick Collect WhatsApp draft carries the terms phrase and the support line
   assert.ok(text.includes(TERMS_PHRASE));
   assert.ok(text.includes(SUPPORT_LABEL));
   assert.match(text, PHONE_PATTERN);
-  assert.ok(text.indexOf(TERMS_PHRASE) > text.indexOf('Shukriya! Thank you for your prompt payment.'));
+  assert.ok(text.indexOf(TERMS_PHRASE) > text.indexOf('Shukriya! ❤ Thank you for your prompt payment.'));
   assert.ok(text.indexOf(TERMS_PHRASE) < text.lastIndexOf('━━━━━━━━━━━━━━━━━━━━━━━━'));
 });
 
@@ -199,7 +199,7 @@ test('split-tender WhatsApp text carries the terms phrase and the support line',
   assert.ok(text.includes(TERMS_PHRASE));
   assert.ok(text.includes(SUPPORT_LABEL));
   assert.match(text, PHONE_PATTERN);
-  assert.ok(text.indexOf(TERMS_PHRASE) > text.indexOf('Shukriya! Thank you for your prompt payment.'));
+  assert.ok(text.indexOf(TERMS_PHRASE) > text.indexOf('Shukriya! ❤ Thank you for your prompt payment.'));
   assert.ok(text.indexOf(TERMS_PHRASE) < text.lastIndexOf('━━━━━━━━━━━━━━━━━━━━━━━━'));
 });
 

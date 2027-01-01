@@ -3484,12 +3484,16 @@ export function paymentSenderTitle(payment) {
 export function paymentSenderDigits(payment) {
   return String(payment?.senderDigits ?? '').replace(/\D/g, '').slice(-4);
 }
-/** Display label: "Hamza (…3310)", "Hamza", "…3310", or '' when absent. */
+/** Display label (Chief 2027-01-01): the last 4 digits are written
+ * in plain words — "Hamza · Account last 4 digit: 3310", "Hamza",
+ * "Account last 4 digit: 3310", or '' when absent. The old code-like
+ * "(…3310)" form confused customers, so it is gone everywhere this
+ * label is printed. */
 export function paymentSenderLabel(payment) {
   const title = paymentSenderTitle(payment);
   const digits = paymentSenderDigits(payment);
-  if (title && digits) return `${title} (…${digits})`;
-  return title || (digits ? `…${digits}` : '');
+  if (title && digits) return `${title} · Account last 4 digit: ${digits}`;
+  return title || (digits ? `Account last 4 digit: ${digits}` : '');
 }
 
 export function findDuplicatePaymentReference(state, transactionId, excludePaymentId = null) {

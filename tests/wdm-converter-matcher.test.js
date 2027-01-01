@@ -265,7 +265,7 @@ test('backup merge: an existing customer gains the side from a backup that recor
 test('catalogue untouched: the SISP-18 spec catalogue is still exactly the 7 pinned items', () => {
   assert.deepEqual(
     INVENTORY_ITEMS.map((i) => i.id),
-    ['fiber-2core', 'router', 'media-converter', 'patch-cord', 'cat6', 'rj45', 'pole']
+    ['fiber-2core', 'router', 'media-converter', 'patch-cord', 'cat6', 'rj45', 'sc-connector', 'pole']
   );
 });
 

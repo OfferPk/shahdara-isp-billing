@@ -365,6 +365,7 @@ import { normalizeAtRiskThresholds, buildAtRiskList, atRiskSummaryText, atRiskHt
 import { buildRouterRegister, routerRegisterHtml } from './router-register.js';
 import { buildUpgradeMauqa, upgradeMauqaHtml } from './upgrade-mauqa.js';
 import { buildReferralTracker, referralTrackerHtml } from './referral-tracker-view.js';
+import { buildMohallaWasooliBoard, mohallaWasooliBoardHtml } from './mohalla-wasooli-board.js';
 import { EXIT_REASONS, EXIT_REASON_LABELS, normalizeExitRecord, normalizeExitRecordList, upsertExitRecord, removeExitRecord, buildMonthlyExitView, exitSummaryText, exitHtml, exitCsv, exitFilename } from './exit-reasons.js';
 import { SAVE_OFFERS, SAVE_OFFER_LABELS, SAVE_OUTCOMES, SAVE_OUTCOME_LABELS, SAVE_EXIT_REASONS, SAVE_EXIT_REASON_LABELS, normalizeSaveConversation, normalizeSaveConversationList, upsertSaveConversation, removeSaveConversation, filterSaveConversations, sortedSaveConversations, buildSaveSummary, saveSummaryText, saveHtml, saveCsv, saveFilename } from './save-conversations.js';
 import { buildMonthlyChurnSummary, churnSummaryText, churnHtml, churnCsv, churnFilename } from './churn-summary.js';
@@ -25200,6 +25201,7 @@ function renderAnalytics() {
   renderRouterRegister();
   renderUpgradeMauqa();
   renderReferralTrackerView();
+  renderMohallaWasooliBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -26614,6 +26616,33 @@ function renderReferralTrackerView() {
       status: t('reftrack_status'), archived: t('reftrack_archived'),
       mismatch: t('reftrack_mismatch'), notRecorded: t('reftrack_not_recorded'),
     }, formatAmount);
+}
+// Chief idea 2027-01-01: mohalla wasooli raftaar board referral
+// section ke baad — sirf aggregate feesad, sust mohalla pehle,
+// zaati customer data board par nahi. Hisaab calculateMohallaBars
+// wala ek sach, record nahi badalta.
+function renderMohallaWasooliBoard() {
+  const anchorEl = document.getElementById('referralTrackerSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('mohallaWasooliSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'mohallaWasooliSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const view = buildMohallaWasooliBoard(calculateMohallaBars(state, new Date()));
+  section.innerHTML = `<h3>${escapeHtml(t('wasooli_heading'))}</h3>`
+    + `<p>${escapeHtml(t('wasooli_summary', null, {
+      month: view.month, overall: view.summary.overallPercent,
+      sust: view.summary.sust, total: view.summary.total,
+    }))}</p>`
+    + mohallaWasooliBoardHtml(view, {
+      empty: t('wasooli_empty'), note: t('wasooli_note'), sust: t('wasooli_sust'),
+      darmiyana: t('wasooli_darmiyana'), tez: t('wasooli_tez'),
+      reminderFirst: t('wasooli_reminder_first'), noDue: t('wasooli_no_due'),
+      collected: t('wasooli_collected'),
+    });
 }
 function renderAtRiskList() {
   const bodyEl = $('#atRiskBody');

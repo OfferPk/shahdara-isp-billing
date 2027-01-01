@@ -17,6 +17,7 @@
 import {
   calculatePaymentAllocations,
   formatPKR,
+  manualBaqayaEntriesWithRemaining,
   monthsForHistory
 } from './core.js';
 import { DEFAULT_BILL_DUE_DAY } from './billing-cycle-choice.js';
@@ -241,6 +242,13 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
   // instead of vanishing them silently. Totals and buckets are unchanged.
   let excludedBillsCount = 0;
   let excludedAmountCents = 0;
+  // Chief aging spec 2027-01-01: future month bill aging mein NAHI
+  // (aur puranay excluded mein bhi nahi — alag gintee), manual baqaya
+  // aging kul mein shamil taake rakam Due/Dashboard se exact milay.
+  let futureBillsCount = 0;
+  let futureAmountCents = 0;
+  let manualBaqayaCentsTotal = 0;
+  const currentMonthKey = formatDateYmd(ref).slice(0, 7);
 
   const seenCustomers = new Set();
   for (const c of safeCustomers) {
@@ -268,6 +276,15 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
       const monthKey = normMonthText(rawMonth);
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthKey) || seenMonths.has(monthKey)) continue;
       seenMonths.add(monthKey);
+      if (monthKey > currentMonthKey) {
+        const futureAlloc = allocFor(allocations, custId, monthKey, rawMonth);
+        const futureBalanceCents = balanceCents(futureAlloc?.balanceDueCents) ?? (typeof futureAlloc?.balanceDueCents === 'number' ? null : (amountCents(bill.dueAmount) ?? amountCents(bill.amountDue) ?? amountCents(bill.amount)));
+        if (futureBalanceCents) {
+          futureBillsCount++;
+          futureAmountCents += futureBalanceCents;
+        }
+        continue;
+      }
       if (!retainedMonths.has(monthKey)) {
         // Sharafat 42: the retention window is [current−23, current] — a bill
         // exactly 24 months back is OUT. Accumulate its remaining balance
@@ -321,6 +338,27 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
       }
     }
 
+    // Manual baqaya: entry tareekh ki umar se bucket, kul mein shamil
+    // (Due/Dashboard kul = bill + baqaya, exact ek sach).
+    let customerBaqayaCents = 0;
+    let baqayaEntriesCount = 0;
+    try {
+      for (const entry of manualBaqayaEntriesWithRemaining(c)) {
+        const remaining = balanceCents(entry?.remainingCents);
+        if (!remaining) continue;
+        customerBaqayaCents += remaining;
+        baqayaEntriesCount++;
+        const entryDate = parseBillDueDate({ dueDate: entry.date });
+        const days = entryDate ? calculateDaysOverdue(entryDate, ref) : 0;
+        if (days > customerMaxOverdueDays) customerMaxOverdueDays = days;
+        customerBucketCents[resolveAgingBucketKey(days)] += remaining;
+      }
+    } catch { customerBaqayaCents = 0; baqayaEntriesCount = 0; }
+    if (customerBaqayaCents > 0) {
+      customerDueCents += customerBaqayaCents;
+      manualBaqayaCentsTotal += customerBaqayaCents;
+    }
+
     const totalDue = Math.round(customerDueCents / 100);
     if (totalDue <= 0) continue;
 
@@ -371,6 +409,8 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
       package: displayText(c.packageSpeed) || 'Unassigned',
       serviceStatus: displayText(c.serviceStatus) || 'active',
       totalDue,
+      manualBaqayaPkr: Math.round(customerBaqayaCents / 100),
+      baqayaEntriesCount,
       oldestOverdueDays: customerMaxOverdueDays,
       oldestDueDate: customerOldestDueDate ? formatDateYmd(customerOldestDueDate) : '',
       primaryBucket,
@@ -480,6 +520,9 @@ export function calculateDuesAgingBreakdown(state, referenceDate = new Date()) {
     weightedAverageDays,
     excludedBillsCount,
     excludedAmountPkr: Math.round(excludedAmountCents / 100),
+    futureBillsCount,
+    futureAmountPkr: Math.round(futureAmountCents / 100),
+    manualBaqayaPkr: Math.round(manualBaqayaCentsTotal / 100),
     portfolioRiskStatus,
     portfolioRiskBadgeClass,
     buckets,
@@ -588,9 +631,15 @@ export function renderDuesAgingSvg(agingData, options = {}) {
  * @returns {string} '' when the retention window dropped nothing
  */
 function excludedBillsNote(agingData) {
-  if (!agingData || !(safeVal(() => agingData.excludedBillsCount, 0) > 0)) return '';
+  if (!agingData) return '';
+  const lines = [];
   const count = safeCount(safeVal(() => agingData.excludedBillsCount, 0));
-  return `Excluded: ${count} bill${count === 1 ? '' : 's'} outside the 24-month window (${formatPKR(safeMoney(safeVal(() => agingData.excludedAmountPkr, 0)))})`;
+  if (count > 0) lines.push(`Excluded: ${count} bill${count === 1 ? '' : 's'} outside the 24-month window (${formatPKR(safeMoney(safeVal(() => agingData.excludedAmountPkr, 0)))})`);
+  const futureCount = safeCount(safeVal(() => agingData.futureBillsCount, 0));
+  if (futureCount > 0) lines.push(`Future bills not aged: ${futureCount} bill${futureCount === 1 ? '' : 's'} (${formatPKR(safeMoney(safeVal(() => agingData.futureAmountPkr, 0)))})`);
+  const baqayaPkr = safeMoney(safeVal(() => agingData.manualBaqayaPkr, 0));
+  if (baqayaPkr > 0) lines.push(`Manual baqaya included in aging total: ${formatPKR(baqayaPkr)}`);
+  return lines.join(' · ');
 }
 
 /**

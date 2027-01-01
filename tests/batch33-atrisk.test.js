@@ -76,9 +76,9 @@ test('B33 enhancement3+4: draft naam+wajah, rakam daawa nahi, auto send nahi', (
   assert.ok(!app.includes('atrisk_auto_send'));
 });
 
-test('B33 i18n: 12 nayi keys EN/UR parity 6354+39', () => {
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 6354 + 39);
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6354 + 39);
+test('B33 i18n: 12 nayi keys EN/UR parity 6354+49', () => {
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 6354 + 49);
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6354 + 49);
   for (const key of ['atrisk_rabta', 'atrisk_call', 'atrisk_whatsapp_draft', 'atrisk_no_phone', 'atrisk_open_profile', 'atrisk_empty', 'atrisk_note', 'atrisk_signal_late', 'atrisk_signal_fault', 'atrisk_signal_unhappy', 'atrisk_signal_gap', 'atrisk_draft']) {
     assert.ok(TRANSLATIONS.en[key], `en ${key}`);
     assert.ok(TRANSLATIONS.ur[key], `ur ${key}`);

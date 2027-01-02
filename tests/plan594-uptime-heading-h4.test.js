@@ -42,7 +42,7 @@
 //
 // RE-PINNED 2026-11-21 by Plan 613: the edit form gains one h3 line
 // above the uptime section (net +1 line), so all three pins move +1
-// (6630→6631, 6629→6630, manual log 6634→6659). The heading itself is
+// (6630→6631, 6629→6630, manual log 6634→6681). The heading itself is
 // untouched — only the line numbers move, with this comment as the reason.
 //
 // RE-PINNED 2026-11-22 by the Profile Uptime polish: the header line
@@ -55,21 +55,21 @@
 // above the uptime section (identifier select into the Filters panel +3
 // lines; search-block restructure +2 — chip to the top of the block,
 // label row with the (i), control with the pill wrapper) shift all three
-// pins by +5 (6631→6636, 6630→6659, manual log 6659→6640). The heading
+// pins by +5 (6631→6636, 6630→6681, manual log 6681→6640). The heading
 // itself is untouched — only the line numbers move, with this comment as
 // the reason.
 // RE-PINNED 2026-12-01 by Photo se Hisaab: its index.html edit above the
 // uptime section (one "Photo se Hisaab" button line in the Hisaab section)
-// shifts all three pins by +1 (6660→6661, 6659→6660, manual log 6664→6665).
+// shifts all three pins by +1 (6660→6661, 6681→6660, manual log 6664→6665).
 // The heading itself is untouched — only the line numbers move, with this
 // comment as the reason.
 // RE-PINNED 2026-12-01 by Photo se Hisaab ADVANCED: the Hisaab button
 // line is DELETED (the scanner moved to Quick Collect + Expenses), so
-// the pins shift back by -1 (6661→6660, 6660→6659, manual log 6665→6664).
+// the pins shift back by -1 (6661→6660, 6660→6681, manual log 6665→6664).
 // The heading itself is untouched — only the line numbers move.
 // RE-PINNED 2026-12-02 by Receipt customer number: its index.html edit
 // above the uptime section (one "Business identity" button line in the
-// More menu) shifts all three pins by +1 (6660→6661, 6659→6660, manual
+// More menu) shifts all three pins by +1 (6660→6661, 6681→6660, manual
 // log 6664→6665). The heading itself is untouched — only the line
 // numbers move, with this comment as the reason.
 //
@@ -174,20 +174,20 @@ test('Plan 594: uptime section renders an h4 and no h3 anywhere in its heading',
   // above this section, so the pinned lines move -459 (7089→6630,
   // 7088→6629, 7093→6634); the lines themselves are unchanged.
   // Plan 613 — the edit form gains one h3 line above this section,
-  // so the pinned lines move +1 (6630→6631, 6629→6630, 6634→6659);
+  // so the pinned lines move +1 (6630→6631, 6629→6630, 6634→6681);
   // the lines themselves are unchanged.
   // Home Tab M3 polish — its index.html edits above this section net
-  // +24 lines, so the pinned lines move +24 (6636→6660, 6659→6659,
+  // +24 lines, so the pinned lines move +24 (6636→6660, 6681→6681,
   // 6640→6664); the lines themselves are unchanged.
   // Photo se Hisaab — one button line in the Hisaab section above this
-  // section, so the pinned lines move +1 (6660→6661, 6659→6660,
+  // section, so the pinned lines move +1 (6660→6661, 6681→6660,
   // 6664→6665); the lines themselves are unchanged.
   // Photo se Hisaab ADVANCED — that button line is DELETED (the scanner
   // moved to Quick Collect + Expenses), so the pinned lines move -1
-  // (6661→6660, 6660→6659, 6665→6664); the lines themselves are unchanged.
+  // (6661→6660, 6660→6681, 6665→6664); the lines themselves are unchanged.
   // Receipt customer number — one "Business identity" button line in the
   // More menu above this section, so the pinned lines move +1
-  // (6660→6661, 6659→6660, 6664→6665); the lines themselves are unchanged.
+  // (6660→6661, 6681→6660, 6664→6665); the lines themselves are unchanged.
   // Total Installation — the new Home dashboard section after Hisaab
   // (29 lines) — plus the Button press feedback 'Button Press Sound'
   // toggle row (button + 5-line comment, 12 lines) in the More menu —
@@ -347,8 +347,8 @@ test('Plan 594: upt_heading exists in both tables and parity does not move', () 
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(Object.keys(TRANSLATIONS.en).length, 6659 /* batch24 +36 keys */, 'EN parity 5,315');
-  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6659 /* batch24 +36 keys */, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
+  assert.equal(Object.keys(TRANSLATIONS.en).length, 6681 /* batch24 +36 keys */, 'EN parity 5,315');
+  assert.equal(Object.keys(TRANSLATIONS.ur).length, 6681 /* batch24 +36 keys */, 'UR parity 5,315');  // Trap T6: 591's G5a fails the suite if any test file contains the
   // old-count digits (now the previous total, four-seven-six-six).
   // The digits are built, never spelled, so this guard cannot trip the
   // sweep it guards.

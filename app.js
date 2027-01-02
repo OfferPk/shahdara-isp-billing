@@ -739,6 +739,7 @@ import { missingBillBoardWithPrevious, missingBillBoardHtml, missingBillStyle, m
 import { findBillAmountMismatch, askBillMismatch, BILL_MISMATCH_LOG_KEY, loadBillMismatchLog, saveBillMismatchLog, billMismatchBoard, billMismatchBoardHtml, billMismatchStyle, billMismatchCsv, billMismatchFilename } from './bill-amount-mismatch.js';
 import { confirmNotBackdated, BACKDATED_ENTRY_LOG_KEY, loadBackdatedEntryLog, saveBackdatedEntryLog, backdatedEntryBoard, backdatedEntryBoardHtml, backdatedEntryStyle, backdatedEntryCsv, backdatedEntryFilename } from './backdated-entry-guard.js';
 import { confirmNotClosedBill, CLOSED_BILL_LOG_KEY, loadClosedBillLog, saveClosedBillLog, closedBillBoard, closedBillBoardHtml, closedBillStyle, closedBillCsv, closedBillFilename } from './closed-connection-bill-guard.js';
+import { buildPackageMargin, packageMarginBoardHtml, packageMarginStyle, packageMarginCsv, packageMarginFilename, packageMarginMoney } from './package-margin.js';
 import { buildAdvanceEnding, advanceEndingBoardHtml, advanceEndingStyle, advanceEndingPillHtml, advanceEndingCsv, advanceEndingFilename, advanceEndingMoney } from './advance-ending.js';
 import { buildBillPrecheck, billPrecheckBoardHtml, billPrecheckGateHtml, billPrecheckStyle, BILL_PRECHECK_LOG_KEY, loadBillPrecheckLog, saveBillPrecheckLog, confirmBillPrecheck, billPrecheckConfirmedFor, billPrecheckCsv, billPrecheckFilename } from './bill-precheck.js';
 import { setupExpansionEstimatorInline } from './expansion-estimator.js';
@@ -25343,6 +25344,7 @@ function renderAnalytics() {
   renderClosedBillBoard();
   renderBillPrecheckBoard();
   renderAdvanceEndingBoard();
+  renderPackageMarginBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -27186,6 +27188,41 @@ function renderAdvanceEndingBoard() {
   section.querySelector('#advanceEndingCsvBtn')?.addEventListener('click', () => {
     const fresh = buildAdvanceEnding(state, localDate().slice(0, 7));
     downloadCsvFile(advanceEndingFilename(fresh.month), advanceEndingCsv(fresh));
+  });
+}
+// Package margin board (Chief Gemini HAAN 10:01): har package
+// aggregate wasooli banam record kharcha, ghara kharcha kabhi nahi.
+function renderPackageMarginBoard() {
+  const anchorEl = document.getElementById('advanceEndingSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('packageMarginSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'packageMarginSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const month = localDate().slice(0, 7);
+  const board = buildPackageMargin(state, month);
+  section.innerHTML = `<style>${packageMarginStyle()}</style>`
+    + `<h3>${escapeHtml(t('pkgmargin_heading'))}</h3>`
+    + `<p class="ds-note-text">${escapeHtml(t('pkgmargin_note'))} ${escapeHtml(t('pkgmargin_honest_note'))}</p>`
+    + `<p id="packageMarginSummary" class="ds-note-text" role="status" aria-live="polite">${escapeHtml(board.customers
+      ? t('pkgmargin_summary', null, { month, collected: packageMarginMoney(board.totalCollectedCents), cost: packageMarginMoney(board.totalCostCents) })
+      : t('pkgmargin_empty'))}</p>`
+    + packageMarginBoardHtml(board, {
+      collected: t('pkgmargin_collected'), billed: t('pkgmargin_billed'),
+      collection: t('pkgmargin_collection'), cost: t('pkgmargin_cost'),
+      margin: `${t('pkgmargin_margin')} (${t('pkgmargin_margin_percent')})`,
+      expenses: `${t('pkgmargin_expenses')} (${t('pkgmargin_expenses_note')})`,
+      costSplit: t('pkgmargin_cost_split'), customers: t('pkgmargin_customers'),
+      byPackage: `${t('pkgmargin_by_package')} (${t('pkgmargin_month_label')}: ${month}, ${t('pkgmargin_package_label')}/${t('pkgmargin_count_label')}, ${t('pkgmargin_total_label')})`,
+      unknown: t('pkgmargin_unknown'),
+    })
+    + `<div class="pkg-margin-actions"><button id="packageMarginCsvBtn" type="button" class="secondary-button">${escapeHtml(t('pkgmargin_csv_btn'))}</button></div>`;
+  section.querySelector('#packageMarginCsvBtn')?.addEventListener('click', () => {
+    const fresh = buildPackageMargin(state, localDate().slice(0, 7));
+    downloadCsvFile(packageMarginFilename(fresh.month), packageMarginCsv(fresh));
   });
 }
 function renderAtRiskList() {

@@ -168,6 +168,7 @@ export const BACKUP_HEALTH_KEY = 'sisp_backup_health_v1';
 export const BACKUP_HEALTH_PAYMENT_THRESHOLD = 10;
 export const BACKUP_HEALTH_SAFE_MS = 24 * 60 * 60 * 1000;
 export const BACKUP_HEALTH_DUE_MS = 3 * 24 * 60 * 60 * 1000;
+export const BACKUP_HEALTH_STALE_RED_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function countAllPayments(state) {
   if (!state || !Array.isArray(state.customers)) return 0;
@@ -219,20 +220,31 @@ function parseDateValue(v) {
   if (typeof v === 'string') return new Date(foldDigits(v).trim());
   return new Date(v);
 }
-export function createBackupHealthRecord(state, now = new Date()) {
+function cleanCount(v) {
+  const n = numFold(v);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+export function backupTextByteSize(text) {
+  return typeof text === 'string' && text ? utf8Bytes(text).length : null;
+}
+export function createBackupHealthRecord(state, now = new Date(), options = {}) {
   const current = parseDateValue(now);
   if (!Number.isFinite(current.getTime())) return null;
   return {
     lastExportAt: current.toISOString(),
-    paymentCountAtExport: countAllPayments(state)
+    paymentCountAtExport: countAllPayments(state),
+    // Aggregate only: how many customers the exported copy covered and
+    // how big the actual exported file was. Never a name or any record.
+    customerCountAtExport: Array.isArray(state?.customers) ? state.customers.length : 0,
+    sizeBytes: cleanCount(options?.sizeBytes ?? backupTextByteSize(options?.backupText))
   };
 }
 
 // Writes the health record to a localStorage-like storage. Returns the
 // record, or null when storage is unavailable/unwritable — it never throws,
 // so a storage hiccup can never turn a completed share into a failure.
-export function recordBackupHealthExport(storage, state, now = new Date()) {
-  const record = createBackupHealthRecord(state, now);
+export function recordBackupHealthExport(storage, state, now = new Date(), options = {}) {
+  const record = createBackupHealthRecord(state, now, options);
   if (!record) return null;
   try {
     if (!storage || typeof storage.setItem !== 'function') return null;
@@ -270,7 +282,7 @@ export async function shareBackupOffDevice({
   const result = rawResult && typeof rawResult === 'object' ? { ...rawResult, method } : rawResult;
   let healthRecord = null;
   if (method === 'share' || method === 'download') {
-    healthRecord = recordBackupHealthExport(storage, state, now);
+    healthRecord = recordBackupHealthExport(storage, state, now, { backupText });
     if (healthRecord && typeof onExported === 'function') {
       try { onExported(healthRecord); } catch { /* the export already counts */ }
     }
@@ -352,3 +364,46 @@ export function backupPreActionPrompt({ lastExportAt, paymentsSinceExport, now =
   const never = !exported || Number.isNaN(exported.getTime());
   return { status: health.status, never, emoji: health.emoji, label: health.label, title: health.title };
 }
+
+// ------------------------------------------------- detail nishan (2027-01-02)
+// One detail model for the backup section + badge title + home chip:
+// last off-device backup date, actual file size, aggregate customer
+// count it covered, age, and the 7-day red mark. Old records that
+// predate size/count report null for those fields — the UI says
+// "not recorded", never an invented number. Never-exported is red.
+export function backupHealthDetail({ record, currentCustomerCount = null, now = new Date() } = {}) {
+  const current = parseDateValue(now);
+  const exported = record?.lastExportAt ? parseDateValue(record.lastExportAt) : null;
+  const sizeBytes = cleanCount(record?.sizeBytes);
+  const customerCount = cleanCount(record?.customerCountAtExport);
+  const currentCount = cleanCount(currentCustomerCount);
+  const customersAddedSince = customerCount !== null && currentCount !== null
+    ? Math.max(0, currentCount - customerCount) : null;
+  if (!exported || Number.isNaN(exported.getTime()) || Number.isNaN(current.getTime())) {
+    return { state: 'never', isRed: true, warning: true, ageDays: null, lastExportAt: null, sizeBytes: null, customerCount: null, customersAddedSince: null };
+  }
+  if (exported.getTime() - current.getTime() > BACKUP_HEALTH_SAFE_MS) {
+    return { state: 'future', isRed: true, warning: true, ageDays: null, lastExportAt: exported.toISOString(), sizeBytes, customerCount, customersAddedSince };
+  }
+  const ageMs = Math.max(0, current.getTime() - exported.getTime());
+  const ageDays = Math.floor(ageMs / (24 * 60 * 60 * 1000));
+  const state = ageMs >= BACKUP_HEALTH_STALE_RED_MS ? 'stale7'
+    : ageMs > BACKUP_HEALTH_DUE_MS ? 'old'
+    : ageMs >= BACKUP_HEALTH_SAFE_MS ? 'aging' : 'fresh';
+  return {
+    state, isRed: state === 'stale7', warning: state === 'old' || state === 'stale7',
+    ageDays, lastExportAt: exported.toISOString(), sizeBytes, customerCount, customersAddedSince
+  };
+}
+
+// Injected by app.js (components.css/dashboard.css census untouched).
+export const BACKUP_HEALTH_DETAIL_CSS = `
+.backup-health-detail{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line,#d8dee6);border-radius:10px;background:var(--surface,#fff);color:var(--ink,#17202a)}
+.backup-health-detail.is-red{border:2px solid #c62828;background:rgba(198,40,40,.07)}
+.backup-health-detail.is-warning{border-color:#b26a00;background:rgba(178,106,0,.07)}
+.backup-health-detail-status{margin:0 0 8px;font-weight:700;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.backup-health-detail dl{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0}
+.backup-health-detail dt{font-size:11px;color:var(--muted,#5b6b7a)}
+.backup-health-detail dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+@media (max-width:420px){.backup-health-detail dl{grid-template-columns:1fr 1fr}}
+`;

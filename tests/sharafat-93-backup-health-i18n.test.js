@@ -115,8 +115,8 @@ test('Sharafat 93 topbar badge renders through the helpers + the tap-download su
   assert.ok(badgeFn.includes('backupHealthLabelText(health, record.lastExportAt)'), 'badge label comes from the helper');
   assert.ok(badgeFn.includes('backupHealthTitleText(health, record.lastExportAt, paymentsSinceExport)'), 'badge title comes from the helper');
   assert.ok(badgeFn.includes("t('bkup_health_tap_download')"), 'badge title/aria-label keep the suffix via its own key');
-  assert.ok(badgeFn.includes("badge.title = `${healthTitle} ${t('bkup_health_tap_download')}`"), 'badge title formula unchanged apart from the keyed suffix');
-  assert.ok(badgeFn.includes("badge.setAttribute('aria-label', `${healthLabel}. ${healthTitle} ${t('bkup_health_tap_download')}`)"), 'badge aria-label formula unchanged apart from the keyed strings');
+  assert.ok(badgeFn.includes("badge.title = `${healthTitle} ${detailText} ${t('bkup_health_tap_download')}`"), 'badge title formula unchanged apart from the keyed suffix');
+  assert.ok(badgeFn.includes("badge.setAttribute('aria-label', `${healthLabel}. ${healthTitle} ${detailText} ${t('bkup_health_tap_download')}`)"), 'badge aria-label formula unchanged apart from the keyed strings');
 });
 
 test('Sharafat 93 Home safety badge renders through the same helpers', () => {
@@ -264,8 +264,8 @@ test('Sharafat 93 EN/UR parity holds (4,669 == 4,669)', () => {
   // Re-pin (CSS Phase 4 G22a content-words 2026-12-12): parity 5,464 → 5,467 — the item adds three i18n keys, tx_summary_total_short + tx_summary_avg_short + exp_recorded_heading, EN + UR.
   // Re-pin (CSS Phase 4 G22f content-words tail 2026-12-12): parity 5,467 → 5,482 — the item adds six i18n keys, tx_summary_total_full + tx_summary_avg_full + tx_export_summary + tx_export_csv_title + tx_export_all_txt + tx_export_all_txt_title, EN + UR.
   // Re-pin (G15b scope/caption): three mcr_caption_* keys added EN + UR, parity moves by three.
-  assert.equal(enKeys.length, 6403 /* batch24 +36 keys */);
-  assert.equal(urKeys.length, 6403 /* batch24 +36 keys */);  const diff = enKeys.filter((k) => !TRANSLATIONS.ur[k]).concat(urKeys.filter((k) => !TRANSLATIONS.en[k]));
+  assert.equal(enKeys.length, 6418 /* batch24 +36 keys */);
+  assert.equal(urKeys.length, 6418 /* batch24 +36 keys */);  const diff = enKeys.filter((k) => !TRANSLATIONS.ur[k]).concat(urKeys.filter((k) => !TRANSLATIONS.en[k]));
   assert.deepEqual(diff, []);
 });
 

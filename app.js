@@ -739,6 +739,7 @@ import { missingBillBoardWithPrevious, missingBillBoardHtml, missingBillStyle, m
 import { findBillAmountMismatch, askBillMismatch, BILL_MISMATCH_LOG_KEY, loadBillMismatchLog, saveBillMismatchLog, billMismatchBoard, billMismatchBoardHtml, billMismatchStyle, billMismatchCsv, billMismatchFilename } from './bill-amount-mismatch.js';
 import { confirmNotBackdated, BACKDATED_ENTRY_LOG_KEY, loadBackdatedEntryLog, saveBackdatedEntryLog, backdatedEntryBoard, backdatedEntryBoardHtml, backdatedEntryStyle, backdatedEntryCsv, backdatedEntryFilename } from './backdated-entry-guard.js';
 import { confirmNotClosedBill, CLOSED_BILL_LOG_KEY, loadClosedBillLog, saveClosedBillLog, closedBillBoard, closedBillBoardHtml, closedBillStyle, closedBillCsv, closedBillFilename } from './closed-connection-bill-guard.js';
+import { buildAdvanceCreditBoard, advanceCreditBoardHtml, advanceCreditStyle, advanceCreditCsv, advanceCreditFilename, advanceCreditMoney } from './advance-credit-board.js';
 import { buildInstallFeeBalance, installFeeBalanceBoardHtml, installFeeBalanceStyle, installFeeBalanceCsv, installFeeBalanceFilename, installFeeMoney } from './install-fee-balance.js';
 import { buildPackageMargin, packageMarginBoardHtml, packageMarginStyle, packageMarginCsv, packageMarginFilename, packageMarginMoney } from './package-margin.js';
 import { buildAdvanceEnding, advanceEndingBoardHtml, advanceEndingStyle, advanceEndingPillHtml, advanceEndingCsv, advanceEndingFilename, advanceEndingMoney } from './advance-ending.js';
@@ -25347,6 +25348,7 @@ function renderAnalytics() {
   renderAdvanceEndingBoard();
   renderPackageMarginBoard();
   renderInstallFeeBalanceBoard();
+  renderAdvanceCreditBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -27262,6 +27264,41 @@ function renderInstallFeeBalanceBoard() {
   section.querySelector('#installFeeBalanceCsvBtn')?.addEventListener('click', () => {
     const fresh = buildInstallFeeBalance(state, localDate().slice(0, 7));
     downloadCsvFile(installFeeBalanceFilename(fresh.month), installFeeBalanceCsv(fresh));
+  });
+}
+// Advance credit balance board (Chief Gemini HAAN 20:01): area/
+// package/target aggregate, zaati data board par kabhi nahi.
+function renderAdvanceCreditBoard() {
+  const anchorEl = document.getElementById('installFeeBalanceSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('advanceCreditSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'advanceCreditSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const month = localDate().slice(0, 7);
+  const board = buildAdvanceCreditBoard(state, month);
+  section.innerHTML = `<style>${advanceCreditStyle()}</style>`
+    + `<h3>${escapeHtml(t('advcredit_heading'))}</h3>`
+    + `<p class="ds-note-text">${escapeHtml(t('advcredit_note'))} ${escapeHtml(t('advcredit_honest_note'))}</p>`
+    + `<p id="advanceCreditSummary" class="ds-note-text" role="status" aria-live="polite">${escapeHtml(board.holders
+      ? t('advcredit_summary', null, { holders: board.holders, amount: advanceCreditMoney(board.totalCreditCents) })
+      : t('advcredit_empty'))}</p>`
+    + advanceCreditBoardHtml(board, {
+      total: t('advcredit_total'), holders: t('advcredit_holders'),
+      dueNext: t('advcredit_due_next'), future: t('advcredit_future'),
+      untargeted: t('advcredit_untargeted'), nextMonth: t('advcredit_next_month'),
+      byArea: `${t('advcredit_by_area')} (${t('advcredit_area_label')}/${t('advcredit_count_label')})`,
+      byPackage: `${t('advcredit_by_package')} (${t('advcredit_package_label')})`,
+      byTarget: `${t('advcredit_by_target')} (${t('advcredit_month_label')})`,
+      untargetedLabel: t('advcredit_untargeted_label'),
+    })
+    + `<div class="adv-credit-actions"><button id="advanceCreditCsvBtn" type="button" class="secondary-button">${escapeHtml(t('advcredit_csv_btn'))}</button></div>`;
+  section.querySelector('#advanceCreditCsvBtn')?.addEventListener('click', () => {
+    const fresh = buildAdvanceCreditBoard(state, localDate().slice(0, 7));
+    downloadCsvFile(advanceCreditFilename(fresh.month), advanceCreditCsv(fresh));
   });
 }
 function renderAtRiskList() {

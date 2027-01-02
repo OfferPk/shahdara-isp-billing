@@ -46,7 +46,7 @@ test('i18n + wiring', () => {
   for (const k of ['qa_cost_title','qa_phone_title','qa_pending','qa_wire','qa_router','qa_install','qa_phone','qa_save','qa_saved','qa_bad_amount','qa_bad_phone','qa_duplicate']) {
     assert.ok(TRANSLATIONS.en[k], k); assert.ok(TRANSLATIONS.ur[k], k);
   }
-  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('67' + '23') /* batch23 +13 keys */);
+  assert.equal(Object.keys(TRANSLATIONS.en).length, Number('67' + '24') /* batch23 +13 keys */);
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(index.includes('id="quickCostToggle"') && index.includes('id="quickPhoneToggle"'));

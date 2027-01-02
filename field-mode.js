@@ -155,6 +155,7 @@ import { PAYMENT_METHODS, formatPKR, calculatePaymentAllocations, manualBaqayaOu
 import { BILL_PACKAGES, effectiveBillPackage } from './package-catalog.js';
 import { isBillingPaused } from './pause-billing.js';
 import { findDuplicatePayment, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { confirmNotBackdated } from './backdated-entry-guard.js';
 import { LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from './large-cash-approval.js';
 import { receiptChannelPreference, receiptLangPreference } from './receipt-preferences.js';
 import { looseChangeSuggestions, isLooseChangeTender } from './loose-change-credit.js';
@@ -1815,6 +1816,10 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
       render();
       return;
     }
+    if (!(await confirmNotBackdated({ entryKind: 'payment', entryDate: getPakistanLocalDate() }, state))) {
+      render();
+      return;
+    }
     busy = true;
     renderPanel();
     try {
@@ -1967,6 +1972,10 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
       render();
       return;
     }
+    if (!(await confirmNotBackdated({ entryKind: 'payment', entryDate: getPakistanLocalDate() }, state))) {
+      render();
+      return;
+    }
     busy = true;
     renderPanel();
     try {
@@ -2029,6 +2038,10 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
       ? findDuplicatePayment(state, { customerId: selectedId, amount, method, date: getPakistanLocalDate() })
       : null;
     if (recentDuplicate && !(await askDuplicatePayment(recentDuplicate, formatPKR))) {
+      render();
+      return;
+    }
+    if (!(await confirmNotBackdated({ entryKind: 'payment', entryDate: getPakistanLocalDate() }, state))) {
       render();
       return;
     }

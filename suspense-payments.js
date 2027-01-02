@@ -76,6 +76,7 @@
 import { normalizeTid, findPaymentsByTid } from './wallet-reconciliation.js';
 import { t } from './nav-language.js';
 import { findDuplicatePayment, buildDuplicatePaymentConfirmOptions, recordDuplicateGuardDecision } from './duplicate-payment-guard.js';
+import { findBackdatedEntry, buildBackdatedConfirmOptions, recordBackdatedEntryDecision } from './backdated-entry-guard.js';
 import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 export const SUSPENSE_PAYMENTS_KEY = 'sisp_suspense_payments_v1';
@@ -807,6 +808,12 @@ export function setupSuspensePaymentsModal(getState, {
     if (recentDuplicate && typeof onConfirm === 'function') {
       const confirmed = await onConfirm(buildDuplicatePaymentConfirmOptions(recentDuplicate, formatSuspensePKR));
       try { recordDuplicateGuardDecision(recentDuplicate, confirmed === 'confirm'); } catch { /* aggregate ginti flow nahi rokti */ }
+      if (confirmed !== 'confirm') return;
+    }
+    const backdated = claimState ? findBackdatedEntry({ entryKind: 'payment', entryDate: entry.date }, claimState) : null;
+    if (backdated && typeof onConfirm === 'function') {
+      const confirmed = await onConfirm(buildBackdatedConfirmOptions(backdated));
+      try { recordBackdatedEntryDecision(backdated, confirmed === 'confirm'); } catch { /* aggregate ginti flow nahi rokti */ }
       if (confirmed !== 'confirm') return;
     }
     const result = await onClaim(entry, { customerId, month: getMonth() });

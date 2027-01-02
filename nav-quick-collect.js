@@ -158,6 +158,7 @@ import { buildConcessionSuggestion, buildUptimeConcessionSuggestion, concessionB
 import { planLateFeeWaiver, lateFeeWaiverRefusal, waivedLateFeeStampFor, lateFeeWaiverOf, restoreWaivedLateFee } from './late-fee-waiver.js';
 import { normalPaymentBlockReason, advanceTargetMonthOptions, defaultAdvanceTargetMonth, detectBillingMonth } from './advance-payment.js';
 import { findDuplicatePayment, duplicatePaymentBypassKey, duplicateTidBypassKey, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { findBackdatedEntry, askBackdatedEntry } from './backdated-entry-guard.js';
 import { buildMonthlyUptime, splitMinutes } from './uptime-tracking.js';
 import { computePaymentDateChip, isFuturePaymentDate, paymentDateChipForDate } from './backdated-payment-helper.js';
 import {
@@ -6274,6 +6275,7 @@ export function setupQuickCollectModal({
   // customer|amount|method|earlier payment id) — see the submit handler.
   let duplicatePaymentBypassedKey = null;
   let duplicateLeg2BypassedKey = null;
+  let backdatedBypassedKey = null;
   // Plan 382: the save confirmation's one confirmed arming — the key
   // of the summary the operator just confirmed. The save flow posts
   // only while the form's current summary still carries this key;
@@ -10327,6 +10329,7 @@ export function setupQuickCollectModal({
     duplicateBypassedForLeg2TxnKey = null;
     duplicatePaymentBypassedKey = null;
     duplicateLeg2BypassedKey = null;
+    backdatedBypassedKey = null;
     // Plan 622: closing disarms the confirm key with the rest of the
     // save — every dismiss path (x, Done, go-to-transactions, add-phone
     // shortcut, focus-trap Escape, native close incl. backdrop/Bulk
@@ -12815,6 +12818,27 @@ export function setupQuickCollectModal({
       // (Cancel focused by default); confirming sets a one-shot bypass
       // keyed to THIS earlier payment and resubmits, exactly like the
       // duplicate-TID flow above. Cancelling records nothing.
+      // Band-mahina backdated guard: tareekh band hadd par ya pehle
+      // ho to save se pehle ek warning (split samet, ek hi dafa).
+      const backdatedEntry = findBackdatedEntry({ entryKind: 'payment', entryDate: dateVal }, state);
+      if (backdatedEntry) {
+        const backdatedKey = `${activeCustomerId}|${dateVal}|${backdatedEntry.lastDinBandDate ?? ''}|${backdatedEntry.lastClosedMonth ?? ''}`;
+        if (backdatedBypassedKey !== backdatedKey) {
+          askBackdatedEntry(backdatedEntry).then((proceed) => {
+            saveGuardHeldForDialog = false;
+            doubleTapSaveGuardFinish(saveGuard);
+            doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
+            doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
+            doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+            if (!proceed) { amountInput?.focus(); return; }
+            backdatedBypassedKey = backdatedKey;
+            if (typeof paymentForm?.requestSubmit === 'function') paymentForm.requestSubmit();
+          });
+          saveGuardHeldForDialog = true;
+          return;
+        }
+        backdatedBypassedKey = null;
+      }
       const recentDuplicate = findDuplicatePayment(state, {
         customerId: activeCustomerId,
         amount: amountVal,

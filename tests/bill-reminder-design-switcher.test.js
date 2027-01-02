@@ -45,18 +45,18 @@ const customTpl = (extra = {}) => ({
   showDueAmount: true, subtitle: '', messageOverride: '', ...extra
 });
 
-// Classic baseline: Chief pill rang hukm 2027-01-01 ke baad fresh
+// Classic baseline: Chief Saad doosra number hukm 2027-01-02 ke baad fresh
 // naap (pattern-fake model above); is se pehle wala hash superseded.
 test('1 Classic default exact card (teeno stage hash barabar)', () => {
   const expected = {
-    1: 'f53591e48a757305ab2a52fe4db4243e28c22a2badb8044be07b286150202478',
-    2: '83f018632dbea44c18cdcd596c3c69372da46305e89bcf8d9308ccc3ae4235dd',
-    3: '6784c5def18775f170a235492898afe8bd6fc4101b5146e999ffc1e11ed926ba'
+    1: '10f12c696019309424faf36f9924f6b9515d963c5e4438766c590ab021a53ad0',
+    2: '7dca16f2fb816bf2e7b96ef3f539768dbd664668a086f546fd36878d9a9f0609',
+    3: 'fddd87ef80626e59b13a6a27a3f6d1cd6b156c8fedaf83ea2eda7f8e4942b6c5'
   };
   for (const stage of [1, 2, 3]) {
     const layout = computeBillReminderLayout(model({ stage }));
     assert.equal(layout.width, 1600);
-    assert.equal(layout.height, 3061);
+    assert.equal(layout.height, 3161);
     assert.equal(hash(layout.commands), expected[stage], `stage ${stage}`);
     assert.ok(!layout.commands.some((c) => c.type === 'flag'), 'Classic mein flag kabhi nahi');
   }

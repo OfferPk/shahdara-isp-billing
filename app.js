@@ -254,6 +254,8 @@ import { loadAchievements, saveAchievements } from './achievements.js';
 import { setupMomGrowthModal } from './dashboard-mom-growth.js';
 import { setupDailyClosingModal, calculateCollectorCashExpected, calculateDailyClosingSummary, getDailyCashHandovers, DAILY_CASH_HANDOVERS_KEY } from './dashboard-daily-closing.js';
 import { DIN_BAND_SNAPSHOTS_KEY, validDinBandDate, normalizeDinBandList, findDinBandSnapshot, buildDinBandSnapshot, closeDinBandDay, dinBandDelta, dinBandSnapshotHtml, dinBandSnapshotStyle, dinBandMoney, dinBandCsv, dinBandFilename } from './din-band-snapshot.js';
+import { EXTRA_CHARGES_KEY, EXTRA_CHARGE_ITEMS, EXTRA_CHARGE_METHODS, validExtraChargeDate, normalizeExtraChargeStore, extraChargePriceCents, addExtraChargeEntry, editExtraChargeEntry, voidExtraChargeEntry, extraChargeAggregate, extraChargeReceiptText, extraChargeBoardHtml, extraChargeStyle, extraChargeMoney, extraChargeCsv, extraChargeFilename } from './extra-charges.js';
+import { SAAD_SUPPORT_NUMBERS } from './receipt-terms.js';
 import { buildFieldDayFlow, preserveFieldDayView, restoreFieldDayView, fieldDayFlowStripHtml } from './field-day-flow.js';
 import { buildAreaOperationsView, areaOperationsViewHtml, customerAreaText, customerAreaDisplayText, resolveAreaFilter, areaDisplayLabel } from './area-operations.js';
 import { buildLifecycleJourney, lifecycleJourneyHtml } from './lifecycle-journey.js';
@@ -14868,7 +14870,7 @@ function saveEasypaisaInboxSettings(settings) {
   try { localStorage.setItem(EASYPAISA_INBOX_SETTINGS_KEY, JSON.stringify(settings)); } catch { /* settings only: a failed save leaves the previous inbox settings in place */ }
 }
 function backupExtras() {
-  return { digitalPaymentsSettings: getDigitalPaymentsSettings(), receiptFooter: getReceiptFooter(), shopSettlements: loadShopSettlements(), complaints: loadComplaints(), complaintsNextId: readComplaintCounter(localStorage), homeBudget: loadHomeBudgetExpenses(), roznamchaDays: loadRoznamchaDays(), tickets: loadTickets(), ticketsNextId: readTicketCounter(localStorage), receiptSequenceNext: readReceiptSequenceCounter(localStorage), inventory: loadInventory(), converterSides: loadConverterSides(), loans: loadLoans(), saadVisits: loadSaadVisits(), saadPayments: loadSaadPayments(), linemanPayouts: loadLinemanPayouts(), installRequests: loadInstallRequests(), pendingWorks: loadPendingWorks() , billingGroups: loadBillingGroups(), suspensePayments: loadSuspensePayments(), deadPorts: loadDeadPorts(), feederCables: loadFeederCables(), fieldBagMovements: loadFieldBagMovements(), polesRegistry: loadPolesRegistry(), fiberDrums: loadFiberDrums(), stormInspections: loadStormInspections(), supplierKhata: loadSupplierKhata(), commissionRules: loadCommissionRules(), upsNodes: loadUpsNodes(), referralCredits: loadReferralCredits(), creditTransfers: loadCreditTransfers(), fieldTools: loadFieldTools(), badDebts: loadBadDebts(), spliceClosures: loadSpliceClosures(), monthlyClosingNotes: loadMonthlyClosingNotes(), emergencyRunbook: loadEmergencyRunbook(), splitterBoxGps: loadSplitterBoxPins(), partnerLedger: loadPartnerLedgerEntries(), partnerSettlements: loadPartnerSettlements(), charityReserve: loadCharityReserveSettings(), partnerSettings: loadPartnerSettings(), overheads: loadOverheads(), upstreamProviders: loadUpstreamProviders(), expenseBudgets: loadExpenseBudgets(), voidPayments: loadVoidPayments(), waTemplates: getStoredWaTemplates(), billReminderDesigns: loadBillReminderDesigns(), splitterPolish: loadSplitterPolish(), advanceAllocations: loadAdvanceAllocations(), partPaymentAllocations: loadPartPaymentAllocations(), splitReceipts: loadSplitReceipts(), bankCredits: loadBankCredits(), collectorSettlements: loadCollectorSettlements(), cashReconciliations: loadCashRecons(), dailyCashHandovers: getDailyCashHandovers(typeof localStorage !== 'undefined' ? localStorage : null), dinBandSnapshots: loadDinBandSnapshots(), pettyCash: loadPettyCash(), fieldExpenses: loadFieldExpenses(), arrearsWriteoffs: loadWriteOffs(), easypaisaInbox: loadEasypaisaInboxItems(), offlinePaymentQueue: loadOfflinePaymentQueue(), paymentClaims: loadPaymentClaims(), creditEntries: loadCreditEntries(), creditApplications: loadCreditApplications(), loanTracker: loadLoanTracker(), connectionCreditTransfers: loadConnectionCreditTransfers(), offlineSyncQueue: loadOfflineSyncQueue(), easypaisaInboxSettings: loadEasypaisaInboxSettings(), refundRecords: loadRefunds(), repaymentPlans: loadRepaymentPlans(), callbackQueue: loadCallbacks(), recoveryQueue: loadRecoveryQueue(), waadaPromises: getCollectionPromises(), collectionPromises: loadCollectionPromises(), promiseTracker: loadPromiseTracker(), depositRegister: loadDepositRegister(), depositNotes: loadDepositNotes(), receiptBooks: loadReceiptBooks(), depositSlips: loadDepositSlips(), depositTopUps: loadDepositTopUps(), promiseDeliveryChecks: loadPromiseDeliveryChecks(), branchGuard: nextBranchGuardStamp() };
+  return { digitalPaymentsSettings: getDigitalPaymentsSettings(), receiptFooter: getReceiptFooter(), shopSettlements: loadShopSettlements(), complaints: loadComplaints(), complaintsNextId: readComplaintCounter(localStorage), homeBudget: loadHomeBudgetExpenses(), roznamchaDays: loadRoznamchaDays(), tickets: loadTickets(), ticketsNextId: readTicketCounter(localStorage), receiptSequenceNext: readReceiptSequenceCounter(localStorage), inventory: loadInventory(), converterSides: loadConverterSides(), loans: loadLoans(), saadVisits: loadSaadVisits(), saadPayments: loadSaadPayments(), linemanPayouts: loadLinemanPayouts(), installRequests: loadInstallRequests(), pendingWorks: loadPendingWorks() , billingGroups: loadBillingGroups(), suspensePayments: loadSuspensePayments(), deadPorts: loadDeadPorts(), feederCables: loadFeederCables(), fieldBagMovements: loadFieldBagMovements(), polesRegistry: loadPolesRegistry(), fiberDrums: loadFiberDrums(), stormInspections: loadStormInspections(), supplierKhata: loadSupplierKhata(), commissionRules: loadCommissionRules(), upsNodes: loadUpsNodes(), referralCredits: loadReferralCredits(), creditTransfers: loadCreditTransfers(), fieldTools: loadFieldTools(), badDebts: loadBadDebts(), spliceClosures: loadSpliceClosures(), monthlyClosingNotes: loadMonthlyClosingNotes(), emergencyRunbook: loadEmergencyRunbook(), splitterBoxGps: loadSplitterBoxPins(), partnerLedger: loadPartnerLedgerEntries(), partnerSettlements: loadPartnerSettlements(), charityReserve: loadCharityReserveSettings(), partnerSettings: loadPartnerSettings(), overheads: loadOverheads(), upstreamProviders: loadUpstreamProviders(), expenseBudgets: loadExpenseBudgets(), voidPayments: loadVoidPayments(), waTemplates: getStoredWaTemplates(), billReminderDesigns: loadBillReminderDesigns(), splitterPolish: loadSplitterPolish(), advanceAllocations: loadAdvanceAllocations(), partPaymentAllocations: loadPartPaymentAllocations(), splitReceipts: loadSplitReceipts(), bankCredits: loadBankCredits(), collectorSettlements: loadCollectorSettlements(), cashReconciliations: loadCashRecons(), dailyCashHandovers: getDailyCashHandovers(typeof localStorage !== 'undefined' ? localStorage : null), dinBandSnapshots: loadDinBandSnapshots(), extraCharges: loadExtraChargeStore(), pettyCash: loadPettyCash(), fieldExpenses: loadFieldExpenses(), arrearsWriteoffs: loadWriteOffs(), easypaisaInbox: loadEasypaisaInboxItems(), offlinePaymentQueue: loadOfflinePaymentQueue(), paymentClaims: loadPaymentClaims(), creditEntries: loadCreditEntries(), creditApplications: loadCreditApplications(), loanTracker: loadLoanTracker(), connectionCreditTransfers: loadConnectionCreditTransfers(), offlineSyncQueue: loadOfflineSyncQueue(), easypaisaInboxSettings: loadEasypaisaInboxSettings(), refundRecords: loadRefunds(), repaymentPlans: loadRepaymentPlans(), callbackQueue: loadCallbacks(), recoveryQueue: loadRecoveryQueue(), waadaPromises: getCollectionPromises(), collectionPromises: loadCollectionPromises(), promiseTracker: loadPromiseTracker(), depositRegister: loadDepositRegister(), depositNotes: loadDepositNotes(), receiptBooks: loadReceiptBooks(), depositSlips: loadDepositSlips(), depositTopUps: loadDepositTopUps(), promiseDeliveryChecks: loadPromiseDeliveryChecks(), branchGuard: nextBranchGuardStamp() };
 }
 function backupRestoreOptions() {
   let stored = false;
@@ -14978,6 +14980,8 @@ function backupRestoreOptions() {
   try { dailyCashHandoversStored = localStorage.getItem(DAILY_CASH_HANDOVERS_KEY) !== null; } catch { dailyCashHandoversStored = false; }
   let dinBandSnapshotsStored = false;
   try { dinBandSnapshotsStored = localStorage.getItem(DIN_BAND_SNAPSHOTS_KEY) !== null; } catch { dinBandSnapshotsStored = false; }
+  let extraChargesStored = false;
+  try { extraChargesStored = localStorage.getItem(EXTRA_CHARGES_KEY) !== null; } catch { extraChargesStored = false; }
   let pettyCashStored = false;
   try { pettyCashStored = localStorage.getItem(PETTY_CASH_KEY) !== null; } catch { pettyCashStored = false; }
   let fieldExpensesStored = false;
@@ -15028,7 +15032,7 @@ function backupRestoreOptions() {
   try { depositTopUpsStored = localStorage.getItem(DEPOSIT_TOPUP_KEY) !== null; } catch { depositTopUpsStored = false; }
   let promiseDeliveryChecksStored = false;
   try { promiseDeliveryChecksStored = localStorage.getItem(PROMISE_DELIVERY_CHECK_KEY) !== null; } catch { promiseDeliveryChecksStored = false; }
-  return { currentDigitalPaymentsSettings: getDigitalPaymentsSettings(), currentDigitalPaymentsStored: stored, currentReceiptFooter: getReceiptFooter(), currentReceiptFooterStored: receiptFooterStored, currentShopSettlements: loadShopSettlements(), currentShopSettlementsStored: shopStored, currentComplaints: loadComplaints(), currentComplaintsStored: complaintsStored, currentHomeBudget: loadHomeBudgetExpenses(), currentHomeBudgetStored: homeBudgetStored, currentRoznamchaDays: loadRoznamchaDays(), currentRoznamchaDaysStored: roznamchaStored, currentTickets: loadTickets(), currentTicketsStored: ticketsStored, currentInventory: loadInventory(), currentInventoryStored: inventoryStored, currentConverterSides: loadConverterSides(), currentConverterSidesStored: converterSidesStored, currentSaadVisits: loadSaadVisits(), currentSaadVisitsStored: saadVisitsStored, currentSaadPayments: loadSaadPayments(), currentSaadPaymentsStored: saadPaymentsStored, currentLinemanPayouts: loadLinemanPayouts(), currentLinemanPayoutsStored: linemanPayoutsStored, currentInstallRequests: loadInstallRequests(), currentInstallRequestsStored: installRequestsStored, currentPendingWorks: loadPendingWorks(), currentPendingWorksStored: pendingWorksStored, currentBillingGroups: loadBillingGroups(), currentBillingGroupsStored: billingGroupsStored, currentSuspensePayments: loadSuspensePayments(), currentSuspensePaymentsStored: suspensePaymentsStored, currentDeadPorts: loadDeadPorts(), currentDeadPortsStored: deadPortsStored, currentFeederCables: loadFeederCables(), currentFeederCablesStored: feederCablesStored, currentFieldBagMovements: loadFieldBagMovements(), currentFieldBagMovementsStored: fieldBagMovementsStored, currentPolesRegistry: loadPolesRegistry(), currentPolesRegistryStored: polesRegistryStored, currentFiberDrums: loadFiberDrums(), currentFiberDrumsStored: fiberDrumsStored, currentStormInspections: loadStormInspections(), currentStormInspectionsStored: stormInspectionsStored, currentSupplierKhata: loadSupplierKhata(), currentSupplierKhataStored: supplierKhataStored, currentCommissionRules: loadCommissionRules(), currentCommissionRulesStored: commissionRulesStored, currentUpsNodes: loadUpsNodes(), currentUpsNodesStored: upsNodesStored, currentReferralCredits: loadReferralCredits(), currentBadDebts: loadBadDebts(), currentBadDebtsStored: badDebtsStored, currentSpliceClosures: loadSpliceClosures(), currentSpliceClosuresStored: spliceClosuresStored, currentReferralCreditsStored: referralCreditsStored, currentCreditTransfers: loadCreditTransfers(), currentCreditTransfersStored: creditTransfersStored, currentFieldTools: loadFieldTools(), currentFieldToolsStored: fieldToolsStored, currentMonthlyClosingNotes: loadMonthlyClosingNotes(), currentMonthlyClosingNotesStored: notesStored, currentEmergencyRunbook: loadEmergencyRunbook(), currentEmergencyRunbookStored: emergencyRunbookStored, currentSplitterBoxGps: loadSplitterBoxPins(), currentSplitterBoxGpsStored: splitterBoxGpsStored, currentPartnerLedger: loadPartnerLedgerEntries(), currentPartnerLedgerStored: partnerLedgerStored, currentPartnerSettlements: loadPartnerSettlements(), currentPartnerSettlementsStored: partnerSettlementsStored, currentCharityReserve: loadCharityReserveSettings(), currentCharityReserveStored: charityReserveStored, currentPartnerSettings: loadPartnerSettings(), currentPartnerSettingsStored: partnerSettingsStored, currentLoans: loadLoans(), currentLoansStored: loansStored, currentOverheads: loadOverheads(), currentOverheadsStored: overheadsStored, currentUpstreamProviders: loadUpstreamProviders(), currentUpstreamProvidersStored: upstreamProvidersStored, currentExpenseBudgets: loadExpenseBudgets(), currentExpenseBudgetsStored: expenseBudgetsStored, currentWaTemplates: getStoredWaTemplates(), currentWaTemplatesStored: waTemplatesStored, currentBillReminderDesigns: loadBillReminderDesigns(), currentBillReminderDesignsStored: billReminderDesignsStored, currentVoidPayments: loadVoidPayments(), currentVoidPaymentsStored: voidPaymentsStored, currentSplitterPolish: loadSplitterPolish(), currentSplitterPolishStored: splitterPolishStored, currentAdvanceAllocations: loadAdvanceAllocations(), currentAdvanceAllocationsStored: advanceAllocationsStored, currentPartPaymentAllocations: loadPartPaymentAllocations(), currentPartPaymentAllocationsStored: partPaymentAllocationsStored, currentSplitReceipts: loadSplitReceipts(), currentSplitReceiptsStored: splitReceiptsStored, currentBankCredits: loadBankCredits(), currentBankCreditsStored: bankCreditsStored, currentCollectorSettlements: loadCollectorSettlements(), currentCollectorSettlementsStored: collectorSettlementsStored, currentCashReconciliations: loadCashRecons(), currentCashReconciliationsStored: cashReconciliationsStored, currentDailyCashHandovers: getDailyCashHandovers(typeof localStorage !== 'undefined' ? localStorage : null), currentDailyCashHandoversStored: dailyCashHandoversStored, currentDinBandSnapshots: loadDinBandSnapshots(), currentDinBandSnapshotsStored: dinBandSnapshotsStored, currentPettyCash: loadPettyCash(), currentPettyCashStored: pettyCashStored, currentFieldExpenses: loadFieldExpenses(), currentFieldExpensesStored: fieldExpensesStored, currentArrearsWriteoffs: loadWriteOffs(), currentArrearsWriteoffsStored: arrearsWriteoffsStored, currentEasypaisaInbox: loadEasypaisaInboxItems(), currentEasypaisaInboxStored: easypaisaInboxStored, currentOfflinePaymentQueue: loadOfflinePaymentQueue(), currentOfflinePaymentQueueStored: offlinePaymentQueueStored, currentPaymentClaims: loadPaymentClaims(), currentPaymentClaimsStored: paymentClaimsStored, currentCreditEntries: loadCreditEntries(), currentCreditEntriesStored: creditEntriesStored, currentCreditApplications: loadCreditApplications(), currentCreditApplicationsStored: creditApplicationsStored, currentLoanTracker: loadLoanTracker(), currentLoanTrackerStored: loanTrackerStored, currentConnectionCreditTransfers: loadConnectionCreditTransfers(), currentConnectionCreditTransfersStored: connectionCreditTransfersStored, currentOfflineSyncQueue: loadOfflineSyncQueue(), currentOfflineSyncQueueStored: offlineSyncQueueStored, currentEasypaisaInboxSettings: loadEasypaisaInboxSettings(), currentEasypaisaInboxSettingsStored: easypaisaInboxSettingsStored, currentRefundRecords: loadRefunds(), currentRefundRecordsStored: refundRecordsStored, currentRepaymentPlans: loadRepaymentPlans(), currentRepaymentPlansStored: repaymentPlansStored, currentCallbackQueue: loadCallbacks(), currentCallbackQueueStored: callbackQueueStored, currentRecoveryQueue: loadRecoveryQueue(), currentRecoveryQueueStored: recoveryQueueStored, currentWaadaPromises: getCollectionPromises(), currentWaadaPromisesStored: waadaPromisesStored, currentCollectionPromises: loadCollectionPromises(), currentCollectionPromisesStored: collectionPromisesStored, currentPromiseTracker: loadPromiseTracker(), currentPromiseTrackerStored: promiseTrackerStored, currentDepositRegister: loadDepositRegister(), currentDepositRegisterStored: depositRegisterStored, currentDepositNotes: loadDepositNotes(), currentDepositNotesStored: depositNotesStored, currentReceiptBooks: loadReceiptBooks(), currentReceiptBooksStored: receiptBooksStored, currentDepositSlips: loadDepositSlips(), currentDepositSlipsStored: depositSlipsStored, currentDepositTopUps: loadDepositTopUps(), currentDepositTopUpsStored: depositTopUpsStored, currentPromiseDeliveryChecks: loadPromiseDeliveryChecks(), currentPromiseDeliveryChecksStored: promiseDeliveryChecksStored, currentBranchGuard: ensureBranchGuard(localStorage) };
+  return { currentDigitalPaymentsSettings: getDigitalPaymentsSettings(), currentDigitalPaymentsStored: stored, currentReceiptFooter: getReceiptFooter(), currentReceiptFooterStored: receiptFooterStored, currentShopSettlements: loadShopSettlements(), currentShopSettlementsStored: shopStored, currentComplaints: loadComplaints(), currentComplaintsStored: complaintsStored, currentHomeBudget: loadHomeBudgetExpenses(), currentHomeBudgetStored: homeBudgetStored, currentRoznamchaDays: loadRoznamchaDays(), currentRoznamchaDaysStored: roznamchaStored, currentTickets: loadTickets(), currentTicketsStored: ticketsStored, currentInventory: loadInventory(), currentInventoryStored: inventoryStored, currentConverterSides: loadConverterSides(), currentConverterSidesStored: converterSidesStored, currentSaadVisits: loadSaadVisits(), currentSaadVisitsStored: saadVisitsStored, currentSaadPayments: loadSaadPayments(), currentSaadPaymentsStored: saadPaymentsStored, currentLinemanPayouts: loadLinemanPayouts(), currentLinemanPayoutsStored: linemanPayoutsStored, currentInstallRequests: loadInstallRequests(), currentInstallRequestsStored: installRequestsStored, currentPendingWorks: loadPendingWorks(), currentPendingWorksStored: pendingWorksStored, currentBillingGroups: loadBillingGroups(), currentBillingGroupsStored: billingGroupsStored, currentSuspensePayments: loadSuspensePayments(), currentSuspensePaymentsStored: suspensePaymentsStored, currentDeadPorts: loadDeadPorts(), currentDeadPortsStored: deadPortsStored, currentFeederCables: loadFeederCables(), currentFeederCablesStored: feederCablesStored, currentFieldBagMovements: loadFieldBagMovements(), currentFieldBagMovementsStored: fieldBagMovementsStored, currentPolesRegistry: loadPolesRegistry(), currentPolesRegistryStored: polesRegistryStored, currentFiberDrums: loadFiberDrums(), currentFiberDrumsStored: fiberDrumsStored, currentStormInspections: loadStormInspections(), currentStormInspectionsStored: stormInspectionsStored, currentSupplierKhata: loadSupplierKhata(), currentSupplierKhataStored: supplierKhataStored, currentCommissionRules: loadCommissionRules(), currentCommissionRulesStored: commissionRulesStored, currentUpsNodes: loadUpsNodes(), currentUpsNodesStored: upsNodesStored, currentReferralCredits: loadReferralCredits(), currentBadDebts: loadBadDebts(), currentBadDebtsStored: badDebtsStored, currentSpliceClosures: loadSpliceClosures(), currentSpliceClosuresStored: spliceClosuresStored, currentReferralCreditsStored: referralCreditsStored, currentCreditTransfers: loadCreditTransfers(), currentCreditTransfersStored: creditTransfersStored, currentFieldTools: loadFieldTools(), currentFieldToolsStored: fieldToolsStored, currentMonthlyClosingNotes: loadMonthlyClosingNotes(), currentMonthlyClosingNotesStored: notesStored, currentEmergencyRunbook: loadEmergencyRunbook(), currentEmergencyRunbookStored: emergencyRunbookStored, currentSplitterBoxGps: loadSplitterBoxPins(), currentSplitterBoxGpsStored: splitterBoxGpsStored, currentPartnerLedger: loadPartnerLedgerEntries(), currentPartnerLedgerStored: partnerLedgerStored, currentPartnerSettlements: loadPartnerSettlements(), currentPartnerSettlementsStored: partnerSettlementsStored, currentCharityReserve: loadCharityReserveSettings(), currentCharityReserveStored: charityReserveStored, currentPartnerSettings: loadPartnerSettings(), currentPartnerSettingsStored: partnerSettingsStored, currentLoans: loadLoans(), currentLoansStored: loansStored, currentOverheads: loadOverheads(), currentOverheadsStored: overheadsStored, currentUpstreamProviders: loadUpstreamProviders(), currentUpstreamProvidersStored: upstreamProvidersStored, currentExpenseBudgets: loadExpenseBudgets(), currentExpenseBudgetsStored: expenseBudgetsStored, currentWaTemplates: getStoredWaTemplates(), currentWaTemplatesStored: waTemplatesStored, currentBillReminderDesigns: loadBillReminderDesigns(), currentBillReminderDesignsStored: billReminderDesignsStored, currentVoidPayments: loadVoidPayments(), currentVoidPaymentsStored: voidPaymentsStored, currentSplitterPolish: loadSplitterPolish(), currentSplitterPolishStored: splitterPolishStored, currentAdvanceAllocations: loadAdvanceAllocations(), currentAdvanceAllocationsStored: advanceAllocationsStored, currentPartPaymentAllocations: loadPartPaymentAllocations(), currentPartPaymentAllocationsStored: partPaymentAllocationsStored, currentSplitReceipts: loadSplitReceipts(), currentSplitReceiptsStored: splitReceiptsStored, currentBankCredits: loadBankCredits(), currentBankCreditsStored: bankCreditsStored, currentCollectorSettlements: loadCollectorSettlements(), currentCollectorSettlementsStored: collectorSettlementsStored, currentCashReconciliations: loadCashRecons(), currentCashReconciliationsStored: cashReconciliationsStored, currentDailyCashHandovers: getDailyCashHandovers(typeof localStorage !== 'undefined' ? localStorage : null), currentDailyCashHandoversStored: dailyCashHandoversStored, currentDinBandSnapshots: loadDinBandSnapshots(), currentDinBandSnapshotsStored: dinBandSnapshotsStored, currentExtraCharges: loadExtraChargeStore(), currentExtraChargesStored: extraChargesStored, currentPettyCash: loadPettyCash(), currentPettyCashStored: pettyCashStored, currentFieldExpenses: loadFieldExpenses(), currentFieldExpensesStored: fieldExpensesStored, currentArrearsWriteoffs: loadWriteOffs(), currentArrearsWriteoffsStored: arrearsWriteoffsStored, currentEasypaisaInbox: loadEasypaisaInboxItems(), currentEasypaisaInboxStored: easypaisaInboxStored, currentOfflinePaymentQueue: loadOfflinePaymentQueue(), currentOfflinePaymentQueueStored: offlinePaymentQueueStored, currentPaymentClaims: loadPaymentClaims(), currentPaymentClaimsStored: paymentClaimsStored, currentCreditEntries: loadCreditEntries(), currentCreditEntriesStored: creditEntriesStored, currentCreditApplications: loadCreditApplications(), currentCreditApplicationsStored: creditApplicationsStored, currentLoanTracker: loadLoanTracker(), currentLoanTrackerStored: loanTrackerStored, currentConnectionCreditTransfers: loadConnectionCreditTransfers(), currentConnectionCreditTransfersStored: connectionCreditTransfersStored, currentOfflineSyncQueue: loadOfflineSyncQueue(), currentOfflineSyncQueueStored: offlineSyncQueueStored, currentEasypaisaInboxSettings: loadEasypaisaInboxSettings(), currentEasypaisaInboxSettingsStored: easypaisaInboxSettingsStored, currentRefundRecords: loadRefunds(), currentRefundRecordsStored: refundRecordsStored, currentRepaymentPlans: loadRepaymentPlans(), currentRepaymentPlansStored: repaymentPlansStored, currentCallbackQueue: loadCallbacks(), currentCallbackQueueStored: callbackQueueStored, currentRecoveryQueue: loadRecoveryQueue(), currentRecoveryQueueStored: recoveryQueueStored, currentWaadaPromises: getCollectionPromises(), currentWaadaPromisesStored: waadaPromisesStored, currentCollectionPromises: loadCollectionPromises(), currentCollectionPromisesStored: collectionPromisesStored, currentPromiseTracker: loadPromiseTracker(), currentPromiseTrackerStored: promiseTrackerStored, currentDepositRegister: loadDepositRegister(), currentDepositRegisterStored: depositRegisterStored, currentDepositNotes: loadDepositNotes(), currentDepositNotesStored: depositNotesStored, currentReceiptBooks: loadReceiptBooks(), currentReceiptBooksStored: receiptBooksStored, currentDepositSlips: loadDepositSlips(), currentDepositSlipsStored: depositSlipsStored, currentDepositTopUps: loadDepositTopUps(), currentDepositTopUpsStored: depositTopUpsStored, currentPromiseDeliveryChecks: loadPromiseDeliveryChecks(), currentPromiseDeliveryChecksStored: promiseDeliveryChecksStored, currentBranchGuard: ensureBranchGuard(localStorage) };
 }
 // SISP-102: the device's current sibling collections, in the same shapes a
 // backup's settings sections carry — the delta merge's local side. Read
@@ -16310,6 +16314,9 @@ $('#applyJsonBackupButton').addEventListener('click', async () => {
     }
     if (pendingBackupPreview.dinBandSnapshots) {
       saveDinBandSnapshots(pendingBackupPreview.dinBandSnapshots);
+    }
+    if (pendingBackupPreview.extraCharges) {
+      saveExtraChargeStore(pendingBackupPreview.extraCharges);
     }
     if (pendingBackupPreview.pettyCash) {
       savePettyCash(pendingBackupPreview.pettyCash);
@@ -24421,7 +24428,7 @@ function renderMonthlyAuditSummary() {
 // the raw rows plus their totals, counts, and date range.
 let exportPackBound = false;
 function buildCurrentExportPack() {
-  return buildExportPack({ customers: state.customers ?? [], expenses: state.expenses ?? [], exportDate: localDate(), snapshots: loadMonthSnapshots(), dinBandSnapshots: loadDinBandSnapshots() });
+  return buildExportPack({ customers: state.customers ?? [], expenses: state.expenses ?? [], exportDate: localDate(), snapshots: loadMonthSnapshots(), dinBandSnapshots: loadDinBandSnapshots(), extraCharges: loadExtraChargeStore() });
 }
 function renderExportPack() {
   const bodyEl = $('#exportPackBody');
@@ -49141,7 +49148,334 @@ function installationsCardHtml(customer) {
   return `<article class="installations-card" data-installations-customer="${escapeHtml(customer.id)}"><div class="installations-card-head"><span class="installations-card-id">#${escapeHtml(installCustomerNumberText(customer))}</span><strong class="installations-card-name" dir="auto">${escapeHtml(customer.name || customer.customerName || t('prof_not_set'))}</strong>${customer.mohalla ? `<span class="installations-area-pill">${escapeHtml(customer.mohalla)}</span>` : ''}${partial ? `<span class="installations-partial-badge">${escapeHtml(t('prof_install_partial'))}</span>` : ''}<button type="button" class="secondary-button installations-card-edit" data-installations-edit="${escapeHtml(customer.id)}">${escapeHtml(t('prof_view_edit'))}</button></div><dl class="installations-card-figures"><div><dt>${escapeHtml(t('prof_field_conn_fee'))}</dt><dd>${escapeHtml(profileEmptyMoney(customer.connectionFee))}</dd></div><div><dt>${escapeHtml(t('prof_field_fiber'))}</dt><dd>${escapeHtml(fiberText)}</dd></div><div><dt>${escapeHtml(t('prof_field_install_total'))}</dt><dd>${escapeHtml(costText)}</dd></div><div><dt>${escapeHtml(t('inst_kpi_net'))}</dt><dd><span class="installations-net-badge" data-net-kind="${netKind}">${escapeHtml(netText)}${netWord ? ` · ${escapeHtml(netWord)}` : ''}</span></dd></div></dl></article>`;
 }
 
+// Chief seedha hukm 2027-01-02 11:45 PKT: Extra Charges / Extra
+// Device section Installation screen par, Installation Charges ki
+// tarah alag category. Foran kaam: customer + item chips + qty +
+// default price (Charger Rs 300, badli hui price yaad) + kul khud
+// + tareeqa, Payment Add par save aur agla khaali form. Paisa na
+// milay to Baqaya: core addManualBaqayaEntry se customer khaatay
+// mein, Dues List mein wohi ek sach, wasooli stamp se band.
+// Paid extra bill payment nahi banti (installation fee precedent).
+let extraChargeItemKey = 'charger';
+let extraChargeBusy = false;
+let extraChargeEditingId = '';
+function loadExtraChargeStore() {
+  try { return normalizeExtraChargeStore(JSON.parse(localStorage.getItem(EXTRA_CHARGES_KEY) || 'null')); }
+  catch { return normalizeExtraChargeStore(null); }
+}
+function saveExtraChargeStore(store) {
+  try { localStorage.setItem(EXTRA_CHARGES_KEY, JSON.stringify(normalizeExtraChargeStore(store))); return true; }
+  catch { return false; }
+}
+function extraChargeLabels() {
+  const labels = {
+    todayCollected: t('xcharge_today'), monthCollected: t('xcharge_month'),
+    baqayaTotal: t('xcharge_baqaya_total'), baqayaCount: t('xcharge_baqaya_count'),
+    itemCounts: t('xcharge_item_counts'),
+    title: t('xcharge_receipt_title'), date: t('xcharge_date'),
+    customer: t('xcharge_receipt_customer'), item: t('xcharge_receipt_item'),
+    price: t('xcharge_receipt_price'), total: t('xcharge_total'),
+    method: t('xcharge_method'), status: t('xcharge_receipt_status'),
+    baqaya: t('xcharge_receipt_baqaya'), note: t('xcharge_note_field'),
+    support: t('xcharge_receipt_support'), thanks: t('xcharge_thanks'),
+    cash: t('xcharge_cash'), easypaisa: t('xcharge_easypaisa'), jazzcash: t('xcharge_jazzcash'),
+  };
+  for (const item of EXTRA_CHARGE_ITEMS) labels[`item_${item.key}`] = t(`xcharge_item_${item.key}`);
+  return labels;
+}
+function extraChargeRemainingByEntryId(store) {
+  const remaining = {};
+  for (const entry of store.entries) {
+    if (entry.status !== 'baqaya' || !entry.manualBaqayaEntryId) continue;
+    const customer = (state.customers ?? []).find((c) => String(c.id) === String(entry.customerId));
+    if (!customer) { remaining[entry.id] = entry.totalCents; continue; }
+    const linked = manualBaqayaEntriesWithRemaining(customer)
+      .find((row) => row.id === entry.manualBaqayaEntryId);
+    remaining[entry.id] = linked ? linked.remainingCents : 0;
+  }
+  return remaining;
+}
+function renderExtraCharges() {
+  const anchorEl = document.getElementById('installationsCards');
+  if (!anchorEl) return;
+  let section = document.getElementById('extraChargesSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'extraChargesSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('beforebegin', section);
+  }
+  const store = loadExtraChargeStore();
+  const today = localDate();
+  const remaining = extraChargeRemainingByEntryId(store);
+  const aggregate = extraChargeAggregate(store, { today, month: today.slice(0, 7), remainingByEntryId: remaining });
+  const customers = (state.customers ?? []).filter((c) => c.archived !== true)
+    .sort((a, b) => (a.customerNumber ?? 0) - (b.customerNumber ?? 0));
+  const editing = store.entries.find((entry) => entry.id === extraChargeEditingId && entry.status !== 'void') ?? null;
+  if (extraChargeEditingId && !editing) extraChargeEditingId = '';
+  const itemKey = editing ? editing.itemKey : extraChargeItemKey;
+  const priceRupees = editing ? editing.unitPriceCents / 100 : extraChargePriceCents(store, itemKey) / 100;
+  const customerOptions = customers.map((c) =>
+    `<option value="${escapeHtml(c.id)}"${editing && String(editing.customerId) === String(c.id) ? ' selected' : ''}>${escapeHtml(c.name || '')} (#${escapeHtml(c.customerNumber ?? '')})${c.mohalla ? ` · ${escapeHtml(c.mohalla)}` : ''}</option>`).join('');
+  const itemChips = EXTRA_CHARGE_ITEMS.map((item) =>
+    `<button type="button" data-xc-item="${item.key}" aria-pressed="${item.key === itemKey ? 'true' : 'false'}">${escapeHtml(t(`xcharge_item_${item.key}`))} · ${escapeHtml(extraChargeMoney(extraChargePriceCents(store, item.key)))}</button>`).join('');
+  const methodOptions = EXTRA_CHARGE_METHODS.map((method) =>
+    `<option value="${method}"${editing && editing.method === method ? ' selected' : ''}>${escapeHtml(t(`xcharge_${method}`))}</option>`).join('');
+  const entryRows = store.entries.slice(0, 30).map((entry) => {
+    const customer = (state.customers ?? []).find((c) => String(c.id) === String(entry.customerId));
+    const name = customer?.name || entry.customerName || '';
+    const statusWord = entry.status === 'void' ? t('xcharge_status_void')
+      : entry.status === 'baqaya'
+        ? (remaining[entry.id] > 0
+          ? `${t('xcharge_status_baqaya')} · ${t('xcharge_remaining')} ${extraChargeMoney(remaining[entry.id])}`
+          : t('xcharge_settled'))
+        : `${t('xcharge_status_paid')} · ${t(`xcharge_${entry.method}`)}`;
+    const receiptText = extraChargeReceiptText(entry, extraChargeLabels(), { customerName: name, saadNumbers: SAAD_SUPPORT_NUMBERS });
+    const wa = customer && typeof formatWhatsAppUrl === 'function'
+      ? formatWhatsAppUrl(whatsappPhoneFor(customer), receiptText) : { validPhone: false, url: '' };
+    const actions = entry.status === 'void' ? '' :
+      `<button type="button" class="secondary-button" data-xc-edit="${escapeHtml(entry.id)}">${escapeHtml(t('xcharge_edit'))}</button>`
+      + `<button type="button" class="secondary-button" data-xc-void="${escapeHtml(entry.id)}">${escapeHtml(t('xcharge_void'))}</button>`
+      + `<button type="button" class="secondary-button" data-xc-receipt="${escapeHtml(entry.id)}">${escapeHtml(t('xcharge_receipt'))}</button>`
+      + (wa.validPhone ? `<a class="secondary-button" href="${escapeHtml(wa.url)}" target="_blank" rel="noopener">${escapeHtml(t('xcharge_whatsapp'))}</a>` : '');
+    return `<div class="extra-charges-entry${entry.status === 'void' ? ' extra-charges-void' : ''}">`
+      + `<div><strong>${escapeHtml(name)}</strong>${entry.customerNumber ? ` (#${escapeHtml(entry.customerNumber)})` : ''} · ${escapeHtml(t(`xcharge_item_${entry.itemKey}`))} x ${entry.qty} · <bdi>${escapeHtml(extraChargeMoney(entry.totalCents))}</bdi></div>`
+      + `<div class="ds-note-text"><bdi>${escapeHtml(entry.date)}</bdi> · ${escapeHtml(statusWord)}${entry.note ? ` · ${escapeHtml(entry.note)}` : ''}</div>`
+      + (actions ? `<div class="xc-actions">${actions}</div>` : '')
+      + `</div>`;
+  }).join('');
+  section.innerHTML = `<style>${extraChargeStyle()}</style>`
+    + `<h3>${escapeHtml(t('xcharge_heading'))}</h3>`
+    + `<p class="ds-note-text">${escapeHtml(t('xcharge_note'))}</p>`
+    + extraChargeBoardHtml(aggregate, extraChargeLabels())
+    + `<form class="extra-charges-form" id="extraChargeForm">`
+    + `<label>${escapeHtml(t('xcharge_customer'))}<select id="xcCustomer"><option value="">${escapeHtml(t('xcharge_pick_customer'))}</option>${customerOptions}</select></label>`
+    + `<div><span class="ds-note-text">${escapeHtml(t('xcharge_item'))}</span><div class="extra-charges-items" role="group">${itemChips}</div></div>`
+    + `<div class="extra-charges-row">`
+    + `<label>${escapeHtml(t('xcharge_qty'))}<input id="xcQty" type="number" inputmode="numeric" min="1" max="999" step="1" value="${editing ? editing.qty : 1}"></label>`
+    + `<label>${escapeHtml(t('xcharge_price'))}<input id="xcPrice" type="number" inputmode="decimal" min="1" step="1" value="${priceRupees}"></label>`
+    + `</div>`
+    + `<div class="extra-charges-row">`
+    + `<label>${escapeHtml(t('xcharge_method'))}<select id="xcMethod">${methodOptions}</select></label>`
+    + `<label>${escapeHtml(t('xcharge_date'))}<input id="xcDate" type="date" value="${editing ? escapeHtml(editing.date) : today}"></label>`
+    + `</div>`
+    + `<label>${escapeHtml(t('xcharge_note_field'))}<input id="xcNote" type="text" maxlength="200" value="${editing ? escapeHtml(editing.note) : ''}"></label>`
+    + `<div class="extra-charges-total">${escapeHtml(t('xcharge_total'))}: <bdi id="xcTotal">${escapeHtml(extraChargeMoney((editing ? editing.qty : 1) * Math.round(priceRupees * 100)))}</bdi></div>`
+    + `<div class="extra-charges-actions">`
+    + (editing
+      ? `<button type="submit" class="primary-button" id="xcSaveEdit"${extraChargeBusy ? ' disabled' : ''}>${escapeHtml(t('xcharge_edit'))}</button>`
+        + `<button type="button" class="secondary-button" id="xcCancelEdit">${escapeHtml(t('xcharge_cancel_edit'))}</button>`
+      : `<button type="submit" class="primary-button" id="xcAdd"${extraChargeBusy ? ' disabled' : ''}>${escapeHtml(t('xcharge_add_btn'))}</button>`
+        + `<button type="button" class="secondary-button" id="xcBaqaya"${extraChargeBusy ? ' disabled' : ''}>${escapeHtml(t('xcharge_baqaya_btn'))}</button>`)
+    + `</div></form>`
+    + `<h4>${escapeHtml(t('xcharge_recent'))}</h4>`
+    + (entryRows || `<p class="empty-state">${escapeHtml(t('xcharge_empty'))}</p>`)
+    + `<button type="button" class="secondary-button" id="xcCsv"${store.entries.length ? '' : ' disabled'}>${escapeHtml(t('xcharge_csv_btn'))}</button>`;
+  const readForm = () => {
+    const customerId = section.querySelector('#xcCustomer')?.value ?? '';
+    const customer = customers.find((c) => String(c.id) === String(customerId)) ?? null;
+    const qty = Math.floor(Number(section.querySelector('#xcQty')?.value));
+    const price = Number(section.querySelector('#xcPrice')?.value);
+    return {
+      customer,
+      qty,
+      unitPriceCents: Number.isFinite(price) ? Math.round(price * 100) : 0,
+      method: section.querySelector('#xcMethod')?.value ?? 'cash',
+      date: section.querySelector('#xcDate')?.value ?? today,
+      note: section.querySelector('#xcNote')?.value ?? '',
+    };
+  };
+  const refreshTotal = () => {
+    const form = readForm();
+    const totalEl = section.querySelector('#xcTotal');
+    if (totalEl) totalEl.textContent = extraChargeMoney(Math.max(0, form.qty || 0) * Math.max(0, form.unitPriceCents || 0));
+  };
+  section.querySelector('#xcQty')?.addEventListener('input', refreshTotal);
+  section.querySelector('#xcPrice')?.addEventListener('input', refreshTotal);
+  section.querySelectorAll('[data-xc-item]').forEach((button) => {
+    button.addEventListener('click', () => {
+      extraChargeItemKey = button.dataset.xcItem;
+      const priceEl = section.querySelector('#xcPrice');
+      if (priceEl) priceEl.value = extraChargePriceCents(loadExtraChargeStore(), extraChargeItemKey) / 100;
+      section.querySelectorAll('[data-xc-item]').forEach((chip) =>
+        chip.setAttribute('aria-pressed', chip.dataset.xcItem === extraChargeItemKey ? 'true' : 'false'));
+      refreshTotal();
+    });
+  });
+  const submitExtra = async (asBaqaya) => {
+    if (extraChargeBusy) return;
+    const form = readForm();
+    if (!form.customer || !(form.qty >= 1) || !(form.unitPriceCents > 0) || !validExtraChargeDate(form.date)) {
+      toast(t('xcharge_invalid'), { type: 'error' });
+      return;
+    }
+    extraChargeBusy = true;
+    try {
+      const itemLabel = t(`xcharge_item_${extraChargeItemKey}`);
+      let manualBaqayaEntryId = '';
+      if (asBaqaya) {
+        const before = new Set((form.customer.manualBaqaya ?? []).map((row) => row.id));
+        state = addManualBaqayaEntry(state, form.customer.id, {
+          amount: (form.qty * form.unitPriceCents) / 100,
+          date: form.date,
+          note: `Extra: ${itemLabel} x${form.qty} @ ${extraChargeMoney(form.unitPriceCents)}`,
+        });
+        const updated = state.customers.find((c) => String(c.id) === String(form.customer.id));
+        manualBaqayaEntryId = (updated?.manualBaqaya ?? []).find((row) => !before.has(row.id))?.id ?? '';
+        if (!manualBaqayaEntryId) throw new Error(t('xcharge_invalid'));
+        save();
+      }
+      const result = addExtraChargeEntry(loadExtraChargeStore(), {
+        date: form.date,
+        customerId: form.customer.id,
+        customerNumber: form.customer.customerNumber,
+        customerName: form.customer.name || '',
+        itemKey: extraChargeItemKey,
+        itemLabel,
+        qty: form.qty,
+        unitPriceCents: form.unitPriceCents,
+        method: asBaqaya ? 'baqaya' : form.method,
+        manualBaqayaEntryId,
+        note: form.note,
+        createdAt: new Date().toISOString(),
+      });
+      if (result.status !== 'created' || !saveExtraChargeStore(result.store)) {
+        toast(t('xcharge_save_failed'), { type: 'error' });
+        return;
+      }
+      recordAudit('extra_charge_added', {
+        recordRef: result.entry.id, customerId: form.customer.id,
+        customerName: form.customer.name || '',
+        detail: `Extra ${itemLabel} x${form.qty} ${extraChargeMoney(result.entry.totalCents)} ${asBaqaya ? 'baqaya' : form.method}`,
+      });
+      toast(t(asBaqaya ? 'xcharge_baqaya_saved' : 'xcharge_saved'), { type: 'success' });
+      renderCustomers();
+      renderDashboard();
+    } catch (error) {
+      toast(error.message, { type: 'error' });
+    } finally {
+      extraChargeBusy = false;
+      renderExtraCharges();
+    }
+  };
+  section.querySelector('#extraChargeForm')?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!editing) { await submitExtra(false); return; }
+    if (extraChargeBusy) return;
+    const form = readForm();
+    if (!form.customer || !(form.qty >= 1) || !(form.unitPriceCents > 0) || !validExtraChargeDate(form.date)) {
+      toast(t('xcharge_invalid'), { type: 'error' });
+      return;
+    }
+    const answer = await appConfirm({
+      tone: 'warning', title: t('xcharge_edit_title'),
+      subject: `${form.customer.name || ''} · ${extraChargeMoney(form.qty * form.unitPriceCents)}`,
+      message: t('xcharge_edit_msg'), confirmLabel: t('xcharge_edit'),
+    });
+    if (answer !== 'confirm' && answer !== true) return;
+    extraChargeBusy = true;
+    try {
+      const result = editExtraChargeEntry(loadExtraChargeStore(), editing.id, {
+        date: form.date, customerId: form.customer.id,
+        customerNumber: form.customer.customerNumber, customerName: form.customer.name || '',
+        itemKey: extraChargeItemKey, itemLabel: t(`xcharge_item_${extraChargeItemKey}`),
+        qty: form.qty, unitPriceCents: form.unitPriceCents, note: form.note,
+        editedAt: new Date().toISOString(),
+      });
+      if (result.status !== 'edited') { toast(t('xcharge_invalid'), { type: 'error' }); return; }
+      // Baqaya raqam badli to linked khaata bhi wohi raqam — core
+      // ke audit qaidon ke saath (settled hissa lock rehta hai).
+      if (editing.status === 'baqaya' && editing.manualBaqayaEntryId
+        && result.entry.totalCents !== editing.totalCents) {
+        state = updateManualBaqayaEntry(state, editing.customerId, editing.manualBaqayaEntryId, {
+          amount: result.entry.totalCents / 100, date: result.entry.date,
+          note: `Extra: ${result.entry.itemLabel} x${result.entry.qty} @ ${extraChargeMoney(result.entry.unitPriceCents)}`,
+        });
+        save();
+      }
+      if (!saveExtraChargeStore(result.store)) { toast(t('xcharge_save_failed'), { type: 'error' }); return; }
+      extraChargeEditingId = '';
+      toast(t('xcharge_edited'), { type: 'success' });
+      renderCustomers();
+      renderDashboard();
+    } catch (error) {
+      toast(error.message, { type: 'error' });
+    } finally {
+      extraChargeBusy = false;
+      renderExtraCharges();
+    }
+  });
+  section.querySelector('#xcBaqaya')?.addEventListener('click', () => submitExtra(true));
+  section.querySelector('#xcCancelEdit')?.addEventListener('click', () => {
+    extraChargeEditingId = '';
+    renderExtraCharges();
+  });
+  section.querySelector('#xcCsv')?.addEventListener('click', () => {
+    downloadCsvFile(extraChargeFilename(), extraChargeCsv(loadExtraChargeStore()));
+  });
+  section.querySelectorAll('[data-xc-edit]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const entry = loadExtraChargeStore().entries.find((row) => row.id === button.dataset.xcEdit);
+      if (!entry) return;
+      extraChargeEditingId = entry.id;
+      extraChargeItemKey = entry.itemKey;
+      renderExtraCharges();
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+  section.querySelectorAll('[data-xc-void]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      if (extraChargeBusy) return;
+      const entry = loadExtraChargeStore().entries.find((row) => row.id === button.dataset.xcVoid);
+      if (!entry) return;
+      const answer = await appConfirm({
+        tone: 'danger', title: t('xcharge_void_title'),
+        subject: `${entry.customerName} · ${extraChargeMoney(entry.totalCents)}`,
+        message: t('xcharge_void_msg'), confirmLabel: t('xcharge_void'),
+      });
+      if (answer !== 'confirm' && answer !== true) return;
+      extraChargeBusy = true;
+      try {
+        if (entry.status === 'baqaya' && entry.manualBaqayaEntryId) {
+          state = removeManualBaqayaEntry(state, entry.customerId, entry.manualBaqayaEntryId);
+          save();
+        }
+        const result = voidExtraChargeEntry(loadExtraChargeStore(), entry.id, { voidedAt: new Date().toISOString() });
+        if (result.status !== 'voided' || !saveExtraChargeStore(result.store)) {
+          toast(t('xcharge_save_failed'), { type: 'error' });
+          return;
+        }
+        if (extraChargeEditingId === entry.id) extraChargeEditingId = '';
+        toast(t('xcharge_voided'), { type: 'success' });
+        renderCustomers();
+        renderDashboard();
+      } catch (error) {
+        toast(error.message, { type: 'error' });
+      } finally {
+        extraChargeBusy = false;
+        renderExtraCharges();
+      }
+    });
+  });
+  section.querySelectorAll('[data-xc-receipt]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const entry = loadExtraChargeStore().entries.find((row) => row.id === button.dataset.xcReceipt);
+      if (!entry) return;
+      const customer = (state.customers ?? []).find((c) => String(c.id) === String(entry.customerId));
+      const receiptText = extraChargeReceiptText(entry, extraChargeLabels(), {
+        customerName: customer?.name || entry.customerName, saadNumbers: SAAD_SUPPORT_NUMBERS,
+      });
+      try {
+        await navigator.clipboard.writeText(receiptText);
+        toast(t('xcharge_receipt'), { type: 'success' });
+      } catch {
+        toast(receiptText);
+      }
+    });
+  });
+}
 function renderInstallations() {
+  renderExtraCharges();
   const cardsEl = $('#installationsCards');
   const emptyEl = $('#installationsEmpty');
   if (!cardsEl) return;

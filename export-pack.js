@@ -335,7 +335,32 @@ function buildDinBandRows(list) {
   return { rows, excluded };
 }
 
-export function buildExportPack({ customers = [], expenses = [], exportDate = '', snapshots = [], dinBandSnapshots = [] } = {}) {
+// Extra Charges (Chief 2027-01-02): ek satar har entry, void bhi
+// nishan ke saath. Kharab satar gin kar bahar, zero-fill nahi.
+function buildExtraChargeRows(store) {
+  const rows = [];
+  let excluded = 0;
+  const entries = Array.isArray(store?.entries) ? store.entries : (Array.isArray(store) ? store : []);
+  for (const row of entries) {
+    if (!row || typeof row !== 'object' || !validExportDate(row.date)
+      || !Number.isSafeInteger(row.qty) || row.qty < 1
+      || !Number.isSafeInteger(row.unitPriceCents) || row.unitPriceCents <= 0
+      || !Number.isSafeInteger(row.totalCents) || row.totalCents !== row.qty * row.unitPriceCents
+      || !['paid', 'baqaya', 'void'].includes(row.status)) { excluded += 1; continue; }
+    rows.push({
+      id: text(row.id), date: row.date,
+      customerNumber: Number.isSafeInteger(row.customerNumber) ? row.customerNumber : null,
+      customerName: text(row.customerName), item: text(row.itemLabel) || text(row.itemKey),
+      qty: row.qty, unitPrice: row.unitPriceCents / 100, total: row.totalCents / 100,
+      method: text(row.method), status: row.status,
+      manualBaqayaEntryId: text(row.manualBaqayaEntryId), note: text(row.note),
+    });
+  }
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return { rows, excluded };
+}
+
+export function buildExportPack({ customers = [], expenses = [], exportDate = '', snapshots = [], dinBandSnapshots = [], extraCharges = null } = {}) {
   const customerPart = buildCustomerRows(customers);
   const billPart = buildBillRows(customers);
   const paymentPart = buildPaymentRows(customers);
@@ -343,6 +368,7 @@ export function buildExportPack({ customers = [], expenses = [], exportDate = ''
   const expensePart = buildExpenseRows(expenses);
   const snapshotPart = buildSnapshotRows(snapshots);
   const dinBandPart = buildDinBandRows(dinBandSnapshots);
+  const extraChargePart = buildExtraChargeRows(extraCharges);
 
   const dated = [];
   for (const row of paymentPart.rows) if (row.date) dated.push(row.date);
@@ -386,6 +412,9 @@ export function buildExportPack({ customers = [], expenses = [], exportDate = ''
     dinBandSnapshots: dinBandPart.rows,
     dinBandCount: dinBandPart.rows.length,
     dinBandExcluded: dinBandPart.excluded,
+    extraCharges: extraChargePart.rows,
+    extraChargeCount: extraChargePart.rows.length,
+    extraChargeExcluded: extraChargePart.excluded,
   };
 }
 
@@ -456,7 +485,7 @@ export function exportPackCsv(pack, section) {
     ...pack,
     customers: rowsOf(pack.customers), bills: rowsOf(pack.bills),
     payments: rowsOf(pack.payments), waadas: rowsOf(pack.waadas),
-    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots), dinBandSnapshots: rowsOf(pack.dinBandSnapshots),
+    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots), dinBandSnapshots: rowsOf(pack.dinBandSnapshots), extraCharges: rowsOf(pack.extraCharges),
     counts: safePack(pack).counts, totals: safePack(pack).totals,
   };
   switch (section) {
@@ -474,6 +503,8 @@ export function exportPackCsv(pack, section) {
       return rowsToCsv('month,closeDate,customerId,customerName,mohalla,closingBalance', pack.snapshots ?? [], (r) => [r.month, r.closeDate, r.customerId, r.customerName, r.mohalla, r.closingBalance]);
     case 'dinBandSnapshots':
       return rowsToCsv('date,closedAt,revision,cash,jazzCash,easypaisa,otherOnline,onlineTotal,totalCollected,baqaya,expenses,netCash,paymentCount,customerCount', pack.dinBandSnapshots ?? [], (r) => [r.date, r.closedAt, r.revision, r.cash, r.jazzCash, r.easypaisa, r.otherOnline, r.onlineTotal, r.totalCollected, r.baqaya, r.expenses, r.netCash, r.paymentCount, r.customerCount]);
+    case 'extraCharges':
+      return rowsToCsv('id,date,customerNumber,customerName,item,qty,unitPrice,total,method,status,manualBaqayaEntryId,note', pack.extraCharges ?? [], (r) => [r.id, r.date, r.customerNumber, r.customerName, r.item, r.qty, r.unitPrice, r.total, r.method, r.status, r.manualBaqayaEntryId, r.note]);
     case 'manifest':
       return rowsToCsv('key,value', [
         ['exportDate', pack.exportDate ?? ''],

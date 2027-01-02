@@ -184,7 +184,7 @@ import {
   formatDigitalPaymentWhatsAppText
 } from './digital-payments-settings.js';
 import { getReceiptFooter, buildReceiptFooterLines, buildReceiptFooterText } from './receipt-footer-studio.js';
-import { RECEIPT_SUPPORT_LINE, receiptTermsNoteText } from './receipt-terms.js';
+import { RECEIPT_SUPPORT_LINE, RECEIPT_SUPPORT_LABEL, SAAD_SUPPORT_NUMBERS, receiptTermsNoteText } from './receipt-terms.js';
 import { oldestOpenBillPrefill } from './transaction-prefill.js';
 import { duesAmountDefault } from './dues-amount-default.js';
 import { amountInWords, amountInWordsLineText } from './amount-in-words.js';
@@ -3216,14 +3216,13 @@ export async function generateReceiptImageBlob(receipt) {
   // Noto Color Emoji glyphs; no official WhatsApp brand glyph exists)
   // is composed at draw time, so RECEIPT_SUPPORT_LINE still feeds the
   // draft + printed receipt bare.
-  const supportNumberMatch = RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/);
-  const supportNumberText = supportNumberMatch ? supportNumberMatch[0] : '';
-  const supportLabelText = supportNumberMatch ? RECEIPT_SUPPORT_LINE.slice(0, supportNumberMatch.index).trimEnd() : RECEIPT_SUPPORT_LINE;
-  const supportNumberLine = supportNumberText ? `📞 💬 ${supportNumberText}` : '';
+  // Chief 2027-01-02: Saad ke dono number, har number apni satar.
+  const supportNumberLines = SAAD_SUPPORT_NUMBERS.map((number) => `📞 💬 ${number}`);
   termsLines = termsText.split('\n').flatMap((paragraph) => {
-    if (paragraph === RECEIPT_SUPPORT_LINE && supportNumberLine) {
-      return [...wrapCanvasText(ctx, supportLabelText, 404), supportNumberLine];
+    if (paragraph.startsWith(RECEIPT_SUPPORT_LABEL)) {
+      return [...wrapCanvasText(ctx, RECEIPT_SUPPORT_LABEL, 404), ...supportNumberLines];
     }
+    if (SAAD_SUPPORT_NUMBERS.includes(paragraph.trim())) return [];
     return wrapCanvasText(ctx, paragraph, 404);
   });
   // Same 40px line box as the package box (18px × 2.2), 16px top +
@@ -3703,7 +3702,7 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillStyle = '#111827';
     ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
     termsLines.forEach((line, i) => {
-      if (supportNumberLine && line === supportNumberLine) {
+      if (SAAD_SUPPORT_NUMBERS.some((number) => line === `📞 💬 ${number}`)) {
         // Dedicated number line: one LTR fillText, right-aligned at
         // x=452, bold purple #4c1d95, in Naskh 600 16px set
         // explicitly (it inherits nothing — the box font above is

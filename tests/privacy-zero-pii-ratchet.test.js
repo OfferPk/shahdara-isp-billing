@@ -100,6 +100,8 @@ const KNOWN_DOC_EXAMPLES = [
   // subscriber PII. The number lives only in receipt-terms.js; every
   // other surface imports it from there, never re-types it.
   { file: 'receipt-terms.js', value: '+92 341 5277081' },
+  // Chief 2027-01-02: Saad ka doosra published support number, purana barqarar.
+  { file: 'receipt-terms.js', value: '+92 334 5899238' },
   // Package Reminder (owner spec 2026-12-18): editable default
   // account number printed on the reminder picture at the owner's
   // request — not subscriber PII. Lives only in
@@ -202,7 +204,7 @@ test('privacy ratchet: the disclosed exemptions are exactly the known values, ea
   for (const { file, value } of KNOWN_DOC_EXAMPLES) {
     assert.ok(readSource(file).includes(value), `exempted value ${value} no longer present in ${file} — remove its exemption`);
   }
-  assert.equal(KNOWN_DOC_EXAMPLES.length, 4);
+  assert.equal(KNOWN_DOC_EXAMPLES.length, 5); // Chief 2027-01-02 Saad doosra number
 });
 
 // ---------------------------------------------------------------------------

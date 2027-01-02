@@ -280,7 +280,7 @@ test('§8.8 actions: primary, output grid, next row, Done, byte-identical sent t
     + 'Shukriya! ❤ Thank you for your prompt payment.\n'
     + 'Shahdara NOC & Field Billing Operations\n'
     + 'شرائط و ضوابط کے تحت پانچ تاریخ تک اگر انٹرنیٹ کی فیس ادا نہ ہو تو عارضی نیٹ بند ہو گا، فیس ادا کرنے پہ نیٹ دوبارہ بحال ہو گا\n'
-    + 'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں: +92 341 5277081\n'
+    + 'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں: +92 341 5277081\n+92 334 5899238\n'
     + '━━━━━━━━━━━━━━━━━━━━━━━━';
   assert.equal(formatQuickCollectWhatsAppReceipt(FIXTURE).text, golden, 'sent text must be byte-identical to the pre-redesign text (minus the zero-balance line the 2026-12-09 final polish hides)');
 });

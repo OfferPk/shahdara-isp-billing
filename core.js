@@ -28,6 +28,7 @@ import { normalizeBankCreditList } from './bank-credits.js';
 import { normalizeSettlementList } from './collector-settlements.js';
 import { normalizeCashReconList } from './cash-reconciliation.js';
 import { normalizeDinBandList } from './din-band-snapshot.js';
+import { normalizeExtraChargeStore } from './extra-charges.js';
 import { normalizeAdvances, normalizeSpends } from './petty-cash.js';
 import { normalizeFieldExpenseList } from './field-expense.js';
 import { normalizeWriteOffList } from './arrears-writeoffs.js';
@@ -6744,6 +6745,16 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
     const cleaned = normalizeDinBandList(options.dinBandSnapshots);
     if (cleaned.length) document.settings = { ...(document.settings || {}), dinBandSnapshots: cleaned };
   }
+  // Extra Charges / Extra Device (Chief 2027-01-02): entries aur
+  // yaad prices ledger state se bahar hain (localStorage
+  // shahdara_extra_charges_v1), is liye optional
+  // settings.extraCharges section. Sirf jab entry ya price ho.
+  if (options && typeof options === 'object' && options.extraCharges && typeof options.extraCharges === 'object') {
+    const cleaned = normalizeExtraChargeStore(options.extraCharges);
+    if (cleaned.entries.length || Object.keys(cleaned.prices).length) {
+      document.settings = { ...(document.settings || {}), extraCharges: cleaned };
+    }
+  }
   // Backup Tier-1 slice 2: field expense notes (small field spending per visit) live outside the ledger
   // state (localStorage key shahdara_field_expenses_v1), so they travel in an
   // optional `settings.fieldExpenses` section. Written only when at
@@ -8166,6 +8177,30 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       conflicts.push({ customerNumber:null, name:'', field:'Day-close snapshot records differ from this device' });
     }
   }
+  // Extra Charges restore: wohi safe-merge qaida — device par kuch
+  // na ho to backup ki entries/prices, dono taraf mukhtalif hon to
+  // device wali barqarar + conflict, purana backup chhoota nahi.
+  let extraCharges = null;
+  const rawIncomingExtra = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.extraCharges
+    : undefined;
+  if (rawIncomingExtra && typeof rawIncomingExtra === 'object' && !Array.isArray(rawIncomingExtra)) {
+    const incomingExtra = normalizeExtraChargeStore(rawIncomingExtra);
+    const currentExtra = (options && typeof options === 'object' && options.currentExtraCharges && typeof options.currentExtraCharges === 'object')
+      ? normalizeExtraChargeStore(options.currentExtraCharges)
+      : { prices: {}, entries: [] };
+    const incomingHas = incomingExtra.entries.length > 0 || Object.keys(incomingExtra.prices).length > 0;
+    const currentHas = currentExtra.entries.length > 0 || Object.keys(currentExtra.prices).length > 0;
+    if (incomingHas && sameJson(incomingExtra, currentExtra)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingHas && (!options?.currentExtraChargesStored || !currentHas)) {
+      extraCharges = incomingExtra;
+      counts.extraChargesRestored = 1;
+      counts.changes++;
+    } else if (incomingHas) {
+      conflicts.push({ customerNumber:null, name:'', field:'Extra charge records differ from this device' });
+    }
+  }
   // Backup Tier-1 slice 2 fieldExpenses: optional register section
   // (see createJsonBackup). Safe-merge rule, same as slice 1:
   // adopt only when this device has none stored; identical
@@ -9399,5 +9434,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, dinBandSnapshots, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, dinBandSnapshots, extraCharges, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

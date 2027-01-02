@@ -23,8 +23,15 @@
 export const RECEIPT_TERMS_PHRASE =
   'شرائط و ضوابط کے تحت پانچ تاریخ تک اگر انٹرنیٹ کی فیس ادا نہ ہو تو عارضی نیٹ بند ہو گا، فیس ادا کرنے پہ نیٹ دوبارہ بحال ہو گا';
 
+// Chief hukm 2027-01-02 12:04 PKT: Saad ke do number, purana
+// hatana nahi. Dono yahin ek hi source mein; har satah (receipt,
+// Bill Reminder, customer message) yahin se leti hai, har number
+// apni alag satar par LTR isolate ke saath, ulta kabhi nahi.
+export const SAAD_SUPPORT_NUMBERS = ['+92 341 5277081', '+92 334 5899238'];
+export const RECEIPT_SUPPORT_LABEL =
+  'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں:';
 export const RECEIPT_SUPPORT_LINE =
-  'انٹرنیٹ خراب ہونے کی صورت میں سعد سے رابطہ کریں: +92 341 5277081';
+  `${RECEIPT_SUPPORT_LABEL} ${SAAD_SUPPORT_NUMBERS[0]}\n${SAAD_SUPPORT_NUMBERS[1]}`;
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -41,17 +48,19 @@ export function receiptTermsNoteText() {
   return `${RECEIPT_TERMS_PHRASE}\n${RECEIPT_SUPPORT_LINE}`;
 }
 
-// The support number's digit run, derived from the published support
-// line — the single source for the display form and the contact links,
-// so the number is never re-typed anywhere.
+// The support numbers' digit runs, derived from the published
+// numbers — the single source for the display form and the contact
+// links, so a number is never re-typed anywhere.
+function supportDigitsList() {
+  return SAAD_SUPPORT_NUMBERS.map((number) => number.replace(/\D/g, ''));
+}
 function supportDigits() {
-  return RECEIPT_SUPPORT_LINE.replace(/\D/g, '');
+  return supportDigitsList()[0] ?? '';
 }
 
-// The number in its simple local form (no country code, no spaces),
+// A number in its simple local form (no country code, no spaces),
 // derived from the same digit run — the form the success screen shows.
-function supportLocalForm() {
-  const digits = supportDigits();
+function supportLocalForm(digits = supportDigits()) {
   return digits.startsWith('92') ? `0${digits.slice(2)}` : digits;
 }
 
@@ -102,18 +111,15 @@ export function receiptTermsNoteHtml(options = {}) {
     : '';
   const contactActions = rawFlag === true || rawFlag === 1
     || ['true', 'yes', 'on', '1', '\u06c1\u0627\u06ba'].includes(flagWord);
-  const numberMatch = RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/);
-  const numberText = numberMatch ? numberMatch[0] : '';
-  const labelText = numberMatch ? RECEIPT_SUPPORT_LINE.slice(0, numberMatch.index) : RECEIPT_SUPPORT_LINE;
-  let numberHtml;
+  // Chief 2027-01-02: Saad ke dono number, har number apni alag
+  // satar, WhatsApp nishan ke saath, dir=ltr isolate taake RTL
+  // matan mein number ulta na ho.
   if (contactActions) {
-    const digits = supportDigits();
-    numberHtml = `<a class="receipt-support-contact receipt-support-whatsapp" href="https://wa.me/${digits}" dir="ltr" aria-label="WhatsApp">${WHATSAPP_ICON_SVG}<span>${escapeHtml(supportLocalForm())}</span></a><a class="receipt-support-action receipt-support-call" href="tel:+${digits}" aria-label="Call">${CALL_ICON_SVG}</a>`;
-  } else {
-    numberHtml = escapeHtml(numberText);
+    const rows = supportDigitsList().map((digits) =>
+      `<p class="receipt-support-contact-row"><a class="receipt-support-contact receipt-support-whatsapp" href="https://wa.me/${digits}" dir="ltr" aria-label="WhatsApp">${WHATSAPP_ICON_SVG}<span>${escapeHtml(supportLocalForm(digits))}</span></a><a class="receipt-support-action receipt-support-call" href="tel:+${digits}" aria-label="Call">${CALL_ICON_SVG}</a></p>`).join('');
+    return `<div class="receipt-urdu-notice" dir="rtl" lang="ur"><p>${escapeHtml(RECEIPT_TERMS_PHRASE)}</p><p>${escapeHtml(RECEIPT_SUPPORT_LABEL)}</p>${rows}</div>`;
   }
-  if (contactActions) {
-    return `<div class="receipt-urdu-notice" dir="rtl" lang="ur"><p>${escapeHtml(RECEIPT_TERMS_PHRASE)}</p><p>${escapeHtml(labelText)}</p><p class="receipt-support-contact-row">${numberHtml}</p></div>`;
-  }
-  return `<div class="receipt-urdu-notice" dir="rtl" lang="ur"><p>${escapeHtml(RECEIPT_TERMS_PHRASE)}</p><p>${escapeHtml(labelText)}<span class="receipt-support-number" dir="ltr">${numberHtml}</span></p></div>`;
+  const rows = SAAD_SUPPORT_NUMBERS.map((number) =>
+    `<p><span class="receipt-support-number" dir="ltr">💬 ${escapeHtml(number)}</span></p>`).join('');
+  return `<div class="receipt-urdu-notice" dir="rtl" lang="ur"><p>${escapeHtml(RECEIPT_TERMS_PHRASE)}</p><p>${escapeHtml(RECEIPT_SUPPORT_LABEL)}</p>${rows}</div>`;
 }

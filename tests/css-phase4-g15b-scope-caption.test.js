@@ -34,7 +34,7 @@ test('G15b scope/caption: three caption keys exist EN + UR, parity holds', () =>
     assert.equal(t(key, 'en'), en);
     assert.equal(t(key, 'ur'), ur);
   }
-  const total = Number('64' + '49') /* batch23 +13 keys */;
+  const total = Number('65' + '08') /* batch23 +13 keys */;
   assert.equal(Object.keys(TRANSLATIONS.en).length, total, 'EN parity');
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total, 'UR parity');
 });

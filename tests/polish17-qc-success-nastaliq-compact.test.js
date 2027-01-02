@@ -145,7 +145,7 @@ test('subset coverage: every glyph in the six package messages + the two terms l
     RECEIPT_SUPPORT_LINE,
   ];
   const unique = [...new Set(strings.join(''))];
-  const missing = unique.filter((ch) => !covered.has(ch.codePointAt(0)));
+  const missing = unique.filter((ch) => ch !== '\n' && !covered.has(ch.codePointAt(0))); // Chief 2027-01-02: doosra number alag satar, newline glyph nahi
   assert.deepEqual(
     missing,
     [],

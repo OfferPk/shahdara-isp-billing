@@ -9,7 +9,7 @@
 //
 // Count rule (spec): the counter increments ONLY on a completed Share
 // or on Done — never on opening the modal, never on Close.
-import { RECEIPT_SUPPORT_LINE } from './receipt-terms.js';
+import { RECEIPT_SUPPORT_LINE, SAAD_SUPPORT_NUMBERS } from './receipt-terms.js';
 import { getDigitalPaymentsSettings } from './digital-payments-settings.js';
 import { BUILTIN_BILL_REMINDER_STYLES, computeStyledBillReminderLayout, loadBillReminderDesigns, saveBillReminderDesigns, resolveBillReminderStyle, sectionPrefsForStyle, upsertBillReminderTemplate, deleteBillReminderTemplate, setDefaultBillReminderStyle, resetBillReminderDesignToClassic, setBillReminderSectionPref, sanitizeBillReminderTemplate, BILL_REMINDER_PILL_COLOURS, billReminderPillWidth } from './bill-reminder-design.js';
 export { BUILTIN_BILL_REMINDER_STYLES } from './bill-reminder-design.js';
@@ -22,7 +22,9 @@ const BILL_REMINDER_SCALE = BILL_REMINDER_WIDTH / BILL_REMINDER_DESIGN_WIDTH;
 export const BILL_REMINDER_MIME = 'image/png';
 // Published support contact lives only in receipt-terms.js (privacy
 // ratchet); derive the number, never re-type it.
-export const BILL_REMINDER_HELPLINE = RECEIPT_SUPPORT_LINE.match(/\+\d[\d ]+\d/)?.[0] ?? '';
+export const BILL_REMINDER_HELPLINE = SAAD_SUPPORT_NUMBERS[0] ?? '';
+// Chief 2027-01-02: Saad ka doosra number bhi, purana barqarar.
+export const BILL_REMINDER_HELPLINE_2 = SAAD_SUPPORT_NUMBERS[1] ?? '';
 // Owner tasheeh 2026-12-18: do alag hisay — internet kharab ho to
 // Saad (number receipt-terms se), bill ki maloomat/jama karwana ho
 // to Aqib Abbasi (number Digital Payments settings se, default wahi
@@ -521,14 +523,15 @@ export function computeBillReminderLayout(model, opts = {}) {
   // 1) internet kharab -> Saad, 2) bill maloomat/jama -> Aqib
   // Abbasi, 3) Easypaisa/JazzCash. Har number apni unbroken LTR
   // line par, text kata nahi (maxWidth ke andar).
-  push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 436, r: 24, fill: '#eef6f3', stroke: EMERALD });
+  push({ type: 'roundRect', x: pad, y, w: W - pad * 2, h: 504, r: 24, fill: '#eef6f3', stroke: EMERALD });
   push({ type: 'text', text: BILL_REMINDER_SUPPORT_LINE, x: W / 2, y: y + 72, font: `700 36px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
   push({ type: 'text', text: `📞 💬 ${lriIsolate(BILL_REMINDER_HELPLINE)}`, x: W / 2, y: y + 140, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'line', x1: pad + 36, x2: W - pad - 36, y: y + 172, stroke: HAIRLINE });
-  push({ type: 'text', text: BILL_REMINDER_BILLING_LINE, x: W / 2, y: y + 240, font: `700 34px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'text', text: `📞 💬 ${lriIsolate(model.billingNumber || billReminderBillingNumber())}`, x: W / 2, y: y + 308, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
-  push({ type: 'text', text: BILL_REMINDER_PAYMENT_LINE, x: W / 2, y: y + 384, font: `700 36px ${FONT_URDU}`, fill: EMERALD, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-  y += 464;
+  push({ type: 'text', text: `📞 💬 ${lriIsolate(BILL_REMINDER_HELPLINE_2)}`, x: W / 2, y: y + 208, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'line', x1: pad + 36, x2: W - pad - 36, y: y + 240, stroke: HAIRLINE });
+  push({ type: 'text', text: BILL_REMINDER_BILLING_LINE, x: W / 2, y: y + 308, font: `700 34px ${FONT_URDU}`, fill: INK, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: `📞 💬 ${lriIsolate(model.billingNumber || billReminderBillingNumber())}`, x: W / 2, y: y + 376, font: `800 44px ${FONT_LATIN}`, fill: INK, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+  push({ type: 'text', text: BILL_REMINDER_PAYMENT_LINE, x: W / 2, y: y + 452, font: `700 36px ${FONT_URDU}`, fill: EMERALD, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+  y += 532;
   push({ type: 'text', text: 'Shahdara ISP Billing & NOC Operations · Automated Bill Reminder · Shukriya!', x: W / 2, y: y + 44, font: `500 27px ${FONT_LATIN}`, fill: MUTED, align: 'center', maxWidth: W - pad * 2 });
   y += 84;
   return { width: BILL_REMINDER_WIDTH, height: Math.round(y * BILL_REMINDER_SCALE), designWidth: W, designHeight: y, scale: BILL_REMINDER_SCALE, commands: cmds };
@@ -631,7 +634,7 @@ export function computeBillReminderLayoutForStyle(model, style, opts = {}) {
   return computeStyledBillReminderLayout(model, style, {
     ...opts, wrap: wrapReminderText, formatAmount: formatPKR,
     lines: {
-      support: BILL_REMINDER_SUPPORT_LINE, helpline: BILL_REMINDER_HELPLINE,
+      support: BILL_REMINDER_SUPPORT_LINE, helpline: BILL_REMINDER_HELPLINE, helpline2: BILL_REMINDER_HELPLINE_2,
       billing: BILL_REMINDER_BILLING_LINE, billingNumber: model?.billingNumber || billReminderBillingNumber(),
       payment: BILL_REMINDER_PAYMENT_LINE
     }

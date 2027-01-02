@@ -735,6 +735,7 @@ import { calculateFieldCollectionRoutes, getFieldRouteOutcomes } from './nav-col
 import { setupInAppSelfTest } from './in-app-self-test.js';
 import { FEEDER_CABLES_KEY, loadFeederCables, saveFeederCables, setupDarkFiberModal } from './dark-fiber-finder.js';
 import { findDuplicatePayment, askDuplicatePayment, DUPLICATE_GUARD_LOG_KEY, loadDuplicateGuardLog, saveDuplicateGuardLog, duplicateGuardBoard, duplicateGuardBoardHtml, duplicateGuardStyle, duplicateGuardCsv, duplicateGuardFilename } from './duplicate-payment-guard.js';
+import { missingBillBoardWithPrevious, missingBillBoardHtml, missingBillStyle, missingBillCsv, missingBillFilename, missingBillMoney } from './missing-bill-leak.js';
 import { setupExpansionEstimatorInline } from './expansion-estimator.js';
 import { EXPENSE_BUDGETS_KEY, loadExpenseBudgets, saveExpenseBudgets } from './expense-budget-caps.js';
 import { FIELD_BAG_KEY, applyFieldBagStockBridge, computeBagStock, loadFieldBagMovements, saveFieldBagMovements, setupFieldBagModal } from './field-bag-stock.js';
@@ -24446,7 +24447,7 @@ function renderMonthlyAuditSummary() {
 // the raw rows plus their totals, counts, and date range.
 let exportPackBound = false;
 function buildCurrentExportPack() {
-  return buildExportPack({ customers: state.customers ?? [], expenses: state.expenses ?? [], exportDate: localDate(), snapshots: loadMonthSnapshots(), dinBandSnapshots: loadDinBandSnapshots(), duplicateGuardLog: loadDuplicateGuardLog(), extraCharges: loadExtraChargeStore() });
+  return buildExportPack({ customers: state.customers ?? [], expenses: state.expenses ?? [], exportDate: localDate(), snapshots: loadMonthSnapshots(), dinBandSnapshots: loadDinBandSnapshots(), duplicateGuardLog: loadDuplicateGuardLog(), missingBillBoard: missingBillBoardWithPrevious(state, localDate().slice(0, 7)).current, extraCharges: loadExtraChargeStore() });
 }
 function renderExportPack() {
   const bodyEl = $('#exportPackBody');
@@ -25279,6 +25280,7 @@ function renderAnalytics() {
   renderMohallaWasooliBoard();
   renderDinBandSnapshot();
   renderDuplicateGuardBoard();
+  renderMissingBillBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -26855,6 +26857,43 @@ function renderDuplicateGuardBoard() {
     + `<div class="dup-guard-actions"><button id="duplicateGuardCsvBtn" type="button" class="secondary-button"${list.length ? '' : ' disabled'}>${escapeHtml(t('dupboard_csv_btn'))}</button></div>`;
   section.querySelector('#duplicateGuardCsvBtn')?.addEventListener('click', () => {
     downloadCsvFile(duplicateGuardFilename(), duplicateGuardCsv(loadDuplicateGuardLog()));
+  });
+}
+// Missing-bill leak board (Chief Gemini HAAN 2027-01-02): active
+// customer jin ka is mahine bill nahi bana, sirf aggregate ginti
+// area/package satah par. Hisaab mojooda customer/bill record se
+// khudkaar, zaati data board par kabhi nahi.
+function renderMissingBillBoard() {
+  const anchorEl = document.getElementById('duplicateGuardSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('missingBillSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'missingBillSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const view = missingBillBoardWithPrevious(state, localDate().slice(0, 7));
+  const current = view.current;
+  section.innerHTML = `<style>${missingBillStyle()}</style>`
+    + `<h3>${escapeHtml(t('missbill_heading'))}</h3>`
+    + `<p class="ds-note-text">${escapeHtml(t('missbill_note'))}</p>`
+    + `<p id="missingBillSummary" class="ds-note-text" role="status" aria-live="polite">${escapeHtml(current.leak
+      ? t('missbill_summary', null, { month: current.month, leak: current.leak, amount: missingBillMoney(current.leakExpectedCents) })
+      : t('missbill_empty'))}</p>`
+    + missingBillBoardHtml(view, {
+      leak: t('missbill_leak'), expected: t('missbill_expected'),
+      eligible: t('missbill_eligible'), billed: t('missbill_billed'),
+      share: t('missbill_share'), previous: t('missbill_previous'),
+      noBill: t('missbill_no_bill'), unpriced: t('missbill_unpriced'),
+      advanceCovered: t('missbill_advance_covered'), partialAdvance: t('missbill_partial_advance'),
+      unknownPrice: t('missbill_unknown_price'), excluded: t('missbill_excluded'),
+      byArea: t('missbill_by_area'), byPackage: t('missbill_by_package'),
+    })
+    + `<div class="miss-bill-actions"><button id="missingBillCsvBtn" type="button" class="secondary-button">${escapeHtml(t('missbill_csv_btn'))}</button></div>`;
+  section.querySelector('#missingBillCsvBtn')?.addEventListener('click', () => {
+    const fresh = missingBillBoardWithPrevious(state, localDate().slice(0, 7));
+    downloadCsvFile(missingBillFilename(fresh.current.month), missingBillCsv(fresh));
   });
 }
 function renderAtRiskList() {

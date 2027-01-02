@@ -154,6 +154,20 @@ export const COMPLAINT_CATEGORIES = [
 
 export const COMPLAINT_STATUSES = ['Open', 'In Progress', 'Resolved'];
 
+// Chief idea 2027-01-02: complaint band karte waqt asal wajah —
+// ghar router/wiring, drop fiber, main fiber ya bijli. Sirf ye
+// chaar code mehfooz hote hain (aggregate board ke liye); khaali =
+// wajah darj nahi, andaza kabhi nahi.
+export const COMPLAINT_FAULT_CAUSES = ['home', 'drop', 'main', 'power'];
+export function canonicalComplaintFaultCause(value) {
+  if (typeof value !== 'string') return '';
+  const key = value.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const aliases = { home: 'home', homerouterwiring: 'home', routerwiring: 'home', ghar: 'home',
+    drop: 'drop', dropfiber: 'drop', main: 'main', mainfiber: 'main',
+    power: 'power', bijli: 'power', electricity: 'power' };
+  return aliases[key] ?? '';
+}
+
 const PAKISTAN_TIME_ZONE = 'Asia/Karachi';
 const DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -453,6 +467,7 @@ export function sanitizeComplaintsWithReport(value) {
       // (free text; empty = not recorded). Inert when a SISP-12 ticket
       // links to this complaint — attribution then flows via the ticket.
       resolvedByLineman: cleanField(entry.resolvedByLineman),
+      faultCause: canonicalComplaintFaultCause(entry.faultCause),
       // SISP-44: set only while this complaint's Resolved state was
       // produced by the ticket sync from that ticket (see header).
       resolvedViaTicketId: TICKET_ID_RE.test(ticketStamp) ? ticketStamp : '',
@@ -626,6 +641,7 @@ export function createComplaint(input, existing, referenceDate = new Date(), sto
     status: 'Open',
     resolutionNote: cleanField(input?.resolutionNote),
     resolvedByLineman: '',
+    faultCause: '',
     resolvedViaTicketId: '',
     syncReopenGuard: '',
     followUpSentAt: null,
@@ -711,6 +727,7 @@ export function setComplaintStatus(list, id, status, options = {}) {
     // resolutions never pass it — a linked complaint attributes via the
     // ticket, so this field stays whatever it was (inert either way).
     if (typeof options.resolvedByLineman === 'string') entry.resolvedByLineman = cleanField(options.resolvedByLineman);
+    if (typeof options.faultCause === 'string') entry.faultCause = canonicalComplaintFaultCause(options.faultCause);
     if (!entry.downtimeManual) {
       const computed = computeDowntimeHours(entry.reportedAt, entry.resolvedAt);
       if (computed !== null) entry.downtimeHours = computed;
@@ -728,6 +745,7 @@ export function setComplaintStatus(list, id, status, options = {}) {
     entry.downtimeManual = false;
     // SISP-173: reopening undoes the resolution, so its resolver goes too.
     entry.resolvedByLineman = '';
+    entry.faultCause = '';
     // SISP-104: followUpSentAt is deliberately NOT cleared — the
     // check-in was really sent, and the stamp keeps this complaint
     // out of the post-repair queue even after a later re-resolution.
@@ -751,6 +769,7 @@ export function updateComplaint(list, id, patch) {
   if (validDateTime(patch.resolvedAt)) entry.resolvedAt = validDateTime(patch.resolvedAt);
   if (typeof patch.resolutionNote === 'string') entry.resolutionNote = cleanField(patch.resolutionNote);
   if (typeof patch.resolvedByLineman === 'string') entry.resolvedByLineman = cleanField(patch.resolvedByLineman);
+  if (typeof patch.faultCause === 'string') entry.faultCause = canonicalComplaintFaultCause(patch.faultCause);
   if (typeof patch.zone === 'string') entry.zone = cleanField(patch.zone);
   const patchedCategory = canonicalFrom(COMPLAINT_CATEGORIES, patch.issueCategory);
   if (patchedCategory) entry.issueCategory = patchedCategory;
@@ -1224,6 +1243,7 @@ export function setupComplaintRegisterModal(getState, { onComplaintsChanged, onT
         <p><span>Downtime</span><span class="complaint-downtime-wrap"><input class="form-input complaint-inline-input complaint-downtime-input" type="number" min="0" step="0.25" data-complaint-field="downtimeHours" data-complaint-id="${escapeHtml(c.id)}" value="${c.downtimeHours === null || c.downtimeHours === undefined ? '' : escapeHtml(String(c.downtimeHours))}" placeholder="auto" aria-label="Downtime hours"><small>h${c.downtimeManual ? ' (manual)' : ''}</small></span></p>
         <p><span>Fix note</span><input class="form-input complaint-inline-input" type="text" data-complaint-field="resolutionNote" data-complaint-id="${escapeHtml(c.id)}" value="${escapeHtml(c.resolutionNote || '')}" placeholder="Permanent fix…" aria-label="Resolution note"></p>
         <p><span>${escapeHtml(t('cmp_resolved_by_label'))}</span><input class="form-input complaint-inline-input" type="text" data-complaint-field="resolvedByLineman" data-complaint-id="${escapeHtml(c.id)}" value="${escapeHtml(c.resolvedByLineman || '')}" placeholder="—" aria-label="${escapeHtml(t('cmp_resolved_by_label'))}"></p>
+        <p><span>${escapeHtml(t('faultcause_label'))}</span><select class="form-input complaint-inline-input" data-complaint-field="faultCause" data-complaint-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('faultcause_label'))}"><option value=""${!c.faultCause ? ' selected' : ''}>${escapeHtml(t('faultcause_not_recorded'))}</option>${COMPLAINT_FAULT_CAUSES.map((cause) => `<option value="${cause}"${c.faultCause === cause ? ' selected' : ''}>${escapeHtml(t(`faultcause_${cause}`))}</option>`).join('')}</select></p>
         <div class="complaint-register-actions">${statusButtons(c, fixCollect)}${assignControls}</div>
       </article>`;
     }).join('');
@@ -1392,7 +1412,11 @@ export function setupComplaintRegisterModal(getState, { onComplaintsChanged, onT
           // resolve itself, so attribution never needs a second save.
           const card = listEl.querySelector(`article[data-complaint-id="${CSS.escape(id)}"]`);
           const byInput = card ? card.querySelector('[data-complaint-field="resolvedByLineman"]') : null;
-          next = setComplaintStatus(loadComplaints(), id, 'Resolved', byInput ? { resolvedByLineman: byInput.value } : {});
+          const causeInput = card ? card.querySelector('[data-complaint-field="faultCause"]') : null;
+          next = setComplaintStatus(loadComplaints(), id, 'Resolved', {
+            ...(byInput ? { resolvedByLineman: byInput.value } : {}),
+            ...(causeInput ? { faultCause: causeInput.value } : {}),
+          });
         }
         else if (action === 'start') next = setComplaintStatus(loadComplaints(), id, 'In Progress');
         else if (action === 'reopen') next = setComplaintStatus(loadComplaints(), id, 'Open');

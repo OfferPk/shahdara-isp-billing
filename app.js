@@ -366,6 +366,7 @@ import { buildRouterRegister, routerRegisterHtml } from './router-register.js';
 import { buildUpgradeMauqa, upgradeMauqaHtml } from './upgrade-mauqa.js';
 import { buildReferralTracker, referralTrackerHtml } from './referral-tracker-view.js';
 import { buildMohallaWasooliBoard, mohallaWasooliBoardHtml } from './mohalla-wasooli-board.js';
+import { buildFaultCauseBoard, faultCauseBoardHtml } from './fault-cause-board.js';
 import { EXIT_REASONS, EXIT_REASON_LABELS, normalizeExitRecord, normalizeExitRecordList, upsertExitRecord, removeExitRecord, buildMonthlyExitView, exitSummaryText, exitHtml, exitCsv, exitFilename } from './exit-reasons.js';
 import { SAVE_OFFERS, SAVE_OFFER_LABELS, SAVE_OUTCOMES, SAVE_OUTCOME_LABELS, SAVE_EXIT_REASONS, SAVE_EXIT_REASON_LABELS, normalizeSaveConversation, normalizeSaveConversationList, upsertSaveConversation, removeSaveConversation, filterSaveConversations, sortedSaveConversations, buildSaveSummary, saveSummaryText, saveHtml, saveCsv, saveFilename } from './save-conversations.js';
 import { buildMonthlyChurnSummary, churnSummaryText, churnHtml, churnCsv, churnFilename } from './churn-summary.js';
@@ -25202,6 +25203,7 @@ function renderAnalytics() {
   renderUpgradeMauqa();
   renderReferralTrackerView();
   renderMohallaWasooliBoard();
+  renderFaultCauseBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -26642,6 +26644,39 @@ function renderMohallaWasooliBoard() {
       darmiyana: t('wasooli_darmiyana'), tez: t('wasooli_tez'),
       reminderFirst: t('wasooli_reminder_first'), noDue: t('wasooli_no_due'),
       collected: t('wasooli_collected'),
+    });
+}
+// Chief idea 2027-01-02: fault cause board mohalla board ke baad —
+// sirf aggregate ginti (ghar router/wiring, drop fiber, main fiber,
+// bijli), zaati customer data board par kabhi nahi. Wajah complaint
+// band karte waqt register card se chuni jati hai.
+function renderFaultCauseBoard() {
+  const anchorEl = document.getElementById('mohallaWasooliSection')
+    || document.getElementById('referralTrackerSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('faultCauseSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'faultCauseSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const view = buildFaultCauseBoard(loadComplaints(), new Date());
+  section.innerHTML = `<h3>${escapeHtml(t('faultcause_heading'))}</h3>`
+    + `<p>${escapeHtml(t('faultcause_summary', null, {
+      month: view.month, resolved: view.summary.resolvedMonth,
+      recorded: view.summary.recordedMonth, unrecorded: view.summary.unrecordedMonth,
+    }))}</p>`
+    + faultCauseBoardHtml(view, {
+      empty: t('faultcause_empty'), note: t('faultcause_note'),
+      home: t('faultcause_home'), drop: t('faultcause_drop'),
+      main: t('faultcause_main'), power: t('faultcause_power'),
+      notRecorded: t('faultcause_not_recorded'),
+      unrecorded: t('faultcause_not_recorded'),
+      thisMonth: t('faultcause_this_month'), allTime: t('faultcause_all_time'),
+      vsPrev: t('faultcause_vs_prev'), repeatFirst: t('faultcause_repeat_first'),
+      hint_home: t('faultcause_hint_home'), hint_drop: t('faultcause_hint_drop'),
+      hint_main: t('faultcause_hint_main'), hint_power: t('faultcause_hint_power'),
     });
 }
 function renderAtRiskList() {

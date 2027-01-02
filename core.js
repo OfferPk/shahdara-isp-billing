@@ -32,6 +32,7 @@ import { normalizeDuplicateGuardLog } from './duplicate-payment-guard.js';
 import { normalizeBillMismatchLog } from './bill-mismatch-log.js';
 import { normalizeBackdatedEntryLog } from './backdated-entry-log.js';
 import { normalizeClosedBillLog } from './closed-bill-log.js';
+import { normalizeBillPrecheckLog } from './bill-precheck-log.js';
 import { normalizeExtraChargeStore } from './extra-charges.js';
 import { normalizeAdvances, normalizeSpends } from './petty-cash.js';
 import { normalizeFieldExpenseList } from './field-expense.js';
@@ -6775,6 +6776,12 @@ export function createJsonBackup(state, exportedAt = new Date(), options = {}) {
     const cleaned = normalizeClosedBillLog(options.closedBillLog);
     if (cleaned.length) document.settings = { ...(document.settings || {}), closedBillLog: cleaned };
   }
+  // Bill pre-check tasdeeq ginti (Chief Gemini HAAN No.9): wohi
+  // qaida, optional settings.billPrecheckLog section.
+  if (options && typeof options === 'object' && Array.isArray(options.billPrecheckLog) && options.billPrecheckLog.length) {
+    const cleaned = normalizeBillPrecheckLog(options.billPrecheckLog);
+    if (cleaned.length) document.settings = { ...(document.settings || {}), billPrecheckLog: cleaned };
+  }
   // Extra Charges / Extra Device (Chief 2027-01-02): entries aur
   // yaad prices ledger state se bahar hain (localStorage
   // shahdara_extra_charges_v1), is liye optional
@@ -8289,6 +8296,26 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
       conflicts.push({ customerNumber:null, name:'', field:'Closed-connection bill count records differ from this device' });
     }
   }
+  // Bill pre-check tasdeeq ginti restore: wohi safe-merge qaida.
+  let billPrecheckLog = null;
+  const rawIncomingPrecheck = (document.settings && typeof document.settings === 'object' && !Array.isArray(document.settings))
+    ? document.settings.billPrecheckLog
+    : undefined;
+  if (Array.isArray(rawIncomingPrecheck) && rawIncomingPrecheck.length) {
+    const incomingPrecheck = normalizeBillPrecheckLog(rawIncomingPrecheck);
+    const currentPrecheck = (options && typeof options === 'object' && Array.isArray(options.currentBillPrecheckLog))
+      ? normalizeBillPrecheckLog(options.currentBillPrecheckLog)
+      : [];
+    if (incomingPrecheck.length && sameJson(incomingPrecheck, currentPrecheck)) {
+      // Identical on both sides — nothing to restore, no conflict.
+    } else if (incomingPrecheck.length && (!options?.currentBillPrecheckLogStored || currentPrecheck.length === 0)) {
+      billPrecheckLog = incomingPrecheck;
+      counts.billPrecheckLogRestored = 1;
+      counts.changes++;
+    } else if (incomingPrecheck.length) {
+      conflicts.push({ customerNumber:null, name:'', field:'Bill pre-check confirmation records differ from this device' });
+    }
+  }
   // Extra Charges restore: wohi safe-merge qaida — device par kuch
   // na ho to backup ki entries/prices, dono taraf mukhtalif hon to
   // device wali barqarar + conflict, purana backup chhoota nahi.
@@ -9546,5 +9573,5 @@ export function previewJsonBackupMerge(existingState, backupText, options = {}) 
     }
   }
   const state = counts.changes ? current : existingState;
-  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, dinBandSnapshots, duplicateGuardLog, billMismatchLog, backdatedEntryLog, closedBillLog, extraCharges, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
+  return { state, counts, conflicts, canApply: checksum.status === 'mismatch' ? false : (branchGuard.blocked && !branchGuardOverrideApplied) ? false : counts.changes > 0, backupCustomerCount:incomingState.customers.length, exportedAt:document.exportedAt ?? '', digitalPaymentsSettings, receiptFooter, shopSettlements, complaints, roznamchaDays, tickets, inventory, converterSides, loans, saadVisits, saadPayments, linemanPayouts, installRequests, pendingWorks, billingGroups, suspensePayments, deadPorts, feederCables, fieldBagMovements, polesRegistry, fiberDrums, stormInspections, supplierKhata, commissionRules, upsNodes, referralCredits, creditTransfers, fieldTools, badDebts, spliceClosures, monthlyClosingNotes, emergencyRunbook, splitterBoxGps, overheads, upstreamProviders, expenseBudgets, partnerLedger, partnerSettlements, charityReserve, partnerSettings, voidPayments, homeBudget, waTemplates, billReminderDesigns, splitterPolish, advanceAllocations, partPaymentAllocations, splitReceipts, bankCredits, collectorSettlements, cashReconciliations, dailyCashHandovers, dinBandSnapshots, duplicateGuardLog, billMismatchLog, backdatedEntryLog, closedBillLog, billPrecheckLog, extraCharges, pettyCash, fieldExpenses, arrearsWriteoffs, easypaisaInbox, offlinePaymentQueue, paymentClaims, creditEntries, creditApplications, loanTracker, connectionCreditTransfers, offlineSyncQueue, easypaisaInboxSettings, refundRecords, repaymentPlans, callbackQueue, recoveryQueue, waadaPromises, collectionPromises, promiseTracker, depositRegister, depositNotes, receiptBooks, depositSlips, depositTopUps, promiseDeliveryChecks, checksumStatus:checksum.status, branchGuard, branchGuardOverrideApplied, receiptDelta };
 }

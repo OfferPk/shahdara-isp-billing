@@ -39,8 +39,8 @@ const termsSrc = read('receipt-terms.js');
 // re-typed. The international form is the trailing digit run of the
 // published line; the local form is the same digits with the country
 // code replaced by the trunk 0.
-const digits = RECEIPT_SUPPORT_LINE.replace(/\D/g, '');
-const intlForm = RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/)[0];
+const digits = RECEIPT_SUPPORT_LINE.split('\n')[0].replace(/\D/g, ''); // Chief 2027-01-02: pehla number, doosra alag satar
+const intlForm = RECEIPT_SUPPORT_LINE.split('\n')[0].match(/[+\d][\d ]*$/)[0];
 const localForm = `0${digits.slice(2)}`;
 
 function ruleBlock(css, selectorWithBrace) {
@@ -179,7 +179,7 @@ test('separation: the callout box + 6px step gap survive the message removal', (
 test('terms nowrap: the support number sits in a nowrap LTR span, wording byte-identical, plain text unchanged', () => {
   const html = receiptTermsNoteHtml();
   assert.ok(html.startsWith('<div class="receipt-urdu-notice" dir="rtl" lang="ur">'), 'shared helper output must stay the bare notice');
-  assert.ok(html.includes(`<span class="receipt-support-number" dir="ltr">${intlForm}</span>`), 'default rendering must wrap the international number in the nowrap LTR span');
+  assert.ok(html.includes(`<span class="receipt-support-number" dir="ltr">💬 ${intlForm}</span>`), 'default rendering must wrap the international number in the nowrap LTR span');
   assert.ok(!html.includes('wa.me'), 'default rendering must not add a WhatsApp link (other surfaces)');
   assert.ok(!html.includes('tel:'), 'default rendering must not add a call link (other surfaces)');
   assert.ok(html.includes(RECEIPT_TERMS_PHRASE), 'terms phrase unchanged');

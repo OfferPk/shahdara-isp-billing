@@ -368,9 +368,9 @@ test('Sharafat 82: the clear handlers keep their synchronous four-call mirror (C
 // queue's three writes (fee save, undo, collected-cash save) now
 // share one persistIfnw helper with a single bare save() site,
 // return unused; no new save() site was added for the collect save.
-test('Sharafat 82: no other save() call site changed — 110 sites /* Batch22 install undo +1 */, exactly one return-value reader (Batch22 QC save-fail host)', () => {
+test('Sharafat 82: no other save() call site changed — 113 sites /* Extra Charges baqaya/edit/void +3 */ /* Batch22 install undo +1 */, exactly one return-value reader (Batch22 QC save-fail host)', () => {
   const sites = app.split('\n').filter(l => l.includes('save();'));
-  assert.equal(sites.length, 110, `save() must still have 110 call sites (found ${sites.length})`);
+  assert.equal(sites.length, 113, `save() must still have 113 call sites (found ${sites.length})`);
   // Batch22 QC1: the Quick Collect host is the ONLY caller that reads
   // the return — false rolls the in-memory ledger back so a failed
   // write never shows as saved. Every other site stays bare.

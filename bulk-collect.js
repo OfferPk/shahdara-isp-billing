@@ -39,6 +39,7 @@ import {
 } from './nav-quick-collect.js';
 import { computePaymentDateChip, paymentDateChipForDate } from './backdated-payment-helper.js';
 import { recordDuplicateGuardDecision } from './duplicate-payment-guard.js';
+import { confirmNotBackdated } from './backdated-entry-guard.js';
 
 export const BULK_COLLECT_HASH = '#/bulk-collect';
 /** #/bulk-collect, plus the #collect/bulk and #/collect/bulk aliases (#263). */
@@ -1130,13 +1131,18 @@ export function setupBulkCollect({ win = window, doc = document, getController =
   wireSheetClose(dateSheet, dateSheetBackdrop, () => { hideSheet(dateSheet, dateSheetBackdrop); dateBtn?.focus(); });
 
   let savingBatch = false;
-  saveBtn.addEventListener('click', () => {
+  saveBtn.addEventListener('click', async () => {
     // One Save tap records the batch once; a second tap while saving
     // (or after a slow commit) must not record it again.
     if (savingBatch) return;
     savingBatch = true;
     saveBtn.disabled = true;
-    try { saveBatchOnce(); } finally { savingBatch = false; renderReview(); }
+    try {
+      // Band-mahina backdated guard: batch tareekh band hadd par ya
+      // pehle ho to poora batch save honay se pehle ek warning.
+      if (!(await confirmNotBackdated({ entryKind: 'payment', entryDate: batch.date }, state()))) return;
+      saveBatchOnce();
+    } finally { savingBatch = false; renderReview(); }
   });
   function saveBatchOnce() {
     const controller = getController();

@@ -354,20 +354,20 @@ test('wiring: every covered surface consults the one shared detector; core stamp
 
   const qc = read('nav-quick-collect.js');
   assert.match(qc, /from '\.\/duplicate-payment-guard\.js'/);
-  assert.match(qc, /findRecentDuplicate\(state, \{\s*customerId: activeCustomerId/);
+  assert.match(qc, /findDuplicatePayment\(state, \{\s*customerId: activeCustomerId/);
   assert.match(qc, /askDuplicatePayment\(recentDuplicate, formatPKR\)/);
   // The guard check runs before the recorder call in the submit handler.
-  assert.ok(qc.indexOf('findRecentDuplicate(state, {') < qc.indexOf('executeQuickCollection(state, {\n        customerId: activeCustomerId'));
+  assert.ok(qc.indexOf('findDuplicatePayment(state, {') < qc.indexOf('executeQuickCollection(state, {\n        customerId: activeCustomerId'));
 
   const fm = read('field-mode.js');
   assert.match(fm, /from '\.\/duplicate-payment-guard\.js'/);
-  assert.ok((fm.match(/findRecentDuplicate\(state/g) ?? []).length >= 2, 'field mode collect + advance both check');
+  assert.ok((fm.match(/findDuplicatePayment\(state/g) ?? []).length >= 2, 'field mode collect + advance both check');
 
   const app = read('app.js');
   assert.match(app, /from '\.\/duplicate-payment-guard\.js'/);
-  assert.ok((app.match(/findRecentDuplicate\(state/g) ?? []).length >= 3, 'profile form + advance dialog + prepay all check');
+  assert.ok((app.match(/findDuplicatePayment\(state/g) ?? []).length >= 3, 'profile form + advance dialog + prepay all check');
 
   const suspense = read('suspense-payments.js');
   assert.match(suspense, /from '\.\/duplicate-payment-guard\.js'/);
-  assert.match(suspense, /findRecentDuplicate\(claimState/);
+  assert.match(suspense, /findDuplicatePayment\(claimState/);
 });

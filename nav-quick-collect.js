@@ -157,7 +157,7 @@ import {
 import { buildConcessionSuggestion, buildUptimeConcessionSuggestion, concessionBadgeText, roundedConcessionSuggestion } from './concession-helper.js?v=1.11.0';
 import { planLateFeeWaiver, lateFeeWaiverRefusal, waivedLateFeeStampFor, lateFeeWaiverOf, restoreWaivedLateFee } from './late-fee-waiver.js';
 import { normalPaymentBlockReason, advanceTargetMonthOptions, defaultAdvanceTargetMonth, detectBillingMonth } from './advance-payment.js';
-import { findRecentDuplicate, duplicatePaymentBypassKey, duplicateTidBypassKey, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { findDuplicatePayment, duplicatePaymentBypassKey, duplicateTidBypassKey, askDuplicatePayment } from './duplicate-payment-guard.js';
 import { buildMonthlyUptime, splitMinutes } from './uptime-tracking.js';
 import { computePaymentDateChip, isFuturePaymentDate, paymentDateChipForDate } from './backdated-payment-helper.js';
 import {
@@ -6273,6 +6273,7 @@ export function setupQuickCollectModal({
   // SISP-146: the double-tap guard's one confirmed bypass (key of
   // customer|amount|method|earlier payment id) — see the submit handler.
   let duplicatePaymentBypassedKey = null;
+  let duplicateLeg2BypassedKey = null;
   // Plan 382: the save confirmation's one confirmed arming — the key
   // of the summary the operator just confirmed. The save flow posts
   // only while the form's current summary still carries this key;
@@ -10325,6 +10326,7 @@ export function setupQuickCollectModal({
     duplicateBypassedForTxnKey = null;
     duplicateBypassedForLeg2TxnKey = null;
     duplicatePaymentBypassedKey = null;
+    duplicateLeg2BypassedKey = null;
     // Plan 622: closing disarms the confirm key with the rest of the
     // save — every dismiss path (x, Done, go-to-transactions, add-phone
     // shortcut, focus-trap Escape, native close incl. backdrop/Bulk
@@ -12813,10 +12815,11 @@ export function setupQuickCollectModal({
       // (Cancel focused by default); confirming sets a one-shot bypass
       // keyed to THIS earlier payment and resubmits, exactly like the
       // duplicate-TID flow above. Cancelling records nothing.
-      const recentDuplicate = findRecentDuplicate(state, {
+      const recentDuplicate = findDuplicatePayment(state, {
         customerId: activeCustomerId,
         amount: amountVal,
-        method: methodVal
+        method: methodVal,
+        date: dateVal
       });
       if (recentDuplicate) {
         const bypassKey = duplicatePaymentBypassKey(activeCustomerId, amountVal, methodVal, recentDuplicate);
@@ -12964,6 +12967,34 @@ export function setupQuickCollectModal({
       }
 
       if (splitToggle?.checked) {
+        // Duplicate guard leg 2: split ki doosri leg bhi wohi
+        // account/raqam/tareekh/tareeqa ho to save se pehle warning.
+        // Bypass key leg 1 se alag hai taake dono legs duplicate
+        // hon to prompt ping-pong na karay.
+        const leg2Duplicate = findDuplicatePayment(state, {
+          customerId: activeCustomerId,
+          amount: leg2Amount,
+          method: leg2Method,
+          date: dateVal
+        });
+        if (leg2Duplicate) {
+          const leg2BypassKey = duplicatePaymentBypassKey(activeCustomerId, leg2Amount, leg2Method, leg2Duplicate);
+          if (duplicateLeg2BypassedKey !== leg2BypassKey) {
+            askDuplicatePayment(leg2Duplicate, formatPKR).then((proceed) => {
+              saveGuardHeldForDialog = false;
+              doubleTapSaveGuardFinish(saveGuard);
+              doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
+              doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
+              doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+              if (!proceed) { splitAmountInput?.focus(); return; }
+              duplicateLeg2BypassedKey = leg2BypassKey;
+              if (typeof paymentForm?.requestSubmit === 'function') paymentForm.requestSubmit();
+            });
+            saveGuardHeldForDialog = true;
+            return;
+          }
+          duplicateLeg2BypassedKey = null;
+        }
         if (advanceCheckbox?.checked) {
           if (typeof onToast === 'function') onToast(t('split_advance_conflict'), { type: 'error' });
           return;

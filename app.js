@@ -26703,6 +26703,7 @@ function renderMohallaWasooliBoard() {
 // band karne ke dabao par banta hai.
 let dinBandSelectedDate = '';
 let dinBandBusy = false;
+let dinBandDateValue = '';
 function loadDinBandSnapshots() {
   try { return normalizeDinBandList(JSON.parse(localStorage.getItem(DIN_BAND_SNAPSHOTS_KEY) || '[]')); }
   catch { return []; }
@@ -26744,7 +26745,7 @@ function renderDinBandSnapshot() {
     + `<p class="ds-note-text">${escapeHtml(t('dinband_note'))}</p>`
     + `<p id="dinBandSummary" class="ds-note-text" role="status" aria-live="polite">${escapeHtml(t('dinband_summary', null, { count: list.length }))}</p>`
     + `<div class="din-band-controls">`
-    + `<label>${escapeHtml(t('dinband_date'))}<input id="dinBandDate" type="date" value="${escapeHtml(localDate())}"></label>`
+    + `<label>${escapeHtml(t('dinband_date'))}<input id="dinBandDate" type="date" value="${escapeHtml(dinBandDateValue || localDate())}"></label>`
     + `<button id="dinBandCloseBtn" type="button" class="secondary-button"${dinBandBusy ? ' disabled' : ''}>${escapeHtml(t('dinband_close_btn'))}</button>`
     + `<label>${escapeHtml(t('dinband_history'))}<select id="dinBandSelect"><option value="">${escapeHtml(t('dinband_pick'))}</option>${options}</select></label>`
     + `<button id="dinBandCsvBtn" type="button" class="secondary-button"${list.length ? '' : ' disabled'}>${escapeHtml(t('dinband_csv_btn'))}</button>`
@@ -26760,6 +26761,7 @@ function renderDinBandSnapshot() {
   section.querySelector('#dinBandCloseBtn')?.addEventListener('click', async () => {
     if (dinBandBusy) return;
     const date = section.querySelector('#dinBandDate')?.value ?? '';
+    dinBandDateValue = date;
     if (!validDinBandDate(date)) { toast(t('dinband_invalid')); return; }
     dinBandBusy = true;
     renderDinBandSnapshot();
@@ -26784,7 +26786,7 @@ function renderDinBandSnapshot() {
         result = closeDinBandDay(loadDinBandSnapshots(), snapshot, { confirmUpdate: true });
       }
       if (result.status !== 'created' && result.status !== 'updated') { toast(t('dinband_invalid')); return; }
-      if (!saveDinBandSnapshots(result.list)) { toast(t('dinband_invalid')); return; }
+      if (!saveDinBandSnapshots(result.list)) { toast(t('dinband_save_failed')); return; }
       dinBandSelectedDate = date;
       toast(t(result.status === 'updated' ? 'dinband_updated' : 'dinband_saved'));
     } finally {

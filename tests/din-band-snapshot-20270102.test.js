@@ -134,7 +134,7 @@ test('backup/export: section jata hai, restore safe-merge, export pack satar', (
   assert.match(exportPackCsv(pack, 'dinBandSnapshots'), /2027-01-02,.*,1300,700,300,200,1200,2500,1234/);
 });
 
-test('wiring/i18n: card, confirm, backup extras, 30 keys parity', () => {
+test('wiring/i18n: card, confirm, backup extras, 31 keys parity', () => {
   const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
   assert.match(app, /renderDinBandSnapshot\(\)/);
   assert.match(app, /dinBandSection/);
@@ -143,7 +143,7 @@ test('wiring/i18n: card, confirm, backup extras, 30 keys parity', () => {
   assert.match(app, /pendingBackupPreview\.dinBandSnapshots/);
   assert.match(app, /appConfirm\(/);
   const keys = Object.keys(TRANSLATIONS.en).filter((k) => k.startsWith('dinband_'));
-  assert.equal(keys.length, 30);
+  assert.equal(keys.length, 31);
   for (const key of keys) assert.ok(TRANSLATIONS.ur[key], `ur ${key}`);
   assert.equal(Object.keys(TRANSLATIONS.en).length, Object.keys(TRANSLATIONS.ur).length);
 });

@@ -739,6 +739,7 @@ import { missingBillBoardWithPrevious, missingBillBoardHtml, missingBillStyle, m
 import { findBillAmountMismatch, askBillMismatch, BILL_MISMATCH_LOG_KEY, loadBillMismatchLog, saveBillMismatchLog, billMismatchBoard, billMismatchBoardHtml, billMismatchStyle, billMismatchCsv, billMismatchFilename } from './bill-amount-mismatch.js';
 import { confirmNotBackdated, BACKDATED_ENTRY_LOG_KEY, loadBackdatedEntryLog, saveBackdatedEntryLog, backdatedEntryBoard, backdatedEntryBoardHtml, backdatedEntryStyle, backdatedEntryCsv, backdatedEntryFilename } from './backdated-entry-guard.js';
 import { confirmNotClosedBill, CLOSED_BILL_LOG_KEY, loadClosedBillLog, saveClosedBillLog, closedBillBoard, closedBillBoardHtml, closedBillStyle, closedBillCsv, closedBillFilename } from './closed-connection-bill-guard.js';
+import { buildAdvanceEnding, advanceEndingBoardHtml, advanceEndingStyle, advanceEndingPillHtml, advanceEndingCsv, advanceEndingFilename, advanceEndingMoney } from './advance-ending.js';
 import { buildBillPrecheck, billPrecheckBoardHtml, billPrecheckGateHtml, billPrecheckStyle, BILL_PRECHECK_LOG_KEY, loadBillPrecheckLog, saveBillPrecheckLog, confirmBillPrecheck, billPrecheckConfirmedFor, billPrecheckCsv, billPrecheckFilename } from './bill-precheck.js';
 import { setupExpansionEstimatorInline } from './expansion-estimator.js';
 import { EXPENSE_BUDGETS_KEY, loadExpenseBudgets, saveExpenseBudgets } from './expense-budget-caps.js';
@@ -6372,7 +6373,8 @@ function customerCardMarkup(customer, archived = false, allocations = calculateP
   // only when at least one exists (all of them are plain spans, so the
   // strip is safe inside the whole-card <button>).
   const reminderStatusPill = !archived && !isFreeCustomer(customer) && typeof billReminderStatusPillHtml === 'function' ? billReminderStatusPillHtml(customer) : '';
-  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${isFreeCustomer(customer) ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer, new Date(), sameNameIndex)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}`;
+  const advanceEndingPill = !archived && !isFreeCustomer(customer) && typeof advanceEndingPillHtml === 'function' && typeof advanceEndingStatusFor === 'function' ? advanceEndingPillHtml(advanceEndingStatusFor(customer.id), { endingPill: t('advend_ending_pill'), lastFullPill: t('advend_lastfull_pill') }) : '';
+  const badgeStripInner = `${archived ? `<span class="customer-card-strip-badge">${escapeHtml(t('cust_card_archived'))}</span>` : ''}${isFreeCustomer(customer) ? ` <span class="free-connection-badge">${t('cust_free_badge')}</span>` : ''}${taggedFirstMonths(customer).map(tagged => ` <span class="free-connection-badge">🔖 ${t('cust_first_month_free')} — <bdi>${escapeHtml(formatReceiptMonth(tagged.month) ?? tagged.month)}</bdi></span>`).join('')} ${prepaidUntilBadgeHtml(state, customer)} ${suspensionShieldBadgeHtml(customer, localDate())} ${loyaltyBadgeHtml(customer)} ${sameNameBadgeHtml(state, customer, new Date(), sameNameIndex)}${manualBaqayaCardBadgeMarkup(customer)}${reminderStatusPill}${advanceEndingPill}`;
   // Customer Cards 7 enhancements (item 2): the 4px left status accent
   // bar keys off the SAME billing status as the heading pill — pending +
   // partial are both "due" money (orange), paid is emerald, not-set gets
@@ -25340,6 +25342,7 @@ function renderAnalytics() {
   renderBackdatedEntryBoard();
   renderClosedBillBoard();
   renderBillPrecheckBoard();
+  renderAdvanceEndingBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -27121,6 +27124,68 @@ function renderBillPrecheckBoard() {
     billPrecheckGateOpen = false;
     toast(t('precheck_confirm_done'));
     renderBillPrecheckBoard();
+  });
+}
+// Advance ending reminder (Chief Gemini HAAN No.15): board sirf
+// aggregate, Bill Reminder rang pill customer card par, Dues List
+// strip aggregate ginti. Hisaab allocation engine ek sach se.
+let advanceEndingCache = { stateRef: null, month: '', board: null };
+function advanceEndingBoardCached() {
+  const month = localDate().slice(0, 7);
+  if (advanceEndingCache.stateRef !== state || advanceEndingCache.month !== month) {
+    advanceEndingCache = { stateRef: state, month, board: buildAdvanceEnding(state, month) };
+  }
+  return advanceEndingCache.board;
+}
+function advanceEndingStatusFor(customerId) {
+  try { return advanceEndingBoardCached().statusByCustomer[String(customerId)]?.status ?? ''; } catch { return ''; }
+}
+function renderAdvanceEndingBoard() {
+  const board = advanceEndingBoardCached();
+  const duesPanel = document.getElementById('duesRecoveryPanel');
+  if (duesPanel) {
+    let strip = document.getElementById('advanceEndingDuesStrip');
+    if (!strip) {
+      strip = document.createElement('p');
+      strip.id = 'advanceEndingDuesStrip';
+      strip.className = 'adv-end-strip';
+      strip.setAttribute('role', 'status');
+      const anchor = document.getElementById('recoverySummaryBar');
+      if (anchor) anchor.insertAdjacentElement('afterend', strip);
+      else duesPanel.appendChild(strip);
+    }
+    strip.innerHTML = `<style>${advanceEndingStyle()}</style>`
+      + escapeHtml(board.ending
+        ? t('advend_dues_strip', null, { ending: board.ending, amount: advanceEndingMoney(board.endingShortfallCents) })
+        : t('advend_empty'));
+  }
+  const anchorEl = document.getElementById('billPrecheckSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('advanceEndingSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'advanceEndingSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  section.innerHTML = `<style>${advanceEndingStyle()}</style>`
+    + `<h3>${escapeHtml(t('advend_heading'))}</h3>`
+    + `<p class="ds-note-text">${escapeHtml(t('advend_note'))} ${escapeHtml(t('advend_style_note'))}</p>`
+    + `<p id="advanceEndingSummary" class="ds-note-text" role="status" aria-live="polite">${escapeHtml(board.ending
+      ? t('advend_summary', null, { month: board.nextMonth, ending: board.ending, amount: advanceEndingMoney(board.endingShortfallCents) })
+      : t('advend_empty'))}</p>`
+    + advanceEndingBoardHtml(board, {
+      ending: t('advend_ending'), shortfall: t('advend_shortfall'),
+      lastFull: t('advend_last_full'), safe: t('advend_safe'),
+      holders: t('advend_holders'), totalCredit: t('advend_total_credit'),
+      unknown: t('advend_unknown'), nextMonth: t('advend_next_month'),
+      byPackage: `${t('advend_by_package')} (${t('advend_month_label')}: ${board.nextMonth}, ${t('advend_package_label')}/${t('advend_count_label')}, ${t('advend_holders_note')})`,
+      endingShare: t('advend_ending_share'), endingCredit: t('advend_credit_ending'),
+    })
+    + `<div class="adv-end-actions"><button id="advanceEndingCsvBtn" type="button" class="secondary-button">${escapeHtml(t('advend_csv_btn'))}</button></div>`;
+  section.querySelector('#advanceEndingCsvBtn')?.addEventListener('click', () => {
+    const fresh = buildAdvanceEnding(state, localDate().slice(0, 7));
+    downloadCsvFile(advanceEndingFilename(fresh.month), advanceEndingCsv(fresh));
   });
 }
 function renderAtRiskList() {

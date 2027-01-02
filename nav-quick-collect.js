@@ -157,7 +157,7 @@ import {
 import { buildConcessionSuggestion, buildUptimeConcessionSuggestion, concessionBadgeText, roundedConcessionSuggestion } from './concession-helper.js?v=1.11.0';
 import { planLateFeeWaiver, lateFeeWaiverRefusal, waivedLateFeeStampFor, lateFeeWaiverOf, restoreWaivedLateFee } from './late-fee-waiver.js';
 import { normalPaymentBlockReason, advanceTargetMonthOptions, defaultAdvanceTargetMonth, detectBillingMonth } from './advance-payment.js';
-import { findDuplicatePayment, duplicatePaymentBypassKey, duplicateTidBypassKey, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { findDuplicatePayment, duplicatePaymentBypassKey, duplicateTidBypassKey, askDuplicatePayment, recordDuplicateTidDecision } from './duplicate-payment-guard.js';
 import { findBackdatedEntry, askBackdatedEntry } from './backdated-entry-guard.js';
 import { buildMonthlyUptime, splitMinutes } from './uptime-tracking.js';
 import { computePaymentDateChip, isFuturePaymentDate, paymentDateChipForDate } from './backdated-payment-helper.js';
@@ -10400,6 +10400,7 @@ export function setupQuickCollectModal({
     // no Cash fallback) — never the raw TID, which used to silence
     // the warning for any later customer re-using the TID.
     duplicateBypassedForTxnKey = duplicateTidBypassKey(activeCustomerId, transactionIdInput?.value, amountInput?.value, methodSelect?.value || '');
+    try { recordDuplicateTidDecision({ amount: amountInput?.value, method: methodSelect?.value || '', date: dateInput?.value || getPakistanLocalDate() }, true); } catch { /* aggregate ginti flow nahi rokti */ }
     if (dupWarningCard) dupWarningCard.hidden = true;
     if (paymentForm) {
       if (typeof paymentForm.requestSubmit === 'function') {
@@ -10411,6 +10412,7 @@ export function setupQuickCollectModal({
   });
 
   dupCancelBtn?.addEventListener('click', () => {
+    try { recordDuplicateTidDecision({ amount: amountInput?.value, method: methodSelect?.value || '', date: dateInput?.value || getPakistanLocalDate() }, false); } catch { /* aggregate ginti flow nahi rokti */ }
     duplicateBypassedForTxnKey = null;
     if (dupWarningCard) dupWarningCard.hidden = true;
     transactionIdInput?.focus();
@@ -10446,6 +10448,7 @@ export function setupQuickCollectModal({
     // 'Easypaisa' fallback the submit handler uses) — exactly
     // like leg 1, never the raw TID.
     duplicateBypassedForLeg2TxnKey = duplicateTidBypassKey(activeCustomerId, splitTransactionIdInput?.value, splitAmountInput?.value, splitMethodSelect?.value || 'Easypaisa');
+    try { recordDuplicateTidDecision({ amount: splitAmountInput?.value, method: splitMethodSelect?.value || 'Easypaisa', date: dateInput?.value || getPakistanLocalDate() }, true); } catch { /* aggregate ginti flow nahi rokti */ }
     if (leg2DupCard) leg2DupCard.hidden = true;
     if (paymentForm) {
       if (typeof paymentForm.requestSubmit === 'function') {
@@ -10457,6 +10460,7 @@ export function setupQuickCollectModal({
   });
 
   leg2DupCancelBtn?.addEventListener('click', () => {
+    try { recordDuplicateTidDecision({ amount: splitAmountInput?.value, method: splitMethodSelect?.value || 'Easypaisa', date: dateInput?.value || getPakistanLocalDate() }, false); } catch { /* aggregate ginti flow nahi rokti */ }
     duplicateBypassedForLeg2TxnKey = null;
     if (leg2DupCard) leg2DupCard.hidden = true;
     splitTransactionIdInput?.focus();
@@ -12782,6 +12786,7 @@ export function setupQuickCollectModal({
               doubleTapSaveGuardSetDisabled(quickCollectConfirmBtn, false);
               doubleTapSaveGuardSetDisabled(confirmSaveBtn, false);
               doubleTapSaveGuardSetDisabled(directSaveBtn, false);
+              try { recordDuplicateTidDecision({ amount: amountVal, method: methodVal, date: dateInput?.value || getPakistanLocalDate() }, ok === 'confirm' || ok === true); } catch { /* aggregate ginti flow nahi rokti */ }
               if (!ok) { transactionIdInput?.focus(); return; }
               // Sharafat 8: arm the bypass as the key of THIS payment, never the raw TID.
               duplicateBypassedForTxnKey = duplicateTidBypassKey(activeCustomerId, txnIdVal, amountVal, methodVal);
@@ -13086,6 +13091,7 @@ export function setupQuickCollectModal({
             }
             // No card in the page (older markup): the toast is all
             // there is, exactly as before this plan.
+            try { recordDuplicateTidDecision({ amount: leg2Amount, method: leg2Method, date: dateInput?.value || getPakistanLocalDate() }, false); } catch { /* aggregate ginti flow nahi rokti */ }
             if (typeof onToast === 'function') onToast(t('qc_toast_leg2_duplicate', null, { txn: leg2Txn, date: dup2.date || dup2.paymentDate || 'recently', name: dup2.customerName || 'a customer', number: dup2.customerNumber || '?' }), { type: 'error' });
             splitTransactionIdInput?.focus();
             return;

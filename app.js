@@ -734,7 +734,7 @@ import { PAYMENT_CHANNELS, PAYMENT_CHANNEL_VARIANTS, normalizePaymentChannelReco
 import { calculateFieldCollectionRoutes, getFieldRouteOutcomes } from './nav-collection-rounds.js';
 import { setupInAppSelfTest } from './in-app-self-test.js';
 import { FEEDER_CABLES_KEY, loadFeederCables, saveFeederCables, setupDarkFiberModal } from './dark-fiber-finder.js';
-import { findDuplicatePayment, askDuplicatePayment, DUPLICATE_GUARD_LOG_KEY, loadDuplicateGuardLog, saveDuplicateGuardLog, duplicateGuardBoard, duplicateGuardBoardHtml, duplicateGuardStyle, duplicateGuardCsv, duplicateGuardFilename } from './duplicate-payment-guard.js';
+import { findDuplicatePayment, askDuplicatePayment, recordDuplicateTidDecision, DUPLICATE_GUARD_LOG_KEY, loadDuplicateGuardLog, saveDuplicateGuardLog, duplicateGuardBoard, duplicateGuardBoardHtml, duplicateGuardStyle, duplicateGuardCsv, duplicateGuardFilename } from './duplicate-payment-guard.js';
 import { missingBillBoardWithPrevious, missingBillBoardHtml, missingBillStyle, missingBillCsv, missingBillFilename, missingBillMoney } from './missing-bill-leak.js';
 import { findBillAmountMismatch, askBillMismatch, BILL_MISMATCH_LOG_KEY, loadBillMismatchLog, saveBillMismatchLog, billMismatchBoard, billMismatchBoardHtml, billMismatchStyle, billMismatchCsv, billMismatchFilename } from './bill-amount-mismatch.js';
 import { confirmNotBackdated, BACKDATED_ENTRY_LOG_KEY, loadBackdatedEntryLog, saveBackdatedEntryLog, backdatedEntryBoard, backdatedEntryBoardHtml, backdatedEntryStyle, backdatedEntryCsv, backdatedEntryFilename } from './backdated-entry-guard.js';
@@ -2144,8 +2144,14 @@ function appConfirm(options) {
   if (typeof window.appConfirm === 'function') return window.appConfirm(options);
   return Promise.resolve(window.confirm([options.title, options.subject, options.message].filter(Boolean).join('\n\n')) ? 'confirm' : false);
 }
-function duplicateTxnConfirm(txnId, dup) {
-  return appConfirm({ tone:'warning', title:'Duplicate Transaction ID', subject:`Transaction ID "${txnId}"`, message:`Already recorded on ${dup.date} for ${dup.customerName} (#${dup.customerNumber}) in month ${dup.month} (${formatPKR(Number(dup.amount || 0))}). Save this payment with the same reference anyway?`, confirmLabel:'Save anyway', cancelLabel:'Cancel' });
+function duplicateTxnConfirm(txnId, dup, meta = {}) {
+  return appConfirm({ tone:'warning', title:'Duplicate Transaction ID', subject:`Transaction ID "${txnId}"`, message:`Already recorded on ${dup.date} for ${dup.customerName} (#${dup.customerNumber}) in month ${dup.month} (${formatPKR(Number(dup.amount || 0))}). Save this payment with the same reference anyway?`, confirmLabel:'Save anyway', cancelLabel:'Cancel' })
+    .then(answer => {
+      // Aggregate TID ginti: sirf raqam/tareeqa/tareekh, TID ya
+      // customer pehchan log mein kabhi nahi.
+      try { recordDuplicateTidDecision(meta, answer === 'confirm' || answer === true); } catch { /* ginti fail ho to flow nahi rukta */ }
+      return answer;
+    });
 }
 function searchQuery() { return $('#globalCustomerSearch').value; }
 function customerListQuery() { return $('#customerListSearch').value.trim() || searchQuery(); }
@@ -16870,7 +16876,7 @@ async function onPaymentSubmit(event) {
     if (payIsDigital && txnId) {
       const dup = findDuplicatePaymentReference(state, txnId);
       if (dup) {
-        if (!(await duplicateTxnConfirm(txnId, dup))) { form.querySelector('[name="transactionId"]')?.focus(); return; }
+        if (!(await duplicateTxnConfirm(txnId, dup, { amount: data.get('amount'), method: payMethod, date: data.get('date') }))) { form.querySelector('[name="transactionId"]')?.focus(); return; }
       }
     }
     // SISP-146: 5-minute double-tap guard — same customer, amount and
@@ -17195,7 +17201,7 @@ async function onCorrectionSubmit(event) {
     if (txnId) {
       const dup = findDuplicatePaymentReference(state, txnId, form.dataset.paymentId);
       if (dup) {
-        if (!(await duplicateTxnConfirm(txnId, dup))) return;
+        if (!(await duplicateTxnConfirm(txnId, dup, { amount: data.get('amount'), method: data.get('method'), date: data.get('date') }))) return;
       }
     }
     // Plan 383: the same-day correction note — what was wrong, what it
@@ -26919,7 +26925,7 @@ function renderDuplicateGuardBoard() {
       previous: t('dupboard_previous'), totalStopped: t('dupboard_total_stopped'),
       cash: t('dupboard_cash'), easypaisa: t('dupboard_easypaisa'),
       jazzcash: t('dupboard_jazzcash'), other: t('dupboard_other'),
-      recent: t('dupboard_recent'), sameday: t('dupboard_sameday'),
+      recent: t('dupboard_recent'), sameday: t('dupboard_sameday'), tid: t('dupboard_tid'),
       last6: t('dupboard_last6'),
     })
     + `<div class="dup-guard-actions"><button id="duplicateGuardCsvBtn" type="button" class="secondary-button"${list.length ? '' : ' disabled'}>${escapeHtml(t('dupboard_csv_btn'))}</button></div>`;
@@ -54671,7 +54677,7 @@ if (typeof document !== 'undefined') {
       renderTransactions();
     },
     onToast: (msg, opts) => toast(msg, opts),
-    onDuplicatePrompt: (txnId, dup) => duplicateTxnConfirm(txnId, dup)
+    onDuplicatePrompt: (txnId, dup, meta) => duplicateTxnConfirm(txnId, dup, meta)
   });
   // SISP-37: suspense (unidentified) wallet payment register — claim
   // reuses quick collection, then persists exactly like a single quick

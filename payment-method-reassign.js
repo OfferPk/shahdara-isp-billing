@@ -413,7 +413,7 @@ export function setupPaymentMethodReassignModal(getState, { onUpdateState, onToa
         const dup = findDuplicatePaymentReference(state, transactionId, target.paymentId);
         if (dup) {
           if (typeof onDuplicatePrompt === 'function') {
-            if (!(await onDuplicatePrompt(transactionId, dup))) return;
+            if (!(await onDuplicatePrompt(transactionId, dup, { amount: found.payment.amount, method, date: found.payment.date }))) return;
           } else {
             showError(t('reassign_dup_tid', null, { number: dup.customerNumber ?? '' }));
             return;

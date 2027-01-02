@@ -54,6 +54,15 @@
  * hoti hai: customer naam/number/account board ya log mein kabhi
  * nahi, sirf ginti, tareeqa group aur roki gayi kul raqam.
  *
+ * Chief Gemini HAAN 2027-01-02 (21:01): duplicate TID warning
+ * pehle se har satah par thi (Quick Collect dono legs, profile,
+ * correction, reassign, advance/inbox sakht rok) magar us ka
+ * faisla kahin ginna nahi jata tha, aur Field Mode voice
+ * payment par TID jaanch thi hi nahi. Ab TID warning ka faisla
+ * bhi isi aggregate log mein 'tid' ginti se jata hai — TID
+ * khud, customer naam/number/account log ya board mein kabhi
+ * nahi, sirf mahina ginti, tareeqa group aur roki gayi raqam.
+ *
  * A match never silently blocks: the surface asks the operator through
  * the shared themed appConfirm dialog (Cancel focused by default —
  * ui-feedback.js's safe default) and records only on an explicit
@@ -501,7 +510,7 @@ export function normalizeDuplicateGuardRow(raw) {
   if (!isRow(raw)) return null;
   const month = guardMonth(safeGet(raw, 'month'));
   if (!month) return null;
-  const fields = ['stopped', 'confirmed', 'stoppedCents', 'cash', 'easypaisa', 'jazzcash', 'other', 'recent', 'sameday'];
+  const fields = ['stopped', 'confirmed', 'stoppedCents', 'cash', 'easypaisa', 'jazzcash', 'other', 'recent', 'sameday', 'tid'];
   const row = { month };
   for (const field of fields) {
     const value = guardCount(safeGet(raw, field) ?? 0);
@@ -543,11 +552,11 @@ export function recordDuplicateGuardOutcome(list, { outcome, duplicate, month } 
   if (!rowMonth) return base;
   const cents = centsOf(safeGet(dup, 'amount'));
   const group = duplicateGuardMethodGroup(safeGet(dup, 'method'));
-  const kind = safeGet(dup, 'kind') === 'recent' ? 'recent' : 'sameday';
+  const kind = safeGet(dup, 'kind') === 'recent' ? 'recent' : safeGet(dup, 'kind') === 'tid' ? 'tid' : 'sameday';
   const rows = base.map((row) => ({ ...row }));
   let row = rows.find((entry) => entry.month === rowMonth);
   if (!row) {
-    row = { month: rowMonth, stopped: 0, confirmed: 0, stoppedCents: 0, cash: 0, easypaisa: 0, jazzcash: 0, other: 0, recent: 0, sameday: 0 };
+    row = { month: rowMonth, stopped: 0, confirmed: 0, stoppedCents: 0, cash: 0, easypaisa: 0, jazzcash: 0, other: 0, recent: 0, sameday: 0, tid: 0 };
     rows.push(row);
   }
   row[outcome] += 1;
@@ -574,6 +583,20 @@ export function saveDuplicateGuardLog(list, storage) {
   catch { return false; }
 }
 /** Warning ka faisla phone par mehfooz karein; fail ho to flow nahi rukta. */
+/**
+ * Duplicate TID warning ka faisla aggregate ginti mein: sirf
+ * candidate ki raqam, tareeqa aur adaigi tareekh — TID khud ya
+ * customer ki koi pehchan log mein kabhi nahi jati.
+ */
+export function recordDuplicateTidDecision(meta, proceed, storage) {
+  const row = isRow(meta) ? meta : {};
+  return recordDuplicateGuardDecision({
+    kind: 'tid',
+    amount: safeGet(row, 'amount'),
+    method: safeGet(row, 'method'),
+    date: safeGet(row, 'date'),
+  }, proceed, storage);
+}
 export function recordDuplicateGuardDecision(duplicate, proceed, storage) {
   const next = recordDuplicateGuardOutcome(loadDuplicateGuardLog(storage), {
     outcome: proceed ? 'confirmed' : 'stopped',
@@ -584,7 +607,7 @@ export function recordDuplicateGuardDecision(duplicate, proceed, storage) {
 
 const emptyGuardRow = (month) => ({
   month, stopped: 0, confirmed: 0, stoppedCents: 0,
-  cash: 0, easypaisa: 0, jazzcash: 0, other: 0, recent: 0, sameday: 0,
+  cash: 0, easypaisa: 0, jazzcash: 0, other: 0, recent: 0, sameday: 0, tid: 0,
 });
 const shiftGuardMonth = (month, delta) => {
   const [year, mon] = month.split('-').map(Number);
@@ -673,6 +696,7 @@ export function duplicateGuardBoardHtml(board, labels = {}) {
     + cell('other', 'Other methods', String(view.current.other))
     + cell('recent', 'Double-tap warnings', String(view.current.recent))
     + cell('sameday', 'Same-day warnings', String(view.current.sameday))
+    + cell('tid', 'Duplicate TID warnings', String(view.current.tid ?? 0))
     + `</dl><div class="dup-guard-months" aria-label="${escapeGuardHtml(label('last6', 'Last 6 months'))}">${months}</div>`;
 }
 
@@ -683,11 +707,11 @@ const guardCsvCell = (value) => {
 };
 /** Aggregate CSV — ek satar har mahina, zaati data nahi. */
 export function duplicateGuardCsv(list) {
-  const header = ['month', 'stopped', 'confirmed', 'stoppedAmount', 'cash', 'easypaisa', 'jazzcash', 'other', 'doubleTap', 'sameDay'];
+  const header = ['month', 'stopped', 'confirmed', 'stoppedAmount', 'cash', 'easypaisa', 'jazzcash', 'other', 'doubleTap', 'sameDay', 'duplicateTid'];
   const lines = [header.join(',')];
   for (const row of normalizeDuplicateGuardLog(list)) {
     lines.push([row.month, row.stopped, row.confirmed, (row.stoppedCents / 100).toFixed(2),
-      row.cash, row.easypaisa, row.jazzcash, row.other, row.recent, row.sameday].map(guardCsvCell).join(','));
+      row.cash, row.easypaisa, row.jazzcash, row.other, row.recent, row.sameday, row.tid].map(guardCsvCell).join(','));
   }
   return lines.join('\n');
 }

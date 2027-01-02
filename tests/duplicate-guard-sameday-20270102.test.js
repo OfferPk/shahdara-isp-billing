@@ -185,7 +185,7 @@ test('wiring: tamam interactive rastay ek hi guard, board aur backup jura hai', 
   assert.match(read('suspense-payments.js'), /recordDuplicateGuardDecision/);
   assert.match(read('bulk-collect.js'), /recordDuplicateGuardDecision/);
   const keys = Object.keys(TRANSLATIONS.en).filter((k) => k.startsWith('dupboard_'));
-  assert.equal(keys.length, 18);
+  assert.equal(keys.length, 19); // +dupboard_tid (21:01 TID guard)
   for (const key of keys) assert.ok(TRANSLATIONS.ur[key], key);
   assert.ok(t('dupguard_sameday_message', 'en', { count: 1, amount: 'x', method: 'Cash', date: '2027-01-02', month: '2027-01' }));
 });

@@ -151,10 +151,10 @@ import {
   getPakistanLocalDate,
   changeCustomerPackage
 } from './nav-quick-collect.js';
-import { PAYMENT_METHODS, formatPKR, calculatePaymentAllocations, manualBaqayaOutstandingCents, whatsappPhoneFor } from './core.js';
+import { PAYMENT_METHODS, formatPKR, calculatePaymentAllocations, manualBaqayaOutstandingCents, whatsappPhoneFor, findDuplicatePaymentReference, isDigitalPaymentMethod } from './core.js';
 import { BILL_PACKAGES, effectiveBillPackage } from './package-catalog.js';
 import { isBillingPaused } from './pause-billing.js';
-import { findDuplicatePayment, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { findDuplicatePayment, askDuplicatePayment, recordDuplicateTidDecision } from './duplicate-payment-guard.js';
 import { confirmNotBackdated } from './backdated-entry-guard.js';
 import { LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from './large-cash-approval.js';
 import { receiptChannelPreference, receiptLangPreference } from './receipt-preferences.js';
@@ -1971,6 +1971,21 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     if (recentDuplicate && !(await askDuplicatePayment(recentDuplicate, formatPKR))) {
       render();
       return;
+    }
+    // Duplicate TID guard: voice payment par ye jaanch pehle thi
+    // hi nahi — wohi TID do accounton par lag sakti thi. Warning
+    // ke baghair save nahi; faisla aggregate ginti mein jata hai.
+    const voiceTxnId = String(values.transactionId ?? '').trim();
+    if (voiceTxnId && isDigitalPaymentMethod(values.method)) {
+      const tidDup = findDuplicatePaymentReference(state, voiceTxnId);
+      if (tidDup) {
+        const ask = typeof window !== 'undefined' && typeof window.appConfirm === 'function'
+          ? window.appConfirm({ tone: 'warning', title: t('qc_dup_confirm_title'), subject: t('qc_dup_subject', null, { txn: voiceTxnId }), message: t('qc_dup_confirm_message', null, { date: tidDup.date || tidDup.paymentDate || '', name: tidDup.customerName || '', number: tidDup.customerNumber || '?', month: tidDup.month || tidDup.billMonth || '', amount: Number(tidDup.amount || 0).toLocaleString('en-PK') }), confirmLabel: t('qc_dup_save_anyway') })
+          : Promise.resolve(false);
+        const answer = await Promise.resolve(ask).catch(() => false);
+        try { recordDuplicateTidDecision({ amount: values.amount, method: values.method, date: getPakistanLocalDate() }, answer === 'confirm' || answer === true); } catch { /* aggregate ginti flow nahi rokti */ }
+        if (!(answer === 'confirm' || answer === true)) { render(); return; }
+      }
     }
     if (!(await confirmNotBackdated({ entryKind: 'payment', entryDate: getPakistanLocalDate() }, state))) {
       render();

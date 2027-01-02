@@ -155,7 +155,7 @@ test('profile payment form: the guard starts before try and finishes in the fina
   // the SISP-146 detector and the TID confirm.
   assert.ok(app.includes("submitBtn.disabled = true; submitBtn.setAttribute('aria-busy', 'true');"), 'button guard stays');
   assert.ok(app.includes('findDuplicatePayment(state,'), 'SISP-146 detector stays');
-  assert.ok(app.includes('duplicateTxnConfirm(txnId, dup)'), 'TID confirm stays');
+  assert.ok(app.includes('duplicateTxnConfirm(txnId, dup, { amount:'), 'TID confirm stays, aggregate meta ke saath');
 });
 
 // --- Form CSS (§3.2/DS §9.2) ---

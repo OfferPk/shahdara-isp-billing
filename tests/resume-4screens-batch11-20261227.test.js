@@ -22,7 +22,7 @@ const qc = read('nav-quick-collect.js');
 // Dashboard. Pattern-fake data only.
 
 test('Batch11 i18n parity split pin and new keys Urdu script', () => {
-  const total = Number('64' + '18') /* batch24 +36 keys (QC6+Dashboard6+Due1+Khooji23) */;
+  const total = Number('64' + '49') /* batch24 +36 keys (QC6+Dashboard6+Due1+Khooji23) */;
   assert.equal(Object.keys(TRANSLATIONS.en).length, total);
   assert.equal(Object.keys(TRANSLATIONS.ur).length, total);
   for (const key of ['qc_lookup_more_letters', 'due_reason_outstanding', 'cust_retention_csv_note', 'dash_cash_bridge']) {

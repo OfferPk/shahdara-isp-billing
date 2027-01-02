@@ -306,13 +306,43 @@ function buildSnapshotRows(snapshots) {
   return { rows, excluded };
 }
 
-export function buildExportPack({ customers = [], expenses = [], exportDate = '', snapshots = [] } = {}) {
+// Din-band snapshots (Chief No.7): ek satar har band din, sirf
+// aggregate. Kharab satar gin kar bahar, zero-fill kabhi nahi.
+// Pack ke counts/totals achhootay rehte hain, month snapshots ki tarah.
+function buildDinBandRows(list) {
+  const rows = [];
+  let excluded = 0;
+  const cents = (v) => (Number.isSafeInteger(v) ? v : null);
+  for (const row of Array.isArray(list) ? list : []) {
+    if (!row || typeof row !== 'object' || !validExportDate(row.date)) { excluded += 1; continue; }
+    const fields = ['cashCents','jazzCashCents','easypaisaCents','otherOnlineCents','onlineCents','totalCents','baqayaCents','expensesCents','netCashCents'];
+    if (fields.some((f) => cents(row[f]) === null)
+      || !Number.isSafeInteger(row.paymentCount) || row.paymentCount < 0
+      || !Number.isSafeInteger(row.customerCount) || row.customerCount < 0
+      || row.onlineCents !== row.jazzCashCents + row.easypaisaCents + row.otherOnlineCents
+      || row.totalCents !== row.cashCents + row.onlineCents) { excluded += 1; continue; }
+    const rupees = (c) => c / 100;
+    rows.push({
+      date: row.date, closedAt: text(row.closedAt), revision: Number.isSafeInteger(row.revision) ? row.revision : 1,
+      cash: rupees(row.cashCents), jazzCash: rupees(row.jazzCashCents), easypaisa: rupees(row.easypaisaCents),
+      otherOnline: rupees(row.otherOnlineCents), onlineTotal: rupees(row.onlineCents),
+      totalCollected: rupees(row.totalCents), baqaya: rupees(row.baqayaCents),
+      expenses: rupees(row.expensesCents), netCash: rupees(row.netCashCents),
+      paymentCount: row.paymentCount, customerCount: row.customerCount,
+    });
+  }
+  rows.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return { rows, excluded };
+}
+
+export function buildExportPack({ customers = [], expenses = [], exportDate = '', snapshots = [], dinBandSnapshots = [] } = {}) {
   const customerPart = buildCustomerRows(customers);
   const billPart = buildBillRows(customers);
   const paymentPart = buildPaymentRows(customers);
   const waadaPart = buildWaadaRows(customers);
   const expensePart = buildExpenseRows(expenses);
   const snapshotPart = buildSnapshotRows(snapshots);
+  const dinBandPart = buildDinBandRows(dinBandSnapshots);
 
   const dated = [];
   for (const row of paymentPart.rows) if (row.date) dated.push(row.date);
@@ -353,6 +383,9 @@ export function buildExportPack({ customers = [], expenses = [], exportDate = ''
     snapshots: snapshotPart.rows,
     snapshotCount: snapshotPart.rows.length,
     snapshotExcluded: snapshotPart.excluded,
+    dinBandSnapshots: dinBandPart.rows,
+    dinBandCount: dinBandPart.rows.length,
+    dinBandExcluded: dinBandPart.excluded,
   };
 }
 
@@ -423,7 +456,7 @@ export function exportPackCsv(pack, section) {
     ...pack,
     customers: rowsOf(pack.customers), bills: rowsOf(pack.bills),
     payments: rowsOf(pack.payments), waadas: rowsOf(pack.waadas),
-    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots),
+    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots), dinBandSnapshots: rowsOf(pack.dinBandSnapshots),
     counts: safePack(pack).counts, totals: safePack(pack).totals,
   };
   switch (section) {
@@ -439,6 +472,8 @@ export function exportPackCsv(pack, section) {
       return rowsToCsv('expenseId,customerId,date,amount,category,notes', pack.expenses, (r) => [r.expenseId, r.customerId, r.date, r.amount, r.category, r.notes]);
     case 'snapshots':
       return rowsToCsv('month,closeDate,customerId,customerName,mohalla,closingBalance', pack.snapshots ?? [], (r) => [r.month, r.closeDate, r.customerId, r.customerName, r.mohalla, r.closingBalance]);
+    case 'dinBandSnapshots':
+      return rowsToCsv('date,closedAt,revision,cash,jazzCash,easypaisa,otherOnline,onlineTotal,totalCollected,baqaya,expenses,netCash,paymentCount,customerCount', pack.dinBandSnapshots ?? [], (r) => [r.date, r.closedAt, r.revision, r.cash, r.jazzCash, r.easypaisa, r.otherOnline, r.onlineTotal, r.totalCollected, r.baqaya, r.expenses, r.netCash, r.paymentCount, r.customerCount]);
     case 'manifest':
       return rowsToCsv('key,value', [
         ['exportDate', pack.exportDate ?? ''],

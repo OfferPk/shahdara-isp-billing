@@ -240,7 +240,7 @@ test('SISP-52: wiring — 1-tap button lives in the Backup Health panel and rout
   assert.match(app, /\$\('#shareBackupHealthButton'\)\?\.addEventListener\('click', handleShareBackupAction\)/);
   assert.match(app, /shareBackupOffDevice\(\{/);
   assert.match(app, /shareFile: shareJsonBackupFile/);
-  assert.match(app, /recordBackupHealthExport\(localStorage, state, new Date\(\)\)/);
+  assert.match(app, /recordBackupHealthExport\(localStorage, state, new Date\(\), \{ backupText \}\)/);
 
   const lang = readFileSync(new URL('../nav-language.js', import.meta.url), 'utf8');
   assert.equal(lang.split('bkup_share_wa_drive_btn').length - 1, 2, 'key must exist in both en and ur dictionaries');

@@ -118,7 +118,7 @@ import {
 } from './backup-store.js?v=1.11.0';
 import { saveBranchGuard, ensureBranchGuard, createBranchGuardStamp, recordBranchGuardExport, recordBranchGuardApply } from './branch-guard.js?v=1.11.0';
 import { parseCustomerCsvImport, applyCustomerCsvImport, generateSampleCustomerCsv, verifyAllStorageKeysRoundTrip, inspectBackupFileHeader } from './qa-backup-csv-import.js?v=1.11.0';
-import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, assessBackupHealth, backupPreActionPrompt, countAllPayments, countPaymentsAfterDate, recordBackupHealthExport, shareBackupOffDevice } from './backup-health.js?v=1.11.0';
+import { BACKUP_HEALTH_KEY, BACKUP_HEALTH_PAYMENT_THRESHOLD, BACKUP_HEALTH_DETAIL_CSS, assessBackupHealth, backupHealthDetail, backupPreActionPrompt, countAllPayments, countPaymentsAfterDate, recordBackupHealthExport, shareBackupOffDevice } from './backup-health.js?v=1.11.0';
 import { verifyBackup, describeRestoreChanges } from './backup-verification.js?v=1.11.0';
 import { SAFETY_SNAPSHOT_KIND, MAX_SAFETY_SNAPSHOTS, assessSaveSize, isQuotaError, selectSafetySnapshotsToRotate, countLedgerRecords, verifyLiveLedger, rankRecoveryCandidates, createSaveFallbackStore } from './storage-safety.js?v=1.11.0';
 import { findPossibleDuplicateCustomers } from './duplicate-detection.js?v=1.11.0';
@@ -1372,11 +1372,13 @@ async function refreshStorageSafetyInfo() {
 // do NOT call this — a browser cache clear wipes them too, so only a copy
 // that left the device (JSON download / share / encrypted export / sync-code
 // copy) resets the health badge.
-function recordOffDeviceBackupExport() {
+function recordOffDeviceBackupExport(backupText = null) {
   // SISP-52: the health record write lives in backup-health.js so every
   // export path (download, share, encrypted, sync code) stamps the exact
-  // same record shape the share flow pins in tests.
-  const record = recordBackupHealthExport(localStorage, state, new Date());
+  // same record shape the share flow pins in tests. The actual exported
+  // text rides along so the record carries its real byte size and the
+  // aggregate customer count it covered (never a name).
+  const record = recordBackupHealthExport(localStorage, state, new Date(), { backupText });
   const nowIso = record?.lastExportAt ?? new Date().toISOString();
   try { localStorage.setItem(LAST_BACKUP_TIME_KEY, nowIso); } catch { /* ignore */ }
 }
@@ -1393,9 +1395,9 @@ function readBackupHealthRecord() {
   // back to the legacy timestamp with a date-based payment count.
   try {
     const legacy = localStorage.getItem(LAST_BACKUP_TIME_KEY);
-    if (legacy) return { lastExportAt: legacy, paymentCountAtExport: null };
+    if (legacy) return { lastExportAt: legacy, paymentCountAtExport: null, customerCountAtExport: null, sizeBytes: null };
   } catch { /* ignore */ }
-  return { lastExportAt: null, paymentCountAtExport: null };
+  return { lastExportAt: null, paymentCountAtExport: null, customerCountAtExport: null, sizeBytes: null };
 }
 
 // SISP-10 top-bar badge. Refreshed from updateDataSafetyUi, which already
@@ -1437,6 +1439,45 @@ function backupHealthTitleText(health, lastExportAt, paymentsSinceExport, lang =
   return t('bkup_health_title_critical_stale', lang);
 }
 
+// Backup health detail nishan (Chief No.2+14, 2027-01-02): date, real
+// file size, aggregate customer count, age; red at 7+ days or never.
+// Same record/derivation as the badge — no second health computation,
+// no customer name anywhere, missing old-record fields stay honest.
+function backupHealthDetailModel(record) {
+  return backupHealthDetail({ record, currentCustomerCount: Array.isArray(state?.customers) ? state.customers.length : null, now: new Date() });
+}
+function backupHealthDetailStatusText(detail) {
+  if (detail.state === 'never') return t('bkup_detail_never');
+  if (detail.state === 'future') return t('bkup_detail_future');
+  if (detail.state === 'stale7') return t('bkup_detail_stale7', null, { days: detail.ageDays });
+  if (detail.state === 'old') return t('bkup_detail_old', null, { days: detail.ageDays });
+  if (detail.state === 'aging') return t('bkup_detail_aging', null, { days: detail.ageDays });
+  return t('bkup_detail_fresh');
+}
+function renderBackupHealthDetail(record) {
+  const panel = $('#backupHealthDetail');
+  if (!panel) return null;
+  if (!document.getElementById('backupHealthDetailStyle')) {
+    const style = document.createElement('style');
+    style.id = 'backupHealthDetailStyle';
+    style.textContent = BACKUP_HEALTH_DETAIL_CSS;
+    document.head.appendChild(style);
+  }
+  const detail = backupHealthDetailModel(record);
+  panel.className = `backup-health-detail${detail.isRed ? ' is-red' : detail.warning || detail.state === 'aging' ? ' is-warning' : ''}`;
+  const set = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+  set('#backupHealthDetailStatus', backupHealthDetailStatusText(detail));
+  set('#backupHealthDetailDate', detail.lastExportAt ? formatBackupDateTime(detail.lastExportAt) : t('bkup_detail_not_recorded'));
+  set('#backupHealthDetailSize', detail.sizeBytes !== null ? formatBackupSize(detail.sizeBytes) : t('bkup_detail_not_recorded'));
+  set('#backupHealthDetailCustomers', detail.customerCount !== null ? String(detail.customerCount) : t('bkup_detail_not_recorded'));
+  set('#backupHealthDetailAge', detail.ageDays === null ? t('bkup_detail_not_recorded') : detail.ageDays === 0 ? t('bkup_detail_age_today') : t('bkup_detail_age_days', null, { days: detail.ageDays }));
+  const added = $('#backupHealthDetailAdded');
+  if (added) {
+    added.hidden = !(detail.customersAddedSince > 0);
+    if (!added.hidden) added.textContent = t('bkup_detail_added', null, { count: detail.customersAddedSince });
+  }
+  return detail;
+}
 function renderBackupHealthBadge() {
   const badge = $('#backupHealthBadge');
   if (!badge) return;
@@ -1449,8 +1490,10 @@ function renderBackupHealthBadge() {
   if (emojiEl) emojiEl.textContent = health.emoji;
   if (labelEl) labelEl.textContent = healthLabel;
   badge.className = `backup-health-badge health-${health.status}${health.pulse ? ' is-critical' : ''}`;
-  badge.title = `${healthTitle} ${t('bkup_health_tap_download')}`;
-  badge.setAttribute('aria-label', `${healthLabel}. ${healthTitle} ${t('bkup_health_tap_download')}`);
+  const detail = renderBackupHealthDetail(record);
+  const detailText = detail ? backupHealthDetailStatusText(detail) : '';
+  badge.title = `${healthTitle} ${detailText} ${t('bkup_health_tap_download')}`;
+  badge.setAttribute('aria-label', `${healthLabel}. ${healthTitle} ${detailText} ${t('bkup_health_tap_download')}`);
 }
 
 // SISP-199: pre-action backup banners inside the Monthly Billing Cycle and
@@ -1498,7 +1541,7 @@ function renderHomeBackupCriticalChip(health, record) {
   } catch (_) {}
   chip.hidden = health.status !== 'critical' || dismissed;
   const text = $('#homeBackupCriticalChipText');
-  if (text) text.textContent = backupHealthLabelText(health, record.lastExportAt);
+  if (text) text.textContent = backupHealthDetailStatusText(backupHealthDetailModel(record));
 }
 
 $('#homeBackupCriticalChipAction')?.addEventListener('click', () => {
@@ -15039,7 +15082,7 @@ function renderStorageWarning() {
   $('#backupNowButton').disabled = persistenceBlocked || !storageAvailable || backupOperationBusy;
 }
 function formatBackupSize(bytes) {
-  if (!Number.isFinite(Number(bytes)) || Number(bytes) < 0) return t('bkup_not_available');
+  if (bytes === null || bytes === undefined || bytes === '' || !Number.isFinite(Number(bytes)) || Number(bytes) < 0) return t('bkup_not_available');
   const value = Number(bytes);
   if (value < 1024) return `${value} bytes`;
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
@@ -15465,8 +15508,9 @@ $('#downloadJsonBackupButton').addEventListener('click', () => {
   if (collectorBlocked('backup-download')) return;
   if (persistenceBlocked) { toast('Saved data could not be read; a backup of the blank recovery screen would be unsafe.'); return; }
   const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
-  downloadJson(`shahdara-isp-billing-backup-${fileStamp}.json`, createJsonBackup(state, new Date(), backupExtras()));
-  recordOffDeviceBackupExport();
+  const backupText = createJsonBackup(state, new Date(), backupExtras());
+  downloadJson(`shahdara-isp-billing-backup-${fileStamp}.json`, backupText);
+  recordOffDeviceBackupExport(backupText);
   updateDataSafetyUi();
   toast('JSON backup downloaded to this device. Store it somewhere safe.');
 });
@@ -15701,7 +15745,7 @@ $('#copySyncCodeButton')?.addEventListener('click', async () => {
   const backupText = createJsonBackup(state, new Date(), backupExtras());
   try {
     await navigator.clipboard.writeText(backupText);
-    recordOffDeviceBackupExport();
+    recordOffDeviceBackupExport(backupText);
     updateDataSafetyUi();
     toast('Sync code copied — paste it on the other device to restore.');
   } catch {
@@ -15709,7 +15753,7 @@ $('#copySyncCodeButton')?.addEventListener('click', async () => {
     // fall back to a file download so the transfer still works.
     const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
     downloadJson(`shahdara-isp-billing-backup-${fileStamp}.json`, backupText);
-    recordOffDeviceBackupExport();
+    recordOffDeviceBackupExport(backupText);
     updateDataSafetyUi();
     toast('Clipboard unavailable — sync code downloaded as a file instead.');
   }
@@ -16019,7 +16063,7 @@ $('#downloadEncryptedBackupBtn')?.addEventListener('click', async () => {
     const fileStamp = localDateTime().replace(/[^0-9T]/g, '-');
     const filename = `shahdara-isp-billing-encrypted-backup-${fileStamp}.json`;
     downloadJson(filename, encrypted);
-    recordOffDeviceBackupExport();
+    recordOffDeviceBackupExport(encrypted);
     updateDataSafetyUi();
     closeEncryptedBackupDialog();
     toast('🔐 Encrypted backup downloaded! Store it safely and remember your passphrase.');
@@ -16038,13 +16082,13 @@ $('#shareEncryptedBackupBtn')?.addEventListener('click', async () => {
     const filename = `shahdara-isp-billing-encrypted-backup-${fileStamp}.json`;
     const result = await shareJsonBackupFile({ backupText: encrypted, filename });
     if (result.method === 'share') {
-      recordOffDeviceBackupExport();
+      recordOffDeviceBackupExport(encrypted);
       updateDataSafetyUi();
       closeEncryptedBackupDialog();
       toast('🔐 Encrypted backup shared! Select Google Drive or WhatsApp to save.');
     } else if (result.method === 'download') {
       downloadJson(result.filename, result.backupText);
-      recordOffDeviceBackupExport();
+      recordOffDeviceBackupExport(encrypted);
       updateDataSafetyUi();
       closeEncryptedBackupDialog();
       toast('🔐 Web Share unavailable; encrypted backup downloaded instead.');

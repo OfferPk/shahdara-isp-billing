@@ -739,6 +739,7 @@ import { missingBillBoardWithPrevious, missingBillBoardHtml, missingBillStyle, m
 import { findBillAmountMismatch, askBillMismatch, BILL_MISMATCH_LOG_KEY, loadBillMismatchLog, saveBillMismatchLog, billMismatchBoard, billMismatchBoardHtml, billMismatchStyle, billMismatchCsv, billMismatchFilename } from './bill-amount-mismatch.js';
 import { confirmNotBackdated, BACKDATED_ENTRY_LOG_KEY, loadBackdatedEntryLog, saveBackdatedEntryLog, backdatedEntryBoard, backdatedEntryBoardHtml, backdatedEntryStyle, backdatedEntryCsv, backdatedEntryFilename } from './backdated-entry-guard.js';
 import { confirmNotClosedBill, CLOSED_BILL_LOG_KEY, loadClosedBillLog, saveClosedBillLog, closedBillBoard, closedBillBoardHtml, closedBillStyle, closedBillCsv, closedBillFilename } from './closed-connection-bill-guard.js';
+import { buildInstallFeeBalance, installFeeBalanceBoardHtml, installFeeBalanceStyle, installFeeBalanceCsv, installFeeBalanceFilename, installFeeMoney } from './install-fee-balance.js';
 import { buildPackageMargin, packageMarginBoardHtml, packageMarginStyle, packageMarginCsv, packageMarginFilename, packageMarginMoney } from './package-margin.js';
 import { buildAdvanceEnding, advanceEndingBoardHtml, advanceEndingStyle, advanceEndingPillHtml, advanceEndingCsv, advanceEndingFilename, advanceEndingMoney } from './advance-ending.js';
 import { buildBillPrecheck, billPrecheckBoardHtml, billPrecheckGateHtml, billPrecheckStyle, BILL_PRECHECK_LOG_KEY, loadBillPrecheckLog, saveBillPrecheckLog, confirmBillPrecheck, billPrecheckConfirmedFor, billPrecheckCsv, billPrecheckFilename } from './bill-precheck.js';
@@ -25345,6 +25346,7 @@ function renderAnalytics() {
   renderBillPrecheckBoard();
   renderAdvanceEndingBoard();
   renderPackageMarginBoard();
+  renderInstallFeeBalanceBoard();
   renderExitReasonsView();
   renderSaveConversations();
   renderWinbackQueue();
@@ -27223,6 +27225,43 @@ function renderPackageMarginBoard() {
   section.querySelector('#packageMarginCsvBtn')?.addEventListener('click', () => {
     const fresh = buildPackageMargin(state, localDate().slice(0, 7));
     downloadCsvFile(packageMarginFilename(fresh.month), packageMarginCsv(fresh));
+  });
+}
+// Installation fee baqi board (Chief Gemini HAAN 19:01): mahina/
+// area aggregate wasool banam baqi, unknown imaandari se alag.
+// Installation Pending/Already Added hissa achhoota hai.
+function renderInstallFeeBalanceBoard() {
+  const anchorEl = document.getElementById('packageMarginSection');
+  if (!anchorEl) return;
+  let section = document.getElementById('installFeeBalanceSection');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'installFeeBalanceSection';
+    section.className = 'chart-card';
+    anchorEl.insertAdjacentElement('afterend', section);
+  }
+  const month = localDate().slice(0, 7);
+  const board = buildInstallFeeBalance(state, month);
+  section.innerHTML = `<style>${installFeeBalanceStyle()}</style>`
+    + `<h3>${escapeHtml(t('instfee_heading'))}</h3>`
+    + `<p class="ds-note-text">${escapeHtml(t('instfee_note'))} ${escapeHtml(t('instfee_honest_note'))}</p>`
+    + `<p id="installFeeBalanceSummary" class="ds-note-text" role="status" aria-live="polite">${escapeHtml(board.total.remainingCount
+      ? t('instfee_summary', null, { remaining: board.total.remainingCount, amount: installFeeMoney(board.total.remainingCents) })
+      : t('instfee_empty'))}</p>`
+    + installFeeBalanceBoardHtml(board, {
+      remaining: t('instfee_remaining'), remainingCount: t('instfee_remaining_count'),
+      collected: t('instfee_collected'), written: t('instfee_written'),
+      collection: t('instfee_collection'), unknown: t('instfee_unknown'),
+      notWritten: t('instfee_not_written'), fully: t('instfee_fully'),
+      partialNone: t('instfee_partial_none'), over: t('instfee_over'),
+      thisMonth: t('instfee_this_month'), undated: t('instfee_undated'),
+      byMonth: `${t('instfee_by_month')} (${t('instfee_month_label')})`,
+      byArea: `${t('instfee_by_area')} (${t('instfee_area_label')})`,
+    })
+    + `<div class="inst-fee-actions"><button id="installFeeBalanceCsvBtn" type="button" class="secondary-button">${escapeHtml(t('instfee_csv_btn'))}</button></div>`;
+  section.querySelector('#installFeeBalanceCsvBtn')?.addEventListener('click', () => {
+    const fresh = buildInstallFeeBalance(state, localDate().slice(0, 7));
+    downloadCsvFile(installFeeBalanceFilename(fresh.month), installFeeBalanceCsv(fresh));
   });
 }
 function renderAtRiskList() {

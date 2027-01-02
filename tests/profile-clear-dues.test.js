@@ -116,7 +116,7 @@ test('clear-dues controller reuses the shared record path with its guards', () =
   assert.ok(app.includes('const clearDuesSaveGuard = createDoubleTapSaveGuard();'), 'Plan 437 double-submit guard');
   assert.ok(app.includes('doubleTapSaveGuardSetDisabled } from \'./double-tap-save-guard.js\''), 'button disable helper is imported, not just used');
   assert.ok(app.includes('getCustomerPaymentDefaults(state, customer.id, new Date(), tickets)'), 'due read from the shared defaults');
-  assert.ok(app.includes('findRecentDuplicate(state, { customerId: customer.id, amount: payableTotal, method: \'Cash\' })'), '5-minute duplicate detector');
+  assert.ok(app.includes('findDuplicatePayment(state, { customerId: customer.id, amount: payableTotal, method: \'Cash\', date: today })'), '5-minute duplicate detector');
   assert.ok(app.includes('requiresLargeCashApproval(true, Math.round(payableTotal * 100), LARGE_CASH_DEFAULT_THRESHOLD_CENTS)'), 'large-cash approval gate');
   assert.ok(app.includes('executeQuickCollection(state, {'), 'record path reuses executeQuickCollection');
   assert.ok(app.includes('if (result.nextTickets) saveTickets(result.nextTickets);'), 'settled tickets are persisted (SISP-43)');

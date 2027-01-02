@@ -38,6 +38,7 @@ import {
   renderQuickCollectNeedsSetupHtml
 } from './nav-quick-collect.js';
 import { computePaymentDateChip, paymentDateChipForDate } from './backdated-payment-helper.js';
+import { recordDuplicateGuardDecision } from './duplicate-payment-guard.js';
 
 export const BULK_COLLECT_HASH = '#/bulk-collect';
 /** #/bulk-collect, plus the #collect/bulk and #/collect/bulk aliases (#263). */
@@ -946,7 +947,16 @@ export function setupBulkCollect({ win = window, doc = document, getController =
     try {
       res = addEntry(batch, st, fields);
       if (!res.added && res.duplicate) {
-        if (!(await showDuplicate(fields, res.duplicate))) { say('Skipped — already added.'); box?.focus(); return; }
+        const duplicateProceed = await showDuplicate(fields, res.duplicate);
+        try {
+          recordDuplicateGuardDecision({
+            amount: res.duplicate.kind === 'batch' ? res.duplicate.entry.amount : res.duplicate.payment.amount,
+            method: res.duplicate.kind === 'batch' ? fields.method : (res.duplicate.payment.method || 'Cash'),
+            date: batch.date,
+            kind: 'sameday',
+          }, duplicateProceed);
+        } catch { /* aggregate ginti flow nahi rokti */ }
+        if (!duplicateProceed) { say('Skipped — already added.'); box?.focus(); return; }
         res = addEntry(batch, st, fields, { allowDuplicate: true });
       }
     } catch (err) {

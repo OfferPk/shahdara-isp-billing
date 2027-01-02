@@ -75,7 +75,7 @@
 
 import { normalizeTid, findPaymentsByTid } from './wallet-reconciliation.js';
 import { t } from './nav-language.js';
-import { findRecentDuplicate, buildDuplicatePaymentConfirmOptions } from './duplicate-payment-guard.js';
+import { findDuplicatePayment, buildDuplicatePaymentConfirmOptions, recordDuplicateGuardDecision } from './duplicate-payment-guard.js';
 import { formatReceiptDisplayNumber } from './receipt-sequence.js';
 
 export const SUSPENSE_PAYMENTS_KEY = 'sisp_suspense_payments_v1';
@@ -798,13 +798,15 @@ export function setupSuspensePaymentsModal(getState, {
     // by hand), ask before it lands twice. The TID layer above
     // still refuses an exact re-claim of the same transfer.
     const claimState = typeof getState === 'function' ? getState() : null;
-    const recentDuplicate = claimState ? findRecentDuplicate(claimState, {
+    const recentDuplicate = claimState ? findDuplicatePayment(claimState, {
       customerId,
       amount: entry.amount,
-      method: entry.wallet
+      method: entry.wallet,
+      date: entry.date
     }) : null;
     if (recentDuplicate && typeof onConfirm === 'function') {
       const confirmed = await onConfirm(buildDuplicatePaymentConfirmOptions(recentDuplicate, formatSuspensePKR));
+      try { recordDuplicateGuardDecision(recentDuplicate, confirmed === 'confirm'); } catch { /* aggregate ginti flow nahi rokti */ }
       if (confirmed !== 'confirm') return;
     }
     const result = await onClaim(entry, { customerId, month: getMonth() });

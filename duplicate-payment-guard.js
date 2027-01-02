@@ -42,6 +42,18 @@
  * time (a backdated entry is not a double-tap, and an old payment
  * merely DATED today was not logged today).
  *
+ * Chief Gemini HAAN 2027-01-02 (14:01): usi account par usi
+ * raqam, usi tareekh aur usi tareeqay ki doosri entry bhi save se
+ * pehle warning maangti hai — chahe pehli entry kitni hi der pehle
+ * likhi gayi ho (findSameDayDuplicate). Ye double-tap guard se
+ * alag hai: wahan logged waqt (recordedAt) dekha jata hai, yahan
+ * adaigi ki tareekh. Voided/reversal/deleted entry kabhi warning
+ * nahi deti, aur sakht rok kabhi nahi — asal doosri adaigi bhi ho
+ * sakti hai, faisla operator ka hai. Roki gayi (aur jaan boojh kar
+ * save ki gayi) warning ki sirf aggregate mahina ginti mehfooz
+ * hoti hai: customer naam/number/account board ya log mein kabhi
+ * nahi, sirf ginti, tareeqa group aur roki gayi kul raqam.
+ *
  * A match never silently blocks: the surface asks the operator through
  * the shared themed appConfirm dialog (Cancel focused by default —
  * ui-feedback.js's safe default) and records only on an explicit
@@ -254,7 +266,7 @@ export function findRecentDuplicate(state, candidate, now = new Date()) {
   }
   if (!best) return null;
   const { recordedMs, ...result } = best;
-  return result;
+  return { ...result, kind: 'recent', matchCount: 1 };
 }
 
 /**
@@ -325,13 +337,21 @@ export function buildDuplicatePaymentConfirmOptions(duplicate, formatAmount, lan
     tone: 'warning',
     title: t('dupguard_title', lang),
     subject: method ? `${formatted} \u00b7 ${method}` : formatted,
-    message: t('dupguard_message', lang, {
-      amount: formatted,
-      method,
-      month: cleanField('billMonth'),
-      date: cleanField('date'),
-      ago: duplicatePaymentAgoText(safeGet(row, 'elapsedMs'), lang)
-    }),
+    message: safeGet(row, 'kind') === 'sameday'
+      ? t('dupguard_sameday_message', lang, {
+        amount: formatted,
+        method,
+        month: cleanField('billMonth'),
+        date: cleanField('date'),
+        count: Math.max(1, Math.floor(Number(safeGet(row, 'matchCount')) || 1))
+      })
+      : t('dupguard_message', lang, {
+        amount: formatted,
+        method,
+        month: cleanField('billMonth'),
+        date: cleanField('date'),
+        ago: duplicatePaymentAgoText(safeGet(row, 'elapsedMs'), lang)
+      }),
     confirmLabel: t('dupguard_record_anyway', lang),
     cancelLabel: t('dupguard_cancel', lang)
   };
@@ -357,6 +377,318 @@ export function askDuplicatePayment(duplicate, formatAmount) {
   }
   return Promise.resolve(ask)
     .then(result => result === true || (typeof result === 'string' && result.trim().toLowerCase() === 'confirm'))
-    .catch(() => false);
+    .catch(() => false)
+    .then(proceed => {
+      // Aggregate ginti: rok diya to 'stopped', jaan boojh kar save
+      // kiya to 'confirmed'. Zaati data log mein kabhi nahi.
+      try { recordDuplicateGuardDecision(duplicate, proceed); } catch { /* ginti fail ho to flow nahi rukta */ }
+      return proceed;
+    });
 }
 
+
+/**
+ * Same-day duplicate (Chief Gemini HAAN 2027-01-02): ek hi account,
+ * ek hi raqam (exact cents), ek hi tareekh aur ek hi tareeqa —
+ * pehli entry kitni der pehle likhi gayi, is se farq nahi parta.
+ * Candidate { customerId, amount, method, date, excludePaymentId? }.
+ * Voided/deleted/archived/reversed entry kabhi match nahi karti
+ * (void ke baad dobara likhna asal correction hai), aur manfi
+ * reversal entry positive candidate se mil hi nahi sakti. Advance
+ * adaigi (candidate ya mojooda satar) same-day warning kabhi nahi
+ * deti — woh aane walay mahine ki raqam hai, aam adaigi se alag
+ * maqsad; us ki double-tap hifazat recent guard se hai. Split ki
+ * dono legs ek tender hain: apna jora warning nahi deta aur mojooda
+ * split jora ginti mein ek dafa aata hai. Sakht rok kabhi nahi,
+ * operator confirm karke asal doosri adaigi save kar sakta hai.
+ * matchCount batata hai pehle se kitni aisi entries hain. Pure
+ * function, state nahi badalta.
+ */
+export function findSameDayDuplicate(state, candidate) {
+  if (!isRow(state) || !isRow(candidate)) return null;
+  const customers = safeGet(state, 'customers');
+  if (!Array.isArray(customers)) return null;
+  const customerId = canonId(safeGet(candidate, 'customerId'));
+  if (!customerId) return null;
+  const candidateCents = centsOf(safeGet(candidate, 'amount'));
+  if (candidateCents === null || candidateCents <= 0) return null;
+  const method = canonMethod(safeGet(candidate, 'method'));
+  if (!method) return null;
+  const date = canonDate(safeGet(candidate, 'date'));
+  if (!date) return null;
+  // Advance adaigi aam adaigi se alag maqsad hai (aane walay mahine
+  // ki raqam): wohi raqam/tareekh/tareeqa ho tab bhi same-day
+  // warning ghalat hai. Advance ki double-tap hifazat recent guard
+  // (5 minute logged waqt) se barqarar hai.
+  if (safeGet(candidate, 'kind') === 'advance') return null;
+  const excludeId = canonId(safeGet(candidate, 'excludePaymentId'));
+  const candidateSplitGroup = canonId(safeGet(candidate, 'splitGroupId'));
+  const countedSplitGroups = new Set();
+  let best = null;
+  let matchCount = 0;
+  for (const customer of customers) {
+    if (!isRow(customer) || canonId(safeGet(customer, 'id')) !== customerId) continue;
+    if (goneMark(safeGet(customer, 'deleted')) || goneMark(safeGet(customer, 'archived'))) continue;
+    const bills = safeGet(customer, 'bills');
+    for (const bill of (Array.isArray(bills) ? bills : [])) {
+      if (!isRow(bill)) continue;
+      const payments = safeGet(bill, 'payments');
+      for (const payment of (Array.isArray(payments) ? payments : [])) {
+        if (!isRow(payment)) continue;
+        const paymentId = safeGet(payment, 'id');
+        if (excludeId && canonId(paymentId) === excludeId) continue;
+        if (goneMark(safeGet(payment, 'deleted')) || goneMark(safeGet(payment, 'archived'))
+          || goneMark(safeGet(payment, 'reversed')) || goneMark(safeGet(payment, 'voided'))) continue;
+        try { if (isVoidedPayment(payment)) continue; } catch { continue; }
+        // Advance satar aam candidate se kabhi nahi milti.
+        if (safeGet(payment, 'kind') === 'advance') continue;
+        if (canonDate(safeGet(payment, 'date')) !== date) continue;
+        const paymentMethod = safeGet(payment, 'method');
+        if (canonMethod(paymentMethod) !== method) continue;
+        if (centsOf(safeGet(payment, 'amount')) !== candidateCents) continue;
+        // Split ki dono legs ek hi tender hain: wohi group doosri
+        // leg candidate ka apna jora hai (warning nahi), aur pehle
+        // se mojood split jora ginti mein ek hi dafa aata hai.
+        const splitGroup = canonId(safeGet(payment, 'splitGroupId'));
+        if (splitGroup && candidateSplitGroup && splitGroup === candidateSplitGroup) continue;
+        if (splitGroup && countedSplitGroups.has(splitGroup)) continue;
+        if (splitGroup) countedSplitGroups.add(splitGroup);
+        matchCount += 1;
+        if (!best) {
+          best = {
+            paymentId: canonId(paymentId) ? paymentId : null,
+            billMonth: canonMonth(safeGet(bill, 'month')),
+            amount: candidateCents / 100,
+            method: typeof paymentMethod === 'string' ? cleanText(paymentMethod) : '',
+            date,
+            recordedAt: null,
+            elapsedMs: null,
+            kind: 'sameday',
+          };
+        }
+      }
+    }
+  }
+  return best ? { ...best, matchCount } : null;
+}
+
+/**
+ * Dono guard ek jagah: pehle 5-minute double-tap (logged waqt),
+ * phir same-day duplicate (adaigi tareekh). Har interactive
+ * surface yahi ek function bulata hai taake warning kabhi do
+ * jagah se na aaye aur koi rasta chhoote nahi.
+ */
+export function findDuplicatePayment(state, candidate, now = new Date()) {
+  return findRecentDuplicate(state, candidate, now) || findSameDayDuplicate(state, candidate);
+}
+
+/* ------------------------------------------------------------------ */
+/* Aggregate roki-gayi ginti: sirf mahina ginti, zaati data kabhi nahi */
+/* ------------------------------------------------------------------ */
+
+export const DUPLICATE_GUARD_LOG_KEY = 'shahdara_duplicate_guard_log_v1';
+
+const GUARD_METHOD_GROUPS = ['cash', 'easypaisa', 'jazzcash', 'other'];
+export function duplicateGuardMethodGroup(method) {
+  const canon = canonMethod(method);
+  return GUARD_METHOD_GROUPS.includes(canon) ? canon : 'other';
+}
+const guardCount = (value) => (Number.isSafeInteger(value) && value >= 0 && value <= 1000000 ? value : null);
+const guardMonth = (value) => canonMonth(value);
+
+/** Ek mahina satar saaf shakal mein, ya null agar kharab hai. */
+export function normalizeDuplicateGuardRow(raw) {
+  if (!isRow(raw)) return null;
+  const month = guardMonth(safeGet(raw, 'month'));
+  if (!month) return null;
+  const fields = ['stopped', 'confirmed', 'stoppedCents', 'cash', 'easypaisa', 'jazzcash', 'other', 'recent', 'sameday'];
+  const row = { month };
+  for (const field of fields) {
+    const value = guardCount(safeGet(raw, field) ?? 0);
+    if (value === null) return null;
+    row[field] = value;
+  }
+  if (row.stoppedCents > 100000000000) return null;
+  return row;
+}
+
+/** List saaf, ek mahina ek satar (dohri satar jud jati hai), nayi pehle. */
+export function normalizeDuplicateGuardLog(list) {
+  if (!Array.isArray(list)) return [];
+  const byMonth = new Map();
+  for (const raw of list) {
+    const row = normalizeDuplicateGuardRow(raw);
+    if (!row) continue;
+    const prev = byMonth.get(row.month);
+    if (prev) {
+      for (const field of Object.keys(row)) if (field !== 'month') prev[field] += row[field];
+    } else byMonth.set(row.month, { ...row });
+  }
+  return [...byMonth.values()]
+    .sort((a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : 0))
+    .slice(0, 60);
+}
+
+/**
+ * Ek warning ka faisla aggregate ginti mein jodein. Mahina adaigi
+ * tareekh ka hai (entry jis mahine ki thi), tareeqa group aur
+ * roki gayi raqam sirf kul jama hoti hai — customer ka naam,
+ * number ya account is log mein kabhi nahi jata.
+ */
+export function recordDuplicateGuardOutcome(list, { outcome, duplicate, month } = {}) {
+  const base = normalizeDuplicateGuardLog(list);
+  if (outcome !== 'stopped' && outcome !== 'confirmed') return base;
+  const dup = isRow(duplicate) ? duplicate : {};
+  const rowMonth = guardMonth(month) || guardMonth(String(safeGet(dup, 'date') ?? '').slice(0, 7));
+  if (!rowMonth) return base;
+  const cents = centsOf(safeGet(dup, 'amount'));
+  const group = duplicateGuardMethodGroup(safeGet(dup, 'method'));
+  const kind = safeGet(dup, 'kind') === 'recent' ? 'recent' : 'sameday';
+  const rows = base.map((row) => ({ ...row }));
+  let row = rows.find((entry) => entry.month === rowMonth);
+  if (!row) {
+    row = { month: rowMonth, stopped: 0, confirmed: 0, stoppedCents: 0, cash: 0, easypaisa: 0, jazzcash: 0, other: 0, recent: 0, sameday: 0 };
+    rows.push(row);
+  }
+  row[outcome] += 1;
+  row[group] += 1;
+  row[kind] += 1;
+  if (outcome === 'stopped' && cents !== null && cents > 0) row.stoppedCents += cents;
+  return normalizeDuplicateGuardLog(rows);
+}
+
+function guardStorage(storage) {
+  if (storage && typeof storage.getItem === 'function' && typeof storage.setItem === 'function') return storage;
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+}
+export function loadDuplicateGuardLog(storage) {
+  const store = guardStorage(storage);
+  if (!store) return [];
+  try { return normalizeDuplicateGuardLog(JSON.parse(store.getItem(DUPLICATE_GUARD_LOG_KEY) || '[]')); }
+  catch { return []; }
+}
+export function saveDuplicateGuardLog(list, storage) {
+  const store = guardStorage(storage);
+  if (!store) return false;
+  try { store.setItem(DUPLICATE_GUARD_LOG_KEY, JSON.stringify(normalizeDuplicateGuardLog(list))); return true; }
+  catch { return false; }
+}
+/** Warning ka faisla phone par mehfooz karein; fail ho to flow nahi rukta. */
+export function recordDuplicateGuardDecision(duplicate, proceed, storage) {
+  const next = recordDuplicateGuardOutcome(loadDuplicateGuardLog(storage), {
+    outcome: proceed ? 'confirmed' : 'stopped',
+    duplicate,
+  });
+  return saveDuplicateGuardLog(next, storage);
+}
+
+const emptyGuardRow = (month) => ({
+  month, stopped: 0, confirmed: 0, stoppedCents: 0,
+  cash: 0, easypaisa: 0, jazzcash: 0, other: 0, recent: 0, sameday: 0,
+});
+const shiftGuardMonth = (month, delta) => {
+  const [year, mon] = month.split('-').map(Number);
+  const total = year * 12 + (mon - 1) + delta;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+};
+
+/**
+ * Board ka aggregate view: is mahine roki gayin, pichla mahina,
+ * tareeqa group, double-tap banam same-day, roki gayi kul raqam,
+ * aur pichlay 6 mahine ki satar. Sirf ginti — zaati data nahi.
+ */
+export function duplicateGuardBoard(list, currentMonth) {
+  const rows = normalizeDuplicateGuardLog(list);
+  const month = guardMonth(currentMonth) || rows[0]?.month || '';
+  const byMonth = new Map(rows.map((row) => [row.month, row]));
+  const current = month ? (byMonth.get(month) ?? emptyGuardRow(month)) : emptyGuardRow('');
+  const previous = month ? (byMonth.get(shiftGuardMonth(month, -1)) ?? emptyGuardRow(shiftGuardMonth(month, -1))) : emptyGuardRow('');
+  const last6 = month
+    ? Array.from({ length: 6 }, (_, i) => {
+      const key = shiftGuardMonth(month, i - 5);
+      return byMonth.get(key) ?? emptyGuardRow(key);
+    })
+    : [];
+  const totals = rows.reduce((sum, row) => ({
+    stopped: sum.stopped + row.stopped,
+    confirmed: sum.confirmed + row.confirmed,
+    stoppedCents: sum.stoppedCents + row.stoppedCents,
+  }), { stopped: 0, confirmed: 0, stoppedCents: 0 });
+  const warnings = current.stopped + current.confirmed;
+  return {
+    month,
+    current,
+    previous,
+    last6,
+    totals,
+    monthCount: rows.length,
+    stoppedSharePercent: warnings ? Math.round((current.stopped / warnings) * 100) : null,
+    stoppedDelta: current.stopped - previous.stopped,
+  };
+}
+
+const escapeGuardHtml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+export const duplicateGuardMoney = (cents) => {
+  const n = guardCount(cents);
+  if (n === null) return '—';
+  const rupees = Math.floor(n / 100).toLocaleString('en-US');
+  const paisa = n % 100;
+  return `PKR ${rupees}${paisa ? `.${String(paisa).padStart(2, '0')}` : ''}`;
+};
+
+export function duplicateGuardStyle() {
+  return `.dup-guard-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0}`
+    + `.dup-guard-grid dt{font-size:11px;color:var(--muted,#5b6b7a)}`
+    + `.dup-guard-grid dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}`
+    + `.dup-guard-months{display:grid;gap:4px;margin:8px 0}`
+    + `.dup-guard-month{display:grid;grid-template-columns:64px 1fr 28px;gap:8px;align-items:center;font-size:12px}`
+    + `.dup-guard-bar{height:10px;border-radius:5px;background:var(--surface-muted,#e8edf2);overflow:hidden}`
+    + `.dup-guard-bar i{display:block;height:100%;background:var(--accent,#0a7d4f)}`
+    + `.dup-guard-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}`
+    + `.dup-guard-actions button{min-height:44px}`;
+}
+
+/** Aggregate board HTML. Labels caller i18n se deta hai. */
+export function duplicateGuardBoardHtml(board, labels = {}) {
+  const view = board && typeof board === 'object' ? board : duplicateGuardBoard([], '');
+  const label = (key, fallback) => (typeof labels?.[key] === 'string' && labels[key].trim() ? labels[key] : fallback);
+  const cell = (key, fallback, value) => `<div><dt>${escapeGuardHtml(label(key, fallback))}</dt><dd><bdi>${escapeGuardHtml(value)}</bdi></dd></div>`;
+  const maxStopped = Math.max(1, ...view.last6.map((row) => row.stopped));
+  const months = view.last6.map((row) => `<div class="dup-guard-month"><span><bdi>${escapeGuardHtml(row.month)}</bdi></span>`
+    + `<span class="dup-guard-bar" aria-hidden="true"><i style="width:${Math.round((row.stopped / maxStopped) * 100)}%"></i></span>`
+    + `<strong>${row.stopped}</strong></div>`).join('');
+  const share = view.stoppedSharePercent === null ? '—' : `${view.stoppedSharePercent}%`;
+  const delta = view.stoppedDelta > 0 ? `+${view.stoppedDelta}` : String(view.stoppedDelta);
+  return `<dl class="dup-guard-grid">`
+    + cell('stopped', 'Duplicates stopped this month', String(view.current.stopped))
+    + cell('confirmed', 'Saved anyway after warning', String(view.current.confirmed))
+    + cell('stoppedAmount', 'Amount protected from double entry', duplicateGuardMoney(view.current.stoppedCents))
+    + cell('share', 'Stopped share of warnings', share)
+    + cell('previous', 'Stopped last month', `${view.previous.stopped} (${delta})`)
+    + cell('totalStopped', 'Stopped in all recorded months', String(view.totals.stopped))
+    + cell('cash', 'Cash', String(view.current.cash))
+    + cell('easypaisa', 'Easypaisa', String(view.current.easypaisa))
+    + cell('jazzcash', 'JazzCash', String(view.current.jazzcash))
+    + cell('other', 'Other methods', String(view.current.other))
+    + cell('recent', 'Double-tap warnings', String(view.current.recent))
+    + cell('sameday', 'Same-day warnings', String(view.current.sameday))
+    + `</dl><div class="dup-guard-months" aria-label="${escapeGuardHtml(label('last6', 'Last 6 months'))}">${months}</div>`;
+}
+
+const guardCsvCell = (value) => {
+  const raw = String(value ?? '');
+  const safe = /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?$/.test(raw) ? `'${raw}` : raw;
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+};
+/** Aggregate CSV — ek satar har mahina, zaati data nahi. */
+export function duplicateGuardCsv(list) {
+  const header = ['month', 'stopped', 'confirmed', 'stoppedAmount', 'cash', 'easypaisa', 'jazzcash', 'other', 'doubleTap', 'sameDay'];
+  const lines = [header.join(',')];
+  for (const row of normalizeDuplicateGuardLog(list)) {
+    lines.push([row.month, row.stopped, row.confirmed, (row.stoppedCents / 100).toFixed(2),
+      row.cash, row.easypaisa, row.jazzcash, row.other, row.recent, row.sameday].map(guardCsvCell).join(','));
+  }
+  return lines.join('\n');
+}
+export const duplicateGuardFilename = () => 'duplicate-guard-monthly.csv';

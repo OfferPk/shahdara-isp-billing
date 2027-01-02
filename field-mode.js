@@ -154,7 +154,7 @@ import {
 import { PAYMENT_METHODS, formatPKR, calculatePaymentAllocations, manualBaqayaOutstandingCents, whatsappPhoneFor } from './core.js';
 import { BILL_PACKAGES, effectiveBillPackage } from './package-catalog.js';
 import { isBillingPaused } from './pause-billing.js';
-import { findRecentDuplicate, askDuplicatePayment } from './duplicate-payment-guard.js';
+import { findDuplicatePayment, askDuplicatePayment } from './duplicate-payment-guard.js';
 import { LARGE_CASH_DEFAULT_THRESHOLD_CENTS } from './large-cash-approval.js';
 import { receiptChannelPreference, receiptLangPreference } from './receipt-preferences.js';
 import { looseChangeSuggestions, isLooseChangeTender } from './loose-change-credit.js';
@@ -1805,10 +1805,11 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     // SISP-146: 5-minute double-tap guard — the same amount + method
     // was already collected from this customer moments ago. Ask through
     // the shared themed confirm; cancelling records nothing.
-    const recentDuplicate = findRecentDuplicate(state, {
+    const recentDuplicate = findDuplicatePayment(state, {
       customerId: selectedId,
       amount: fresh.totalDues,
-      method
+      method,
+      date: getPakistanLocalDate()
     });
     if (recentDuplicate && !(await askDuplicatePayment(recentDuplicate, formatPKR))) {
       render();
@@ -1956,10 +1957,11 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
       toast('No pending balance for this customer.');
       return;
     }
-    const recentDuplicate = findRecentDuplicate(state, {
+    const recentDuplicate = findDuplicatePayment(state, {
       customerId: values.customerId,
       amount: values.amount,
       method: values.method,
+      date: getPakistanLocalDate(),
     });
     if (recentDuplicate && !(await askDuplicatePayment(recentDuplicate, formatPKR))) {
       render();
@@ -2024,7 +2026,7 @@ export function setupFieldMode({ getState, onSaveState, onToast, onPrint58mm, on
     // SISP-146: the same 5-minute double-tap guard covers advance
     // collections — an advance is a payment too (see the module header).
     const recentDuplicate = Number.isFinite(amount) && amount > 0
-      ? findRecentDuplicate(state, { customerId: selectedId, amount, method })
+      ? findDuplicatePayment(state, { customerId: selectedId, amount, method, date: getPakistanLocalDate() })
       : null;
     if (recentDuplicate && !(await askDuplicatePayment(recentDuplicate, formatPKR))) {
       render();

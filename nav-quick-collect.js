@@ -3702,7 +3702,7 @@ export async function generateReceiptImageBlob(receipt) {
     ctx.fillStyle = '#111827';
     ctx.font = '700 18px "Noto Nastaliq Urdu", "Noto Naskh Arabic", serif';
     termsLines.forEach((line, i) => {
-      if (supportNumberLine && line === supportNumberLine) {
+      if (SAAD_SUPPORT_NUMBERS.some((number) => line === `📞 💬 ${number}`)) {
         // Dedicated number line: one LTR fillText, right-aligned at
         // x=452, bold purple #4c1d95, in Naskh 600 16px set
         // explicitly (it inherits nothing — the box font above is

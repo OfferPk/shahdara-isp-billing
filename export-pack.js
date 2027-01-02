@@ -379,6 +379,24 @@ function buildDuplicateGuardRows(list) {
   return { rows, excluded };
 }
 
+// Bill mismatch aggregate ginti (Chief Gemini HAAN 2027-01-02):
+// ek satar har mahina, sirf ginti.
+function buildBillMismatchRows(list) {
+  const rows = [];
+  let excluded = 0;
+  const fields = ['stopped','confirmed','less','more','stoppedDiffCents'];
+  for (const row of Array.isArray(list) ? list : []) {
+    if (!row || typeof row !== 'object' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(row.month ?? ''))
+      || fields.some((f) => !Number.isSafeInteger(row[f]) || row[f] < 0)) { excluded += 1; continue; }
+    rows.push({
+      month: row.month, stopped: row.stopped, confirmed: row.confirmed,
+      less: row.less, more: row.more, stoppedDiffAmount: row.stoppedDiffCents / 100,
+    });
+  }
+  rows.sort((a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : 0));
+  return { rows, excluded };
+}
+
 // Missing-bill leak aggregate (Chief Gemini HAAN 2027-01-02):
 // area/package satar, sirf ginti aur mutawaqqa raqam.
 function buildMissingBillRows(board) {
@@ -400,7 +418,7 @@ function buildMissingBillRows(board) {
   return { rows, excluded };
 }
 
-export function buildExportPack({ customers = [], expenses = [], exportDate = '', snapshots = [], dinBandSnapshots = [], duplicateGuardLog = [], missingBillBoard = null, extraCharges = null } = {}) {
+export function buildExportPack({ customers = [], expenses = [], exportDate = '', snapshots = [], dinBandSnapshots = [], duplicateGuardLog = [], billMismatchLog = [], missingBillBoard = null, extraCharges = null } = {}) {
   const customerPart = buildCustomerRows(customers);
   const billPart = buildBillRows(customers);
   const paymentPart = buildPaymentRows(customers);
@@ -409,6 +427,7 @@ export function buildExportPack({ customers = [], expenses = [], exportDate = ''
   const snapshotPart = buildSnapshotRows(snapshots);
   const dinBandPart = buildDinBandRows(dinBandSnapshots);
   const duplicateGuardPart = buildDuplicateGuardRows(duplicateGuardLog);
+  const billMismatchPart = buildBillMismatchRows(billMismatchLog);
   const missingBillPart = buildMissingBillRows(missingBillBoard);
   const extraChargePart = buildExtraChargeRows(extraCharges);
 
@@ -457,6 +476,9 @@ export function buildExportPack({ customers = [], expenses = [], exportDate = ''
     duplicateGuardLog: duplicateGuardPart.rows,
     duplicateGuardCount: duplicateGuardPart.rows.length,
     duplicateGuardExcluded: duplicateGuardPart.excluded,
+    billMismatchLog: billMismatchPart.rows,
+    billMismatchCount: billMismatchPart.rows.length,
+    billMismatchExcluded: billMismatchPart.excluded,
     missingBillLeak: missingBillPart.rows,
     missingBillCount: missingBillPart.rows.length,
     missingBillExcluded: missingBillPart.excluded,
@@ -533,7 +555,7 @@ export function exportPackCsv(pack, section) {
     ...pack,
     customers: rowsOf(pack.customers), bills: rowsOf(pack.bills),
     payments: rowsOf(pack.payments), waadas: rowsOf(pack.waadas),
-    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots), dinBandSnapshots: rowsOf(pack.dinBandSnapshots), duplicateGuardLog: rowsOf(pack.duplicateGuardLog), missingBillLeak: rowsOf(pack.missingBillLeak), extraCharges: rowsOf(pack.extraCharges),
+    expenses: rowsOf(pack.expenses), snapshots: rowsOf(pack.snapshots), dinBandSnapshots: rowsOf(pack.dinBandSnapshots), duplicateGuardLog: rowsOf(pack.duplicateGuardLog), billMismatchLog: rowsOf(pack.billMismatchLog), missingBillLeak: rowsOf(pack.missingBillLeak), extraCharges: rowsOf(pack.extraCharges),
     counts: safePack(pack).counts, totals: safePack(pack).totals,
   };
   switch (section) {
@@ -553,6 +575,8 @@ export function exportPackCsv(pack, section) {
       return rowsToCsv('date,closedAt,revision,cash,jazzCash,easypaisa,otherOnline,onlineTotal,totalCollected,baqaya,expenses,netCash,paymentCount,customerCount', pack.dinBandSnapshots ?? [], (r) => [r.date, r.closedAt, r.revision, r.cash, r.jazzCash, r.easypaisa, r.otherOnline, r.onlineTotal, r.totalCollected, r.baqaya, r.expenses, r.netCash, r.paymentCount, r.customerCount]);
     case 'duplicateGuardLog':
       return rowsToCsv('month,stopped,confirmed,stoppedAmount,cash,easypaisa,jazzcash,other,doubleTap,sameDay', pack.duplicateGuardLog ?? [], (r) => [r.month, r.stopped, r.confirmed, r.stoppedAmount, r.cash, r.easypaisa, r.jazzcash, r.other, r.doubleTap, r.sameDay]);
+    case 'billMismatchLog':
+      return rowsToCsv('month,stopped,confirmed,less,more,stoppedDiffAmount', pack.billMismatchLog ?? [], (r) => [r.month, r.stopped, r.confirmed, r.less, r.more, r.stoppedDiffAmount]);
     case 'missingBillLeak':
       return rowsToCsv('month,section,label,leak,expectedAmount', pack.missingBillLeak ?? [], (r) => [r.month, r.section, r.label, r.leak, r.expectedAmount]);
     case 'extraCharges':

@@ -47,7 +47,9 @@ test('receiptSupportNumberSpaced derives the spaced local form from the support 
   // Expected value derived from the single source, the same way the
   // success screen derives its local form below — the digits are
   // never re-typed here (the privacy ratchet's rule for this number).
-  const local = `0${RECEIPT_SUPPORT_LINE.replace(/\D/g, '').slice(2)}`;
+  // Chief 2027-01-02: pehla number wahi purana, doosra alag satar.
+  const firstNumber = RECEIPT_SUPPORT_LINE.split('\n')[0];
+  const local = `0${firstNumber.replace(/\D/g, '').slice(2)}`;
   const expected = `${local.slice(0, 4)} ${local.slice(4)}`;
   assert.equal(receiptSupportNumberSpaced(), expected);
   assert.match(receiptSupportNumberSpaced(), /^0\d{3} \d{7}$/);
@@ -57,7 +59,7 @@ test('the plain-text block is the phrase, then the support line, in that order',
   const text = receiptTermsNoteText();
   assert.equal(text, `${TERMS_PHRASE}\n${RECEIPT_SUPPORT_LINE}`);
   assert.ok(text.indexOf(TERMS_PHRASE) < text.indexOf(SUPPORT_LABEL));
-  assert.equal(text.split('\n').length, 2);
+  assert.equal(text.split('\n').length, 3); // terms + Saad dono number alag satar
 });
 
 test('the HTML block is an escaped RTL Urdu note in the existing receipt-note styling', () => {
@@ -178,7 +180,9 @@ test('Quick Collect success card shows NEITHER the terms phrase nor the support 
   const html = renderQuickCollectReceiptCardHtml({ ...QC_RECEIPT });
   assert.ok(!html.includes(TERMS_PHRASE), 'card must not carry the terms phrase any more');
   assert.ok(!html.includes(SUPPORT_LABEL), 'card must not carry the support line any more');
-  const local = `0${RECEIPT_SUPPORT_LINE.replace(/\D/g, '').slice(2)}`;
+  // Chief 2027-01-02: pehla number wahi purana, doosra alag satar.
+  const firstNumber = RECEIPT_SUPPORT_LINE.split('\n')[0];
+  const local = `0${firstNumber.replace(/\D/g, '').slice(2)}`;
   assert.ok(!html.includes(local), 'card must not show the local form any more');
   assert.ok(!html.includes(RECEIPT_SUPPORT_LINE.match(/[+\d][\d ]*$/)[0]), 'card must not show the spaced international form');
   assert.ok(!html.includes('wa.me/') && !html.includes('tel:+'), 'card must not carry the contact links any more');
@@ -212,7 +216,9 @@ test('split-tender card shows NEITHER terms line any more; the printable sheet s
   const card = renderSplitReceiptCardHtml(SPLIT_COMBINED);
   assert.ok(!card.includes(TERMS_PHRASE), 'split card must not carry the terms phrase any more');
   assert.ok(!card.includes(SUPPORT_LABEL), 'split card must not carry the support line any more');
-  const local = `0${RECEIPT_SUPPORT_LINE.replace(/\D/g, '').slice(2)}`;
+  // Chief 2027-01-02: pehla number wahi purana, doosra alag satar.
+  const firstNumber = RECEIPT_SUPPORT_LINE.split('\n')[0];
+  const local = `0${firstNumber.replace(/\D/g, '').slice(2)}`;
   assert.ok(!card.includes(local), 'split QC card must not show the local form any more');
   assert.ok(!card.includes('wa.me/') && !card.includes('tel:+'), 'split QC card must not carry the contact links any more');
 

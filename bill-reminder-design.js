@@ -378,15 +378,16 @@ export function computeStyledBillReminderLayout(model, style, opts = {}) {
   }
   y += urduH + 28;
   if (s.showContacts !== false) {
-    const contactH = s.showPaymentMethods !== false ? 436 : 372;
+    const contactH = s.showPaymentMethods !== false ? 504 : 440;
     box(pad, y, W - pad * 2, contactH, dark ? '#1e293b' : '#eef6f3', s.accent);
     push({ type: 'text', text: lines.support ?? '', x: W / 2, y: y + 72, font: `${urduWeight} 36px ${FONT_URDU}`, fill: ink, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
     push({ type: 'text', text: `📞 💬 ${lri(lines.helpline ?? '')}`, x: W / 2, y: y + 140, font: `800 44px ${FONT_LATIN}`, fill: ink, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
-    push({ type: 'line', x1: pad + 36, x2: W - pad - 36, y: y + 172, stroke: hair });
-    push({ type: 'text', text: lines.billing ?? '', x: W / 2, y: y + 240, font: `${urduWeight} 34px ${FONT_URDU}`, fill: ink, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
-    push({ type: 'text', text: `📞 💬 ${lri(lines.billingNumber ?? model.billingNumber ?? '')}`, x: W / 2, y: y + 308, font: `800 44px ${FONT_LATIN}`, fill: ink, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+    if (lines.helpline2) push({ type: 'text', text: `📞 💬 ${lri(lines.helpline2)}`, x: W / 2, y: y + 208, font: `800 44px ${FONT_LATIN}`, fill: ink, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
+    push({ type: 'line', x1: pad + 36, x2: W - pad - 36, y: y + 240, stroke: hair });
+    push({ type: 'text', text: lines.billing ?? '', x: W / 2, y: y + 308, font: `${urduWeight} 34px ${FONT_URDU}`, fill: ink, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+    push({ type: 'text', text: `📞 💬 ${lri(lines.billingNumber ?? model.billingNumber ?? '')}`, x: W / 2, y: y + 376, font: `800 44px ${FONT_LATIN}`, fill: ink, align: 'center', ltr: true, nowrap: true, maxWidth: W - pad * 2 - 48 });
     if (s.showPaymentMethods !== false) {
-      push({ type: 'text', text: lines.payment ?? '', x: W / 2, y: y + 384, font: `${urduWeight} 36px ${FONT_URDU}`, fill: s.accent, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
+      push({ type: 'text', text: lines.payment ?? '', x: W / 2, y: y + 452, font: `${urduWeight} 36px ${FONT_URDU}`, fill: s.accent, align: 'center', rtl: true, maxWidth: W - pad * 2 - 48 });
     }
     y += contactH + 28;
   }

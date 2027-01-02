@@ -170,7 +170,7 @@ test('unpaid cards: card clear reuses the profile clearDues machinery — one co
   assert.ok(app.includes('getCustomerPaymentDefaults(state, customer.id, new Date(), tickets)'), 'payableTotal comes from the same defaults');
   assert.ok(app.includes('buildClearDuesConfirm(defaults,'), 'same confirm dialog with the breakdown');
   assert.ok(app.includes('requiresLargeCashApproval(true, Math.round(payableTotal * 100), LARGE_CASH_DEFAULT_THRESHOLD_CENTS)'), 'same large-cash approval over PKR 10,000');
-  assert.ok(app.includes('findRecentDuplicate(state, { customerId: customer.id, amount: payableTotal, method: \'Cash\' })'), 'same 5-minute duplicate detector');
+  assert.ok(app.includes('findDuplicatePayment(state, { customerId: customer.id, amount: payableTotal, method: \'Cash\', date: today })'), 'same 5-minute duplicate detector');
   assert.ok(app.includes('executeQuickCollection(state, {'), 'same executeQuickCollection record');
   assert.ok(app.includes('doubleTapSaveGuardTryStart(clearDuesSaveGuard, guardKey)'), 'same Plan 437 double-submit guard');
   // After a clear the list, the dashboard and (when open) the profile
